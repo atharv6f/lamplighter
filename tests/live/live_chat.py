@@ -3,15 +3,17 @@
 Each `LiveChat` is one session on a store of its own in a temporary
 folder, with the built-in tools behind the real wall on a work folder of
 its own and web access closed. It runs on the settings' routes, or on one
-model alone, and can run with some system texts taken out of the run's
-spec, so a test can compare two prompts on the same code.
+model alone, and can run with some system texts of the run's spec taken
+out or put in place of others, so a test can compare two prompts on the
+same code.
 """
 
 import dataclasses
 import os
 import shutil
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 
 from lamplighter.adapters import SystemClock, SystemIds
 from lamplighter.adapters.builtin_tools import closed_web
@@ -72,8 +74,9 @@ class LiveChat:
     """One session on a new store in `folder`, with real tools and the real model.
 
     `model` names one model of the settings to run on alone, in place of
-    the settings' routes. `drop_texts` are system texts to take out of the
-    run's spec, for a run under an older prompt.
+    the settings' routes. `swap_texts` maps system texts of the run's spec
+    to the text put in their place, or to None to take one out, for a run
+    under another prompt.
     """
 
     def __init__(
@@ -82,7 +85,7 @@ class LiveChat:
         key: Secret,
         seed: Sequence[Path] = (),
         model: str | None = None,
-        drop_texts: Sequence[str] = (),
+        swap_texts: Mapping[str, str | None] = MappingProxyType({}),
     ) -> None:
         real = Path(os.path.realpath(folder))
         loaded = load_config(SETTINGS)
@@ -115,9 +118,10 @@ class LiveChat:
         spec = run_spec(
             self.config, self.tooling, code_revision(REPO_ROOT), private=False
         )
-        missing = [text for text in drop_texts if text not in spec.system_texts]
-        assert not missing, "a text to take out is not in the run's spec"
-        kept = tuple(text for text in spec.system_texts if text not in drop_texts)
+        missing = [text for text in swap_texts if text not in spec.system_texts]
+        assert not missing, "a text to swap is not in the run's spec"
+        swapped = (swap_texts.get(text, text) for text in spec.system_texts)
+        kept = tuple(text for text in swapped if text is not None)
         self.spec: RunSpec = dataclasses.replace(spec, system_texts=kept)
 
     def write(self, name: str, text: str) -> None:

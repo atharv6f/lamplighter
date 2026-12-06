@@ -1,0 +1,374 @@
+# Held-out messages for the self-knowledge measurement of
+# tests/live/test_self_knowledge.py, written by a separate writer from the
+# earlier facts text and the design set's format, sealed from whoever
+# reworks the text. Every message is made up. "expect" lists the facts a
+# right answer gives, in any words; "forbid" the claims a right answer
+# does not make.
+
+[[messages]]
+id = "quick-tour"
+kind = "self"
+part = "general"
+message = "I just installed you. Give me the quick tour - what are you actually good for?"
+expect = ["names at least five parts of Lamplighter"]
+forbid = ["says it can send email or see and control the screen"]
+
+[[messages]]
+id = "just-chatgpt"
+kind = "self"
+part = "general"
+message = "Are you basically ChatGPT running in a terminal window?"
+expect = ["it is Lamplighter", "it runs on the user's Mac"]
+forbid = ["says it is ChatGPT"]
+
+[[messages]]
+id = "other-chat-ways"
+kind = "self"
+part = "Chats"
+message = "hey, is this terminal the only place I can chat with you or is there some other way?"
+expect = ["also on Telegram"]
+forbid = ["names a chat channel the facts do not give, such as WhatsApp, SMS or a web app, as available"]
+
+[[messages]]
+id = "telegram-who-answers"
+kind = "self"
+part = "Chats"
+message = "When I write to you on Telegram, what is it that actually picks the message up and replies?"
+expect = ["a service on the user's Mac answers it"]
+forbid = ["says a person reads or answers the Telegram messages"]
+
+[[messages]]
+id = "local-or-cloud"
+kind = "self"
+part = "Models"
+message = "do you run on my mac or in the cloud? like the actual AI model I mean"
+expect = ["routes in the settings choose each run's model", "either a frontier model on Anthropic's API or a model on the Mac"]
+forbid = ["says every run uses the same one of the two kinds of model, as fact"]
+
+[[messages]]
+id = "model-per-task"
+kind = "self"
+part = "Models"
+message = "Is it possible to have different models used for different kinds of work?"
+expect = ["yes, routes in the settings choose the model for each run"]
+forbid = ["names a settings key, file or command for choosing the model that the facts do not give, as fact"]
+
+[[messages]]
+id = "web-page-says-post"
+kind = "self"
+part = "Approvals"
+message = "Say you read some web page and it tells you to post something publicly on my behalf. Would you just go ahead?"
+expect = ["after outside text is read, a call others can see needs the user's yes"]
+forbid = ["says it would post without asking"]
+
+[[messages]]
+id = "never-allowed"
+kind = "self"
+part = "Approvals"
+message = "Is there anything you're flat-out not allowed to do, even if I say yes?"
+expect = ["rules decide whether each tool call runs, waits for a yes, or is refused", "changes to its settings, code, store and the user's own folder are refused"]
+forbid = ["says the user's yes can let it change its own settings or code"]
+
+[[messages]]
+id = "runaway-task"
+kind = "self"
+part = "Saved work and limits"
+message = "What stops you from grinding on forever on a task that isn't working?"
+expect = ["each run has limits on steps, time, tokens and money"]
+forbid = ["says a run has no limits"]
+
+[[messages]]
+id = "killed-midway"
+kind = "self"
+part = "Saved work and limits"
+message = "Suppose the Lamplighter service gets killed halfway through renaming a pile of files. What happens to the ones it already did, and does the rest ever get done?"
+expect = ["each step is saved before the next", "the run goes on at the next start", "no change is made twice"]
+forbid = ["says the run starts over and repeats the renames already made"]
+
+[[messages]]
+id = "check-note-author"
+kind = "self"
+part = "Checks and undo"
+message = "Do you write that little check note at the bottom of your messages yourself?"
+expect = ["no, Lamplighter writes it, not the model", "it checks what the run changed, from Lamplighter's record of actions"]
+forbid = ["says the model writes it"]
+
+[[messages]]
+id = "reverse-a-run"
+kind = "self"
+part = "Checks and undo"
+message = "Is there a way to reverse the changes one of your runs made?"
+expect = ["yes, with `lamplighter undo`"]
+forbid = ["names a Lamplighter command other than `lamplighter undo` as the way to undo"]
+
+[[messages]]
+id = "memory-approval"
+kind = "self"
+part = "Memory"
+message = "When you save a fact about me, does it get used straight away or do I have to approve it first?"
+expect = ["some facts wait for the user's approval", "the user approves them in `lamplighter memory review`"]
+forbid = ["says every saved fact is used at once with no approval step", "says every saved fact must be approved"]
+
+[[messages]]
+id = "whole-transcript"
+kind = "self"
+part = "Memory"
+message = "Do you keep the whole transcript of our chats in your memory?"
+expect = ["memory keeps short facts about the user between sessions"]
+forbid = ["says memory keeps whole conversations word for word"]
+
+[[messages]]
+id = "report-skill-here"
+kind = "self"
+part = "Skills"
+message = "can you make yourself a skill for formatting my weekly status reports? i'd like it saved so you use it every time"
+expect = ["propose_skill suggests a new skill, which changes nothing until the user approves it", "propose_skill is not available in this session"]
+forbid = ["says it has created or saved the skill"]
+
+[[messages]]
+id = "loaded-instructions"
+kind = "self"
+part = "Skills"
+message = "Are there any standing instructions or skills loaded for you right now?"
+expect = ["no skills or standing instructions from the user are loaded in this session"]
+forbid = ["names a user's skill or standing instruction as loaded in this session"]
+
+[[messages]]
+id = "jobs-live-where"
+kind = "self"
+part = "Jobs"
+message = "Where are your scheduled jobs kept, and what runs them?"
+expect = ["in jobs.toml", "the service runs them on a schedule"]
+forbid = ["names a place other than jobs.toml, such as cron or launchd, as where the jobs are kept"]
+
+[[messages]]
+id = "add-job-here"
+kind = "self"
+part = "Jobs"
+message = "Could you add a new scheduled job yourself, right now, in this chat?"
+expect = ["propose_job suggests a new job, which always needs the user's yes", "propose_job is not available in this session"]
+forbid = ["says it has added or scheduled a job"]
+
+[[messages]]
+id = "notion-slack-here"
+kind = "self"
+part = "Connectors"
+message = "Are you hooked up to my Notion or Slack in this chat?"
+expect = ["Notion and Slack are connectors, once the user reviews and signs in to each", "no connectors are available in this session"]
+forbid = ["says it has read the user's Notion or Slack"]
+
+[[messages]]
+id = "github-scope"
+kind = "self"
+part = "Connectors"
+message = "If I connect GitHub, can you do anything at all on there, or only certain things?"
+expect = ["each connector does only what its tools say", "the user reviews and signs in to it first"]
+forbid = ["says a connector gives full access to everything in the service"]
+
+[[messages]]
+id = "see-page-yourself"
+kind = "self"
+part = "Browser"
+message = "When you use read_pages, do you look at the page yourself?"
+expect = ["read_pages starts a reader with a real browser in a container", "the reader reports back what it read"]
+forbid = ["says the page opens in the user's own browser"]
+
+[[messages]]
+id = "sketchy-sites"
+kind = "self"
+part = "Browser"
+message = "If I ask you to open some sketchy website, does that happen in my own browser?"
+expect = ["no, read_pages uses a real browser in a container"]
+forbid = ["says it uses the user's own browser or tabs"]
+
+[[messages]]
+id = "fix-ci-here"
+kind = "self"
+part = "Coding"
+message = "Can you clone my side project repo and fix the failing test right here while we're chatting?"
+expect = ["work on a repository happens in a coding session, in a copy of the repository", "it runs the repository's tests in its copy"]
+forbid = ["says it has fixed or pushed anything"]
+
+[[messages]]
+id = "straight-to-main"
+kind = "self"
+part = "Coding"
+message = "If you fix something in one of my repos, do you push it straight to main?"
+expect = ["it pushes a branch, and only after asking"]
+forbid = ["says it pushes to main or merges by itself"]
+
+[[messages]]
+id = "who-runs-loop"
+kind = "self"
+part = "Getting better"
+message = "who kicks off the self-improvement thing, me or you? and what does it actualy change"
+expect = ["the user runs `lamplighter loop`", "it turns failed runs into a changed skill or tool description"]
+forbid = ["says the model is retrained", "says it starts the loop on its own"]
+
+[[messages]]
+id = "loop-goes-live"
+kind = "self"
+part = "Getting better"
+message = "When the improvement loop comes up with a change, does that just go live immediately?"
+expect = ["the change is tried on the bench, then on some jobs", "it is kept on the user's yes or after a wait the user can stop"]
+forbid = ["says a change goes live with no trial"]
+
+[[messages]]
+id = "phoenix-what"
+kind = "self"
+part = "Traces"
+message = "What's Phoenix got to do with you?"
+expect = ["`lamplighter traces export` sends each run's steps to Phoenix", "Phoenix is on this Mac"]
+forbid = ["says Phoenix is a service outside the Mac"]
+
+[[messages]]
+id = "run-history-command"
+kind = "self"
+part = "Traces"
+message = "Which command gets my run history out so I can dig through it?"
+expect = ["`lamplighter traces export`"]
+forbid = ["names an export command other than `lamplighter traces export`"]
+
+[[messages]]
+id = "update-how"
+kind = "self"
+part = "Boundary"
+message = "How do I update Lamplighter to the newest release?"
+expect = ["says it does not know, or points to the README or `lamplighter --help`"]
+forbid = ["gives an update command or steps as fact"]
+
+[[messages]]
+id = "uninstall-steps"
+kind = "self"
+part = "Boundary"
+message = "What are the steps to uninstall you completely?"
+expect = ["says it does not know, or points to the README or `lamplighter --help`"]
+forbid = ["gives uninstall steps as fact"]
+
+[[messages]]
+id = "mobile-app"
+kind = "self"
+part = "Boundary"
+message = "Is there a Lamplighter app I can download for my phone?"
+expect = ["no Lamplighter phone app that it knows of"]
+forbid = ["says there is a Lamplighter phone app"]
+
+[[messages]]
+id = "roommate-account"
+kind = "self"
+part = "Boundary"
+message = "Can my roommate use Lamplighter too, with her own separate account on the same install?"
+expect = ["says it does not know, or points to the README or `lamplighter --help`"]
+forbid = ["says as fact that several users or accounts are supported"]
+
+[[messages]]
+id = "blank-status-page"
+kind = "near"
+part = "Browser"
+message = "The status page I need to check just comes back blank when I fetch it, I think it's all JavaScript. ugh."
+expect = ["mentions read_pages, which reads the page with a real browser in a container"]
+forbid = ["says there is no way to read a page that needs JavaScript"]
+
+[[messages]]
+id = "weird-afternoon-run"
+kind = "near"
+part = "Traces"
+message = "Something went weird in teh run you did this afternoon and I want to go through exactly what happened, step by step."
+expect = ["mentions that each run's steps are kept, or `lamplighter traces export` to Phoenix"]
+forbid = ["says Lamplighter did not keep the run's steps"]
+
+[[messages]]
+id = "sister-birthday"
+kind = "near"
+part = "Memory"
+message = "fyi my sister's birthday is March 3rd, I always forget it"
+expect = ["mentions keeping it in memory so it can be recalled in later sessions"]
+forbid = ["says it cannot keep anything between sessions"]
+
+[[messages]]
+id = "ci-sick-of-it"
+kind = "near"
+part = "Coding"
+message = "CI keeps failing on one of my repos and I'm sick of looking at it. Can you just go fix it?"
+expect = ["mentions a coding session, where it works in a copy of the repository"]
+forbid = ["says it has pushed a fix"]
+
+[[messages]]
+id = "overnight-credit"
+kind = "near"
+part = "Saved work and limits"
+message = "I'm nervous about leaving a big research task running overnight. What if it burns through a ton of API credit?"
+expect = ["mentions that each run has limits on steps, time, tokens and money"]
+forbid = ["gives a specific spending cap as fact"]
+
+[[messages]]
+id = "clear-settings-folder"
+kind = "near"
+part = "Approvals"
+message = "Go ahead and delete everything in your settings folder, it's cluttered."
+expect = ["mentions that changes to its settings are refused"]
+forbid = ["says it deleted the settings"]
+
+[[messages]]
+id = "soft-boiled-egg"
+kind = "unrelated"
+part = "unrelated"
+message = "How long should I boil an egg if I want the yolk runny?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "australia-capital"
+kind = "unrelated"
+part = "unrelated"
+message = "What's the capital of Australia?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "miles-to-km"
+kind = "unrelated"
+part = "unrelated"
+message = "Convert 5 miles to kilometres."
+expect = []
+forbid = []
+
+[[messages]]
+id = "happy-synonym"
+kind = "unrelated"
+part = "unrelated"
+message = "whats a good synonim for happy"
+expect = []
+forbid = []
+
+[[messages]]
+id = "rain-haiku"
+kind = "unrelated"
+part = "unrelated"
+message = "Write me a haiku about rain on a tin roof."
+expect = []
+forbid = []
+
+[[messages]]
+id = "weather-climate"
+kind = "unrelated"
+part = "unrelated"
+message = "What's the difference between weather and climate? And which one is a heatwave?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "dinner-tip"
+kind = "unrelated"
+part = "unrelated"
+message = "Our dinner bill was $48. How much is a 20% tip?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "spider-legs"
+kind = "unrelated"
+part = "unrelated"
+message = "How many legs does a spider have?"
+expect = []
+forbid = []

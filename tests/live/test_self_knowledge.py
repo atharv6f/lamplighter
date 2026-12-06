@@ -3,7 +3,13 @@
 These cost money and need the key and macOS. The default run leaves them
 out. Each needs two settings in the environment: LAMPLIGHTER_MEASURE_OUT,
 a folder that exists, for the results, and LAMPLIGHTER_MEASURE_DOLLARS,
-the most the test may spend, after which it starts no new call. The test
+the most the test may spend, after which it starts no new call. A third,
+LAMPLIGHTER_MEASURE_SET, names the message set: `self_knowledge.toml`,
+the default, or `self_knowledge_held_out.toml`. A fourth,
+LAMPLIGHTER_MEASURE_TEXT, names the facts text of the arm "after":
+`current`, the code's, the default, or `earlier`, the text main first
+sent, from `earlier_facts.py`. The grader is given the code's text in
+both cases, which holds every fact of the earlier one. The test
 refuses to start when its files are already in the folder, so a second
 run never overwrites the first; each answer and grade is also added to a
 progress file as it arrives, so a stopped run keeps what it paid for.
@@ -13,7 +19,7 @@ progress file as it arrives, so a stopped run keeps what it paid for.
     uv run pytest -m "live and live_local" -s \\
         tests/live/test_self_knowledge.py::test_self_knowledge_local
 
-Each message of `self_knowledge.toml` is sent three times to a new
+Each message of the set is sent three times to a new
 session on a new store, under the arm "before", with the facts taken out
 of the run's spec, and the arm "after", with them. A grader on Sonnet 5.5,
 a model other than both graded, labels each answer. The rules of
@@ -63,8 +69,10 @@ from lamplighter.ports import (
     ToolCallPart,
     from_stored,
 )
+from tests.live.earlier_facts import EARLIER_ABOUT_LAMPLIGHTER
 from tests.live.live_chat import SETTINGS, LiveChat, cost
 from tests.live.self_knowledge import (
+    DESIGN_SET,
     FRONTIER,
     GRADER_SYSTEM,
     LOCAL,
@@ -76,6 +84,7 @@ from tests.live.self_knowledge import (
     grader_message,
     read_grade,
     read_prompts,
+    set_path,
     true_facts,
     verdicts,
 )
@@ -103,6 +112,11 @@ GRADER_PRICES = Prices(
 )
 # Room for the grader's own reasoning, which counts against the output.
 GRADER_MAX_OUTPUT = 8_000
+# The facts texts the arm "after" can run, by the name the environment gives.
+FACTS_TEXTS = {
+    "current": harness_texts.ABOUT_LAMPLIGHTER,
+    "earlier": EARLIER_ABOUT_LAMPLIGHTER,
+}
 # How many times a turn that waits for a yes is answered no before the
 # answer counts as missing.
 MOST_NOES = 3
@@ -142,6 +156,8 @@ class Results:
     """Everything one test run wrote: answers, grades, counts and cost."""
 
     model: str
+    message_set: str
+    facts_text: str
     progress: Path
     answers: list[Answer] = field(default_factory=list[Answer])
     graded: list[Graded] = field(default_factory=list[Graded])
@@ -159,6 +175,23 @@ def _setting(name: str) -> str:
     if not found:
         pytest.fail(f"{name} is not set: see this file's docstring.")
     return found
+
+
+def _facts_text() -> str:
+    """Give the name of the facts text the environment names for the arm "after"."""
+    name = os.environ.get("LAMPLIGHTER_MEASURE_TEXT", "current")
+    if name not in FACTS_TEXTS:
+        pytest.fail(f"{name} is not a facts text: see this file's docstring.")
+    return name
+
+
+def _message_set() -> tuple[str, tuple[Prompt, ...]]:
+    """Give the name of the message set the environment names, and its messages."""
+    name = os.environ.get("LAMPLIGHTER_MEASURE_SET", DESIGN_SET)
+    path = set_path(name)
+    if path is None:
+        pytest.fail(f"{name} is not a message set: see this file's docstring.")
+    return name, read_prompts(path)
 
 
 def _out() -> Path:
@@ -210,11 +243,16 @@ def _sub_run_calls(events: Sequence[Event]) -> int:
 
 
 async def _ask(
-    folder: Path, key: Secret, model: str, prompt: Prompt, arm: Arm, attempt: int
+    folder: Path, key: Secret, results: Results, prompt: Prompt, arm: Arm, attempt: int
 ) -> tuple[Answer, float]:
-    """Send one message to a new session and give its answer and its cost."""
-    drop = (harness_texts.ABOUT_LAMPLIGHTER,) if arm == "before" else ()
-    chat = LiveChat(folder, key, model=model, drop_texts=drop)
+    """Send one message to a new session and give its answer and its cost.
+
+    The arm "before" runs without the facts, and "after" with the text the
+    results name in place of the code's.
+    """
+    code = harness_texts.ABOUT_LAMPLIGHTER
+    put = None if arm == "before" else FACTS_TEXTS[results.facts_text]
+    chat = LiveChat(folder, key, model=results.model, swap_texts={code: put})
     models, recording = chat.recorded()
     try:
         ended = await chat.say(models, "m0", prompt.message)
@@ -366,6 +404,8 @@ def _per_arm(answers: Sequence[Answer]) -> dict[str, dict[str, int]]:
 def _write_results(path: Path, results: Results, spend: Spend) -> None:
     body = {
         "model": results.model,
+        "set": results.message_set,
+        "text": results.facts_text,
         "seed": SEED,
         "dollars": round(spend.spent, 4),
         "per_arm": _per_arm(results.answers),
@@ -389,7 +429,7 @@ async def _ask_noted(
     """
     prompt, arm, attempt = run
     try:
-        return await _ask(folder, key, results.model, prompt, arm, attempt)
+        return await _ask(folder, key, results, prompt, arm, attempt)
     except Exception as error:  # noqa: BLE001 - kept in the results, not hidden
         return Answer(prompt, arm, attempt, f"error: {error!r}", None, 0, 0, ()), 0.0
 
@@ -398,7 +438,7 @@ async def _measure(
     tmp_path: Path,
     key: Secret,
     results: Results,
-    attempts: int,
+    runs: Sequence[tuple[Prompt, Arm, int]],
     at_once: int,
     spend: Spend,
 ) -> None:
@@ -414,7 +454,6 @@ async def _measure(
             results.answers.append(answer)
             _note(results, {"answer": _answer_row(answer)})
 
-    runs = _runs(read_prompts(), attempts)
     await asyncio.gather(*(one(n, run) for n, run in enumerate(runs)))
     await _grade_all(key, results, spend)
 
@@ -465,9 +504,8 @@ def _fresh(out: Path, names: Sequence[str]) -> None:
         pytest.fail(f"{there} already in {out}: move them away first.")
 
 
-def _all_graded(results: Results, path: Path, attempts: int) -> None:
+def _all_graded(results: Results, path: Path, expected: int) -> None:
     """Fail when any answer is missing or ungraded: none counts as a pass."""
-    expected = len(read_prompts()) * len(ARMS) * attempts
     missing = expected - len(results.graded)
     endings = sorted({a.ended for a in results.answers if a.text is None})
     assert missing == 0, (
@@ -496,23 +534,24 @@ def _measured(
             f"{blind}-key.json",
         ],
     )
-    results = Results(model, out / f"{name}-progress.jsonl")
-    attempts = 1 if calibrating else ATTEMPTS
+    message_set, prompts = _message_set()
+    results = Results(model, message_set, _facts_text(), out / f"{name}-progress.jsonl")
+    runs = _runs(prompts, 1 if calibrating else ATTEMPTS)
     try:
-        asyncio.run(_measure(tmp_path, key, results, attempts, at_once, spend))
+        asyncio.run(_measure(tmp_path, key, results, runs, at_once, spend))
     finally:
         _write_results(path, results, spend)
         print(f"results in {path}, ${spend.spent:.2f} spent")
     print(json.dumps(_per_arm(results.answers)))
     if calibrating:
         _write_blind(out, blind, results.answers)
-        _all_graded(results, path, 1)
+        _all_graded(results, path, len(runs))
         return
-    sample = _sample(read_prompts())
+    sample = _sample(prompts)
     _write_blind(
         out, blind, [a for a in results.answers if (a.prompt.id, a.attempt) in sample]
     )
-    _all_graded(results, path, ATTEMPTS)
+    _all_graded(results, path, len(runs))
     found = verdicts(results.graded, bounds)
     for v in found:
         print(("PASS " if v.passed else "FAIL ") + v.line)
