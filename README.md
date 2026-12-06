@@ -74,6 +74,30 @@ One process at a time can use a store. At start, any other session with work wai
 
 The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools and `web_fetch` still work.
 
+## What the model is told
+
+Every run of a chat, a job or a bench trial sends the model the same system texts at every step, in this order. A text that would be empty is left out. A sub-run, such as the explorer or the page reader, gets only its own kind's text and the order of authority.
+
+1. The system prompt, `run.system` in the settings.
+2. The order of authority: whose words count most. It comes with the code.
+3. In a coding session, a text about the copy it works in. It comes with the code.
+4. Your standing instructions, `AGENTS.md` in your own folder (`context.own_dir`).
+5. The index of your skills, from `skills/` in your own folder, with the line on how to load one.
+6. Facts about Lamplighter: one line for each part, and where its knowledge ends. It comes with the code, so the model can answer questions about itself.
+7. The session's memory index, as the session's first run read it.
+
+Who can change them:
+
+| Text | You | The loop | The assistant |
+|---|---|---|---|
+| The system prompt | In the settings | No | No: the settings folder is protected |
+| The texts that come with the code | Only by changing the code | No | No: the checkout is protected |
+| `AGENTS.md` | Yes | No | No: your own folder is protected |
+| Skills and tool descriptions (`tools/NAME.md`) | Yes | Proposes one change at a time, tried on the bench | In the service, proposes a skill with `propose_skill`, in use only on your yes |
+| The memory index | With `lamplighter memory` | No | With `remember` and `forget`, some held for your review |
+
+A run started under some texts is never carried on under others. The texts that come with the code are part of the config id, so a new revision that changes them ends a run left open across the upgrade, as a change to the settings does.
+
 ## The service
 
 The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).

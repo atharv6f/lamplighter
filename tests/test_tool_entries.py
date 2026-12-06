@@ -10,7 +10,7 @@ from lamplighter.app.config import load_config
 from lamplighter.app.main import rebuild_of, settings_portable_id, tool_entries
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
-from lamplighter.core import run_tools
+from lamplighter.core import harness_texts, run_tools
 from tests.fake_clock import FakeClock
 from tests.stub_tools import StubTools
 from tests.test_bench_trial import Trial
@@ -51,7 +51,8 @@ def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None
     )
     rebuild = rebuild_of(config)
     assert rebuild.system_texts == spec.system_texts
-    assert len(rebuild.system_texts) == 4
+    assert len(rebuild.system_texts) == 5
+    assert rebuild.system_texts[-1] == harness_texts.ABOUT_LAMPLIGHTER
     # A run lists memory's tools and the explorer beside the built-in ones,
     # as the loop lists them from its spec.
     run_lists = run_tools(

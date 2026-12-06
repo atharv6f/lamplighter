@@ -57,8 +57,8 @@ def test_load_skill_is_listed_only_when_there_is_a_skill(tmp_path: Path) -> None
 def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(
     tmp_path: Path,
 ) -> None:
-    # A limit of 100,000 and a front of about 2,100 tokens leave a room of
-    # about 97,900, and 50 permille of it is about 4,890 tokens: 9,800 bytes
+    # A limit of 100,000 and a front of about 4,280 tokens leave a room of
+    # about 95,720, and 50 permille of it is about 4,786 tokens: 9,570 bytes
     # at 2 bytes a token. The body is under the 30,000 characters of a result.
     own = tmp_path / "own"
     write_skill(own, "kept")
@@ -67,7 +67,7 @@ def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(
     assert [skill.name for skill in config.own.skills] == ["kept"]
     (line,) = config.own.refused
     assert line.startswith("The skill in skills/long is left out: its body would be")
-    assert "over the 48" in line and "context.result_permille" in line
+    assert "over the 47" in line and "context.result_permille" in line
     assert all("long" not in path for path, _ in config.own.files)
 
 
@@ -102,8 +102,8 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
 ) -> None:
     # The local model's limit is 64,536 and the frontier model's 99,000.
     # At 50 permille a body of 8,000 bytes, about 4,000 tokens, is under
-    # the frontier model's share of about 4,840 and over the local one's of
-    # about 3,080.
+    # the frontier model's share of about 4,740 and over the local one's of
+    # about 3,014.
     write_skill(tmp_path / "own", "long", body="x" * 8_000)
     fifty = ("result_permille = 250", "result_permille = 50")
     assert [skill.name for skill in loaded(tmp_path, fifty).own.skills] == ["long"]
@@ -114,7 +114,7 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
     path.write_text(text.replace(*fifty))
     both = load_config(path).own
     assert both.skills == ()
-    assert "over the 3081 that context.result_permille" in both.refused[0]
+    assert "over the 3014 that context.result_permille" in both.refused[0]
 
 
 def test_a_reference_over_the_characters_of_a_result_is_left_out(
@@ -132,13 +132,14 @@ def test_a_reference_over_the_characters_of_a_result_is_left_out(
 
 def test_a_front_over_a_quarter_of_the_limit_stops_everything(tmp_path: Path) -> None:
     # 8,000 bytes of instructions are 4,000 tokens, and the front of about
-    # 6,100 is over a quarter of a limit of 20,000.
+    # 8,000 is over a quarter of a limit of 30,000. With 4,000 bytes the
+    # front is about 6,000, under the quarter of 7,500.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 8_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 30_000")
     with pytest.raises(
-        ValueError, match="^model frontier has a limit of 20000 tokens, under four"
+        ValueError, match="^model frontier has a limit of 30000 tokens, under four"
     ):
         loaded(tmp_path, smaller)
     (own / "AGENTS.md").write_text("a" * 4_000)
@@ -155,7 +156,7 @@ def test_a_skills_index_over_its_cap_stops_everything(tmp_path: Path) -> None:
 def test_a_result_share_under_a_thousand_tokens_stops_everything(
     tmp_path: Path,
 ) -> None:
-    # A room of about 17,950 at 50 permille is about 897 tokens.
+    # A room of about 16,030 at 50 permille is about 801 tokens.
     with pytest.raises(ValueError, match="one result 8.. tokens .* under the least"):
         loaded(
             tmp_path,
@@ -235,17 +236,17 @@ def test_a_load_skill_description_goes_when_every_skill_is_left_out(
 
 
 def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> None:
-    # As above, a front of about 4,100 tokens fits a limit of 20,000. Five
-    # descriptions of 1,000 characters each add about 2,000 tokens over the
-    # code's own, and the front no longer fits a quarter of it.
+    # As above, a front of about 6,000 tokens fits a limit of 30,000. Five
+    # descriptions of 1,000 characters each add about 1,700 tokens over the
+    # code's own, and the front of about 7,700 no longer fits a quarter of it.
     own = tmp_path / "own"
     own.mkdir()
     (own / "AGENTS.md").write_text("a" * 4_000)
-    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000")
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 30_000")
     assert loaded(tmp_path, smaller).own.instructions == "a" * 4_000
     for tool in ("shell", "read_file", "write_file", "edit_file", "web_fetch"):
         write_tool_description(own, f"{tool}.md", "b" * 1_000)
     with pytest.raises(
-        ValueError, match="^model frontier has a limit of 20000 tokens, under four"
+        ValueError, match="^model frontier has a limit of 30000 tokens, under four"
     ):
         loaded(tmp_path, smaller)

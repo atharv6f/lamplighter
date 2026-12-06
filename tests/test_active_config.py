@@ -2,23 +2,33 @@
 
 import asyncio
 import dataclasses
+import json
 from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryBlobStore,
+    InMemoryConfigStore,
+    InMemoryRolloutLedger,
+)
 from lamplighter.app.active_config import NO_CONFIG, active_config
+from lamplighter.app.chat import run_spec
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import (
     config_from_record,
     config_record,
     refused_config,
 )
+from lamplighter.core import harness_texts
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import changed, made_up_record, settings_file
+from tests.fake_clock import FakeClock
 from tests.rollout_kit import override
 from tests.settings_text import GOOD, with_browser, with_local
+from tests.stub_tools import StubTools
 from tests.test_own_files import write_skill, write_tool_description
+from tests.tooling_kit import tooling_for
 
 
 def from_its_record(config: Config, settings: Path) -> Config:
@@ -143,6 +153,26 @@ def test_a_stored_config_runs_under_its_stored_id(tmp_path: Path) -> None:
     config = config_from_record(record, read_place(settings_file(tmp_path)))
     assert config_record_id(config_record(config)) != config_record_id(record)
     assert config.stored_as == config_record_id(record)
+
+
+def test_a_stored_config_runs_with_the_facts_after_your_own_texts(
+    tmp_path: Path,
+) -> None:
+    # A record stored before the facts were in the code holds no trace of
+    # them, since they come with the code: its run gets them all the same,
+    # after its standing instructions and skills.
+    write_skill(tmp_path / "own", "read-first")
+    (tmp_path / "own" / "AGENTS.md").write_text("Answer in metric units.\n")
+    settings = settings_file(tmp_path)
+    record = config_record(load_config(settings))
+    assert "about_lamplighter" not in json.dumps(record)
+    config = config_from_record(record, read_place(settings))
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(1_000))
+    texts = run_spec(config, tooling, "", private=False).system_texts
+    assert texts[0] == config.run.system
+    assert texts[2].startswith("<standing_instructions>")
+    assert texts[3].startswith("<available_skills>")
+    assert texts[4:] == (harness_texts.ABOUT_LAMPLIGHTER,)
 
 
 def test_the_record_of_a_stored_config_is_the_record_again(tmp_path: Path) -> None:

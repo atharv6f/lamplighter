@@ -1,5 +1,5 @@
 # The settings of full_window.toml with a small limit: the prompt may hold
-# 12,000 tokens and one call may ask for 4,000 of output, as a 16,000 token
+# 18,000 tokens and one call may ask for 4,000 of output, as a 22,000 token
 # window would allow. A test fails if anything else differs.
 # Settings for Lamplighter. No secret goes in this file.
 
@@ -181,7 +181,7 @@ action_class = "reversible_write"
 own_dir = "/var/empty"
 # The most the prompt may hold, for any model. A model's own limit is this
 # or its window less the output its calls ask for, whichever is smaller.
-max_prompt_tokens = 12_000
+max_prompt_tokens = 18_000
 # The share of the room, in thousandths, kept word for word after a
 # reduction: the recent part. The room is the limit less the front: the
 # tools and the system texts.
@@ -207,7 +207,7 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
-# Memory is off: a 12,000 token limit cannot hold the memory index.
+# Memory is off: an 18,000 token limit cannot hold the memory index.
 # full_window.toml has it off too, so the two differ only in the limit.
 [memory]
 enabled = false
