@@ -75,8 +75,10 @@ def share_verdict(settled: Sequence[ShareRun], rule: RolloutRule) -> StageVerdic
     so the two sides answer the same checks. Within limits when each side
     has enough of them, the exact test does not find the candidate worse
     at the rule's level, and its cost for each passed occurrence is at
-    most the rule's share of the active side's. `why` is the first that
-    fails.
+    most the rule's share of the active side's. An active side with no
+    pass lets any cost through, and a candidate with no pass beside one
+    that has some is too dear unless it cost nothing. `why` is the first
+    that fails.
 
     It is also the report of a share that ran out of days: with fewer than
     the rule's checked runs on the candidate's side, it says too few runs.
