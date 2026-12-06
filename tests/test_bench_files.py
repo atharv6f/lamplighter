@@ -14,6 +14,7 @@ from lamplighter.app.main import settings_portable_id
 from lamplighter.app.task_files import GATE, TASK_SETS
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import GROUPS, GateRule, rule_hash
+from lamplighter.core import Prices
 
 BENCH = REPO_ROOT / "bench"
 # The dev tasks the spec names, worked out from its seed: ten of the first
@@ -122,6 +123,9 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
     first = load_config(BENCH / "configs" / "local_first.toml")
     local = next(entry for entry in baseline.models if entry.local is not None)
     assert local.profile.stays_on_mac
+    # Free, not unpriced: a local run's cost is known, so the gate's cost
+    # guard can compare two local run sets.
+    assert local.named().prices == Prices(0, 0, 0, 0)
     assert only.models == (local,)
     assert first.models == baseline.models
     private = ("private", "private", ("local",))

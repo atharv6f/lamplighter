@@ -379,6 +379,13 @@ def test_a_candidate_that_passes_nothing_fails_the_guard_unless_it_is_free() -> 
     assert free.guards == (GuardResult(COST_GUARD, True, 1_500, None),)
 
 
+def test_two_free_run_sets_pass_the_guard() -> None:
+    # Two run sets on the model on this Mac, which costs nothing a token.
+    decision = _decided(_side("a", _tasks(20, "pff"), 0), _side("b", FOUR_UP, 0))
+    assert (decision.outcome, decision.why) == ("keep", "better")
+    assert decision.guards == (GuardResult(COST_GUARD, True, 0, 0),)
+
+
 def test_a_fix_for_runs_that_failed_cheaply_is_kept_whatever_it_costs() -> None:
     # A baseline that passes nothing has no cost for a pass to beat.
     cheap_failures = _side("a", _tasks(20, "fff"), 100)

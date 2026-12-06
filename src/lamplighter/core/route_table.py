@@ -14,8 +14,9 @@ class NamedModel:
     """One model entry of the settings, as the core sees it.
 
     `name` is the entry's own name, which routes, the log and the bench use.
-    `prices` is None for a model whose replies are not priced, such as one
-    on this Mac. Such a reply is saved with no cost, never with a cost of 0.
+    `prices` is None for a model whose replies are not priced. Such a reply
+    is saved with no cost, never with a cost of 0. A model on this Mac has
+    prices of 0, since its tokens cost nothing.
     """
 
     name: str
