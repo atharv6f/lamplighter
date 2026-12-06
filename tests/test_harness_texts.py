@@ -8,6 +8,7 @@ import re
 
 import pytest
 
+from lamplighter.app.main import main
 from lamplighter.core import harness_texts as texts
 
 
@@ -190,8 +191,8 @@ def _part_lines() -> list[str]:
 def test_the_facts_about_lamplighter_fit_their_budget() -> None:
     # Every request carries them, and a front must fit four times in each
     # model's limit. The tightest shipped settings, small_window.toml, have
-    # about 250 tokens to spare with them, about 500 bytes.
-    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_800
+    # about 14 tokens to spare with them, about 28 bytes.
+    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 3_150
 
 
 def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:
@@ -216,6 +217,30 @@ def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> 
     sizes = sorted(len(line.encode("utf-8")) for line in lines)
     median = sizes[len(sizes) // 2]
     assert 2 * sizes[-1] <= 3 * median
+
+
+def test_the_facts_say_whose_they_are_and_what_a_missing_tool_means() -> None:
+    # The local model answered as a chat assistant with no facts, and
+    # skipped the step from a missing tool to a part not in this session,
+    # until the first line said both.
+    first = texts.ABOUT_LAMPLIGHTER.splitlines()[1]
+    assert first.startswith("You are Lamplighter, and these are facts about you.")
+    assert "even where chat assistants usually differ" in first
+    assert "A tool named here that you do not have is not in this session" in first
+
+
+@pytest.mark.parametrize(
+    "command",
+    re.findall(r"`lamplighter ([^`]*)`", texts.ABOUT_LAMPLIGHTER),
+)
+def test_each_command_the_facts_name_is_one_the_cli_takes(command: str) -> None:
+    # The facts tell the model to name no other command, so one that is
+    # renamed in the CLI must be renamed here too. A placeholder in capitals
+    # stands for a value the user gives.
+    words = ["made-up" if word.isupper() else word for word in command.split()]
+    with pytest.raises(SystemExit) as ended:
+        main([*words, "--help"])
+    assert ended.value.code == 0
 
 
 def test_the_facts_say_where_the_knowledge_ends() -> None:

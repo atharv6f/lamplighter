@@ -81,11 +81,11 @@ def test_a_memory_setting_at_the_edge_of_its_range_is_taken(
 def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     tmp_path: Path,
 ) -> None:
-    # At 4 bytes a token the built-in tools' front is about 1,990 tokens,
-    # under a quarter of a limit of 8,000. The index's 2,000 more take it
+    # At 4 bytes a token the built-in tools' front is about 2,110 tokens,
+    # under a quarter of a limit of 9,000. The index's 2,000 more take it
     # over, and the refusal says the budget is in it.
     least = (
-        ("max_prompt_tokens = 100_000", "max_prompt_tokens = 8_000"),
+        ("max_prompt_tokens = 100_000", "max_prompt_tokens = 9_000"),
         ("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 4"),
     )
     assert load_config(written(tmp_path, *least)).memory.enabled is False
@@ -98,8 +98,8 @@ def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
 
 
 def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) -> None:
-    # At 50 permille one result's share of the room is about 4,788 tokens
-    # with memory off, and 4,632 with the index's 2,000 and memory's three
+    # At 50 permille one result's share of the room is about 4,776 tokens
+    # with memory off, and 4,620 with the index's 2,000 and memory's three
     # tool specs in the front, the explorer's in both. A body of
     # 9,300 bytes is a result of 4,752 tokens with its wrapper and the
     # repeat warning, at 2 bytes a token, so it fits only the first.
@@ -109,7 +109,7 @@ def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) ->
     assert [skill.name for skill in off.own.skills] == ["long"]
     on = load_config(written(tmp_path, fifty, (OFF, ON)))
     assert on.own.skills == ()
-    assert "about 4752 tokens, over the 4632 that" in on.own.refused[0]
+    assert "about 4752 tokens, over the 4620 that" in on.own.refused[0]
 
 
 def test_the_settings_file_in_the_repo_has_memory_on() -> None:
