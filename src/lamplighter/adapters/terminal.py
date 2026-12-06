@@ -25,6 +25,9 @@ PROMPT = "> "
 REPEAT_LINE = "(This may be a repeat.)"
 _STOP = "stop"
 _STOP_WORDS = (_STOP, "/" + _STOP)
+# Words a chat program commonly leaves on. A line meant only to leave
+# would otherwise go to the model as a message, and cost a model call.
+_LEAVE_WORDS = ("/exit", "/quit")
 _SOURCE = "Channel/terminal"
 _READ_BYTES = 65_536
 # Characters that move the cursor, hide text or reorder it. A newline and a
@@ -40,7 +43,8 @@ class TerminalChannel:
     """One session's conversation in a terminal. Satisfies Channel.
 
     Each line is one message. A line that is `stop` or `/stop`, in any case
-    and with spaces around it, is a stop. A blank line is ignored. Input is
+    and with spaces around it, is a stop. A line that is `/exit` or `/quit`,
+    the same way, ends the input, as its end does. A blank line is ignored. Input is
     read on a daemon thread, so a line can arrive while a run is going on,
     and the thread never keeps the process alive. `ack` does nothing,
     because a terminal cannot give a line again.
@@ -62,7 +66,7 @@ class TerminalChannel:
         self._writer = writer
 
     async def receive(self) -> AsyncGenerator[Inbound]:
-        """Yield each line that has visible text, until the input ends."""
+        """Yield each line that has visible text, until the input ends or you leave."""
         loop = asyncio.get_running_loop()
         lines: asyncio.Queue[str | None] = asyncio.Queue()
         reading = threading.Thread(
@@ -77,7 +81,14 @@ class TerminalChannel:
         while (line := await lines.get()) is not None:
             if not line.strip():
                 continue
-            if line.strip().lower() in _STOP_WORDS:
+            word = line.strip().lower()
+            if word in _LEAVE_WORDS:
+                # The reading thread is left blocked on the input, unlike at
+                # its end. That is safe: it is a daemon, it stops once the
+                # loop is closed, and nothing else in this process reads the
+                # input. A line typed after this is dropped.
+                return
+            if word in _STOP_WORDS:
                 yield self.stop_message()
             else:
                 yield self._inbound("message", line, None)
