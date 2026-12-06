@@ -123,8 +123,11 @@ def cost_per_valid_trial(ledger: Sequence[LedgerRow]) -> int | None:
     """Give the latest held-out run set's cost per priced valid trial, rounded up.
 
     A valid trial is a pass or a fail. A trial with no price is left out,
-    so one run set with a few unpriced trials still gives an estimate.
-    None when no held-out run set has a priced valid trial.
+    so one run set with a few unpriced trials still gives an estimate. A
+    run set whose priced valid trials all cost 0, such as one on the local
+    model alone, is passed over too: a try may call a paid model, and an
+    estimate of 0 would let it past the month's limit unchecked. None when
+    no held-out run set has a valid trial that cost something.
     """
     for row in reversed(ledger):
         if (
@@ -139,7 +142,7 @@ def cost_per_valid_trial(ledger: Sequence[LedgerRow]) -> int | None:
             if trial["outcome"] in ("pass", "fail")
             and trial["micro_dollars"] is not None
         ]
-        if costs:
+        if any(costs):
             return -(-sum(costs) // len(costs))
     return None
 

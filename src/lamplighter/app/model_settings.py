@@ -84,8 +84,9 @@ class LocalServer:
 class ModelEntry:
     """One `[[models]]` table of the settings.
 
-    `prices` is set for an Anthropic model and None for a local one, whose
-    replies are not priced. `local` is set only for a local one.
+    `prices` is set for an Anthropic model and None for a local one, which
+    has no prices in the file; `named` gives the core prices of 0 for it.
+    `local` is set only for a local one.
     """
 
     name: str
@@ -94,7 +95,15 @@ class ModelEntry:
     local: LocalServer | None
 
     def named(self) -> NamedModel:
-        """Give the entry as the core reads it."""
+        """Give the entry as the core reads it.
+
+        A local model runs on this Mac, so its tokens cost nothing: the core
+        gets prices of 0 for it, and its replies are saved with a cost of 0.
+        The entry's own `prices` stay None, so the settings' record, and the
+        config id made from it, do not change.
+        """
+        if self.local is not None:
+            return NamedModel(self.name, self.profile, Prices(0, 0, 0, 0))
         return NamedModel(self.name, self.profile, self.prices)
 
 

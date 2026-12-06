@@ -74,3 +74,23 @@ def test_a_very_large_cost_stays_exact() -> None:
 def test_a_price_table_cannot_be_changed() -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         PRICES.output = 0  # pyright: ignore[reportAttributeAccessIssue]
+
+
+FREE = Prices(input_uncached=0, cache_read=0, cache_write=0, output=0)
+
+
+@pytest.mark.parametrize(
+    "field", ["input_uncached", "cache_read", "cache_write", "output"]
+)
+def test_a_missing_count_at_a_price_of_zero_still_gives_a_cost(field: str) -> None:
+    # A model on this Mac whose server gives no split of the prompt.
+    usage = dataclasses.replace(USAGE, **{field: None})
+    assert cost_micro_dollars(usage, FREE) == 0
+
+
+def test_a_missing_count_at_a_price_of_zero_leaves_the_others_charged() -> None:
+    output_only = Prices(
+        input_uncached=0, cache_read=0, cache_write=0, output=1_000_000
+    )
+    usage = Usage(input_uncached=None, cache_read=None, cache_write=None, output=7)
+    assert cost_micro_dollars(usage, output_only) == 7
