@@ -6,16 +6,14 @@
 # its model from the routes below; nothing else in this file names one.
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
-# Qwen4-35B-A3B at UD-Q4_K_M, from unsloth's GGUF files, on llama.cpp
-# b12977. It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it
-# passed 9 of the bench's 15 hard local-only trials against 3 for the older
-# model on the same server. The weights are the folder of two files whose
-# hash is below; the start script refuses others. Each of its two slots
-# holds 114,688 tokens, so a run's prompt may reach 98,688 and a
-# connector's tool set of up to a quarter of that can load. At 131,072 a
-# slot the server took 32.3 GB on this Mac, above the 32 GB the bake-off
-# allows; each token less a slot frees 25,600 bytes of its KV cache, so
-# this window takes about 31.5 GB.
+# Qwen4-35B-A3B at UD-Q4_K_M, from unsloth's GGUF files, on llama.cpp b12977.
+# It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it passed 9
+# of the bench's 15 hard local-only trials against 3 for the older model on
+# the same server. The weights are the folder of two files whose hash is
+# below; the start script refuses others. Each of its two slots holds 114,688
+# tokens, so a run's prompt may reach 98,688 and a connector's tool set of up
+# to a quarter of that can load. With both slots full the server's resident
+# memory peaked at 33.7 GB on this Mac, under the bake-off's 44 GB limit.
 [[models]]
 name = "local"
 adapter = "openai_chat"

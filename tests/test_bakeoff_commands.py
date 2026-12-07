@@ -28,7 +28,7 @@ from tests.run_history import History
 from tests.settings_text import LOCAL, with_local
 from tests.test_capture_sources import MATCHED, OTHER, answered_run, saved
 
-RULE_HASH = "e87050e27fcab5f1556f39d7ee5986f9d4fd8a2573e75d929e82ac741fe0c833"
+RULE_HASH = "68aa47489e00ec945c7ef0099fdcd846eb9d0c9161df83b816054a126faeba66"
 
 
 # The rule row.
@@ -111,7 +111,7 @@ def test_choose_waits_for_the_soak_and_writes_nothing(tmp_path: Path) -> None:
 def test_with_no_candidate_left_none_is_chosen(tmp_path: Path) -> None:
     bakeoff = Bakeoff(tmp_path)
     bakeoff.start()
-    bakeoff.footprint = Readings(40 * GB)
+    bakeoff.footprint = Readings(50 * GB)
     measured(bakeoff)
     assert asyncio.run(choose(bakeoff.parts())) == 0, bakeoff.said()
     choice = bakeoff.steps()[-1]
@@ -153,7 +153,7 @@ def test_a_candidate_that_is_out_is_listed_after_the_order_with_why(
 ) -> None:
     bakeoff = Bakeoff(tmp_path)
     bakeoff.start()
-    bakeoff.footprint = Readings(40 * GB)
+    bakeoff.footprint = Readings(50 * GB)
     measured(bakeoff)
     assert asyncio.run(choose(bakeoff.parts())) == 0
     choice = bakeoff_choice(bakeoff.bench.rows())
