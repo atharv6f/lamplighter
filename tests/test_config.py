@@ -586,9 +586,9 @@ def test_a_context_setting_just_past_its_range_is_refused_by_the_range_alone(
 def test_the_least_limit_passes_its_range_but_not_the_front_of_the_built_in_tools(
     tmp_path: Path,
 ) -> None:
-    # The front of the built-in tools is about 4,400 tokens at 2 bytes a
+    # The front of the built-in tools is about 4,450 tokens at 2 bytes a
     # token, so a limit of 9,000 is under four fronts. At 4 bytes a token the
-    # front is half as large, about 2,200, and four of them fit in the same
+    # front is half as large, about 2,220, and four of them fit in the same
     # limit.
     least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 9_000")
     with pytest.raises(ValueError, match="limit of 9000 tokens, under four times"):

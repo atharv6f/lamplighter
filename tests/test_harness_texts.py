@@ -191,8 +191,8 @@ def _part_lines() -> list[str]:
 def test_the_facts_about_lamplighter_fit_their_budget() -> None:
     # Every request carries them, and a front must fit four times in each
     # model's limit. The tightest shipped settings, small_window.toml, have
-    # about 86 tokens to spare with them, about 170 bytes.
-    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 3_500
+    # about 33 tokens to spare with them, about 66 bytes.
+    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 3_610
 
 
 def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:
@@ -224,10 +224,12 @@ def test_the_facts_say_whose_they_are_and_what_a_missing_tool_means() -> None:
     # skipped the step from a missing tool to a part not in this session.
     # Told only that questions were about Lamplighter, it still took a
     # request, such as one for something every morning, as a task to start,
-    # so the first line also says to check the parts before acting.
+    # so the first line also says to check the parts before acting, and to
+    # say how Lamplighter does it before any tool call or question.
     first = texts.ABOUT_LAMPLIGHTER.splitlines()[1]
     assert first.startswith("You are Lamplighter, and these are facts about you.")
     assert "Before you answer or act, check whether a part below covers" in first
+    assert "before any tool call or question" in first
     assert "even where chat assistants usually differ" in first
     assert "A tool named here that you do not have is not in this session" in first
 

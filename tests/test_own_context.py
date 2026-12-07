@@ -57,8 +57,8 @@ def test_load_skill_is_listed_only_when_there_is_a_skill(tmp_path: Path) -> None
 def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(
     tmp_path: Path,
 ) -> None:
-    # A limit of 100,000 and a front of about 4,280 tokens leave a room of
-    # about 95,720, and 50 permille of it is about 4,786 tokens: 9,570 bytes
+    # A limit of 100,000 and a front of about 4,450 tokens leave a room of
+    # about 95,550, and 50 permille of it is about 4,777 tokens: 9,554 bytes
     # at 2 bytes a token. The body is under the 30,000 characters of a result.
     own = tmp_path / "own"
     write_skill(own, "kept")
@@ -102,8 +102,8 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
 ) -> None:
     # The local model's limit is 64,536 and the frontier model's 99,000.
     # At 50 permille a body of 8,000 bytes, about 4,000 tokens, is under
-    # the frontier model's share of about 4,731 and over the local one's of
-    # about 2,993.
+    # the frontier model's share of about 4,728 and over the local one's of
+    # about 2,991.
     write_skill(tmp_path / "own", "long", body="x" * 8_000)
     fifty = ("result_permille = 250", "result_permille = 50")
     assert [skill.name for skill in loaded(tmp_path, fifty).own.skills] == ["long"]
@@ -114,7 +114,7 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
     path.write_text(text.replace(*fifty))
     both = load_config(path).own
     assert both.skills == ()
-    assert "over the 2993 that context.result_permille" in both.refused[0]
+    assert "over the 2991 that context.result_permille" in both.refused[0]
 
 
 def test_a_reference_over_the_characters_of_a_result_is_left_out(
@@ -156,8 +156,8 @@ def test_a_skills_index_over_its_cap_stops_everything(tmp_path: Path) -> None:
 def test_a_result_share_under_a_thousand_tokens_stops_everything(
     tmp_path: Path,
 ) -> None:
-    # A room of about 15,780 at 50 permille is about 789 tokens.
-    with pytest.raises(ValueError, match="one result 78. tokens .* under the least"):
+    # A room of about 15,550 at 50 permille is about 777 tokens.
+    with pytest.raises(ValueError, match="one result 77. tokens .* under the least"):
         loaded(
             tmp_path,
             ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000"),
