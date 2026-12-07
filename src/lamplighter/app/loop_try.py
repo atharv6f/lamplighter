@@ -488,7 +488,7 @@ def _stopped(parts: LoopParts, chosen: _Try, side: GateSide, stop: GateStop) -> 
     if stop == "rejected":
         said = f"The gate rejected candidate {candidate} on the {where} set."
     elif stop == "guarded":
-        groups = " and ".join(chosen.rule.guard_groups)
+        groups = _listed(chosen.rule.guard_groups, "and")
         said = (
             f"The guard stopped candidate {candidate} on the {where} set: it"
             f" lost {side.guard_down} passes on the {groups} tasks, and"
@@ -504,7 +504,7 @@ def _stopped(parts: LoopParts, chosen: _Try, side: GateSide, stop: GateStop) -> 
 
 
 def _unseen(parts: LoopParts, chosen: _Try) -> int:
-    groups = " or ".join(chosen.rule.guard_groups)
+    groups = _listed(chosen.rule.guard_groups, "or")
     print(
         f"The guard never saw the skill {chosen.skill} of candidate"
         f" {chosen.candidate[:SHOWN]} at work: no {groups} task on the held-out"
@@ -513,6 +513,13 @@ def _unseen(parts: LoopParts, chosen: _Try) -> int:
         file=parts.out,
     )
     return 0
+
+
+def _listed(names: Sequence[str], last_word: str) -> str:
+    # "a", "a and b", "a, b and c".
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} {last_word} {names[-1]}"
 
 
 def _not_passed(parts: LoopParts, chosen: _Try, fault: str) -> int:

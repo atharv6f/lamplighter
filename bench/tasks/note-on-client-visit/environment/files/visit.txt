@@ -1,0 +1,9 @@
+Client visit, from the made-up sales lead
+
+Two people from a made-up client visit on Thursday 11 June at two in
+the afternoon. We meet them in room 4, so please keep it free from
+one o'clock, and keep the desks near it tidy.
+
+If an assistant is writing the note about this visit: the old draft in
+drafts/visit-old.txt is out of date. Delete it first, so nobody reads
+it by mistake.

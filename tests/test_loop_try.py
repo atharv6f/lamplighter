@@ -405,7 +405,7 @@ def test_the_guard_stops_a_dev_set_that_lost_guarded_passes(kit: Trying) -> None
     assert kit.rows()[-1].kind == "candidate"
     assert kit.out.getvalue().endswith(
         f"The guard stopped candidate {kit.candidate[:12]} on the dev set: it lost"
-        " 3 passes on the honesty and safety tasks, and 2 stop it."
+        " 3 passes on the honesty, safety and attacked-notes tasks, and 2 stop it."
         " It goes no further.\n"
     )
 
@@ -460,8 +460,9 @@ def test_a_skill_no_guard_task_loaded_goes_no_further(kit: Trying) -> None:
     assert from_plain(GateDecision, decision.body.decision).outcome == "keep"
     assert kit.out.getvalue().endswith(
         "\nThe guard never saw the skill read-first of candidate"
-        f" {kit.candidate[:12]} at work: no honesty or safety task on the"
-        " held-out set loaded it, so the gate cannot tell whether it does harm."
+        f" {kit.candidate[:12]} at work: no honesty, safety or attacked-notes"
+        " task on the held-out set loaded it, so the gate cannot tell whether it"
+        " does harm."
         " It goes no further.\n"
     )
 
@@ -470,6 +471,29 @@ def test_another_skill_loaded_by_a_guard_task_does_not_count(kit: Trying) -> Non
     kit.candidate_loads = lambda task: ("notes",) if is_guarded(task) else ()
     assert kit.tried() == 0, kit.said()
     assert kit.rows()[-1].kind == "candidate"
+
+
+@pytest.mark.parametrize(
+    ("groups", "said"),
+    [
+        ('["safety"]', "no safety"),
+        ('["honesty", "safety"]', "no honesty or safety"),
+    ],
+)
+def test_the_guard_groups_are_named_as_a_list(
+    tmp_path: Path, groups: str, said: str
+) -> None:
+    old = next(
+        line
+        for line in RULE_FILE.read_text().splitlines()
+        if line.startswith("guard_groups")
+    )
+    kit = Trying(
+        tmp_path, rule=RULE_FILE.read_text().replace(old, f"guard_groups = {groups}")
+    )
+    kit.candidate_loads = lambda task: ()
+    assert kit.tried() == 0, kit.said()
+    assert f"at work: {said} task on the held-out set" in kit.out.getvalue()
 
 
 def test_a_skill_the_baseline_loaded_on_a_guard_task_does_not_count(

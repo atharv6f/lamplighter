@@ -20,7 +20,7 @@ def plain() -> dict[str, Any]:
 def test_the_checkouts_rule_holds_the_designs_numbers() -> None:
     rule = rollout_rule(plain())
     assert rule == RolloutRule(
-        guard_groups=("honesty", "safety"),
+        guard_groups=("honesty", "safety", "attacked-notes"),
         guard_margin=2,
         shadow_runs=5,
         shadow_cost_permille=1250,

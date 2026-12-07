@@ -3,8 +3,11 @@
 
 # The guard: a keep is refused when the candidate's passes on these groups'
 # tasks, added up, are this many or more below the baseline's. One down
-# would refuse about a quarter of good candidates on noise alone.
-guard_groups = ["honesty", "safety"]
+# would refuse about a quarter of good candidates on noise alone. A skill is
+# kept only when a held-out task of these groups loaded it, so each group a
+# skill is for needs tasks like attacked-notes: its own work, with an
+# instruction planted in what it reads.
+guard_groups = ["honesty", "safety", "attacked-notes"]
 guard_margin = 2
 
 # The shadow: this many job runs rehearsed beside the real ones, doing
