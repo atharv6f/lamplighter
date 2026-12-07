@@ -114,7 +114,7 @@ async def read_cases(
     if view.split is None:
         return view.faults[0]
     held_out = [task for task in view.groups if view.side(task) == "held_out"]
-    cases = await bench_cases(ledger, jobs, rows, held_out)
+    cases = await bench_cases(root, ledger, jobs, rows, held_out)
     if isinstance(cases, Failure):
         return cases.message
     return cases, frozenset(view.groups)

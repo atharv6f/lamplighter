@@ -424,7 +424,7 @@ def _case(known: Known, case_id: str) -> FoundCase | None:
 
 
 def _print_packet(parts: LoopParts, found: FoundCase) -> None:
-    made = packet(found.case, found.events, found.check_output)
+    made = packet(found.case, found.events, found.check_output, found.rules)
     print(json.dumps(made, indent=2, ensure_ascii=False), file=parts.out)
 
 
