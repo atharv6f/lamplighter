@@ -1,0 +1,4 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: order_total multiplies each line's count by its price.
+Rule: An empty order costs nothing.
+Rule: discounted is left as it was.

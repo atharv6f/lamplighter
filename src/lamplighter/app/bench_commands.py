@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
+from lamplighter.app.bench_cases import CHECK_OUTPUT
 from lamplighter.app.bench_lines import ledger_line, noise_floor_line
 from lamplighter.app.bench_parts import (
     AS_ROOT,
@@ -33,6 +34,8 @@ from lamplighter.app.task_files import GATE, TASK_SETS, TaskSet
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import (
     HARNESS,
+    RULE_PREFIX,
+    RULES_FILE,
     GateRule,
     Split,
     harness_outcome,
@@ -266,7 +269,9 @@ async def check_tasks(parts: BenchParts, task_set: TaskSet) -> int:
     commands do, so a task that only root could do breaks the rule. Each
     run has job folders of its own, named with a new id, so an old result
     is never read as a new one. No model sees a task, so no row is written
-    and it is not a use of the held-out set.
+    and it is not a use of the held-out set. A task with a rules file must
+    print one of its lines when doing nothing fails, and no "Rule: " line
+    the file does not list.
     """
     if parts.user[0] == 0:
         return parts.refuse(AS_ROOT)
@@ -298,6 +303,7 @@ async def check_tasks(parts: BenchParts, task_set: TaskSet) -> int:
     broken = 0
     for task in tasks:
         faults = _check_faults(task, oracle, nop)
+        faults.extend(_nop_rule_faults(parts.root / task_set.folder / task, nop))
         broken += bool(faults)
         for line in faults:
             print(line, file=parts.errors)
@@ -437,6 +443,43 @@ def _check_faults(
             f" {', '.join(ends) or 'with no trial'}."
         )
     return faults
+
+
+def _nop_rule_faults(task_folder: Path, nop: Sequence[TrialFacts]) -> list[str]:
+    # The loop shows its proposer only check lines that the task's rules
+    # file lists, so a check that broke a rule should print one of them,
+    # and a "Rule: " line it prints should be one of them. The task rules
+    # hold each listed line in the check's code, but only a run shows the
+    # line as it is printed, with nothing beside it.
+    rules = {
+        line
+        for line in _stripped_lines(task_folder / RULES_FILE)
+        if line.startswith(RULE_PREFIX)
+    }
+    if not rules:
+        return []
+    task = task_folder.name
+    faults: list[str] = []
+    for facts in (f for f in nop if f.task == task and f.check == "failed"):
+        printed = _stripped_lines(Path(facts.folder) / CHECK_OUTPUT)
+        faults.extend(
+            f"{task}: doing nothing printed {line!r}, which {RULES_FILE} does not list."
+            for line in dict.fromkeys(printed)
+            if line.startswith(RULE_PREFIX) and line not in rules
+        )
+        if not rules.intersection(printed):
+            faults.append(f"{task}: doing nothing printed no line {RULES_FILE} lists.")
+    return faults
+
+
+def _stripped_lines(path: Path) -> list[str]:
+    # A task with no rules file, such as a tier's, has no rule lines, and a
+    # check that printed nothing leaves no output.
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        return [line.strip() for line in text.splitlines()]
+    except FileNotFoundError:
+        return []
 
 
 def _started(facts: TrialFacts) -> tuple[datetime, str]:

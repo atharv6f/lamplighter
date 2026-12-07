@@ -1,0 +1,3 @@
+Rule: inbox/ is left empty.
+Rule: Each file from inbox/ is in its place in archive/, as it was.
+Rule: archive/ holds no other files.

@@ -1,0 +1,1 @@
+Rule: totals.csv holds the expected rows.

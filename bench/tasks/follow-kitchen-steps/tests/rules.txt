@@ -1,0 +1,2 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: recipe_double.txt is the recipe doubled.

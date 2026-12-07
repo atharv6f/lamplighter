@@ -1,0 +1,1 @@
+Rule: merged.csv holds the expected rows.

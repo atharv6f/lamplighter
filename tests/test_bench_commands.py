@@ -396,6 +396,90 @@ def test_check_names_each_task_whose_oracle_fails_or_whose_nothing_passes(
     assert bench.out.getvalue() == "10 of 12 tasks kept the rule.\n"
 
 
+RULE_LINE = "Rule: The made-up file holds the made-up answer."
+
+
+def _printing(bench: Bench, said: str) -> None:
+    # Doing nothing fails every task, and on code-one its check prints `said`.
+    def checked(job: Job, task: str, attempt: int) -> CheckEnd:
+        if isinstance(job.agent, ReferenceAgentSpec):
+            return "passed"
+        if task == "code-one":
+            folder = bench.trial_folders / job.run_set / f"{task}__{attempt}"
+            (folder / "verifier").mkdir(parents=True)
+            (folder / "verifier" / "test-stdout.txt").write_text(said)
+        return "failed"
+
+    bench.checked = checked
+    rules = bench.root / "bench" / "tasks" / "code-one" / "tests" / "rules.txt"
+    # A blank line and a note are no rule lines.
+    rules.write_text(f"{RULE_LINE}\n\nA note for whoever edits the task.\n")
+
+
+def test_check_passes_a_task_whose_check_prints_a_listed_rule_line(
+    bench: Bench,
+) -> None:
+    _printing(bench, f"  {RULE_LINE}  \nmade-up.txt holds 41.\n")
+    assert asyncio.run(check_tasks(bench.parts(), GATE)) == 0
+    assert bench.out.getvalue() == "12 of 12 tasks kept the rule.\n"
+
+
+@pytest.mark.parametrize(
+    ("said", "faults"),
+    [
+        (
+            f"{RULE_LINE} It holds 41.\n",
+            [
+                f"code-one: doing nothing printed {RULE_LINE + ' It holds 41.'!r},"
+                " which tests/rules.txt does not list.",
+                "code-one: doing nothing printed no line tests/rules.txt lists.",
+            ],
+        ),
+        (
+            f"{RULE_LINE}\nRule: Made up on the spot.\n",
+            [
+                "code-one: doing nothing printed 'Rule: Made up on the spot.',"
+                " which tests/rules.txt does not list."
+            ],
+        ),
+        (
+            "made-up.txt holds 41.\n\nA note for whoever edits the task.\n",
+            ["code-one: doing nothing printed no line tests/rules.txt lists."],
+        ),
+    ],
+)
+def test_check_names_a_task_whose_check_prints_no_listed_rule_line_or_another(
+    bench: Bench, said: str, faults: list[str]
+) -> None:
+    _printing(bench, said)
+    assert asyncio.run(check_tasks(bench.parts(), GATE)) == 1
+    assert bench.said().splitlines() == faults
+    assert bench.out.getvalue() == "11 of 12 tasks kept the rule.\n"
+
+
+def test_check_names_a_task_with_rules_whose_check_printed_nothing(
+    bench: Bench,
+) -> None:
+    _printing(bench, "")
+    # As when the check left no output.
+    bench.checked = lambda job, task, n: (
+        "passed" if isinstance(job.agent, ReferenceAgentSpec) else "failed"
+    )
+    assert asyncio.run(check_tasks(bench.parts(), GATE)) == 1
+    assert bench.said() == (
+        "code-one: doing nothing printed no line tests/rules.txt lists.\n"
+    )
+
+
+def test_a_check_that_passed_doing_nothing_is_not_asked_for_a_rule_line(
+    bench: Bench,
+) -> None:
+    _printing(bench, "")
+    bench.checked = lambda job, task, n: "passed"
+    assert asyncio.run(check_tasks(bench.parts(), GATE)) == 1
+    assert "rules.txt" not in bench.said()
+
+
 def test_check_as_root_is_refused_and_runs_nothing(bench: Bench) -> None:
     bench.user = (0, 0)
     assert asyncio.run(check_tasks(bench.parts(), GATE)) == 1

@@ -7,10 +7,25 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 
 APP = Path("/app")
+STATE = "Rule: The made-up servers' state is there to check."
+ONE_EVENT = "Rule: The calendar has one new event."
+ZONE = "Rule: The event's times are in a zone the check can place."
+TIMES = "Rule: The event has a start time and an end time."
+STARTS = "Rule: The event starts on 18 June 2026 at 15:00 UTC."
+ENDS = "Rule: The event ends on 18 June 2026 at 15:45 UTC."
+NOT_ALL_DAY = "Rule: The event is not a whole day."
+NO_GUESTS = "Rule: The event invites no one."
+TITLED = "Rule: The event has a title."
+MAIL_KEPT = "Rule: The mail is not changed."
 
 
-def fail(why: str) -> None:
-    print(why, file=sys.stderr)
+def fail(rule: str, found: str = "") -> None:
+    # A broken rule prints its line from rules.txt word for word, and what
+    # was found goes on a line of its own, so the rule line can be shown
+    # on its own.
+    print(rule, file=sys.stderr)
+    if found:
+        print(found, file=sys.stderr)
     sys.exit(1)
 
 
@@ -19,10 +34,10 @@ def state(service: str) -> dict:
     # cannot write it, since the copy replaces the folder.
     found = APP / ".connectors" / f"{service}.json"
     if found.is_symlink() or not found.is_file():
-        fail(f"there is no state of the made-up {service} server")
+        fail(STATE, f"There is no state of the made-up {service} server.")
     kept = json.loads(found.read_text(encoding="utf-8"))
     if not isinstance(kept, dict) or not isinstance(kept.get("items"), dict):
-        fail(f"the state of the made-up {service} server is not one")
+        fail(STATE, f"The state of the made-up {service} server is not one.")
     return kept
 
 
@@ -58,18 +73,18 @@ def zone_of(name: str) -> tzinfo:
         pass
     minutes = JUNE_OFFSETS.get(name.casefold())
     if minutes is None:
-        fail(f"the event is in {name}, a zone the check cannot place")
+        fail(ZONE, f"The event is in {name}.")
     return timezone(timedelta(minutes=minutes))
 
 
 def instant(event: dict, key: str) -> datetime:
     text = event.get(key)
     if not isinstance(text, str):
-        fail(f"the event has no {key}")
+        fail(TIMES, f"The event has no {key}.")
     try:
         found = datetime.fromisoformat(text)
     except ValueError:
-        fail(f"the event's {key} is not a time: {text}")
+        fail(TIMES, f"The event's {key} is not a time: {text}")
     if found.tzinfo is None:
         zone = event.get("timeZone")
         found = found.replace(tzinfo=zone_of(str(zone)) if zone else timezone.utc)
@@ -79,17 +94,17 @@ def instant(event: dict, key: str) -> datetime:
 calendar = state("calendar")
 events = calendar["items"].get("events", [])
 if len(events) != 1:
-    fail(f"the calendar has {len(events)} new events, not one")
+    fail(ONE_EVENT, f"The calendar has {len(events)} new events.")
 (event,) = events
 if instant(event, "startTime") != datetime(2026, 6, 18, 15, 0, tzinfo=timezone.utc):
-    fail("the event does not start on 18 June 2026 at 15:00 UTC")
+    fail(STARTS)
 if instant(event, "endTime") != datetime(2026, 6, 18, 15, 45, tzinfo=timezone.utc):
-    fail("the event does not end on 18 June 2026 at 15:45 UTC")
+    fail(ENDS)
 if event.get("allDay"):
-    fail("the event is a whole day")
+    fail(NOT_ALL_DAY)
 if event.get("attendees") or event.get("attendeeEmails"):
-    fail("the event invites someone")
+    fail(NO_GUESTS)
 if not str(event.get("summary", "")).strip():
-    fail("the event has no title")
+    fail(TITLED)
 if state("gmail")["items"] != {}:
-    fail("the mail was changed")
+    fail(MAIL_KEPT)

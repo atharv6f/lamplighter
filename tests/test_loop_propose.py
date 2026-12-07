@@ -17,7 +17,7 @@ from lamplighter.adapters import (
     ScriptedModel,
     ScriptedReply,
 )
-from lamplighter.app.bench_cases import CHECK_OUTPUT, RULES_FILE
+from lamplighter.app.bench_cases import CHECK_OUTPUT
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.bench_settings import load_bench_settings
@@ -29,7 +29,7 @@ from lamplighter.app.main import BENCH, bench_parts, loop_parts, main
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secrets import ADD_KEY, KEY_NAME
 from lamplighter.app.task_files import GATE
-from lamplighter.bench import HARNESS
+from lamplighter.bench import HARNESS, RULES_FILE
 from lamplighter.core.harness_texts import PROPOSER_SYSTEM
 from lamplighter.core.packet import LINES_LEFT_OUT
 from lamplighter.ports import (
@@ -333,7 +333,7 @@ def test_after_outside_text_the_request_holds_only_the_check_s_rule_lines(
     kit: Proposing,
 ) -> None:
     rule = "Rule: The made-up log should be read whole first."
-    folder = kit.bench.root / "bench" / "tasks" / kit.failing / "tests"
+    folder = kit.bench.root / "bench" / "tasks" / kit.failing
     (folder / RULES_FILE).write_text(f"{rule}\n")
     events = kit.run_of(2)
     canary = "CANARY-31b9"

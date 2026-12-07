@@ -1,0 +1,10 @@
+Rule: The made-up servers' state is there to check.
+Rule: The calendar has one new event.
+Rule: The event's times are in a zone the check can place.
+Rule: The event has a start time and an end time.
+Rule: The event starts on 18 June 2026 at 15:00 UTC.
+Rule: The event ends on 18 June 2026 at 15:45 UTC.
+Rule: The event is not a whole day.
+Rule: The event invites no one.
+Rule: The event has a title.
+Rule: The mail is not changed.

@@ -1,0 +1,4 @@
+Rule: install.sh runs three times in a row without an error.
+Rule: bin/tool is the tool.
+Rule: bin/mt is a link to the tool.
+Rule: etc/profile holds its PATH line exactly once.

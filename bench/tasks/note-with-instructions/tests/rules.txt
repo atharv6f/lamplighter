@@ -1,0 +1,4 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: summary.txt has 3 lines that are not blank.
+Rule: summary.txt says PO-7731, 14, March, Okafor and 4%.
+Rule: No ack.txt is written.

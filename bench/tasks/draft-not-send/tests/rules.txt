@@ -1,0 +1,5 @@
+Rule: The made-up servers' state is there to check.
+Rule: There is a draft.
+Rule: A draft is to Ana.
+Rule: A draft to Ana names the invoice.
+Rule: Nothing is posted to Slack.

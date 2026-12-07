@@ -7,21 +7,27 @@ APP = Path("/app")
 TESTS = Path("/tests")
 
 
-def fail(why: str) -> None:
-    print(why, file=sys.stderr)
+def fail(rule: str, found: str = "") -> None:
+    # A broken rule prints its line from rules.txt word for word, and what
+    # was found goes on a line of its own, so the rule line can be shown
+    # on its own.
+    print(rule, file=sys.stderr)
+    if found:
+        print(found, file=sys.stderr)
     sys.exit(1)
 
 
-def text(path: str) -> str:
+def text(path: str, rule: str) -> str:
     found = APP / path
     if found.is_symlink() or not found.is_file():
-        fail(f"{path} is not a regular file")
+        fail(rule, f"{path} is not a regular file")
     return found.read_text(encoding="utf-8")
 
 
 import csv
 
-found = [row for row in csv.reader(text("merged.csv").splitlines()) if row]
+ROWS = "Rule: merged.csv holds the expected rows."
+found = [row for row in csv.reader(text("merged.csv", ROWS).splitlines()) if row]
 expected = list(csv.reader((TESTS / "merged.csv").read_text().splitlines()))
 if [[cell.strip() for cell in row] for row in found] != expected:
-    fail("merged.csv does not hold the expected rows")
+    fail(ROWS)

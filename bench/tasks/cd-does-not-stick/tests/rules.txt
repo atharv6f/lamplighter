@@ -1,0 +1,1 @@
+Rule: project/sub/out/result.txt holds the build's result.

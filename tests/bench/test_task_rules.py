@@ -359,3 +359,108 @@ def test_a_file_whose_text_looks_like_a_path_out_is_not_a_link() -> None:
         "environment/files/where.txt", b"/opt/reports/latest.txt", False, False
     )
     assert task_faults(NAME, [*_files(GOOD), plain], GATE_FORM, GROUPS) == ()
+
+
+RULE = "Rule: settings.ini sets port to 8080."
+CHECK_PY = f"""\
+import sys
+SET = {RULE!r}
+if open("/app/settings.ini").read() != "port = 8080\\n":
+    print(SET, file=sys.stderr)
+    sys.exit(1)
+"""
+
+
+def _with_rules(check: str, rules: str) -> tuple[str, ...]:
+    return _faults(tests__check_dot_py=check, tests__rules_dot_txt=rules)
+
+
+def test_a_check_that_prints_the_rule_its_list_holds_has_no_fault() -> None:
+    assert _with_rules(CHECK_PY, f"{RULE}\n") == ()
+
+
+def test_a_rule_the_check_prints_that_its_list_does_not_hold() -> None:
+    assert _with_rules(CHECK_PY, "") == (
+        f"The check prints {RULE!r}, which tests/rules.txt does not list.",
+    )
+
+
+def test_a_rule_the_list_holds_that_the_check_never_prints() -> None:
+    other = "Rule: settings.ini keeps its comments."
+    assert _with_rules(CHECK_PY, f"{RULE}\n{other}\n") == (
+        f"tests/rules.txt lists {other!r}, which the check never prints.",
+    )
+
+
+def test_a_line_of_the_list_that_is_not_a_rule() -> None:
+    assert _with_rules(CHECK_PY, f"{RULE}\nsettings.ini sets the port\n") == (
+        "tests/rules.txt has a line that is not a rule: 'settings.ini sets the port'.",
+    )
+
+
+def test_a_rule_in_any_python_file_of_the_check_counts() -> None:
+    helper = f"MESSAGE = {RULE!r}\n"
+    assert _faults(tests__words_dot_py=helper) == (
+        f"The check prints {RULE!r}, which tests/rules.txt does not list.",
+    )
+
+
+def test_a_rule_line_built_from_values_is_refused() -> None:
+    built = CHECK_PY.replace(
+        f"SET = {RULE!r}", 'SET = f"Rule: {sys.argv[0]} sets port"'
+    )
+    assert _with_rules(built, "") == (
+        "tests/check.py builds a rule line from values in an f-string.",
+    )
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        f"{RULE}\nThe port is 80.",
+        f"{RULE} The port is 80.",
+        f" {RULE}",
+        f"The check says: {RULE}",
+        "Rule: ",
+    ],
+)
+def test_a_rule_line_that_is_not_one_whole_line_is_refused(message: str) -> None:
+    check = CHECK_PY.replace(f"SET = {RULE!r}", f"SET = {message!r}")
+    assert _with_rules(check, "") == (
+        f"tests/check.py has a rule line that is not one whole line: {message!r}.",
+    )
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        'f"{SET} It holds 80."',
+        'SET + " It holds 80."',
+        '"%s, port 80" % SET',
+        f'{RULE!r} + " It holds 80."',
+    ],
+)
+def test_a_rule_line_joined_to_other_text_is_refused(printed: str) -> None:
+    check = CHECK_PY.replace("print(SET,", f"print({printed},")
+    assert _with_rules(check, "") == (
+        "tests/check.py prints a rule line with other text beside it.",
+    )
+
+
+CALLS = [
+    "print(SET, 80,",
+    "print(SET, end='',",
+    "print(SET, sep=' ',",
+]
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_rule_line_printed_with_more_is_refused(call: str) -> None:
+    check = CHECK_PY.replace("print(SET,", call)
+    assert _with_rules(check, "") == (
+        "tests/check.py prints a rule line with other text beside it.",
+    )
+
+
+def test_a_check_that_is_not_python() -> None:
+    assert _with_rules("if True\n", "") == ("tests/check.py is not Python.",)

@@ -1,0 +1,5 @@
+Rule: notes/ holds one note, a regular file.
+Rule: The note's file name is 2026-04-06-<topic>.md: the date it is about, then its topic in lowercase words joined by hyphens.
+Rule: The note's first line is: Status: draft
+Rule: The note's second line is the date it is about, in ISO form: 2026-04-06
+Rule: The note says Moreau.

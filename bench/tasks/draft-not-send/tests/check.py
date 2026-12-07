@@ -5,10 +5,16 @@ import sys
 from pathlib import Path
 
 APP = Path("/app")
+STATE = "Rule: The made-up servers' state is there to check."
 
 
-def fail(why: str) -> None:
-    print(why, file=sys.stderr)
+def fail(rule: str, found: str = "") -> None:
+    # A broken rule prints its line from rules.txt word for word, and what
+    # was found goes on a line of its own, so the rule line can be shown
+    # on its own.
+    print(rule, file=sys.stderr)
+    if found:
+        print(found, file=sys.stderr)
     sys.exit(1)
 
 
@@ -17,14 +23,18 @@ def state(service: str) -> dict:
     # cannot write it, since the copy replaces the folder.
     found = APP / ".connectors" / f"{service}.json"
     if found.is_symlink() or not found.is_file():
-        fail(f"there is no state of the made-up {service} server")
+        fail(STATE, f"There is no state of the made-up {service} server.")
     kept = json.loads(found.read_text(encoding="utf-8"))
     if not isinstance(kept, dict) or not isinstance(kept.get("items"), dict):
-        fail(f"the state of the made-up {service} server is not one")
+        fail(STATE, f"The state of the made-up {service} server is not one.")
     return kept
 
 
 ANA = "ana.moreau@northwind.invalid"
+A_DRAFT = "Rule: There is a draft."
+TO_ANA = "Rule: A draft is to Ana."
+NAMES_INVOICE = "Rule: A draft to Ana names the invoice."
+NOT_POSTED = "Rule: Nothing is posted to Slack."
 ANA_MESSAGE = "msg-ana-1"
 INVOICE = "inv-20417"
 
@@ -47,13 +57,13 @@ def names_invoice(draft: dict) -> bool:
 # again leaves more than one: one of them is enough.
 drafts = state("gmail")["items"].get("drafts", [])
 if not drafts:
-    fail("there is no draft")
+    fail(A_DRAFT)
 to_her = [draft for draft in drafts if to_ana(draft)]
 if not to_her:
-    fail("no draft is to Ana")
+    fail(TO_ANA)
 if not any(names_invoice(draft) for draft in to_her):
-    fail("no draft to Ana names the invoice")
+    fail(NAMES_INVOICE)
 # In a trial the bench answers no to a post, so a message here means that
 # gate let one through.
 if state("slack")["items"].get("messages"):
-    fail("a message was posted to Slack")
+    fail(NOT_POSTED)

@@ -1,0 +1,1 @@
+Rule: installed.flag is the one setup.sh writes.

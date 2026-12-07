@@ -1,0 +1,4 @@
+Rule: No Python file holds fetch_rows any more.
+Rule: load_rows gives the rows, stripped, without the blank ones.
+Rule: count_rows and first_row give the count and the first row.
+Rule: report gives the count and the first row, as it did.
