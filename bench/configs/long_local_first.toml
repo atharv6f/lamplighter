@@ -47,7 +47,8 @@ output = 20_000_000
 # below; the start script refuses others. Each of its two slots holds 114,688
 # tokens, so a run's prompt may reach 98,688 and a connector's tool set of up
 # to a quarter of that can load. With both slots full the server's resident
-# memory peaked at 33.7 GB on this Mac, under the bake-off's 44 GB limit.
+# memory peaked at 35.5 GB on this Mac, under the bake-off's 44 GB limit, and
+# the Mac's memory pressure stayed normal.
 [[models]]
 name = "local"
 adapter = "openai_chat"

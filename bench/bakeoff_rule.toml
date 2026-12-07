@@ -3,11 +3,12 @@
 # ledger with its hash. A change after that is a new rule row that names
 # the one it replaces and says why.
 
-# The most a candidate's server may hold at its peak. The smaller of
-# 44 GB and what this Mac's GPU may keep wired, measured before the rule
-# row is written. It was 32 GB until Qwen4-35B-A3B became the local model:
-# its weights alone are 35.2 GB, and with its window of 114,688 tokens a
-# slot its server peaked at 33.7 GB with both slots full.
+# The most a candidate's server may hold at its peak. The smaller of 44 GB and
+# what this Mac's GPU may keep wired, measured before the rule row is written.
+# It was 32 GB until Qwen4-35B-A3B became the local model: its weights alone
+# are 35.2 GB, and with its window of 114,688 tokens a slot its server peaked
+# at 35.5 GB on this Mac with both slots full, while the Mac's memory pressure
+# stayed normal.
 memory_limit_bytes = 44_000_000_000
 # A candidate within this many points out of 100 of the best share of
 # usable replies is tied with it, and the tied are ordered by speed.
