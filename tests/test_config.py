@@ -21,7 +21,14 @@ from lamplighter.app.config import (
 from lamplighter.app.main import build_models, needs_key
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
-from lamplighter.core import ContextSettings, Prices, Route, RunSettings, SubRunSettings
+from lamplighter.core import (
+    ContextSettings,
+    Prices,
+    Route,
+    RunSettings,
+    SubRunSettings,
+    prompt_limit,
+)
 from lamplighter.ports import ModelProfile
 from tests.redaction_kit import made_up_key
 from tests.settings_text import GOOD, with_browser, with_local
@@ -390,6 +397,14 @@ def test_the_settings_file_in_the_repo_keeps_a_private_session_on_this_mac() -> 
     assert local.local.base_url == "http://127.0.0.1:9931"
     assert local.local.server == "llama.cpp b12977"
     assert local.local.weights_sha256.startswith("c47832eade4e")
+    # A connector's tools load when the prompt limit is four times their
+    # size; Gmail's real set is about 20,500 tokens.
+    limit = prompt_limit(
+        local.profile.window,
+        config.run.model_max_output,
+        config.context.max_prompt_tokens,
+    )
+    assert limit // 4 >= 20_500
     assert local.prices is None
     assert config.routes[0] == Route("private", "private", ("local",))
 

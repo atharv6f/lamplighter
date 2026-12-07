@@ -39,13 +39,18 @@ output = 20_000_000
 # b12977. It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it
 # passed 9 of the bench's 15 hard local-only trials against 3 for the older
 # model on the same server. The weights are the folder of two files whose
-# hash is below; the start script refuses others.
+# hash is below; the start script refuses others. Each of its two slots
+# holds 114,688 tokens, so a run's prompt may reach 98,688 and a
+# connector's tool set of up to a quarter of that can load. At 131,072 a
+# slot the server took 32.3 GB on this Mac, above the 32 GB the bake-off
+# allows; each token less a slot frees 25,600 bytes of its KV cache, so
+# this window takes about 31.5 GB.
 [[models]]
 name = "local"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9931"
-window = 65_536
+window = 114_688
 max_output = 16_000
 tool_calls = true
 cache_hints = 0
