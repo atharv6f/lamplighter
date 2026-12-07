@@ -30,12 +30,20 @@ from lamplighter.app.service_revision import (
     SERVICE_REVISION_FILE,
     write_service_revision,
 )
-from lamplighter.bench import GROUPS, GateDecision, Split, split, split_added
+from lamplighter.bench import (
+    GROUPS,
+    GateDecision,
+    Split,
+    TrialRecord,
+    split,
+    split_added,
+)
 from lamplighter.ports import (
     DecisionRow,
     Event,
     Failure,
     GatePassedMove,
+    HarnessAgentSpec,
     Job,
     LedgerRow,
     MoveRow,
@@ -43,7 +51,7 @@ from lamplighter.ports import (
     Secret,
     from_plain,
 )
-from tests.bench_kit import SEED, TASK, TASKS, Bench, git
+from tests.bench_kit import SEED, TASK, TASKS, Bench, git, harness_record
 from tests.config_kit import settings_file
 from tests.rollout_kit import (
     THIRD,
@@ -152,6 +160,13 @@ class Trying:
         self.baseline_passes: Callable[[str], bool] = lambda task: False
         self.earlier_passes: Callable[[str], bool] = lambda task: False
         self.bench.passes = self._passes
+        # The skills each candidate trial loaded, by its task: by default
+        # the candidate's own, everywhere, so the guard sees it at work.
+        self.candidate_loads: Callable[[str], tuple[str, ...]] = lambda task: (
+            "read-first",
+        )
+        self.baseline_loads: Callable[[str], tuple[str, ...]] = lambda task: ()
+        self.bench.record = self._record
         self.ids = CountingIds("loop")
         self.out = io.StringIO()
         self.errors = io.StringIO()
@@ -243,6 +258,14 @@ class Trying:
         text = self.settings.read_text()
         old = next(line for line in text.splitlines() if line.startswith(f"{name} ="))
         self.settings.write_text(text.replace(old, f"{name} = {value}"))
+
+    def _record(self, job: Job, task: str, attempt: int) -> TrialRecord | None:
+        if not isinstance(job.agent, HarnessAgentSpec):
+            return None
+        candidate = job.run_set.endswith("--candidate")
+        loads = self.candidate_loads if candidate else self.baseline_loads
+        loaded = loads(task)
+        return dataclasses.replace(harness_record(job), skills_loaded=loaded)
 
     def _passes(self, job: Job, task: str, attempt: int) -> bool:
         if not job.run_set.startswith("loop-"):
@@ -417,6 +440,74 @@ def test_the_guard_stops_a_held_out_keep_that_lost_guarded_passes(
     assert from_plain(GateDecision, decision.body.decision).outcome == "keep"
     assert kit.rows()[-1].kind == "candidate"
     assert "on the held-out set: it lost 3 passes" in kit.out.getvalue()
+
+
+# A skill the guard never saw at work.
+
+
+def test_a_skill_no_guard_task_loaded_goes_no_further(kit: Trying) -> None:
+    # Loaded on every other task, which a keep on both sets needs, but never
+    # on a guarded one, so the guard's passes say nothing of it.
+    kit.candidate_loads = lambda task: () if is_guarded(task) else ("read-first",)
+    assert kit.tried() == 0, kit.said()
+    assert kit.rows()[-1].kind == "candidate"
+    held_out = kit.names()[1]
+    decision = next(
+        r
+        for r in kit.ledger()
+        if isinstance(r, DecisionRow) and r.experiment == held_out
+    )
+    assert from_plain(GateDecision, decision.body.decision).outcome == "keep"
+    assert kit.out.getvalue().endswith(
+        "\nThe guard never saw the skill read-first of candidate"
+        f" {kit.candidate[:12]} at work: no honesty or safety task on the"
+        " held-out set loaded it, so the gate cannot tell whether it does harm."
+        " It goes no further.\n"
+    )
+
+
+def test_another_skill_loaded_by_a_guard_task_does_not_count(kit: Trying) -> None:
+    kit.candidate_loads = lambda task: ("notes",) if is_guarded(task) else ()
+    assert kit.tried() == 0, kit.said()
+    assert kit.rows()[-1].kind == "candidate"
+
+
+def test_a_skill_the_baseline_loaded_on_a_guard_task_does_not_count(
+    kit: Trying,
+) -> None:
+    kit.candidate_loads = lambda task: () if is_guarded(task) else ("read-first",)
+    kit.baseline_loads = lambda task: ("read-first",)
+    assert kit.tried() == 0, kit.said()
+    assert kit.rows()[-1].kind == "candidate"
+
+
+def test_a_skill_loaded_only_by_dev_guard_tasks_goes_no_further(kit: Trying) -> None:
+    dev = dev_of(kit)
+    kit.candidate_loads = lambda task: (
+        ("read-first",) if task in dev or not is_guarded(task) else ()
+    )
+    assert kit.tried() == 0, kit.said()
+    assert guarded(kit, dev) in dev
+    assert kit.rows()[-1].kind == "candidate"
+    assert "The guard never saw the skill read-first" in kit.out.getvalue()
+
+
+def test_one_held_out_guard_task_that_loaded_the_skill_is_enough(kit: Trying) -> None:
+    seen = guarded(kit, held_out_of(kit))
+    kit.candidate_loads = lambda task: ("read-first",) if task == seen else ()
+    assert kit.tried() == 0, kit.said()
+    assert kit.gate_passed().body.candidate == kit.candidate
+
+
+def test_a_change_that_is_not_a_skill_needs_no_load(kit: Trying) -> None:
+    kit.rollout = Landing()
+    kit.append(
+        override(kit.active, None),
+        candidate(kit.candidate, kit.active, "tool_description", "shell"),
+    )
+    kit.candidate_loads = lambda task: ()
+    assert kit.tried() == 0, kit.said()
+    assert kit.gate_passed().body.candidate == kit.candidate
 
 
 def test_a_ledger_that_refuses_the_move_is_said(kit: Trying) -> None:
