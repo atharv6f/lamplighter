@@ -22,6 +22,7 @@ from tests.rollout_kit import (
     reverted,
     shadow,
     whole_rollout,
+    withdrawn,
 )
 from tests.rollout_kit import in_share as rows_in_share
 from tests.test_loop_limits import costing, held_start
@@ -30,6 +31,8 @@ from tests.test_rollout_ticker import the_rule
 SHOWN_FIRST, SHOWN_SECOND = FIRST[:8], SECOND[:8]
 # Not the checkout's own, so a number taken from there shows.
 LIMITS = LoopLimits(month_dollars=45, held_out_uses_per_month=3)
+# The day every row of the rollout kit is written on, unless moved.
+DAY = "2026-11-29"
 # The wait's approval, as the service writes it.
 WAIT = dataclasses.replace(YOU, kind="wait")
 
@@ -47,7 +50,7 @@ def facts(
         settled=settled,
         untagged=untagged,
         unmeasured=unmeasured,
-        month="2026-11",
+        day=DAY,
         rule=the_rule(),
         limits=LIMITS,
     )
@@ -75,6 +78,7 @@ def test_a_loop_that_did_nothing_yet_says_so_in_every_line() -> None:
     assert loop_lines(facts([])) == [
         "Loop:",
         "  In use: no config yet.",
+        "  Moves today: none.",
         "  Candidate: none.",
         "  Held-out uses: 0 in all, 0 this month of 3, 0 since the last refresh of 10.",
         "  Loop spend this month: $0.00 of $45.",
@@ -111,6 +115,55 @@ def test_the_config_in_use_says_since_when_and_what_made_it_active() -> None:
     assert line([*whole_rollout(), back], "In use") == (
         f"config {SHOWN_FIRST}, since 2026-11-29 (made active by a revert)."
     )
+
+
+def at(row: RolloutRow, when: str) -> RolloutRow:
+    return dataclasses.replace(row, at=when)
+
+
+def test_each_move_of_the_day_is_named_in_its_order() -> None:
+    # The day of a promotion and two reverts, which "In use" shows only
+    # as the last revert.
+    rows = [
+        *whole_rollout(),
+        at(reverted(FIRST, SECOND), f"{DAY}T12:31:00.000Z"),
+        at(reverted(SECOND, FIRST), f"{DAY}T12:45:00.000Z"),
+    ]
+    assert line(rows, "Moves today") == (
+        f"10:00 {SHOWN_FIRST} made active by config use;"
+        f" 10:00 {SHOWN_SECOND} passed the gate;"
+        f" 10:00 {SHOWN_SECOND} began its shadow;"
+        f" 10:00 {SHOWN_SECOND} began its share;"
+        f" 10:00 {SHOWN_SECOND} promoted by you;"
+        f" 12:31 reverted to {SHOWN_FIRST}, leaving {SHOWN_SECOND};"
+        f" 12:45 reverted to {SHOWN_SECOND}, leaving {SHOWN_FIRST} (UTC)."
+    )
+
+
+def test_only_the_day_s_moves_are_named_and_no_other_row() -> None:
+    earlier = [at(row, "2026-11-28T23:59:00.000Z") for row in in_the_gate()]
+    proposed = candidate(THIRD, FIRST)
+    left = withdrawn(SECOND, "too_few_runs")
+    by_hand = at(override(THIRD, FIRST, candidate=THIRD), f"{DAY}T23:59:59.999Z")
+    assert line([*earlier, proposed, left, by_hand], "Moves today") == (
+        f"10:00 {SHOWN_SECOND} withdrawn (too few runs);"
+        f" 23:59 {THIRD[:8]} promoted by you, as an override (UTC)."
+    )
+    assert line(earlier, "Moves today") == "none."
+    assert line([*earlier, withdrawn(SECOND)], "Moves today") == (
+        f"10:00 {SHOWN_SECOND} withdrawn by you (UTC)."
+    )
+    waited = report(SECOND, "share", wait=True)
+    by_wait = promoted(
+        SECOND, waited.row_id, approved_by=WAIT, at=f"{DAY}T08:00:00.000Z"
+    )
+    assert line([*rows_in_share(), waited, by_wait], "Moves today").endswith(
+        f"08:00 {SHOWN_SECOND} promoted by the wait (UTC)."
+    )
+
+
+def in_the_gate() -> list[RolloutRow]:
+    return [override(FIRST, None), candidate(SECOND, FIRST), gate_passed(SECOND, FIRST)]
 
 
 def test_a_candidate_before_the_share_says_its_stage_and_since_when() -> None:

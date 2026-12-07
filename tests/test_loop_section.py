@@ -110,11 +110,15 @@ def test_the_section_is_the_loop_as_it_stood_at_the_day_s_end(loop: Loop) -> Non
     for row in (plan, use):
         assert asyncio.run(loop.bench.ledger.append(row)) is None
     before = section(parts(loop), "2026-11-29")
-    assert before[2] == "  Candidate: none."
-    assert before[3].startswith("  Held-out uses: 0 in all, 0 this month")
+    assert before[2] == (
+        f"  Moves today: 10:00 {FIRST[:8]} made active by config use (UTC)."
+    )
+    assert before[3] == "  Candidate: none."
+    assert before[4].startswith("  Held-out uses: 0 in all, 0 this month")
     after = section(parts(loop), "2026-12-01")
-    assert after[2] == f"  Candidate: {SHOWN}, past the gate, since 2026-12-01."
-    assert after[3].startswith("  Held-out uses: 1 in all, 1 this month")
+    assert after[2] == f"  Moves today: 10:00 {SHOWN} passed the gate (UTC)."
+    assert after[3] == f"  Candidate: {SHOWN}, past the gate, since 2026-12-01."
+    assert after[4].startswith("  Held-out uses: 1 in all, 1 this month")
 
 
 def test_the_untagged_cases_are_those_loop_failures_lists(loop: Loop) -> None:
@@ -136,11 +140,11 @@ def test_a_candidate_in_share_counts_the_jobs_settled_by_the_day_s_end(
     made = parts(
         loop, rollout=rollout.ledger, jobs=rollout.jobs, log=rollout.logs, rule=rule
     )
-    assert section(made, "2026-11-29")[2] == (
+    assert section(made, "2026-11-29")[3] == (
         f"  Candidate: {SHOWN}, share, 2 of 2 checked jobs, 2 passed."
         " Active side 2 of 2."
     )
-    assert section(made, "2026-11-30")[2].startswith(
+    assert section(made, "2026-11-30")[3].startswith(
         f"  Candidate: {SHOWN}, share, 3 of 2 checked jobs, 3 passed."
     )
 
@@ -181,7 +185,7 @@ def test_rows_added_after_one_past_the_day_s_end_are_not_read(loop: Loop) -> Non
     appended(loop.rollout, override(FIRST, None), past, *gate)
     lines = section(parts(loop), "2026-11-29")
     assert lines[1].startswith(f"  In use: config {FIRST[:8]},")
-    assert lines[2] == "  Candidate: none."
+    assert lines[3] == "  Candidate: none."
 
 
 def stored(loop: Loop, record: JsonObject) -> str:

@@ -100,7 +100,7 @@ async def _facts(parts: LoopReportParts, day: str) -> LoopFacts | str:
         settled=settled,
         untagged=untagged,
         unmeasured=unmeasured,
-        month=day[:7],
+        day=day,
         rule=parts.rule,
         limits=LoopLimits(
             month_dollars=parts.settings.month_dollars,
