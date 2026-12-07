@@ -46,15 +46,16 @@ slots=$(field concurrent_requests)
 # repeating a path or a key it already wrote. Qwen4 takes its card's
 # setting for thinking mode, the one its bench trials ran with. Every
 # setting leaves the presence penalty at 0, which every server already
-# uses, so it is not sent. Qwen4's other layers keep a state of fixed size,
-# which no token adds to, so only its 11 full-attention layers count:
-# 11 layers x 2 KV heads x 256 x 2 bytes, for both the keys and the values.
+# uses, so it is not sent. Qwen4's recurrent layers keep a state of fixed
+# size, which no token adds to. Its KV size is the one llama.cpp b12977
+# allocated on this Mac: 20,480 bytes for the keys and values of its 10
+# attention layers, and 5,120 for the keys its attention indexer keeps.
 #   Qwen4-35B-A3B: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF (its
 #   card, at revision 85a5118, read on 5 December 2026)
 #   Qwen3.6-35B-A3B: https://huggingface.co/Qwen/Qwen3.6-35B-A3B
 #   Qwen3.8-27B: https://huggingface.co/Qwen/Qwen3.8-27B
 case $(basename "$weights") in
-  *Qwen4-35B-A3B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=22528 ;;
+  *Qwen4-35B-A3B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=25600 ;;
   *Qwen3.6-35B-A3B*) temp=0.6 top_p=0.95 top_k=20 min_p=0 kv_bytes=20480 ;;
   *Qwen3.8-27B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=65536 ;;
   *)

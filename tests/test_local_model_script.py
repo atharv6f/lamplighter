@@ -164,7 +164,7 @@ def test_weights_of_a_model_with_no_known_sampling_are_refused(tmp_path: Path) -
 
 def test_each_model_s_kv_size_and_sampling_reach_mlx_lm(tmp_path: Path) -> None:
     for weights, kv_bytes, temp in (
-        ("Qwen4-35B-A3B-4bit", 22_528, "1.0"),
+        ("Qwen4-35B-A3B-4bit", 25_600, "1.0"),
         ("Qwen3.6-35B-A3B-4bit", 20_480, "0.6"),
         ("Qwen3.8-27B-4bit", 65_536, "1.0"),
     ):
