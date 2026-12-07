@@ -43,11 +43,14 @@ slots=$(field concurrent_requests)
 # layers, KV heads and head size. Qwen3.6 takes the card's setting for
 # precise coding, because the work here is tool calls and code; its setting
 # for general tasks adds a presence penalty that pushes the model away from
-# repeating a path or a key it already wrote. Every setting leaves the
-# presence penalty at 0, which every server already uses, so it is not sent.
-# Qwen4's other layers keep a state of fixed size, which no token adds to,
-# so only its 11 full-attention layers count: 11 x 2 KV heads x 256 x 2.
-#   Qwen4-35B-A3B: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF
+# repeating a path or a key it already wrote. Qwen4 takes its card's
+# setting for thinking mode, the one its bench trials ran with. Every
+# setting leaves the presence penalty at 0, which every server already
+# uses, so it is not sent. Qwen4's other layers keep a state of fixed size,
+# which no token adds to, so only its 11 full-attention layers count:
+# 11 layers x 2 KV heads x 256 x 2 bytes, for both the keys and the values.
+#   Qwen4-35B-A3B: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF (its
+#   card, at revision 85a5118, read on 5 December 2026)
 #   Qwen3.6-35B-A3B: https://huggingface.co/Qwen/Qwen3.6-35B-A3B
 #   Qwen3.8-27B: https://huggingface.co/Qwen/Qwen3.8-27B
 case $(basename "$weights") in

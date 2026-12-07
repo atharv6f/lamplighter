@@ -123,7 +123,7 @@ uv run lamplighter telegram pair --zone ZONE   # for example Pacific/Auckland; s
 uv run lamplighter service install             # write the launchd agents and start them
 ```
 
-`install --model NAME --weights PATH` also starts the model on this Mac. `install` also writes the screen's two agents, which serve the screen of the active config and of the candidate in rollout, and stay down when there is none. The other commands:
+`install --model NAME --weights PATH` also starts the model on this Mac; PATH is a file, or the folder of weights split over several files. `install` also writes the screen's two agents, which serve the screen of the active config and of the candidate in rollout, and stay down when there is none. The other commands:
 
 ```
 uv run lamplighter service status     # what it is doing, or when it was last alive
@@ -332,7 +332,7 @@ Start an entry's server in the foreground with its weights:
 scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FOLDER
 ```
 
-`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M`, which holds the two files of unsloth's UD-Q4_K_M GGUF. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
+`lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M`, which holds the two files of unsloth's UD-Q4_K_M GGUF and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
 

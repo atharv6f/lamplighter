@@ -105,8 +105,9 @@ def local_model(
         return f"The settings have no model entry named {name}."
     if entry.local is None or not entry.profile.stays_on_mac:
         return f"{name} does not stay on this Mac."
-    if not weights.is_file():
-        return f"The weights file {weights} was not found."
+    # Weights split over several files are given as their folder.
+    if not weights.is_file() and not weights.is_dir():
+        return f"The weights {weights} were not found."
     return LocalModel(settings.resolve(), name, weights.resolve())
 
 

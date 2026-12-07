@@ -133,8 +133,17 @@ def test_llama_server_is_given_the_first_part_of_split_weights(
     )
 
 
-def test_a_folder_of_weights_with_no_first_part_is_refused(tmp_path: Path) -> None:
-    found = started_from_folder(tmp_path, "made-up-00002-of-00002.gguf")
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ("made-up-00002-of-00002.gguf",),
+        ("made-up-00001-of-00002.gguf", "other-00001-of-00002.gguf"),
+    ],
+)
+def test_a_folder_of_weights_without_one_first_part_is_refused(
+    tmp_path: Path, parts: tuple[str, ...]
+) -> None:
+    found = started_from_folder(tmp_path, *parts)
     assert found.returncode == 1
     assert "no single first part of the weights in" in found.stderr
     assert "ARGS" not in found.stdout
