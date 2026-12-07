@@ -83,7 +83,7 @@ Every run of a chat, a job or a bench trial sends the model the same system text
 3. In a coding session, a text about the copy it works in. It comes with the code.
 4. Your standing instructions, `AGENTS.md` in your own folder (`context.own_dir`).
 5. The index of your skills, from `skills/` in your own folder, with the line on how to load one.
-6. Facts about Lamplighter: a line that says the facts are the assistant's own and what a missing tool means, one line for each part, and where its knowledge ends. It comes with the code, so the model can answer questions about itself.
+6. Facts about Lamplighter: a line that says the facts are the assistant's own, to start from them when a request touches a part, with one example, and what a missing tool means, one line for each part, and where its knowledge ends. It comes with the code, so the model can answer questions about itself.
 7. The session's memory index, as the session's first run read it.
 
 Who can change them:

@@ -102,8 +102,8 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
 ) -> None:
     # The local model's limit is 64,536 and the frontier model's 99,000.
     # At 50 permille a body of 8,000 bytes, about 4,000 tokens, is under
-    # the frontier model's share of about 4,740 and over the local one's of
-    # about 3,002.
+    # the frontier model's share of about 4,731 and over the local one's of
+    # about 2,993.
     write_skill(tmp_path / "own", "long", body="x" * 8_000)
     fifty = ("result_permille = 250", "result_permille = 50")
     assert [skill.name for skill in loaded(tmp_path, fifty).own.skills] == ["long"]
@@ -114,7 +114,7 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
     path.write_text(text.replace(*fifty))
     both = load_config(path).own
     assert both.skills == ()
-    assert "over the 3002 that context.result_permille" in both.refused[0]
+    assert "over the 2993 that context.result_permille" in both.refused[0]
 
 
 def test_a_reference_over_the_characters_of_a_result_is_left_out(
