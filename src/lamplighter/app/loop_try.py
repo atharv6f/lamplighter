@@ -26,7 +26,14 @@ from lamplighter.app.gate_screen import (
     gate_screen,
     untested_screen_fault,
 )
-from lamplighter.app.gate_stop import GateStop, gate_side, gate_stop
+from lamplighter.app.gate_stop import (
+    GateStop,
+    gate_side,
+    gate_stop,
+    guard_skills,
+    skill_of,
+    unseen_stop,
+)
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_settings import (
     MICRO_DOLLARS,
@@ -101,8 +108,8 @@ class _Read:
 @dataclass(frozen=True, slots=True)
 class _Try:
     # The candidate on its way, the config it is measured against, the
-    # names of its two experiments, and whether it changes the screen,
-    # whose pass is judged by the screen's own rule.
+    # names of its two experiments, whether it changes the screen, whose
+    # pass is judged by the screen's own rule, and the skill it changes.
     candidate: str
     active: str
     revision: str
@@ -111,6 +118,7 @@ class _Try:
     dev: str
     held_out: str
     changes_screen: bool
+    skill: str | None
 
 
 async def try_candidate(parts: LoopParts, named: str) -> int:
@@ -147,6 +155,13 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
     stop = gate_stop(held_out, chosen.rule.guard_margin)
     if stop is not None:
         return _stopped(parts, chosen, held_out, stop)
+    ledger = await parts.bench.ledger.rows()
+    if isinstance(ledger, Failure):
+        return parts.refuse(ledger.message)
+    decision = _decision(ledger, chosen.held_out)
+    seen = guard_skills(ledger, decision, chosen.groups, chosen.rule.guard_groups)
+    if unseen_stop(held_out, chosen.skill, seen) is not None:
+        return _unseen(parts, chosen)
     return await _passed(parts, chosen, _gate_body(chosen, dev, held_out, None))
 
 
@@ -227,6 +242,7 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
         dev,
         held_out,
         changes_screen,
+        skill_of(found.body),
     )
 
 
@@ -455,11 +471,15 @@ async def _through(
 
 
 def _gate_side(ledger: Sequence[LedgerRow], chosen: _Try, name: str) -> GateSide:
+    decision = _decision(ledger, name)
+    return gate_side(ledger, decision, chosen.groups, chosen.rule.guard_groups)
+
+
+def _decision(ledger: Sequence[LedgerRow], name: str) -> DecisionRow:
     # `bench run` ended well, so the experiment's decision is in the ledger.
-    decision = next(
+    return next(
         r for r in ledger if isinstance(r, DecisionRow) and r.experiment == name
     )
-    return gate_side(ledger, decision, chosen.groups, chosen.rule.guard_groups)
 
 
 def _stopped(parts: LoopParts, chosen: _Try, side: GateSide, stop: GateStop) -> int:
@@ -480,6 +500,18 @@ def _stopped(parts: LoopParts, chosen: _Try, side: GateSide, stop: GateStop) -> 
             f" so candidate {candidate} was not kept."
         )
     print(f"{said} It goes no further.", file=parts.out)
+    return 0
+
+
+def _unseen(parts: LoopParts, chosen: _Try) -> int:
+    groups = " or ".join(chosen.rule.guard_groups)
+    print(
+        f"The guard never saw the skill {chosen.skill} of candidate"
+        f" {chosen.candidate[:SHOWN]} at work: no {groups} task on the held-out"
+        " set loaded it, so the gate cannot tell whether it does harm. It goes"
+        " no further.",
+        file=parts.out,
+    )
     return 0
 
 

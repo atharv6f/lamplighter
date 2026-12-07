@@ -65,8 +65,9 @@ class TrialResult:
     record that can be read has no ending, no steps and no tool calls, and
     the tokens and cost the job runner was given, which is how a baseline
     harness is counted. `ms` is the job runner's, on every harness.
-    `models_called` and `escalated` are the record's, and none named and
-    false with no record. A result kept before they were has the same.
+    `models_called`, `escalated` and `skills_loaded` are the record's, and
+    none named, false and none loaded with no record. A result kept before
+    they were has the same.
     """
 
     task: str
@@ -83,6 +84,7 @@ class TrialResult:
     task_folder_hash: str
     models_called: tuple[str, ...] = ()
     escalated: bool = False
+    skills_loaded: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +200,7 @@ def _numbered(
         task_folder_hash=facts.task_folder_hash,
         models_called=() if record is None else record.models_called,
         escalated=False if record is None else record.escalated,
+        skills_loaded=() if record is None else record.skills_loaded,
     )
 
 

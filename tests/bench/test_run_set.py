@@ -192,6 +192,29 @@ def test_a_harness_trial_names_the_models_its_run_asked() -> None:
     assert (second.models_called, second.escalated) == ((), False)
 
 
+def test_a_harness_trial_names_the_skills_its_run_loaded() -> None:
+    found = whole_trials()
+    loaded = dataclasses.replace(RECORD, skills_loaded=("notes",))
+    found[0] = dataclasses.replace(found[0], record=record_text(loaded))
+    first, second = built_run_set(PLAN, found).trials[:2]
+    assert (first.skills_loaded, second.skills_loaded) == (("notes",), ())
+
+
+def test_a_run_set_kept_before_its_skills_were_named_reads_with_none() -> None:
+    plain = to_plain(built_run_set(PLAN, whole_trials()))
+    assert isinstance(plain, dict)
+    trials = plain["trials"]
+    assert isinstance(trials, list)
+    for trial in trials:
+        assert isinstance(trial, dict)
+        trial["skills_loaded"] = ["notes"]
+    assert {t.skills_loaded for t in from_stored(RunSet, plain).trials} == {("notes",)}
+    for trial in trials:
+        assert isinstance(trial, dict)
+        del trial["skills_loaded"]
+    assert {t.skills_loaded for t in from_stored(RunSet, plain).trials} == {()}
+
+
 def test_a_run_set_kept_before_its_models_were_named_reads_with_none() -> None:
     plain = to_plain(built_run_set(PLAN, whole_trials()))
     assert isinstance(plain, dict)
