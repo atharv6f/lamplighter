@@ -110,9 +110,9 @@ def run_requests(
         messages = rebuild_messages(events[:place])
         if isinstance(messages, Failure):
             return messages
-        # A session's memory index was sent in every request of it. Its runs
-        # had no connector sets, as only a chat on the built-in tools is
-        # captured.
+        # A session's memory index was sent in every request of it. The
+        # rebuild lists no connector tools, so the line after the facts is
+        # made as for a run with no set to load.
         sent = told_what_it_lacks(Front(rebuild.tools, rebuild.system_texts), False)
         front = session_front(sent, events)
         request = ModelRequest(

@@ -1,6 +1,7 @@
 """A run lists a connector tool only when it is granted and its set is loaded."""
 
 import asyncio
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -20,6 +21,7 @@ from lamplighter.core.connector_grant import (
     offered_entries,
     server_of,
 )
+from lamplighter.core.harness_texts import ABOUT_LAMPLIGHTER
 from lamplighter.core.load_tools import (
     LOAD_TOOLS,
     WithLoadTools,
@@ -328,6 +330,20 @@ def test_the_session_s_memory_index_counts_in_the_size() -> None:
     with_memory = replace(GRANTED, memory=MEMORY)
     assert not load_answer("notes.read", with_memory, [], listed).is_error
     assert load_answer("notes.read", with_memory, [snapshot], listed).is_error
+
+
+def test_the_line_of_tools_lacked_counts_in_the_size() -> None:
+    # The same bytes of system text, once as the facts, which a request
+    # follows with the line of the tools they name that it lacks.
+    def size(texts: tuple[str, ...]) -> int:
+        spec = replace(GRANTED, system_texts=texts)
+        refused = load_answer("notes.read", spec, [], tools("x" * 60_000).list_tools())
+        found = re.search(r"would take about (\d+) tokens", refused.text)
+        assert found is not None, refused.text
+        return int(found.group(1))
+
+    plain = size(("x" * len(ABOUT_LAMPLIGHTER.encode("utf-8")),))
+    assert size((ABOUT_LAMPLIGHTER,)) > plain
 
 
 def test_two_calls_of_one_id_in_a_reply_are_kept_apart() -> None:

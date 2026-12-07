@@ -1,6 +1,7 @@
 """The front of every prompt: the tools and the system texts, the same at every step.
 
-The front is built once from the settings and your own folder. It holds
+The front is built from the settings and your own folder, and the line
+after the facts from the tools each request is sent. It holds
 no date and no count that grows, and no id but a coding run's copy's,
 which stays the same for the run, so the provider's cache of it holds
 from one step to the next. Pure.
@@ -17,6 +18,7 @@ from lamplighter.core.harness_texts import (
     TOOLS_THE_FACTS_NAME,
     not_in_this_session,
 )
+from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import ToolSpec
 
 # The texts of the front that come with the code and not with the settings.
@@ -74,21 +76,22 @@ def front_texts(
     return tuple(texts)
 
 
-def told_what_it_lacks(front: Front, connectors: bool) -> Front:
+def told_what_it_lacks(front: Front, can_load: bool) -> Front:
     """Give the front with a line after the facts naming the tools they name
     that the front's tools lack.
 
     The line is made from the tools the request is sent, so a review, which
     has no memory, or a rehearsal, which cannot propose, is told so.
-    `load_tools` comes and goes as connector sets load, so it counts as
-    there whenever the run has `connectors`, and the line stays the same at
-    every step. A front with no facts, as a sub-run's, or that lacks none
-    of their tools, is given back as it is.
+    `load_tools` is listed only while some set is not loaded yet, so it
+    counts as there whenever the run `can_load` one, that is when it is
+    granted a set it did not load from the start, and the line stays the
+    same at every step. A front with no facts, as a sub-run's, or that
+    lacks none of their tools, is given back as it is.
     """
     if ABOUT_LAMPLIGHTER not in front.system:
         return front
     there = {tool.name for tool in front.tools}
-    if connectors:
+    if can_load:
         there.add(LOAD_TOOLS)
     lacking = [name for name in TOOLS_THE_FACTS_NAME if name not in there]
     if not lacking:
@@ -96,6 +99,11 @@ def told_what_it_lacks(front: Front, connectors: bool) -> Front:
     at = front.system.index(ABOUT_LAMPLIGHTER) + 1
     told = (*front.system[:at], not_in_this_session(lacking), *front.system[at:])
     return Front(front.tools, told)
+
+
+def can_load_a_set(spec: RunSpec) -> bool:
+    """Say whether a run is granted a connector set it did not load from the start."""
+    return any(each.name not in spec.preloaded_sets for each in spec.connector_sets)
 
 
 def skills_index(skills: Sequence[SkillEntry]) -> str:

@@ -1,5 +1,6 @@
 """The system texts of the front: their order, those left out, the index."""
 
+import dataclasses
 import re
 
 import pytest
@@ -15,7 +16,7 @@ from lamplighter.core import (
     skills_index,
     told_what_it_lacks,
 )
-from lamplighter.core.connector_grant import LOAD_TOOLS
+from lamplighter.core.connector_grant import LOAD_TOOLS, GrantedSet
 from lamplighter.core.harness_texts import (
     ABOUT_LAMPLIGHTER,
     AUTHORITY_ORDER,
@@ -24,8 +25,10 @@ from lamplighter.core.harness_texts import (
     not_in_this_session,
 )
 from lamplighter.core.memory_tools import MEMORY_TOOL_NAMES
+from lamplighter.core.prompt_front import can_load_a_set
 from lamplighter.core.sub_run_kinds import READ_PAGES
 from lamplighter.ports import Event, ToolSpec
+from tests.run_history import SPEC
 
 SYSTEM = "You are a made-up helper."
 SKILLS = (SkillEntry("zeta", "Made-up last."), SkillEntry("alpha", "Made-up first."))
@@ -139,9 +142,9 @@ def _tools(*names: str) -> tuple[ToolSpec, ...]:
     )
 
 
-def _told(names: tuple[str, ...], connectors: bool = False) -> tuple[str, ...]:
+def _told(names: tuple[str, ...], can_load: bool = False) -> tuple[str, ...]:
     front = Front(_tools(*names), front_texts(SYSTEM, None, ()))
-    return told_what_it_lacks(front, connectors).system
+    return told_what_it_lacks(front, can_load).system
 
 
 def test_a_front_is_told_which_tools_of_the_facts_it_lacks_after_them() -> None:
@@ -170,12 +173,25 @@ def test_a_front_that_lacks_none_of_the_tools_is_left_as_it_is() -> None:
     assert texts == (SYSTEM, AUTHORITY_ORDER, ABOUT_LAMPLIGHTER)
 
 
-def test_load_tools_counts_as_there_whenever_the_run_has_connectors() -> None:
+def test_load_tools_counts_as_there_whenever_the_run_can_load_a_set() -> None:
     # It leaves the list once every set is loaded, and the line must not
     # change from one step to the next.
     others = tuple(name for name in TOOLS_THE_FACTS_NAME if name != "load_tools")
-    assert _told(others, connectors=True)[-1] == ABOUT_LAMPLIGHTER
+    assert _told(others, can_load=True)[-1] == ABOUT_LAMPLIGHTER
     assert _told(others)[-1] == not_in_this_session(("load_tools",))
+
+
+def test_a_run_can_load_a_set_only_when_one_is_granted_and_not_preloaded() -> None:
+    # A job's sets are all loaded from the start, so it never has
+    # load_tools and is told so.
+    notes = GrantedSet("notes", "Made-up notes.", ("notes__find",))
+    files = GrantedSet("files", "Made-up files.", ("files__get",))
+    granted = dataclasses.replace(SPEC, connector_sets=(notes, files))
+    assert not can_load_a_set(SPEC)
+    assert can_load_a_set(granted)
+    assert can_load_a_set(dataclasses.replace(granted, preloaded_sets=("notes",)))
+    preloaded = dataclasses.replace(granted, preloaded_sets=("files", "notes"))
+    assert not can_load_a_set(preloaded)
 
 
 def test_a_front_with_no_facts_is_told_nothing() -> None:

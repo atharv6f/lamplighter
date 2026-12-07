@@ -21,7 +21,11 @@ from lamplighter.core.context_plan import (
 )
 from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
 from lamplighter.core.model_step import call_for_summary, call_model
-from lamplighter.core.prompt_front import Front, told_what_it_lacks
+from lamplighter.core.prompt_front import (
+    Front,
+    can_load_a_set,
+    told_what_it_lacks,
+)
 from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.run_deps import Deps
@@ -100,9 +104,7 @@ def _front(
 ) -> Front:
     # With memory on, the front holds the session's memory index, the same
     # one for every run of the session.
-    front = told_what_it_lacks(
-        Front(tools, spec.system_texts), bool(spec.connector_sets)
-    )
+    front = told_what_it_lacks(Front(tools, spec.system_texts), can_load_a_set(spec))
     return front if spec.memory is None else session_front(front, events)
 
 
