@@ -315,14 +315,15 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 33
+    assert len(lines) == 34
     assert "Questions and refusals: none" in lines
     # No memory was proposed that day, and the store holds nothing.
-    assert lines[-7] == "Memory: none"
+    assert lines[-8] == "Memory: none"
     # The loop has done nothing yet.
-    assert lines[-6:] == [
+    assert lines[-7:] == [
         "Loop:",
         "  In use: no config yet.",
+        "  Moves today: none.",
         "  Candidate: none.",
         "  Held-out uses: 0 in all, 0 this month of 4, 0 since the last refresh of 10.",
         "  Loop spend this month: $0.00 of $40.",

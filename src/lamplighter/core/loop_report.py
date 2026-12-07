@@ -7,12 +7,17 @@ from lamplighter.core.loop_limits import held_out_counts, month_spend
 from lamplighter.core.rollout_rule import RolloutRule
 from lamplighter.core.share_report import ShareRun
 from lamplighter.ports import (
+    GatePassedMove,
     LedgerRow,
+    MoveBody,
     MoveRow,
     OverrideRow,
     PromotedMove,
+    RevertedMove,
     Rollout,
     RolloutRow,
+    ShadowMove,
+    ShareMove,
     last_made_active,
     rollout_state,
 )
@@ -40,7 +45,7 @@ class LoopFacts:
     share report. `untagged` counts the failure cases with no type, or
     says why they could not be read. `unmeasured` names the unmeasured
     skills in use, or says why they could not be read.
-    `month` is the day's UTC month, as `YYYY-MM`.
+    `day` is the report's UTC day, as `YYYY-MM-DD`.
     """
 
     rows: Sequence[RolloutRow]
@@ -48,19 +53,21 @@ class LoopFacts:
     settled: Sequence[ShareRun]
     untagged: int | str
     unmeasured: Sequence[str] | str
-    month: str
+    day: str
     rule: RolloutRule
     limits: LoopLimits
 
 
 def loop_lines(facts: LoopFacts) -> list[str]:
     """Give the Loop section, under its title."""
-    uses = held_out_counts(facts.ledger, facts.month, facts.rule.refresh_new_tasks)
-    spent = month_spend(facts.ledger, facts.rows, facts.month)
+    month = facts.day[:7]
+    uses = held_out_counts(facts.ledger, month, facts.rule.refresh_new_tasks)
+    spent = month_spend(facts.ledger, facts.rows, month)
     limits = facts.limits
     return [
         "Loop:",
         f"  In use: {_in_use(facts.rows)}",
+        f"  Moves today: {_moves_on(facts.rows, facts.day)}",
         f"  Candidate: {_candidate(facts)}",
         f"  Held-out uses: {uses.total} in all, {uses.this_month} this month of"
         f" {limits.held_out_uses_per_month}, {uses.since_refresh} since the last"
@@ -101,9 +108,49 @@ def _made_by(row: OverrideRow | MoveRow) -> str:
             return "made active by config use"
         return "promoted by you, as an override"
     if isinstance(row.body, PromotedMove):
-        by = "the wait" if row.body.approved_by.kind == "wait" else "you"
-        return f"promoted by {by}"
+        return f"promoted by {_promoted_by(row.body)}"
     return "made active by a revert"
+
+
+def _promoted_by(body: PromotedMove) -> str:
+    return "the wait" if body.approved_by.kind == "wait" else "you"
+
+
+def _moves_on(rows: Sequence[RolloutRow], day: str) -> str:
+    # "In use" names only the last move that made a config active, so a
+    # day with a promotion and a revert would show the revert alone. The
+    # moves are named in the order the ledger took them, which two writers
+    # can make a little out of time order.
+    said = [
+        f"{row.at[11:16]} {_moved(row)}"
+        for row in rows
+        if isinstance(row, OverrideRow | MoveRow) and row.at.startswith(day)
+    ]
+    return f"{'; '.join(said)} (UTC)." if said else "none."
+
+
+def _moved(row: OverrideRow | MoveRow) -> str:
+    if isinstance(row, OverrideRow):
+        return f"{row.body.config[:_SHOWN]} {_made_by(row)}"
+    return _stage_moved(row.body)
+
+
+def _stage_moved(body: MoveBody) -> str:
+    # Only a revert has no candidate: it names the configs it moves between.
+    if isinstance(body, RevertedMove):
+        return f"reverted to {body.to[:_SHOWN]}, leaving {body.leaves[:_SHOWN]}"
+    shown = str(body.candidate)[:_SHOWN]
+    if isinstance(body, GatePassedMove):
+        return f"{shown} passed the gate"
+    if isinstance(body, ShadowMove):
+        return f"{shown} began its shadow"
+    if isinstance(body, ShareMove):
+        return f"{shown} began its share"
+    if isinstance(body, PromotedMove):
+        return f"{shown} promoted by {_promoted_by(body)}"
+    if body.why == "you":
+        return f"{shown} withdrawn by you"
+    return f"{shown} withdrawn ({body.why.replace('_', ' ')})"
 
 
 def _candidate(facts: LoopFacts) -> str:
