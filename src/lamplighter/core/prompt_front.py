@@ -9,17 +9,27 @@ from one step to the next. Pure.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from lamplighter.core.connector_grant import LOAD_TOOLS
 from lamplighter.core.harness_texts import (
     ABOUT_LAMPLIGHTER,
     AUTHORITY_ORDER,
     LOAD_SKILL_LINE,
+    TOOLS_THE_FACTS_NAME,
+    not_in_this_session,
 )
 from lamplighter.ports import ToolSpec
 
 # The texts of the front that come with the code and not with the settings.
 # The config id hashes them, so a run is never carried on under other ones
-# after an upgrade changes them.
-FIXED_TEXTS = (AUTHORITY_ORDER, LOAD_SKILL_LINE, ABOUT_LAMPLIGHTER)
+# after an upgrade changes them. The line that names the tools a session
+# lacks is made from the tool list, which the id hashes too, and from the
+# last text here, which holds its wording and every name it can list.
+FIXED_TEXTS = (
+    AUTHORITY_ORDER,
+    LOAD_SKILL_LINE,
+    ABOUT_LAMPLIGHTER,
+    not_in_this_session(TOOLS_THE_FACTS_NAME),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +72,30 @@ def front_texts(
         texts.append(skills_index(skills))
     texts.append(ABOUT_LAMPLIGHTER)
     return tuple(texts)
+
+
+def told_what_it_lacks(front: Front, connectors: bool) -> Front:
+    """Give the front with a line after the facts naming the tools they name
+    that the front's tools lack.
+
+    The line is made from the tools the request is sent, so a review, which
+    has no memory, or a rehearsal, which cannot propose, is told so.
+    `load_tools` comes and goes as connector sets load, so it counts as
+    there whenever the run has `connectors`, and the line stays the same at
+    every step. A front with no facts, as a sub-run's, or that lacks none
+    of their tools, is given back as it is.
+    """
+    if ABOUT_LAMPLIGHTER not in front.system:
+        return front
+    there = {tool.name for tool in front.tools}
+    if connectors:
+        there.add(LOAD_TOOLS)
+    lacking = [name for name in TOOLS_THE_FACTS_NAME if name not in there]
+    if not lacking:
+        return front
+    at = front.system.index(ABOUT_LAMPLIGHTER) + 1
+    told = (*front.system[:at], not_in_this_session(lacking), *front.system[at:])
+    return Front(front.tools, told)
 
 
 def skills_index(skills: Sequence[SkillEntry]) -> str:

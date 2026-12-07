@@ -533,6 +533,27 @@ ABOUT_LAMPLIGHTER = "\n".join(
     )
 )
 
+# The tools the facts name. A session that lacks some is told which, in
+# a line after the facts, so the model need not work out from its tool
+# list that a part is in Lamplighter but not here: the local model often
+# skipped that step, and said it could set up a job no tool of its session
+# could propose.
+TOOLS_THE_FACTS_NAME = (
+    "forget",
+    "load_tools",
+    "propose_job",
+    "propose_skill",
+    "read_pages",
+    "recall",
+    "remember",
+)
+
+
+def not_in_this_session(names: Sequence[str]) -> str:
+    """Give the line after the facts that names the tools a session lacks."""
+    return f"Not in this session: {', '.join(names)}."
+
+
 # The line after the skills index in the system texts.
 LOAD_SKILL_LINE = (
     "To use a skill, call load_skill with its name. Load a skill before you follow it."

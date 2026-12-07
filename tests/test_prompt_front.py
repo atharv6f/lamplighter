@@ -1,7 +1,11 @@
 """The system texts of the front: their order, those left out, the index."""
 
+import re
+
 import pytest
 
+from lamplighter.adapters.job_proposal import PROPOSE_JOB
+from lamplighter.app.skill_proposal import PROPOSE_SKILL
 from lamplighter.core import (
     FIXED_TEXTS,
     Front,
@@ -9,13 +13,19 @@ from lamplighter.core import (
     front_texts,
     session_front,
     skills_index,
+    told_what_it_lacks,
 )
+from lamplighter.core.connector_grant import LOAD_TOOLS
 from lamplighter.core.harness_texts import (
     ABOUT_LAMPLIGHTER,
     AUTHORITY_ORDER,
     LOAD_SKILL_LINE,
+    TOOLS_THE_FACTS_NAME,
+    not_in_this_session,
 )
-from lamplighter.ports import Event
+from lamplighter.core.memory_tools import MEMORY_TOOL_NAMES
+from lamplighter.core.sub_run_kinds import READ_PAGES
+from lamplighter.ports import Event, ToolSpec
 
 SYSTEM = "You are a made-up helper."
 SKILLS = (SkillEntry("zeta", "Made-up last."), SkillEntry("alpha", "Made-up first."))
@@ -43,7 +53,11 @@ def test_instructions_that_are_empty_are_left_out(instructions: str | None) -> N
 
 
 def test_the_index_is_left_out_when_there_is_no_skill() -> None:
-    assert front_texts(SYSTEM, None, ()) == (SYSTEM, AUTHORITY_ORDER, ABOUT_LAMPLIGHTER)
+    assert front_texts(SYSTEM, None, ()) == (
+        SYSTEM,
+        AUTHORITY_ORDER,
+        ABOUT_LAMPLIGHTER,
+    )
 
 
 def test_the_facts_come_after_the_instructions_when_there_is_no_skill() -> None:
@@ -89,7 +103,12 @@ def test_every_text_the_code_puts_in_the_front_is_one_of_the_fixed_texts() -> No
             assert LOAD_SKILL_LINE in FIXED_TEXTS
             continue
         assert text in FIXED_TEXTS
-    assert set(FIXED_TEXTS) == {AUTHORITY_ORDER, LOAD_SKILL_LINE, ABOUT_LAMPLIGHTER}
+    assert set(FIXED_TEXTS) == {
+        AUTHORITY_ORDER,
+        LOAD_SKILL_LINE,
+        ABOUT_LAMPLIGHTER,
+        not_in_this_session(TOOLS_THE_FACTS_NAME),
+    }
 
 
 def test_instructions_are_put_in_as_they_are() -> None:
@@ -112,3 +131,71 @@ def test_the_same_input_gives_the_same_texts_whatever_the_order_of_the_skills() 
     once = front_texts(SYSTEM, "A.", SKILLS)
     again = front_texts(SYSTEM, "A.", tuple(reversed(SKILLS)))
     assert once == again
+
+
+def _tools(*names: str) -> tuple[ToolSpec, ...]:
+    return tuple(
+        ToolSpec(name, "A made-up tool.", {"type": "object"}) for name in names
+    )
+
+
+def _told(names: tuple[str, ...], connectors: bool = False) -> tuple[str, ...]:
+    front = Front(_tools(*names), front_texts(SYSTEM, None, ()))
+    return told_what_it_lacks(front, connectors).system
+
+
+def test_a_front_is_told_which_tools_of_the_facts_it_lacks_after_them() -> None:
+    assert _told(("forget", "recall", "remember", "shell")) == (
+        SYSTEM,
+        AUTHORITY_ORDER,
+        ABOUT_LAMPLIGHTER,
+        "Not in this session: load_tools, propose_job, propose_skill, read_pages.",
+    )
+
+
+def test_the_line_goes_right_after_the_facts_before_any_later_text() -> None:
+    front = Front(_tools(), (SYSTEM, ABOUT_LAMPLIGHTER, "<memory>made up</memory>"))
+    told = told_what_it_lacks(front, False)
+    assert told.system == (
+        SYSTEM,
+        ABOUT_LAMPLIGHTER,
+        not_in_this_session(TOOLS_THE_FACTS_NAME),
+        "<memory>made up</memory>",
+    )
+    assert told.tools == front.tools
+
+
+def test_a_front_that_lacks_none_of_the_tools_is_left_as_it_is() -> None:
+    texts = _told((*TOOLS_THE_FACTS_NAME, "shell"))
+    assert texts == (SYSTEM, AUTHORITY_ORDER, ABOUT_LAMPLIGHTER)
+
+
+def test_load_tools_counts_as_there_whenever_the_run_has_connectors() -> None:
+    # It leaves the list once every set is loaded, and the line must not
+    # change from one step to the next.
+    others = tuple(name for name in TOOLS_THE_FACTS_NAME if name != "load_tools")
+    assert _told(others, connectors=True)[-1] == ABOUT_LAMPLIGHTER
+    assert _told(others)[-1] == not_in_this_session(("load_tools",))
+
+
+def test_a_front_with_no_facts_is_told_nothing() -> None:
+    # A sub-run's front, with its own kind's text.
+    front = Front(_tools(), (SYSTEM, AUTHORITY_ORDER))
+    assert told_what_it_lacks(front, False) == front
+
+
+def test_each_tool_the_facts_name_is_in_the_facts() -> None:
+    # A name the facts drop would still be listed as lacked, and a tool the
+    # facts add would never be.
+    named = set(re.findall(r"\b[a-z]+_[a-z]+\b", ABOUT_LAMPLIGHTER))
+    named.remove("about_lamplighter")
+    memory = {"remember", "recall", "forget"}
+    assert set(TOOLS_THE_FACTS_NAME) == named | memory
+    for name in TOOLS_THE_FACTS_NAME:
+        assert re.search(rf"\b{name}\b", ABOUT_LAMPLIGHTER)
+
+
+def test_each_tool_the_facts_name_is_a_tool_of_the_code() -> None:
+    # A misspelt name would be listed as lacked in every session.
+    code = {PROPOSE_JOB, PROPOSE_SKILL, LOAD_TOOLS, READ_PAGES, *MEMORY_TOOL_NAMES}
+    assert set(TOOLS_THE_FACTS_NAME) == code

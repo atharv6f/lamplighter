@@ -20,6 +20,11 @@ from lamplighter.app.capture_set import (
     set_hash,
 )
 from lamplighter.core import rebuild_messages
+from lamplighter.core.harness_texts import (
+    ABOUT_LAMPLIGHTER,
+    TOOLS_THE_FACTS_NAME,
+    not_in_this_session,
+)
 from lamplighter.ports import Failure, Message, ModelRequest, TextPart, ToolSpec
 from tests.run_history import History, call
 
@@ -91,6 +96,24 @@ def test_each_request_is_rebuilt_from_the_events_before_it() -> None:
             retries=2,
         )
     assert len(run.requests[1].request.messages) == 3
+
+
+def test_a_rebuilt_request_with_the_facts_is_told_the_tools_it_lacks() -> None:
+    # A run's requests had the line after the facts, so a rebuilt one must
+    # too, or the loop would compare replies to another prompt.
+    facts = dataclasses.replace(
+        REBUILD, system_texts=(*REBUILD.system_texts, ABOUT_LAMPLIGHTER)
+    )
+    history = History().start("Wait a second, please.")
+    history.chose()
+    history.answered("Waited.")
+    run = run_requests(history.events, "run-1", facts, "chat")
+    assert not isinstance(run, Failure), run
+    (captured,) = run.requests
+    assert captured.request.system == (
+        *facts.system_texts,
+        not_in_this_session(TOOLS_THE_FACTS_NAME),
+    )
 
 
 def test_a_request_with_no_saved_reply_is_left_out() -> None:

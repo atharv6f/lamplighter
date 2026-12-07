@@ -112,10 +112,13 @@ GRADER_PRICES = Prices(
 )
 # Room for the grader's own reasoning, which counts against the output.
 GRADER_MAX_OUTPUT = 8_000
-# The facts texts the arm "after" can run, by the name the environment gives.
-FACTS_TEXTS = {
-    "current": harness_texts.ABOUT_LAMPLIGHTER,
-    "earlier": EARLIER_ABOUT_LAMPLIGHTER,
+# The facts texts the arm "after" can run, by the name the environment
+# gives: None keeps the code's, which a request follows with the line of
+# tools the session lacks. Any other text goes without that line, as the
+# earlier text did.
+FACTS_TEXTS: dict[str, tuple[str, ...] | None] = {
+    "current": None,
+    "earlier": (EARLIER_ABOUT_LAMPLIGHTER,),
 }
 # How many times a turn that waits for a yes is answered no before the
 # answer counts as missing.
@@ -250,9 +253,8 @@ async def _ask(
     The arm "before" runs without the facts, and "after" with the text the
     results name in place of the code's.
     """
-    code = harness_texts.ABOUT_LAMPLIGHTER
-    put = None if arm == "before" else FACTS_TEXTS[results.facts_text]
-    chat = LiveChat(folder, key, model=results.model, swap_texts={code: put})
+    put = () if arm == "before" else FACTS_TEXTS[results.facts_text]
+    chat = LiveChat(folder, key, model=results.model, facts=put)
     models, recording = chat.recorded()
     try:
         ended = await chat.say(models, "m0", prompt.message)

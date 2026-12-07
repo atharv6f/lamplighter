@@ -158,7 +158,7 @@ def test_the_window_configs_differ_only_in_own_folder_memory_browser_and_limit()
     )
     assert _here(whole) == baseline
     assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
-        19_000,
+        19_500,
         4_000,
     )
     context = dataclasses.replace(small.context, max_prompt_tokens=100_000)

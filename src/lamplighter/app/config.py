@@ -80,11 +80,11 @@ _RANGES = {
     "fetch_seconds": (1, 600),
 }
 # The least prompt limit holds four fronts of the built-in tools with the
-# explorer and with memory off, about 2,220 tokens each at 4 bytes a token,
+# explorer and with memory off, about 2,250 tokens each at 4 bytes a token,
 # so a settings file at the floor can load. A longer fixed text in the
 # front raises it.
 _CONTEXT_RANGES = {
-    "max_prompt_tokens": (9_000, 1_000_000),
+    "max_prompt_tokens": (9_500, 1_000_000),
     "keep_recent_permille": (100, 500),
     "result_permille": (50, 500),
     "pinned_user_permille": (0, 250),

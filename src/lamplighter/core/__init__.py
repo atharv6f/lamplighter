@@ -155,6 +155,7 @@ from lamplighter.core.prompt_front import (
     SkillEntry,
     front_texts,
     skills_index,
+    told_what_it_lacks,
 )
 from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.proposer import (
@@ -606,6 +607,7 @@ __all__ = [
     "fixed_rate",
     "front_bytes",
     "front_texts",
+    "told_what_it_lacks",
     "own_output",
     "prompt_limit",
     "skills_index",

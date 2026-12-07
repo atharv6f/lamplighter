@@ -17,6 +17,7 @@ from lamplighter.core import (
     Reply,
     rebuild_messages,
     session_front,
+    told_what_it_lacks,
 )
 from lamplighter.ports import (
     Event,
@@ -109,8 +110,11 @@ def run_requests(
         messages = rebuild_messages(events[:place])
         if isinstance(messages, Failure):
             return messages
-        # A session's memory index was sent in every request of it.
-        front = session_front(Front(rebuild.tools, rebuild.system_texts), events)
+        # A session's memory index was sent in every request of it. Its runs
+        # had no connector sets, as only a chat on the built-in tools is
+        # captured.
+        sent = told_what_it_lacks(Front(rebuild.tools, rebuild.system_texts), False)
+        front = session_front(sent, events)
         request = ModelRequest(
             system=front.system,
             messages=messages,

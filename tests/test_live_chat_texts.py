@@ -1,4 +1,4 @@
-"""The live chat kit's swap of system texts, with no model call."""
+"""The live chat kit's swap of the facts about Lamplighter, with no model call."""
 
 from pathlib import Path
 
@@ -10,9 +10,9 @@ from tests.live.live_chat import LiveChat
 ABOUT = harness_texts.ABOUT_LAMPLIGHTER
 
 
-def _texts(tmp_path: Path, swap: dict[str, str | None]) -> tuple[str, ...]:
+def _texts(tmp_path: Path, facts: tuple[str, ...] | None) -> tuple[str, ...]:
     chat = LiveChat(
-        tmp_path, Secret("anthropic", "made-up-key"), model="frontier", swap_texts=swap
+        tmp_path, Secret("anthropic", "made-up-key"), model="frontier", facts=facts
     )
     try:
         return chat.spec.system_texts
@@ -20,16 +20,16 @@ def _texts(tmp_path: Path, swap: dict[str, str | None]) -> tuple[str, ...]:
         chat.stores.close()
 
 
-def test_a_text_swapped_for_none_is_taken_out(tmp_path: Path) -> None:
-    whole = _texts(tmp_path / "whole", {})
-    without = _texts(tmp_path / "without", {ABOUT: None})
+def test_no_facts_take_the_facts_out(tmp_path: Path) -> None:
+    whole = _texts(tmp_path / "whole", None)
+    without = _texts(tmp_path / "without", ())
     assert ABOUT in whole
     assert without == tuple(text for text in whole if text != ABOUT)
 
 
-def test_a_text_swapped_for_another_keeps_its_place(tmp_path: Path) -> None:
-    whole = _texts(tmp_path / "whole", {})
-    earlier = _texts(tmp_path / "earlier", {ABOUT: EARLIER_ABOUT_LAMPLIGHTER})
+def test_other_facts_take_the_place_of_the_facts(tmp_path: Path) -> None:
+    whole = _texts(tmp_path / "whole", None)
+    earlier = _texts(tmp_path / "earlier", (EARLIER_ABOUT_LAMPLIGHTER,))
     assert earlier.index(EARLIER_ABOUT_LAMPLIGHTER) == whole.index(ABOUT)
     assert ABOUT not in earlier
     assert len(earlier) == len(whole)
