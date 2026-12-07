@@ -107,6 +107,19 @@ def test_where_a_run_happens_is_not_in_the_id(tmp_path: Path) -> None:
     assert local["weights_sha256"] == "0" * 64
 
 
+def test_a_thinking_cap_is_in_the_record_only_when_it_is_set(tmp_path: Path) -> None:
+    markers = 'call_markers = ["<tool_call>", "<function="]'
+    capped = with_local().replace(markers, f"{markers}\nthinking_cap = 8_192", 1)
+    without = made_up_record(tmp_path / "without", with_local())
+    with_cap = made_up_record(tmp_path / "with", capped)
+    local = cast(dict[str, Any], without["settings"])["models"][1]
+    assert "thinking_cap" not in local
+    local = cast(dict[str, Any], with_cap["settings"])["models"][1]
+    assert local["thinking_cap"] == 8192
+    assert refused_config(with_cap) is None
+    assert config_record_id(with_cap) != config_record_id(without)
+
+
 def test_a_rule_written_another_way_gives_the_same_id(tmp_path: Path) -> None:
     # No rules at all is the empty table, and the record says so.
     without = GOOD[: GOOD.index("[[policy.rules]]")]

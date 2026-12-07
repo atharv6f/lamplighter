@@ -23,6 +23,7 @@ FIELDS = {
     "model": "local",
     "window": "65536",
     "concurrent_requests": "2",
+    "thinking_cap": "none",
 }
 _SAID = """#!/bin/sh
 echo "ARGS: $*"
@@ -133,6 +134,16 @@ def test_llama_server_is_given_the_first_part_of_split_weights(
     )
 
 
+def test_a_thinking_cap_reaches_llama_server_with_its_note(tmp_path: Path) -> None:
+    args, _ = args_and_env(started(tmp_path, thinking_cap="8192"))
+    assert args.endswith(
+        " --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0"
+        " --reasoning-budget 8192 --reasoning-budget-message Considering the"
+        " limited time, I have to give the solution based on the thinking"
+        " directly now."
+    )
+
+
 @pytest.mark.parametrize(
     "parts",
     [
@@ -200,7 +211,7 @@ def test_vllm_metal_starts_with_its_parsers_limits_and_reports_off(
     assert "DO_NOT_TRACK=1" in env
 
 
-@pytest.mark.parametrize("field", ["server", "server_dir", "base_url"])
+@pytest.mark.parametrize("field", ["server", "server_dir", "base_url", "thinking_cap"])
 def test_a_field_that_cannot_be_read_stops_the_script(
     tmp_path: Path, field: str
 ) -> None:

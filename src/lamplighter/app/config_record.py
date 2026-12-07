@@ -349,6 +349,10 @@ def _model_table(entry: ModelEntry) -> JsonObject:
         table["server"] = local.server
         table["count"] = local.count
         table["call_markers"] = list(local.call_markers)
+        # Left out when unset, as the file leaves it out, so the record of a
+        # model with no cap, and the config id made from it, stay as before.
+        if local.thinking_cap is not None:
+            table["thinking_cap"] = local.thinking_cap
     return table
 
 

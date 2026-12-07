@@ -60,6 +60,11 @@ server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
+# Thinking stops at 8,192 tokens a reply, and the model answers from what
+# it has. With the cap it passed 11 of the bench's 15 hard local-only
+# trials against 9 without, and 6 of 15 very hard ones as without; no reply
+# came back empty or cut at its 16,000 limit, against 3 without.
+thinking_cap = 8_192
 
 # A private session's calls stay on this Mac. If no model here can take
 # one, the run stops and says so; it never moves to the frontier model.

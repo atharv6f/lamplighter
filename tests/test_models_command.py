@@ -73,12 +73,20 @@ def test_a_check_that_does_not_answer_is_listed_as_unavailable(
         ("server_dir", "~/lamplighter-models/llama"),
         ("count", "llama_cpp"),
         ("call_markers", "<tool_call>\n<function="),
+        ("thinking_cap", "none"),
     ],
 )
 def test_one_field_of_a_local_entry_is_given_as_the_script_reads_it(
     tmp_path: Path, field: str, value: str
 ) -> None:
     assert entry_field(both(tmp_path).models, "local", field) == value
+
+
+def test_a_thinking_cap_is_given_as_a_whole_number(tmp_path: Path) -> None:
+    markers = 'call_markers = ["<tool_call>", "<function="]'
+    text = with_local().replace(markers, f"{markers}\nthinking_cap = 8_192", 1)
+    models = load_config(settings(tmp_path, text)).models
+    assert entry_field(models, "local", "thinking_cap") == "8192"
 
 
 def test_a_field_only_a_local_entry_has_is_not_on_another(tmp_path: Path) -> None:

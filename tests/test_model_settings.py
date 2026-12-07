@@ -43,6 +43,7 @@ def test_a_table_with_a_local_model_is_read_in_the_order_of_the_file(
         server_dir="~/lamplighter-models/llama",
         count="llama_cpp",
         call_markers=("<tool_call>", "<function="),
+        thinking_cap=None,
     )
     assert local.local is not None and local.local.kind == "llama.cpp"
     assert config.default_model().name == "frontier"
@@ -263,6 +264,58 @@ def test_a_local_model_with_no_call_markers_is_accepted(tmp_path: Path) -> None:
     )
     local = load_config(write(tmp_path, text)).models[1].local
     assert local is not None and local.call_markers == ()
+
+
+CALL_MARKERS = 'call_markers = ["<tool_call>", "<function="]'
+
+
+def with_cap(text: str, cap: str) -> str:
+    return text.replace(CALL_MARKERS, f"{CALL_MARKERS}\nthinking_cap = {cap}", 1)
+
+
+def test_a_thinking_cap_on_llama_cpp_is_read(tmp_path: Path) -> None:
+    local = load_config(write(tmp_path, with_cap(BOTH, "8_192"))).models[1].local
+    assert local is not None and local.thinking_cap == 8192
+
+
+@pytest.mark.parametrize(
+    ("cap", "message"),
+    [
+        ("0", r"models\[1\]\.thinking_cap"),
+        ('"8192"', r"models\[1\]\.thinking_cap"),
+        # The reply's limit is 16,000, and the answer needs room after it.
+        ("16_000", r"models\[1\]\.thinking_cap must be below"),
+    ],
+)
+def test_a_thinking_cap_that_breaks_its_rule_is_refused(
+    tmp_path: Path, cap: str, message: str
+) -> None:
+    refused(tmp_path, with_cap(BOTH, cap), message)
+
+
+@pytest.mark.parametrize(
+    ("server", "count", "model"),
+    [
+        ("vllm-metal v0.34.0", "vllm", "local"),
+        ("mlx-lm 0.32.2", "none", "default_model"),
+    ],
+)
+def test_a_thinking_cap_on_another_server_is_refused(
+    tmp_path: Path, server: str, count: str, model: str
+) -> None:
+    text = (
+        with_cap(BOTH, "8_192")
+        .replace('server = "llama.cpp b12826"', f'server = "{server}"')
+        .replace('count = "llama_cpp"', f'count = "{count}"')
+        .replace('model = "local"\n', f'model = "{model}"\n')
+    )
+    refused(tmp_path, text, r"thinking_cap is taken only by llama\.cpp")
+
+
+def test_a_thinking_cap_on_an_anthropic_model_is_refused(tmp_path: Path) -> None:
+    at = BOTH.index('name = "frontier"\n')
+    text = BOTH[:at] + "thinking_cap = 8_192\n" + BOTH[at:]
+    refused(tmp_path, text, r"thinking_cap is not a field of an anthropic model")
 
 
 def test_each_server_takes_its_own_count_and_mlx_lm_its_one_model_name(

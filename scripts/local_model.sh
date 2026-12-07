@@ -37,6 +37,7 @@ port=${port%/}
 model=$(field model)
 window=$(field window)
 slots=$(field concurrent_requests)
+cap=$(field thinking_cap)
 
 # Each model's advised sampling with thinking on, from its model card,
 # and the KV cache one token takes, from its config: the full-attention
@@ -85,6 +86,17 @@ case $server in
       fi
       file=$1
     fi
+    # The thinking cap: once a reply has thought for this many tokens,
+    # llama-server closes the thinking with the note below, and the model
+    # answers from what it has. Without a cap, Qwen4 at times thought until
+    # the reply's limit and gave an empty or cut reply. The note is the one
+    # the bench measured the cap with.
+    if [ "$cap" = none ]; then
+      set --
+    else
+      set -- --reasoning-budget "$cap" --reasoning-budget-message \
+        "Considering the limited time, I have to give the solution based on the thinking directly now."
+    fi
     # llama-server keeps a cache of past prompts in memory, 8 GiB unless
     # told, beside each slot's own KV cache. It is off, so the server's
     # memory is the weights, the slots and their buffers, as for the others.
@@ -94,7 +106,7 @@ case $server in
       "$bin/llama-server" --host 127.0.0.1 --port "$port" -m "$file" \
       --alias "$model" --jinja -np "$slots" -c "$((window * slots))" --no-webui \
       --cache-ram 0 \
-      --temp "$temp" --top-p "$top_p" --top-k "$top_k" --min-p "$min_p"
+      --temp "$temp" --top-p "$top_p" --top-k "$top_k" --min-p "$min_p" "$@"
     ;;
   vllm-metal)
     # Text only: Qwen3.8's weights name an image processor this vLLM's

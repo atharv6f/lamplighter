@@ -47,6 +47,11 @@ _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "anthropic": frozenset({"prices"}),
     "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
 }
+# Fields an entry may leave out. Each is read as None when it is left out.
+_OPTIONAL: dict[Adapter, frozenset[str]] = {
+    "anthropic": frozenset(),
+    "openai_chat": frozenset({"thinking_cap"}),
+}
 # The two fields of a local model that say where its server is on this Mac,
 # not how the model behaves. A stored config leaves them out.
 PLACE = frozenset({"base_url", "server_dir"})
@@ -65,6 +70,9 @@ class LocalServer:
     in, as written, starting with `~/lamplighter-models/`. `count` names the
     server's endpoint for an exact count of a request, or `none`.
     `call_markers` are texts only a tool call in the model's own markup holds.
+    `thinking_cap` is how many tokens of thinking the server lets one reply
+    have before it makes the model answer, or None for no cap. Only
+    llama.cpp takes one.
     """
 
     base_url: str
@@ -73,6 +81,7 @@ class LocalServer:
     server_dir: str
     count: CountKind
     call_markers: tuple[str, ...]
+    thinking_cap: int | None
 
     @property
     def kind(self) -> ServerKind:
@@ -317,11 +326,11 @@ def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
     # The entry without the two fields that say where a local server is,
     # which are left empty.
     adapter = _adapter(where, fields)
-    allowed = _COMMON | _ONLY_FOR[adapter]
+    allowed = _COMMON | _ONLY_FOR[adapter] | _OPTIONAL[adapter]
     for name in fields:
         if name not in allowed:
             raise ValueError(f"{where}.{name} is not a field of an {adapter} model")
-    for name in sorted(allowed):
+    for name in sorted(allowed - _OPTIONAL[adapter]):
         if name not in fields:
             raise ValueError(f"{where}.{name} is missing")
     name = _name(f"{where}.name", fields["name"])
@@ -330,6 +339,7 @@ def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
         return ModelEntry(name, profile, _prices(where, fields["prices"]), None)
     local = _local(where, fields)
     _check_local_model(where, name, profile.model, local)
+    _check_thinking_cap(where, profile.max_output, local)
     return ModelEntry(name, profile, None, local)
 
 
@@ -400,7 +410,14 @@ def _local(where: str, fields: Mapping[str, Any]) -> LocalServer:
         server_dir="",
         count=_COUNT_OF[server[0]],
         call_markers=_markers(f"{where}.call_markers", fields["call_markers"]),
+        thinking_cap=_thinking_cap(where, fields.get("thinking_cap")),
     )
+
+
+def _thinking_cap(where: str, value: object) -> int | None:
+    if value is None:
+        return None
+    return _whole(f"{where}.thinking_cap", value, 1, None)
 
 
 def _base_url(where: str, value: object) -> str:
@@ -454,6 +471,19 @@ def _check_local_model(where: str, name: str, model: str, local: LocalServer) ->
     want = MLX_MODEL_NAME if local.kind == "mlx-lm" else name
     if model != want:
         raise ValueError(f"{where}.model must be {want!r} for {local.kind}")
+
+
+def _check_thinking_cap(where: str, max_output: int, local: LocalServer) -> None:
+    if local.thinking_cap is None:
+        return
+    # The start script passes the cap only to llama-server, the one server
+    # here that stops thinking at a count of tokens.
+    if local.kind != "llama.cpp":
+        raise ValueError(f"{where}.thinking_cap is taken only by llama.cpp")
+    # The answer comes after the thinking in the same reply, so a cap at or
+    # above the reply's own limit would never leave it room.
+    if local.thinking_cap >= max_output:
+        raise ValueError(f"{where}.thinking_cap must be below {where}.max_output")
 
 
 def _route(where: str, table: object) -> Route:
