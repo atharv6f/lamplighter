@@ -60,9 +60,11 @@ server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
-# No thinking cap: a call here asks for at most 4,000 tokens of output,
-# below the 8,192 the other configs cap thinking at, so a cap could not
-# act. The settings refuse a cap at or above what a call asks for.
+# Thinking stops at 8,192 tokens a reply, and the model answers from what
+# it has. With the cap it passed 11 of the bench's 15 hard local-only
+# trials against 9 without, and 6 of 15 very hard ones as without; no reply
+# came back empty or cut at its 16,000 limit, against 3 without.
+thinking_cap = 8_192
 
 # The rule table. The first route whose `when` holds is the run's, and the
 # last must hold always. Each route lists its models weakest first: a run
