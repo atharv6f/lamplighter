@@ -65,12 +65,13 @@ class LoopParts:
 class Known:
     """What the `loop` commands read before they act.
 
-    `rows` are the rollout ledger's, `cases` every failure case, newest
-    first, `tasks` the bench's task names, and `held_out_run_sets` the
-    names of the run sets of the held-out split.
+    `rows` are the rollout ledger's, `ledger` the bench's, `cases` every
+    failure case, newest first, `tasks` the bench's task names, and
+    `held_out_run_sets` the names of the run sets of the held-out split.
     """
 
     rows: Sequence[RolloutRow]
+    ledger: Sequence[LedgerRow]
     cases: list[FoundCase]
     tasks: frozenset[str]
     held_out_run_sets: frozenset[str]
@@ -93,7 +94,7 @@ async def read_known(parts: LoopParts) -> Known | str:
         for row in ledger
         if isinstance(row, RunSetRow) and row.body.run_set.get("split") == "held_out"
     )
-    return Known(rows, cases, tasks, held_out_run_sets)
+    return Known(rows, ledger, cases, tasks, held_out_run_sets)
 
 
 async def read_cases(

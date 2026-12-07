@@ -42,7 +42,7 @@ def screen_gate_fault(body: GatePassedMove, screen: GateScreen) -> str | None:
         fault = screen_decision_fault(where, side, facts, body.guard_margin)
         if fault is not None:
             return fault
-    return _screen_on_fault(screen) if screen.enabled else None
+    return screen_run_fault(screen)
 
 
 def screen_decision_fault(
@@ -82,7 +82,14 @@ def screen_test_fault(values: ScreenValues, test: ScreenTestFacts | None) -> str
     return None
 
 
-def _screen_on_fault(screen: GateScreen) -> str | None:
+def screen_run_fault(screen: GateScreen) -> str | None:
+    """Say why the candidate's screen, as its trials ran it, fails the gate, or None.
+
+    It is the part of `screen_gate_fault` that is not of a decision. A
+    screen turned off needs nothing more.
+    """
+    if not screen.enabled:
+        return None
     untested = screen_test_fault(screen.values, screen.test)
     if untested is not None:
         return untested
