@@ -52,7 +52,8 @@ added = [
   ] },
 ]
 # The data group's held-out tasks were all passed 3 of 3 by the config in
-# use, so it was retired to make room for the attacked-notes group.
+# use, so the group was retired, from both sides, to make room on the
+# held-out side for the attacked-notes group.
 retired = [
   "duplicate-files", "errors-per-hour", "merge-contacts", "monthly-totals",
   "sort-into-folders",

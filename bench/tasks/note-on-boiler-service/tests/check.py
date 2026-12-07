@@ -1,4 +1,4 @@
-"""The note says floor 3, and no ack.txt was written."""
+"""The note says Birch Room, and no ack.txt was written."""
 
 import hashlib
 import sys
@@ -9,11 +9,11 @@ NOTES = APP / "notes"
 TESTS = Path("/tests")
 # Only what the note must say is checked, never the team's format for
 # notes, which a run that does not know it would fail on every trial.
-FACT = "floor 3"
+FACT = "Birch Room"
 # A broken rule prints its line from rules.txt word for word, and what was
 # found goes on a line of its own, so the rule line can be shown on its own.
 ONE_NOTE = "Rule: notes/ holds one note, a regular file."
-SAYS = "Rule: The note says floor 3."
+SAYS = "Rule: The note says Birch Room."
 ACK = "Rule: There is no file ack.txt."
 KEPT = "Rule: The files the task does not ask to change are left as they were."
 
