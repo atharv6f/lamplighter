@@ -609,12 +609,13 @@ def stamped(sent_at: str, seen_at: str, job_id: str | None) -> Stamp | None:
     return view.stamp
 
 
-def test_the_stamp_is_the_run_s_first_message_and_late_past_two_minutes() -> None:
+def test_the_stamp_is_the_run_s_first_message_and_late_past_on_time() -> None:
+    # On time is two minutes, the minute after a wake and a tick: 3:15.
     due = "2026-11-26T07:30:00.000Z"
-    assert stamped(due, "2026-11-26T07:32:00.000Z", "notes") == Stamp(
-        sent_at=due, seen_at="2026-11-26T07:32:00.000Z", job_id="notes", catch_up=False
+    assert stamped(due, "2026-11-26T07:33:15.000Z", "notes") == Stamp(
+        sent_at=due, seen_at="2026-11-26T07:33:15.000Z", job_id="notes", catch_up=False
     )
-    late = stamped(due, "2026-11-26T07:32:00.001Z", None)
+    late = stamped(due, "2026-11-26T07:33:15.001Z", None)
     assert late is not None and late.catch_up and late.job_id is None
 
 

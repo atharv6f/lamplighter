@@ -1,4 +1,4 @@
-"""The service's ticker on a waiting clock: the heartbeat, a gap, and the starts."""
+"""The service's ticker on a waiting clock: the heartbeat, a gap, jobs, the starts."""
 
 import asyncio
 import dataclasses
@@ -9,7 +9,13 @@ import pytest
 
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.safe_mode import STARTS_FILE, count_start
-from lamplighter.app.ticker import SETTLED_S, TICK_S, TickerParts, run_ticker
+from lamplighter.app.ticker import (
+    SETTLED_S,
+    TICK_S,
+    WAKE_SETTLE_S,
+    TickerParts,
+    run_ticker,
+)
 from lamplighter.ports import Failure, utc_text
 from tests.waiting_clock import WaitingClock, settle
 
@@ -119,3 +125,34 @@ def test_a_store_failure_in_the_jobs_part_ends_the_ticker_with_it(
 
     assert asyncio.run(scene()) == broken
     assert len(asked) == 1
+
+
+def test_jobs_wait_a_minute_awake_after_each_wake(tmp_path: Path) -> None:
+    asked: list[float] = []
+
+    async def jobs() -> None:
+        asked.append(made.clock.monotonic())
+
+    made = Ticking(tmp_path)
+    made.parts = dataclasses.replace(made.parts, jobs=jobs)
+
+    async def scene() -> None:
+        task = asyncio.ensure_future(run_ticker(made.parts))
+        await settle()
+        assert asked == [0.0]
+        # A dark wake after ten minutes asleep: the network may be down.
+        made.clock.seconds += 600
+        await made.clock.advance(0)
+        await made.clock.advance(TICK_S)
+        assert asked == [0.0]
+        # Asleep again before the minute is up, then a full wake.
+        made.clock.seconds += 600
+        await made.clock.advance(0)
+        woke = made.clock.monotonic()
+        await made.clock.advance(WAKE_SETTLE_S - TICK_S)
+        assert asked == [0.0]
+        await made.clock.advance(TICK_S)
+        assert asked[1:] == [woke + WAKE_SETTLE_S]
+        task.cancel()
+
+    asyncio.run(scene())

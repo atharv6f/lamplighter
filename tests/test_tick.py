@@ -97,6 +97,13 @@ def test_a_job_that_never_catches_up_still_runs_just_after_its_time() -> None:
     assert summary(found) == [("daily@2026-11-30T07:30:00Z", "running", "on_time")]
 
 
+def test_a_job_due_two_minutes_before_a_wake_is_on_time_after_the_settle() -> None:
+    # The wake at 07:32, seen by a tick at 07:32:15, then a minute with no job.
+    never = jobs_file(job("daily", times=("07:30",), catch_up_hours=0))
+    found = plan(never, {"daily": at("2026-11-30 07:00")}, utc("2026-11-30 07:33:15"))
+    assert summary(found) == [("daily@2026-11-30T07:30:00Z", "running", "on_time")]
+
+
 def test_a_newest_within_two_minutes_is_on_time_even_behind_collapsed_ones() -> None:
     found = plan(HOURLY, {"hourly": at("2026-11-30 01:10")}, utc("2026-11-30 07:01"))
     assert summary(found)[-1] == ("hourly@2026-11-30T07:00:00Z", "running", "on_time")

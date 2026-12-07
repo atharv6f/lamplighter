@@ -18,6 +18,7 @@ from collections import deque
 from lamplighter.app.launchd import THROTTLE_S
 from lamplighter.app.safe_mode import clear_starts
 from lamplighter.app.service import EXIT_STORE, ServiceParts, run_service
+from lamplighter.app.ticker import TICK_S, WAKE_SETTLE_S
 from tests.faults.hook import FaultHook, Point
 from tests.faults.plan import Fault, FaultKind, FaultPlan
 from tests.invariants import problems
@@ -114,10 +115,13 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
 
 def _all_past(plan: FaultPlan) -> float:
     # The true seconds by which every fault that lasts a while has ended:
-    # those above, and the Mac's sleeps, which may follow one another.
-    # Every other fault's time falls in the stretch's days, before your
-    # last word, and is a moment, or a write's count for a kill.
-    ends = [last_wake(plan.faults)]
+    # those above, and the Mac's sleeps, which may follow one another, with
+    # the minute after the last wake in which the service starts no job and
+    # the tick that ends it. Every other fault's time falls in the
+    # stretch's days, before your last word, and is a moment, or a write's
+    # count for a kill.
+    woke = last_wake(plan.faults)
+    ends = [woke + WAKE_SETTLE_S + TICK_S if woke else 0.0]
     for fault in plan.faults:
         if fault.kind in _LASTING:
             assert fault.size is not None, fault
