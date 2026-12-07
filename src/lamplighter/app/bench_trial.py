@@ -523,6 +523,7 @@ def _record(
         run_detail=_graded_detail(summary),
         models_called=() if summary is None else summary.models_called,
         escalated=False if summary is None else summary.escalated,
+        skills_loaded=() if summary is None else summary.skills_loaded,
         gradable=reason is None,
         infra_reason=reason,
         left_out_of_bounds=left,

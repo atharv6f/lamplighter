@@ -53,6 +53,7 @@ _ADDED: dict[str, JsonValue] = {
     "escalated": False,
     "least_micro_dollars": None,
     "screen": None,
+    "skills_loaded": [],
 }
 # The version of the record with the screen's counts.
 VERSION = 2
@@ -93,8 +94,9 @@ class TrialRecord:
     The two config ids are None when the trial stopped before its tools
     were built. `infra_reason` is set exactly when `gradable` is false, and
     `left_out_of_bounds` only ever on a gradable trial. `models_called` and
-    `escalated` are the run summary's; a record written before they were
-    kept reads as no model named and no escalation. So is
+    `escalated` are the run summary's, and so is `skills_loaded`, the
+    skills the run loaded; a record written before they were kept reads
+    as no model named, no escalation and no skill loaded. So is
     `least_micro_dollars`, which reads as None from such a record.
     `screen` counts the screen results of the trial's run and of its
     sub-runs; it is None exactly in a record of the first version,
@@ -123,6 +125,7 @@ class TrialRecord:
     escalated: bool = False
     least_micro_dollars: int | None = None
     screen: ScreenCounts | None = NO_SCREEN
+    skills_loaded: tuple[str, ...] = ()
     v: int = VERSION
 
 

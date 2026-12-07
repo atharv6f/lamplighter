@@ -3,7 +3,7 @@
 import re
 
 from lamplighter.core import DayReport, TokenCounts, run_summary
-from lamplighter.ports import Event, Failure, TextPart, Usage
+from lamplighter.ports import Event, Failure, TextPart, ToolCallPart, Usage
 from tests.run_history import History
 from tests.span_kit import MadeUpLog, tool_call
 
@@ -30,6 +30,11 @@ def three_runs() -> MadeUpLog:
     second.end("failed", "model_timeout")
     log.run("sess-b", "run-3").start()
     return log
+
+
+def load_skill(call_id: str, skill: str) -> ToolCallPart:
+    # Built whole, since the skill's argument is called "name" like the tool.
+    return ToolCallPart(id=call_id, name="load_skill", arguments={"name": skill})
 
 
 def report_line(events: list[Event], start: str) -> str:
@@ -238,3 +243,72 @@ def test_a_reply_with_no_price_leaves_the_cost_unknown_but_not_the_least() -> No
     assert summary is not None
     assert (summary.micro_dollars, summary.least_micro_dollars) == (None, 2_500)
     assert report_line(log.events, "Cost: ") == "Cost: $0.002500 (1 call with no price)"
+
+
+def test_each_skill_a_load_skill_call_loaded_is_named_once_in_order() -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start()
+    notes, rules = (
+        load_skill("c1", "notes"),
+        load_skill("c2", "house-rules"),
+    )
+    run.request()
+    run.reply(notes, rules, reason="tool_calls")
+    run.ran(notes, '<skill_content name="notes">Made up.</skill_content>')
+    run.ran(rules, '<skill_content name="house-rules">Made up.</skill_content>')
+    again = load_skill("c1", "notes")
+    run.request()
+    run.reply(again, reason="tool_calls")
+    run.ran(again)
+    run.end()
+    summary = run_summary(log.events)
+    assert summary is not None
+    assert summary.skills_loaded == ("notes", "house-rules")
+
+
+def test_a_skill_is_not_loaded_by_an_error_a_reference_another_tool_or_no_result() -> (
+    None
+):
+    log = MadeUpLog()
+    run = log.run()
+    run.start()
+    missing = load_skill("c1", "no-such-skill")
+    refused = load_skill("c2", "refused")
+    # A file the run read can hold what a loaded skill's result holds.
+    read = tool_call("c3", "read_file", path="notes.md")
+    unanswered = load_skill("c4", "unanswered")
+    reference = ToolCallPart(
+        id="c5", name="load_skill", arguments={"name": "notes", "file": "a.md"}
+    )
+    run.request()
+    run.reply(missing, refused, read, unanswered, reference, reason="tool_calls")
+    run.result(missing, "There is no skill named no-such-skill.", is_error=True)
+    run.result(refused, "Refused.", harness="refused")
+    run.ran(read, '<skill_content name="read">Made up.</skill_content>')
+    run.ran(reference, '<skill_reference skill="notes" file="a.md">x</skill_reference>')
+    run.end("failed", "made_up")
+    summary = run_summary(log.events)
+    assert summary is not None and summary.skills_loaded == ()
+
+
+def test_a_result_counts_only_for_a_call_of_the_newest_whole_reply() -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start()
+    earlier, refused = load_skill("c1", "earlier"), load_skill("c2", "refused")
+    run.request()
+    run.reply(earlier, reason="tool_calls")
+    run.request()
+    # A refused reply is not whole, so its call is never waited on.
+    run.reply(refused, reason="refused")
+    run.ran(refused)
+    later = load_skill("c3", "later")
+    run.request()
+    run.reply(later, reason="tool_calls")
+    # A result for a call of an older reply, and one for no call at all.
+    run.ran(earlier)
+    run.ran(load_skill("c9", "stray"))
+    run.end("failed", "made_up")
+    summary = run_summary(log.events)
+    assert summary is not None and summary.skills_loaded == ()
