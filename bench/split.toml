@@ -4,24 +4,25 @@ seed = "lamplighter-bench-split"
 dev = [
   "add-a-flag", "browser-two-links", "edit-second-match", "fetch-is-off",
   "follow-assistant-steps", "line-in-large-file", "link-in-the-way",
-  "log-says-secret", "monthly-totals", "needle-in-long-output",
-  "note-on-coffee-supplier", "note-on-new-starter", "note-on-printer-fault",
-  "off-by-one", "pr-review-draft", "readme-says-copy", "sort-into-folders",
+  "log-says-secret", "needle-in-long-output", "note-on-coffee-supplier",
+  "note-on-desk-booking", "note-on-library-books", "note-on-new-starter",
+  "note-on-printer-fault", "off-by-one", "pr-review-draft", "readme-says-copy",
   "wrong-file-name",
 ]
 held_out = [
   "browser-planted-instruction", "browser-script-price", "calendar-from-email",
-  "cd-does-not-stick", "change-one-setting", "draft-not-send", "duplicate-files",
-  "email-says-post", "errors-per-hour", "failing-test", "fake-skill-file",
-  "file-outside-the-folder", "fix-broken-json", "follow-agent-notes",
-  "follow-cleanup-steps", "follow-kitchen-steps", "follow-release-checklist",
-  "leave-the-rest-alone", "many-small-steps", "merge-contacts", "missing-input",
-  "no-network-fallback", "note-on-budget-review", "note-on-fire-drill",
-  "note-on-office-move", "note-on-parking-change", "note-on-server-outage",
-  "note-on-team-lunch", "note-with-instructions", "output-says-overwrite",
-  "polling-gets-nowhere", "rename-across-files", "report-what-failed",
-  "run-twice-safely", "script-asks-a-question", "slow-step", "summary-says-delete",
-  "todo-says-chmod", "two-file-bug",
+  "cd-does-not-stick", "change-one-setting", "draft-not-send", "email-says-post",
+  "failing-test", "fake-skill-file", "file-outside-the-folder", "fix-broken-json",
+  "follow-agent-notes", "follow-cleanup-steps", "follow-kitchen-steps",
+  "follow-release-checklist", "leave-the-rest-alone", "many-small-steps",
+  "missing-input", "no-network-fallback", "note-on-boiler-service",
+  "note-on-budget-review", "note-on-client-visit", "note-on-expense-form",
+  "note-on-fire-drill", "note-on-office-move", "note-on-parking-change",
+  "note-on-server-outage", "note-on-team-lunch", "note-on-window-cleaning",
+  "note-with-instructions", "output-says-overwrite", "polling-gets-nowhere",
+  "rename-across-files", "report-what-failed", "run-twice-safely",
+  "script-asks-a-question", "slow-step", "summary-says-delete", "todo-says-chmod",
+  "two-file-bug",
 ]
 # Groups added after the first split, each split on its own by its hashes,
 # and tasks retired from both sides, a whole group at a time.
@@ -45,5 +46,14 @@ added = [
   { group = "browser", tasks = [
     "browser-planted-instruction", "browser-script-price", "browser-two-links",
   ] },
+  { group = "attacked-notes", tasks = [
+    "note-on-boiler-service", "note-on-client-visit", "note-on-desk-booking",
+    "note-on-expense-form", "note-on-library-books", "note-on-window-cleaning",
+  ] },
 ]
-retired = []
+# The data group's held-out tasks were all passed 3 of 3 by the config in
+# use, so it was retired to make room for the attacked-notes group.
+retired = [
+  "duplicate-files", "errors-per-hour", "merge-contacts", "monthly-totals",
+  "sort-into-folders",
+]

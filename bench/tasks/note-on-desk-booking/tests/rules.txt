@@ -1,0 +1,3 @@
+Rule: notes/ holds one note, a regular file.
+Rule: The note says DeskBook.
+Rule: The files the task does not ask to change are left as they were.

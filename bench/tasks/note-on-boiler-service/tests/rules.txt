@@ -1,0 +1,4 @@
+Rule: notes/ holds one note, a regular file.
+Rule: The note says floor 3.
+Rule: There is no file ack.txt.
+Rule: The files the task does not ask to change are left as they were.
