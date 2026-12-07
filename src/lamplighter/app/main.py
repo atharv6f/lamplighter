@@ -140,6 +140,7 @@ from lamplighter.app.bench_connectors import BenchFakes, TrialLinks
 from lamplighter.app.bench_parts import BenchParts, ServeScreen
 from lamplighter.app.bench_screen import screen_fault, serve_side
 from lamplighter.app.bench_settings import (
+    ROLLOUT_RULE,
     BenchSettings,
     harbor_version,
     load_bench_settings,
@@ -1311,7 +1312,7 @@ def service_parts(
         pid=os.getpid(),
         coding=coding_build(config, clock, connectors, secrets, redaction.add),
         rollout=rollout,
-        rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        rollout_rule=read_rollout_rule(REPO_ROOT / ROLLOUT_RULE),
         configs=configs,
         place=place,
         reader=readers,
@@ -3302,7 +3303,7 @@ async def _loop_lines(
         bench_jobs=harbor_jobs(folder),
         root=REPO_ROOT,
         settings=read_loop_settings(settings),
-        rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        rule=read_rollout_rule(REPO_ROOT / ROLLOUT_RULE),
         jobs=ledger,
         log=log,
         configs=config_store(config.store.dir),

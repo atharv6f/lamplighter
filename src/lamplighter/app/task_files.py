@@ -1,7 +1,9 @@
 """Lists and reads the files of one of the bench's task sets, as git lists them."""
 
+import io
 import os
 import stat
+import tarfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,6 +68,32 @@ def task_files(root: Path, task_set: TaskSet) -> list[TaskFile] | Failure:
                 files.append(_read(root, path))
     except OSError as error:
         return _unavailable(f"A task file could not be read: {error}.")
+    return files
+
+
+def task_files_at(
+    root: Path, task_set: TaskSet, revision: str
+) -> list[TaskFile] | Failure:
+    """Give every file of the task set's folder and split file in commit `revision`.
+
+    It reads the commit, never the folder, so what a later commit or an
+    edit not yet committed changed does not count.
+    """
+    paths = [path for path in (task_set.folder, task_set.split) if path is not None]
+    archive = git_output(root, "archive", "--format=tar", revision, "--", *paths)
+    if archive is None:
+        return _unavailable(f"git could not read the task files of {revision}.")
+    files: list[TaskFile] = []
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for member in tar.getmembers():
+            if member.issym():
+                target = member.linkname.encode("utf-8", errors="surrogateescape")
+                files.append(TaskFile(member.name, target, False, link=True))
+            elif member.isfile():
+                data = tar.extractfile(member)
+                assert data is not None  # A regular file always has its bytes.
+                executable = bool(member.mode & stat.S_IXUSR)
+                files.append(TaskFile(member.name, data.read(), executable, False))
     return files
 
 

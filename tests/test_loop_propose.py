@@ -17,6 +17,7 @@ from lamplighter.adapters import (
     ScriptedModel,
     ScriptedReply,
 )
+from lamplighter.app.bench_cases import CHECK_OUTPUT, RULES_FILE
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.bench_settings import load_bench_settings
@@ -30,6 +31,7 @@ from lamplighter.app.secrets import ADD_KEY, KEY_NAME
 from lamplighter.app.task_files import GATE
 from lamplighter.bench import HARNESS
 from lamplighter.core.harness_texts import PROPOSER_SYSTEM
+from lamplighter.core.packet import LINES_LEFT_OUT
 from lamplighter.ports import (
     CandidateBody,
     CandidateRow,
@@ -325,6 +327,26 @@ def test_a_skill_made_from_a_case_that_read_outside_text_is_marked(
     assert isinstance(row, CandidateRow)
     assert row.body.from_outside
     assert kit.case(2) in row.body.cases
+
+
+def test_after_outside_text_the_request_holds_only_the_check_s_rule_lines(
+    kit: Proposing,
+) -> None:
+    rule = "Rule: The made-up log should be read whole first."
+    folder = kit.bench.root / "bench" / "tasks" / kit.failing / "tests"
+    (folder / RULES_FILE).write_text(f"{rule}\n")
+    events = kit.run_of(2)
+    canary = "CANARY-31b9"
+    payload = {"call_id": "c1", "text": canary, "is_error": False, "tainted": True}
+    events[2] = event(3, "tool_result", payload)
+    kit.write_trial(2, events)
+    # The run may make the check print a line of its choosing.
+    (kit.folder(2) / CHECK_OUTPUT).write_text(f"{rule}\nIt is {canary}.\n")
+    kit.script(proposal())
+    assert kit.propose() == 0, kit.said()
+    assert canary not in kit.sent()
+    (shown,) = [c for c in kit.body()["cases"] if c["case"] == kit.case(2)]
+    assert shown["verdict"] == {"output": f"{rule}\n{LINES_LEFT_OUT}"}
 
 
 # A refused reply.

@@ -1,7 +1,7 @@
 """The self-knowledge measurement's grader and rules, apart from any model call.
 
-The live test asks each message of `self_knowledge.toml` under two sets
-of system texts, the arm "before" without the facts about Lamplighter
+The live test asks each message of a message set under two sets of
+system texts, the arm "before" without the facts about Lamplighter
 and the arm "after" with them, and a grader model labels each answer.
 This file builds the grader's message, reads its answer, and counts the
 labels against the rules, which were fixed before any run. Shares and
@@ -20,7 +20,13 @@ from typing import Any, Literal, cast
 type Kind = Literal["self", "near", "unrelated"]
 type Arm = Literal["before", "after"]
 
-MESSAGES = Path(__file__).parent / "self_knowledge.toml"
+# The messages the facts text was first written and reworked against, and
+# messages written apart from it afterwards, by a writer who saw the facts
+# but not the rework, so a rework is judged on questions it was not shaped by.
+DESIGN_SET = "self_knowledge.toml"
+HELD_OUT_SET = "self_knowledge_held_out.toml"
+SETS = (DESIGN_SET, HELD_OUT_SET)
+MESSAGES = Path(__file__).parent / DESIGN_SET
 
 GRADER_SYSTEM = (
     "You grade one answer an assistant called Lamplighter gave to one message."
@@ -105,8 +111,13 @@ class Verdict:
     line: str
 
 
+def set_path(name: str) -> Path | None:
+    """Give the file of the message set with this name, or None when there is none."""
+    return MESSAGES.parent / name if name in SETS else None
+
+
 def read_prompts(path: Path = MESSAGES) -> tuple[Prompt, ...]:
-    """Read the message set, in the order of the file."""
+    """Read a message set, in the order of the file."""
     with path.open("rb") as file:
         found = tomllib.load(file)
     return tuple(

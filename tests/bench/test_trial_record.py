@@ -182,6 +182,15 @@ def test_a_record_kept_before_the_models_were_named_reads_with_none_named() -> N
     assert read_record(json.dumps(plain)) == RECORD
 
 
+def test_the_skills_loaded_read_back_and_are_none_in_an_older_record() -> None:
+    loaded = dataclasses.replace(RECORD, skills_loaded=("notes", "house-rules"))
+    assert read_record(record_text(loaded)) == loaded
+    assert read_record(changed(skills_loaded="notes")) is None
+    plain = json.loads(record_text(loaded))
+    del plain["skills_loaded"]
+    assert read_record(json.dumps(plain)) == RECORD
+
+
 def test_a_record_of_the_first_version_reads_with_no_screen_counts() -> None:
     plain = json.loads(record_text(RECORD))
     del plain["screen"]

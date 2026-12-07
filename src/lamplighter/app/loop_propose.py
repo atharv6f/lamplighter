@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from lamplighter.adapters.builtin_tools import builtin_entries
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.bench_cases import FoundCase
+from lamplighter.app.candidate_reached import candidate_reached
 from lamplighter.app.config import Config
 from lamplighter.app.config_change import (
     Change,
@@ -54,15 +55,10 @@ from lamplighter.ports import (
     ConfigStore,
     Failure,
     JsonObject,
-    MoveRow,
-    OverrideRow,
-    PromotedMove,
     ProposalRefusedBody,
     ProposalRefusedRow,
     Proposer,
-    RevertedMove,
     RolloutRow,
-    WithdrawnMove,
     config_record_id,
     refused_rollout_row,
     rollout_state,
@@ -144,7 +140,7 @@ async def _asked(
     if refused is not None:
         return refused.message
     chosen = _usable(known, failure_type, surface)[:MOST_CASES]
-    earlier = await _earlier(parts.configs, known, failure_type)
+    earlier = await _earlier(parts, known, failure_type)
     if isinstance(earlier, Failure):
         return earlier.message
     texts = ActiveTexts(
@@ -156,7 +152,10 @@ async def _asked(
         tools=tools,
     )
     shown = [
-        ShownCase(found.case, packet(found.case, found.events, found.check_output))
+        ShownCase(
+            found.case,
+            packet(found.case, found.events, found.check_output, found.rules),
+        )
         for found in chosen
     ]
     ask = proposer_request(
@@ -200,7 +199,7 @@ def _usable(
 
 
 async def _earlier(
-    configs: ConfigStore, known: Known, failure_type: str
+    parts: LoopParts, known: Known, failure_type: str
 ) -> list[Earlier] | Failure:
     # A case the proposer may see now. One not among the cases at all, such
     # as one from a held-out run set, is not.
@@ -221,7 +220,10 @@ async def _earlier(
         if isinstance(row, ProposalRefusedRow):
             earlier.append(_refused_earlier(row.body, kept))
             continue
-        one = await _candidate_earlier(configs, known.rows, row.body, kept)
+        reached = await candidate_reached(parts, known.rows, known.ledger, row.body)
+        if isinstance(reached, Failure):
+            return reached
+        one = await _candidate_earlier(parts.configs, row.body, kept, reached)
         if isinstance(one, Failure):
             return one
         earlier.append(one)
@@ -245,7 +247,7 @@ def _refused_earlier(body: ProposalRefusedBody, kept: bool) -> Earlier:
 
 
 async def _candidate_earlier(
-    configs: ConfigStore, rows: Sequence[RolloutRow], body: CandidateBody, kept: bool
+    configs: ConfigStore, body: CandidateBody, kept: bool, reached: Reached
 ) -> Earlier | Failure:
     diff = await _stored_diff(configs, body.parent, body.candidate)
     if isinstance(diff, Failure):
@@ -258,7 +260,7 @@ async def _candidate_earlier(
         from_kept_case=kept,
         reason=body.reason,
         diff=diff,
-        reached=_reached(rows, body.candidate),
+        reached=reached,
     )
 
 
@@ -274,25 +276,6 @@ async def _stored_diff(configs: ConfigStore, parent: str, child: str) -> str | F
 
 def _diff(parent: JsonObject, child: JsonObject) -> str:
     return files_diff("parent", config_files(parent), "candidate", config_files(child))
-
-
-def _reached(rows: Sequence[RolloutRow], candidate: str) -> Reached:
-    # The last move that names the candidate says how far it got. The
-    # bench's decisions on it come with `loop try`, which makes them.
-    reached: Reached = "waiting"
-    for row in rows:
-        if isinstance(row, OverrideRow) and row.body.candidate == candidate:
-            reached = "promoted"
-        if not isinstance(row, MoveRow):
-            continue
-        move = row.body
-        if isinstance(move, RevertedMove) and move.leaves == candidate:
-            reached = "reverted"
-        elif isinstance(move, PromotedMove) and move.candidate == candidate:
-            reached = "promoted"
-        elif isinstance(move, WithdrawnMove) and move.candidate == candidate:
-            reached = "withdrawn"
-    return reached
 
 
 async def _call(

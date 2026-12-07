@@ -735,6 +735,7 @@ def test_the_record_names_the_models_the_run_asked(tmp_path: Path) -> None:
     trial = Trial(tmp_path, quick_settings())
     record = trial.run(playing(SHELL, DONE))
     assert (record.models_called, record.escalated) == (("frontier",), False)
+    assert record.skills_loaded == ()
 
 
 # The stops before the run, which call no model.
@@ -1045,6 +1046,7 @@ def test_a_stored_config_gives_the_trial_its_skill_with_nothing_in_the_work_fold
     found = trial.run(model, config=_stored(trial, record))
     assert (found.gradable, found.run_reason) == (True, "done")
     assert found.portable_config_id == config_record_id(record)
+    assert found.skills_loaded == ("read-first",)
     results = [
         part
         for message in model.requests[1].messages

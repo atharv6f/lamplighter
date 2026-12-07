@@ -349,6 +349,7 @@ from lamplighter.ports.screen import (
 from lamplighter.ports.screen_gate import (
     screen_decision_fault,
     screen_gate_fault,
+    screen_run_fault,
     screen_test_fault,
 )
 from lamplighter.ports.screen_row_rules import replaced_by, screen_test_refused
@@ -476,6 +477,7 @@ __all__ = [
     "ScreenTestFacts",
     "ScreenValues",
     "screen_gate_fault",
+    "screen_run_fault",
     "screen_test_fault",
     "screen_decision_fault",
     "TESTS_PREFIX",

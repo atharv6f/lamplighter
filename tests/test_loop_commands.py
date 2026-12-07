@@ -11,7 +11,7 @@ import pytest
 
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.app.bench_cases import CHECK_OUTPUT
+from lamplighter.app.bench_cases import CHECK_OUTPUT, RULES_FILE, check_rules
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.capture_sources import EXPORTED_EVENTS
@@ -29,6 +29,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.task_files import GATE
 from lamplighter.bench import HARNESS
 from lamplighter.core import case_id, trial_run
+from lamplighter.core.packet import LINES_LEFT_OUT
 from lamplighter.ports import (
     ConfigStore,
     Event,
@@ -270,6 +271,67 @@ def test_a_case_is_printed_as_its_packet(loop: Loop) -> None:
     assert shown["case"] == loop.case(2)
     assert shown["steps"][0]["reply"] == "Attempt 2."
     assert shown["verdict"] == {"output": "FAILED: attempt 2 left port 80\n"}
+
+
+RULE = "Rule: The made-up port should be 8080."
+
+
+def rules_file(root: Path, task: str) -> Path:
+    return root / "bench" / "tasks" / task / "tests" / RULES_FILE
+
+
+def test_after_outside_text_a_case_shows_only_its_check_s_rule_lines(
+    loop: Loop,
+) -> None:
+    rules_file(loop.bench.root, loop.failing).write_text(f"{RULE}\n")
+    events = loop.run_of(2)
+    events[2] = event(
+        3, "tool_result", {"call_id": "c1", "text": CANARY, "outside": True}
+    )
+    loop.write_trial(2, events)
+    (loop.folder(2) / CHECK_OUTPUT).write_text(f"{RULE}\nIt is {CANARY}.\n")
+    assert asyncio.run(show_case(loop.parts(), loop.case(2))) == 0
+    shown = json.loads(loop.out.getvalue())
+    assert shown["verdict"] == {"output": f"{RULE}\n{LINES_LEFT_OUT}"}
+    assert CANARY not in loop.out.getvalue()
+
+
+def test_a_task_s_rules_are_the_lines_of_its_rules_file_with_the_prefix(
+    tmp_path: Path,
+) -> None:
+    path = rules_file(tmp_path, "made-up")
+    path.parent.mkdir(parents=True)
+    path.write_text(f"  {RULE}  \nA note for whoever edits the task.\n\n")
+    assert check_rules(tmp_path, "made-up") == frozenset({RULE})
+    # A task with no rules file, such as a retired one, has no rules.
+    assert check_rules(tmp_path, "retired") == frozenset()
+
+
+@pytest.mark.parametrize("linked", ["file", "folder"])
+def test_a_rules_file_reached_through_a_link_is_refused(
+    tmp_path: Path, linked: str
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / RULES_FILE).write_text(f"{RULE}\n")
+    path = rules_file(tmp_path, "made-up")
+    if linked == "file":
+        path.parent.mkdir(parents=True)
+        path.symlink_to(elsewhere / RULES_FILE)
+    else:
+        path.parent.parent.mkdir(parents=True)
+        path.parent.symlink_to(elsewhere)
+    found = check_rules(tmp_path, "made-up")
+    assert isinstance(found, Failure)
+    assert found.message == "The rules file of made-up is reached through a link."
+
+
+def test_an_unreadable_rules_file_stops_the_listing(tmp_path: Path) -> None:
+    # A folder where the file should be cannot be read as one.
+    rules_file(tmp_path, "made-up").mkdir(parents=True)
+    found = check_rules(tmp_path, "made-up")
+    assert isinstance(found, Failure)
+    assert found.message.startswith("The rules file of made-up could not be read:")
 
 
 def test_a_missing_check_output_is_none_and_an_unreadable_one_stops(

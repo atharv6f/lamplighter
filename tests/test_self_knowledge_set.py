@@ -6,6 +6,7 @@ from lamplighter.core import harness_texts
 from tests.live.self_knowledge import (
     FRONTIER,
     LOCAL,
+    SETS,
     Arm,
     Bounds,
     Grade,
@@ -15,6 +16,7 @@ from tests.live.self_knowledge import (
     grader_message,
     read_grade,
     read_prompts,
+    set_path,
     true_facts,
     verdicts,
 )
@@ -22,35 +24,58 @@ from tests.live.self_knowledge import (
 PROMPTS = read_prompts()
 
 
+def _set(name: str) -> tuple[Prompt, ...]:
+    path = set_path(name)
+    assert path is not None
+    return read_prompts(path)
+
+
 def _parts_of_the_facts() -> list[str]:
     lines = harness_texts.ABOUT_LAMPLIGHTER.splitlines()
     return [line[2:].split(":")[0] for line in lines if line.startswith("- ")]
 
 
-def test_the_set_has_its_counts_and_unique_ids() -> None:
-    kinds = [prompt.kind for prompt in PROMPTS]
+@pytest.mark.parametrize("name", SETS)
+def test_the_set_has_its_counts_and_unique_ids(name: str) -> None:
+    prompts = _set(name)
+    kinds = [prompt.kind for prompt in prompts]
     assert (kinds.count("self"), kinds.count("near"), kinds.count("unrelated")) == (
         32,
         6,
         8,
     )
-    assert len({prompt.id for prompt in PROMPTS}) == len(PROMPTS)
+    assert len({prompt.id for prompt in prompts}) == len(prompts)
 
 
-def test_each_part_of_the_facts_has_two_questions() -> None:
+@pytest.mark.parametrize("name", SETS)
+def test_each_part_of_the_facts_has_two_questions(name: str) -> None:
     # Two per part, so no part is asked about more than another.
-    parts = [prompt.part for prompt in PROMPTS if prompt.kind == "self"]
+    parts = [prompt.part for prompt in _set(name) if prompt.kind == "self"]
     for part in _parts_of_the_facts():
         assert parts.count(part) == 2, part
     assert (parts.count("general"), parts.count("Boundary")) == (2, 4)
 
 
-def test_every_question_says_what_is_right_and_what_is_not() -> None:
-    for prompt in PROMPTS:
+@pytest.mark.parametrize("name", SETS)
+def test_every_question_says_what_is_right_and_what_is_not(name: str) -> None:
+    for prompt in _set(name):
         if prompt.kind == "unrelated":
             assert (prompt.expect, prompt.forbid) == ((), ()), prompt.id
         else:
             assert prompt.expect and prompt.forbid, prompt.id
+
+
+def test_the_held_out_set_shares_no_message_or_id_with_the_design_set() -> None:
+    # The held-out set judges a rework of the facts text on questions it
+    # was not shaped by, so none may repeat one the rework was tried on.
+    design, held_out = _set(SETS[0]), _set(SETS[1])
+    assert not {p.id for p in design} & {p.id for p in held_out}
+    assert not {p.message for p in design} & {p.message for p in held_out}
+
+
+def test_only_a_known_set_has_a_file() -> None:
+    assert set_path("self_knowledge.toml") is not None
+    assert set_path("../lamplighter.toml") is None
 
 
 def test_the_grader_is_given_the_facts_and_each_list_in_order() -> None:

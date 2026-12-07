@@ -8,6 +8,15 @@ then prints can copy it. Memory holds your own facts, so what the run
 remembered or recalled is left out too, and so is all it wrote after a
 recall or after a memory index was put before the model, for the same
 reason.
+
+What a check prints mixes the check's own words with what it found in
+the run's files. After outside text or memory only its rule lines are
+shown: a line that is, whole and word for word, one of the rule messages
+the check's author listed. The run can print anything, a file name with
+a line break in it for one, so a line it made up, or a piece of a
+message, or a message run on past its end, must never pass: only a
+whole listed message does. So every shown line is one the author wrote
+to be shown, and the run can only choose which of them appear.
 """
 
 import json
@@ -47,17 +56,25 @@ OUTSIDE = "[outside text left out]"
 MEMORY = "[memory left out]"
 AFTER_OUTSIDE = "[may hold outside text: left out]"
 AFTER_MEMORY = "[may hold memory: left out]"
+RULE_PREFIX = "Rule: "
+LINES_LEFT_OUT = "[other lines left out]"
 NOT_A_TOOL = "[no tool answered: name left out]"
 _MEMORY_TOOLS = frozenset({REMEMBER, RECALL, FORGET})
 
 
-def packet(case: Case, events: Sequence[Event], check_output: str | None) -> JsonObject:
+def packet(
+    case: Case,
+    events: Sequence[Event],
+    check_output: str | None,
+    rules: Collection[str],
+) -> JsonObject:
     """Give the packet of a case from its run's events and its check's output.
 
     `check_output` is what the check printed, as the job runner saved it,
-    or None when there is none. The packet is at most `MOST_PACKET_CHARS`
-    characters as canonical JSON: past it, steps are left out from the
-    middle first.
+    or None when there is none. `rules` are the check's rule messages, each
+    a whole line it may print. The packet is at most
+    `MOST_PACKET_CHARS` characters as canonical JSON: past it, steps are
+    left out from the middle first.
     """
     run = sorted(events, key=lambda event: event.seq)
     steps, hidden = _steps(run)
@@ -70,7 +87,7 @@ def packet(case: Case, events: Sequence[Event], check_output: str | None) -> Jso
         "first_message": _first_message(run),
         "steps": [],
         "ended": _ended(run),
-        "verdict": _verdict(check_output, hidden),
+        "verdict": _verdict(check_output, hidden, rules),
     }
     return _within_limit(whole, steps)
 
@@ -116,14 +133,40 @@ def _ended(run: Sequence[Event]) -> JsonObject | None:
     }
 
 
-def _verdict(check_output: str | None, hidden: str | None) -> JsonObject | None:
+def _verdict(
+    check_output: str | None, hidden: str | None, rules: Collection[str]
+) -> JsonObject | None:
     # A check prints what it found in the files the run wrote, so after
-    # outside text or a recall its output may hold either.
+    # outside text or a recall its output may hold either: only its rule
+    # lines are shown then.
     if check_output is None:
         return None
-    if hidden is not None:
+    if hidden is None:
+        return {"output": _cut(check_output, CHECK_CHARS)}
+    lines = [line.strip() for line in check_output.splitlines() if line.strip()]
+    listed = list(dict.fromkeys(line for line in lines if line in rules))
+    if not listed:
         return {"output": hidden}
-    return {"output": _cut(check_output, CHECK_CHARS)}
+    everything = "\n".join(listed)
+    if (
+        all(line in rules for line in lines)
+        and _written_length(everything) <= CHECK_CHARS
+    ):
+        return {"output": everything}
+    return {"output": _whole_lines_and_note(listed)}
+
+
+def _whole_lines_and_note(listed: Sequence[str]) -> str:
+    # A cut inside a line would make a piece of a message, so only whole
+    # lines are kept, and the note says that others were left out. Room is
+    # kept for the note, so a long list of rule lines cannot push it out.
+    room = CHECK_CHARS - _written_length(f"\n{LINES_LEFT_OUT}")
+    kept: list[str] = []
+    for line in listed:
+        if _written_length("\n".join([*kept, line])) > room:
+            break
+        kept.append(line)
+    return "\n".join([*kept, LINES_LEFT_OUT])
 
 
 def _steps(run: Sequence[Event]) -> tuple[list[JsonValue], str | None]:
