@@ -15,7 +15,7 @@ from lamplighter.app.candidate_screen import candidate_screen, how_far
 from lamplighter.app.loop_draft import try_draft
 from lamplighter.app.loop_parts import Known, LoopParts, read_known, write_folder
 from lamplighter.app.loop_promote import promote
-from lamplighter.app.loop_propose import propose
+from lamplighter.app.loop_propose import propose, show_request
 from lamplighter.app.loop_revert import revert
 from lamplighter.app.loop_try import (
     SHOWN,
@@ -64,6 +64,12 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
     proposal.add_argument("type")
     proposal.add_argument("--surface", required=True, choices=PROPOSED_SURFACES)
     proposal.add_argument("--target", required=True)
+    request = parts.add_parser(
+        "request", help="print the request propose would send, and send nothing"
+    )
+    request.add_argument("type")
+    request.add_argument("--surface", required=True, choices=PROPOSED_SURFACES)
+    request.add_argument("--target", required=True)
     attempt = parts.add_parser(
         "try", help="put a candidate, or your draft, through the gate"
     )
@@ -120,6 +126,8 @@ async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
             return await tag_case(parts, args.case, args.type)
         case "source":
             return await record_source(parts, args.task, args.cases)
+        case "request":
+            return await show_request(parts, args.type, args.surface, args.target)
         case _:
             return await brief_type(parts, args.type)
 

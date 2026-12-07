@@ -9,6 +9,7 @@ proposal's, whenever the ledger can be written. A call cut short, by a
 kill or Ctrl-C, keeps none: the counts come only with a reply's end.
 """
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -62,6 +63,7 @@ from lamplighter.ports import (
     config_record_id,
     refused_rollout_row,
     rollout_state,
+    to_plain,
     utc_text,
 )
 
@@ -95,15 +97,10 @@ async def propose(
     use, a target no change may reach, too few usable cases, a refused
     row the ledger would not take, or no key.
     """
-    known = await read_known(parts)
-    if isinstance(known, str):
-        return parts.refuse(known)
-    active = await _active(parts, known.rows)
-    if isinstance(active, str):
-        return parts.refuse(active)
-    asked = await _asked(parts, known, active, failure_type, surface, target)
-    if isinstance(asked, str):
-        return parts.refuse(asked)
+    ready = await _ready(parts, failure_type, surface, target)
+    if isinstance(ready, str):
+        return parts.refuse(ready)
+    known, active, asked = ready
     answer = await _call(parts, active.config, asked.ask)
     if isinstance(answer, str):
         return parts.refuse(answer)
@@ -112,6 +109,44 @@ async def propose(
     if isinstance(proposal, Failure):
         return await _refusal(parts, asked, proposer, proposal.message, None)
     return await _keep(parts, known.rows, active, asked, proposal, proposer)
+
+
+async def show_request(
+    parts: LoopParts, failure_type: str, surface: ChangedSurface, target: str
+) -> int:
+    """Print the request `loop propose` would send, and send nothing.
+
+    It is the request value propose builds, from the same cases and
+    earlier tries, so you can read all the proposer would be shown before
+    a paid call. It is printed before the model adapter's own last checks
+    and wire form. It is refused where propose refuses before the call,
+    but it reads no key and checks no model. It adds no row; like every
+    `loop` command, it first does the folder writes earlier rows still owe.
+    """
+    ready = await _ready(parts, failure_type, surface, target)
+    if isinstance(ready, str):
+        return parts.refuse(ready)
+    request = ready[2].ask.request
+    # Kept as typed, as the packet printer does, so case text in another
+    # script reads as it is.
+    print(json.dumps(to_plain(request), indent=2, ensure_ascii=False), file=parts.out)
+    return 0
+
+
+async def _ready(
+    parts: LoopParts, failure_type: str, surface: ChangedSurface, target: str
+) -> tuple[Known, _Active, _Asked] | str:
+    # Everything up to the call, or why the call may not be made.
+    known = await read_known(parts)
+    if isinstance(known, str):
+        return known
+    active = await _active(parts, known.rows)
+    if isinstance(active, str):
+        return active
+    asked = await _asked(parts, known, active, failure_type, surface, target)
+    if isinstance(asked, str):
+        return asked
+    return known, active, asked
 
 
 async def _active(parts: LoopParts, rows: Sequence[RolloutRow]) -> _Active | str:
