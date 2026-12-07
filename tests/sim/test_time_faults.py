@@ -195,3 +195,14 @@ def test_your_last_word_waits_for_sleeps_that_follow_one_another(
     first = Fault("sleep", 3 * HOUR_S + 57.0, size=9 * HOUR_S)
     second = Fault("sleep", 4 * HOUR_S, size=9 * HOUR_S)
     _run(root, asking([]), (first, second))
+
+
+def test_the_world_is_quiet_only_once_the_jobs_tick_after_the_last_wake(
+    root: Path,
+) -> None:
+    # A sleep after your last word with no job time inside it: the service
+    # starts no job for a minute after the wake, so the ticker saves its
+    # horizons only then, and the world may not look quiet before.
+    stretch = asking([("telegram", "book", "yes")], jobs=_with_a_job().jobs)
+    sleep = Fault("sleep", 6 * HOUR_S + 5 * 60.0, size=20 * 60.0)
+    _run(root, stretch, (sleep,))

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from lamplighter.app.heartbeat_file import write_heartbeat
 from lamplighter.app.safe_mode import clear_starts
+from lamplighter.core.tick import WAKE_SETTLE
 from lamplighter.ports import Clock, Failure
 
 TICK_S = 15.0
@@ -14,12 +15,8 @@ TICK_S = 15.0
 GAP_S = 30.0
 # Up this long, the service is not crashing again and again.
 SETTLED_S = 600.0
-# After a wake, jobs wait this long. A wake may be one of macOS's dark
-# wakes, a few seconds with the network still down, or a lid just opened
-# before Wi-Fi joins, and a job run then fails on its first model call.
-# Less than the scheduler's two minutes on time, so a job due at the wake
-# still runs on time.
-WAKE_SETTLE_S = 60.0
+# After a wake, jobs wait this long: the scheduler says why.
+WAKE_SETTLE_S = WAKE_SETTLE.total_seconds()
 _log = logging.getLogger(__name__)
 
 
