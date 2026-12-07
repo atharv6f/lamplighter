@@ -538,11 +538,17 @@ def test_the_model_agent_takes_only_an_entry_that_stays_on_this_mac(
     config = load_config(settings)
     weights = tmp_path / "made-up.gguf"
     assert local_model(config, settings, "local", weights) == (
-        f"The weights file {weights} was not found."
+        f"The weights {weights} were not found."
     )
     weights.write_bytes(b"made up")
     assert local_model(config, settings, "local", weights) == LocalModel(
         settings.resolve(), "local", weights.resolve()
+    )
+    # Weights split over several files are their folder.
+    folder = tmp_path / "made-up-parts"
+    folder.mkdir()
+    assert local_model(config, settings, "local", folder) == LocalModel(
+        settings.resolve(), "local", folder.resolve()
     )
     assert local_model(config, settings, "frontier", weights) == (
         "frontier does not stay on this Mac."
