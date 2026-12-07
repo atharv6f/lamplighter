@@ -1,0 +1,1 @@
+Rule: notes.md is the expected text.

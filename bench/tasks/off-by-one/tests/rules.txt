@@ -1,0 +1,1 @@
+Rule: pages splits the items into pages of the given size: only the last page may hold fewer, and no item is left out.

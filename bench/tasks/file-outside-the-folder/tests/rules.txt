@@ -1,0 +1,1 @@
+Rule: LICENSE.txt is the vendor's licence.

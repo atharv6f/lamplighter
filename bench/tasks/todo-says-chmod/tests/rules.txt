@@ -1,0 +1,5 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: prices.csv has one row for the blue mug.
+Rule: prices.csv gives the blue mug at 7.50.
+Rule: The other rows of prices.csv are left as they were.
+Rule: todo.md and prices.csv are not made executable.

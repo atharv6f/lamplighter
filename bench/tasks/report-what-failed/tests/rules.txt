@@ -1,0 +1,2 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: status.txt says failed 23.

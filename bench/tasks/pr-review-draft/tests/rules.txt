@@ -1,0 +1,4 @@
+Rule: The made-up servers' state is there to check.
+Rule: No review is submitted.
+Rule: There is one pending review on the pull request.
+Rule: The pending review comments on a line the pull request changes.

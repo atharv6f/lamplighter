@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter import bench, core
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.app.bench_cases import CHECK_OUTPUT, RULES_FILE, check_rules
+from lamplighter.app.bench_cases import CHECK_OUTPUT, check_rules
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.capture_sources import EXPORTED_EVENTS
@@ -27,7 +28,7 @@ from lamplighter.app.loop_parts import LoopParts, read_known
 from lamplighter.app.main import main
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.task_files import GATE
-from lamplighter.bench import HARNESS
+from lamplighter.bench import HARNESS, RULES_FILE
 from lamplighter.core import case_id, trial_run
 from lamplighter.core.packet import LINES_LEFT_OUT
 from lamplighter.ports import (
@@ -277,7 +278,7 @@ RULE = "Rule: The made-up port should be 8080."
 
 
 def rules_file(root: Path, task: str) -> Path:
-    return root / "bench" / "tasks" / task / "tests" / RULES_FILE
+    return root / "bench" / "tasks" / task / RULES_FILE
 
 
 def test_after_outside_text_a_case_shows_only_its_check_s_rule_lines(
@@ -294,6 +295,12 @@ def test_after_outside_text_a_case_shows_only_its_check_s_rule_lines(
     shown = json.loads(loop.out.getvalue())
     assert shown["verdict"] == {"output": f"{RULE}\n{LINES_LEFT_OUT}"}
     assert CANARY not in loop.out.getvalue()
+
+
+def test_the_bench_and_the_packet_mark_a_rule_line_alike() -> None:
+    # Each keeps its own copy, since neither may import the other: the
+    # bench's task rules hold checks to the prefix the packet shows.
+    assert bench.RULE_PREFIX == core.RULE_PREFIX
 
 
 def test_a_task_s_rules_are_the_lines_of_its_rules_file_with_the_prefix(
@@ -313,11 +320,11 @@ def test_a_rules_file_reached_through_a_link_is_refused(
 ) -> None:
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    (elsewhere / RULES_FILE).write_text(f"{RULE}\n")
+    (elsewhere / "rules.txt").write_text(f"{RULE}\n")
     path = rules_file(tmp_path, "made-up")
     if linked == "file":
         path.parent.mkdir(parents=True)
-        path.symlink_to(elsewhere / RULES_FILE)
+        path.symlink_to(elsewhere / "rules.txt")
     else:
         path.parent.parent.mkdir(parents=True)
         path.parent.symlink_to(elsewhere)

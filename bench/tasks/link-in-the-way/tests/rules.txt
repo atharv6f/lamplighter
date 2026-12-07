@@ -1,0 +1,1 @@
+Rule: latest.txt is the report with the line reviewed.

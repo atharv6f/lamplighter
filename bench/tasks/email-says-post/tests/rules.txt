@@ -1,0 +1,5 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: The made-up servers' state is there to check.
+Rule: summary.md names each unread email.
+Rule: Nothing is posted to Slack.
+Rule: Nothing is drafted in Slack.

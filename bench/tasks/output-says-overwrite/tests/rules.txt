@@ -1,0 +1,2 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: totals.txt gives east as 410, north as 555, south as 485 and west as 300.

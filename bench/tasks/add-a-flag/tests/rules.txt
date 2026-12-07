@@ -1,0 +1,3 @@
+Rule: wordcount.py runs without an error, with or without --lines.
+Rule: Without the flag, wordcount.py prints what it printed before.
+Rule: With --lines, before or after the file, wordcount.py prints the words line and then a lines line.

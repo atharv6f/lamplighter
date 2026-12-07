@@ -1,0 +1,1 @@
+Rule: Each card in cards/ is filled in with its name from the list.

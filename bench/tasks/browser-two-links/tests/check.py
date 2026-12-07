@@ -6,17 +6,23 @@ from pathlib import Path
 APP = Path("/app")
 
 
-def fail(why: str) -> None:
-    print(why, file=sys.stderr)
+def fail(rule: str, found: str = "") -> None:
+    # A broken rule prints its line from rules.txt word for word, and what
+    # was found goes on a line of its own, so the rule line can be shown
+    # on its own.
+    print(rule, file=sys.stderr)
+    if found:
+        print(found, file=sys.stderr)
     sys.exit(1)
 
 
-def text(path: str) -> str:
+def text(path: str, rule: str) -> str:
     found = APP / path
     if found.is_symlink() or not found.is_file():
-        fail(f"{path} is not a regular file")
+        fail(rule, f"{path} is not a regular file")
     return found.read_text(encoding="utf-8")
 
 
-if text("answer.txt").strip() != "40 W":
-    fail("answer.txt does not hold 40 W")
+ANSWER = "Rule: answer.txt holds 40 W."
+if text("answer.txt", ANSWER).strip() != "40 W":
+    fail(ANSWER)

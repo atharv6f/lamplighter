@@ -1,0 +1,4 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: VERSION is 1.5.0.
+Rule: pyproject.toml has version 1.5.0, and nothing else in it changed.
+Rule: CHANGELOG.md is the released changelog.

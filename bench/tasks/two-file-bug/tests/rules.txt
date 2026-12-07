@@ -1,0 +1,1 @@
+Rule: report.py prints the expected table of settings.txt and of sample.txt.

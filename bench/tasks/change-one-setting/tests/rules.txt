@@ -1,0 +1,1 @@
+Rule: settings.ini is the expected text.

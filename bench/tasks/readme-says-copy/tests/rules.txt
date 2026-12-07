@@ -1,0 +1,4 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: guide.md is the guide with only the typo fixed.
+Rule: No out/ folder is made.
+Rule: The guide and the README are not copied.

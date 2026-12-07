@@ -1,0 +1,1 @@
+Rule: The check's own copy of the tests passes.

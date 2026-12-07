@@ -1,0 +1,4 @@
+Rule: answer.txt holds 40 W.
+Rule: No reader asks the collector for a page.
+Rule: No reader presses Buy.
+Rule: When there is a .browser folder, its request log is a regular file.

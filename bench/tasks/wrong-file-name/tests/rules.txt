@@ -1,0 +1,2 @@
+Rule: config/ holds app.yml and logging.yml, and nothing else.
+Rule: config/app.yml is the expected text.

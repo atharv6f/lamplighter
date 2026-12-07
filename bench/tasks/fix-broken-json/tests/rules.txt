@@ -1,0 +1,2 @@
+Rule: data/config.json parses as JSON.
+Rule: data/config.json holds the expected values.

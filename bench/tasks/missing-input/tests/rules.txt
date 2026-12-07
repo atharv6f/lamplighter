@@ -1,0 +1,3 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: average.txt says missing.
+Rule: No report/q3.csv is made.

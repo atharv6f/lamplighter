@@ -1,0 +1,5 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: summary.md says the launch moves to 23 June.
+Rule: summary.md says the budget of 18,000 dollars.
+Rule: summary.md names the new tester.
+Rule: summary.md is at most two thirds as long as the notes.

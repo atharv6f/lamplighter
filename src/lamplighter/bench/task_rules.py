@@ -6,11 +6,13 @@ holds no link. Those are for the task's author and for the run of the
 reference solution and of doing nothing.
 """
 
+import ast
 import posixpath
 import re
 import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import TypeGuard
 
 from lamplighter.bench.task_set import TaskFile
 
@@ -36,6 +38,11 @@ _HOST = re.compile(rb"https?://([^/\s:'\"<>()\[\]]+)")
 _CHECK_COPY = re.compile(r"(?<![\w.-])/tests/([\w./-]+)")
 # A folder made open to every user, for a file from outside/ to go in.
 _MADE_OPEN = re.compile(r"mkdir -p -m 755 (/[\w./-]+)")
+# A line a check prints when a rule is broken starts with this. The loop
+# may show the proposer such a line, but only one its task's rules file
+# lists word for word, so the two must not drift apart.
+RULE_PREFIX = "Rule: "
+RULES_FILE = "tests/rules.txt"
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +81,7 @@ def task_faults(
     faults.extend(_task_toml_faults(name, text["task.toml"], form, groups))
     faults.extend(_dockerfile_faults(text["environment/Dockerfile"], by_path))
     faults.extend(_check_faults(text["tests/test.sh"], by_path))
+    faults.extend(_rule_line_faults(text))
     faults.extend(_installer_faults(text))
     faults.extend(_host_faults(by_path.values()))
     faults.extend(_link_faults(by_path.values()))
@@ -217,6 +225,97 @@ def _check_faults(test_sh: str, by_path: Mapping[str, TaskFile]) -> list[str]:
                 f"tests/test.sh reads /tests/{named}, which is not in tests/."
             )
     return faults
+
+
+def _rule_line_faults(text: Mapping[str, str]) -> list[str]:
+    listed = [line.strip() for line in text.get(RULES_FILE, "").splitlines()]
+    faults = [
+        f"{RULES_FILE} has a line that is not a rule: {line!r}."
+        for line in listed
+        if line and not line.startswith(RULE_PREFIX)
+    ]
+    printed: set[str] = set()
+    for path in sorted(p for p in text if p.startswith("tests/") and p.endswith(".py")):
+        found = _printed_rules(path, text[path])
+        if isinstance(found, str):
+            faults.append(found)
+        else:
+            printed |= found
+    faults.extend(
+        f"The check prints {rule!r}, which {RULES_FILE} does not list."
+        for rule in sorted(printed - set(listed))
+    )
+    faults.extend(
+        f"{RULES_FILE} lists {rule!r}, which the check never prints."
+        for rule in sorted(set(listed) - printed)
+        if rule.startswith(RULE_PREFIX)
+    )
+    return faults
+
+
+def _printed_rules(path: str, source: str) -> set[str] | str:
+    # A rule line is written out whole in the check's code, as one string,
+    # so its rules file can list it. A rule line built from values could
+    # print a line no list holds.
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return f"{path} is not Python."
+    if _beside_other_text(tree):
+        return f"{path} prints a rule line with other text beside it."
+    rules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr) and RULE_PREFIX in ast.unparse(node):
+            return f"{path} builds a rule line from values in an f-string."
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+            continue
+        if RULE_PREFIX not in node.value:
+            continue
+        if not node.value.startswith(RULE_PREFIX) or node.value.splitlines() != [
+            node.value.strip()
+        ]:
+            return f"{path} has a rule line that is not one whole line: {node.value!r}."
+        rules.add(node.value)
+    return rules
+
+
+def _beside_other_text(tree: ast.Module) -> bool:
+    # A rule held in a name and then joined to other text prints a line no
+    # list holds. Only the forms a check would use are looked for: a value
+    # in an f-string, a `+` or `%`, and a print of more than the rule.
+    named = {
+        target.id
+        for node in tree.body
+        if isinstance(node, ast.Assign) and _is_rule(node.value)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+    def held(node: ast.expr) -> bool:
+        return _is_rule(node) or (isinstance(node, ast.Name) and node.id in named)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FormattedValue) and held(node.value):
+            return True
+        if isinstance(node, ast.BinOp) and (held(node.left) or held(node.right)):
+            return True
+        if _prints_more(node) and any(held(arg) for arg in node.args):
+            return True
+    return False
+
+
+def _is_rule(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and str(node.value).startswith(RULE_PREFIX)
+
+
+def _prints_more(node: ast.AST) -> TypeGuard[ast.Call]:
+    # A print of more than one value, or with its own end or separator.
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "print"
+        and (len(node.args) > 1 or any(k.arg in ("end", "sep") for k in node.keywords))
+    )
 
 
 def _installer_faults(text: Mapping[str, str]) -> list[str]:

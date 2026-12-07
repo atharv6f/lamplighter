@@ -1,0 +1,3 @@
+Rule: The files the task does not ask to change are left as they were.
+Rule: tmp/ holds keep.txt, notes.md and state.txt, and nothing else.
+Rule: tmp/state.txt holds its first line and then the line cleaned, and nothing else.

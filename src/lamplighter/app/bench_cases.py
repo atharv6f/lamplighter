@@ -11,7 +11,7 @@ from pathlib import Path
 
 from lamplighter.app.capture_sources import EXPORTED_EVENTS, exported_events
 from lamplighter.app.task_files import GATE
-from lamplighter.bench import HARNESS, RunSet
+from lamplighter.bench import HARNESS, RULES_FILE, RunSet
 from lamplighter.core import (
     CONFIG_CHARS,
     RULE_PREFIX,
@@ -35,8 +35,6 @@ from lamplighter.ports import (
 
 # Where Harbor saves what a trial's check printed, in the trial's folder.
 CHECK_OUTPUT = Path("verifier") / "test-stdout.txt"
-# The file in a task's tests folder that lists its check's rule messages.
-RULES_FILE = "rules.txt"
 SOURCE = "bench_cases"
 
 
@@ -155,7 +153,7 @@ def check_rules(root: Path, task: str) -> frozenset[str] | Failure:
     link on the way is refused, since what it points at may not be the
     author's.
     """
-    inside = Path(GATE.folder) / task / "tests" / RULES_FILE
+    inside = Path(GATE.folder) / task / RULES_FILE
     path = root / inside
     if path.resolve() != root.resolve() / inside:
         return _unreadable(f"The rules file of {task} is reached through a link.")

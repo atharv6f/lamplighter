@@ -61,6 +61,8 @@ from lamplighter.bench.task_rules import (
     GROUPS,
     PINNED_IMAGE,
     REQUIRED,
+    RULE_PREFIX,
+    RULES_FILE,
     TaskForm,
     task_faults,
 )
@@ -105,6 +107,8 @@ __all__ = [
     "GROUPS",
     "PINNED_IMAGE",
     "REQUIRED",
+    "RULE_PREFIX",
+    "RULES_FILE",
     "Split",
     "TaskFile",
     "split",
