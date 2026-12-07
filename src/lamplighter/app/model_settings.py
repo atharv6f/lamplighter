@@ -259,6 +259,7 @@ def check_table(
             f"run.model_max_output is {model_max_output}, above the largest"
             f" max_output of any model, {largest}"
         )
+    _check_thinking_caps(models, model_max_output)
     named = {name for route in routes for name in route.models}
     for entry in models:
         if entry.name not in named:
@@ -339,7 +340,7 @@ def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
         return ModelEntry(name, profile, _prices(where, fields["prices"]), None)
     local = _local(where, fields)
     _check_local_model(where, name, profile.model, local)
-    _check_thinking_cap(where, profile.max_output, local)
+    _check_thinking_cap_server(where, local)
     return ModelEntry(name, profile, None, local)
 
 
@@ -473,17 +474,27 @@ def _check_local_model(where: str, name: str, model: str, local: LocalServer) ->
         raise ValueError(f"{where}.model must be {want!r} for {local.kind}")
 
 
-def _check_thinking_cap(where: str, max_output: int, local: LocalServer) -> None:
-    if local.thinking_cap is None:
-        return
+def _check_thinking_cap_server(where: str, local: LocalServer) -> None:
     # The start script passes the cap only to llama-server, the one server
     # here that stops thinking at a count of tokens.
-    if local.kind != "llama.cpp":
+    if local.thinking_cap is not None and local.kind != "llama.cpp":
         raise ValueError(f"{where}.thinking_cap is taken only by llama.cpp")
-    # The answer comes after the thinking in the same reply, so a cap at or
-    # above the reply's own limit would never leave it room.
-    if local.thinking_cap >= max_output:
-        raise ValueError(f"{where}.thinking_cap must be below {where}.max_output")
+
+
+def _check_thinking_caps(models: Sequence[ModelEntry], model_max_output: int) -> None:
+    # A call asks for the run's cap or the model's own most, whichever is
+    # less, and the answer comes after the thinking in that same reply. A
+    # thinking cap at or above what a call asks for never stops the
+    # thinking, so the reply could still end empty or cut, while the
+    # settings said it would not.
+    for entry in models:
+        cap = None if entry.local is None else entry.local.thinking_cap
+        asked = min(model_max_output, entry.profile.max_output)
+        if cap is not None and cap >= asked:
+            raise ValueError(
+                f"the thinking_cap of {entry.name!r} is {cap}, but a call asks"
+                f" for at most {asked} tokens of output, so it must be below that"
+            )
 
 
 def _route(where: str, table: object) -> Route:

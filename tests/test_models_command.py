@@ -84,9 +84,9 @@ def test_one_field_of_a_local_entry_is_given_as_the_script_reads_it(
 
 def test_a_thinking_cap_is_given_as_a_whole_number(tmp_path: Path) -> None:
     markers = 'call_markers = ["<tool_call>", "<function="]'
-    text = with_local().replace(markers, f"{markers}\nthinking_cap = 8_192", 1)
+    text = with_local().replace(markers, f"{markers}\nthinking_cap = 512", 1)
     models = load_config(settings(tmp_path, text)).models
-    assert entry_field(models, "local", "thinking_cap") == "8192"
+    assert entry_field(models, "local", "thinking_cap") == "512"
 
 
 def test_a_field_only_a_local_entry_has_is_not_on_another(tmp_path: Path) -> None:

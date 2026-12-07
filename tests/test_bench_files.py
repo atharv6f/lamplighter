@@ -11,6 +11,7 @@ from lamplighter.app.bench_settings import read_rule
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import settings_portable_id
+from lamplighter.app.model_settings import ModelEntry
 from lamplighter.app.task_files import GATE, TASK_SETS
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import GROUPS, GateRule, rule_hash
@@ -144,6 +145,14 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
         assert _here(same) == baseline
 
 
+def _with_cap_of(entry: ModelEntry, other: Config) -> ModelEntry:
+    (same,) = [model for model in other.models if model.name == entry.name]
+    if entry.local is None or same.local is None:
+        return entry
+    local = dataclasses.replace(entry.local, thinking_cap=same.local.thinking_cap)
+    return dataclasses.replace(entry, local=local)
+
+
 def test_the_window_configs_differ_only_in_own_folder_memory_browser_and_limit() -> (
     None
 ):
@@ -167,7 +176,11 @@ def test_the_window_configs_differ_only_in_own_folder_memory_browser_and_limit()
     )
     context = dataclasses.replace(small.context, max_prompt_tokens=100_000)
     run = dataclasses.replace(small.run, model_max_output=16_000)
-    assert dataclasses.replace(small, context=context, run=run) == full
+    # The small limit leaves no room for the full config's thinking cap,
+    # which is the one other difference.
+    assert all(e.local is None or e.local.thinking_cap is None for e in small.models)
+    models = tuple(_with_cap_of(entry, full) for entry in small.models)
+    assert dataclasses.replace(small, context=context, run=run, models=models) == full
     assert settings_portable_id(small) != settings_portable_id(full)
 
 

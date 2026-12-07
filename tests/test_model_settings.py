@@ -267,6 +267,7 @@ def test_a_local_model_with_no_call_markers_is_accepted(tmp_path: Path) -> None:
 
 
 CALL_MARKERS = 'call_markers = ["<tool_call>", "<function="]'
+RUN_CAP = "model_max_output = 1_000"
 
 
 def with_cap(text: str, cap: str) -> str:
@@ -274,23 +275,36 @@ def with_cap(text: str, cap: str) -> str:
 
 
 def test_a_thinking_cap_on_llama_cpp_is_read(tmp_path: Path) -> None:
-    local = load_config(write(tmp_path, with_cap(BOTH, "8_192"))).models[1].local
-    assert local is not None and local.thinking_cap == 8192
+    local = load_config(write(tmp_path, with_cap(BOTH, "512"))).models[1].local
+    assert local is not None and local.thinking_cap == 512
 
 
 @pytest.mark.parametrize(
     ("cap", "message"),
     [
         ("0", r"models\[1\]\.thinking_cap"),
-        ('"8192"', r"models\[1\]\.thinking_cap"),
-        # The reply's limit is 16,000, and the answer needs room after it.
-        ("16_000", r"models\[1\]\.thinking_cap must be below"),
+        ('"512"', r"models\[1\]\.thinking_cap"),
+        # Each call asks for the run's 1,000 tokens of output, and the
+        # answer needs room after the thinking.
+        ("1_000", r"thinking_cap of 'local' is 1000, but a call asks for at most 1000"),
     ],
 )
 def test_a_thinking_cap_that_breaks_its_rule_is_refused(
     tmp_path: Path, cap: str, message: str
 ) -> None:
     refused(tmp_path, with_cap(BOTH, cap), message)
+
+
+def test_a_thinking_cap_is_held_to_the_smaller_of_both_output_limits(
+    tmp_path: Path,
+) -> None:
+    # Above the run's cap the model's own most is what a call asks for.
+    assert RUN_CAP in BOTH
+    text = with_cap(BOTH, "16_000").replace(RUN_CAP, "model_max_output = 16_000")
+    refused(tmp_path, text, r"a call asks for at most 16000 tokens")
+    under = with_cap(BOTH, "15_999").replace(RUN_CAP, "model_max_output = 16_000")
+    local = load_config(write(tmp_path, under)).models[1].local
+    assert local is not None and local.thinking_cap == 15_999
 
 
 @pytest.mark.parametrize(
@@ -304,7 +318,7 @@ def test_a_thinking_cap_on_another_server_is_refused(
     tmp_path: Path, server: str, count: str, model: str
 ) -> None:
     text = (
-        with_cap(BOTH, "8_192")
+        with_cap(BOTH, "512")
         .replace('server = "llama.cpp b12826"', f'server = "{server}"')
         .replace('count = "llama_cpp"', f'count = "{count}"')
         .replace('model = "local"\n', f'model = "{model}"\n')
@@ -314,7 +328,7 @@ def test_a_thinking_cap_on_another_server_is_refused(
 
 def test_a_thinking_cap_on_an_anthropic_model_is_refused(tmp_path: Path) -> None:
     at = BOTH.index('name = "frontier"\n')
-    text = BOTH[:at] + "thinking_cap = 8_192\n" + BOTH[at:]
+    text = BOTH[:at] + "thinking_cap = 512\n" + BOTH[at:]
     refused(tmp_path, text, r"thinking_cap is not a field of an anthropic model")
 
 
