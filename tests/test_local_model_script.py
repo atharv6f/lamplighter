@@ -23,6 +23,7 @@ FIELDS = {
     "model": "local",
     "window": "65536",
     "concurrent_requests": "2",
+    "thinking_cap": "none",
 }
 _SAID = """#!/bin/sh
 echo "ARGS: $*"
@@ -50,6 +51,7 @@ def started(
     weights: str = "Qwen3.6-35B-A3B-Q4_K_M.gguf",
     weights_hash: str = WEIGHTS_HASH,
     unknown: str = "",
+    said: str = _SAID,
     **changes: str,
 ) -> subprocess.CompletedProcess[str]:
     home = tmp_path / "home"
@@ -60,7 +62,7 @@ def started(
     ):
         path = home / "lamplighter-models" / program
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(_SAID)
+        path.write_text(said)
         path.chmod(0o755)
     tools = tmp_path / "tools"
     tools.mkdir(exist_ok=True)
@@ -133,6 +135,20 @@ def test_llama_server_is_given_the_first_part_of_split_weights(
     )
 
 
+def test_a_thinking_cap_reaches_llama_server_with_its_note(tmp_path: Path) -> None:
+    # One argument a line, so the note is seen to arrive as one argument.
+    each = '#!/bin/sh\nprintf "%s\\n" "$@"\n'
+    found = started(tmp_path, said=each, thinking_cap="8192")
+    assert found.returncode == 0, found.stderr
+    assert found.stdout.splitlines()[-4:] == [
+        "--reasoning-budget",
+        "8192",
+        "--reasoning-budget-message",
+        "Considering the limited time, I have to give the solution based on the"
+        " thinking directly now.",
+    ]
+
+
 @pytest.mark.parametrize(
     "parts",
     [
@@ -200,7 +216,7 @@ def test_vllm_metal_starts_with_its_parsers_limits_and_reports_off(
     assert "DO_NOT_TRACK=1" in env
 
 
-@pytest.mark.parametrize("field", ["server", "server_dir", "base_url"])
+@pytest.mark.parametrize("field", ["server", "server_dir", "base_url", "thinking_cap"])
 def test_a_field_that_cannot_be_read_stops_the_script(
     tmp_path: Path, field: str
 ) -> None:

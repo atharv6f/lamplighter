@@ -45,9 +45,9 @@ from tests.ledger_kit import (
 )
 
 RULE_FILE = Path(__file__).parents[2] / "bench" / "bakeoff_rule.toml"
-RULE_HASH = "e87050e27fcab5f1556f39d7ee5986f9d4fd8a2573e75d929e82ac741fe0c833"
+RULE_HASH = "68aa47489e00ec945c7ef0099fdcd846eb9d0c9161df83b816054a126faeba66"
 RULE = BakeoffRule(
-    memory_limit_bytes=32_000_000_000,
+    memory_limit_bytes=44_000_000_000,
     tie_points=3,
     pressure_limit=4,
     capture_window=65_536,
@@ -236,15 +236,15 @@ def test_a_failed_or_missing_hard_requirement_puts_a_candidate_out() -> None:
 def test_memory_up_to_the_limit_stays_and_above_it_is_out() -> None:
     rows = [
         _rule_row(),
-        _measured("at", measures=_measures(footprint=30 * GB, added=2 * GB)),
-        _measured("above", measures=_measures(footprint=30 * GB, added=2 * GB + 1)),
+        _measured("at", measures=_measures(footprint=42 * GB, added=2 * GB)),
+        _measured("above", measures=_measures(footprint=42 * GB, added=2 * GB + 1)),
         _measured("warning", measures=_measures(pressure=2)),
         _measured("critical", measures=_measures(pressure=4)),
     ]
     choice = _chose(rows)
     assert sorted(_servers(choice.order)) == ["at", "warning"]
     assert [(left.candidate.server, left.why) for left in choice.out] == [
-        ("above", "step 2: its peak of 32,000,000,001 bytes is above the limit"),
+        ("above", "step 2: its peak of 44,000,000,001 bytes is above the limit"),
         ("critical", "step 2: the Mac reached pressure level 4"),
     ]
 

@@ -81,6 +81,10 @@ def _fields(entry: ModelEntry) -> dict[str, str | int | bool | tuple[str, ...]]:
             "server_dir": server.server_dir,
             "count": server.count,
             "call_markers": server.call_markers,
+            # The start script reads "none" as no cap, as `count` says none.
+            "thinking_cap": "none"
+            if server.thinking_cap is None
+            else server.thinking_cap,
         }
     return fields
 

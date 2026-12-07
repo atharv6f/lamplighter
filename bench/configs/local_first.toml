@@ -34,17 +34,21 @@ cache_write = 5_000_000
 output = 20_000_000
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
-# Qwen4-35B-A3B at UD-Q4_K_M, from unsloth's GGUF files, on llama.cpp
-# b12977. It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it
-# passed 9 of the bench's 15 hard local-only trials against 3 for the older
-# model on the same server. The weights are the folder of two files whose
-# hash is below; the start script refuses others.
+# Qwen4-35B-A3B at UD-Q4_K_M, from unsloth's GGUF files, on llama.cpp b12977.
+# It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it passed 9
+# of the bench's 15 hard local-only trials against 3 for the older model on
+# the same server. The weights are the folder of two files whose hash is
+# below; the start script refuses others. Each of its two slots holds 114,688
+# tokens, so a run's prompt may reach 98,688 and a connector's tool set of up
+# to a quarter of that can load. With both slots full the server's resident
+# memory peaked at 35.5 GB on this Mac, under the bake-off's 44 GB limit, and
+# the Mac's memory pressure stayed normal.
 [[models]]
 name = "local"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9931"
-window = 65_536
+window = 114_688
 max_output = 16_000
 tool_calls = true
 cache_hints = 0
@@ -55,6 +59,11 @@ server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
+# Thinking stops at 8,192 tokens a reply, and the model answers from what
+# it has. With the cap it passed 11 of the bench's 15 hard local-only
+# trials against 9 without, and 6 of 15 very hard ones as without; no reply
+# came back empty or cut at its 16,000 limit, against 3 without.
+thinking_cap = 8_192
 
 # A private session's calls stay on this Mac. If no model here can take
 # one, the run stops and says so; it never moves to the frontier model.
