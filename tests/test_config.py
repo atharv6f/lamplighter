@@ -388,8 +388,8 @@ def test_the_settings_file_in_the_repo_keeps_a_private_session_on_this_mac() -> 
     assert local.profile.stays_on_mac
     assert local.local is not None
     assert local.local.base_url == "http://127.0.0.1:9931"
-    assert local.local.server == "llama.cpp b12835"
-    assert local.local.weights_sha256.startswith("4ac6a06bce55")
+    assert local.local.server == "llama.cpp b12977"
+    assert local.local.weights_sha256.startswith("c47832eade4e")
     assert local.prices is None
     assert config.routes[0] == Route("private", "private", ("local",))
 

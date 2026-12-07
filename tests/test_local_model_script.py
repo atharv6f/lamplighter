@@ -67,8 +67,10 @@ def started(
     fields = {**FIELDS, **changes}
     fields.pop(unknown, None)
     made_up_uv(tools, fields, weights_hash)
+    # A bare name is a made-up path; a full path is a folder the test made.
+    where = weights if weights.startswith("/") else f"/made-up/{weights}"
     return subprocess.run(
-        ["/bin/sh", str(SCRIPT), "made-up.toml", "local", f"/made-up/{weights}"],
+        ["/bin/sh", str(SCRIPT), "made-up.toml", "local", where],
         env={
             "PATH": f"{tools}{os.pathsep}/usr/bin{os.pathsep}/bin",
             "HOME": str(home),
@@ -107,6 +109,46 @@ def test_llama_server_starts_on_loopback_with_a_window_for_each_slot(
     ]
 
 
+def started_from_folder(
+    tmp_path: Path, *parts: str
+) -> subprocess.CompletedProcess[str]:
+    folder = tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M"
+    folder.mkdir()
+    for part in parts:
+        (folder / part).write_text("")
+    return started(tmp_path, str(folder))
+
+
+def test_llama_server_is_given_the_first_part_of_split_weights(
+    tmp_path: Path,
+) -> None:
+    first = "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+    second = "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"
+    args, _ = args_and_env(started_from_folder(tmp_path, second, first))
+    folder = tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M"
+    assert args == (
+        f"ARGS: --host 127.0.0.1 --port 9931 -m {folder}/{first} --alias local"
+        " --jinja -np 2 -c 131072 --no-webui --cache-ram 0"
+        " --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0"
+    )
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ("made-up-00002-of-00002.gguf",),
+        ("made-up-00001-of-00002.gguf", "other-00001-of-00002.gguf"),
+    ],
+)
+def test_a_folder_of_weights_without_one_first_part_is_refused(
+    tmp_path: Path, parts: tuple[str, ...]
+) -> None:
+    found = started_from_folder(tmp_path, *parts)
+    assert found.returncode == 1
+    assert "no single first part of the weights in" in found.stderr
+    assert "ARGS" not in found.stdout
+
+
 def test_weights_that_do_not_match_the_entry_are_refused(tmp_path: Path) -> None:
     found = started(tmp_path, weights_hash="f" * 64)
     assert found.returncode == 1
@@ -122,6 +164,7 @@ def test_weights_of_a_model_with_no_known_sampling_are_refused(tmp_path: Path) -
 
 def test_each_model_s_kv_size_and_sampling_reach_mlx_lm(tmp_path: Path) -> None:
     for weights, kv_bytes, temp in (
+        ("Qwen4-35B-A3B-4bit", 25_600, "1.0"),
         ("Qwen3.6-35B-A3B-4bit", 20_480, "0.6"),
         ("Qwen3.8-27B-4bit", 65_536, "1.0"),
     ):
