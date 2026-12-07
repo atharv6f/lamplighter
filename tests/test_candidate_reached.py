@@ -9,7 +9,7 @@ import pytest
 
 from lamplighter.app.bench_settings import ROLLOUT_RULE, RolloutGuard, rollout_guard_at
 from lamplighter.app.candidate_reached import candidate_reached
-from lamplighter.app.gate_stop import GateStop, gate_stop, screen_stop
+from lamplighter.app.gate_stop import GateStop, gate_stop, screen_stop, unseen_stop
 from lamplighter.core import Reached
 from lamplighter.ports import (
     CandidateBody,
@@ -98,6 +98,28 @@ def test_a_decision_stops_a_screen_try_only_when_worse(
 ) -> None:
     side = dataclasses.replace(gate_side("dev", outcome, IDS), guard_down=down)
     assert screen_stop(side, DecisionFacts(why, cost_guard), 2) == stop
+
+
+@pytest.mark.parametrize(
+    ("split", "outcome", "skill", "seen", "stop"),
+    [
+        ("held_out", "keep", "notes", (), "guarded"),
+        ("held_out", "keep", "notes", ("other",), "guarded"),
+        ("held_out", "keep", "notes", ("other", "notes"), None),
+        ("held_out", "keep", None, (), None),
+        ("held_out", "inconclusive", "notes", (), None),
+        ("held_out", "reject", "notes", (), None),
+        ("dev", "keep", "notes", (), None),
+    ],
+)
+def test_a_held_out_keep_of_a_skill_no_guard_task_loaded_is_guarded(
+    split: SplitName,
+    outcome: GateOutcome,
+    skill: str | None,
+    seen: tuple[str, ...],
+    stop: GateStop | None,
+) -> None:
+    assert unseen_stop(gate_side(split, outcome, IDS), skill, seen) == stop
 
 
 # Stopped by `loop try`.
@@ -189,6 +211,14 @@ def test_a_held_out_keep_that_lost_guarded_passes_is_guarded(kit: Trying) -> Non
     lost = guarded(kit, held_out_of(kit))
     kit.baseline_passes = lambda task: task == lost
     kit.candidate_passes = lambda task: task.startswith("house-rules-")
+    assert kit.tried() == 0, kit.said()
+    assert reached(kit) == "guarded"
+
+
+def test_a_held_out_keep_of_a_skill_the_guard_never_saw_is_guarded(
+    kit: Trying,
+) -> None:
+    kit.candidate_loads = lambda task: () if is_guarded(task) else ("read-first",)
     assert kit.tried() == 0, kit.said()
     assert reached(kit) == "guarded"
 

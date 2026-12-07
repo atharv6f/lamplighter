@@ -14,7 +14,15 @@ from pathlib import Path
 
 from lamplighter.app.bench_settings import RolloutGuard, rollout_guard_at
 from lamplighter.app.gate_screen import decision_facts, gate_screen
-from lamplighter.app.gate_stop import GateStop, gate_side, gate_stop, screen_stop
+from lamplighter.app.gate_stop import (
+    GateStop,
+    gate_side,
+    gate_stop,
+    guard_skills,
+    screen_stop,
+    skill_of,
+    unseen_stop,
+)
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import changes_the_screen, experiment_names
 from lamplighter.app.task_files import GATE, task_files_at
@@ -190,7 +198,10 @@ async def _try_step(
         if decided is None:
             return step
         side = gate_side(ledger, decided, rules.groups, rules.guard.groups)
-        stop = _stop(ledger, body, side, rules.guard.margin)
+        seen = guard_skills(ledger, decided, rules.groups, rules.guard.groups)
+        stop = _stop(ledger, body, side, rules.guard.margin) or unseen_stop(
+            side, skill_of(body), seen
+        )
         if stop is not None:
             return decided.at, stop
         step = (decided.at, "waiting")
