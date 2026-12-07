@@ -20,12 +20,13 @@ from pathlib import Path
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_parts import revision_fault, task_view
 from lamplighter.app.bench_run import run_experiment
-from lamplighter.app.bench_settings import read_rollout_rule
+from lamplighter.app.bench_settings import ROLLOUT_RULE, read_rollout_rule
 from lamplighter.app.gate_screen import (
     decision_facts,
     gate_screen,
     untested_screen_fault,
 )
+from lamplighter.app.gate_stop import GateStop, gate_side, gate_stop
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_settings import (
     MICRO_DOLLARS,
@@ -35,7 +36,6 @@ from lamplighter.app.loop_settings import (
 from lamplighter.app.service_revision import service_revision
 from lamplighter.app.stored_configs import LEAST_PREFIX
 from lamplighter.app.task_files import GATE
-from lamplighter.bench import GateDecision, RunSet, guard_down
 from lamplighter.core import (
     LOOP_EXPERIMENT,
     RolloutRule,
@@ -49,6 +49,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     GATE_PASS_VERSION,
     Approval,
+    CandidateBody,
     CandidateRow,
     DecisionRow,
     Failure,
@@ -60,11 +61,9 @@ from lamplighter.ports import (
     PlanRow,
     RolloutRow,
     RolloutState,
-    RunSetRow,
     SplitName,
     StartRow,
     TagRow,
-    from_stored,
     rollout_state,
     screen_decision_fault,
     screen_gate_fault,
@@ -137,15 +136,17 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
         return dev
     if chosen.changes_screen:
         return await _screen_try(parts, chosen, dev)
-    if dev.outcome == "reject" or dev.guard_down >= chosen.rule.guard_margin:
-        # The guard is read on both sets, so a dev set that lost guarded
-        # passes stops before the held-out set is used up on it.
-        return _stopped(parts, chosen, dev)
+    # The guard is read on both sets, so a dev set that lost guarded
+    # passes stops before the held-out set is used up on it.
+    stop = gate_stop(dev, chosen.rule.guard_margin)
+    if stop is not None:
+        return _stopped(parts, chosen, dev, stop)
     held_out = await _step(parts, chosen, chosen.held_out, "held_out")
     if isinstance(held_out, int):
         return held_out
-    if held_out.outcome != "keep" or held_out.guard_down >= chosen.rule.guard_margin:
-        return _stopped(parts, chosen, held_out)
+    stop = gate_stop(held_out, chosen.rule.guard_margin)
+    if stop is not None:
+        return _stopped(parts, chosen, held_out, stop)
     return await _passed(parts, chosen, _gate_body(chosen, dev, held_out, None))
 
 
@@ -209,7 +210,7 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
         return UNTYPED
     dev, held_out = experiment_names(candidate, revision)
     active = found.body.parent
-    changes_screen = found.body.surface == "settings" and found.body.target == "screen"
+    changes_screen = changes_the_screen(found.body)
     if changes_screen:
         # Before any trial is paid for: no trial can make up for the test.
         untested = await untested_screen_fault(
@@ -257,7 +258,7 @@ async def _read(parts: LoopParts) -> _Read | str:
     ledger = await parts.bench.ledger.rows()
     if isinstance(ledger, Failure):
         return ledger.message
-    rule = read_rollout_rule(parts.bench.root / "bench" / "rollout_rule.toml")
+    rule = read_rollout_rule(parts.bench.root / ROLLOUT_RULE)
     if isinstance(rule, Failure):
         return rule.message
     settings = read_loop_settings(parts.settings_file)
@@ -283,6 +284,11 @@ async def _read(parts: LoopParts) -> _Read | str:
         trials_per_task=gate.trials_per_task,
         month=month_of(utc_text(parts.clock.now())),
     )
+
+
+def changes_the_screen(body: CandidateBody) -> bool:
+    """Say whether the candidate changes `[screen]`, whose pass has its own rule."""
+    return body.surface == "settings" and body.target == "screen"
 
 
 def candidate_type(rows: Sequence[RolloutRow], found: CandidateRow) -> str | None:
@@ -449,39 +455,19 @@ async def _through(
 
 
 def _gate_side(ledger: Sequence[LedgerRow], chosen: _Try, name: str) -> GateSide:
-    # `bench run` ended well, so the experiment's plan, two run sets and
-    # decision are in the ledger.
-    plan = next(r for r in ledger if isinstance(r, PlanRow) and r.experiment == name)
+    # `bench run` ended well, so the experiment's decision is in the ledger.
     decision = next(
         r for r in ledger if isinstance(r, DecisionRow) and r.experiment == name
     )
-    sides = {
-        r.body.side: from_stored(RunSet, r.body.run_set)
-        for r in ledger
-        if isinstance(r, RunSetRow) and r.experiment == name
-    }
-    decided = from_stored(GateDecision, decision.body.decision)
-    down = guard_down(
-        sides["baseline"], sides["candidate"], chosen.groups, chosen.rule.guard_groups
-    )
-    return GateSide(
-        row_id=decision.row_id,
-        experiment=name,
-        outcome=decided.outcome,
-        config_ids=decision.config_ids,
-        split=plan.body.split,
-        code_revision=decision.code_revision,
-        rule_hash=decided.rule_hash,
-        guard_down=down,
-    )
+    return gate_side(ledger, decision, chosen.groups, chosen.rule.guard_groups)
 
 
-def _stopped(parts: LoopParts, chosen: _Try, side: GateSide) -> int:
+def _stopped(parts: LoopParts, chosen: _Try, side: GateSide, stop: GateStop) -> int:
     candidate = chosen.candidate[:SHOWN]
     where = "dev" if side.split == "dev" else "held-out"
-    if side.outcome == "reject":
+    if stop == "rejected":
         said = f"The gate rejected candidate {candidate} on the {where} set."
-    elif side.guard_down >= chosen.rule.guard_margin:
+    elif stop == "guarded":
         groups = " and ".join(chosen.rule.guard_groups)
         said = (
             f"The guard stopped candidate {candidate} on the {where} set: it"
