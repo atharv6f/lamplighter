@@ -5,11 +5,7 @@ out. Each needs two settings in the environment: LAMPLIGHTER_MEASURE_OUT,
 a folder that exists, for the results, and LAMPLIGHTER_MEASURE_DOLLARS,
 the most the test may spend, after which it starts no new call. A third,
 LAMPLIGHTER_MEASURE_SET, names the message set: `self_knowledge.toml`,
-the default, or `self_knowledge_held_out.toml`. A fourth,
-LAMPLIGHTER_MEASURE_TEXT, names the facts text of the arm "after":
-`current`, the code's, the default, or `earlier`, the text main first
-sent, from `earlier_facts.py`. The grader is given the code's text in
-both cases, which holds every fact of the earlier one. The test
+the default, or `self_knowledge_held_out.toml`. The test
 refuses to start when its files are already in the folder, so a second
 run never overwrites the first; each answer and grade is also added to a
 progress file as it arrives, so a stopped run keeps what it paid for.
@@ -69,7 +65,6 @@ from lamplighter.ports import (
     ToolCallPart,
     from_stored,
 )
-from tests.live.earlier_facts import EARLIER_ABOUT_LAMPLIGHTER
 from tests.live.live_chat import SETTINGS, LiveChat, cost
 from tests.live.self_knowledge import (
     DESIGN_SET,
@@ -112,14 +107,6 @@ GRADER_PRICES = Prices(
 )
 # Room for the grader's own reasoning, which counts against the output.
 GRADER_MAX_OUTPUT = 8_000
-# The facts texts the arm "after" can run, by the name the environment
-# gives: None keeps the code's, which a request follows with the line of
-# tools the session lacks. Any other text goes without that line, as the
-# earlier text did.
-FACTS_TEXTS: dict[str, tuple[str, ...] | None] = {
-    "current": None,
-    "earlier": (EARLIER_ABOUT_LAMPLIGHTER,),
-}
 # How many times a turn that waits for a yes is answered no before the
 # answer counts as missing.
 MOST_NOES = 3
@@ -160,7 +147,6 @@ class Results:
 
     model: str
     message_set: str
-    facts_text: str
     progress: Path
     answers: list[Answer] = field(default_factory=list[Answer])
     graded: list[Graded] = field(default_factory=list[Graded])
@@ -178,14 +164,6 @@ def _setting(name: str) -> str:
     if not found:
         pytest.fail(f"{name} is not set: see this file's docstring.")
     return found
-
-
-def _facts_text() -> str:
-    """Give the name of the facts text the environment names for the arm "after"."""
-    name = os.environ.get("LAMPLIGHTER_MEASURE_TEXT", "current")
-    if name not in FACTS_TEXTS:
-        pytest.fail(f"{name} is not a facts text: see this file's docstring.")
-    return name
 
 
 def _message_set() -> tuple[str, tuple[Prompt, ...]]:
@@ -248,13 +226,9 @@ def _sub_run_calls(events: Sequence[Event]) -> int:
 async def _ask(
     folder: Path, key: Secret, results: Results, prompt: Prompt, arm: Arm, attempt: int
 ) -> tuple[Answer, float]:
-    """Send one message to a new session and give its answer and its cost.
-
-    The arm "before" runs without the facts, and "after" with the text the
-    results name in place of the code's.
-    """
-    put = () if arm == "before" else FACTS_TEXTS[results.facts_text]
-    chat = LiveChat(folder, key, model=results.model, facts=put)
+    """Send one message to a new session and give its answer and its cost."""
+    drop = (harness_texts.ABOUT_LAMPLIGHTER,) if arm == "before" else ()
+    chat = LiveChat(folder, key, model=results.model, drop_texts=drop)
     models, recording = chat.recorded()
     try:
         ended = await chat.say(models, "m0", prompt.message)
@@ -407,7 +381,6 @@ def _write_results(path: Path, results: Results, spend: Spend) -> None:
     body = {
         "model": results.model,
         "set": results.message_set,
-        "text": results.facts_text,
         "seed": SEED,
         "dollars": round(spend.spent, 4),
         "per_arm": _per_arm(results.answers),
@@ -537,7 +510,7 @@ def _measured(
         ],
     )
     message_set, prompts = _message_set()
-    results = Results(model, message_set, _facts_text(), out / f"{name}-progress.jsonl")
+    results = Results(model, message_set, out / f"{name}-progress.jsonl")
     runs = _runs(prompts, 1 if calibrating else ATTEMPTS)
     try:
         asyncio.run(_measure(tmp_path, key, results, runs, at_once, spend))

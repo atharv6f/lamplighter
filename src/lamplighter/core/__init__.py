@@ -155,7 +155,6 @@ from lamplighter.core.prompt_front import (
     SkillEntry,
     front_texts,
     skills_index,
-    told_what_it_lacks,
 )
 from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.proposer import (
@@ -611,7 +610,6 @@ __all__ = [
     "prompt_limit",
     "skills_index",
     "tokens_at",
-    "told_what_it_lacks",
     "PolicySettings",
     "RESERVED_IDS",
     "Rule",

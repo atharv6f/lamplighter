@@ -15,11 +15,7 @@ from lamplighter.core.connector_grant import (
     loaded_sets,
     offered_entries,
 )
-from lamplighter.core.prompt_front import (
-    Front,
-    can_load_a_set,
-    told_what_it_lacks,
-)
+from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.session_front import session_front
@@ -223,10 +219,7 @@ def _front_tokens(
 ) -> int:
     """Give the size of the front a request of the session sends with these sets."""
     after = run_entries(listed, spec, loaded)
-    front = told_what_it_lacks(
-        Front(tuple(entry.spec for entry in after), spec.system_texts),
-        can_load_a_set(spec),
-    )
+    front = Front(tuple(entry.spec for entry in after), spec.system_texts)
     if spec.memory is not None:
         front = session_front(front, events)
     return tokens_at(

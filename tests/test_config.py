@@ -212,7 +212,7 @@ def test_settings_cannot_be_changed_once_read(tmp_path: Path) -> None:
         ('[checks]\nscratch_dir = "~/made-up-checks"\n', ""),
         ('scratch_dir = "~/made-up-checks"', "scratch_dir = 7"),
         ("max_skills_index_tokens = 2_000\n", ""),
-        ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 9_499\n"),
+        ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 7_999\n"),
         ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 1_000_001\n"),
         ("keep_recent_permille = 250\n", "keep_recent_permille = 99\n"),
         ("keep_recent_permille = 250\n", "keep_recent_permille = 501\n"),
@@ -551,8 +551,8 @@ def test_a_context_setting_at_the_edge_of_its_range_is_accepted(
     ("changes", "edge"),
     [
         (
-            [("max_prompt_tokens = 100_000", "max_prompt_tokens = 9_499")],
-            "max_prompt_tokens = 9_500",
+            [("max_prompt_tokens = 100_000", "max_prompt_tokens = 7_999")],
+            "max_prompt_tokens = 8_000",
         ),
         (
             [("keep_recent_permille = 250", "keep_recent_permille = 501")],
@@ -586,15 +586,15 @@ def test_a_context_setting_just_past_its_range_is_refused_by_the_range_alone(
 def test_the_least_limit_passes_its_range_but_not_the_front_of_the_built_in_tools(
     tmp_path: Path,
 ) -> None:
-    # The front of the built-in tools is about 4,500 tokens at 2 bytes a
-    # token, so a limit of 9,500 is under four fronts. At 4 bytes a token the
-    # front is half as large, about 2,250, and four of them fit in the same
+    # The front of the built-in tools is about 3,970 tokens at 2 bytes a
+    # token, so a limit of 8,000 is under four fronts. At 4 bytes a token the
+    # front is half as large, about 1,985, and four of them fit in the same
     # limit.
-    least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 9_500")
-    with pytest.raises(ValueError, match="limit of 9500 tokens, under four times"):
+    least = GOOD.replace("max_prompt_tokens = 100_000", "max_prompt_tokens = 8_000")
+    with pytest.raises(ValueError, match="limit of 8000 tokens, under four times"):
         load_config(write(tmp_path, least))
     four = least.replace("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 4")
-    assert load_config(write(tmp_path, four)).context.max_prompt_tokens == 9_500
+    assert load_config(write(tmp_path, four)).context.max_prompt_tokens == 8_000
 
 
 def test_the_settings_file_in_the_repo_holds_the_first_context_settings() -> None:

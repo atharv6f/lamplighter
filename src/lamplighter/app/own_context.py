@@ -28,7 +28,6 @@ from lamplighter.app.own_files import (
 from lamplighter.app.run_offers import Offers
 from lamplighter.core import (
     ContextSettings,
-    Front,
     MemorySettings,
     Rate,
     RunSettings,
@@ -43,7 +42,6 @@ from lamplighter.core import (
     run_tools,
     skills_index,
     tokens_at,
-    told_what_it_lacks,
 )
 from lamplighter.ports import ModelProfile, ToolEntry, ToolSpec
 
@@ -243,16 +241,9 @@ def _front(
     listed = _listed(tools, memory, offers, skills)
     entries = described(listed, dict(descriptions))
     index = tuple(SkillEntry(skill.name, skill.description) for skill in skills)
-    # The line of tools the facts name and these lack is counted as if the
-    # run had no connectors, which makes it longest.
-    front = told_what_it_lacks(
-        Front(
-            tuple(entry.spec for entry in entries),
-            front_texts(run.system, instructions, index),
-        ),
-        False,
+    return tuple(entry.spec for entry in entries), front_texts(
+        run.system, instructions, index
     )
-    return front.tools, front.system
 
 
 def _listed(

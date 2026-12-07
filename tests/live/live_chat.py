@@ -3,9 +3,8 @@
 Each `LiveChat` is one session on a store of its own in a temporary
 folder, with the built-in tools behind the real wall on a work folder of
 its own and web access closed. It runs on the settings' routes, or on one
-model alone, and can run with the facts about Lamplighter taken out or
-put in place of the code's, so a test can compare two prompts on the same
-code.
+model alone, and can run with some system texts taken out of the run's
+spec, so a test can compare two prompts on the same code.
 """
 
 import dataclasses
@@ -32,7 +31,6 @@ from lamplighter.core import (
     Waiting,
     run_turn,
 )
-from lamplighter.core.harness_texts import ABOUT_LAMPLIGHTER
 from lamplighter.ports import (
     Event,
     Failure,
@@ -74,10 +72,8 @@ class LiveChat:
     """One session on a new store in `folder`, with real tools and the real model.
 
     `model` names one model of the settings to run on alone, in place of
-    the settings' routes. `facts`, when given, are the texts put in place of
-    the facts about Lamplighter, for a run under another prompt: none takes
-    them out, and with them the line after them that names the tools the
-    session lacks.
+    the settings' routes. `drop_texts` are system texts to take out of the
+    run's spec, for a run under an older prompt.
     """
 
     def __init__(
@@ -86,7 +82,7 @@ class LiveChat:
         key: Secret,
         seed: Sequence[Path] = (),
         model: str | None = None,
-        facts: Sequence[str] | None = None,
+        drop_texts: Sequence[str] = (),
     ) -> None:
         real = Path(os.path.realpath(folder))
         loaded = load_config(SETTINGS)
@@ -119,7 +115,10 @@ class LiveChat:
         spec = run_spec(
             self.config, self.tooling, code_revision(REPO_ROOT), private=False
         )
-        self.spec: RunSpec = spec if facts is None else _with_facts(spec, tuple(facts))
+        missing = [text for text in drop_texts if text not in spec.system_texts]
+        assert not missing, "a text to take out is not in the run's spec"
+        kept = tuple(text for text in spec.system_texts if text not in drop_texts)
+        self.spec: RunSpec = dataclasses.replace(spec, system_texts=kept)
 
     def write(self, name: str, text: str) -> None:
         path = Path(self.config.tools.work_dir) / "notes" / name
@@ -179,14 +178,3 @@ def cost(events: Sequence[Event]) -> float:
     """Give the dollars the events' model calls cost, as the store saved them."""
     spent = [event.payload.get("cost_micro_dollars") for event in events]
     return sum(each for each in spent if isinstance(each, int)) / 1_000_000
-
-
-def _with_facts(spec: RunSpec, facts: tuple[str, ...]) -> RunSpec:
-    # The line of tools the session lacks is put after the facts in each
-    # request, and only when the code's facts are there, so it goes with
-    # them.
-    texts = spec.system_texts
-    at = texts.index(ABOUT_LAMPLIGHTER)
-    return dataclasses.replace(
-        spec, system_texts=(*texts[:at], *facts, *texts[at + 1 :])
-    )

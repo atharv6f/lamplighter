@@ -39,7 +39,6 @@ from lamplighter.app.connector_file import MappingFile, mapping_path, read_mappi
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.main import ProcessConnectors, main, undo_parts
 from lamplighter.core import GrantedSet, Rule
-from lamplighter.core.harness_texts import not_in_this_session
 from lamplighter.ports import (
     Clock,
     Failure,
@@ -47,7 +46,6 @@ from lamplighter.ports import (
     ModelRequest,
     Secret,
     SecretStore,
-    ToolCallPart,
     ToolResult,
     ToolSpec,
 )
@@ -362,48 +360,6 @@ def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:
     assert "The set notes is left out: with it the tools" in screen.getvalue()
     [names] = offered
     assert "load_tools" not in names and "notes__find" not in names
-
-
-def test_a_chat_with_a_set_to_load_is_not_told_it_lacks_load_tools(
-    tmp_path: Path,
-) -> None:
-    config = config_in(tmp_path)
-    keyboard, screen, errors = typed(b"Hello.\n"), Screen(), io.StringIO()
-    sent: list[ModelRequest] = []
-
-    def choose(request: ModelRequest) -> ScriptedReply:
-        # The first reply loads the set, so later requests list no load_tools.
-        sent.append(request)
-        if len(sent) == 1:
-            load = ToolCallPart("c1", "load_tools", {"set": "notes"})
-            return ScriptedReply((load,), "tool_calls")
-        return answers(request)
-
-    parts = parts_for(config, keyboard, screen, errors, choose)
-
-    def tooling(each: Config, blobs: Any) -> Tooling:
-        plain = parts.tooling(each, blobs)
-        return dataclasses.replace(
-            plain,
-            tools=JoinedTools(plain.tools, notes_tools("Find made-up notes.")),
-            connectors=Connectors(sets=(NOTES,)),
-        )
-
-    try:
-        code = chat(config, None, dataclasses.replace(parts, tooling=tooling))
-    finally:
-        keyboard.close()
-        keyboard.done()
-    assert code == 0
-    first, *later = sent
-    assert "load_tools" in [tool.name for tool in first.tools]
-    assert later and all(
-        "load_tools" not in [tool.name for tool in each.tools] for each in later
-    )
-    line = not_in_this_session(("propose_job", "propose_skill"))
-    for each in sent:
-        told = [text for text in each.system if text.startswith("Not in this session")]
-        assert told == [line]
 
 
 def test_a_kill_of_the_chat_kills_the_local_servers_before_it_leaves(

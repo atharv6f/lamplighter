@@ -84,11 +84,7 @@ from lamplighter.core import (
     config_id,
     front_texts,
 )
-from lamplighter.core.harness_texts import (
-    EXPLORE_SYSTEM,
-    READER_SYSTEM,
-    not_in_this_session,
-)
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SUB_RUN_CHANNEL,
@@ -1317,15 +1313,11 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     )
     assert (code, errors) == (0, own.refused[0] + "\n")
     (request,) = seen
-    texts = front_texts(
+    assert request.system == front_texts(
         config.run.system,
         own.instructions,
         (SkillEntry("pdf-forms", "Made-up skill."),),
     )
-    # The chat has no service and no connectors, so the facts are followed
-    # by the line of the tools they name that it lacks.
-    lacking = ("load_tools", "propose_job", "propose_skill")
-    assert request.system == (*texts, not_in_this_session(lacking))
 
 
 def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
