@@ -10,9 +10,11 @@
 # its model from the routes below; nothing else in this file names one.
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
-# The bake-off chose it on 3 December 2026: llama.cpp b12835 with
-# Qwen3.6-35B-A3B at Q4_K_M, from lmstudio-community's GGUF files. The
-# weights are the file whose hash is below; the start script refuses others.
+# Qwen4-35B-A3B at UD-Q4_K_M, from unsloth's GGUF files, on llama.cpp
+# b12977. It took the place of Qwen3.6-35B-A3B on 7 December 2026, after it
+# passed 9 of the bench's 15 hard local-only trials against 3 for the older
+# model on the same server. The weights are the folder of two files whose
+# hash is below; the start script refuses others.
 [[models]]
 name = "local"
 adapter = "openai_chat"
@@ -24,9 +26,9 @@ tool_calls = true
 cache_hints = 0
 count_error_permille = 0
 concurrent_requests = 2
-weights_sha256 = "4ac6a06bce551257267f49ad2226f8671a22519ccc1a4dde9d5b433d1f2a410d"
-server = "llama.cpp b12835"
-server_dir = "~/lamplighter-models/llama.cpp-b12835"
+weights_sha256 = "c47832eade4e83b63834d24aa9766c03b94f511621a4df471bb5d60e1bfb38d4"
+server = "llama.cpp b12977"
+server_dir = "~/lamplighter-models/llama.cpp-b12977"
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
 

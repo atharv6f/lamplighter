@@ -43,11 +43,15 @@ slots=$(field concurrent_requests)
 # layers, KV heads and head size. Qwen3.6 takes the card's setting for
 # precise coding, because the work here is tool calls and code; its setting
 # for general tasks adds a presence penalty that pushes the model away from
-# repeating a path or a key it already wrote. Both settings leave the
+# repeating a path or a key it already wrote. Every setting leaves the
 # presence penalty at 0, which every server already uses, so it is not sent.
+# Qwen4's other layers keep a state of fixed size, which no token adds to,
+# so only its 11 full-attention layers count: 11 x 2 KV heads x 256 x 2.
+#   Qwen4-35B-A3B: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF
 #   Qwen3.6-35B-A3B: https://huggingface.co/Qwen/Qwen3.6-35B-A3B
 #   Qwen3.8-27B: https://huggingface.co/Qwen/Qwen3.8-27B
 case $(basename "$weights") in
+  *Qwen4-35B-A3B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=22528 ;;
   *Qwen3.6-35B-A3B*) temp=0.6 top_p=0.95 top_k=20 min_p=0 kv_bytes=20480 ;;
   *Qwen3.8-27B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=65536 ;;
   *)
@@ -65,13 +69,25 @@ vllm_fraction=0.55
 
 case $server in
   llama.cpp)
+    # Weights split over several GGUF files are given as their folder, so
+    # the hash covers every part. llama-server is given the first part and
+    # opens the others itself.
+    file=$weights
+    if [ -d "$weights" ]; then
+      set -- "$weights"/*-00001-of-*.gguf
+      if [ $# -ne 1 ] || [ ! -f "$1" ]; then
+        echo "no single first part of the weights in $weights" >&2
+        exit 1
+      fi
+      file=$1
+    fi
     # llama-server keeps a cache of past prompts in memory, 8 GiB unless
     # told, beside each slot's own KV cache. It is off, so the server's
     # memory is the weights, the slots and their buffers, as for the others.
     bin="$dir/bin"
     exec env -i HOME="$HOME" PATH="$bin:/usr/bin:/bin" \
       HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
-      "$bin/llama-server" --host 127.0.0.1 --port "$port" -m "$weights" \
+      "$bin/llama-server" --host 127.0.0.1 --port "$port" -m "$file" \
       --alias "$model" --jinja -np "$slots" -c "$((window * slots))" --no-webui \
       --cache-ram 0 \
       --temp "$temp" --top-p "$top_p" --top-k "$top_k" --min-p "$min_p"
