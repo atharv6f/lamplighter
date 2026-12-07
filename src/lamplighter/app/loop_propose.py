@@ -156,7 +156,10 @@ async def _asked(
         tools=tools,
     )
     shown = [
-        ShownCase(found.case, packet(found.case, found.events, found.check_output))
+        ShownCase(
+            found.case,
+            packet(found.case, found.events, found.check_output, found.rules),
+        )
         for found in chosen
     ]
     ask = proposer_request(

@@ -132,7 +132,7 @@ from lamplighter.core.observers import (
 )
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
-from lamplighter.core.packet import packet
+from lamplighter.core.packet import RULE_PREFIX, packet
 from lamplighter.core.policy import (
     RESERVED_IDS,
     PolicySettings,
@@ -447,6 +447,7 @@ __all__ = [
     "StageVerdict",
     "rollout_rule_hash",
     "packet",
+    "RULE_PREFIX",
     "proposer_request",
     "read_proposal",
     "EARLIER_SHOWN",
