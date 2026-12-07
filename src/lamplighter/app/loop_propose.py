@@ -316,8 +316,9 @@ async def _call(
     usage = reply.usage
     if usage is None:
         return reply, Proposer("model", entry.name, 0, 0, 0)
-    cost = None if entry.prices is None else cost_micro_dollars(usage, entry.prices)
-    if entry.prices is not None and cost is None:
+    prices = entry.named().prices
+    cost = None if prices is None else cost_micro_dollars(usage, prices)
+    if prices is not None and cost is None:
         print(
             "The reply left out a token count, so its cost is kept as 0.",
             file=parts.errors,

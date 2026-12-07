@@ -7,7 +7,7 @@ import pytest
 
 from lamplighter.app.config import load_config
 from lamplighter.app.model_settings import PLACE, LocalServer, read_model_behaviour
-from lamplighter.core import Route
+from lamplighter.core import Prices, Route
 from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, with_local
 
 BOTH = with_local()
@@ -46,6 +46,16 @@ def test_a_table_with_a_local_model_is_read_in_the_order_of_the_file(
     )
     assert local.local is not None and local.local.kind == "llama.cpp"
     assert config.default_model().name == "frontier"
+
+
+def test_the_core_gets_a_local_model_at_a_price_of_zero(tmp_path: Path) -> None:
+    # Its replies then carry a cost of 0, so a local run's cost is known,
+    # while the entry itself keeps no prices and its record stays the same.
+    frontier, local = load_config(write(tmp_path, BOTH)).models
+    assert local.prices is None
+    assert local.named().prices == Prices(0, 0, 0, 0)
+    assert frontier.named().prices == frontier.prices
+    assert frontier.prices is not None and frontier.prices.output > 0
 
 
 def test_only_a_local_model_stays_on_this_mac(tmp_path: Path) -> None:

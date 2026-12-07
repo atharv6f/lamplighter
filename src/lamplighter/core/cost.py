@@ -24,8 +24,10 @@ class Prices:
 def cost_micro_dollars(usage: Usage, prices: Prices) -> int | None:
     """Give the cost of one call in whole micro-dollars.
 
-    The answer is None when any count is missing. A missing count is not
-    zero, so a cost that left it out would be too low and look exact.
+    The answer is None when a count with a price above zero is missing. A
+    missing count is not zero, so a cost that left it out would be too low
+    and look exact. A kind of token whose price is zero adds nothing however
+    many there were, so its count is not needed.
     """
     priced = (
         (usage.input_uncached, prices.input_uncached),
@@ -35,6 +37,8 @@ def cost_micro_dollars(usage: Usage, prices: Prices) -> int | None:
     )
     total = 0
     for count, price in priced:
+        if not price:
+            continue
         if count is None:
             return None
         total += count * price

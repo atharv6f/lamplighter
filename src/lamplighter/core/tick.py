@@ -23,9 +23,16 @@ from lamplighter.ports import (
     utc_text,
 )
 
+# After a wake the service starts no job for this long. A wake may be one
+# of macOS's dark wakes, a few seconds with the network still down, or a
+# lid just opened before Wi-Fi joins, and a job run then fails on its
+# first model call.
+WAKE_SETTLE = timedelta(minutes=1)
 # A run that starts within this of its time is on time, however late its
-# tick came, so a job that never catches up still runs just after a wake.
-ON_TIME = timedelta(minutes=2)
+# tick came, so a job that never catches up still runs just after a wake:
+# one due up to two minutes before the wake, which waits out the settle
+# and the tick that saw the wake.
+ON_TIME = timedelta(minutes=2) + WAKE_SETTLE + timedelta(seconds=15)
 
 
 @dataclass(frozen=True, slots=True)

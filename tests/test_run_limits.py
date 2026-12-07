@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import replace
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
-from lamplighter.core import TurnEnd, harness_texts, run_turn
+from lamplighter.core import Prices, TurnEnd, harness_texts, run_turn
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -175,6 +175,24 @@ def test_a_reply_with_no_known_cost_spends_nothing() -> None:
     assert all(
         "cost_micro_dollars" not in e.payload for e in ran.of_type("model_response")
     )
+
+
+def test_a_free_models_reply_with_no_token_counts_costs_nothing() -> None:
+    # A reply the server refused has no counts. On a model whose prices are
+    # all 0, such as one on this Mac, its cost is still known: 0.
+    (model,) = SPEC.models
+    free = replace(SPEC, models=(replace(model, prices=Prices(0, 0, 0, 0)),))
+    refused = failing("too_large")
+    for spec, saved in ((free, {"cost_micro_dollars": 0}), (SPEC, {})):
+        ran = run(refused, spec=spec)
+        (response,) = ran.of_type("model_response")
+        assert response.payload.get("usage") is None
+        cost = {
+            key: value
+            for key, value in response.payload.items()
+            if key == "cost_micro_dollars"
+        }
+        assert cost == saved
 
 
 def test_the_first_limit_in_order_is_named_when_two_are_reached() -> None:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from lamplighter.app.heartbeat_file import write_heartbeat
 from lamplighter.app.safe_mode import clear_starts
+from lamplighter.core.tick import WAKE_SETTLE
 from lamplighter.ports import Clock, Failure
 
 TICK_S = 15.0
@@ -14,6 +15,8 @@ TICK_S = 15.0
 GAP_S = 30.0
 # Up this long, the service is not crashing again and again.
 SETTLED_S = 600.0
+# After a wake, jobs wait this long: the scheduler says why.
+WAKE_SETTLE_S = WAKE_SETTLE.total_seconds()
 _log = logging.getLogger(__name__)
 
 
@@ -26,8 +29,8 @@ class TickerParts:
     called after a gap, so the workers and the sender look again at once.
     Each of `watchers` is called at every tick, last, with the tick's
     `monotonic` reading, and keeps its own pace: the heartbeat ping and the
-    health watch. `jobs` is the jobs part of the tick, None in safe mode,
-    where nothing runs.
+    health watch. `jobs` is the jobs part of the tick, skipped for a
+    minute after each wake, and None in safe mode, where nothing runs.
     """
 
     folder: Path
@@ -48,6 +51,7 @@ async def run_ticker(parts: TickerParts) -> Failure:
     clock = parts.clock
     last: float | None = None
     counted = parts.safe_mode
+    jobs_from = parts.up_at
     while True:
         at = clock.monotonic()
         failed = write_heartbeat(parts.folder, clock.now())
@@ -58,6 +62,7 @@ async def run_ticker(parts: TickerParts) -> Failure:
                 "A gap of %d s since the last tick: treated as a wake.", at - last
             )
             parts.woken()
+            jobs_from = at + WAKE_SETTLE_S
         if not counted and at - parts.up_at >= SETTLED_S:
             cleared = clear_starts(parts.folder)
             if cleared is not None:
@@ -65,7 +70,7 @@ async def run_ticker(parts: TickerParts) -> Failure:
             counted = True
         for watch in parts.watchers:
             await watch(at)
-        if parts.jobs is not None:
+        if parts.jobs is not None and at >= jobs_from:
             failed = await parts.jobs()
             if failed is not None:
                 return failed

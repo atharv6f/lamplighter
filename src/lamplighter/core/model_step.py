@@ -38,12 +38,17 @@ from lamplighter.ports import (
     ModelEvent,
     ModelRequest,
     TextEvent,
+    Usage,
     event_id_for,
     to_plain,
     utc_text,
 )
 
 _SOURCE = "run_turn"
+
+# How a reply with no token counts at all is priced: as one whose server
+# left out every count.
+_NO_COUNTS = Usage(input_uncached=None, cache_read=None, cache_write=None, output=None)
 
 _OUT_OF_TIME = ErrorEvent(
     failure=Failure(
@@ -247,11 +252,14 @@ async def _read_stream(
 def _reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:
     """Give the saved form of a reply, with its cost when the cost is known.
 
-    A model with no prices gives a reply with no cost, never a cost of 0.
+    A model with no prices gives a reply with no cost, never a cost of 0. A
+    reply with no token counts, such as one the server refused, is priced as
+    one with every count missing: on a model whose prices are all 0 it costs
+    0, and on any other its cost is not known.
     """
     payload = cast(dict[str, Any], to_plain(reply))
-    if reply.usage is not None and prices is not None:
-        cost = cost_micro_dollars(reply.usage, prices)
+    if prices is not None:
+        cost = cost_micro_dollars(reply.usage or _NO_COUNTS, prices)
         if cost is not None:
             payload["cost_micro_dollars"] = cost
     return payload
