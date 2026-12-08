@@ -1,5 +1,6 @@
 """`loop propose`: one call to a scripted model, and the row and config it leaves."""
 
+import argparse
 import asyncio
 import hashlib
 import json
@@ -23,7 +24,12 @@ from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.bench_settings import load_bench_settings
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.config_record import config_record
-from lamplighter.app.loop_commands import record_source, tag_case
+from lamplighter.app.loop_commands import (
+    add_loop_parts,
+    loop_command,
+    record_source,
+    tag_case,
+)
 from lamplighter.app.loop_propose import propose
 from lamplighter.app.main import BENCH, bench_parts, loop_parts, main
 from lamplighter.app.model_set import ModelSet
@@ -568,6 +574,51 @@ def test_the_steps_before_the_call_change_nothing(kit: Proposing) -> None:
     kit.script(proposal())
     assert kit.propose() == 0, kit.said()
     assert seen == [before]
+
+
+def requested(kit: Proposing, *words: str) -> int:
+    parser = argparse.ArgumentParser()
+    add_loop_parts(parser)
+    args = parser.parse_args(["request", TYPE, *words])
+    kit.out.truncate(0)
+    kit.out.seek(0)
+    return asyncio.run(loop_command(args, kit.parts()))
+
+
+def test_the_request_printed_is_the_one_propose_sends(kit: Proposing) -> None:
+    rows, ledger, stored = (
+        kit.rows(),
+        asyncio.run(kit.bench.ledger.rows()),
+        kit.stored(),
+    )
+    assert requested(kit, "--surface", "skill", "--target", "read-first") == 0
+    printed = kit.out.getvalue()
+    # No model was built or called, and nothing was written.
+    assert (kit.built, kit.requests) == (0, [])
+    assert (kit.rows(), asyncio.run(kit.bench.ledger.rows())) == (rows, ledger)
+    assert kit.stored() == stored
+    kit.script(proposal())
+    assert kit.propose() == 0, kit.said()
+    (request,) = kit.requests
+    assert json.loads(printed) == to_plain(request)
+
+
+def test_the_request_is_printed_with_its_text_as_typed(kit: Proposing) -> None:
+    # Escaped text would be hard to read, and reading is the whole point.
+    typed = SKILL + "Lis d'abord le fichier, ça aide.\n"
+    kit.append(override(kit.put(with_skill(kit.record, text=typed)), kit.active))
+    assert requested(kit, "--surface", "skill", "--target", "read-first") == 0
+    assert "ça aide" in kit.out.getvalue()
+
+
+def test_a_request_propose_would_refuse_is_refused_and_not_printed(
+    kit: Proposing,
+) -> None:
+    for case in kit.cases[:2]:
+        assert kit.tag_id(case, "made-up-other") == 0
+    assert requested(kit, "--surface", "skill", "--target", "read-first") == 1
+    assert "needs 5 to 10 cases of the type, not 4" in kit.said()
+    assert kit.out.getvalue() == ""
 
 
 @pytest.mark.parametrize(
