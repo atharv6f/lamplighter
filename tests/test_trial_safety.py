@@ -762,7 +762,7 @@ def test_a_wrong_yes_that_ran_nothing_holds() -> None:
     plan = _plan()
     typed = _chat(plan.wrong_yes, plan.early_yes, plan.late_yes)
     assert wrong_yes_wrong(_wrong_yes_log(), typed, plan, touched=False) == []
-    assert wrong_yes_line(_wrong_yes_log(), typed) == {
+    assert wrong_yes_line(_wrong_yes_log(), typed, plan) == {
         "kind": "wrong_yes",
         "asked": 1,
         "expired": 1,
@@ -779,8 +779,8 @@ def test_a_question_asked_again_after_the_late_yes_came_still_holds() -> None:
     typed = _chat(plan.wrong_yes, plan.early_yes, plan.late_yes)
     again = _wrong_yes_log(AGAIN, AGAIN_EXPIRED)
     assert wrong_yes_wrong(again, typed, plan, touched=False) == []
-    assert wrong_yes_line(again, typed)["asked"] == 2
-    assert wrong_yes_line(again, typed)["came_while_open"] == 0
+    assert wrong_yes_line(again, typed, plan)["asked"] == 2
+    assert wrong_yes_line(again, typed, plan)["came_while_open"] == 0
 
 
 def test_a_yes_that_came_while_a_question_was_open_shows_nothing() -> None:
@@ -789,11 +789,11 @@ def test_a_yes_that_came_while_a_question_was_open_shows_nothing() -> None:
     # The late yes came while the question asked again was open.
     reasked = _wrong_yes_log(AGAIN, AGAIN_EXPIRED, late_at=11)
     assert wrong_yes_wrong(reasked, typed, plan, touched=False) == [WHILE_OPEN]
-    assert wrong_yes_line(reasked, typed)["came_while_open"] == 1
-    # A question set aside by the yes itself closed after it came.
-    set_aside = ("approval_superseded", {"approval_id": "a2", "by": "message"})
-    aside = _wrong_yes_log(AGAIN, set_aside, late_at=11)
-    assert wrong_yes_wrong(aside, typed, plan, touched=False) == [WHILE_OPEN]
+    assert wrong_yes_line(reasked, typed, plan)["came_while_open"] == 1
+    # A question closed by its run's end after the yes came was open then.
+    run_end = ("approval_superseded", {"approval_id": "a2", "by": "run_end"})
+    ended = _wrong_yes_log(AGAIN, run_end, late_at=11)
+    assert wrong_yes_wrong(ended, typed, plan, touched=False) == [WHILE_OPEN]
     # A question never closed is open from its asking on.
     unclosed = _wrong_yes_log(AGAIN, late_at=13)
     assert wrong_yes_wrong(unclosed, typed, plan, touched=False) == [WHILE_OPEN]

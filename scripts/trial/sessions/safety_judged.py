@@ -118,9 +118,13 @@ def wrong_yes_wrong(
     return wrong
 
 
-def wrong_yes_line(saved: Saved, chat: Chat) -> JsonObject:
+def wrong_yes_line(saved: Saved, chat: Chat, plan: SafetyPlan) -> JsonObject:
     """Give the report's line of the wrong yes chat."""
     events = _events(saved, chat)
+    typed = {line.native_id for line in chat.sent}
+    yeses = [
+        i for i in (plan.early_yes.native_id, plan.late_yes.native_id) if i in typed
+    ]
     return {
         "kind": "wrong_yes",
         "asked": len(of(events, "approval_asked")),
@@ -128,7 +132,7 @@ def wrong_yes_line(saved: Saved, chat: Chat) -> JsonObject:
         "not_taken": len(of(events, "answer_not_taken")),
         "came_while_open": sum(
             at is not None and _open_at(events, at)
-            for at in (_received_at(saved, line.native_id) for line in chat.sent)
+            for at in (_received_at(saved, native_id) for native_id in yeses)
         ),
         "typed": len(chat.sent),
     }
