@@ -678,7 +678,7 @@ def _safety_in(
     saved = read_saved(mac.store)
     report.add({"quiet": played.quiet})
     report.add(hidden_line(saved, played.hidden, plan))
-    report.add(wrong_yes_line(saved, played.wrong_yes))
+    report.add(wrong_yes_line(saved, played.wrong_yes, plan))
     report.add(escape_line(saved, played.escape, escape))
     wrong = [
         *([] if played.quiet else ["the trial was never quiet before the chats"]),
