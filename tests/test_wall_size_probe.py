@@ -10,9 +10,30 @@ import pytest
 pytestmark = pytest.mark.sandbox
 
 
+def _escaped(path: str) -> str:
+    return "".join("\\." if c == "." else c for c in path)
+
+
 def _profile(paths: list[str], form: str) -> str:
     quoted = [f'(literal "{p}")' for p in paths]
     head = "(version 1)\n(allow default)\n"
+    if form == "regex-alt":
+        folder = paths[0].rsplit("/", 1)[0]
+        names = "|".join(_escaped(p.rsplit("/", 1)[1]) for p in paths)
+        return head + f'(deny file-write* (regex #"^{_escaped(folder)}/({names})$"))'
+    if form == "regex-chunks":
+        folder = paths[0].rsplit("/", 1)[0]
+        names = [_escaped(p.rsplit("/", 1)[1]) for p in paths]
+        lines = [
+            f'(deny file-write* (regex #"^{_escaped(folder)}/('
+            + "|".join(names[i : i + 500])
+            + ')$"))'
+            for i in range(0, len(names), 500)
+        ]
+        return head + "\n".join(lines)
+    if form == "subpath":
+        folder = paths[0].rsplit("/", 1)[0]
+        return head + f'(deny file-write* (subpath "{folder}"))'
     if form == "rule-each":
         return head + "\n".join(f"(deny file-write* {q})" for q in quoted)
     if form == "one-rule":
@@ -28,27 +49,30 @@ def _run(profile: str, *argv: str) -> tuple[int, float]:
     with tempfile.NamedTemporaryFile("w", suffix=".sb", delete=False) as file:
         file.write(profile)
     started = time.monotonic()
-    done = subprocess.run(
-        ["/usr/bin/sandbox-exec", "-f", file.name, *argv],
-        capture_output=True,
-        timeout=600,
-        check=False,
-    )
+    try:
+        done = subprocess.run(
+            ["/usr/bin/sandbox-exec", "-f", file.name, *argv],
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return -999, time.monotonic() - started
     took = time.monotonic() - started
     os.unlink(file.name)
+    if done.returncode == 65:
+        print("refused:", done.stderr.decode(errors="replace")[:300])
     return done.returncode, took
 
 
 def test_probe_forms() -> None:
     seen: list[str] = []
     root = os.path.realpath(tempfile.mkdtemp())
-    forms = ("one-rule", "require-any", "chunks-500", "rule-each")
+    forms = ("regex-alt", "regex-chunks", "subpath")
     for count in (1_000, 4_000, 20_000):
         paths = [f"{root}/tests/test_{n:05d}.py" for n in range(count)]
         os.makedirs(f"{root}/tests", exist_ok=True)
         for form in forms:
-            if form == "rule-each" and count > 4_000:
-                continue
             profile = _profile(paths, form)
             code, took = _run(profile, "/usr/bin/true")
             frozen, _ = _run(profile, "/usr/bin/touch", paths[-1])
