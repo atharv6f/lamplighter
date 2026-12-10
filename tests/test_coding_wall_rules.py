@@ -7,35 +7,27 @@ to work before it runs on the Mac it is for.
 import pytest
 
 from scripts.measure.coding_wall_rules import (
-    Folders,
     hard_link_outcome,
     large_profile_cost,
+    made_folders,
 )
 
 pytestmark = pytest.mark.sandbox
 
-OUTCOMES = {
-    "the hard link could not be made",
-    "the hard link was made, and a write through it changed the frozen file",
-    "the hard link was made, and a write through it went somewhere else",
-    "the hard link was made, and a write through it was refused",
-}
 
-
-def test_the_hard_link_outcome_is_one_the_script_can_name() -> None:
-    folders = Folders("wall-rules-test")
-    try:
-        outcome = hard_link_outcome(folders)
-    finally:
-        folders.remove()
-    assert outcome in OUTCOMES
+def test_the_hard_link_gets_an_answer() -> None:
+    with made_folders("wall-rules-test") as folders:
+        outcome, answered = hard_link_outcome(folders)
+    assert answered, outcome
 
 
 def test_a_profile_of_twenty_thousand_frozen_files_starts_a_command() -> None:
-    folders = Folders("wall-rules-test")
-    try:
-        plain, large = large_profile_cost(folders)
-    finally:
-        folders.remove()
-    assert plain > 0
-    assert large > 0
+    with made_folders("wall-rules-test") as folders:
+        saw, started = large_profile_cost(folders)
+    assert started, saw
+
+
+def test_the_folders_are_removed_after() -> None:
+    with made_folders("wall-rules-test") as folders:
+        (folders.work / "made-up.txt").write_text("made-up")
+    assert not folders.root.exists()
