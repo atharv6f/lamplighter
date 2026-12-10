@@ -12,8 +12,9 @@ from lamplighter.core.coding_spec import (
     coding_spec,
     job_coding_spec,
     review_spec,
+    trial_coding_spec,
 )
-from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text
+from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text, trial_coding_text
 from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.harness_texts import AUTHORITY_ORDER
 from lamplighter.core.memory_settings import MemorySettings
@@ -375,3 +376,44 @@ def test_a_coding_job_s_run_is_judged_by_its_tests_within_its_own_budgets() -> N
     assert spec.max_repairs == job.max_repairs
     # Otherwise it is a coding run in the copy, as any is.
     assert (spec.work_dir, spec.workspace, spec.tests) == (COPY, HANDLE, CODE_RULES)
+
+
+# A bench trial of a coding task.
+
+
+def test_a_trial_s_coding_run_has_no_copy_and_keeps_the_chats_folder_and_limits() -> (
+    None
+):
+    spec = trial_coding_spec(SPEC, CODE_RULES, ("tests",))
+    assert (spec.workspace, spec.frozen, spec.tests) == (None, (), CODE_RULES)
+    assert (spec.work_dir, spec.wall, spec.max_steps) == (
+        SPEC.work_dir,
+        SPEC.wall,
+        SPEC.max_steps,
+    )
+    assert spec.portable_config_id == SPEC.portable_config_id
+    assert spec.sub_runs == SPEC.sub_runs
+
+
+def test_a_trial_s_coding_text_comes_right_after_the_order_of_authority() -> None:
+    front = front_texts("A made-up system prompt.", "Standing.", [])
+    chat = dataclasses.replace(SPEC, system_texts=front)
+    spec = trial_coding_spec(chat, CODE_RULES, ("tests",))
+    text = trial_coding_text(CODE_RULES, ("tests",))
+    assert spec.system_texts == (front[0], AUTHORITY_ORDER, text, *front[2:])
+
+
+def test_a_trial_s_config_id_changes_with_the_chats_the_rules_and_the_text() -> None:
+    first = trial_coding_spec(SPEC, CODE_RULES, ("tests",)).config_id
+    assert first != SPEC.config_id
+    assert first == trial_coding_spec(SPEC, CODE_RULES, ("tests",)).config_id
+    others = [
+        trial_coding_spec(
+            dataclasses.replace(SPEC, config_id="d" * 64), CODE_RULES, ("tests",)
+        ),
+        trial_coding_spec(
+            SPEC, dataclasses.replace(CODE_RULES, seconds=31), ("tests",)
+        ),
+        trial_coding_spec(SPEC, CODE_RULES, ()),
+    ]
+    assert first not in {spec.config_id for spec in others}

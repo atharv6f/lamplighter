@@ -66,12 +66,14 @@ _CODE_DEFAULTS: dict[str, Any] = {
     "max_dollars": 3.0,
     "repos": [],
 }
+# The files the test runner or Python loads on their own, by default.
+RUNNER_FILES = ("conftest.py", "sitecustomize.py", "usercustomize.py")
 _REPO_DEFAULTS: dict[str, Any] = {
     "default_branch": "main",
     "remote": None,
     "github": None,
     "protected": list(_PROTECTED),
-    "runner_files": ["conftest.py", "sitecustomize.py", "usercustomize.py"],
+    "runner_files": list(RUNNER_FILES),
     "test_seconds": 900,
     "env": "none",
     "loopback": False,
@@ -170,7 +172,7 @@ def rules_of_repo(repo: CodeRepo, settings: CodeSettings) -> TestRules:
         seconds=repo.test_seconds,
         protected=repo.protected,
         runner_files=repo.runner_files,
-        modules=_modules(repo.test_command),
+        modules=modules_run_by(repo.test_command),
         env=repo.env,
         loopback=repo.loopback,
         record=repo.record,
@@ -179,7 +181,8 @@ def rules_of_repo(repo: CodeRepo, settings: CodeSettings) -> TestRules:
     )
 
 
-def _modules(command: tuple[str, ...]) -> tuple[str, ...]:
+def modules_run_by(command: tuple[str, ...]) -> tuple[str, ...]:
+    """Give the top-level names of the modules the command runs with `-m`."""
     # Python looks in the current folder first for the module `-m` names,
     # so a top-level file or folder of that name would run in its place.
     # A `-m` meant for another program, such as pytest's marks, protects a

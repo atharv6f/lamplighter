@@ -16,7 +16,9 @@ from pathlib import Path
 
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
+from lamplighter.adapters.coding_tools import TrialWalls
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.app.bench_coding import coding_trial, task_session_of, trial_rules
 from lamplighter.app.bench_connectors import (
     BenchFakes,
     TrialLinks,
@@ -140,7 +142,10 @@ class TrialParts:
     each run from its own folder under the path it is given. `reader`
     gives the builder of a reader's tools for the browser of the trial's
     config, a folder of pages, which is all it reaches, and the file its
-    requests are logged to.
+    requests are logged to. `python` is the Python of the task's image,
+    which lists and copies the work folder for a coding task's tests.
+    Those tests run in a folder of their own in `test_runs`, inside the
+    container, as `tests_user`.
     """
 
     clock: Clock
@@ -156,6 +161,9 @@ class TrialParts:
     reader: Callable[[BrowserSettings, Path, Path], OpenChild]
     fakes: BenchFakes
     links: Callable[[tuple[ConnectorServer, ...], Path], TrialLinks]
+    python: str
+    test_runs: str
+    tests_user: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -274,6 +282,17 @@ async def _with_built(
     planned = (request.planned_portable_id, request.planned_revision)
     if (spec.portable_config_id, parts.code_revision) != planned:
         return _stopped(parts, config, spec, "config_mismatch", began)
+    session = await _session(parts, request, config, built, spec)
+    if isinstance(session, Failure) and built.executor.broken is not None:
+        return _stopped(parts, config, spec, "executor_unavailable", began)
+    if isinstance(session, Failure):
+        session = session.message
+    if isinstance(session, str):
+        # A task whose session cannot be set up is the bench's fault, as a
+        # made-up server that does not start is.
+        stopped = _stopped(parts, config, spec, "harness_failure", began)
+        return dataclasses.replace(stopped, run_detail=session)
+    spec, built = session
     pages = request.task_folder / "pages"
     log = harness / "browser" / "requests.jsonl"
     reader = _reader(parts, config, pages, harness, log)
@@ -372,6 +391,48 @@ def _trial_spec(
         protected=(*kept, *parts.protected, store),
         site_names=(),
     )
+
+
+async def _session(
+    parts: TrialParts,
+    request: TrialRequest,
+    config: Config,
+    built: _Built,
+    spec: RunSpec,
+) -> tuple[RunSpec, _Built] | Failure | str:
+    # The run's spec and tools for the session the task names: a chat's
+    # as they are, or a coding session's on the trial's work folder. A
+    # task the session cannot be set up for gives why, and a container
+    # that could not list the folder gives its failure.
+    session = task_session_of(request.task_folder)
+    if isinstance(session, str):
+        return session
+    if session is None:
+        return spec, built
+    if parts.tests_user[0] == request.user[0]:
+        return "The tests' user is the agent's own, so its processes could reach them."
+    rules = trial_rules(request.task_folder.name, session)
+    walls = TrialWalls(
+        agent=built.executor,
+        root=parts.executor(request.as_root, (0, 0), Path("/")),
+        tests=parts.executor(request.as_root, parts.tests_user, Path("/")),
+        runs=parts.test_runs,
+        tests_user=parts.tests_user,
+    )
+    coded = await coding_trial(
+        spec,
+        built.tooling.tools,
+        walls,
+        parts.python,
+        config,
+        rules,
+        parts.clock,
+        parts.ids,
+    )
+    if isinstance(coded, Failure):
+        return coded
+    tooling = dataclasses.replace(built.tooling, tools=coded.tools)
+    return coded.spec, dataclasses.replace(built, tooling=tooling)
 
 
 def _with_servers(

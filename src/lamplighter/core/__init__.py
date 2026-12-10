@@ -8,7 +8,7 @@ from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
-from lamplighter.core.coding_spec import CodingLimits
+from lamplighter.core.coding_spec import CodingLimits, trial_coding_spec
 from lamplighter.core.coding_start import (
     NO_CODE_SETTINGS,
     CodingParts,
@@ -679,4 +679,5 @@ __all__ = [
     "sets_too_large",
     "WantedAction",
     "wanted_actions",
+    "trial_coding_spec",
 ]

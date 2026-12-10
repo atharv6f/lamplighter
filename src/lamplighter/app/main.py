@@ -287,7 +287,7 @@ from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
-from lamplighter.bench import TrialRecord
+from lamplighter.bench import IMAGE_PYTHON, TESTS_RUNS, TESTS_USER, TrialRecord
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     RUN_PORTS,
@@ -2390,6 +2390,9 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         reader=reader,
         fakes=bench_fakes(),
         links=bench_links,
+        python=IMAGE_PYTHON,
+        test_runs=TESTS_RUNS,
+        tests_user=TESTS_USER,
     )
 
 

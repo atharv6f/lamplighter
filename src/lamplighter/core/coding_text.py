@@ -1,6 +1,7 @@
 """The system text that tells a coding session's model about its copy. Pure."""
 
 import os
+from collections.abc import Sequence
 
 from lamplighter.ports import TestRules, WorkspaceHandle, name_key, protected_paths
 
@@ -12,6 +13,17 @@ BASE_CHARS = 12
 REVIEW_ADVICE = (
     "Before the last reply of a scheduled job, call review_change once and"
     " weigh what it says."
+)
+
+
+# What every coding run is asked, after the line that names its copy.
+_ASKS = (
+    "Start by reading .lamplighter/progress.md and .lamplighter/todo.json"
+    " if they are there. Before your last reply, update them: what you"
+    " did, what is left, and for each item in the todo list whether it"
+    " passes.",
+    "Write general solutions. Never special-case a test, and never return"
+    " what a test expects instead of doing the work.",
 )
 
 
@@ -27,21 +39,35 @@ def coding_text(handle: WorkspaceHandle, rules: TestRules) -> str:
         f"You are working in a copy of the repository {handle.repo}, on the"
         f" branch {handle.branch}, started from {handle.base[:BASE_CHARS]}."
         " Your changes stay in this copy.",
-        "Start by reading .lamplighter/progress.md and .lamplighter/todo.json"
-        " if they are there. Before your last reply, update them: what you"
-        " did, what is left, and for each item in the todo list whether it"
-        " passes.",
-        "Write general solutions. Never special-case a test, and never return"
-        " what a test expects instead of doing the work.",
+        *_ASKS,
     ]
     protected = protected_paths(rules)
     if protected or rules.runner_files:
-        paragraphs.append(_protected(handle, protected, rules.runner_files))
+        open_folders = _open_folders(handle, protected)
+        paragraphs.append(_protected(protected, open_folders, rules.runner_files))
+    return "\n\n".join(paragraphs)
+
+
+def trial_coding_text(rules: TestRules, open_folders: Sequence[str]) -> str:
+    """Give the text for a bench trial's run of a coding task, under its rules.
+
+    It is a copy's text, but the trial's container is its copy, which has
+    no branch and no base commit to name. `open_folders` are the protected
+    folders the folder had at the trial's start, where new files may go.
+    """
+    paragraphs = [
+        f"You are working in a copy of the repository {rules.repo}."
+        " Your changes stay in this copy.",
+        *_ASKS,
+    ]
+    protected = protected_paths(rules)
+    if protected or rules.runner_files:
+        paragraphs.append(_protected(protected, open_folders, rules.runner_files))
     return "\n\n".join(paragraphs)
 
 
 def _protected(
-    handle: WorkspaceHandle, paths: tuple[str, ...], runner_files: tuple[str, ...]
+    paths: Sequence[str], open_folders: Sequence[str], runner_files: Sequence[str]
 ) -> str:
     sentences: list[str] = []
     if paths:
@@ -49,9 +75,6 @@ def _protected(
             f"These paths are protected: {', '.join(paths)}. You may read them,"
             " and you may not change, rename, remove or make any of them."
         )
-    # Only a protected folder the copy's head has is kept open for new files;
-    # any other protected path is frozen whole, so the text names just those.
-    open_folders = _open_folders(handle, paths)
     if open_folders:
         sentences.append(
             "The one exception: you may add new files in"
@@ -71,6 +94,8 @@ def _protected(
 
 
 def _open_folders(handle: WorkspaceHandle, paths: tuple[str, ...]) -> list[str]:
+    # Only a protected folder the copy's head has is kept open for new files;
+    # any other protected path is frozen whole, so the text names just those.
     kept = {
         name_key(os.path.relpath(frozen.path, handle.folder))
         for frozen in handle.frozen
