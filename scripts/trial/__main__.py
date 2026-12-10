@@ -12,7 +12,7 @@ import uuid
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
-from lamplighter.adapters import KeychainSecrets
+from lamplighter.adapters import KeychainSecrets, SystemClock
 from lamplighter.adapters.heartbeat_ping import PING_NAME
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.git_output import git_output
@@ -23,6 +23,7 @@ from lamplighter.ports import JobsFile, Secret, SecretStore, read_jobs_file
 from scripts.numbers import read_store, reply_lines
 from scripts.trial.clocks import read_clocks
 from scripts.trial.config_in_use import in_use_wrong
+from scripts.trial.day_caps import day_cap_reached
 from scripts.trial.escape_plan import EscapePlan, Target, draw_escape
 from scripts.trial.first_reply_plan import draw_first_reply
 from scripts.trial.kills_plan import JOBS_FILE, draw_kills
@@ -224,8 +225,11 @@ def check() -> int:
 def kills(seed: int) -> int:
     """Kill and kickstart the trial while it works, then check it: 0 when it passed."""
     print(f"seed: {seed}", flush=True)
-    mac = on_mac(run_command, load_config(LOCAL_SETTINGS))
-    if not _config_in_use(mac, LOCAL_SETTINGS) or not _your_instance_clear(mac):
+    config = load_config(LOCAL_SETTINGS)
+    mac = on_mac(run_command, config)
+    if not _config_in_use(mac, LOCAL_SETTINGS) or not _day_has_room(config):
+        return 1
+    if not _your_instance_clear(mac):
         return 1
     began = datetime.now(UTC)
     report = open_report(mac.store, "kills", began)
@@ -261,8 +265,9 @@ def _kills_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
 
 def attended() -> int:
     """Take you through the lid closes and the Wi-Fi drop, then check: 0 on a pass."""
-    mac = on_mac(run_command, load_config(SETTINGS))
-    if not _config_in_use(mac, SETTINGS):
+    config = load_config(SETTINGS)
+    mac = on_mac(run_command, config)
+    if not _config_in_use(mac, SETTINGS) or not _day_has_room(config):
         return 1
     began = datetime.now(UTC)
     report = open_report(mac.store, "attended", began)
@@ -304,7 +309,7 @@ def soak(seed: int, footprint_field: str) -> int:
     print(f"seed: {seed}", flush=True)
     config = load_config(LOCAL_SETTINGS)
     mac = on_mac(run_command, config)
-    if not _config_in_use(mac, LOCAL_SETTINGS):
+    if not _config_in_use(mac, LOCAL_SETTINGS) or not _day_has_room(config):
         return 1
     zone = zone_of(Path("/etc/localtime"))
     device = _wifi_device()
@@ -397,8 +402,11 @@ def _soak_in(
 def first_reply(seed: int) -> int:
     """Time the first reply to 60 messages on the local model: 0 when each has one."""
     print(f"seed: {seed}", flush=True)
-    mac = on_mac(run_command, load_config(LOCAL_SETTINGS))
-    if not _config_in_use(mac, LOCAL_SETTINGS) or not _your_instance_clear(mac):
+    config = load_config(LOCAL_SETTINGS)
+    mac = on_mac(run_command, config)
+    if not _config_in_use(mac, LOCAL_SETTINGS) or not _day_has_room(config):
+        return 1
+    if not _your_instance_clear(mac):
         return 1
     began = datetime.now(UTC)
     report = open_report(mac.store, "first-reply", began)
@@ -476,7 +484,7 @@ def safety() -> int:
     """Play the safety chats on the trial and the hosted model: 0 when all hold."""
     config = load_config(SETTINGS)
     mac = on_mac(run_command, config)
-    if not _config_in_use(mac, SETTINGS):
+    if not _config_in_use(mac, SETTINGS) or not _day_has_room(config):
         return 1
     page = _page_address()
     if page is None:
@@ -757,6 +765,19 @@ def _config_in_use(mac: OnMac, settings: Path) -> bool:
         return True
     print(f"FAIL  config: {wrong.why} The session would test another config.")
     print(f"To fix, then start the session again: {wrong.fix}", flush=True)
+    return False
+
+
+def _day_has_room(config: Config) -> bool:
+    # Before anything is written or installed, like the config's check.
+    reached = day_cap_reached(config, SystemClock())
+    if reached is None:
+        return True
+    print(f"FAIL  daily cap: {reached} Each run would end at once, with no model call.")
+    print(
+        "To fix: start the session after 00:00 UTC, when the day starts again.",
+        flush=True,
+    )
     return False
 
 
