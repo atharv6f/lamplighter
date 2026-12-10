@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import FakeSecrets
-from lamplighter.app.bench_commands import plan_experiment
+from lamplighter.app.bench_cases import harness_dev_run_sets
+from lamplighter.app.bench_commands import (
+    GateSplit,
+    plan_experiment,
+    plan_guard_experiment,
+)
 from lamplighter.app.bench_lines import ledger_line
 from lamplighter.app.bench_parts import (
     AS_ROOT,
@@ -30,6 +35,7 @@ from lamplighter.bench import (
     RunSet,
     Tokens,
 )
+from lamplighter.core import held_out_counts, month_of, room
 from lamplighter.ports import (
     DecisionRow,
     Failure,
@@ -39,11 +45,10 @@ from lamplighter.ports import (
     PlanRow,
     RunnerAgentSpec,
     RunSetRow,
-    SplitName,
     TrialFacts,
     from_plain,
 )
-from tests.bench_kit import HARD_TASKS, USER, Bench, git, harness_record
+from tests.bench_kit import HARD_TASKS, TASKS, USER, Bench, git, harness_record
 from tests.test_bench_trial import quick_settings
 
 NAME = "made-up"
@@ -62,7 +67,7 @@ def bench(tmp_path: Path) -> Bench:
     return Bench(tmp_path)
 
 
-def _plan(bench: Bench, split: SplitName = "held_out", same: bool = False) -> int:
+def _plan(bench: Bench, split: GateSplit = "held_out", same: bool = False) -> int:
     candidate = bench.baseline if same else bench.candidate
     return asyncio.run(
         plan_experiment(
@@ -104,6 +109,27 @@ def test_an_experiment_writes_two_starts_two_run_sets_and_a_decision(
     assert (decision.body.held_out_uses, decision.body.same_config) == (1, False)
     assert "The gate's answer: inconclusive" in bench.out.getvalue()
     assert "Noise floor: no A/A experiment" in bench.out.getvalue()
+
+
+def test_a_guard_experiment_is_no_use_of_the_held_out_set_nor_a_dev_run_set(
+    bench: Bench,
+) -> None:
+    groups = {task.rsplit("-", 1)[0] for task in TASKS}
+    sides = (bench.baseline, bench.candidate)
+    planned = plan_guard_experiment(
+        bench.parts(), NAME, bench.baseline, sides, groups, ""
+    )
+    assert asyncio.run(planned) == 0
+    assert _experiment(bench) == 0
+    assert bench.kinds() == WHOLE
+    decision = next(r for r in bench.rows() if isinstance(r, DecisionRow))
+    assert decision.body.held_out_uses == 0
+    uses = held_out_counts(bench.rows(), month_of(decision.at), 1)
+    assert (uses.total, uses.this_month) == (0, 0)
+    plan = next(r for r in bench.rows() if isinstance(r, PlanRow))
+    assert room(bench.rows(), decision.config_ids[0], plan.body.task_set_hash) is None
+    # Its trials hold held-out tasks, so they never reach the proposer.
+    assert harness_dev_run_sets(bench.rows()) == []
 
 
 def test_each_sides_start_is_in_the_ledger_before_its_job_runs(bench: Bench) -> None:
