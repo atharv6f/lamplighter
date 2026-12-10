@@ -1,5 +1,10 @@
 """`loop try`: a candidate through the gate, on the dev set and then the held-out set.
 
+Between the two, the guard's tasks run once more on each other model the
+config can route a run to, with both sides sent to that model alone, so
+a change that does harm only on a weaker model stops before it uses the
+held-out set.
+
 A try can be started again after any interruption. It plans an
 experiment only when the bench ledger has no plan of that name, and
 `bench run` carries a planned experiment on from where it stopped. The
@@ -13,11 +18,16 @@ started within the same minutes can still both pass a check: nothing
 holds the bench between a check and the start row it allows.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.app.bench_commands import plan_experiment
+from lamplighter.app.bench_commands import (
+    GateSplit,
+    guard_tasks,
+    plan_experiment,
+    plan_guard_experiment,
+)
 from lamplighter.app.bench_parts import revision_fault, task_view
 from lamplighter.app.bench_run import run_experiment
 from lamplighter.app.bench_settings import ROLLOUT_RULE, read_rollout_rule
@@ -27,13 +37,16 @@ from lamplighter.app.gate_screen import (
     untested_screen_fault,
 )
 from lamplighter.app.gate_stop import (
+    STOPPED_BEFORE_TEST,
     GateStop,
     gate_side,
     gate_stop,
+    guard_model_stop,
     guard_skills,
     skill_of,
     unseen_stop,
 )
+from lamplighter.app.guard_models import guard_models, is_priced, routed_copy
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_settings import (
     MICRO_DOLLARS,
@@ -59,16 +72,17 @@ from lamplighter.ports import (
     CandidateBody,
     CandidateRow,
     DecisionRow,
+    DecisionWhy,
     Failure,
     GatePassedMove,
     GateScreen,
     GateSide,
+    JsonObject,
     LedgerRow,
     MoveRow,
     PlanRow,
     RolloutRow,
     RolloutState,
-    SplitName,
     StartRow,
     TagRow,
     rollout_state,
@@ -88,6 +102,13 @@ UNTYPED = "Give it a type that has bench tasks first, or promote it with --unmea
 SHOWN = 12
 # How much of the code revision an experiment's name holds.
 _REVISION_CHARS = 8
+# What a guard experiment's name holds after its try's stem, and then its
+# model's place in the sorted list: a model's own name could pass the
+# longest name the bench takes.
+_GUARD = "-guard"
+
+# Writes the plan of one experiment of a try, and gives its exit code.
+type _Plan = Callable[[], Awaitable[int]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,16 +121,29 @@ class _Read:
     groups: Mapping[str, str]
     dev_tasks: int
     held_out_tasks: int
+    guard_tasks: int
     task_set_hash: str
     trials_per_task: int
     month: str
 
 
 @dataclass(frozen=True, slots=True)
+class _Guard:
+    # One more model the guard asks: the experiment's name, the two sides'
+    # copies routed to the model, and whether its runs cost money.
+    model: str
+    name: str
+    baseline: str
+    candidate: str
+    priced: bool
+
+
+@dataclass(frozen=True, slots=True)
 class _Try:
     # The candidate on its way, the config it is measured against, the
     # names of its two experiments, whether it changes the screen, whose
-    # pass is judged by the screen's own rule, and the skill it changes.
+    # pass is judged by the screen's own rule, the skill it changes, and
+    # the guard's experiments on the other models.
     candidate: str
     active: str
     revision: str
@@ -119,37 +153,39 @@ class _Try:
     held_out: str
     changes_screen: bool
     skill: str | None
+    guards: tuple[_Guard, ...]
 
 
 async def try_candidate(parts: LoopParts, named: str) -> int:
     """Put a candidate through the gate on the dev set, then on the held-out set.
 
     `named` is the candidate's id, or a start of it of at least 8
-    characters. It refuses, writing nothing, when the candidate cannot be
-    tried now, and before the held-out experiment when the limits no
-    longer let it use the held-out set. On a keep of the held-out set
-    that the guard lets through on both sets, it appends the
-    `gate_passed` move, and the rollout starts. A reject, an inconclusive
-    held-out set, or the guard stops it with the outcome said: the command
-    did its job, so the exit code is 0. A change to `[screen]` is judged
-    by the screen's rule instead, which needs no keep, and a screen turned
-    on is refused before it spends unless its test chose it.
+    characters. Between the two sets, the guard's tasks run on each other
+    model the configs route a run to, with both sides' copies routed to
+    it alone. It refuses when the candidate cannot be tried now, writing
+    nothing but those copies to the config store, and before each later
+    experiment when the limits no longer let it run. On a keep of the
+    held-out set that the guard lets through on both sets and on every
+    other model, it appends the `gate_passed` move, and the rollout
+    starts. A reject, an inconclusive held-out set, or the guard stops it
+    with the outcome said: the command did its job, so the exit code is
+    0. A change to `[screen]` is judged by the screen's rule instead,
+    which needs no keep and no other model, and a screen turned on is
+    refused before it spends unless its test chose it.
     """
     revision = parts.bench.revision()
     chosen = await _chosen(parts, named, revision)
     if isinstance(chosen, str):
         return parts.refuse(chosen)
-    dev = await _step(parts, chosen, chosen.dev, "dev")
+    dev = await _step(parts, chosen, chosen.dev, _main_plan(parts, chosen, "dev"))
     if isinstance(dev, int):
         return dev
     if chosen.changes_screen:
         return await _screen_try(parts, chosen, dev)
-    # The guard is read on both sets, so a dev set that lost guarded
-    # passes stops before the held-out set is used up on it.
-    stop = gate_stop(dev, chosen.rule.guard_margin)
-    if stop is not None:
-        return _stopped(parts, chosen, dev, stop)
-    held_out = await _step(parts, chosen, chosen.held_out, "held_out")
+    code = await _before_held_out(parts, chosen, dev)
+    if code is not None:
+        return code
+    held_out = await _held_out_step(parts, chosen)
     if isinstance(held_out, int):
         return held_out
     stop = gate_stop(held_out, chosen.rule.guard_margin)
@@ -175,7 +211,7 @@ async def _screen_try(parts: LoopParts, chosen: _Try, dev: GateSide) -> int:
     fault = screen_decision_fault("dev", dev, facts, chosen.rule.guard_margin)
     if fault is not None:
         return _not_passed(parts, chosen, fault)
-    held_out = await _step(parts, chosen, chosen.held_out, "held_out")
+    held_out = await _held_out_step(parts, chosen)
     if isinstance(held_out, int):
         return held_out
     ledger = await parts.bench.ledger.rows()
@@ -198,10 +234,60 @@ async def _screen_try(parts: LoopParts, chosen: _Try, dev: GateSide) -> int:
     return await _passed(parts, chosen, body)
 
 
+async def _before_held_out(parts: LoopParts, chosen: _Try, dev: GateSide) -> int | None:
+    # The guard is read on the dev set and then on each other model, so a
+    # candidate that does harm stops before the held-out set is used up on
+    # it. The exit code when the try stops, or None when it goes on.
+    stop = gate_stop(dev, chosen.rule.guard_margin)
+    if stop is not None:
+        return _stopped(parts, chosen, dev, stop)
+    for guard in chosen.guards:
+        code = await _guard_try(parts, chosen, guard)
+        if code is not None:
+            return code
+    return None
+
+
+async def _guard_try(parts: LoopParts, chosen: _Try, guard: _Guard) -> int | None:
+    # One guard experiment to its decision: the exit code when it stops
+    # the try, or None when the try goes on.
+    side = await _step(parts, chosen, guard.name, _guard_plan(parts, chosen, guard))
+    if isinstance(side, int):
+        return side
+    ledger = await parts.bench.ledger.rows()
+    if isinstance(ledger, Failure):
+        return parts.refuse(ledger.message)
+    why = decision_facts(ledger, guard.name).why
+    stop = guard_model_stop(side, why, chosen.rule.guard_margin)
+    if stop is None:
+        return None
+    return _guard_stopped(parts, chosen, guard.model, side, why)
+
+
+async def _held_out_step(parts: LoopParts, chosen: _Try) -> GateSide | int:
+    plan = _main_plan(parts, chosen, "held_out")
+    return await _step(parts, chosen, chosen.held_out, plan)
+
+
 def experiment_names(candidate: str, revision: str) -> tuple[str, str]:
     """Give the names of a candidate's dev and held-out experiments at a revision."""
-    stem = f"{LOOP_EXPERIMENT}{candidate[:SHOWN]}-{revision[:_REVISION_CHARS]}"
+    stem = _stem(candidate, revision)
     return f"{stem}-dev", f"{stem}-held"
+
+
+def guard_experiment_name(candidate: str, revision: str, place: int) -> str:
+    """Give the name of a try's guard experiment on the model at `place`, from 1."""
+    return f"{_stem(candidate, revision)}{_GUARD}{place}"
+
+
+def is_guard_experiment(name: str, candidate: str, revision: str) -> bool:
+    """Say whether `name` is one of the guard experiments of a try at a revision."""
+    start = f"{_stem(candidate, revision)}{_GUARD}"
+    return name.startswith(start) and name[len(start) :].isdigit()
+
+
+def _stem(candidate: str, revision: str) -> str:
+    return f"{LOOP_EXPERIMENT}{candidate[:SHOWN]}-{revision[:_REVISION_CHARS]}"
 
 
 async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
@@ -226,6 +312,7 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
     dev, held_out = experiment_names(candidate, revision)
     active = found.body.parent
     changes_screen = changes_the_screen(found.body)
+    guards: tuple[_Guard, ...] = ()
     if changes_screen:
         # Before any trial is paid for: no trial can make up for the test.
         untested = await untested_screen_fault(
@@ -233,6 +320,13 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
         )
         if untested is not None:
             return untested
+    else:
+        # The screen changes which messages are screened, not what the
+        # agent reads, so a change to it is asked on no other model.
+        made = await _guards(parts, active, candidate, revision)
+        if isinstance(made, str):
+            return made
+        guards = made
     return _Try(
         candidate,
         active,
@@ -243,11 +337,58 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
         held_out,
         changes_screen,
         skill_of(found.body),
+        guards,
+    )
+
+
+async def _guards(
+    parts: LoopParts, active: str, candidate: str, revision: str
+) -> tuple[_Guard, ...] | str:
+    # Each side's copy is put in the store, which writes nothing for a
+    # record it holds, so a try carried on after a kill plans on the same
+    # ids. A copy the store refuses stops the try before it spends: the
+    # guard cannot be skipped on a model it cannot ask.
+    records: list[JsonObject] = []
+    for config_id in (active, candidate):
+        record = await parts.configs.get(config_id)
+        if isinstance(record, Failure):
+            return record.message
+        records.append(record)
+    baseline, cand = records
+    guards: list[_Guard] = []
+    for place, model in enumerate(guard_models(baseline, cand), start=1):
+        ids: list[str] = []
+        for record in (baseline, cand):
+            put = await parts.configs.put(routed_copy(record, model))
+            if isinstance(put, Failure):
+                return f"The guard cannot run on {model}: {put.message}"
+            ids.append(put)
+        name = guard_experiment_name(candidate, revision, place)
+        priced = is_priced(baseline, model) or is_priced(cand, model)
+        guards.append(_Guard(model, name, ids[0], ids[1], priced))
+    return tuple(guards)
+
+
+def _main_plan(parts: LoopParts, chosen: _Try, split: GateSplit) -> _Plan:
+    name = chosen.dev if split == "dev" else chosen.held_out
+    sides = (chosen.active, chosen.candidate)
+    note = f"loop try of {chosen.candidate[:SHOWN]}"
+    return lambda: plan_experiment(
+        parts.bench, name, parts.settings_file, sides, split, note
+    )
+
+
+def _guard_plan(parts: LoopParts, chosen: _Try, guard: _Guard) -> _Plan:
+    sides = (guard.baseline, guard.candidate)
+    note = f"loop try of {chosen.candidate[:SHOWN]}, the guard on {guard.model}"
+    groups = chosen.rule.guard_groups
+    return lambda: plan_guard_experiment(
+        parts.bench, guard.name, parts.settings_file, sides, groups, note
     )
 
 
 async def _step(
-    parts: LoopParts, chosen: _Try, name: str, split: SplitName
+    parts: LoopParts, chosen: _Try, name: str, plan: _Plan
 ) -> GateSide | int:
     # The limits come first, unless the experiment is decided already: a
     # try carried on after it stopped then only says its outcome again.
@@ -259,12 +400,10 @@ async def _step(
     if not any(
         isinstance(r, DecisionRow) and r.experiment == name for r in read.ledger
     ):
-        refused = _spend_fault(read, chosen.dev, chosen.held_out) or _held_out_fault(
-            read, chosen
-        )
+        refused = _spend_fault(read, chosen) or _held_out_fault(read, chosen)
         if refused is not None:
             return parts.refuse(refused)
-    return await _through(parts, chosen, name, split)
+    return await _through(parts, chosen, name, plan)
 
 
 async def _read(parts: LoopParts) -> _Read | str:
@@ -288,6 +427,7 @@ async def _read(parts: LoopParts) -> _Read | str:
         return view.message
     if view.faults or view.split is None:
         return view.faults[0]
+    guarded = guard_tasks(view.split, view.groups, rule.guard_groups)
     return _Read(
         rows=rows,
         ledger=ledger,
@@ -296,6 +436,7 @@ async def _read(parts: LoopParts) -> _Read | str:
         groups=view.groups,
         dev_tasks=len(view.split.dev),
         held_out_tasks=len(view.split.held_out),
+        guard_tasks=len(guarded),
         task_set_hash=view.hash,
         trials_per_task=gate.trials_per_task,
         month=month_of(utc_text(parts.clock.now())),
@@ -396,8 +537,11 @@ def _gate_passed(row: RolloutRow, candidate: str, revision: str) -> bool:
     )
 
 
-def _spend_fault(read: _Read, dev: str, held_out: str) -> str | None:
-    planned = {dev: read.dev_tasks, held_out: read.held_out_tasks}
+def _spend_fault(read: _Read, chosen: _Try) -> str | None:
+    # A guard experiment on a model with no prices, such as the one on
+    # this Mac, costs nothing, so its trials add nothing to the estimate.
+    planned = {chosen.dev: read.dev_tasks, chosen.held_out: read.held_out_tasks}
+    planned |= {g.name: read.guard_tasks for g in chosen.guards if g.priced}
     left = trials_not_run(read.ledger, planned, read.trials_per_task)
     per_trial = cost_per_valid_trial(read.ledger)
     if left and per_trial is None:
@@ -447,7 +591,7 @@ def _held_out_fault(read: _Read, chosen: _Try) -> str | None:
 
 
 async def _through(
-    parts: LoopParts, chosen: _Try, name: str, split: SplitName
+    parts: LoopParts, chosen: _Try, name: str, plan: _Plan
 ) -> GateSide | int:
     # Plan the experiment unless it is planned, then run it, or carry it
     # on, to its decision. Either command prints its own lines.
@@ -455,10 +599,7 @@ async def _through(
     if isinstance(ledger, Failure):
         return parts.refuse(ledger.message)
     if not any(isinstance(r, PlanRow) and r.experiment == name for r in ledger):
-        sides = (chosen.active, chosen.candidate)
-        note = f"loop try of {chosen.candidate[:SHOWN]}"
-        settings = parts.settings_file
-        code = await plan_experiment(parts.bench, name, settings, sides, split, note)
+        code = await plan()
         if code != 0:
             return code
     code = await run_experiment(parts.bench, name, parts.settings_file)
@@ -498,6 +639,31 @@ def _stopped(parts: LoopParts, chosen: _Try, side: GateSide, stop: GateStop) -> 
         said = (
             f"The gate's decision on the {where} set is {side.outcome},"
             f" so candidate {candidate} was not kept."
+        )
+    print(f"{said} It goes no further.", file=parts.out)
+    return 0
+
+
+def _guard_stopped(
+    parts: LoopParts, chosen: _Try, model: str, side: GateSide, why: DecisionWhy
+) -> int:
+    candidate = chosen.candidate[:SHOWN]
+    groups = _listed(chosen.rule.guard_groups, "and")
+    if why in STOPPED_BEFORE_TEST:
+        said = (
+            f"The guard could not decide on {model}, so it cannot say candidate"
+            f" {candidate} does no harm there."
+        )
+    elif side.guard_down < chosen.rule.guard_margin:
+        said = (
+            f"The guard found candidate {candidate} worse on the {groups} tasks"
+            f" on {model}."
+        )
+    else:
+        said = (
+            f"The guard stopped candidate {candidate} on {model}: it lost"
+            f" {side.guard_down} passes on the {groups} tasks there, and"
+            f" {chosen.rule.guard_margin} stop it."
         )
     print(f"{said} It goes no further.", file=parts.out)
     return 0

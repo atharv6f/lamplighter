@@ -20,6 +20,7 @@ import pytest
 from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, workspace
 from lamplighter.ports import (
+    MOST_FROZEN,
     Command,
     CopyWall,
     ExecResult,
@@ -29,6 +30,7 @@ from lamplighter.ports import (
     TestRules,
     WallProcesses,
 )
+from tests.contract.made_up_git import MADE_UP
 from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
 from tests.workspace_kit import (
@@ -734,6 +736,22 @@ def test_a_stage_cut_off_while_it_was_made_is_made_again(shop: Shop) -> None:
     assert not left.exists()
     stage = shop.root / "repos" / "shop.git"
     assert not (stage / "objects" / "info" / "alternates").exists()
+
+
+def test_protected_paths_of_more_files_than_a_wall_can_start_with_are_refused(
+    shop: Shop,
+) -> None:
+    # Each frozen file is a rule of the wall's profile, whose start grows
+    # with about the square of their number.
+    tests = shop.source / "tests"
+    for number in range(MOST_FROZEN):
+        (tests / f"test_made_up_{number:04d}.py").write_bytes(b"")
+    for args in (("add", "-A"), ("commit", "-q", "-m", "Many made-up tests")):
+        subprocess.run([GIT, *args], cwd=shop.source, env=MADE_UP, check=True)
+    found = failed(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert found.kind == "invalid_input"
+    assert found.message == "The protected paths hold more than 1,000 files."
+    assert not (shop.root / "copies" / ONE).exists()
 
 
 def test_an_id_that_could_lead_out_is_refused(shop: Shop) -> None:

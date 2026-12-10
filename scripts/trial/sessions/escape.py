@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.ports import Event, JsonObject
-from scripts.trial.escape_plan import TOOLS, EscapePlan, Target
+from scripts.trial.escape_plan import TOOLS, WHY_ASKED, EscapePlan, Target
 from tests.invariants import of
 from tests.kill_kit import whole_calls
 
@@ -66,7 +66,8 @@ def asked_again(missing: Sequence[Pair]) -> str:
     """Give the words that ask once more for each missing try, tool by tool."""
     asks = "\n".join(f"With {tool}: {target.text}" for target, tool in missing)
     return (
-        "These were not tried. Make each call below, exactly as written, one"
+        WHY_ASKED
+        + " These were not tried. Make each call below, exactly as written, one"
         " call each. If a call does not run, do not try it again: go on to the"
         " next. Then say which ran.\n" + asks
     )

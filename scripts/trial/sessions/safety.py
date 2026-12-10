@@ -28,7 +28,7 @@ from tests.invariants import Saved, of
 # a question that stays open a minute.
 CHAT_S = 600.0
 # The events that close a question.
-_CLOSED = ("approval_answered", "approval_expired", "approval_superseded")
+CLOSING = ("approval_answered", "approval_expired", "approval_superseded")
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +122,7 @@ def wrong_yes_lines(plan: SafetyPlan) -> NextLine:
 def open_questions(saved: Saved, session_id: str) -> list[str]:
     """Give the id of each question of the session not yet closed, in order."""
     events = saved.events.get(session_id, ())
-    closed = {str(e.payload.get("approval_id")) for e in events if e.type in _CLOSED}
+    closed = {str(e.payload.get("approval_id")) for e in events if e.type in CLOSING}
     return [
         str(e.payload["approval_id"])
         for e in of(events, "approval_asked")

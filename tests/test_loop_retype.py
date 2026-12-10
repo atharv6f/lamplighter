@@ -1,17 +1,20 @@
 """`loop retype`: an agent's skill given a type, which `loop try` needs first."""
 
+import asyncio
 import dataclasses
 from pathlib import Path
 
 import pytest
 
 from lamplighter.app.loop_try import UNTYPED, candidate_type
+from lamplighter.app.main import config_store
 from lamplighter.ports import OverrideRow, TagRow
+from tests.config_kit import with_skill
 from tests.rollout_kit import REVISION, THIRD, candidate, override, tag
 from tests.test_loop_draft import draft_id, drafted
 from tests.test_loop_promote import unmeasured_candidate
 from tests.test_loop_revert import Back
-from tests.test_loop_try import Trying, refused
+from tests.test_loop_try import Trying, refused, stored
 
 AGENT = "f" * 64
 
@@ -91,10 +94,16 @@ def test_try_refuses_an_agent_s_skill_with_no_type(tmp_path: Path) -> None:
 
 def test_try_takes_a_retyped_agent_s_skill_on_to_its_limits(tmp_path: Path) -> None:
     kit = Trying(tmp_path)
-    kit.append(unmeasured_candidate(AGENT, kit.active), tag(None, of=AGENT))
+    # The agent's skill is stored, as the agent's tool stores it, since the
+    # try copies it for the guard on the config's other model.
+    agent = asyncio.run(
+        config_store(str(kit.store)).put(with_skill(stored(kit, kit.active)))
+    )
+    assert isinstance(agent, str) and agent != kit.active
+    kit.append(unmeasured_candidate(agent, kit.active), tag(None, of=agent))
     # The month's held-out uses are checked after the candidate is chosen.
     kit.set_setting("held_out_uses_per_month", 1)
-    assert refused(kit, AGENT) == (
+    assert refused(kit, agent) == (
         "The held-out set has been used 1 times this month.\n"
     )
 

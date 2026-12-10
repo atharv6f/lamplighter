@@ -5,9 +5,10 @@ Each part is a function of the parts it is given and gives the exit code:
 """
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from lamplighter.app.bench_cases import CHECK_OUTPUT
 from lamplighter.app.bench_lines import ledger_line, noise_floor_line
@@ -69,6 +70,11 @@ ORACLE_ATTEMPTS = 3
 # file, or a stored config by its id or a start of one.
 type SideName = Path | str
 
+# The two sides of the split an experiment of the gate is planned on. A
+# guard experiment holds tasks of both, so it is planned only by
+# `plan_guard_experiment`, never as a use of the held-out set.
+type GateSplit = Literal["dev", "held_out"]
+
 
 def add_bench_parts(bench: argparse.ArgumentParser) -> None:
     """Add the six parts of `bench` to its parser."""
@@ -123,7 +129,7 @@ async def bench_command(
         case "check":
             return await check_tasks(parts, TASK_SETS[args.task_set])
         case "plan":
-            split: SplitName = args.split
+            split: GateSplit = args.split
             # By whether an option was given, so an empty id is refused as
             # one that names no stored config.
             baseline: SideName = (
@@ -164,7 +170,7 @@ async def plan_experiment(
     name: str,
     settings_file: Path,
     sides: tuple[SideName, SideName],
-    split: SplitName,
+    split: GateSplit,
     note: str,
 ) -> int:
     """Write the plan of an experiment: its rule, tasks and the files of its two sides.
@@ -173,6 +179,57 @@ async def plan_experiment(
     up in the store that `settings_file` names, and must run where that
     file says. Nothing is written to the store.
     """
+    return await _plan(
+        parts,
+        name,
+        settings_file,
+        sides,
+        split,
+        lambda found, _: found.dev if split == "dev" else found.held_out,
+        note,
+    )
+
+
+async def plan_guard_experiment(
+    parts: BenchParts,
+    name: str,
+    settings_file: Path,
+    sides: tuple[SideName, SideName],
+    guard_groups: Collection[str],
+    note: str,
+) -> int:
+    """Write the plan of a guard experiment: the tasks of `guard_groups` in both sets.
+
+    Its split is `guard`, so it is no use of the held-out set. Otherwise
+    it is planned as `plan_experiment` plans.
+    """
+
+    def guarded(found: Split, groups: Mapping[str, str]) -> tuple[str, ...]:
+        return guard_tasks(found, groups, guard_groups)
+
+    return await _plan(parts, name, settings_file, sides, "guard", guarded, note)
+
+
+def guard_tasks(
+    found: Split, groups: Mapping[str, str], guard_groups: Collection[str]
+) -> tuple[str, ...]:
+    """Give the tasks of both sides of the split whose group is a guard group."""
+    return tuple(
+        task
+        for task in (*found.dev, *found.held_out)
+        if groups.get(task) in guard_groups
+    )
+
+
+async def _plan(
+    parts: BenchParts,
+    name: str,
+    settings_file: Path,
+    sides: tuple[SideName, SideName],
+    split: SplitName,
+    tasks_of: Callable[[Split, Mapping[str, str]], tuple[str, ...]],
+    note: str,
+) -> int:
     rows = await ledger_rows(parts)
     if isinstance(rows, Failure):
         return parts.refuse(rows.message)
@@ -183,7 +240,7 @@ async def plan_experiment(
     if isinstance(inputs, str):
         return parts.refuse(inputs)
     base, cand, rule, view, found = inputs
-    tasks = found.dev if split == "dev" else found.held_out
+    tasks = tasks_of(found, view.groups)
     plain_rule = to_plain(rule)
     assert isinstance(plain_rule, dict)
     row = PlanRow(

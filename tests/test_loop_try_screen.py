@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryLedger
 from lamplighter.app.gate_screen import decision_facts
+from lamplighter.app.main import config_store
 from lamplighter.bench import (
     GateDecision,
     GuardResult,
@@ -35,6 +36,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.bench_kit import harness_record
+from tests.config_kit import stored_ids
 from tests.ledger_kit import decision
 from tests.rollout_kit import candidate
 from tests.test_loop_try import EARLIER, Trying, plans, refused
@@ -157,7 +159,11 @@ def test_a_screen_on_with_no_clear_difference_passes_the_gate(kit: Trying) -> No
 
 def test_a_screen_turned_off_passes_on_the_decisions_alone(kit: Trying) -> None:
     screen_change(kit, ON.replace("enabled = true", "enabled = false"))
+    before = sorted(stored_ids(config_store(str(kit.store))))
     assert kit.tried() == 0, kit.said()
+    # The screen changes which messages are screened, not what the agent
+    # reads, so no copy for the guard on another model is made.
+    assert sorted(stored_ids(config_store(str(kit.store)))) == before
     screen = kit.gate_passed().body
     assert isinstance(screen, GatePassedMove) and screen.screen is not None
     assert (screen.screen.enabled, screen.screen.test) == (False, None)
