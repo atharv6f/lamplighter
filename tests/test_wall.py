@@ -605,7 +605,7 @@ def test_with_the_network_opened_the_unix_socket_is_reached(
     assert _reached(place, open_folder / "made-up.sock")
 
 
-def _reached(place: Place, path: Path) -> bool:
+def _reached(place: Place, path: Path, wall: SeatbeltExecutor | None = None) -> bool:
     """Say whether a command behind the wall got a connection to a socket here."""
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(str(path))
@@ -614,7 +614,7 @@ def _reached(place: Place, path: Path) -> bool:
     # command has ended. `-w 2` ends nc two seconds after it goes quiet.
     listener.settimeout(0.5)
     try:
-        place.run("/usr/bin/nc", "-U", "-w", "2", str(path))
+        place.run("/usr/bin/nc", "-U", "-w", "2", str(path), wall=wall)
         try:
             listener.accept()[0].close()
         except TimeoutError:
@@ -872,6 +872,17 @@ def test_a_coding_wall_with_loopback_serves_on_any_port_but_a_shut_one(
     for _ in range(3):
         assert serve(open_port) == 0
         assert serve(shut) not in (0, None)
+
+
+def test_a_coding_wall_with_loopback_cannot_reach_a_unix_socket(
+    place: Place, open_folder: Path
+) -> None:
+    # Loopback opens the Mac's own addresses and nothing else. The service's
+    # socket is a file, not an address, so it stays shut, in the store and
+    # in a folder a command may read alike.
+    wall = coding_wall(place, loopback=(free_port("127.0.0.1", socket.AF_INET),))
+    assert not _reached(place, place.state / "made-up.sock", wall)
+    assert not _reached(place, open_folder / "made-up.sock", wall)
 
 
 def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
