@@ -770,14 +770,12 @@ def _config_in_use(mac: OnMac, settings: Path) -> bool:
 
 def _day_has_room(config: Config) -> bool:
     # Before anything is written or installed, like the config's check.
-    reached = day_cap_reached(config, SystemClock())
-    if reached is None:
+    no_room = day_cap_reached(config, SystemClock())
+    if no_room is None:
         return True
-    print(f"FAIL  daily cap: {reached} Each run would end at once, with no model call.")
-    print(
-        "To fix: start the session after 00:00 UTC, when the day starts again.",
-        flush=True,
-    )
+    print(f"FAIL  daily cap: {no_room.why}", flush=True)
+    if no_room.fix is not None:
+        print(f"To fix: {no_room.fix}", flush=True)
     return False
 
 

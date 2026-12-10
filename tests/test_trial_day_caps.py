@@ -12,7 +12,7 @@ from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.config import Config, load_config
 from lamplighter.core.event_types import MODEL_RESPONSE
 from lamplighter.ports import RUN_STARTED, Failure, NewEvent, utc_text
-from scripts.trial.day_caps import STATE_FILE, day_cap_reached
+from scripts.trial.day_caps import AFTER_MIDNIGHT, STATE_FILE, NoRoom, day_cap_reached
 from scripts.trial.macos import Ran
 from tests.fake_clock import START, FakeClock
 from tests.in_use_kit import in_use_of
@@ -69,8 +69,11 @@ def test_a_spend_below_the_cap_has_room(tmp_path: Path) -> None:
 
 def test_a_spend_at_the_cap_has_none(tmp_path: Path) -> None:
     store = saved(tmp_path / "store", reply(TODAY, 600_000), reply(TODAY, 400_000))
-    reached = day_cap_reached(config_on(store), FakeClock())
-    assert reached == "The trial has spent $1.00 this UTC day, and its cap is $1.00."
+    assert day_cap_reached(config_on(store), FakeClock()) == NoRoom(
+        "The trial has spent $1.00 this UTC day, and its cap is $1.00:"
+        " each run would end at once, with no model call.",
+        AFTER_MIDNIGHT,
+    )
 
 
 def test_the_spend_of_the_day_before_is_not_counted(tmp_path: Path) -> None:
@@ -88,8 +91,11 @@ def test_the_runs_at_the_cap_have_none(tmp_path: Path) -> None:
     # the session's first.
     events = (started(TODAY), started(TODAY), started(TODAY))
     store = saved(tmp_path / "store", *events)
-    reached = day_cap_reached(config_on(store), FakeClock())
-    assert reached == "The trial has started 3 runs this UTC day, its cap."
+    assert day_cap_reached(config_on(store), FakeClock()) == NoRoom(
+        "The trial has started 3 runs this UTC day, its cap:"
+        " each run would end at once, with no model call.",
+        AFTER_MIDNIGHT,
+    )
 
 
 def test_a_store_that_cannot_be_read_has_none(tmp_path: Path) -> None:
@@ -98,7 +104,32 @@ def test_a_store_that_cannot_be_read_has_none(tmp_path: Path) -> None:
     (store / STATE_FILE).write_text("not a store")
     reached = day_cap_reached(config_on(store), FakeClock())
     assert reached is not None
-    assert reached.startswith("The trial's store could not be read: ")
+    assert reached.why.startswith("The trial's store could not be read: ")
+    assert reached.fix is None
+
+
+def test_a_store_at_an_older_layout_says_the_service_must_bring_it_up(
+    tmp_path: Path,
+) -> None:
+    # Only the service may change the store, so the check says why it
+    # cannot tell, and never that the cap is reached.
+    store = saved(tmp_path / "store", reply(TODAY, 1))
+    with sqlite3.connect(store / STATE_FILE) as connection:
+        connection.execute("PRAGMA user_version = 1")
+    connection.close()
+    reached = day_cap_reached(config_on(store), FakeClock())
+    assert reached is not None
+    assert "older than this code's" in reached.why
+    assert "Start the service or a chat once" in reached.why
+    assert reached.fix is None
+
+
+def test_an_empty_store_file_has_room(tmp_path: Path) -> None:
+    # What a first start that died before making the store leaves behind.
+    store = tmp_path / "store"
+    store.mkdir()
+    (store / STATE_FILE).touch()
+    assert day_cap_reached(config_on(store), FakeClock()) is None
 
 
 def test_a_log_that_cannot_be_read_has_none(tmp_path: Path) -> None:
@@ -108,7 +139,8 @@ def test_a_log_that_cannot_be_read_has_none(tmp_path: Path) -> None:
     connection.close()
     reached = day_cap_reached(config_on(store), FakeClock())
     assert reached is not None
-    assert reached.startswith("The trial's spend today could not be read: ")
+    assert reached.why.startswith("The trial's spend today could not be read: ")
+    assert reached.fix is None
 
 
 @pytest.mark.parametrize(
@@ -143,7 +175,7 @@ def test_a_session_does_nothing_on_a_day_with_no_room(
     assert trial_main.main(arguments) == 1
     printed = capsys.readouterr().out
     assert "FAIL  daily cap: The trial has spent $1.00 this UTC day" in printed
-    assert "To fix: start the session after 00:00 UTC" in printed
+    assert f"To fix: {AFTER_MIDNIGHT}" in printed
     # No report, jobs file or anything else beside the store's own files.
     assert {path.name for path in store.iterdir()} <= {
         STATE_FILE,
