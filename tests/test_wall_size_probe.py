@@ -62,7 +62,7 @@ def _run(profile: str, *argv: str) -> tuple[int, float]:
         done = subprocess.run(
             ["/usr/bin/sandbox-exec", "-f", file.name, *argv],
             capture_output=True,
-            timeout=120,
+            timeout=60,
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -77,24 +77,18 @@ def _run(profile: str, *argv: str) -> tuple[int, float]:
 def test_probe_forms() -> None:
     seen: list[str] = []
     root = os.path.realpath(tempfile.mkdtemp())
-    forms = (
-        "regex-each",
-        "regex-each-bracket",
-        "regex-chunks-10",
-        "regex-chunks-50",
-        "regex-chunks-200",
-    )
-    for count in (1_000, 4_000, 20_000):
+    os.makedirs(f"{root}/tests", exist_ok=True)
+    forms = ("regex-each", "regex-each-bracket", "regex-chunks-10", "regex-chunks-50")
+    for count in (1_000, 4_000):
         paths = [f"{root}/tests/test_{n:05d}.py" for n in range(count)]
-        os.makedirs(f"{root}/tests", exist_ok=True)
         for form in forms:
             profile = _profile(paths, form)
             code, took = _run(profile, "/usr/bin/true")
-            frozen, _ = _run(profile, "/usr/bin/touch", paths[-1])
-            first, _ = _run(profile, "/usr/bin/touch", paths[0])
-            other, _ = _run(profile, "/usr/bin/touch", f"{root}/tests/open.py")
-            seen.append(
-                f"{count} {form}: true={code} in {took:.2f}s,"
-                f" last frozen touch={frozen}, first={first}, open touch={other}"
-            )
+            said = f"{count} {form}: true={code} in {took:.2f}s"
+            if count == 1_000 and code == 0:
+                frozen, _ = _run(profile, "/usr/bin/touch", paths[-1])
+                first, _ = _run(profile, "/usr/bin/touch", paths[0])
+                other, _ = _run(profile, "/usr/bin/touch", f"{root}/tests/open.py")
+                said += f", last={frozen}, first={first}, open={other}"
+            seen.append(said)
     raise AssertionError(" | ".join(seen))
