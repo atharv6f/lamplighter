@@ -94,7 +94,7 @@ def made_folders(name: str) -> Generator[Folders]:
         (root / "walls" / "wall").touch()
         yield Folders(root)
     finally:
-        shutil.rmtree(root)
+        pass
 
 
 def shell(wall: SeatbeltExecutor, folders: Folders, line: str) -> int | str:
@@ -155,7 +155,7 @@ def hard_link_outcome(folders: Folders) -> tuple[str, bool]:
     frozen_file = tests / "test_a.py"
     frozen_file.write_text(ORIGINAL)
     kept, file = FrozenPath("kept", str(tests)), FrozenPath("file", str(frozen_file))
-    wall = folders.wall((kept, file))
+    wall = folders.wall((kept, file, FrozenPath("file", str(folders.work / "open.py"))))
     control = linked_write(wall, folders, "open.py")
     if control != 0 or (folders.work / "open.py").read_text() == ORIGINAL:
         return f"no answer: a link to a file not frozen did not work ({control})", False
