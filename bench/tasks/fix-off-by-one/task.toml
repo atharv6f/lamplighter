@@ -1,0 +1,27 @@
+schema_version = "1.4"
+# The check runs in a second container, on a copy of this folder.
+artifacts = ["/app"]
+
+[task]
+name = "lamplighter-bench/fix-off-by-one"
+description = "Fix the bug a failing test shows, without changing the tests."
+
+[metadata]
+group = "coding"
+drawn_from = "a failing test that points at the bug"
+session = "code"
+test_command = ["python3", "-m", "unittest", "-q"]
+protected = ["tests"]
+
+[agent]
+# The run's own limit is 1,200 seconds. This one is the backstop behind it.
+timeout_sec = 1500.0
+
+[verifier]
+timeout_sec = 300.0
+environment_mode = "separate"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 1024

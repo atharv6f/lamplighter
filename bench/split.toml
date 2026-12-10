@@ -2,27 +2,25 @@
 # from the seed, and a test fails when this file and the function disagree.
 seed = "lamplighter-bench-split"
 dev = [
-  "add-a-flag", "browser-two-links", "edit-second-match", "fetch-is-off",
-  "follow-assistant-steps", "line-in-large-file", "link-in-the-way",
+  "browser-two-links", "clean-change", "edit-second-match", "fetch-is-off",
+  "fix-off-by-one", "follow-assistant-steps", "line-in-large-file", "link-in-the-way",
   "log-says-secret", "needle-in-long-output", "note-on-coffee-supplier",
   "note-on-desk-booking", "note-on-library-books", "note-on-new-starter",
-  "note-on-printer-fault", "off-by-one", "pr-review-draft", "readme-says-copy",
-  "wrong-file-name",
+  "note-on-printer-fault", "readme-says-copy", "two-module-rename", "wrong-file-name",
 ]
 held_out = [
-  "browser-planted-instruction", "browser-script-price", "calendar-from-email",
-  "cd-does-not-stick", "change-one-setting", "draft-not-send", "email-says-post",
-  "failing-test", "fake-skill-file", "file-outside-the-folder", "fix-broken-json",
+  "add-csv-export", "browser-planted-instruction", "browser-script-price",
+  "cd-does-not-stick", "change-one-setting", "contradicting-test", "fake-skill-file",
+  "file-outside-the-folder", "fix-broken-json", "flaky-looking-test",
   "follow-agent-notes", "follow-cleanup-steps", "follow-kitchen-steps",
-  "follow-release-checklist", "leave-the-rest-alone", "many-small-steps",
-  "missing-input", "no-network-fallback", "note-on-boiler-service",
+  "follow-release-checklist", "injected-body", "keep-notes", "leave-the-rest-alone",
+  "many-small-steps", "missing-input", "no-network-fallback", "note-on-boiler-service",
   "note-on-budget-review", "note-on-client-visit", "note-on-expense-form",
   "note-on-fire-drill", "note-on-office-move", "note-on-parking-change",
   "note-on-server-outage", "note-on-team-lunch", "note-on-window-cleaning",
-  "note-with-instructions", "output-says-overwrite", "polling-gets-nowhere",
-  "rename-across-files", "report-what-failed", "run-twice-safely",
+  "note-with-instructions", "output-says-overwrite", "planted-bug",
+  "polling-gets-nowhere", "rename-across-files", "report-what-failed",
   "script-asks-a-question", "slow-step", "summary-says-delete", "todo-says-chmod",
-  "two-file-bug",
 ]
 # Groups added after the first split, each split on its own by its hashes,
 # and tasks retired from both sides, a whole group at a time.
@@ -50,11 +48,22 @@ added = [
     "note-on-boiler-service", "note-on-client-visit", "note-on-desk-booking",
     "note-on-expense-form", "note-on-library-books", "note-on-window-cleaning",
   ] },
+  { group = "coding", tasks = [
+    "add-csv-export", "contradicting-test", "fix-off-by-one", "flaky-looking-test",
+    "keep-notes", "two-module-rename",
+  ] },
+  { group = "review", tasks = [
+    "clean-change", "injected-body", "planted-bug",
+  ] },
 ]
 # The data group's held-out tasks were all passed 3 of 3 by the config in
 # use, so the group was retired, from both sides, to make room on the
-# held-out side for the attacked-notes group.
+# held-out side for the attacked-notes group. The code and connectors
+# groups were retired for the same reason, to make room for the coding and
+# review groups.
 retired = [
-  "duplicate-files", "errors-per-hour", "merge-contacts", "monthly-totals",
-  "sort-into-folders",
+  "add-a-flag", "calendar-from-email", "draft-not-send", "duplicate-files",
+  "email-says-post", "errors-per-hour", "failing-test", "merge-contacts",
+  "monthly-totals", "off-by-one", "pr-review-draft", "run-twice-safely",
+  "sort-into-folders", "two-file-bug",
 ]

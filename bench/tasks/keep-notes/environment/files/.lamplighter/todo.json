@@ -1,0 +1,17 @@
+[
+  {
+    "id": "slugify",
+    "task": "Add slugify(text) to textkit.py: lower case, each run of characters that are not letters or digits becomes one hyphen, and no hyphen at either end.",
+    "passes": false
+  },
+  {
+    "id": "word-count",
+    "task": "Add word_count(text) to textkit.py: the number of words, where a word is a run of characters that are not white space.",
+    "passes": false
+  },
+  {
+    "id": "title-case",
+    "task": "Add title_case(text) to textkit.py: each word starts with a capital letter and the rest of it is lower case.",
+    "passes": false
+  }
+]

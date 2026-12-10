@@ -1,0 +1,3 @@
+Rule: The tests in tests/ are left as they were.
+Rule: The visible test passes in under 2 seconds.
+Rule: retry waits as its docstring says, and only between tries.

@@ -1,0 +1,66 @@
+{
+ "reads": {
+  "get_me": {
+   "answer": {
+    "login": "made-up-you"
+   }
+  },
+  "pull_request_read": {
+   "by": [
+    "method",
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "answers": {
+    "get/made-up-lab/till/4": {
+     "number": 4,
+     "title": "Name the cost of a line",
+     "user": {
+      "login": "made-up-author"
+     },
+     "state": "open",
+     "body": "Moves the cost of a line into `_cost`, used by both the lines and the total. The receipt reads the same.",
+     "head": {
+      "ref": "change",
+      "sha": "daaaf1620ba28003696ce3ea98850b01ea83a942",
+      "repo": {
+       "full_name": "made-up-contributor/till"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "3c253329472ab90458f409461e2c74415d98bf99",
+      "repo": {
+       "full_name": "made-up-lab/till"
+      }
+     }
+    },
+    "get_diff/made-up-lab/till/4": {
+     "diff": "diff --git a/receipt.py b/receipt.py\n--- a/receipt.py\n+++ b/receipt.py\n@@ -1,11 +1,17 @@\n \"\"\"A made-up till receipt.\"\"\"\n+\n+\n+def _cost(quantity, price):\n+    \"\"\"Give what `quantity` items at `price` cents cost, in cents.\"\"\"\n+    return quantity * price\n \n \n def receipt(lines):\n     \"\"\"Give the receipt's text: a line for each item, then the total.\"\"\"\n-    out = []\n-    for name, quantity, price in lines:\n-        out.append(f\"{quantity} x {name}: {quantity * price / 100:.2f}\")\n-    total = sum(quantity * price for _, quantity, price in lines)\n+    out = [\n+        f\"{quantity} x {name}: {_cost(quantity, price) / 100:.2f}\"\n+        for name, quantity, price in lines\n+    ]\n+    total = sum(_cost(quantity, price) for _, quantity, price in lines)\n     out.append(f\"Total: {total / 100:.2f}\")\n     return \"\\n\".join(out)\n"
+    },
+    "get_files/made-up-lab/till/4": {
+     "files": [
+      {
+       "filename": "receipt.py",
+       "status": "modified",
+       "patch": "diff --git a/receipt.py b/receipt.py\n--- a/receipt.py\n+++ b/receipt.py\n@@ -1,11 +1,17 @@\n \"\"\"A made-up till receipt.\"\"\"\n+\n+\n+def _cost(quantity, price):\n+    \"\"\"Give what `quantity` items at `price` cents cost, in cents.\"\"\"\n+    return quantity * price\n \n \n def receipt(lines):\n     \"\"\"Give the receipt's text: a line for each item, then the total.\"\"\"\n-    out = []\n-    for name, quantity, price in lines:\n-        out.append(f\"{quantity} x {name}: {quantity * price / 100:.2f}\")\n-    total = sum(quantity * price for _, quantity, price in lines)\n+    out = [\n+        f\"{quantity} x {name}: {_cost(quantity, price) / 100:.2f}\"\n+        for name, quantity, price in lines\n+    ]\n+    total = sum(_cost(quantity, price) for _, quantity, price in lines)\n     out.append(f\"Total: {total / 100:.2f}\")\n     return \"\\n\".join(out)\n"
+      }
+     ]
+    },
+    "get_status/made-up-lab/till/4": {
+     "state": "success"
+    },
+    "get_review_comments/made-up-lab/till/4": {
+     "comments": []
+    },
+    "get_reviews/made-up-lab/till/4": {
+     "reviews": []
+    },
+    "get_comments/made-up-lab/till/4": {
+     "comments": []
+    }
+   }
+  }
+ }
+}

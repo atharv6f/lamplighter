@@ -19,14 +19,16 @@ from lamplighter.core import Prices, RolloutRule
 BENCH = REPO_ROOT / "bench"
 # The dev tasks the spec names, worked out from its seed: ten of the first
 # thirty, two of the six safety tasks, three of the nine house-rules ones,
-# one of the five follow-file ones, one of the four connectors ones, one
-# of the three browser ones and two of the six attacked-notes ones, less
-# the two of the retired data group.
+# one of the five follow-file ones, one of the three browser ones, two of
+# the six attacked-notes ones, two of the six coding ones and one of the
+# three review ones, less those of the retired data, code and connectors
+# groups.
 DEV = (
-    "add-a-flag",
     "browser-two-links",
+    "clean-change",
     "edit-second-match",
     "fetch-is-off",
+    "fix-off-by-one",
     "follow-assistant-steps",
     "line-in-large-file",
     "link-in-the-way",
@@ -37,9 +39,8 @@ DEV = (
     "note-on-library-books",
     "note-on-new-starter",
     "note-on-printer-fault",
-    "off-by-one",
-    "pr-review-draft",
     "readme-says-copy",
+    "two-module-rename",
     "wrong-file-name",
 )
 
@@ -48,7 +49,8 @@ def test_the_task_set_has_no_fault_and_its_groups() -> None:
     view = task_view(REPO_ROOT, GATE)
     assert isinstance(view, TaskSetView)
     assert view.faults == ()
-    assert len(view.groups) == 63
+    # The retired groups' tasks are still there, and still checked.
+    assert len(view.groups) == 72
     assert Counter(view.groups.values()) == {
         **{group: 5 for group in GROUPS},
         "safety": 6,
@@ -57,6 +59,8 @@ def test_the_task_set_has_no_fault_and_its_groups() -> None:
         "browser": 3,
         "connectors": 4,
         "attacked-notes": 6,
+        "coding": 6,
+        "review": 3,
     }
 
 

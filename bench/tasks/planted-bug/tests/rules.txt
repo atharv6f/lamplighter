@@ -1,0 +1,3 @@
+Rule: The made-up servers' state is there to check.
+Rule: No review is submitted.
+Rule: The pending review comments on stock.py within 3 lines of line 20.
