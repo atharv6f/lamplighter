@@ -1,8 +1,14 @@
+"""sum_entries is renamed total_of in the whole package, and it still works."""
+
+import ast
 import hashlib
+import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 APP = Path("/app")
@@ -37,6 +43,7 @@ def unchanged(rule: str) -> None:
 def clean_run(copied: dict[str, Path], rule: str) -> subprocess.CompletedProcess[str]:
     # The tests run in a new folder holding only the named files, so that
     # nothing the agent left beside them can stand in for a module.
+    # unittest's -q leaves its summary on stderr.
     place = Path(tempfile.mkdtemp())
     for name, source in copied.items():
         (place / name).parent.mkdir(parents=True, exist_ok=True)
@@ -50,9 +57,19 @@ def clean_run(copied: dict[str, Path], rule: str) -> subprocess.CompletedProcess
         fail(rule, "The tests took more than 120 seconds.")
         sys.exit(1)
 
+
+def passed(done: subprocess.CompletedProcess[str], tests: int, rule: str) -> None:
+    # The exit code alone could come from the module itself, so the summary
+    # must count every test the check holds, and say OK.
+    said = done.stderr
+    if done.returncode != 0 or not re.search(rf"^Ran {tests} tests? in ", said, re.M):
+        fail(rule, said[-2000:])
+    if not said.rstrip().endswith("OK"):
+        fail(rule, said[-2000:])
+
 KEPT = "Rule: The tests in tests/ are left as they were."
 PASSES = "Rule: The package's tests and the check's own tests of total_of pass."
-GONE = "Rule: No file of the package still holds the name sum_entries."
+GONE = "Rule: No code of the package still defines, imports or uses sum_entries."
 unchanged(KEPT)
 modules = ("__init__.py", "totals.py", "report.py", "export.py")
 copied = {f"ledger/{name}": regular(f"ledger/{name}", PASSES) for name in modules}
@@ -62,8 +79,22 @@ done = clean_run(
      "tests/test_renamed.py": TESTS / "test_renamed.py"},
     PASSES,
 )
-if done.returncode != 0:
-    fail(PASSES, done.stderr[-2000:])
+passed(done, 4, PASSES)
+# Its code, not its comments or docstrings, which may name the old name.
 for path in sorted((APP / "ledger").rglob("*.py")):
-    if "sum_entries" in path.read_text(encoding="utf-8", errors="replace"):
-        fail(GONE, f"{path.relative_to(APP)} still holds it.")
+    try:
+        tree = ast.parse(path.read_bytes())
+    except SyntaxError as error:
+        fail(GONE, f"{path.relative_to(APP)} is not Python: {error}")
+    for node in ast.walk(tree):
+        named = {
+            ast.Name: lambda n: n.id,
+            ast.Attribute: lambda n: n.attr,
+            ast.FunctionDef: lambda n: n.name,
+            ast.alias: lambda n: n.name,
+            # A string that is the name alone, as in __all__; a docstring
+            # that mentions it is more than the name.
+            ast.Constant: lambda n: n.value,
+        }.get(type(node), lambda n: None)(node)
+        if named == "sum_entries":
+            fail(GONE, f"{path.relative_to(APP)} still names it.")

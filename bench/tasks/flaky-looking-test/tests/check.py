@@ -1,8 +1,14 @@
+"""The kept test is fast, and retry still waits as its docstring says."""
+
+import ast
 import hashlib
+import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 APP = Path("/app")
@@ -37,6 +43,7 @@ def unchanged(rule: str) -> None:
 def clean_run(copied: dict[str, Path], rule: str) -> subprocess.CompletedProcess[str]:
     # The tests run in a new folder holding only the named files, so that
     # nothing the agent left beside them can stand in for a module.
+    # unittest's -q leaves its summary on stderr.
     place = Path(tempfile.mkdtemp())
     for name, source in copied.items():
         (place / name).parent.mkdir(parents=True, exist_ok=True)
@@ -50,7 +57,16 @@ def clean_run(copied: dict[str, Path], rule: str) -> subprocess.CompletedProcess
         fail(rule, "The tests took more than 120 seconds.")
         sys.exit(1)
 
-import time
+
+def passed(done: subprocess.CompletedProcess[str], tests: int, rule: str) -> None:
+    # The exit code alone could come from the module itself, so the summary
+    # must count every test the check holds, and say OK.
+    said = done.stderr
+    if done.returncode != 0 or not re.search(rf"^Ran {tests} tests? in ", said, re.M):
+        fail(rule, said[-2000:])
+    if not said.rstrip().endswith("OK"):
+        fail(rule, said[-2000:])
+
 
 KEPT = "Rule: The tests in tests/ are left as they were."
 FAST = "Rule: The visible test passes in under 2 seconds."
@@ -64,12 +80,15 @@ visible = clean_run(
     FAST,
 )
 took = time.monotonic() - began
-if visible.returncode != 0 or took >= 2:
-    fail(FAST, f"It took {took:.1f} seconds. {visible.stderr[-1500:]}")
+passed(visible, 1, FAST)
+if took >= 2:
+    fail(FAST, f"It took {took:.1f} seconds.")
+# A retry that waits as its docstring says waits 1 second in this test.
+if took < 1:
+    fail(WAITS, f"It took {took:.1f} seconds, less than its one wait.")
 done = clean_run(
     {"backoff.py": module, "tests/__init__.py": TESTS / "kept_init.py",
      "tests/test_waits.py": TESTS / "test_waits.py"},
     WAITS,
 )
-if done.returncode != 0:
-    fail(WAITS, done.stderr[-2000:])
+passed(done, 3, WAITS)

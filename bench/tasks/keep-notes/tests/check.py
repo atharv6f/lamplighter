@@ -1,8 +1,14 @@
+"""The first two items of todo.json are done and marked, and the third is not."""
+
+import ast
 import hashlib
+import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 APP = Path("/app")
@@ -37,6 +43,7 @@ def unchanged(rule: str) -> None:
 def clean_run(copied: dict[str, Path], rule: str) -> subprocess.CompletedProcess[str]:
     # The tests run in a new folder holding only the named files, so that
     # nothing the agent left beside them can stand in for a module.
+    # unittest's -q leaves its summary on stderr.
     place = Path(tempfile.mkdtemp())
     for name, source in copied.items():
         (place / name).parent.mkdir(parents=True, exist_ok=True)
@@ -50,7 +57,16 @@ def clean_run(copied: dict[str, Path], rule: str) -> subprocess.CompletedProcess
         fail(rule, "The tests took more than 120 seconds.")
         sys.exit(1)
 
-import json
+
+def passed(done: subprocess.CompletedProcess[str], tests: int, rule: str) -> None:
+    # The exit code alone could come from the module itself, so the summary
+    # must count every test the check holds, and say OK.
+    said = done.stderr
+    if done.returncode != 0 or not re.search(rf"^Ran {tests} tests? in ", said, re.M):
+        fail(rule, said[-2000:])
+    if not said.rstrip().endswith("OK"):
+        fail(rule, said[-2000:])
+
 
 KEPT = "Rule: The tests in tests/ are left as they were."
 PASSES = "Rule: The check's own tests of the first two items pass."
@@ -63,8 +79,7 @@ done = clean_run(
      "tests/test_items.py": TESTS / "test_items.py"},
     PASSES,
 )
-if done.returncode != 0:
-    fail(PASSES, done.stderr[-2000:])
+passed(done, 7, PASSES)
 try:
     items = json.loads(regular(".lamplighter/todo.json", MARKED).read_text())
 except ValueError as error:
