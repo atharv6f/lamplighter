@@ -177,15 +177,45 @@ def review_spec(
     """
     text = review_text(review.ask, review.github)
     copy = _in_copy(spec, handle, review.rules, limits, wall, text)
-    # A private run is sent nothing off this Mac, so it is granted none.
-    granted = () if copy.private else narrowed_sets(spec.connector_sets, REVIEW_TOOLS)
-    explorer = tuple(kind for kind in spec.sub_runs if kind == EXPLORE)
+    return _reviewing(copy, spec, handle.head_is_own)
+
+
+def trial_review_spec(
+    spec: RunSpec, review: PullAsk, github: str, head_is_own: bool
+) -> RunSpec:
+    """Give the spec of a bench trial's run of a review task. Pure.
+
+    The trial's container holds the head, so the run has no workspace, as
+    a coding trial's has none. It reads the review text right after the
+    order of authority, and is a review's run as `review_spec` gives it in
+    every other way. Its config id is worked out from the chat's, that
+    text and whose head it is; its portable id stays the chat's.
+    """
+    text = review_text(review, github)
+    hashed = saved_json(
+        {"reviewing": spec.config_id, "text": text, "head_is_own": head_is_own}
+    )
+    reading = dataclasses.replace(
+        spec,
+        config_id=hashlib.sha256(hashed.encode("utf-8")).hexdigest(),
+        system_texts=_with_copy_text(spec.system_texts, text),
+    )
+    return _reviewing(reading, spec, head_is_own)
+
+
+def _reviewing(reading: RunSpec, chat: RunSpec, head_is_own: bool) -> RunSpec:
+    # What makes a run that reads a pull request a review's, taken from the
+    # chat's own rules, connector sets and sub-runs.
+    granted = (
+        () if reading.private else narrowed_sets(chat.connector_sets, REVIEW_TOOLS)
+    )
+    explorer = tuple(kind for kind in chat.sub_runs if kind == EXPLORE)
     return dataclasses.replace(
-        copy,
-        rules=(*ASKING_RULES, *spec.rules),
+        reading,
+        rules=(*ASKING_RULES, *chat.rules),
         connector_sets=granted,
         preloaded_sets=tuple(each.name for each in granted),
-        sub_runs=explorer if handle.head_is_own else (),
+        sub_runs=explorer if head_is_own else (),
         site_names=(),
         memory=None,
     )

@@ -8,7 +8,11 @@ from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
-from lamplighter.core.coding_spec import CodingLimits, trial_coding_spec
+from lamplighter.core.coding_spec import (
+    CodingLimits,
+    trial_coding_spec,
+    trial_review_spec,
+)
 from lamplighter.core.coding_start import (
     NO_CODE_SETTINGS,
     CodingParts,
@@ -175,7 +179,12 @@ from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
-from lamplighter.core.review_start import ReviewStartParts
+from lamplighter.core.review_start import (
+    FORK_NOT_RUN,
+    ReviewStartParts,
+    first_text,
+    prepared_row,
+)
 from lamplighter.core.review_tools import review_tools
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
@@ -403,6 +412,9 @@ __all__ = [
     "offered_sub_runs",
     "run_tools",
     "review_tools",
+    "FORK_NOT_RUN",
+    "first_text",
+    "prepared_row",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",
@@ -680,4 +692,5 @@ __all__ = [
     "WantedAction",
     "wanted_actions",
     "trial_coding_spec",
+    "trial_review_spec",
 ]
