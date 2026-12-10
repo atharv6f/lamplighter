@@ -21,16 +21,25 @@ def _profile(paths: list[str], form: str) -> str:
         folder = paths[0].rsplit("/", 1)[0]
         names = "|".join(_escaped(p.rsplit("/", 1)[1]) for p in paths)
         return head + f'(deny file-write* (regex #"^{_escaped(folder)}/({names})$"))'
-    if form == "regex-chunks":
+    if form.startswith("regex-chunks-"):
+        size = int(form.rsplit("-", 1)[1])
         folder = paths[0].rsplit("/", 1)[0]
         names = [_escaped(p.rsplit("/", 1)[1]) for p in paths]
         lines = [
             f'(deny file-write* (regex #"^{_escaped(folder)}/('
-            + "|".join(names[i : i + 500])
+            + "|".join(names[i : i + size])
             + ')$"))'
-            for i in range(0, len(names), 500)
+            for i in range(0, len(names), size)
         ]
         return head + "\n".join(lines)
+    if form == "regex-each":
+        return head + "\n".join(
+            f'(deny file-write* (regex #"^{_escaped(p)}$"))' for p in paths
+        )
+    if form == "regex-each-bracket":
+        return head + "\n".join(
+            f'(deny file-write* (regex #"^{p.replace(".", "[.]")}$"))' for p in paths
+        )
     if form == "subpath":
         folder = paths[0].rsplit("/", 1)[0]
         return head + f'(deny file-write* (subpath "{folder}"))'
@@ -68,7 +77,13 @@ def _run(profile: str, *argv: str) -> tuple[int, float]:
 def test_probe_forms() -> None:
     seen: list[str] = []
     root = os.path.realpath(tempfile.mkdtemp())
-    forms = ("regex-alt", "regex-chunks", "subpath")
+    forms = (
+        "regex-each",
+        "regex-each-bracket",
+        "regex-chunks-10",
+        "regex-chunks-50",
+        "regex-chunks-200",
+    )
     for count in (1_000, 4_000, 20_000):
         paths = [f"{root}/tests/test_{n:05d}.py" for n in range(count)]
         os.makedirs(f"{root}/tests", exist_ok=True)
