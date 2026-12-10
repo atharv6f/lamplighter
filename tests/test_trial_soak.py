@@ -30,12 +30,14 @@ from tests.test_trial_kills import MadeUpTrial
 MINUTE = timedelta(minutes=1)
 IDLE_S = 900.0
 # An hour's soak: two lines, a kill, a sleep of 20 minutes and a drop of 5.
+# The sleep starts between two samples: with a sample at its time, which
+# of the two came first would be a race.
 PLAN = SoakPlan(
     seed=7,
     began=WALL,
     ends=WALL + 60 * MINUTE,
     kills=(WALL + 10 * MINUTE,),
-    sleeps=(Fault(WALL + 20 * MINUTE, 1_200.0),),
+    sleeps=(Fault(WALL + 24 * MINUTE, 1_200.0),),
     drops=(Fault(WALL + 45 * MINUTE, 300.0),),
     lines=(
         SoakLine(WALL + 5 * MINUTE, "soak-t-0", "What is 0 times 3?"),
