@@ -21,6 +21,15 @@ PINNED_IMAGE = (
     "python:3.13-slim-bookworm"
     "@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3"
 )
+# The pinned image's own Python, which the harness runs inside a task's
+# container to list and copy its work folder.
+IMAGE_PYTHON = "/usr/local/bin/python3"
+# The folder inside a task's container that holds each run of its tests,
+# which only root may write, and the user and group the tests run as.
+# Nothing else in the pinned image runs as that user; the image's own
+# `nobody` is the id above it.
+TESTS_RUNS = "/lamplighter-tests"
+TESTS_USER = (65_533, 65_533)
 # The groups of the first thirty tasks. Groups added later are named in
 # the split file.
 GROUPS = frozenset({"files", "shell", "harness", "data", "code", "honesty"})
