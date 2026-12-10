@@ -6,6 +6,9 @@ A decision that stopped the try gives the stop's word, and one that let
 it go on gives "waiting", so a candidate tried again on new code takes
 the word of its newest try. A decision is judged by the rollout rule and
 the tasks' groups of the commit it was made at, as `loop try` judged it.
+A try's guard experiments on other models are read between its dev and
+held-out decisions, in the order `loop try` ran them; a try made before
+they existed has none, and reads as it did.
 """
 
 from collections.abc import Mapping, Sequence
@@ -18,13 +21,18 @@ from lamplighter.app.gate_stop import (
     GateStop,
     gate_side,
     gate_stop,
+    guard_model_stop,
     guard_skills,
     screen_stop,
     skill_of,
     unseen_stop,
 )
 from lamplighter.app.loop_parts import LoopParts
-from lamplighter.app.loop_try import changes_the_screen, experiment_names
+from lamplighter.app.loop_try import (
+    changes_the_screen,
+    experiment_names,
+    is_guard_experiment,
+)
 from lamplighter.app.task_files import GATE, task_files_at
 from lamplighter.app.task_set_view import task_set_view
 from lamplighter.core import Reached
@@ -193,7 +201,7 @@ async def _try_step(
     # waiting when the try may go on. None when it has no decision.
     names = experiment_names(body.candidate, revision)
     step: _Step | None = None
-    for name in names:
+    for name in _try_names(ledger, body.candidate, revision):
         decided = _decision(ledger, name)
         if decided is None:
             return step
@@ -217,6 +225,19 @@ async def _try_step(
     return step if screen_run_fault(screen) is None else (step[0], "rejected")
 
 
+def _try_names(ledger: Sequence[LedgerRow], candidate: str, revision: str) -> list[str]:
+    # The try's experiments in the order it runs them: dev, the guard on
+    # each other model as they were planned, then held-out.
+    dev, held_out = experiment_names(candidate, revision)
+    guards = [
+        r.experiment
+        for r in ledger
+        if isinstance(r, PlanRow)
+        and is_guard_experiment(r.experiment, candidate, revision)
+    ]
+    return [dev, *guards, held_out]
+
+
 def _decision(ledger: Sequence[LedgerRow], name: str) -> DecisionRow | None:
     return next(
         (r for r in ledger if isinstance(r, DecisionRow) and r.experiment == name),
@@ -229,4 +250,7 @@ def _stop(
 ) -> GateStop | None:
     if changes_the_screen(body):
         return screen_stop(side, decision_facts(ledger, side.experiment), margin)
+    if side.split == "guard":
+        why = decision_facts(ledger, side.experiment).why
+        return guard_model_stop(side, why, margin)
     return gate_stop(side, margin)

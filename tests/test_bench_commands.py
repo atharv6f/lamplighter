@@ -16,6 +16,7 @@ from lamplighter.app.bench_commands import (
     correct_row,
     list_tasks,
     plan_experiment,
+    plan_guard_experiment,
     show_ledger,
     show_trial,
 )
@@ -45,7 +46,15 @@ from lamplighter.ports import (
     row_text,
 )
 from tests.bench.test_run_set import PLAN, built_run_set, whole_trials
-from tests.bench_kit import HARBOR_VERSION, HARD_TASKS, RULE, USER, Bench, git
+from tests.bench_kit import (
+    HARBOR_VERSION,
+    HARD_TASKS,
+    RULE,
+    TASKS,
+    USER,
+    Bench,
+    git,
+)
 from tests.ledger_kit import audited, bakeoff_candidate, bakeoff_rule, planted
 from tests.test_bench_trial import quick_settings
 
@@ -165,6 +174,34 @@ def test_a_plan_on_the_dev_set_takes_the_dev_tasks(bench: Bench) -> None:
     plan = bench.rows()[0]
     assert isinstance(plan, PlanRow)
     assert list(plan.body.tasks) == sorted(_dev(bench))
+
+
+def held_out_groups(bench: Bench) -> set[str]:
+    split = tomllib.loads((bench.root / "bench" / "split.toml").read_text())
+    return {task.rsplit("-", 1)[0] for task in split["held_out"]}
+
+
+def test_a_guard_plan_takes_the_guard_groups_tasks_of_both_sets(
+    bench: Bench,
+) -> None:
+    groups = held_out_groups(bench) | {"honesty"}
+    planned = plan_guard_experiment(
+        bench.parts(),
+        NAME,
+        bench.baseline,
+        (bench.baseline, bench.candidate),
+        groups,
+        "A made-up note.",
+    )
+    assert asyncio.run(planned) == 0
+    (row,) = bench.rows()
+    assert isinstance(row, PlanRow)
+    assert row.body.split == "guard"
+    assert sorted(row.body.tasks) == sorted(
+        task for task in TASKS if task.rsplit("-", 1)[0] in groups
+    )
+    assert set(row.body.tasks) & set(_dev(bench))
+    assert f"{len(row.body.tasks)} tasks on the guard set" in bench.out.getvalue()
 
 
 def test_a_plan_of_the_same_settings_twice_is_an_a_a_experiment(bench: Bench) -> None:

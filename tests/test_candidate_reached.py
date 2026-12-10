@@ -9,7 +9,13 @@ import pytest
 
 from lamplighter.app.bench_settings import ROLLOUT_RULE, RolloutGuard, rollout_guard_at
 from lamplighter.app.candidate_reached import candidate_reached
-from lamplighter.app.gate_stop import GateStop, gate_stop, screen_stop, unseen_stop
+from lamplighter.app.gate_stop import (
+    GateStop,
+    gate_stop,
+    guard_model_stop,
+    screen_stop,
+    unseen_stop,
+)
 from lamplighter.core import Reached
 from lamplighter.ports import (
     CandidateBody,
@@ -98,6 +104,28 @@ def test_a_decision_stops_a_screen_try_only_when_worse(
 ) -> None:
     side = dataclasses.replace(gate_side("dev", outcome, IDS), guard_down=down)
     assert screen_stop(side, DecisionFacts(why, cost_guard), 2) == stop
+
+
+@pytest.mark.parametrize(
+    ("outcome", "why", "down", "stop"),
+    [
+        ("keep", "better", 0, None),
+        ("inconclusive", "no_clear_difference", 1, None),
+        ("inconclusive", "no_clear_difference", 2, "guarded"),
+        ("keep", "better", 2, "guarded"),
+        ("reject", "worse", 1, "guarded"),
+        # The cost guard is the gate's own sets' to ask, not harm.
+        ("reject", "guard_failed", 0, None),
+        ("inconclusive", "budget_reached", 0, "inconclusive"),
+        ("inconclusive", "infra_over_limit", 3, "inconclusive"),
+        ("inconclusive", "task_without_valid_trial", 0, "inconclusive"),
+    ],
+)
+def test_a_guard_experiment_on_another_model_stops_on_harm_or_no_decision(
+    outcome: GateOutcome, why: DecisionWhy, down: int, stop: GateStop | None
+) -> None:
+    side = dataclasses.replace(gate_side("guard", outcome, IDS), guard_down=down)
+    assert guard_model_stop(side, why, 2) == stop
 
 
 @pytest.mark.parametrize(
@@ -211,8 +239,36 @@ def test_a_held_out_keep_that_lost_guarded_passes_is_guarded(kit: Trying) -> Non
     lost = guarded(kit, held_out_of(kit))
     kit.baseline_passes = lambda task: task == lost
     kit.candidate_passes = lambda task: task.startswith("house-rules-")
+    kit.guard_baseline_passes = kit.guard_candidate_passes = lambda task: True
     assert kit.tried() == 0, kit.said()
     assert reached(kit) == "guarded"
+
+
+def test_harm_on_the_other_model_is_guarded(kit: Trying) -> None:
+    kit.guard_baseline_passes = lambda task: True
+    kit.guard_candidate_passes = lambda task: not is_guarded(task)
+    assert kit.tried() == 0, kit.said()
+    assert reached(kit) == "guarded"
+
+
+def test_a_guard_experiment_that_cannot_decide_is_inconclusive(kit: Trying) -> None:
+    kit.guard_records = False
+    assert kit.tried() == 0, kit.said()
+    assert reached(kit) == "inconclusive"
+
+
+def test_a_try_stopped_after_its_guard_experiment_waits(kit: Trying) -> None:
+    # The guard on the other model let it go on; the held-out set never ran.
+    cut = f"{kit.names()[1]}--baseline"
+    jobs = kit.bench.jobs
+
+    def cut_once(job: Job) -> None:
+        if job.run_set == cut:
+            jobs.hold_back = 5
+
+    jobs.when_run = cut_once
+    assert kit.tried() == 1
+    assert reached(kit) == "waiting"
 
 
 def test_a_held_out_keep_of_a_skill_the_guard_never_saw_is_guarded(

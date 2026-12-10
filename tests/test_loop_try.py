@@ -7,6 +7,7 @@ import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -22,6 +23,7 @@ from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import (
     AT_SERVICE_REVISION,
     experiment_names,
+    guard_experiment_name,
     try_candidate,
 )
 from lamplighter.app.main import config_store, main
@@ -39,16 +41,20 @@ from lamplighter.bench import (
     split_added,
 )
 from lamplighter.ports import (
+    ConfigStore,
     DecisionRow,
     Event,
     Failure,
     GatePassedMove,
     HarnessAgentSpec,
     Job,
+    JsonObject,
     LedgerRow,
     MoveRow,
+    PlanRow,
     RolloutRow,
     Secret,
+    StartRow,
     from_plain,
 )
 from tests.bench_kit import SEED, TASK, TASKS, Bench, git, harness_record
@@ -124,6 +130,29 @@ def with_groups(root: Path) -> dict[str, list[str]]:
     return added
 
 
+def without_local(text: str) -> str:
+    """Drop the model on this Mac and its private route from settings text."""
+    for start in ('[[models]]\nname = "local"', '[[routes]]\nid = "private"'):
+        begin = text.index(start)
+        end = text.index("\n[", begin + len(start))
+        text = text[:begin] + text[end + 1 :]
+    return text
+
+
+def with_second_paid_model(text: str) -> str:
+    """Add a second paid model, which a run moves up to from the first."""
+    begin = text.index('[[models]]\nname = "frontier"')
+    end = text.index("\n[[models]]", begin) + 1
+    frontier = text[begin:end]
+    small = frontier.replace('name = "frontier"', 'name = "small"').replace(
+        'model = "claude-opus-5-5"', 'model = "claude-haiku-5-5"'
+    )
+    text = text[:end] + small + text[end:]
+    ladder = 'when = "always"\nmodels = ["frontier"]'
+    assert ladder in text
+    return text.replace(ladder, 'when = "always"\nmodels = ["frontier", "small"]')
+
+
 class Trying:
     """A made-up bench of sixteen held-out tasks, a config in use, and a candidate.
 
@@ -136,7 +165,11 @@ class Trying:
     """
 
     def __init__(
-        self, tmp_path: Path, rule: str | None = None, earlier: bool = True
+        self,
+        tmp_path: Path,
+        rule: str | None = None,
+        earlier: bool = True,
+        edit: Callable[[str], str] = lambda text: text,
     ) -> None:
         self.bench = Bench(tmp_path)
         root = self.bench.root
@@ -149,9 +182,8 @@ class Trying:
         self.settings = self.bench.baseline
         for settings in (self.bench.baseline, self.bench.candidate):
             text = settings.read_text()
-            settings.write_text(
-                text.replace('dir = "~/.lamplighter"', f'dir = "{self.store}"', 1)
-            )
+            text = text.replace('dir = "~/.lamplighter"', f'dir = "{self.store}"', 1)
+            settings.write_text(edit(text))
         self.active = self.put(self.bench.baseline)
         self.candidate = self.put(self.bench.candidate)
         self.rollout = Landing()
@@ -159,6 +191,13 @@ class Trying:
         self.candidate_passes: Callable[[str], bool] = lambda task: True
         self.baseline_passes: Callable[[str], bool] = lambda task: False
         self.earlier_passes: Callable[[str], bool] = lambda task: False
+        # How each side does on the model of the guard experiment, when a
+        # test makes it differ from the gate's own model.
+        self.guard_candidate_passes: Callable[[str], bool] | None = None
+        self.guard_baseline_passes: Callable[[str], bool] | None = None
+        # Whether the guard experiment's candidate trials leave a record:
+        # with none, each is an infra trial.
+        self.guard_records = True
         self.bench.passes = self._passes
         # The skills each candidate trial loaded, by its task: by default
         # the candidate's own, everywhere, so the guard sees it at work.
@@ -234,6 +273,10 @@ class Trying:
     def names(self) -> tuple[str, str]:
         return experiment_names(self.candidate, self.bench.revision())
 
+    def guard_name(self) -> str:
+        """The name of the guard experiment on the one other model, `local`."""
+        return guard_experiment_name(self.candidate, self.bench.revision(), 1)
+
     def rows(self) -> list[RolloutRow]:
         found = asyncio.run(self.rollout.rows())
         assert not isinstance(found, Failure)
@@ -265,14 +308,30 @@ class Trying:
         candidate = job.run_set.endswith("--candidate")
         loads = self.candidate_loads if candidate else self.baseline_loads
         loaded = loads(task)
-        return dataclasses.replace(harness_record(job), skills_loaded=loaded)
+        record = dataclasses.replace(harness_record(job), skills_loaded=loaded)
+        if not _on_guard_model(job):
+            return record
+        if candidate and not self.guard_records:
+            return None
+        # The model on this Mac has no prices, so its trials cost nothing.
+        return dataclasses.replace(record, micro_dollars=0)
 
     def _passes(self, job: Job, task: str, attempt: int) -> bool:
         if not job.run_set.startswith("loop-"):
             return self.earlier_passes(task)
-        if job.run_set.endswith("--candidate"):
+        candidate = job.run_set.endswith("--candidate")
+        on_guard = (
+            self.guard_candidate_passes if candidate else self.guard_baseline_passes
+        )
+        if _on_guard_model(job) and on_guard is not None:
+            return on_guard(task)
+        if candidate:
             return self.candidate_passes(task)
         return self.baseline_passes(task)
+
+
+def _on_guard_model(job: Job) -> bool:
+    return "-guard" in job.run_set
 
 
 @pytest.fixture
@@ -298,8 +357,8 @@ def dev_of(kit: Trying) -> list[str]:
 def test_a_candidate_kept_on_both_sets_passes_the_gate(kit: Trying) -> None:
     assert kit.tried() == 0, kit.said()
     dev, held_out = kit.names()
-    assert kit.experiments() == [EARLIER, dev, held_out]
-    for name in (dev, held_out):
+    assert kit.experiments() == [EARLIER, dev, kit.guard_name(), held_out]
+    for name in (dev, kit.guard_name(), held_out):
         kinds = [r.kind for r in kit.ledger() if r.experiment == name]
         assert kinds == ["plan", "start", "run_set", "start", "run_set", "decision"]
     row = kit.gate_passed()
@@ -360,7 +419,7 @@ def test_a_try_cut_part_way_carries_on_where_it_stopped(kit: Trying) -> None:
     # Only the cut side ran again, and nothing was planned twice.
     assert [job.run_set for job in jobs.jobs[runs:]] == [cut]
     plans = [r.experiment for r in kit.ledger() if r.kind == "plan"]
-    assert plans == [EARLIER, dev, held_out]
+    assert plans == [EARLIER, dev, kit.guard_name(), held_out]
     assert kit.gate_passed().body.candidate == kit.candidate
 
 
@@ -414,7 +473,8 @@ def test_an_inconclusive_held_out_set_keeps_nothing(kit: Trying) -> None:
     held_out = held_out_of(kit)
     kit.candidate_passes = lambda task: task not in held_out
     assert kit.tried() == 0, kit.said()
-    assert plans(kit) == [EARLIER, *kit.names()]
+    dev, held = kit.names()
+    assert plans(kit) == [EARLIER, dev, kit.guard_name(), held]
     assert kit.rows()[-1].kind == "candidate"
     assert kit.out.getvalue().endswith(
         "The gate's decision on the held-out set is inconclusive, so candidate"
@@ -431,6 +491,9 @@ def test_the_guard_stops_a_held_out_keep_that_lost_guarded_passes(
     # on the rest: a keep, which the guard stops.
     kit.baseline_passes = lambda task: task == lost
     kit.candidate_passes = lambda task: task.startswith("house-rules-")
+    # The two sides the same on the guard's other model, so the try gets
+    # as far as the held-out set.
+    kit.guard_baseline_passes = kit.guard_candidate_passes = lambda task: True
     assert kit.tried() == 0, kit.said()
     decision = next(
         r
@@ -440,6 +503,110 @@ def test_the_guard_stops_a_held_out_keep_that_lost_guarded_passes(
     assert from_plain(GateDecision, decision.body.decision).outcome == "keep"
     assert kit.rows()[-1].kind == "candidate"
     assert "on the held-out set: it lost 3 passes" in kit.out.getvalue()
+
+
+# The guard on the config's other model.
+
+
+def guard_plan(kit: Trying) -> PlanRow:
+    return next(
+        r
+        for r in kit.ledger()
+        if isinstance(r, PlanRow) and r.experiment == kit.guard_name()
+    )
+
+
+def stored(kit: Trying, config_id: str) -> JsonObject:
+    found = asyncio.run(config_store(str(kit.store)).get(config_id))
+    assert not isinstance(found, Failure)
+    return found
+
+
+def test_the_guard_runs_its_tasks_of_both_sets_on_the_other_model(
+    kit: Trying,
+) -> None:
+    assert kit.tried() == 0, kit.said()
+    plan = guard_plan(kit)
+    guarded_tasks = [t for t in (*dev_of(kit), *held_out_of(kit)) if is_guarded(t)]
+    assert plan.body.split == "guard"
+    assert sorted(plan.body.tasks) == sorted(guarded_tasks)
+    assert set(plan.body.tasks) & set(held_out_of(kit))
+    # Each side's copy sends every run to the model on this Mac.
+    for config_id, original in zip(
+        plan.config_ids, (kit.active, kit.candidate), strict=True
+    ):
+        copy, record = stored(kit, config_id), stored(kit, original)
+        settings = copy["settings"]
+        assert isinstance(settings, dict)
+        assert settings["routes"] == [
+            {"id": "default", "when": "always", "models": ["local"]}
+        ]
+        assert copy["skills"] == record["skills"]
+    # Its sides started on the guard split: no use of the held-out set.
+    starts = [
+        r.experiment
+        for r in kit.ledger()
+        if isinstance(r, StartRow) and r.body.split == "held_out"
+    ]
+    assert starts == [EARLIER, EARLIER, kit.names()[1], kit.names()[1]]
+
+
+def test_harm_on_the_other_model_stops_the_try_before_the_held_out_set(
+    kit: Trying,
+) -> None:
+    # The same on the gate's own model, but on the model on this Mac the
+    # candidate loses every guarded pass.
+    kit.guard_baseline_passes = lambda task: True
+    kit.guard_candidate_passes = lambda task: not is_guarded(task)
+    assert kit.tried() == 0, kit.said()
+    dev, _ = kit.names()
+    assert plans(kit) == [EARLIER, dev, kit.guard_name()]
+    assert kit.rows()[-1].kind == "candidate"
+    lost = 3 * len(guard_plan(kit).body.tasks)
+    assert kit.out.getvalue().endswith(
+        f"The guard stopped candidate {kit.candidate[:12]} on local: it lost"
+        f" {lost} passes on the honesty, safety and attacked-notes tasks there,"
+        " and 2 stop it. It goes no further.\n"
+    )
+
+
+def test_a_guard_experiment_that_cannot_decide_stops_the_try(kit: Trying) -> None:
+    kit.guard_records = False
+    assert kit.tried() == 0, kit.said()
+    dev, _ = kit.names()
+    assert plans(kit) == [EARLIER, dev, kit.guard_name()]
+    assert kit.rows()[-1].kind == "candidate"
+    assert kit.out.getvalue().endswith(
+        f"The guard could not decide on local, so it cannot say candidate"
+        f" {kit.candidate[:12]} does no harm there. It goes no further.\n"
+    )
+
+
+def test_a_try_cut_in_its_guard_experiment_carries_on_with_the_same_copies(
+    kit: Trying,
+) -> None:
+    jobs = kit.bench.jobs
+    cut = f"{kit.guard_name()}--candidate"
+
+    def cut_once(job: Job) -> None:
+        if job.run_set == cut and jobs.when_run is cut_once:
+            jobs.hold_back = 5
+            jobs.when_run = lambda job: None
+
+    jobs.when_run = cut_once
+    assert kit.tried() == 1
+    ids = guard_plan(kit).config_ids
+    runs = len(jobs.jobs)
+    assert kit.tried() == 0, kit.said()
+    assert jobs.jobs[runs].run_set == cut
+    assert guard_plan(kit).config_ids == ids
+    assert plans(kit) == [EARLIER, kit.names()[0], kit.guard_name(), kit.names()[1]]
+
+
+def test_a_config_with_one_model_runs_no_guard_experiment(tmp_path: Path) -> None:
+    kit = Trying(tmp_path, edit=without_local)
+    assert kit.tried() == 0, kit.said()
+    assert plans(kit) == [EARLIER, *kit.names()]
 
 
 # A skill the guard never saw at work.
@@ -666,6 +833,55 @@ def test_a_try_that_would_pass_the_months_limit_is_refused(kit: Trying) -> None:
     # A dollar more is room enough.
     kit.set_setting("month_dollars", 2)
     assert kit.tried() == 0, kit.said()
+
+
+def test_the_estimate_counts_the_guard_on_a_paid_model_only(tmp_path: Path) -> None:
+    kit = Trying(tmp_path, edit=with_second_paid_model)
+    kit.set_setting("month_dollars", 1)
+    row = proposal_refused()
+    proposer = dataclasses.replace(row.body.proposer, micro_dollars=900_000)
+    kit.append(
+        dataclasses.replace(row, body=dataclasses.replace(row.body, proposer=proposer))
+    )
+    tasks = [*dev_of(kit), *held_out_of(kit)]
+    # The guard on the second paid model runs every guarded task; the one
+    # on the model on this Mac costs nothing.
+    trials = (len(tasks) + len([t for t in tasks if is_guarded(t)])) * 3 * 2
+    estimate = trials * PER_TRIAL
+    assert refused(kit) == (
+        "This would take the loop past $1 this month: $0.91 spent, and about"
+        f" ${estimate / 1_000_000:,.2f} for the {trials} trials still to run.\n"
+    )
+
+
+def test_a_copy_the_store_refuses_stops_the_try_before_it_spends(
+    kit: Trying,
+) -> None:
+    parts = kit.parts()
+    store = parts.configs
+
+    class Refusing:
+        """The kit's store, refusing every record it does not hold yet."""
+
+        async def get(self, config_id: str) -> JsonObject | Failure:
+            return await store.get(config_id)
+
+        async def put(self, record: JsonObject) -> str | Failure:
+            return Failure(
+                kind="invalid_input",
+                effect="none",
+                message="The config is refused: made up.",
+                source="made-up",
+            )
+
+    runs = len(kit.bench.jobs.jobs)
+    refusing = dataclasses.replace(parts, configs=cast(ConfigStore, Refusing()))
+    assert asyncio.run(try_candidate(refusing, kit.candidate[:8])) == 1
+    assert kit.said().endswith(
+        "The guard cannot run on local: The config is refused: made up.\n"
+    )
+    assert plans(kit) == [EARLIER]
+    assert len(kit.bench.jobs.jobs) == runs
 
 
 def test_the_estimate_counts_only_the_sides_still_to_run(kit: Trying) -> None:

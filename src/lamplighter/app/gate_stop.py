@@ -13,6 +13,7 @@ from lamplighter.ports import (
     CandidateBody,
     DecisionFacts,
     DecisionRow,
+    DecisionWhy,
     GateSide,
     LedgerRow,
     PlanRow,
@@ -23,6 +24,10 @@ from lamplighter.ports import (
 
 # How a decision stopped a try, in the words the proposer is shown.
 type GateStop = Literal["rejected", "guarded", "inconclusive"]
+# Why a gate stopped before its test: it read neither the test nor a guard.
+STOPPED_BEFORE_TEST = frozenset(
+    {"budget_reached", "infra_over_limit", "task_without_valid_trial"}
+)
 
 
 def gate_side(
@@ -112,6 +117,25 @@ def gate_stop(side: GateSide, guard_margin: int) -> GateStop | None:
         return "guarded"
     if side.split == "held_out" and side.outcome != "keep":
         return "inconclusive"
+    return None
+
+
+def guard_model_stop(
+    side: GateSide, why: DecisionWhy, guard_margin: int
+) -> GateStop | None:
+    """Say how a guard experiment on one more model stops the try, or None.
+
+    `why` is the reason of the experiment's decision. A guard experiment
+    that stopped before its test cannot say the candidate is safe on that
+    model, so it stops the try as inconclusive: it fails closed. One that
+    found the candidate worse stops it, and so does a guard down by the
+    margin or more, read pooled as on the other sets. It needs no keep:
+    it asks only whether the candidate does harm there.
+    """
+    if why in STOPPED_BEFORE_TEST:
+        return "inconclusive"
+    if why == "worse" or side.guard_down >= guard_margin:
+        return "guarded"
     return None
 
 

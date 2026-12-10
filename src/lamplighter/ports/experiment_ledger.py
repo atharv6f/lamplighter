@@ -9,7 +9,10 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.screen_rows import ScreenRow
 from lamplighter.ports.verdict import CheckOutcome, Strength
 
-type SplitName = Literal["dev", "held_out"]
+# A guard experiment runs the guard groups' tasks of both sets on one more
+# model. It is not a use of the held-out set, as nothing in it is kept, and
+# its cases never reach the proposer, which reads dev run sets only.
+type SplitName = Literal["dev", "held_out", "guard"]
 type Side = Literal["baseline", "candidate"]
 # A loose run set has no side.
 type RunSetSide = Literal["baseline", "candidate", ""]
