@@ -97,6 +97,7 @@ def _loopback_rules(shut: Sequence[int]) -> list[str]:
     # port after an allow written with `ip` let the port through in some
     # tries and not in others; with `ip4` and `ip6` it held in every try.
     lines = [
+        '(allow network-outbound (remote unix-socket (path-regex #".*")))',
         _both("allow network-outbound", "remote", "localhost:*"),
         _both("allow network-bind", "local", "localhost:*"),
         _both("allow network-inbound", "local", "localhost:*"),

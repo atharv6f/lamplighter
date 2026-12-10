@@ -154,7 +154,7 @@ def large_profile_cost(folders: Folders) -> tuple[float, float]:
     tests.mkdir()
     plain = median_start(folders.wall(()), folders)
     frozen = tuple(
-        FrozenPath("file", str(tests / f"test_{number:05d}.py"))
+        FrozenPath("file", f"/private/var/outside/test_{number:05d}.py")
         for number in range(FROZEN_FILES)
     )
     kept = FrozenPath("kept", str(tests))
