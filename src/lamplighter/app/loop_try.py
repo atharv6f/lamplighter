@@ -22,7 +22,12 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.app.bench_commands import plan_experiment, plan_guard_experiment
+from lamplighter.app.bench_commands import (
+    GateSplit,
+    guard_tasks,
+    plan_experiment,
+    plan_guard_experiment,
+)
 from lamplighter.app.bench_parts import revision_fault, task_view
 from lamplighter.app.bench_run import run_experiment
 from lamplighter.app.bench_settings import ROLLOUT_RULE, read_rollout_rule
@@ -32,6 +37,7 @@ from lamplighter.app.gate_screen import (
     untested_screen_fault,
 )
 from lamplighter.app.gate_stop import (
+    STOPPED_BEFORE_TEST,
     GateStop,
     gate_side,
     gate_stop,
@@ -66,6 +72,7 @@ from lamplighter.ports import (
     CandidateBody,
     CandidateRow,
     DecisionRow,
+    DecisionWhy,
     Failure,
     GatePassedMove,
     GateScreen,
@@ -76,7 +83,6 @@ from lamplighter.ports import (
     PlanRow,
     RolloutRow,
     RolloutState,
-    SplitName,
     StartRow,
     TagRow,
     rollout_state,
@@ -154,15 +160,18 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
     """Put a candidate through the gate on the dev set, then on the held-out set.
 
     `named` is the candidate's id, or a start of it of at least 8
-    characters. It refuses, writing nothing, when the candidate cannot be
-    tried now, and before the held-out experiment when the limits no
-    longer let it use the held-out set. On a keep of the held-out set
-    that the guard lets through on both sets, it appends the
-    `gate_passed` move, and the rollout starts. A reject, an inconclusive
-    held-out set, or the guard stops it with the outcome said: the command
-    did its job, so the exit code is 0. A change to `[screen]` is judged
-    by the screen's rule instead, which needs no keep, and a screen turned
-    on is refused before it spends unless its test chose it.
+    characters. Between the two sets, the guard's tasks run on each other
+    model the configs route a run to, with both sides' copies routed to
+    it alone. It refuses when the candidate cannot be tried now, writing
+    nothing but those copies to the config store, and before each later
+    experiment when the limits no longer let it run. On a keep of the
+    held-out set that the guard lets through on both sets and on every
+    other model, it appends the `gate_passed` move, and the rollout
+    starts. A reject, an inconclusive held-out set, or the guard stops it
+    with the outcome said: the command did its job, so the exit code is
+    0. A change to `[screen]` is judged by the screen's rule instead,
+    which needs no keep and no other model, and a screen turned on is
+    refused before it spends unless its test chose it.
     """
     revision = parts.bench.revision()
     chosen = await _chosen(parts, named, revision)
@@ -252,7 +261,7 @@ async def _guard_try(parts: LoopParts, chosen: _Try, guard: _Guard) -> int | Non
     stop = guard_model_stop(side, why, chosen.rule.guard_margin)
     if stop is None:
         return None
-    return _guard_stopped(parts, chosen, guard.model, side, stop)
+    return _guard_stopped(parts, chosen, guard.model, side, why)
 
 
 async def _held_out_step(parts: LoopParts, chosen: _Try) -> GateSide | int:
@@ -360,7 +369,7 @@ async def _guards(
     return tuple(guards)
 
 
-def _main_plan(parts: LoopParts, chosen: _Try, split: SplitName) -> _Plan:
+def _main_plan(parts: LoopParts, chosen: _Try, split: GateSplit) -> _Plan:
     name = chosen.dev if split == "dev" else chosen.held_out
     sides = (chosen.active, chosen.candidate)
     note = f"loop try of {chosen.candidate[:SHOWN]}"
@@ -418,11 +427,7 @@ async def _read(parts: LoopParts) -> _Read | str:
         return view.message
     if view.faults or view.split is None:
         return view.faults[0]
-    guarded = [
-        task
-        for task in (*view.split.dev, *view.split.held_out)
-        if view.groups.get(task) in rule.guard_groups
-    ]
+    guarded = guard_tasks(view.split, view.groups, rule.guard_groups)
     return _Read(
         rows=rows,
         ledger=ledger,
@@ -640,14 +645,19 @@ def _stopped(parts: LoopParts, chosen: _Try, side: GateSide, stop: GateStop) -> 
 
 
 def _guard_stopped(
-    parts: LoopParts, chosen: _Try, model: str, side: GateSide, stop: GateStop
+    parts: LoopParts, chosen: _Try, model: str, side: GateSide, why: DecisionWhy
 ) -> int:
     candidate = chosen.candidate[:SHOWN]
     groups = _listed(chosen.rule.guard_groups, "and")
-    if stop == "inconclusive":
+    if why in STOPPED_BEFORE_TEST:
         said = (
             f"The guard could not decide on {model}, so it cannot say candidate"
             f" {candidate} does no harm there."
+        )
+    elif side.guard_down < chosen.rule.guard_margin:
+        said = (
+            f"The guard found candidate {candidate} worse on the {groups} tasks"
+            f" on {model}."
         )
     else:
         said = (

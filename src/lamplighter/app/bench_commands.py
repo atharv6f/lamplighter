@@ -8,6 +8,7 @@ import argparse
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from lamplighter.app.bench_cases import CHECK_OUTPUT
 from lamplighter.app.bench_lines import ledger_line, noise_floor_line
@@ -69,6 +70,11 @@ ORACLE_ATTEMPTS = 3
 # file, or a stored config by its id or a start of one.
 type SideName = Path | str
 
+# The two sides of the split an experiment of the gate is planned on. A
+# guard experiment holds tasks of both, so it is planned only by
+# `plan_guard_experiment`, never as a use of the held-out set.
+type GateSplit = Literal["dev", "held_out"]
+
 
 def add_bench_parts(bench: argparse.ArgumentParser) -> None:
     """Add the six parts of `bench` to its parser."""
@@ -123,7 +129,7 @@ async def bench_command(
         case "check":
             return await check_tasks(parts, TASK_SETS[args.task_set])
         case "plan":
-            split: SplitName = args.split
+            split: GateSplit = args.split
             # By whether an option was given, so an empty id is refused as
             # one that names no stored config.
             baseline: SideName = (
@@ -164,7 +170,7 @@ async def plan_experiment(
     name: str,
     settings_file: Path,
     sides: tuple[SideName, SideName],
-    split: SplitName,
+    split: GateSplit,
     note: str,
 ) -> int:
     """Write the plan of an experiment: its rule, tasks and the files of its two sides.
@@ -199,13 +205,20 @@ async def plan_guard_experiment(
     """
 
     def guarded(found: Split, groups: Mapping[str, str]) -> tuple[str, ...]:
-        return tuple(
-            task
-            for task in (*found.dev, *found.held_out)
-            if groups.get(task) in guard_groups
-        )
+        return guard_tasks(found, groups, guard_groups)
 
     return await _plan(parts, name, settings_file, sides, "guard", guarded, note)
+
+
+def guard_tasks(
+    found: Split, groups: Mapping[str, str], guard_groups: Collection[str]
+) -> tuple[str, ...]:
+    """Give the tasks of both sides of the split whose group is a guard group."""
+    return tuple(
+        task
+        for task in (*found.dev, *found.held_out)
+        if groups.get(task) in guard_groups
+    )
 
 
 async def _plan(

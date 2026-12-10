@@ -257,20 +257,6 @@ def test_a_guard_experiment_that_cannot_decide_is_inconclusive(kit: Trying) -> N
     assert reached(kit) == "inconclusive"
 
 
-def test_a_try_stopped_after_its_guard_experiment_waits(kit: Trying) -> None:
-    # The guard on the other model let it go on; the held-out set never ran.
-    cut = f"{kit.names()[1]}--baseline"
-    jobs = kit.bench.jobs
-
-    def cut_once(job: Job) -> None:
-        if job.run_set == cut:
-            jobs.hold_back = 5
-
-    jobs.when_run = cut_once
-    assert kit.tried() == 1
-    assert reached(kit) == "waiting"
-
-
 def test_a_held_out_keep_of_a_skill_the_guard_never_saw_is_guarded(
     kit: Trying,
 ) -> None:

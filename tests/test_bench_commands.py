@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.bench_commands import (
+    GateSplit,
     add_bench_parts,
     bench_command,
     check_tasks,
@@ -42,7 +43,6 @@ from lamplighter.ports import (
     ReferenceAgentSpec,
     RunnerAgentSpec,
     RunSetRow,
-    SplitName,
     row_text,
 )
 from tests.bench.test_run_set import PLAN, built_run_set, whole_trials
@@ -69,7 +69,7 @@ def bench(tmp_path: Path) -> Bench:
 def _plan(
     bench: Bench,
     name: str = NAME,
-    split: SplitName = "held_out",
+    split: GateSplit = "held_out",
     baseline: Path | None = None,
     candidate: Path | None = None,
 ) -> int:

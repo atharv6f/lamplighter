@@ -9,7 +9,11 @@ import pytest
 
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.bench_cases import harness_dev_run_sets
-from lamplighter.app.bench_commands import plan_experiment, plan_guard_experiment
+from lamplighter.app.bench_commands import (
+    GateSplit,
+    plan_experiment,
+    plan_guard_experiment,
+)
 from lamplighter.app.bench_lines import ledger_line
 from lamplighter.app.bench_parts import (
     AS_ROOT,
@@ -41,7 +45,6 @@ from lamplighter.ports import (
     PlanRow,
     RunnerAgentSpec,
     RunSetRow,
-    SplitName,
     TrialFacts,
     from_plain,
 )
@@ -64,7 +67,7 @@ def bench(tmp_path: Path) -> Bench:
     return Bench(tmp_path)
 
 
-def _plan(bench: Bench, split: SplitName = "held_out", same: bool = False) -> int:
+def _plan(bench: Bench, split: GateSplit = "held_out", same: bool = False) -> int:
     candidate = bench.baseline if same else bench.candidate
     return asyncio.run(
         plan_experiment(

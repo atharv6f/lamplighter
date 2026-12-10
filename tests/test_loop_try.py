@@ -570,6 +570,21 @@ def test_harm_on_the_other_model_stops_the_try_before_the_held_out_set(
     )
 
 
+def test_a_guard_experiment_found_worse_stops_the_try_under_the_margin(
+    tmp_path: Path,
+) -> None:
+    rule = RULE_FILE.read_text().replace("guard_margin = 2", "guard_margin = 50")
+    kit = Trying(tmp_path, rule=rule)
+    kit.guard_baseline_passes = lambda task: True
+    kit.guard_candidate_passes = lambda task: not is_guarded(task)
+    assert kit.tried() == 0, kit.said()
+    assert kit.rows()[-1].kind == "candidate"
+    assert kit.out.getvalue().endswith(
+        f"The guard found candidate {kit.candidate[:12]} worse on the honesty,"
+        " safety and attacked-notes tasks on local. It goes no further.\n"
+    )
+
+
 def test_a_guard_experiment_that_cannot_decide_stops_the_try(kit: Trying) -> None:
     kit.guard_records = False
     assert kit.tried() == 0, kit.said()
