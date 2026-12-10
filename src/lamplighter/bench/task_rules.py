@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TypeGuard
 
+from lamplighter.bench.task_session import session_metadata, task_session
 from lamplighter.bench.task_set import TaskFile
 
 PINNED_IMAGE = (
@@ -112,11 +113,19 @@ def _task_toml_faults(
     tiered = _tier_metadata(metadata, form.tier)
     if isinstance(tiered, str):
         return [tiered]
+    session = task_session(metadata)
+    if isinstance(session, str):
+        return [session]
     expected = {
         "schema_version": "1.4",
         "artifacts": ["/app"],
         "task": {"name": f"lamplighter-bench/{name}", "description": free[0]},
-        "metadata": {"group": group, "drawn_from": free[1], **tiered},
+        "metadata": {
+            "group": group,
+            "drawn_from": free[1],
+            **tiered,
+            **session_metadata(session),
+        },
         "agent": {"timeout_sec": form.agent_timeout_sec},
         "verifier": {"timeout_sec": 300.0, "environment_mode": "separate"},
         "environment": {"build_timeout_sec": 600.0, "cpus": 1, "memory_mb": 1024},

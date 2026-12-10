@@ -66,6 +66,7 @@ from lamplighter.bench.task_rules import (
     TaskForm,
     task_faults,
 )
+from lamplighter.bench.task_session import TaskSession, task_session
 from lamplighter.bench.task_set import TaskFile, task_set_hash
 from lamplighter.bench.trial_record import (
     NO_SCREEN,
@@ -114,7 +115,9 @@ __all__ = [
     "split",
     "split_added",
     "TaskForm",
+    "TaskSession",
     "task_faults",
+    "task_session",
     "task_set_hash",
     "COST_GUARD",
     "HARNESS",
