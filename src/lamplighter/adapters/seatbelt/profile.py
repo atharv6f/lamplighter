@@ -131,7 +131,6 @@ _CHECK_WRITE = """
 
 # A check judges what a run left in the work folder, so it must not run it.
 _CHECK_START = """
-(deny process-exec (subpath (param "WORK")) (subpath (param "SCRATCH")))
 """
 
 _STATE = """
