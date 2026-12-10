@@ -31,7 +31,7 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_approval import copy_path as reviewed_path
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.job_ticker import run_limits
-from lamplighter.core import NO_CODE_SETTINGS, CodingLimits, NoCoding
+from lamplighter.core import NO_CODE_SETTINGS, SCREEN_PORTS, CodingLimits, NoCoding
 from lamplighter.ports import (
     BlobStore,
     Clock,
@@ -670,7 +670,7 @@ def test_a_job_may_code_in_each_repository_up_to_code_s_limits(
 # Mac's own services.
 
 LISTENING = frozenset({5000})
-SHUT = (5000, 6006, 9931)
+SHUT = tuple(sorted({5000, 6006, 9931, *SCREEN_PORTS}))
 
 
 class WallsBuilt:

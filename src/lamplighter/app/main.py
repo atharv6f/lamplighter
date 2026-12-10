@@ -1739,8 +1739,10 @@ def tests_runner(
 def tests_walls(config: Config, clock: Clock) -> TestsWalls:
     """Build each wall of a tests run, with loopback when its repository asks.
 
-    The shut ports are read again for each wall, as the Mac's services may
-    have started or stopped since the last.
+    The ports listened on are read again for each wall, as the Mac's
+    services may have started or stopped since the last. The ports the
+    settings name are the same for every config, so the service's own
+    gives them for a run on any.
     """
 
     def walls(wall: CopyWall, loopback: bool) -> Executor:

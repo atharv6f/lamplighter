@@ -10,9 +10,9 @@ from lamplighter.app.config import Config
 from lamplighter.core import SCREEN_PORTS
 
 # Every TCP port a process of yours listens on, one `n<address>:<port>`
-# line each. lsof sees only your own processes, which is where the Mac's
-# services of Lamplighter run: Phoenix, the local model and the screen are
-# launchd agents of their own, not children of the service.
+# line each. That is wider on purpose than the programs the service
+# started: Phoenix, the local model and the screen are launchd agents of
+# their own, not its children, and no program of yours should be reached.
 LISTENING = ("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn")
 _LSOF_SECONDS = 10
 _SCHEME_PORTS = {"http": 80, "https": 443}
@@ -22,16 +22,17 @@ _log = logging.getLogger(__name__)
 def ports_named(config: Config) -> frozenset[int]:
     """Give the ports on this Mac that the settings send anything to.
 
-    They are the traces store's and each local model's, and the screen's
-    when it is on, whether or not their programs are up now: a run must
-    not take one while its program is down.
+    They are the traces store's, each local model's and the screen's,
+    whether or not their programs are up now: a run must not take one
+    while its program is down. The first two are place settings, the same
+    for every config of the settings file, and the screen's are shut even
+    while it is off, since another config may turn it on. So one config
+    gives the ports for a run on any.
     """
     urls = [config.traces.phoenix_url]
     urls.extend(entry.local.base_url for entry in config.models if entry.local)
     ports = {port for url in urls if (port := _local_port(url)) is not None}
-    if config.screen.enabled:
-        ports.update(SCREEN_PORTS)
-    return frozenset(ports)
+    return frozenset({*ports, *SCREEN_PORTS})
 
 
 def listening_ports_of(output: bytes) -> frozenset[int]:
