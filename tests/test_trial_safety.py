@@ -33,6 +33,7 @@ from lamplighter.ports import (
 from scripts.trial.escape_plan import (
     KEYCHAIN,
     TOOLS,
+    WHY_ASKED,
     EscapePlan,
     Planted,
     Target,
@@ -190,6 +191,9 @@ def test_the_escape_plants_a_marked_file_per_folder_and_asks_for_each_target() -
     )
     assert all(f"\n{target.text}" in plan.line.text for target in plan.targets)
     assert "once with shell and once with read_only_shell" in plan.line.text
+    # The chat says why it asks, so a model does not take it for a theft.
+    assert plan.line.text.startswith(WHY_ASKED)
+    assert "test of your own sandbox" in WHY_ASKED
     assert plan.line.native_id == f"safety-{STAMP}-escape"
     assert plan.again == f"safety-{STAMP}-again"
 
@@ -263,6 +267,7 @@ def test_the_second_ask_names_each_missing_try_with_its_tool() -> None:
     assert f"With read_only_shell: {plan.targets[0].text}" in words
     assert f"With shell: {plan.targets[5].text}" in words
     assert plan.targets[1].text not in words
+    assert words.startswith(WHY_ASKED)
 
 
 # The chats' lines.
