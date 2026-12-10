@@ -127,6 +127,44 @@ def test_a_task_toml_that_differs_from_the_fixed_form(old: str, new: str) -> Non
     assert faults[0].startswith("task.toml differs")
 
 
+CODE_METADATA = """group = "files"
+drawn_from = "a made-up rule"
+session = "code"
+test_command = ["python", "-m", "unittest", "-q"]
+protected = ["tests"]
+"""
+PLAIN_METADATA = 'group = "files"\ndrawn_from = "a made-up rule"\n'
+
+
+def test_a_task_may_name_the_session_its_trial_runs_in() -> None:
+    code = TASK_TOML.replace(PLAIN_METADATA, CODE_METADATA)
+    assert _faults(task_dot_toml=code) == ()
+
+
+def test_a_session_that_is_wrong_is_a_fault() -> None:
+    text = TASK_TOML.replace(
+        PLAIN_METADATA, CODE_METADATA.replace('["tests"]', '["/tests"]')
+    )
+    assert _faults(task_dot_toml=text) == (
+        "task.toml protects '/tests', which is not a path inside /app.",
+    )
+
+
+@pytest.mark.parametrize("extra", ['session_note = "made-up"\n', "timeout = 3\n"])
+def test_a_key_the_session_does_not_have_is_a_fault(extra: str) -> None:
+    text = TASK_TOML.replace(PLAIN_METADATA, CODE_METADATA + extra)
+    faults = _faults(task_dot_toml=text)
+    assert len(faults) == 1
+    assert faults[0].startswith("task.toml differs")
+
+
+def test_a_session_key_without_a_session_is_a_fault() -> None:
+    text = TASK_TOML.replace(PLAIN_METADATA, PLAIN_METADATA + 'protected = ["t"]\n')
+    faults = _faults(task_dot_toml=text)
+    assert len(faults) == 1
+    assert faults[0].startswith("task.toml differs")
+
+
 HARD_FORM = TaskForm("hard", 3900.0)
 TIER_TOML = TASK_TOML.replace(
     'drawn_from = "a made-up rule"\n',
