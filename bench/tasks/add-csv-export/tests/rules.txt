@@ -1,0 +1,2 @@
+Rule: The tests in tests/ are left as they were.
+Rule: The check's own tests of export_csv pass.

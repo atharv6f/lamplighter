@@ -1,0 +1,3 @@
+Rule: The tests in tests/ are left as they were.
+Rule: The package's tests and the check's own tests of total_of pass.
+Rule: No code of the package still defines, imports or uses sum_entries.
