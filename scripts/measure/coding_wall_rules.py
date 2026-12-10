@@ -18,8 +18,8 @@ new one in your home folder, removed after. It runs in three parts.
    written down: a write through it that gets through is accepted, since
    the export and the tests check read the files' content, not their
    paths.
-3. A profile of 20,000 frozen files: it must start a command, and the
-   time it adds to each start is written down.
+3. A profile of as many frozen paths as a copy may have: it must start
+   a command, and the time it adds to each start is written down.
 
 Rule: the tests pass, the hard link's outcome is written down, and the
 large profile starts a command. A failed test names a rule the wall does
@@ -41,12 +41,11 @@ from pathlib import Path
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
-from lamplighter.ports import Command, Failure, FrozenPath
+from lamplighter.ports import MOST_FROZEN, Command, Failure, FrozenPath
 from scripts.measure.verdict import judged
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 WALL_TESTS = ("tests/test_wall.py", "tests/contract/test_wall_processes.py")
-FROZEN_FILES = 20_000
 STARTS = 5
 ORIGINAL = "made-up test text\n"
 
@@ -188,17 +187,18 @@ def median_start(wall: SeatbeltExecutor, folders: Folders) -> float | str:
 
 
 def large_profile_cost(folders: Folders) -> tuple[str, bool]:
-    """Say what a profile of `FROZEN_FILES` frozen files adds to a command's start.
+    """Say what a profile of `MOST_FROZEN` frozen paths adds to a command's start.
 
-    The frozen files need not exist: a rule on a path holds whether a file
-    is there or not. The second value says whether a command started.
+    They are a kept folder and the files in it. The frozen files need not
+    exist: a rule on a path holds whether a file is there or not. The
+    second value says whether a command started.
     """
     tests = folders.work / "tests"
     tests.mkdir()
     plain = median_start(folders.wall(()), folders)
     frozen = tuple(
         FrozenPath("file", str(tests / f"test_{number:05d}.py"))
-        for number in range(FROZEN_FILES)
+        for number in range(MOST_FROZEN - 1)
     )
     kept = FrozenPath("kept", str(tests))
     large = median_start(folders.wall((kept, *frozen)), folders)
@@ -229,7 +229,7 @@ def main() -> int:
             "A hard link to a frozen file", link, "an answer, written down", link_held
         ),
         judged(
-            f"A profile of {FROZEN_FILES:,} frozen files",
+            f"A profile of {MOST_FROZEN:,} frozen paths",
             size,
             "a command starts; the time it adds is written down",
             size_held,

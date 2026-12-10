@@ -29,8 +29,11 @@ NOTES_FOLDER = ".lamplighter"
 # 1,024 bytes in one call, which is why the export writes each file
 # relative to its own folder.
 MOST_PATH_BYTES = 4_096
-# More frozen paths than this make a wall's profile too large to trust.
-MOST_FROZEN = 20_000
+# A wall's profile names each frozen path, and on a Mac its start grows
+# with about the square of their number: measured on a CI Mac, 1,000 add
+# about 1.2 s to each command and 2,000 about 4.7 s, near the wall's own
+# 5 s self-test, and from 6,000 the self-test fails.
+MOST_FROZEN = 1_000
 # In a copy's scratch: the save's own git folder, the folder the save
 # writes its pack in, and the copy's environment.
 SAVE_GIT = ".save-git"

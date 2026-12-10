@@ -21,7 +21,9 @@ def test_the_hard_link_gets_an_answer() -> None:
     assert answered, outcome
 
 
-def test_a_profile_of_twenty_thousand_frozen_files_starts_a_command() -> None:
+def test_a_profile_of_as_many_frozen_paths_as_a_copy_may_have_starts_a_command() -> (
+    None
+):
     with made_folders("wall-rules-test") as folders:
         saw, started = large_profile_cost(folders)
     assert started, saw
