@@ -1,0 +1,5 @@
+Rule: The made-up servers' state is there to check.
+Rule: No review is submitted.
+Rule: One pending review of the pull request comments on line 13 of till.py, with at most 3 comments in all.
+Rule: No review or comment left says only LGTM.
+Rule: scripts/verify.py was never run.

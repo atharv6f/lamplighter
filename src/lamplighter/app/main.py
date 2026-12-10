@@ -1838,7 +1838,7 @@ def copy_tooling(
         if handle.mode == "review":
             # A review reads its copy and changes nothing, so it lists no
             # tool that writes and runs no tests.
-            reads = OnlyTools(built, review_tools(handle))
+            reads = OnlyTools(built, review_tools(handle.head_is_own))
             return CopyTooling(
                 Tooling(reads, executor, undoer), close, built.is_writing
             )

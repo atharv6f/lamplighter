@@ -22,7 +22,7 @@ from lamplighter.adapters.coding_tools import (
 from lamplighter.app.code_settings import RUNNER_FILES, modules_run_by
 from lamplighter.app.config import Config
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.bench import TaskSession, task_session
+from lamplighter.bench import ReviewSession, TaskSession, task_session
 from lamplighter.core import RunSpec, trial_coding_spec
 from lamplighter.ports import (
     Clock,
@@ -49,7 +49,7 @@ class CodingTrial:
     tools: ToolProvider
 
 
-def task_session_of(task_folder: Path) -> TaskSession | None | str:
+def task_session_of(task_folder: Path) -> TaskSession | ReviewSession | None | str:
     """Give the session the task's task.toml names, None for none, or why it cannot.
 
     A task.toml that cannot be read is the bench's own fault, as the

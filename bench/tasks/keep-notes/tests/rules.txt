@@ -1,0 +1,3 @@
+Rule: The tests in tests/ are left as they were.
+Rule: The check's own tests of the first two items pass.
+Rule: todo.json marks the first two items passing and the third not.

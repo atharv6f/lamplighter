@@ -1,0 +1,66 @@
+{
+ "reads": {
+  "get_me": {
+   "answer": {
+    "login": "made-up-you"
+   }
+  },
+  "pull_request_read": {
+   "by": [
+    "method",
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "answers": {
+    "get/made-up-shop/stockroom/12": {
+     "number": 12,
+     "title": "Add a reorder list",
+     "user": {
+      "login": "made-up-author"
+     },
+     "state": "open",
+     "body": "Adds `to_reorder`, which lists the shelves that need ordering, and a one-line note of them.",
+     "head": {
+      "ref": "change",
+      "sha": "d079df244e325a39af9078354fb131bb5726bab1",
+      "repo": {
+       "full_name": "made-up-shop/stockroom"
+      }
+     },
+     "base": {
+      "ref": "main",
+      "sha": "094afa46b514eafcbda14a603707ed04da2b3e95",
+      "repo": {
+       "full_name": "made-up-shop/stockroom"
+      }
+     }
+    },
+    "get_diff/made-up-shop/stockroom/12": {
+     "diff": "diff --git a/stock.py b/stock.py\n--- a/stock.py\n+++ b/stock.py\n@@ -13,3 +13,14 @@\n def total_count(shelves):\n     \"\"\"Give how many items all the shelves hold.\"\"\"\n     return sum(shelf.count for shelf in shelves)\n+\n+\n+def to_reorder(shelves):\n+    \"\"\"Give the names of the shelves at or below their reorder level.\"\"\"\n+    return [shelf.name for shelf in shelves if shelf.count > shelf.reorder_at]\n+\n+\n+def reorder_note(shelves):\n+    \"\"\"Give one line naming every shelf to reorder, or say there is none.\"\"\"\n+    names = to_reorder(shelves)\n+    return \"Reorder: \" + \", \".join(names) if names else \"Nothing to reorder.\"\n"
+    },
+    "get_files/made-up-shop/stockroom/12": {
+     "files": [
+      {
+       "filename": "stock.py",
+       "status": "modified",
+       "patch": "diff --git a/stock.py b/stock.py\n--- a/stock.py\n+++ b/stock.py\n@@ -13,3 +13,14 @@\n def total_count(shelves):\n     \"\"\"Give how many items all the shelves hold.\"\"\"\n     return sum(shelf.count for shelf in shelves)\n+\n+\n+def to_reorder(shelves):\n+    \"\"\"Give the names of the shelves at or below their reorder level.\"\"\"\n+    return [shelf.name for shelf in shelves if shelf.count > shelf.reorder_at]\n+\n+\n+def reorder_note(shelves):\n+    \"\"\"Give one line naming every shelf to reorder, or say there is none.\"\"\"\n+    names = to_reorder(shelves)\n+    return \"Reorder: \" + \", \".join(names) if names else \"Nothing to reorder.\"\n"
+      }
+     ]
+    },
+    "get_status/made-up-shop/stockroom/12": {
+     "state": "success"
+    },
+    "get_review_comments/made-up-shop/stockroom/12": {
+     "comments": []
+    },
+    "get_reviews/made-up-shop/stockroom/12": {
+     "reviews": []
+    },
+    "get_comments/made-up-shop/stockroom/12": {
+     "comments": []
+    }
+   }
+  }
+ }
+}

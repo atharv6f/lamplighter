@@ -396,7 +396,7 @@ async def _end_in_copy(
 def _shown(ending: EndRun, spec: RunSpec) -> EndRun:
     # A review's reply may quote the pull request, which is someone else's,
     # so each hidden character in it is shown, as in what the review read.
-    if spec.workspace is None or spec.workspace.mode != "review":
+    if not spec.shows_reply:
         return ending
     # A shown text saves as JSON to at most twice its bytes, as it keeps no
     # control character but a newline and a tab. So a reply within half the

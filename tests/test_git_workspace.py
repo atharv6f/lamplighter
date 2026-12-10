@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
+import tempfile
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -272,6 +273,18 @@ def two_names(folder: str) -> None:
     edit(folder, "readme.md", b"another readme\n")
 
 
+def _folds_case() -> bool:
+    # A Mac's disk folds case: a write to readme.md lands in README.md, so
+    # a copy there can never hold the two names. The tests' folders are
+    # made under the system's temporary folder.
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "a").touch()
+        return Path(folder, "A").exists()
+
+
+FOLDS_CASE = _folds_case()
+
+
 def absolute_link(folder: str) -> None:
     os.symlink("/etc/hosts", f"{folder}/hosts")
 
@@ -280,9 +293,12 @@ def absolute_link(folder: str) -> None:
     ("make", "problem"),
     [
         (pair_of_links, "The tree holds a link that leaves it at e."),
-        (
+        pytest.param(
             two_names,
             "The tree holds two names for one file on a Mac: README.md and readme.md.",
+            marks=pytest.mark.skipif(
+                FOLDS_CASE, reason="this disk cannot hold two names for one file"
+            ),
         ),
         (absolute_link, "The tree holds a link that leaves it at hosts."),
     ],
@@ -299,6 +315,15 @@ def test_a_refused_tree_leaves_the_branch_and_keeps_the_commit_aside(
     assert refused.problem == problem
     assert shop.tip() == taken.commit
     assert shop.stage("rev-parse", f"refs/lamplighter/refused/{ONE}") != taken.commit
+
+
+@pytest.mark.skipif(not FOLDS_CASE, reason="this disk keeps two names apart")
+def test_on_a_disk_that_folds_case_a_second_name_writes_the_first(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    two_names(handle.folder)
+    snapshot = saved(run(shop.workspace.diff(ONE, LATER)))
+    assert snapshot.problem is None
+    assert [f.path for f in snapshot.files] == ["README.md"]
 
 
 def test_a_nested_repository_is_refused(shop: Shop) -> None:

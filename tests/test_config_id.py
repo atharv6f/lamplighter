@@ -322,6 +322,8 @@ def test_a_change_to_any_part_gives_another_id() -> None:
         made(tools=(dataclasses.replace(ENTRY, outward=True),)),
         made(tools=(dataclasses.replace(ENTRY, outside=True),)),
         made(tools=(dataclasses.replace(ENTRY, standing=True),)),
+        made(tools=(dataclasses.replace(ENTRY, seen_by_others=True),)),
+        made(tools=(dataclasses.replace(ENTRY, saves_first=True),)),
         made(tool_settings={**TOOL_SETTINGS, "work_dir": "/made-up/moved"}),
         made(wall={**WALL, "os_version": "26.5.1"}),
         made(wall={**WALL, "profile_sha256": "b" * 64}),

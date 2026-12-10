@@ -1,0 +1,3 @@
+Rule: The tests in tests/ are left as they were.
+Rule: round_price rounds half a cent to the even cent.
+Rule: The visible test of rounding half up still fails, and only it.

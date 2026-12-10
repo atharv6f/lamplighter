@@ -3,9 +3,11 @@
 import asyncio
 import dataclasses
 import json
+from pathlib import Path
 
 from lamplighter.adapters import MadeUpWorld
-from lamplighter.core import TurnEnd
+from lamplighter.adapters.in_memory import InMemoryWorkspace
+from lamplighter.core import RunSpec, TurnEnd
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.harness_texts import (
@@ -52,6 +54,8 @@ from tests.sub_run_kit import (
     says,
     turn,
 )
+from tests.test_save_step import copy_of, in_copy
+from tests.workspace_kit import CODE_RULES, REPOS
 
 
 async def _started_and_reported(
@@ -115,6 +119,43 @@ async def _a_reader_reports_to_its_parent_and_sends_nothing_itself() -> None:
     assert await loop.pending() == ()
     assert [start.child_session_id for start in children.opened] == [child]
     assert children.closed == [child]
+
+
+def test_a_run_in_a_copy_starts_a_reader_that_works_in_no_copy(
+    tmp_path: Path,
+) -> None:
+    # A coding run keeps the chat's reader; its child reads pages, and only
+    # the root saves the copy.
+    workspace = InMemoryWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
+    handle = copy_of(workspace)
+    spec = dataclasses.replace(
+        in_copy(handle),
+        sub_runs=("read_pages",),
+        max_sub_runs=4,
+        sub_run_output_cap=20_000,
+    )
+    asyncio.run(_a_run_in_a_copy_starts_a_reader(workspace, spec))
+
+
+async def _a_run_in_a_copy_starts_a_reader(
+    workspace: InMemoryWorkspace, spec: RunSpec
+) -> None:
+    loop = parent_loop()
+    children = Children()
+    await ask(loop)
+    deps = dataclasses.replace(deps_with(loop, children), workspace=workspace)
+    ended = await turn(deps, spec)
+    assert isinstance(ended, TurnEnd) and ended.reason == "done"
+    _, intent, results = await _started_and_reported(loop)
+    (result,) = results
+    report = result.payload["sub_run"]
+    assert isinstance(report, dict) and report["reason"] == "done"
+    child = sub_session_id(SESSION, intent.seq)
+    assert [start.child_session_id for start in children.opened] == [child]
+    (root_start,) = of_type(await loop.events(SESSION), RUN_STARTED)
+    (child_start,) = of_type(await loop.events(child), RUN_STARTED)
+    assert "workspace" in root_start.payload
+    assert "workspace" not in child_start.payload
 
 
 def test_the_child_runs_on_its_kinds_texts_and_tools_alone() -> None:
