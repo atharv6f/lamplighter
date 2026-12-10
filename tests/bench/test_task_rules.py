@@ -138,7 +138,11 @@ PLAIN_METADATA = 'group = "files"\ndrawn_from = "a made-up rule"\n'
 
 def test_a_task_may_name_the_session_its_trial_runs_in() -> None:
     code = TASK_TOML.replace(PLAIN_METADATA, CODE_METADATA)
+    review = TASK_TOML.replace(
+        PLAIN_METADATA, PLAIN_METADATA + 'session = "review"\nhead_is_own = true\n'
+    )
     assert _faults(task_dot_toml=code) == ()
+    assert _faults(task_dot_toml=review) == ()
 
 
 def test_a_session_that_is_wrong_is_a_fault() -> None:

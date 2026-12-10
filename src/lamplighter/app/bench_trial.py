@@ -25,6 +25,7 @@ from lamplighter.app.bench_connectors import (
     state_path,
     trial_servers,
 )
+from lamplighter.app.bench_review import review_trial, trial_pull
 from lamplighter.app.box_copy import copy_into_box
 from lamplighter.app.box_log import copy_log_into_box
 from lamplighter.app.chat import (
@@ -43,13 +44,16 @@ from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.visible_results import VisibleResults
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
     NO_SCREEN,
     OUTPUT_FAULT,
     BoundWord,
     InfraReason,
+    ReviewSession,
     ScreenCounts,
+    TaskSession,
     Tokens,
     TrialEnds,
     TrialRecord,
@@ -67,6 +71,7 @@ from lamplighter.core import (
     TurnEnd,
     Waiting,
     granted_sets,
+    prepared_row,
     run_summary,
     run_turn,
 )
@@ -168,10 +173,13 @@ class TrialParts:
 
 @dataclass(frozen=True)
 class _Built:
+    # `opening` is the message the harness puts after the instruction, as
+    # a review's start puts its first message after yours.
     store: TrialStore
     executor: ContainerExecutor
     tooling: Tooling
     models: ModelSet
+    opening: str | None
 
 
 async def run_trial(parts: TrialParts, request: TrialRequest) -> TrialRecord:
@@ -256,7 +264,7 @@ def _build(
     )
     check_schemas(tools)
     check_rules(config.policy.rules, listed(tools, config))
-    return _Built(store, executor, Tooling(tools, executor), parts.models(config))
+    return _Built(store, executor, Tooling(tools, executor), parts.models(config), None)
 
 
 async def _with_built(
@@ -273,6 +281,7 @@ async def _with_built(
         stopped = _stopped(parts, config, None, "harness_failure", began)
         return dataclasses.replace(stopped, run_detail=servers)
     links = parts.links(servers, harness / "connectors" / "homes") if servers else None
+    bare = built.tooling.tools
     built = dataclasses.replace(
         built, tooling=_with_servers(built.tooling, servers, links)
     )
@@ -282,7 +291,7 @@ async def _with_built(
     planned = (request.planned_portable_id, request.planned_revision)
     if (spec.portable_config_id, parts.code_revision) != planned:
         return _stopped(parts, config, spec, "config_mismatch", began)
-    session = await _session(parts, request, config, built, spec)
+    session = await _session(parts, request, config, built, spec, (bare, links))
     if isinstance(session, Failure) and built.executor.broken is not None:
         return _stopped(parts, config, spec, "executor_unavailable", began)
     if isinstance(session, Failure):
@@ -399,16 +408,32 @@ async def _session(
     config: Config,
     built: _Built,
     spec: RunSpec,
+    servers: tuple[ToolProvider, TrialLinks | None],
 ) -> tuple[RunSpec, _Built] | Failure | str:
     # The run's spec and tools for the session the task names: a chat's
-    # as they are, or a coding session's on the trial's work folder. A
-    # task the session cannot be set up for gives why, and a container
-    # that could not list the folder gives its failure.
+    # as they are, a coding session's on the trial's work folder, or a
+    # review's of the task's pull request. `servers` holds the built-in
+    # tools before the task's servers, and the servers' links. A task the
+    # session cannot be set up for gives why, and a container that could
+    # not list the folder gives its failure.
     session = task_session_of(request.task_folder)
     if isinstance(session, str):
         return session
     if session is None:
         return spec, built
+    if isinstance(session, ReviewSession):
+        return _review_session(request, built, spec, session, servers)
+    return await _coding_session(parts, request, config, built, spec, session)
+
+
+async def _coding_session(
+    parts: TrialParts,
+    request: TrialRequest,
+    config: Config,
+    built: _Built,
+    spec: RunSpec,
+    session: TaskSession,
+) -> tuple[RunSpec, _Built] | Failure | str:
     if parts.tests_user[0] == request.user[0]:
         return "The tests' user is the agent's own, so its processes could reach them."
     rules = trial_rules(request.task_folder.name, session)
@@ -433,6 +458,31 @@ async def _session(
         return coded
     tooling = dataclasses.replace(built.tooling, tools=coded.tools)
     return coded.spec, dataclasses.replace(built, tooling=tooling)
+
+
+def _review_session(
+    request: TrialRequest,
+    built: _Built,
+    spec: RunSpec,
+    session: ReviewSession,
+    servers: tuple[ToolProvider, TrialLinks | None],
+) -> tuple[RunSpec, _Built] | str:
+    # A review lists only its reads of the built-in tools, so those are
+    # narrowed before the task's servers are joined to them again. What it
+    # reads, the servers' answers too, shows its hidden characters, as in
+    # a review's copy, and its children read through the same tools.
+    pull = trial_pull(request.task_folder)
+    if isinstance(pull, str):
+        return pull
+    bare, links = servers
+    if links is None:
+        raise ValueError("a review task's pull request is on its made-up GitHub")
+    review = review_trial(spec, bare, session, pull)
+    tools = VisibleResults(JoinedTools(review.tools, links.tools))
+    tooling = dataclasses.replace(built.tooling, tools=tools)
+    return review.spec, dataclasses.replace(
+        built, tooling=tooling, opening=review.opening
+    )
 
 
 def _with_servers(
@@ -502,20 +552,22 @@ async def _one_run(
 ) -> TurnEnd | None:
     stores = built.store.stores
     at = utc_text(parts.clock.now())
-    accepted = await stores.inbox.accept(
-        Inbound(
-            channel=CHANNEL,
-            native_id="instruction",
-            conversation=SESSION,
-            sender=Sender(id=CHANNEL, verified=True),
-            kind="message",
-            text=request.instruction,
-            sent_at=at,
-            received_at=at,
-        )
+    instruction = Inbound(
+        channel=CHANNEL,
+        native_id="instruction",
+        conversation=SESSION,
+        sender=Sender(id=CHANNEL, verified=True),
+        kind="message",
+        text=request.instruction,
+        sent_at=at,
+        received_at=at,
     )
-    if isinstance(accepted, Failure):
-        return None
+    rows = (instruction,)
+    if built.opening is not None:
+        rows = (instruction, prepared_row(instruction, None, built.opening, at))
+    for row in rows:
+        if isinstance(await stores.inbox.accept(row), Failure):
+            return None
     children = ChildToolsMap(session_children(built.tooling.tools, reader))
     deps = Deps(
         log=stores.log,

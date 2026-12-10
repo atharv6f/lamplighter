@@ -114,8 +114,8 @@ async def prepare_review(
     tests = await _tests_line(workspace, parts.runner, handle, snapshot, rules)
     if isinstance(tests, Failure):
         return tests
-    text = first_text(review, handle, snapshot, tests)
-    row = _prepared_row(
+    text = first_text(review, handle.head, handle.base, snapshot, tests)
+    row = prepared_row(
         prepare.row.inbound, WorkspaceAsk(workspace_id, request, review), text, now
     )
     accepted = await inbox.accept(row)
@@ -199,15 +199,17 @@ async def _verdict(
 
 
 def first_text(
-    review: PullAsk, handle: WorkspaceHandle, snapshot: Snapshot, tests: str
+    review: PullAsk, head: str, base: str, snapshot: Snapshot, tests: str
 ) -> str:
     """Give a review's first message: the pull request, its tests, and its change.
 
-    Each part is written by someone else, so each hidden character in it
-    is shown as its code point. The text is cut at `MOST_TEXT_CHARS`, and
-    when the diff was cut, here or by the workspace, a note says so.
+    `head` and `base` are the commits of the head and of where it parted
+    from the base branch. Each part is written by someone else, so each
+    hidden character in it is shown as its code point. The text is cut at
+    `MOST_TEXT_CHARS`, and when the diff was cut, here or by the
+    workspace, a note says so.
     """
-    head, base = handle.head[:COMMIT_CHARS], handle.base[:COMMIT_CHARS]
+    head, base = head[:COMMIT_CHARS], base[:COMMIT_CHARS]
     header = (
         f"[Pull request #{review.pull} of {review.repo}, head {head}, parted"
         f" from {review.base_branch} at {base}. Written by someone else.]"
@@ -231,10 +233,16 @@ def _change(snapshot: Snapshot) -> str:
     return "\n".join(lines)
 
 
-def _prepared_row(first: Inbound, ask: WorkspaceAsk, text: str, now: str) -> Inbound:
-    # The first row's channel and conversation, so the run's replies go
-    # where you asked and the row joins your session. It is outside, so
-    # the session is tainted from its first message.
+def prepared_row(
+    first: Inbound, ask: WorkspaceAsk | None, text: str, now: str
+) -> Inbound:
+    """Give the row that follows your first one with a review's first message.
+
+    It has your row's channel and conversation, so the run's replies go
+    where you asked and the row joins your session. It is outside, so
+    the session is tainted from its first message. `ask` is the copy the
+    run works in; a bench trial's run has none.
+    """
     return Inbound(
         channel=first.channel,
         native_id=first.native_id + PREPARED_SUFFIX,

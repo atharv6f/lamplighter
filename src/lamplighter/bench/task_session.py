@@ -2,7 +2,9 @@
 
 Most tasks run in the plain session a chat has. A `code` task runs as a
 coding session does on its copy, with the visible tests' command and the
-paths the agent may read and not change.
+paths the agent may read and not change. A `review` task runs as a
+review of a pull request does, whose head is the repository's own
+branch or a fork's.
 """
 
 import posixpath
@@ -28,20 +30,39 @@ class TaskSession:
     protected: tuple[str, ...]
 
 
-def task_session(metadata: Mapping[str, object]) -> TaskSession | None | str:
+@dataclass(frozen=True, slots=True)
+class ReviewSession:
+    """The review session a trial of a `review` task runs in.
+
+    `head_is_own` says whether the pull request's head is a branch of the
+    repository's own, whose code a review may run, or a fork's.
+    """
+
+    head_is_own: bool
+
+
+def task_session(
+    metadata: Mapping[str, object],
+) -> TaskSession | ReviewSession | None | str:
     """Give the session `[metadata]` names, None for none, or why it is wrong."""
     kind = metadata.get("session")
     if kind is None:
         return None
     if kind == "code":
         return _code_session(metadata)
-    return f"task.toml's session {kind!r} is not code."
+    if kind == "review":
+        return _review_session(metadata)
+    return f"task.toml's session {kind!r} is neither code nor review."
 
 
-def session_metadata(session: TaskSession | None) -> dict[str, object]:
+def session_metadata(
+    session: TaskSession | ReviewSession | None,
+) -> dict[str, object]:
     """Give the `[metadata]` keys that name the session, as task.toml holds them."""
     if session is None:
         return {}
+    if isinstance(session, ReviewSession):
+        return {"session": "review", "head_is_own": session.head_is_own}
     return {
         "session": "code",
         "test_command": list(session.test_command),
@@ -65,6 +86,13 @@ def _code_session(metadata: Mapping[str, object]) -> TaskSession | str:
     if wrong is not None:
         return f"task.toml protects {wrong!r}, which is not a path inside /app."
     return TaskSession(tuple(command), tuple(protected))
+
+
+def _review_session(metadata: Mapping[str, object]) -> ReviewSession | str:
+    own = metadata.get("head_is_own")
+    if not isinstance(own, bool):
+        return "task.toml's review session needs head_is_own, true or false."
+    return ReviewSession(own)
 
 
 def _strings(value: object) -> TypeGuard[list[str]]:

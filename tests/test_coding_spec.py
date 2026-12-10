@@ -13,6 +13,7 @@ from lamplighter.core.coding_spec import (
     job_coding_spec,
     review_spec,
     trial_coding_spec,
+    trial_review_spec,
 )
 from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text, trial_coding_text
 from lamplighter.core.connector_grant import GrantedSet
@@ -417,3 +418,91 @@ def test_a_trial_s_config_id_changes_with_the_chats_the_rules_and_the_text() -> 
         trial_coding_spec(SPEC, CODE_RULES, ()),
     ]
     assert first not in {spec.config_id for spec in others}
+
+
+# A bench trial of a review task.
+
+CHAT_OF_REVIEW = dataclasses.replace(
+    OFFERS_READER,
+    rules=ALLOWS_ALL,
+    memory=MemorySettings(
+        enabled=True, max_index_tokens=1_000, recall_max=5, max_per_run=3
+    ),
+)
+
+
+def trial_reviewed(head_is_own: bool = True) -> RunSpec:
+    return trial_review_spec(
+        CHAT_OF_REVIEW, REVIEW.ask, "made-up-owner/shop", head_is_own
+    )
+
+
+def test_a_trial_s_review_has_no_copy_and_reads_the_review_text() -> None:
+    front = front_texts("A made-up system prompt.", "Standing.", [])
+    spec = trial_review_spec(
+        dataclasses.replace(CHAT_OF_REVIEW, system_texts=front),
+        REVIEW.ask,
+        "made-up-owner/shop",
+        True,
+    )
+    text = review_text(REVIEW.ask, "made-up-owner/shop")
+    assert spec.system_texts == (front[0], AUTHORITY_ORDER, text, *front[2:])
+    assert (spec.workspace, spec.tests, spec.work_dir) == (
+        None,
+        None,
+        CHAT_OF_REVIEW.work_dir,
+    )
+    assert spec.portable_config_id == CHAT_OF_REVIEW.portable_config_id
+
+
+def test_a_trial_s_review_is_a_review_s_run_in_every_other_way() -> None:
+    spec = trial_reviewed()
+    assert spec.rules == (*ASKING_RULES, *ALLOWS_ALL)
+    assert (
+        spec.connector_sets
+        == review_spec(
+            CHAT_OF_REVIEW, REVIEW_HANDLE, REVIEW, LIMITS, WALL
+        ).connector_sets
+    )
+    assert spec.preloaded_sets == ("github.review",)
+    assert (spec.sub_runs, spec.site_names, spec.memory) == (("explore",), (), None)
+    assert trial_reviewed(head_is_own=False).sub_runs == ()
+
+
+def test_a_trial_s_review_config_id_changes_with_the_chat_the_text_and_the_head() -> (
+    None
+):
+    first = trial_reviewed().config_id
+    assert first == trial_reviewed().config_id
+    assert first != CHAT_OF_REVIEW.config_id
+    others = [
+        trial_reviewed(head_is_own=False),
+        trial_review_spec(CHAT_OF_REVIEW, REVIEW.ask, "made-up-owner/other", True),
+        trial_review_spec(
+            dataclasses.replace(CHAT_OF_REVIEW, config_id="d" * 64),
+            REVIEW.ask,
+            "made-up-owner/shop",
+            True,
+        ),
+    ]
+    assert first not in {spec.config_id for spec in others}
+
+
+def test_a_review_s_reply_is_shown_and_its_explorer_s_report_is_not() -> None:
+    # The explorer reads through the review's tools, which show what it
+    # reads; its report is shown no further, as before.
+    review = reviewed()
+    assert review.shows_reply and trial_reviewed().shows_reply
+    brief = SubRunBrief(
+        child="sub-made-up",
+        kind="explore",
+        text="Find where the prices are added up.",
+        max_steps=10,
+        max_seconds=100,
+        max_tokens=1_000,
+        max_micro_dollars=1_000,
+        depth=1,
+        settings={},
+    )
+    assert not child_spec(review, brief).shows_reply
+    assert not coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL).shows_reply
