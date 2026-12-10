@@ -329,8 +329,10 @@ def test_a_command_s_undo_copies_the_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A fake executor in place of the wall, so the command runs off macOS.
-    def executor(config: Config, clock: Clock, wall: CopyWall) -> FakeExecutor:
-        del config, clock
+    def executor(
+        config: Config, clock: Clock, wall: CopyWall, shut: tuple[int, ...] | None
+    ) -> FakeExecutor:
+        del config, clock, shut
         return FakeExecutor(Path(wall.work), lambda command: ENDED_WELL)
 
     monkeypatch.setattr(main, "copy_executor", executor)
@@ -661,3 +663,98 @@ def test_a_job_may_code_in_each_repository_up_to_code_s_limits(
     )
     assert limits.coding == CodingJobLimits(("shop",), 30, 900, 700_000)
     assert run_limits(dataclasses.replace(config, code=None)).coding is None
+
+
+# Loopback: a copy's wall, and each wall of its tests, reach this Mac's own
+# addresses only when the repository asks, and never on the ports of the
+# Mac's own services.
+
+LISTENING = frozenset({5000})
+SHUT = (5000, 6006, 9931)
+
+
+class WallsBuilt:
+    """Stands in for the copy's executor, and keeps the ports each wall shut."""
+
+    def __init__(self) -> None:
+        self.shut: list[tuple[int, ...] | None] = []
+
+    def __call__(
+        self, config: Config, clock: Clock, wall: CopyWall, shut: tuple[int, ...] | None
+    ) -> FakeExecutor:
+        del config, clock
+        self.shut.append(shut)
+        return FakeExecutor(Path(wall.work), lambda command: ENDED_WELL)
+
+
+def with_loopback(config: Config, loopback: bool) -> Config:
+    assert config.code is not None
+    repo = dataclasses.replace(config.code.repos[0], loopback=loopback)
+    code = dataclasses.replace(config.code, repos=(repo,))
+    return dataclasses.replace(config, code=code)
+
+
+def walls_of(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    loopback: bool,
+    handle: WorkspaceHandle,
+) -> list[tuple[int, ...] | None]:
+    built_walls = WallsBuilt()
+    monkeypatch.setattr(main, "copy_executor", built_walls)
+    monkeypatch.setattr(main, "listening_now", lambda: LISTENING)
+    config = with_loopback(coded(tmp_path, "2.57.0"), loopback)
+    Path(config.tools.work_dir).mkdir()
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    made_in(built.tooling, config, InMemoryBlobStore(1_000), handle)
+    return built_walls.shut
+
+
+@pytest.mark.parametrize(
+    ("loopback", "mode", "head_is_own", "shut"),
+    [
+        (True, "code", True, SHUT),
+        (False, "code", True, None),
+        (True, "review", True, SHUT),
+        (True, "review", False, None),
+    ],
+    ids=["asked", "not_asked", "own_review", "fork_review"],
+)
+def test_a_copy_s_wall_has_loopback_only_when_its_repository_asks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    loopback: bool,
+    mode: str,
+    head_is_own: bool,
+    shut: tuple[int, ...] | None,
+) -> None:
+    pull = None if mode == "code" else 4
+    handle = dataclasses.replace(
+        handle_in(tmp_path), mode=mode, pull=pull, head_is_own=head_is_own
+    )
+    assert walls_of(tmp_path, monkeypatch, loopback, handle) == [shut]
+
+
+def test_a_tests_wall_has_loopback_only_when_its_rules_ask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built_walls = WallsBuilt()
+    monkeypatch.setattr(main, "copy_executor", built_walls)
+    monkeypatch.setattr(main, "listening_now", lambda: LISTENING)
+    walls = main.tests_walls(coded(tmp_path, "2.57.0"), SystemClock())
+    wall = CopyWall(str(tmp_path / "tree"), str(tmp_path / "scratch"), (), "marker")
+    walls(wall, True)
+    walls(wall, False)
+    assert built_walls.shut == [SHUT, None]
+
+
+def test_a_wall_whose_shut_ports_cannot_be_read_has_no_loopback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built_walls = WallsBuilt()
+    monkeypatch.setattr(main, "copy_executor", built_walls)
+    monkeypatch.setattr(main, "listening_now", lambda: None)
+    walls = main.tests_walls(coded(tmp_path, "2.57.0"), SystemClock())
+    walls(CopyWall(str(tmp_path), str(tmp_path), (), "marker"), True)
+    assert built_walls.shut == [None]
