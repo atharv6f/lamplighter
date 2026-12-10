@@ -2,7 +2,8 @@
 
 import dataclasses
 import socket
-import stat
+import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -82,41 +83,51 @@ def test_ports_that_cannot_be_read_give_no_loopback() -> None:
     assert shut_ports(load_config(SETTINGS), lambda: None) is None
 
 
-def lsof_that(tmp_path: Path, code: int, prints: str) -> tuple[str, ...]:
-    """A made-up lsof that prints `prints` and ends with `code`."""
-    program = tmp_path / "lsof"
-    program.write_text(f"#!/bin/sh\nprintf '{prints}'\nexit {code}\n")
-    program.chmod(stat.S_IRWXU)
-    return (str(program),)
+def lsof_that(
+    code: int, prints: bytes
+) -> Callable[..., subprocess.CompletedProcess[bytes]]:
+    """A made-up lsof run that prints `prints` and ends with `code`."""
+
+    def run(argv: list[str], **options: object) -> subprocess.CompletedProcess[bytes]:
+        del options
+        assert argv[0] == "/usr/sbin/lsof"
+        return subprocess.CompletedProcess(argv, code, prints, b"")
+
+    return run
 
 
 @pytest.mark.parametrize(
     ("code", "prints", "ports"),
     [
-        (0, "p1\\nf2\\nn*:7004\\n", frozenset({7004})),
-        (1, "", frozenset[int]()),
-        (1, "p1\\nf2\\nn*:7004\\n", None),
-        (2, "", None),
+        (0, b"p1\nf2\nn*:7004\n", frozenset({7004})),
+        (1, b"", frozenset[int]()),
+        (1, b"p1\nf2\nn*:7004\n", None),
+        (2, b"", None),
     ],
     ids=["listed", "none_listening", "said_one_and_printed", "failed"],
 )
 def test_lsof_s_end_says_whether_its_list_is_whole(
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     code: int,
-    prints: str,
+    prints: bytes,
     ports: frozenset[int] | None,
 ) -> None:
-    monkeypatch.setattr(
-        shut_ports_module, "LISTENING", lsof_that(tmp_path, code, prints)
-    )
+    monkeypatch.setattr(shut_ports_module.subprocess, "run", lsof_that(code, prints))
     assert listening_now() == ports
 
 
-def test_a_missing_lsof_gives_no_ports(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "error",
+    [FileNotFoundError(2, "No such file"), subprocess.TimeoutExpired("lsof", 10)],
+    ids=["missing", "too_slow"],
+)
+def test_an_lsof_that_cannot_answer_gives_no_ports(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
-    monkeypatch.setattr(shut_ports_module, "LISTENING", (str(tmp_path / "none"),))
+    def run(argv: list[str], **options: object) -> subprocess.CompletedProcess[bytes]:
+        raise error
+
+    monkeypatch.setattr(shut_ports_module.subprocess, "run", run)
     assert listening_now() is None
 
 

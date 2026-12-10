@@ -9,11 +9,6 @@ from urllib.parse import urlsplit
 from lamplighter.app.config import Config
 from lamplighter.core import SCREEN_PORTS
 
-# Every TCP port a process of yours listens on, one `n<address>:<port>`
-# line each. That is wider on purpose than the programs the service
-# started: Phoenix, the local model and the screen are launchd agents of
-# their own, not its children, and no program of yours should be reached.
-LISTENING = ("/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn")
 _LSOF_SECONDS = 10
 _SCHEME_PORTS = {"http": 80, "https": 443}
 _log = logging.getLogger(__name__)
@@ -36,7 +31,7 @@ def ports_named(config: Config) -> frozenset[int]:
 
 
 def listening_ports_of(output: bytes) -> frozenset[int]:
-    """Give the ports in the field output of `LISTENING`."""
+    """Give the ports in lsof's field output of names, `-Fn`."""
     ports: set[int] = set()
     for line in output.decode(errors="replace").splitlines():
         # Only the name lines; the others name the process and the file.
@@ -48,10 +43,20 @@ def listening_ports_of(output: bytes) -> frozenset[int]:
 
 
 def listening_now() -> frozenset[int] | None:
-    """Give the ports your processes listen on now, or None when lsof failed."""
+    """Give the ports your processes listen on now, or None when lsof failed.
+
+    It reads every TCP port a process of yours listens on, one
+    `n<address>:<port>` line each. That is wider on purpose than the
+    programs the service started: Phoenix, the local model and the screen
+    are launchd agents of their own, not its children, and no program of
+    yours should be reached.
+    """
     try:
         done = subprocess.run(
-            LISTENING, capture_output=True, timeout=_LSOF_SECONDS, check=False
+            ["/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"],
+            capture_output=True,
+            timeout=_LSOF_SECONDS,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         _log.warning("The listening ports could not be read: %s", error)
