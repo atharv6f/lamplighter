@@ -648,14 +648,17 @@ def test_a_check_writes_only_in_its_scratch_folder(place: Place) -> None:
 def test_a_check_cannot_start_a_program_left_in_its_folders(
     place: Place, folder: str
 ) -> None:
-    left = getattr(place, folder) / "tmp-echo"
-    # Only the bytes: the system's own flags on /bin/echo cannot be copied.
-    shutil.copyfile("/bin/echo", left)
+    left = getattr(place, folder) / "tmp-python"
+    # A copy of the tests' own Python, not of a program of the system: macOS
+    # kills a copy of its own programs, such as /bin/echo, wherever it runs,
+    # so that copy would prove nothing either way. Only the bytes are copied.
+    shutil.copyfile(os.path.realpath(sys.executable), left)
     left.chmod(0o755)
-    started = place.run(str(left), "made-up", profile="check")
+    says = ("-I", "-S", "-c", "print('made-up')")
+    started = place.run(str(left), *says, profile="check")
     # The same program starts under the run's own profile, so the refusal
     # is the check's rule and not a broken copy.
-    allowed = place.run(str(left), "made-up")
+    allowed = place.run(str(left), *says)
     assert started.exit_code != 0 and b"made-up" not in started.output
     assert allowed.exit_code == 0 and allowed.output == b"made-up\n"
 
