@@ -58,4 +58,5 @@ def child_spec(parent: RunSpec, brief: SubRunBrief) -> RunSpec:
         depth=brief.depth,
         workspace=None,
         asked=None,
+        shows_reply=False,
     )

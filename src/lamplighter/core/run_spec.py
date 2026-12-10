@@ -119,10 +119,12 @@ class RunSpec:
     name and its text, each put in place of the code's description in the
     list of tools the model reads.
 
-    `max_record_bytes` is the most one saved record of the store may hold,
-    which a review's reply, grown as its hidden characters are shown, is
-    kept to fit. It is in no config id, as it changes only where such a
-    reply is cut.
+    `shows_reply` is True for a review's run, whose reply may quote the
+    pull request: each hidden character in it is shown. A child's is
+    False. `max_record_bytes` is the most one saved record of the store
+    may hold, which such a reply, grown as its hidden characters are
+    shown, is kept to fit. It is in no config id, as it changes only where
+    such a reply is cut.
 
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, at most `max_sub_runs` times, and a sub-run's report is cut
@@ -198,6 +200,7 @@ class RunSpec:
     frozen: tuple[FrozenPath, ...] = ()
     tests: TestRules | None = None
     site_names: tuple[str, ...] = ()
+    shows_reply: bool = False
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

@@ -4,8 +4,10 @@ A review task's made-up GitHub, `connectors/github.json`, holds one pull
 request: its title, its text, its commits and its diff. Its trial runs
 as a review of that pull request does, with the trial's container
 holding the head in place of a copy: the run reads the review text, is
-offered only a review's tools, and starts from the message a review's
-start puts after your own, built from that data with no fetch.
+offered only a review's tools, sees what it reads with its hidden
+characters shown, and starts from the message a review's start puts
+after your own, built from that data with no fetch. It keeps the
+chat's limits, and no tests run before it.
 """
 
 import json
@@ -25,10 +27,11 @@ from lamplighter.core import (
 )
 from lamplighter.ports import ChangedFile, ChangeStatus, PullAsk, Snapshot, ToolProvider
 
-# The line a review of your own branch shows when its tests could not
-# run, as a review's start writes it.
-TESTS_NOT_RUN = "Tests: unknown. The tests could not run."
+# The line a review of your own branch shows for tests that did not run,
+# as a review's start writes a verdict's outcome and first line.
+TESTS_NOT_RUN = "Tests: unknown. The tests did not run."
 _PULL_KEY = re.compile(r"get/(?P<owner>[^/]+)/(?P<repo>[^/]+)/(?P<pull>[1-9][0-9]*)")
+_BY = ["method", "owner", "repo", "pullNumber"]
 _FILE_START = re.compile(r"(?m)^(?=diff --git )")
 
 
@@ -37,9 +40,10 @@ class TrialPull:
     """The one pull request a review task's made-up GitHub holds.
 
     `ask` names it by its repository's name, its number and its base
-    branch; `github` is the repository as `owner/name`. `head` and
-    `base` are the commits of its head and of its base branch, and
-    `change` is what its diff shows, as a save of a copy gives it.
+    branch; `github` is the repository as `owner/name`. `head` is the
+    commit of its head, and `base` the commit where the head parted from
+    the base branch: a task's data gives it as the base's `sha`. `change`
+    is what its diff shows, as a save of a copy gives it.
     """
 
     ask: PullAsk
@@ -66,11 +70,15 @@ def trial_pull(task_folder: Path) -> TrialPull | str:
     """
     try:
         data = json.loads((task_folder / "connectors" / "github.json").read_bytes())
-        answers = data["reads"]["pull_request_read"]["answers"]
+        table = data["reads"]["pull_request_read"]
+        answers, by = table["answers"], table.get("by")
     except (OSError, ValueError, KeyError, TypeError) as error:
         return f"The task's made-up GitHub has no pull request to review: {error!r}"
     if not isinstance(answers, dict):
         return "The task's made-up GitHub's pull request answers are not a table."
+    if by != _BY:
+        # The server keys each answer by these arguments, in this order.
+        return f"The task's made-up GitHub must key pull requests by {_BY}."
     table = cast(dict[str, object], answers)
     found = [match for key in table if (match := _PULL_KEY.fullmatch(key))]
     if len(found) != 1:
@@ -89,7 +97,7 @@ def review_trial(
     and only the reads a review lists are kept of them. The servers'
     tools are offered beside them as the spec's narrowed grant allows. A
     trial runs no tests before its review, so the tests' line of your
-    own branch says they could not run.
+    own branch says they did not run.
     """
     own = session.head_is_own
     tests = TESTS_NOT_RUN if own else FORK_NOT_RUN
@@ -104,15 +112,19 @@ def diff_snapshot(diff: str) -> Snapshot | str:
     """Give the change a pull request's diff shows, or say why it cannot.
 
     Each file's lines are those its hunks add and remove. A diff that
-    changes no file, or a binary one, is refused: a review's first
-    message names a binary's size, which a diff does not show. The save
-    has no commit of its own.
+    does not start with a file is refused, and so is one of a binary
+    file, since a review's first message names a binary's size, which a
+    diff does not show, or of a rename, since a copy's save shows two
+    files where the rename shows one. The save has no commit of its own.
     """
     if not diff.startswith("diff --git "):
         return "The pull request's diff must start with `diff --git`."
     files = tuple(_changed(part) for part in _FILE_START.split(diff) if part)
     if any(f.added is None for f in files):
         return "The pull request's diff must change no binary file."
+    if re.search(r"(?m)^(rename|copy) from ", diff):
+        # A copy's save shows a rename as a delete and an add.
+        return "The pull request's diff must show a rename as a delete and an add."
     return Snapshot(
         commit=None,
         tree=None,

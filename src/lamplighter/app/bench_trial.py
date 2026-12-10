@@ -44,6 +44,7 @@ from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.visible_results import VisibleResults
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
     NO_SCREEN,
@@ -467,13 +468,17 @@ def _review_session(
     servers: tuple[ToolProvider, TrialLinks | None],
 ) -> tuple[RunSpec, _Built] | str:
     # A review lists only its reads of the built-in tools, so those are
-    # narrowed before the task's servers are joined to them again.
+    # narrowed before the task's servers are joined to them again. What it
+    # reads, the servers' answers too, shows its hidden characters, as in
+    # a review's copy, and its children read through the same tools.
     pull = trial_pull(request.task_folder)
     if isinstance(pull, str):
         return pull
     bare, links = servers
+    if links is None:
+        raise ValueError("a review task's pull request is on its made-up GitHub")
     review = review_trial(spec, bare, session, pull)
-    tools = review.tools if links is None else JoinedTools(review.tools, links.tools)
+    tools = VisibleResults(JoinedTools(review.tools, links.tools))
     tooling = dataclasses.replace(built.tooling, tools=tools)
     return review.spec, dataclasses.replace(
         built, tooling=tooling, opening=review.opening

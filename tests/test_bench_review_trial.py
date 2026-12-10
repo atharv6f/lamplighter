@@ -9,16 +9,26 @@ import json
 from pathlib import Path
 from typing import Any
 
+from lamplighter.adapters import ScriptedReply
 from lamplighter.app.bench_review import (
     TESTS_NOT_RUN,
     diff_snapshot,
     trial_pull,
 )
 from lamplighter.core import FORK_NOT_RUN
-from lamplighter.ports import USER_MESSAGE, ModelRequest, Snapshot, TextPart
+from lamplighter.ports import (
+    USER_MESSAGE,
+    ModelRequest,
+    Snapshot,
+    TextPart,
+    review_rules,
+    verdict_on_tests,
+)
 from tests.model_by_request import ModelByRequest
+from tests.test_bench_coding_trial import results
 from tests.test_bench_connectors import call
-from tests.test_bench_trial import DONE, Trial, playing, saved_events
+from tests.test_bench_trial import DONE, USAGE, Trial, playing, saved_events
+from tests.workspace_kit import CODE_RULES
 
 PULL = "made-up-shop/kiosk/7"
 DIFF = (
@@ -155,6 +165,32 @@ def test_a_binary_file_in_the_diff_is_refused() -> None:
         )
 
 
+def test_a_rename_in_the_diff_is_refused() -> None:
+    # A copy's save shows it as two files, so the count would differ.
+    renamed = (
+        "diff --git a/a.py b/b.py\nsimilarity index 100%\n"
+        "rename from a.py\nrename to b.py\n"
+    )
+    said = diff_snapshot(renamed)
+    assert said == "The pull request's diff must show a rename as a delete and an add."
+
+
+def test_a_pull_request_keyed_another_way_is_refused(tmp_path: Path) -> None:
+    # The made-up server finds an answer by its arguments in `by`'s order.
+    github = with_pull()
+    github["reads"]["pull_request_read"]["by"] = [
+        "owner",
+        "repo",
+        "pullNumber",
+        "method",
+    ]
+    review_task(tmp_path, own=True, github=github)
+    said = trial_pull(tmp_path)
+    assert isinstance(said, str) and said.startswith(
+        "The task's made-up GitHub must key"
+    )
+
+
 def test_a_diff_that_does_not_start_with_a_file_is_refused() -> None:
     assert isinstance(diff_snapshot(""), str)
     assert isinstance(diff_snapshot(f"Made-up words first.\n{DIFF}"), str)
@@ -186,6 +222,13 @@ def test_a_pull_request_with_no_diff_is_refused(tmp_path: Path) -> None:
         trial_pull(tmp_path)
         == "The task's made-up GitHub has no diff of its pull request."
     )
+
+
+def test_the_tests_line_is_a_verdict_on_tests_that_did_not_run() -> None:
+    change = diff_snapshot(DIFF)
+    assert isinstance(change, Snapshot)
+    verdict = verdict_on_tests(change, None, review_rules(CODE_RULES), ())
+    assert f"Tests: {verdict.outcome}. {verdict.evidence[0].text}" == TESTS_NOT_RUN
 
 
 # The trial.
@@ -291,3 +334,26 @@ def test_a_review_task_with_no_pull_request_stops_the_trial_as_the_bench_s(
     record = trial.run(playing(DONE))
     assert (record.gradable, record.infra_reason) == (False, "harness_failure")
     assert record.run_detail == ONE_PULL
+
+
+def test_what_a_review_trial_reads_shows_its_hidden_characters(
+    tmp_path: Path,
+) -> None:
+    # The made-up GitHub writes its answers as JSON with every character
+    # past ASCII escaped, so a file of the head is where one can hide.
+    trial = review_trial(tmp_path, own=True)
+    (trial.work / "prices.py").write_text("RATE = 2  # made up\u202e\n")
+    model = playing(call("r1", "read_file", {"path": "prices.py"}), DONE)
+    assert trial.run(model).gradable
+    (result,) = results(model)
+    assert "made up⟨U+202E⟩" in result
+    assert "\u202e" not in result
+
+
+def test_a_review_trial_s_reply_shows_its_hidden_characters(tmp_path: Path) -> None:
+    trial = review_trial(tmp_path, own=True)
+    hidden = ScriptedReply((TextPart(text="Fine.\u200b"),), "end", USAGE)
+    assert trial.run(playing(hidden)).gradable
+    # The model's own reply is kept as it came; the reply it gives is shown.
+    (ready,) = [e.payload for e in saved_events(trial) if e.type == "reply_ready"]
+    assert str(ready["text"]).startswith("Fine.⟨U+200B⟩\n\n")

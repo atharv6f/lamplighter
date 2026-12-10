@@ -486,3 +486,23 @@ def test_a_trial_s_review_config_id_changes_with_the_chat_the_text_and_the_head(
         ),
     ]
     assert first not in {spec.config_id for spec in others}
+
+
+def test_a_review_s_reply_is_shown_and_its_explorer_s_report_is_not() -> None:
+    # The explorer reads through the review's tools, which show what it
+    # reads; its report is shown no further, as before.
+    review = reviewed()
+    assert review.shows_reply and trial_reviewed().shows_reply
+    brief = SubRunBrief(
+        child="sub-made-up",
+        kind="explore",
+        text="Find where the prices are added up.",
+        max_steps=10,
+        max_seconds=100,
+        max_tokens=1_000,
+        max_micro_dollars=1_000,
+        depth=1,
+        settings={},
+    )
+    assert not child_spec(review, brief).shows_reply
+    assert not coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL).shows_reply

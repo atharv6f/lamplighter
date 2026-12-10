@@ -186,10 +186,12 @@ def trial_review_spec(
     """Give the spec of a bench trial's run of a review task. Pure.
 
     The trial's container holds the head, so the run has no workspace, as
-    a coding trial's has none. It reads the review text right after the
-    order of authority, and is a review's run as `review_spec` gives it in
-    every other way. Its config id is worked out from the chat's, that
-    text and whose head it is; its portable id stays the chat's.
+    a coding trial's has none, and it keeps the chat's work folder, limits
+    and no test rules, as a coding trial keeps the chat's folder and
+    limits. It reads the review text right after the order of authority,
+    and has a review's rules, grant, sub-runs and shown reply. Its config
+    id is worked out from the chat's, that text and whose head it is; its
+    portable id stays the chat's.
     """
     text = review_text(review, github)
     hashed = saved_json(
@@ -218,6 +220,7 @@ def _reviewing(reading: RunSpec, chat: RunSpec, head_is_own: bool) -> RunSpec:
         sub_runs=explorer if head_is_own else (),
         site_names=(),
         memory=None,
+        shows_reply=True,
     )
 
 
