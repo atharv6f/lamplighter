@@ -42,15 +42,16 @@ async def run_tests(
         return base
     before = verdict_before_tests(snapshot, rules, base)
     if before is not None:
-        return _result(before, footer_result(snapshot, before, None))
+        return tests_result(before, footer_result(snapshot, before, None))
     report = await runner.run(test_job_of(workspace_id, snapshot, rules))
     if report.ended == "stopped":
         raise asyncio.CancelledError
     verdict = verdict_on_tests(snapshot, report, rules, base)
-    return _result(verdict, footer_result(snapshot, verdict, report))
+    return tests_result(verdict, footer_result(snapshot, verdict, report))
 
 
-def _result(verdict: CheckVerdict, tests: TestsOnTree | None) -> ToolResult:
+def tests_result(verdict: CheckVerdict, tests: TestsOnTree | None) -> ToolResult:
+    """Give the tool result of a verdict: its outcome, then each item of evidence."""
     # The outcome, then each item of evidence on its own line. A fail is
     # an answer the agent works from, not an error of the call.
     lines = [f"Tests: {verdict.outcome}.", *(item.text for item in verdict.evidence)]
