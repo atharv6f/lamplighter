@@ -380,7 +380,10 @@ def test_status_names_a_promotion_and_a_revert_as_what_made_a_config_active(
     commands.add(*rows)
     assert commands.run("status") == 0
     made_active = rows[-1]
+    # The promotion's skill goes into your folder first, which the command
+    # makes, as it was not there.
     assert commands.out.getvalue().startswith(
+        "Wrote skills/read-first/SKILL.md in your folder.\n"
         f"In use: {second}, since {made_active.at}, by the promoted row"
         f" {made_active.row_id}.\n"
     )
@@ -389,6 +392,7 @@ def test_status_names_a_promotion_and_a_revert_as_what_made_a_config_active(
     commands.out = io.StringIO()
     assert commands.run("status") == 0
     assert commands.out.getvalue().startswith(
+        "Removed skills/read-first/SKILL.md from your folder.\n"
         f"In use: {first}, since {back.at}, by the reverted row {back.row_id}.\n"
     )
 

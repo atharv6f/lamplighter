@@ -3,6 +3,7 @@
 import asyncio
 import errno
 import os
+import shutil
 import stat
 from pathlib import Path
 
@@ -140,6 +141,35 @@ def test_a_new_skill_gets_a_folder_of_its_own(own: Own) -> None:
     assert stat.S_IMODE(folder.stat().st_mode) == 0o700
 
 
+def test_a_promotion_makes_your_folder_when_it_is_not_there(own: Own) -> None:
+    # A folder that is not there is read as empty, so the config in use
+    # holds no skill until the promotion writes one.
+    shutil.rmtree(own.own)
+    active = own.stored(own.base)
+    rows = whole_rollout(own.old, active)
+    assert own.writes(rows) == FolderWrites(
+        (f"Wrote {SKILL_FILE} in your folder.",), ()
+    )
+    assert own.text(SKILL_FILE) == SKILL
+    assert stat.S_IMODE(own.own.stat().st_mode) == 0o700
+    assert own.writes(rows) == FolderWrites((), ())
+
+
+def test_with_no_folder_of_yours_only_a_new_file_makes_it(own: Own) -> None:
+    rows = whole_rollout(own.new, own.old)
+    shutil.rmtree(own.own)
+    # A changed skill has no copy to write over.
+    assert own.writes(rows) == FolderWrites(
+        (f"Your folder has no {SKILL_FILE} now, so none was written.",), ()
+    )
+    assert not own.own.exists()
+    # A revert that takes a new skill away has nothing to take.
+    active = own.stored(own.base)
+    gone = [*whole_rollout(own.old, active), reverted(active, own.old)]
+    assert own.writes(gone) == FolderWrites((), ())
+    assert not own.own.exists()
+
+
 def test_a_revert_of_a_promotion_puts_the_old_text_back(own: Own) -> None:
     rows = whole_rollout(own.new, own.old)
     own.writes(rows)
@@ -270,16 +300,20 @@ def test_a_folder_that_cannot_be_written_is_said_and_tried_again(own: Own) -> No
         " was left as it is.",
     )
     own.unmarked()
-    own_gone = own.own.rename(own.own.parent / "gone")
-    try:
-        failed = own.writes(rows)
-    finally:
-        own_gone.rename(own.own)
+    # A new skill for a folder that cannot be made, as the folder above it
+    # is not there either. Nothing is marked done, so it is tried again.
+    new_skill = whole_rollout(own.old, own.stored(own.base))
+    nowhere = own.own.parent / "not-there" / "own"
+    failed = asyncio.run(
+        owed_writes(new_skill, own.configs, nowhere, own.done_file, own.ids)
+    )
+    assert not isinstance(failed, Failure), failed
     assert failed.done == ()
     assert failed.failed == (
         f"{SKILL_FILE} could not be written in your folder: No such file or"
         " directory. The next lamplighter command tries again.",
     )
+    assert not own.done_file.exists()
 
 
 def test_your_draft_is_said_to_differ_from_the_config_in_use(own: Own) -> None:

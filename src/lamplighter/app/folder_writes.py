@@ -217,33 +217,16 @@ def _loop_files(record: JsonObject) -> dict[str, str]:
 def _write(
     own_dir: Path, name: str, old: str | None, new: str | None, ids: IdSource
 ) -> str | Failure | None:
-    # The record's checks let a skill hold only SKILL.md and plainly named
-    # references, and its name and a tool's are plain too, so no part of
-    # `name` is empty, "." or "..".
-    *folders, file = name.split("/")
     try:
-        with ExitStack() as stack:
-            chain = _walk(stack, own_dir, folders)
-            if isinstance(chain, str):
-                return f"Your copy of {name} {chain}, so it was left as it is."
-            found = _found(chain, len(folders), file, old, new)
-            if found == _encoded(new):
-                # A removal cut short before its folders went is finished.
-                return _tidied(chain, folders) if new is None else None
-            if isinstance(found, str):
-                return f"Your copy of {name} {found}, so it was left as it is."
-            if found is None and old is not None:
-                return f"Your folder has no {name} now, so none was written."
-            if found != _encoded(old):
-                return (
-                    f"Your copy of {name} differs from both, so it was left as it is."
-                )
+        if not os.path.lexists(own_dir):
+            # A folder that is not there is read as holding nothing: no
+            # copy to take away or to write over, only a new file to make.
             if new is None:
-                os.unlink(file, dir_fd=chain[-1])
-                flush(chain[-1])
-                return _tidied(chain, folders) or f"Removed {name} from your folder."
-            _replace(_made(stack, chain, folders), file, new.encode(), ids)
-            return f"Wrote {name} in your folder."
+                return None
+            if old is not None:
+                return f"Your folder has no {name} now, so none was written."
+            _make_own(own_dir)
+        return _write_in(own_dir, name, old, new, ids)
     except OSError as error:
         return Failure(
             kind="unavailable",
@@ -252,6 +235,48 @@ def _write(
             " The next lamplighter command tries again.",
             source="folder",
         )
+
+
+def _write_in(
+    own_dir: Path, name: str, old: str | None, new: str | None, ids: IdSource
+) -> str | None:
+    # The record's checks let a skill hold only SKILL.md and plainly named
+    # references, and its name and a tool's are plain too, so no part of
+    # `name` is empty, "." or "..".
+    *folders, file = name.split("/")
+    with ExitStack() as stack:
+        chain = _walk(stack, own_dir, folders)
+        if isinstance(chain, str):
+            return f"Your copy of {name} {chain}, so it was left as it is."
+        found = _found(chain, len(folders), file, old, new)
+        if found == _encoded(new):
+            # A removal cut short before its folders went is finished.
+            return _tidied(chain, folders) if new is None else None
+        if isinstance(found, str):
+            return f"Your copy of {name} {found}, so it was left as it is."
+        if found is None and old is not None:
+            return f"Your folder has no {name} now, so none was written."
+        if found != _encoded(old):
+            return f"Your copy of {name} differs from both, so it was left as it is."
+        if new is None:
+            os.unlink(file, dir_fd=chain[-1])
+            flush(chain[-1])
+            return _tidied(chain, folders) or f"Removed {name} from your folder."
+        _replace(_made(stack, chain, folders), file, new.encode(), ids)
+        return f"Wrote {name} in your folder."
+
+
+def _make_own(own_dir: Path) -> None:
+    # Your folder is read as holding nothing when it is not there, so the
+    # first file the loop writes makes it, private to you, as the folders
+    # below it are made. The folder above it is opened as your folder's
+    # path is read, following links.
+    above = os.open(own_dir.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.mkdir(own_dir.name, 0o700, dir_fd=above)
+        flush(above)
+    finally:
+        os.close(above)
 
 
 def _walk(stack: ExitStack, own_dir: Path, folders: Sequence[str]) -> list[int] | str:
