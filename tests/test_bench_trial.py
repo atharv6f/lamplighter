@@ -6,6 +6,7 @@ import io
 import os
 import shlex
 import socket
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
@@ -208,10 +209,11 @@ class Trial:
         self.settings.write_text(settings_text or quick_settings())
         for made in ("work", "scratch/home", "scratch/tmp"):
             (self.folder / "box" / made).mkdir(parents=True)
-        # The task's own folder, with no pages or connectors unless a test
-        # adds them.
+        # The task's own folder, with a task.toml of no session and no
+        # pages or connectors unless a test adds them.
         self.task = tmp_path / "task"
         self.task.mkdir()
+        (self.task / "task.toml").write_text('[metadata]\ngroup = "files"\n')
         self.export_fails = False
         self.closed: list[str] = []
         self.screen: ResultScreen | None = None
@@ -295,6 +297,9 @@ class Trial:
             reader=self._reader,
             fakes=bench_fakes(),
             links=bench_links,
+            python=sys.executable,
+            test_runs=str(self.folder.parent / "runs"),
+            tests_user=(os.getuid(), os.getgid()),
         )
 
     def _reader(self, browser: BrowserSettings, pages: Path, log: Path) -> OpenChild:

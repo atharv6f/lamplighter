@@ -59,10 +59,13 @@ from lamplighter.bench.sign_flip import SignCounts, sign_counts
 from lamplighter.bench.split import DEV_PLACES, Split, split, split_added
 from lamplighter.bench.task_rules import (
     GROUPS,
+    IMAGE_PYTHON,
     PINNED_IMAGE,
     REQUIRED,
     RULE_PREFIX,
     RULES_FILE,
+    TESTS_RUNS,
+    TESTS_USER,
     TaskForm,
     task_faults,
 )
@@ -106,10 +109,13 @@ __all__ = [
     "stays_up",
     "DEV_PLACES",
     "GROUPS",
+    "IMAGE_PYTHON",
     "PINNED_IMAGE",
     "REQUIRED",
     "RULE_PREFIX",
     "RULES_FILE",
+    "TESTS_RUNS",
+    "TESTS_USER",
     "Split",
     "TaskFile",
     "split",

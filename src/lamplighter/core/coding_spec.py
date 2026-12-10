@@ -2,9 +2,10 @@
 
 import dataclasses
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text
+from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text, trial_coding_text
 from lamplighter.core.connector_grant import narrowed_sets
 from lamplighter.core.policy import Rule
 from lamplighter.core.review_text import PULL_REQUEST_READ, review_text
@@ -121,6 +122,31 @@ def job_coding_spec(
     )
     check = CheckRef(check_id_of_tests(rules.repo), rules_hash(rules))
     return dataclasses.replace(coding_spec(spec, handle, rules, own, wall), check=check)
+
+
+def trial_coding_spec(
+    spec: RunSpec, rules: TestRules, open_folders: Sequence[str]
+) -> RunSpec:
+    """Give the spec of a bench trial's run of a coding task. Pure.
+
+    The trial's container is its copy, so the run has no workspace: no
+    save, no mark, and no reviewer, which reads a saved change. It reads
+    the trial's coding text right after the order of authority, and it
+    carries the task's test rules, as a coding run's spec does; with no
+    saved copy, its reply's footer names none. Its config id is
+    worked out from the chat's and from the rules and that text; its
+    portable id stays the chat's, as a coding run's does, so the run set
+    planned on the config takes its trials. `open_folders` are the
+    protected folders the work folder had at the trial's start.
+    """
+    text = trial_coding_text(rules, open_folders)
+    hashed = saved_json({"coding": spec.config_id, "tests": rules, "text": text})
+    return dataclasses.replace(
+        spec,
+        config_id=hashlib.sha256(hashed.encode("utf-8")).hexdigest(),
+        system_texts=_with_copy_text(spec.system_texts, text),
+        tests=rules,
+    )
 
 
 def review_spec(
