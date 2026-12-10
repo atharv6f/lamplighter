@@ -83,18 +83,7 @@ class CodingTools:
 
         Both work on the copy as saved right before the call.
         """
-        # The tests' text is your tests' output and the agent's own code,
-        # neither of which is text from outside.
-        tests = ToolEntry(
-            _SPEC,
-            "read",
-            self._output_cap,
-            taints=False,
-            outward=False,
-            outside=False,
-            seen_by_others=False,
-            saves_first=True,
-        )
+        tests = tests_entry(self._output_cap)
         if self._pushing is None:
             return (tests,)
         # A push is seen by whoever can read the remote, so it asks in a
@@ -123,7 +112,7 @@ class CodingTools:
     ) -> ToolResult | Failure:
         """Run `run_tests` on the copy's newest save."""
         if name != RUN_TESTS:
-            return _no_such(name, "a read")
+            return no_such_tool(name, "a read")
         if arguments:
             return ToolResult(NO_ARGUMENTS, True, "none")
         return await run_tests(
@@ -135,7 +124,7 @@ class CodingTools:
     ) -> Plan | ToolResult | Failure:
         """Plan a push of the copy's newest save."""
         if name != PUSH_BRANCH or self._pushing is None:
-            return _no_such(name, "a change")
+            return no_such_tool(name, "a change")
         problem = message_problem(arguments)
         if problem is not None:
             return ToolResult(problem, True, "none")
@@ -146,7 +135,7 @@ class CodingTools:
     ) -> ToolResult | Failure:
         """Push the commit the plan holds."""
         if name != PUSH_BRANCH or self._pushing is None:
-            return _no_such(name, "a change")
+            return no_such_tool(name, "a change")
         problem = message_problem(arguments)
         if problem is not None:
             return ToolResult(problem, True, "none")
@@ -159,7 +148,24 @@ class CodingTools:
         return await check_push(self._pushing, probe)
 
 
-def _no_such(name: str, kind: str) -> Failure:
+def tests_entry(output_cap: int) -> ToolEntry:
+    """Give `run_tests`'s entry, which reads the copy as saved right before it."""
+    # The tests' text is your tests' output and the agent's own code,
+    # neither of which is text from outside.
+    return ToolEntry(
+        _SPEC,
+        "read",
+        output_cap,
+        taints=False,
+        outward=False,
+        outside=False,
+        seen_by_others=False,
+        saves_first=True,
+    )
+
+
+def no_such_tool(name: str, kind: str) -> Failure:
+    """Give the failure of a call to a coding tool that is not there."""
     return Failure(
         kind="invalid_input",
         effect="none",
