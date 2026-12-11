@@ -1,0 +1,12 @@
+{"jsonrpc":"2.0","id":1,"method":"status.get","params":{}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"The first call on a connection is link.hello.","data":{"kind":"invalid_input","effect":"none","reason":"bad_request","message":{"text":"The first call on a connection is link.hello.","source":"harness","unseen":[],"cut":false,"whole":null},"retry_after_ms":null,"challenge":null,"detail":null}}}
+{"jsonrpc":"2.0","id":2,"method":"made_up.call","params":{}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"The first call on a connection is link.hello.","data":{"kind":"invalid_input","effect":"none","reason":"bad_request","message":{"text":"The first call on a connection is link.hello.","source":"harness","unseen":[],"cut":false,"whole":null},"retry_after_ms":null,"challenge":null,"detail":null}}}
+{"jsonrpc":"2.0","id":3,"method":"link.hello","params":{"protocols":[9],"client":{"name":"test","version":"0.0.1"}}}
+{"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"The service speaks another version of the link. Update the client.","data":{"kind":"invalid_input","effect":"none","reason":"version_not_spoken","message":{"text":"The service speaks another version of the link. Update the client.","source":"harness","unseen":[],"cut":false,"whole":null},"retry_after_ms":null,"challenge":null,"detail":null}}}
+{"jsonrpc":"2.0","id":4,"method":"link.hello","params":{"protocols":[1],"client":{"name":"test","version":"0.0.1"}}}
+{"jsonrpc":"2.0","id":4,"result":{"protocol":1,"minor":0,"role":"service","capabilities":["link"],"limits":{"frame_bytes":1048576,"page":200,"text_chars":16000},"owner":{"zone":null,"phone_paired":false},"proofs":["presence","code"],"code_revision":"0a1b2c3"}}
+{"jsonrpc":"2.0","id":5,"method":"made_up.call","params":{}}
+{"jsonrpc":"2.0","id":5,"error":{"code":-32000,"message":"This service does not offer made_up.call.","data":{"kind":"invalid_input","effect":"none","reason":"not_offered","message":{"text":"This service does not offer made_up.call.","source":"harness","unseen":[],"cut":false,"whole":null},"retry_after_ms":null,"challenge":null,"detail":null}}}
+{"jsonrpc":"2.0","id":6,"method":"status.get","params":{"made_up_field":1}}
+{"jsonrpc":"2.0","id":6,"error":{"code":-32000,"message":"made_up_field: is not a field here.","data":{"kind":"invalid_input","effect":"none","reason":"bad_request","message":{"text":"made_up_field: is not a field here.","source":"harness","unseen":[],"cut":false,"whole":null},"retry_after_ms":null,"challenge":null,"detail":null}}}
