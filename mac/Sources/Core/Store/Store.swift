@@ -49,9 +49,6 @@ import Observation
     /// The `head_pos` of the last snapshot. A question item at or before it is
     /// a replay, and does not open or close a question.
     var snapshotHead: Pos?
-    /// The sessions deleted on this connection, each with the place of its
-    /// deletion, so a slower read cannot bring one back.
-    var deletedSessions: [SessionId: Pos] = [:]
 
     /// Makes an empty store.
     public init() {}
@@ -86,7 +83,6 @@ import Observation
         caughtUp = false
         writtenAt = [:]
         snapshotHead = nil
-        deletedSessions = [:]
     }
 }
 

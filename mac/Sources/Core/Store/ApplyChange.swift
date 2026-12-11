@@ -26,7 +26,6 @@ extension Store {
     /// but it is not current until the next connection catches up.
     public func applyConnectionLost() {
         caughtUp = false
-        deletedSessions = [:]
     }
 
     private func apply(_ change: Change, at place: Pos) -> [StoreFollowUp] {
@@ -91,10 +90,11 @@ extension Store {
         return keysChanged ? [.readAgain(Calls.keyList.row)] : []
     }
 
+    /// The deletion's place stays noted for the session, so neither an older
+    /// change nor a read made before the deletion brings it back.
     private func dropSession(_ id: SessionId, at place: Pos) {
         sessions[id] = nil
         noteWritten(.session(id), at: place)
-        deletedSessions[id] = place
         runs = runs.filter { $0.value.session != id }
         for question in openQuestions.values where question.session == id {
             closeQuestion(question.id, at: place)
