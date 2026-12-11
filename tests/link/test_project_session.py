@@ -1,0 +1,353 @@
+"""The fold's cases for a session: its start, its mode, outside text, and waiting."""
+
+from dataclasses import replace
+
+import pytest
+
+from lamplighter.core import harness_texts
+from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.project_session import (
+    FIRST_WORDS,
+    first_words,
+    read_outside,
+    waiting_session,
+)
+from lamplighter.core.link.session_fold import session_mode
+from lamplighter.ports import (
+    Inbound,
+    PullAsk,
+    Sender,
+    SubRunOrigin,
+    WorkspaceAsk,
+    owner_records,
+)
+from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.owner_records import ItemChange, MarkerItem, SessionChange
+from tests.link.made_events import SESSION, Log, at
+
+PARENT = "p" * 64
+NOTHING_OUTSIDE = Outside()
+DIGEST = owner_records.JobName(job="digest", private=False, rehearsal=False)
+
+
+def _session(folded: Folded) -> owner_records.Session:
+    assert folded.fold.session is not None
+    return folded.fold.session
+
+
+def _start(log: Log, outside: Outside = NOTHING_OUTSIDE, **more: JsonValue) -> Folded:
+    channel = more.pop("channel", "telegram")
+    assert isinstance(channel, str)
+    return fold(new_fold(SESSION, outside), log.started(channel, **more))
+
+
+def _markers(folded: Folded) -> list[MarkerItem]:
+    return [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, MarkerItem)
+    ]
+
+
+def test_the_start_makes_the_session_and_sends_it() -> None:
+    folded = _start(Log())
+    session = _session(folded)
+    assert folded.changes == (SessionChange(session=session),)
+    assert session.id == SESSION
+    assert (session.session_kind, session.began_on, session.reply_place) == (
+        "chat",
+        "phone",
+        "phone",
+    )
+    assert (session.mode, session.private, session.read_outside) == (
+        "auto",
+        False,
+        False,
+    )
+    assert (session.started_at, session.last_at) == (at(1), at(1))
+    assert (session.name, session.folder, session.run, session.question) == (
+        None,
+        None,
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("channel", "place"),
+    [("telegram", "phone"), ("phone", "phone"), ("terminal", "mac"), ("mac", "mac")],
+)
+def test_the_place_follows_the_channel(channel: str, place: str) -> None:
+    session = _session(_start(Log(), channel=channel))
+    assert (session.began_on, session.reply_place) == (place, place)
+
+
+def test_a_place_looked_up_outside_wins_over_the_channel() -> None:
+    session = _session(
+        _start(Log(), Outside(job=DIGEST, place="phone"), channel="jobs")
+    )
+    assert (session.session_kind, session.job, session.reply_place) == (
+        "job",
+        DIGEST,
+        "phone",
+    )
+
+
+@pytest.mark.parametrize(
+    ("channel", "outside", "parent", "kind"),
+    [
+        ("service", Outside(), None, "service"),
+        ("sub_run", Outside(place="mac"), PARENT, "helper"),
+        ("jobs", Outside(), None, "job"),
+        ("telegram", Outside(job=DIGEST), None, "job"),
+        ("terminal", Outside(), None, "chat"),
+    ],
+)
+def test_the_kind_of_session(
+    channel: str, outside: Outside, parent: str | None, kind: str
+) -> None:
+    more: dict[str, JsonValue] = {}
+    if parent is not None:
+        more["parent"] = {"session_id": parent, "run_id": "r", "intent_seq": 3}
+    session = _session(_start(Log(), outside, channel=channel, **more))
+    assert (session.session_kind, session.parent) == (kind, parent)
+
+
+def test_the_mode_the_session_started_in() -> None:
+    assert _session(_start(Log(), mode="ask")).mode == "ask"
+
+
+def test_a_mode_the_side_log_saved_first_wins_over_the_start() -> None:
+    log = Log()
+    early = fold(new_fold(SESSION, Outside()), log.mode("read_only", None))
+    assert (early.placed, early.changes) == (True, ())
+    started = fold(early.fold, log.started(mode="ask"))
+    assert _session(started).mode == "read_only"
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"channel": 3},
+        {"mode": "made_up"},
+        {"parent": "not a record"},
+        {"parent": {"run_id": "r"}},
+    ],
+    ids=["channel", "mode", "parent", "parent's id"],
+)
+def test_a_start_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
+    log = Log()
+    state = new_fold(SESSION, Outside())
+    event = log.started()
+    event = replace(event, payload={**event.payload, **more})
+    assert fold(state, event) == Folded(state, (), False)
+
+
+def test_a_mode_change_sends_the_session_and_a_mark() -> None:
+    log = Log()
+    started = _start(log)
+    folded = fold(started.fold, log.mode("ask", "auto"))
+    session = _session(folded)
+    assert session.mode == "ask"
+    assert folded.changes[0] == SessionChange(session=session)
+    [mark] = _markers(folded)
+    assert (mark.id, mark.marker, mark.at, mark.run) == (
+        "e2",
+        "mode_changed",
+        at(2),
+        None,
+    )
+    assert (mark.line.text, mark.line.source) == (
+        harness_texts.mode_changed("auto", "ask"),
+        "harness",
+    )
+
+
+def test_a_mode_changed_with_the_parent_says_so() -> None:
+    log = Log()
+    folded = fold(_start(log).fold, log.mode("read_only", "auto", by="parent"))
+    [mark] = _markers(folded)
+    assert mark.line.text == harness_texts.mode_follows_parent("auto", "read_only")
+
+
+def test_a_new_sessions_first_mode_makes_no_mark() -> None:
+    log = Log()
+    folded = fold(_start(log).fold, log.mode("ask", None))
+    assert _session(folded).mode == "ask"
+    assert _markers(folded) == []
+
+
+def test_the_newest_mode_wins_and_the_rule_falls_back_to_auto() -> None:
+    log = Log()
+    state = _start(log, mode="ask").fold
+    assert session_mode(state) == "ask"
+    for to, was in (("read_only", "ask"), ("auto", "read_only")):
+        state = fold(state, log.mode(to, was)).fold
+    assert session_mode(state) == "auto"
+    assert _session(Folded(state, (), True)).mode == "auto"
+    assert session_mode(new_fold(SESSION, Outside())) == "auto"
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"session": "o" * 64},
+        {"by": "someone"},
+        {"to": "made_up"},
+        {"was": "made_up"},
+    ],
+    ids=["another session", "by", "to", "was"],
+)
+def test_a_mode_change_that_does_not_fit_is_not_placed(
+    more: dict[str, JsonValue],
+) -> None:
+    log = Log()
+    state = _start(log).fold
+    event = log.mode("ask", "auto")
+    event = replace(event, payload={**event.payload, **more})
+    assert fold(state, event) == Folded(state, (), False)
+
+
+def test_the_first_outside_text_marks_the_session_once() -> None:
+    log = Log()
+    state = _start(log).fold
+    own = fold(state, log.message("my own words"))
+    assert not _session(own).read_outside
+    assert own.changes == ()
+    forwarded = fold(own.fold, log.message("forwarded words", outside=True))
+    session = _session(forwarded)
+    assert session.read_outside
+    [mark] = _markers(forwarded)
+    assert (mark.id, mark.run, mark.marker) == (
+        "e3/read_outside",
+        "run-1",
+        "read_outside",
+    )
+    assert mark.line.text == harness_texts.READ_OUTSIDE
+    again = fold(forwarded.fold, log.message("more outside", outside=True))
+    assert again.changes == ()
+
+
+def test_outside_text_in_a_change_of_the_session_sends_one_session() -> None:
+    log = Log()
+    state = _start(log).fold
+    # Illustration only: a case that changes the session on the same event
+    # as the first outside text, as a run's start will.
+    folded = Folded(
+        state, (SessionChange(session=_session(Folded(state, (), True))),), True
+    )
+    marked = read_outside(folded, log.message("forwarded", outside=True))
+    sessions = [
+        change for change in marked.changes if isinstance(change, SessionChange)
+    ]
+    assert len(sessions) == 1
+    assert sessions[0].session.read_outside
+
+
+def _row(**more: object) -> Inbound:
+    row = Inbound(
+        channel="telegram",
+        native_id="n1",
+        conversation=SESSION,
+        sender=Sender(id="owner", verified=True),
+        kind="message",
+        text="Find the made-up invoice",
+        sent_at=at(5),
+        received_at=at(6),
+    )
+    return replace(row, **more)  # type: ignore[arg-type]
+
+
+def _side(*modes: tuple[str, str | None]) -> SessionFold:
+    log = Log()
+    state = new_fold(SESSION, Outside())
+    for to, was in modes:
+        state = fold(state, log.mode(to, was)).fold
+    return state
+
+
+def test_a_waiting_session_is_built_from_its_row() -> None:
+    session = waiting_session(_row(private=True), _side(), "ask")
+    assert session.id == SESSION
+    assert (session.session_kind, session.began_on, session.reply_place) == (
+        "chat",
+        "phone",
+        "phone",
+    )
+    assert (session.private, session.mode) == (True, "ask")
+    assert (session.started_at, session.last_at) == (at(6), at(6))
+    assert session.first_words == first_words("Find the made-up invoice", False)
+    assert (session.run, session.question, session.parent) == (None, None, None)
+
+
+def test_a_waiting_session_takes_the_side_logs_mode_over_the_default() -> None:
+    side = _side(("read_only", None), ("ask", "read_only"))
+    assert waiting_session(_row(), side, "auto").mode == "ask"
+
+
+@pytest.mark.parametrize(
+    ("workspace", "kind"),
+    [
+        (WorkspaceAsk(workspace_id="w1", request=None), "coding"),
+        (
+            WorkspaceAsk(
+                workspace_id="w1",
+                request=None,
+                review=PullAsk(repo="made/up", pull=7, base_branch="main"),
+            ),
+            "review",
+        ),
+    ],
+)
+def test_a_waiting_row_that_asks_for_a_copy(workspace: WorkspaceAsk, kind: str) -> None:
+    session = waiting_session(_row(workspace=workspace), _side(), "auto")
+    assert (session.session_kind, session.workspace) == (kind, "w1")
+
+
+def test_a_waiting_helper_row_names_its_parent_and_takes_the_place_given() -> None:
+    origin = SubRunOrigin(
+        session_id=PARENT, run_id="r", intent_seq=3, kind="reader", depth=1
+    )
+    side = replace(_side(), outside=Outside(place="mac"))
+    session = waiting_session(_row(channel="sub_run", sub_run=origin), side, "auto")
+    assert (session.session_kind, session.parent, session.reply_place) == (
+        "helper",
+        PARENT,
+        "mac",
+    )
+
+
+def test_the_first_words_are_marked_and_cut() -> None:
+    short = first_words("hello\tthere", False)
+    assert (short.text, short.source, short.cut) == ("hello\tthere", "you", False)
+    assert [u.start for u in short.unseen] == [5]
+    long = first_words("x" * (FIRST_WORDS + 1), True)
+    assert (len(long.text), long.source, long.cut) == (FIRST_WORDS, "outside", True)
+    exact = first_words("x" * FIRST_WORDS, False)
+    assert not exact.cut
+
+
+def test_a_tainted_tool_result_is_outside_text_by_the_workers_rule() -> None:
+    log = Log()
+    state = _start(log).fold
+    result = log.own(TOOL_RESULT, {"tainted": True}, run_id="run-1")
+    folded = fold(state, result)
+    assert _session(folded).read_outside
+    assert [mark.marker for mark in _markers(folded)] == ["read_outside"]
+
+
+def test_a_waiting_jobs_row_names_its_job_and_place() -> None:
+    side = replace(_side(), outside=Outside(job=DIGEST, place="mac"))
+    session = waiting_session(_row(channel="jobs"), side, "auto")
+    assert (session.session_kind, session.job, session.reply_place) == (
+        "job",
+        DIGEST,
+        "mac",
+    )
+
+
+def test_a_waiting_forwarded_row_marks_its_first_words_as_outside() -> None:
+    session = waiting_session(_row(outside=True), _side(), "auto")
+    assert session.first_words is not None
+    assert session.first_words.source == "outside"
