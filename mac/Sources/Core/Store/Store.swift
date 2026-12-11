@@ -11,6 +11,8 @@ import Observation
 /// change to it is one step of the main actor, so a screen never sees half of
 /// an arrival.
 @MainActor @Observable public final class Store {
+    /// What `link.hello` gave. Kept when everything else is dropped.
+    public internal(set) var facts: LinkFacts?
     /// The service's status.
     public internal(set) var status: Status?
     /// The sessions, of every kind.
