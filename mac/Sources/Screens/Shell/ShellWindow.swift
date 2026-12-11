@@ -44,7 +44,7 @@ public struct ShellWindow: View {
             ShellSideMenu(
                 state: sideMenuState(
                     from: SideMenuSources(main: frame.main.store, chats: frame.source.store),
-                    lamp: lamp(frame.state, frame.lampFacts), live: frame.live,
+                    lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.current, showsDeveloper: showsDeveloper,
                     opens: { route in
                         gate(route.name, lines: ShellLines.routes, offered: offered, built: built)
@@ -59,7 +59,8 @@ public struct ShellWindow: View {
                 Router(
                     context: ScreenContext(
                         source: frame.source, acts: frame.acts, navigation: frame.navigation,
-                        state: frame.state, zone: frame.zone, now: frame.now),
+                        state: frame.state, lamp: frame.lamp, zone: frame.zone,
+                        now: frame.now),
                     lines: ShellLines.routes, views: ShellLines.views, built: built
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
