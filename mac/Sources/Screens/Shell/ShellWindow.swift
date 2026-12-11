@@ -45,14 +45,20 @@ public struct ShellWindow: View {
         HStack(alignment: .top, spacing: 0) {
             ShellSideMenu(
                 state: sideMenuState(
-                    from: SideMenuSources(main: frame.main.store, chats: frame.source.store),
+                    from: SideMenuSources(
+                        main: frame.main.store, chats: frame.source.store,
+                        chatsRead: frame.source.loader.list(
+                            Calls.sessionList, SessionListParams())),
                     lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.current, showsDeveloper: showsDeveloper,
                     opens: { route in
                         gate(route.name, lines: ShellLines.routes, offered: offered, built: built)
                             != .needsNewer
                     }),
-                navigation: frame.navigation)
+                navigation: frame.navigation,
+                readChatsAgain: { [source = frame.source] in
+                    Task { await source.loader.tryAgain(Calls.sessionList, SessionListParams()) }
+                })
             VStack(spacing: 0) {
                 ShellBands(
                     bands: shellBands(
