@@ -53,7 +53,7 @@ final class ChallengeCardUITests: XCTestCase {
 
         // The card is audited here. What the rest of the page and macOS
         // draw above it is left to the audits of those parts.
-        let cardTop = showing("Start a chat with this first message:", in: app).frame.minY
+        let cardTop = app.showing("Start a chat with this first message:").frame.minY
         try app.performAccessibilityAudit { issue in
             guard let element = issue.element else { return false }
             return element.frame.minY < cardTop - self.cardPadding
@@ -75,13 +75,6 @@ final class ChallengeCardUITests: XCTestCase {
             page?.scroll(byDeltaX: 0, deltaY: -100)
         }
         XCTAssertTrue(element.isHittable, "The card could not be scrolled into sight")
-    }
-
-    /// Whatever shows the words, as a label or as a text view's value.
-    @MainActor private func showing(_ words: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", words, words)
-        ).firstMatch
     }
 
     /// Return, then Space, on whatever has the keyboard.

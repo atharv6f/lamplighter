@@ -19,31 +19,32 @@ final class StatesUITests: XCTestCase {
 
     @MainActor func testChatsLoadingSayNothingYet() {
         let app = launched(on: "loading")
-        XCTAssertTrue(app.staticTexts["Chats"].waitForExistence(timeout: drawn))
-        XCTAssertFalse(showing("No chats yet", in: app).exists)
+        // The side menu is drawn, and under "Chats" nothing is said yet.
+        XCTAssertTrue(app.showing("New chat").waitForExistence(timeout: drawn))
+        XCTAssertFalse(app.showing("No chats yet").exists)
         keepPicture(of: app, named: "loading")
     }
 
     @MainActor func testChatsThatCouldNotBeReadOfferTryAgain() {
         let app = launched(on: "read_failed")
-        XCTAssertTrue(showing("This could not be read", in: app).waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.showing("This could not be read").waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Try again"].exists)
         keepPicture(of: app, named: "read_failed")
     }
 
     @MainActor func testAnOpenFolderWithNoChatsSaysSo() {
         let app = launched(on: "empty_list")
-        let garden = showing("Garden", in: app)
+        let garden = app.showing("Garden")
         XCTAssertTrue(garden.waitForExistence(timeout: drawn))
         garden.click()
-        XCTAssertTrue(showing("No chats yet", in: app).waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.showing("No chats yet").waitForExistence(timeout: drawn))
         keepPicture(of: app, named: "empty_list")
     }
 
     @MainActor func testARefusedStartShowsTheServicesWords() {
         let app = launched(on: "act_refused")
         send("Plan the made-up trip to the coast", in: app)
-        let words = showing("A fixed rule stops new chats", in: app)
+        let words = app.showing("A fixed rule stops new chats")
         XCTAssertTrue(words.waitForExistence(timeout: drawn))
         keepPicture(of: app, named: "act_refused")
     }
@@ -51,7 +52,7 @@ final class StatesUITests: XCTestCase {
     @MainActor func testAStartWithNoAnswerIsNotConfirmed() {
         let app = launched(on: "act_not_confirmed")
         send("Plan the made-up trip to the coast", in: app)
-        XCTAssertTrue(showing("Not confirmed", in: app).waitForExistence(timeout: notConfirmed))
+        XCTAssertTrue(app.showing("Not confirmed").waitForExistence(timeout: notConfirmed))
         XCTAssertTrue(app.buttons["See what was saved"].exists)
         keepPicture(of: app, named: "act_not_confirmed")
     }
@@ -74,13 +75,6 @@ final class StatesUITests: XCTestCase {
         message.click()
         message.typeText(text)
         app.buttons["Send"].click()
-    }
-
-    /// Whatever shows the words, as a label or as a text view's value.
-    @MainActor private func showing(_ words: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", words, words)
-        ).firstMatch
     }
 
     /// Keeps a picture of the window with the results, under the state's
