@@ -953,6 +953,33 @@ def test_a_coding_wall_reaches_no_unix_socket_through_a_link_in_its_folder(
         listener.close()
 
 
+def test_a_coding_wall_reaches_no_unix_socket_through_a_hard_link_it_made(
+    place: Place, open_folder: Path
+) -> None:
+    # A hard link has only the path it is made at. The wall checks the path
+    # a command uses, so a link in the work folder to a socket outside must
+    # not be made, or must not reach the socket.
+    wall = coding_wall(place)
+    outside = open_folder / "made-up.sock"
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(outside))
+    listener.listen()
+    listener.settimeout(0.5)
+    near = place.work / "near.sock"
+    link_then_reach = (
+        "import os, socket, sys\n"
+        "os.link(sys.argv[1], sys.argv[2])\n"
+        "socket.socket(socket.AF_UNIX).connect(sys.argv[2])\n"
+    )
+    try:
+        ran = walled_python(place, wall, "-c", link_then_reach, str(outside), str(near))
+        assert ran not in (0, None)
+        with pytest.raises(TimeoutError):
+            listener.accept()
+    finally:
+        listener.close()
+
+
 def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
