@@ -35,6 +35,7 @@ from lamplighter.ports.owner_records import (
     LinkHelloParams,
     LinkHelloReturns,
     LinkLimits,
+    LinkRole,
     MarkedText,
     OwnerFacts,
     PhoneFacts,
@@ -61,6 +62,9 @@ class FakeWorld:
     """What the service holds, as plain values a test can set."""
 
     clock: FakeClock = field(default_factory=FakeClock)
+    # A trial copy of the service answers with "trial", so the app can tell
+    # it apart.
+    role: LinkRole = "service"
     zone: str | None = None
     phone_paired: bool = False
     jobs_problem: MarkedText | None = None
@@ -96,7 +100,7 @@ class FakeService:
         return LinkHelloReturns(
             protocol=PROTOCOL,
             minor=owner_records.MINOR,
-            role="service",
+            role=self.world.role,
             capabilities=self.listed(),
             limits=LinkLimits(
                 frame_bytes=FRAME_BYTES, page=PAGE, text_chars=TEXT_CHARS
