@@ -44,6 +44,11 @@ public enum MadeUp {
         record(noticeBase, ["id": .string(id), "notice_kind": .string(kind)])
     }
 
+    /// An operation in the state given.
+    public static func operation(_ id: String, state: String = "running") -> LinkOperation {
+        record(operationBase, ["id": .string(id), "state": .string(state)])
+    }
+
     /// The service's status, in the state given.
     public static func status(_ state: String = "running") -> Status {
         record(statusBase, ["state": .string(state)])
@@ -93,6 +98,10 @@ private let runBase = #"""
 private let noticeBase = """
     {"at": "2026-12-09T22:15:04Z", "text": \(markedText), "needs_you": false, "to_phone": false}
     """
+
+private let operationBase = #"""
+    {"started_by": "made-up", "started_at": "2026-12-09T22:15:04Z"}
+    """#
 
 private let attentionBase = """
     {"kind": "question", "since": "2026-12-09T22:15:04Z", "line": \(markedText)}

@@ -25,7 +25,8 @@ import Observation
     public internal(set) var attention: [AttentionEntry] = []
     /// The messages saved that have not started a run, in the service's order.
     public internal(set) var waiting: [WaitingMessage] = []
-    /// For each session with messages ahead of it, how many.
+    /// For each session in the line for a worker, how many sessions are ahead
+    /// of it. Zero means a worker has it.
     public internal(set) var placesInLine: [SessionId: Int] = [:]
     /// The notices read or told so far.
     public internal(set) var notices: [ItemId: Notice] = [:]
