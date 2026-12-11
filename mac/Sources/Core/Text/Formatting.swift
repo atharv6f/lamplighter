@@ -34,8 +34,8 @@ public enum ListMarker: Sendable, Equatable {
     case number(String)
 }
 
-/// The words of one line of a block.
-public typealias InlineText = [TextPiece]
+/// The words of one line of a block, in runs of one look.
+public typealias InlineText = [Span]
 
 /// The blocks of a reply's body, or nil when it is drawn plain: it is not
 /// the model's, or it is longer than the limit.
@@ -139,7 +139,7 @@ private struct BlockReader {
         case .rule: add(.rule)
         case .listItem(let level, let marker, let rest):
             add(.listItem(level: level, marker: marker, inline(rest)))
-        case .tooDeep: paragraph.append(plainPieces(line, steps: steps))
+        case .tooDeep: paragraph.append(plainSpans(line, steps: steps))
         case .text where startsTable(line): readTable(header: line)
         case .text, .quoted: paragraph.append(inline(line))
         }
@@ -153,7 +153,7 @@ private struct BlockReader {
             let line = lines[next]
             next += 1
             if case .fence = LineShape(line, steps: steps) { break }
-            code.append(inline(line))
+            code.append(plainPieces(line, steps: steps))
         }
         result.append(.code(code))
     }
@@ -202,7 +202,7 @@ private struct BlockReader {
     }
 
     private func inline(_ units: ArraySlice<TextUnit>) -> InlineText {
-        plainPieces(units, steps: steps)
+        inlineSpans(units, steps: steps)
     }
 }
 

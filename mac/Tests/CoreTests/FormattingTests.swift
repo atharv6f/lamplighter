@@ -10,6 +10,11 @@ private func reply(_ text: String, unseen: [Unseen] = []) -> MarkedText {
     MarkedText(text: text, source: .model, unseen: unseen, cut: false)
 }
 
+/// One run of words with no look.
+private func plain(_ words: String) -> InlineText {
+    [Span(.shown(words))]
+}
+
 private func blocks(_ text: String) -> [TextBlock]? {
     formattedReply(reply(text))
 }
@@ -17,26 +22,26 @@ private func blocks(_ text: String) -> [TextBlock]? {
 @Test func linesRunOnIntoParagraphsSplitByBlankLines() {
     #expect(
         blocks("First line\r\nsecond line\n\n  \nNext") == [
-            .paragraph([[.shown("First line")], [.shown("second line")]]),
-            .paragraph([[.shown("Next")]]),
+            .paragraph([plain("First line"), plain("second line")]),
+            .paragraph([plain("Next")]),
         ])
 }
 
 @Test func headingsHaveThreeSizes() {
     #expect(
         blocks("# One\n## Two\n### Three\n###### Six\n#hashtag") == [
-            .heading(size: 1, [.shown("One")]), .heading(size: 2, [.shown("Two")]),
-            .heading(size: 3, [.shown("Three")]), .heading(size: 3, [.shown("Six")]),
-            .paragraph([[.shown("#hashtag")]]),
+            .heading(size: 1, plain("One")), .heading(size: 2, plain("Two")),
+            .heading(size: 3, plain("Three")), .heading(size: 3, plain("Six")),
+            .paragraph([plain("#hashtag")]),
         ])
 }
 
 @Test func aFencedBlockKeepsItsLinesAsTheyAre() {
     #expect(
         blocks("Run:\n```swift\n# not a heading\n  - not a list\n```\nAfter") == [
-            .paragraph([[.shown("Run:")]]),
+            .paragraph([plain("Run:")]),
             .code([[.shown("# not a heading")], [.shown("  - not a list")]]),
-            .paragraph([[.shown("After")]]),
+            .paragraph([plain("After")]),
         ])
     #expect(blocks("~~~\nopen to the end") == [.code([[.shown("open to the end")]])])
 }
@@ -44,28 +49,28 @@ private func blocks(_ text: String) -> [TextBlock]? {
 @Test func listsAreReadToThreeLevels() {
     #expect(
         blocks("- one\n  * two\n    + three\n      - four\n1. first\n12) twelfth\n-not a list") == [
-            .listItem(level: 1, marker: .bullet, [.shown("one")]),
-            .listItem(level: 2, marker: .bullet, [.shown("two")]),
-            .listItem(level: 3, marker: .bullet, [.shown("three")]),
-            .paragraph([[.shown("      - four")]]),
-            .listItem(level: 1, marker: .number("1"), [.shown("first")]),
-            .listItem(level: 1, marker: .number("12"), [.shown("twelfth")]),
-            .paragraph([[.shown("-not a list")]]),
+            .listItem(level: 1, marker: .bullet, plain("one")),
+            .listItem(level: 2, marker: .bullet, plain("two")),
+            .listItem(level: 3, marker: .bullet, plain("three")),
+            .paragraph([plain("      - four")]),
+            .listItem(level: 1, marker: .number("1"), plain("first")),
+            .listItem(level: 1, marker: .number("12"), plain("twelfth")),
+            .paragraph([plain("-not a list")]),
         ])
-    #expect(blocks("1234567890. too long") == [.paragraph([[.shown("1234567890. too long")]])])
+    #expect(blocks("1234567890. too long") == [.paragraph([plain("1234567890. too long")])])
     #expect(
         blocks("\t- a tab is four columns") == [
-            .listItem(level: 3, marker: .bullet, [.shown("a tab is four columns")])
+            .listItem(level: 3, marker: .bullet, plain("a tab is four columns"))
         ])
 }
 
 @Test func aQuoteAndARule() {
     #expect(
         blocks("> said\n>so\ntext\n---\n* * *\n__") == [
-            .quote([[.shown("said")], [.shown("so")]]),
-            .paragraph([[.shown("text")]]),
+            .quote([plain("said"), plain("so")]),
+            .paragraph([plain("text")]),
             .rule, .rule,
-            .paragraph([[.shown("__")]]),
+            .paragraph([plain("__")]),
         ])
 }
 
@@ -73,11 +78,11 @@ private func blocks(_ text: String) -> [TextBlock]? {
     #expect(
         blocks("| Day | Cost |\n|:---|---:|\n| Mon | $1 |\nTue | $2\nafter") == [
             .table([
-                [[.shown("Day")], [.shown("Cost")]],
-                [[.shown("Mon")], [.shown("$1")]],
-                [[.shown("Tue")], [.shown("$2")]],
+                [plain("Day"), plain("Cost")],
+                [plain("Mon"), plain("$1")],
+                [plain("Tue"), plain("$2")],
             ]),
-            .paragraph([[.shown("after")]]),
+            .paragraph([plain("after")]),
         ])
 }
 
@@ -85,11 +90,11 @@ private func blocks(_ text: String) -> [TextBlock]? {
     let thirteen = Array(repeating: "a", count: 13).joined(separator: "|")
     let rule = Array(repeating: "-", count: 13).joined(separator: "|")
     #expect(
-        blocks("\(thirteen)\n\(rule)") == [.paragraph([[.shown(thirteen)], [.shown(rule)]])])
-    #expect(blocks("ab\n|---|") == [.paragraph([[.shown("ab")], [.shown("|---|")]])])
-    #expect(blocks("a | b\nc | d") == [.paragraph([[.shown("a | b")], [.shown("c | d")]])])
+        blocks("\(thirteen)\n\(rule)") == [.paragraph([plain(thirteen), plain(rule)])])
+    #expect(blocks("ab\n|---|") == [.paragraph([plain("ab"), plain("|---|")])])
+    #expect(blocks("a | b\nc | d") == [.paragraph([plain("a | b"), plain("c | d")])])
     #expect(
-        blocks("a | b\n---|---|---") == [.paragraph([[.shown("a | b")], [.shown("---|---|---")]])])
+        blocks("a | b\n---|---|---") == [.paragraph([plain("a | b"), plain("---|---|---")])])
 }
 
 @Test func anUnseenCharacterNeverActsAsFormatting() {
@@ -103,8 +108,8 @@ private func blocks(_ text: String) -> [TextBlock]? {
     #expect(
         formattedReply(text) == [
             .paragraph([
-                [.unseen("ZERO WIDTH SPACE"), .shown("# Not a heading")],
-                [.unseen("ZERO WIDTH SPACE"), .shown("- not a list")],
+                [Span(.unseen("ZERO WIDTH SPACE")), Span(.shown("# Not a heading"))],
+                [Span(.unseen("ZERO WIDTH SPACE")), Span(.shown("- not a list"))],
             ])
         ])
 }
