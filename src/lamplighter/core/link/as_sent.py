@@ -9,6 +9,7 @@ a signal.
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
+from lamplighter.ports import approval_code
 from lamplighter.ports import owner_records as records
 
 
@@ -17,19 +18,56 @@ class Now:
     """The service's state now, as the records sent need it.
 
     `states` holds the state of each session a record names, from
-    `session_state`.
+    `session_state`. `proofs` are the kinds of proof the service takes now
+    for a yes that needs the stronger confirmation.
     """
 
     states: Mapping[records.SessionId, records.SessionState]
+    proofs: tuple[records.ProofKind, ...] = ()
 
 
 def as_sent(change: records.Change, now: Now) -> records.Change:
     """Give one change of the stream with its fields that are about now."""
     if isinstance(change, records.SessionChange):
         return replace(change, session=session_as_sent(change.session, now))
+    if isinstance(change, records.ItemChange) and isinstance(
+        change.item, records.Question
+    ):
+        return replace(change, item=question_as_sent(change.item, now))
     return change
 
 
 def session_as_sent(session: records.Session, now: Now) -> records.Session:
     """Give a session's record with its state now."""
     return replace(session, state=now.states[session.id])
+
+
+def waiting_as_sent(
+    waiting: records.WaitingMessage, now: Now
+) -> records.WaitingMessage:
+    """Give a waiting message with its session's state, and kept while safe mode is.
+
+    Safe mode keeps a waiting message exactly when it keeps its session.
+    """
+    session = session_as_sent(waiting.session, now)
+    message = replace(waiting.message, kept=session.state == "kept")
+    return records.WaitingMessage(session=session, message=message)
+
+
+def question_as_sent(question: records.Question, now: Now) -> records.Question:
+    """Give a question with the proofs a yes to it takes now.
+
+    A question a press answers takes no proof, and an ended one takes no
+    answer. The text a signature signs is four lines: the question's id,
+    the word `yes`, its `shown` hash and its expiry. The code is worked out
+    from the question's id, as for every channel.
+    """
+    open_and_strong = question.ending is None and question.level == "strong"
+    accepts = now.proofs if open_and_strong else ()
+    sign = (
+        "\n".join((question.id, "yes", question.shown, question.expires_at))
+        if "signature" in accepts
+        else None
+    )
+    code = approval_code(question.id) if "code" in accepts else None
+    return replace(question, accepts=accepts, sign=sign, code=code)

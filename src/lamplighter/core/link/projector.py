@@ -14,17 +14,41 @@ from dataclasses import replace
 
 from lamplighter.core.event_types import (
     ANSWER_SAVED,
+    APPROVAL_ASKED,
+    APPROVAL_EXPIRED,
+    APPROVAL_SUPERSEDED,
+    CANCELLED,
+    CHECK_VERDICT,
+    COMPACTION,
+    COMPACTION_REQUEST,
+    LIMIT_HIT,
     MESSAGE_TAKEN_BACK,
     MODE_CHANGED,
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
     READ_VERSION,
+    REPLY_READY,
+    ROUTE_DECIDED,
     RUN_SEEN,
     SESSION_MOVED,
     SESSION_NAMED,
     SESSION_STARTED,
+    TOOL_RESULT,
 )
-from lamplighter.core.link import project_session
+from lamplighter.core.link import (
+    project_message,
+    project_question,
+    project_run,
+    project_session,
+)
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
-from lamplighter.ports import Event
+from lamplighter.ports import (
+    APPROVAL_ANSWERED,
+    RUN_END,
+    RUN_STARTED,
+    USER_MESSAGE,
+    Event,
+)
 
 # The types only a side log holds. Any other type belongs to a session's
 # own stream, and either kind in the wrong stream cannot be placed.
@@ -44,7 +68,35 @@ SIDE_LOG_TYPES = frozenset(
 # outside text may still mark the session.
 OWN_CASES: Mapping[str, Case] = {
     SESSION_STARTED: project_session.session_started,
+    RUN_STARTED: project_run.run_started,
+    MODEL_RESPONSE: project_run.model_response,
+    ROUTE_DECIDED: project_run.totals_moved,
+    COMPACTION: project_run.totals_moved,
+    LIMIT_HIT: project_run.limit_hit,
+    CANCELLED: project_run.cancelled,
+    CHECK_VERDICT: project_run.check_verdict,
+    RUN_END: project_run.run_end,
+    USER_MESSAGE: project_message.user_message,
+    REPLY_READY: project_message.reply_ready,
+    APPROVAL_ASKED: project_question.approval_asked,
+    APPROVAL_ANSWERED: project_question.approval_answered,
+    APPROVAL_EXPIRED: project_question.approval_expired,
+    APPROVAL_SUPERSEDED: project_question.approval_superseded,
 }
+
+# The types of a run's events that its totals are summed from, as the
+# day's report sums them. Each is kept with the run as it arrives.
+SUMMED_TYPES = frozenset(
+    {
+        MODEL_REQUEST,
+        MODEL_RESPONSE,
+        COMPACTION_REQUEST,
+        COMPACTION,
+        ROUTE_DECIDED,
+        TOOL_RESULT,
+        RUN_END,
+    }
+)
 
 # The case of each type a side log holds.
 SIDE_CASES: Mapping[str, Case] = {
@@ -65,7 +117,9 @@ def fold(state: SessionFold, event: Event) -> Folded:
         return unplaced
     on_side = event.session_id == state.side_log
     case = (SIDE_CASES if on_side else OWN_CASES).get(event.type)
-    moved = state if on_side else _with_newest_time(state, event)
+    moved = (
+        state if on_side else _with_run_event(_with_newest_time(state, event), event)
+    )
     folded = Folded(moved, (), True) if case is None else case(moved, event)
     if folded is None:
         return unplaced
@@ -83,6 +137,15 @@ def _fits_its_stream(state: SessionFold, event: Event) -> bool:
     if event.type in SIDE_LOG_TYPES:
         return False
     return (event.type == SESSION_STARTED) == (state.session is None)
+
+
+def _with_run_event(state: SessionFold, event: Event) -> SessionFold:
+    # The run's totals are summed from its own events, so each is kept as
+    # it arrives, whether or not its type has a case of its own yet.
+    run = state.run
+    if run is None or event.run_id != run.id or event.type not in SUMMED_TYPES:
+        return state
+    return replace(state, run_events=(*state.run_events, event))
 
 
 def _with_newest_time(state: SessionFold, event: Event) -> SessionFold:

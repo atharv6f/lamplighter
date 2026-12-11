@@ -4,9 +4,22 @@ from dataclasses import replace
 
 import pytest
 
-from lamplighter.core.link import Now, Outside, as_sent, fold, new_fold, session_as_sent
+from lamplighter.core.link import (
+    Now,
+    Outside,
+    as_sent,
+    fold,
+    new_fold,
+    question_as_sent,
+    session_as_sent,
+    waiting_as_sent,
+    waiting_message,
+)
+from lamplighter.ports import Inbound, Sender, ToolCallPart, approval_code
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
+    Question,
     SessionChange,
     SessionState,
 )
@@ -46,3 +59,75 @@ def test_a_change_with_no_field_about_now_is_sent_as_it_is() -> None:
     [_, mark] = fold(started, log.mode("ask", "auto")).changes
     assert isinstance(mark, ItemChange)
     assert as_sent(mark, Now(states={})) is mark
+
+
+def _question_change(**more: JsonValue) -> ItemChange:
+    log = Log()
+    state = new_fold(SESSION, Outside())
+    for event in (log.started(), log.run(), log.asked_model()):
+        state = fold(state, event).fold
+    call = ToolCallPart(id="call-1", name="put", arguments={"name": "notes"})
+    reply = log.replied(call)
+    state = fold(state, reply).fold
+    asked = log.question(reply.seq)
+    asked = replace(asked, payload={**asked.payload, **more})
+    [question, *_] = fold(state, asked).changes
+    assert isinstance(question, ItemChange)
+    return question
+
+
+def _sent_question(change: ItemChange, now: Now) -> Question:
+    sent = as_sent(change, now)
+    assert isinstance(sent, ItemChange) and isinstance(sent.item, Question)
+    return sent.item
+
+
+def test_a_strong_question_takes_the_proofs_taken_now() -> None:
+    change = _question_change(code_reason="cannot_undo", action_class="irreversible")
+    now = Now(states={}, proofs=("presence", "signature", "code"))
+    question = _sent_question(change, now)
+    assert question.accepts == ("presence", "signature", "code")
+    assert question.sign == f"q1\nyes\n{'a' * 64}\n{question.expires_at}"
+    assert question.code == approval_code("q1")
+    assert isinstance(change.item, Question)
+    assert question == question_as_sent(change.item, now)
+
+
+def test_a_strong_question_names_a_sign_text_or_code_only_when_taken() -> None:
+    change = _question_change(code_reason="cannot_undo", action_class="irreversible")
+    question = _sent_question(change, Now(states={}, proofs=("presence",)))
+    assert (question.accepts, question.sign, question.code) == (
+        ("presence",),
+        None,
+        None,
+    )
+
+
+def test_a_press_or_an_ended_question_takes_no_proof() -> None:
+    proofs = Now(states={}, proofs=("presence", "code"))
+    press = _sent_question(_question_change(), proofs)
+    assert (press.accepts, press.sign, press.code) == ((), None, None)
+    strong = _question_change(code_reason="cannot_undo", action_class="irreversible")
+    assert isinstance(strong.item, Question)
+    ended = replace(strong, item=replace(strong.item, ending="expired"))
+    assert _sent_question(ended, proofs).accepts == ()
+
+
+@pytest.mark.parametrize(("state", "kept"), [("kept", True), ("waiting", False)])
+def test_a_waiting_message_is_kept_exactly_when_its_session_is(
+    state: SessionState, kept: bool
+) -> None:
+    row = Inbound(
+        channel="telegram",
+        native_id="n1",
+        conversation=SESSION,
+        sender=Sender(id="owner", verified=True),
+        kind="message",
+        text="Made up.",
+        sent_at="2026-12-01T09:00:00.000Z",
+        received_at="2026-12-01T09:00:00.000Z",
+    )
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    sent = waiting_as_sent(waiting, Now(states={SESSION: state}))
+    assert (sent.session.state, sent.message.kept) == (state, kept)
+    assert replace(sent.message, kept=False) == waiting.message

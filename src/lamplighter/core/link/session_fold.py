@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from lamplighter.ports import Event, side_log_id
+from lamplighter.ports import Event, ToolCallPart, side_log_id
 from lamplighter.ports import owner_records as records
 
 # The fold does not know a session's state, which is about the service now
@@ -26,6 +26,17 @@ class Outside:
 
 
 @dataclass(frozen=True, slots=True)
+class NewestReply:
+    """The model's newest reply in the session: its seq and its calls, in order.
+
+    A question names its call by the reply's seq and the call's place.
+    """
+
+    seq: int
+    calls: tuple[ToolCallPart, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class SessionFold:
     """What the fold holds for one session.
 
@@ -34,6 +45,11 @@ class SessionFold:
     mode it started in, and the side log may change the mode before the
     session's first event: `started_mode` is the one `session_started`
     names, and `changed_mode` the newest `mode_changed`'s.
+
+    `run` is the session's newest run, open or ended, and `run_events` the
+    events of it that its totals are summed from. `question` is the open
+    question, and `reply` the model's newest reply, whose calls a question
+    names.
     """
 
     session_id: records.SessionId
@@ -42,6 +58,10 @@ class SessionFold:
     session: records.Session | None = None
     started_mode: records.PermissionMode | None = None
     changed_mode: records.PermissionMode | None = None
+    run: records.Run | None = None
+    run_events: tuple[Event, ...] = ()
+    question: records.Question | None = None
+    reply: NewestReply | None = None
 
 
 @dataclass(frozen=True, slots=True)

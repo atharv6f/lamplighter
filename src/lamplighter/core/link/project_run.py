@@ -1,0 +1,222 @@
+"""The fold's cases for a run: its start, what it used, its limit, verdict and end."""
+
+from dataclasses import replace
+
+from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.project_question import end_question
+from lamplighter.core.link.session_fold import (
+    Folded,
+    NewestReply,
+    SessionFold,
+    session_mode,
+)
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.run_summary import run_summary
+from lamplighter.ports import CheckVerdict, Event, from_stored
+from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonValue
+
+# The workspace mode of a review's copy, which makes its session a review.
+_REVIEW = "review"
+
+
+def run_started(fold: SessionFold, event: Event) -> Folded | None:
+    """Make the run, and make it the session's run.
+
+    A session's first run decides between a chat, a coding session and a
+    review, by the copy it works in. A private run makes the session
+    private for good.
+    """
+    payload = event.payload
+    session = fold.session
+    config, code_revision = payload.get("config_id"), payload.get("code_revision")
+    trigger, attempt = payload.get("trigger"), payload.get("attempt")
+    check, private = payload.get("check"), payload.get("private")
+    name = check.get("name") if isinstance(check, dict) else None
+    if session is None or event.run_id is None or not isinstance(name, str):
+        return None
+    if not isinstance(config, str) or not isinstance(code_revision, str):
+        return None
+    if trigger not in records.RUN_TRIGGER_VALUES or not isinstance(attempt, int):
+        return None
+    if not isinstance(private, bool):
+        return None
+    run = records.Run(
+        id=event.run_id,
+        session=session.id,
+        trigger=trigger,
+        attempt=attempt,
+        state="working",
+        started_at=event.at,
+        check=name,
+        differs=False,
+        private=private,
+        mode=session_mode(fold),
+        config=config,
+        code_revision=code_revision,
+        changes=0,
+        can_undo=False,
+        second_look=(),
+        seen=False,
+        job=session.job,
+    )
+    first_run = session.run is None
+    session = replace(session, run=run.id, private=session.private or private)
+    if first_run:
+        session = _with_copy(session, payload.get("workspace"))
+    started = replace(fold, session=session, run=run, run_events=(event,), reply=None)
+    changes = (records.RunChange(run=run), records.SessionChange(session=session))
+    return Folded(started, changes, True)
+
+
+def model_response(fold: SessionFold, event: Event) -> Folded | None:
+    """Keep the reply's calls, which a question names, and give the totals again."""
+    if _own_run(fold, event) is None:
+        return None
+    try:
+        reply = from_stored(Reply, event.payload)
+    except ValueError:
+        return None
+    newest = NewestReply(seq=event.seq, calls=tool_calls(reply))
+    return totals_moved(replace(fold, reply=newest), event)
+
+
+def totals_moved(fold: SessionFold, event: Event) -> Folded | None:
+    """Give the run's totals again, after a reply, a summary or a choice of model."""
+    run = _own_run(fold, event)
+    if run is None:
+        return None
+    run = replace(run, totals=_totals(fold))
+    return Folded(replace(fold, run=run), (records.RunChange(run=run),), True)
+
+
+def limit_hit(fold: SessionFold, event: Event) -> Folded | None:
+    """Set the limit the run stopped at."""
+    run = _own_run(fold, event)
+    limit = event.payload.get("limit")
+    used, allowed = event.payload.get("used"), event.payload.get("allowed")
+    if run is None or not isinstance(limit, str):
+        return None
+    if not isinstance(used, int) or not isinstance(allowed, int):
+        return None
+    hit = records.LimitHit(limit=limit, used=used, allowed=allowed)
+    return _with_run(fold, replace(run, limit=hit))
+
+
+def cancelled(fold: SessionFold, event: Event) -> Folded | None:
+    """Say the run was stopped, before its end is saved."""
+    run = _own_run(fold, event)
+    if run is None:
+        return None
+    return _with_run(fold, replace(run, reason="cancelled"))
+
+
+def check_verdict(fold: SessionFold, event: Event) -> Folded | None:
+    """Set the check's verdict on the run."""
+    run = _own_run(fold, event)
+    check, check_hash = event.payload.get("check_id"), event.payload.get("check_hash")
+    tainted = event.payload.get("tainted")
+    if run is None or not isinstance(check, str) or not isinstance(check_hash, str):
+        return None
+    try:
+        verdict = from_stored(CheckVerdict, event.payload)
+    except ValueError:
+        return None
+    found = records.Verdict(
+        outcome=verdict.outcome,
+        strength=verdict.strength,
+        measured=verdict.measured,
+        check=check,
+        check_hash=check_hash,
+        read_outside=tainted is True,
+        evidence=tuple(
+            records.Evidence(
+                evidence_kind=one.kind,
+                # A check's note is the harness's own; anything else it
+                # looked at came from the run's work.
+                text=marked(one.text, "harness" if one.kind == "note" else "outside"),
+                ref=one.ref,
+            )
+            for one in verdict.evidence
+        ),
+    )
+    return _with_run(fold, replace(run, verdict=found))
+
+
+def run_end(fold: SessionFold, event: Event) -> Folded | None:
+    """End the run, and with it any question it still had open.
+
+    The session's run keeps naming it: the field is its open run, or else
+    its newest.
+    """
+    run = _own_run(fold, event)
+    reason, detail = event.payload.get("reason"), event.payload.get("detail")
+    session = fold.session
+    if run is None or session is None or reason not in records.RUN_REASON_VALUES:
+        return None
+    if not isinstance(detail, str):
+        return None
+    run = replace(
+        run,
+        state="ended",
+        ended_at=event.at,
+        reason=reason,
+        detail=marked(detail, "harness") if detail else None,
+        totals=_totals(fold),
+    )
+    ended = replace(fold, run=run)
+    changes: list[records.Change] = [records.RunChange(run=run)]
+    if ended.question is not None:
+        closed = end_question(ended, "run_ended", event.at)
+        ended = closed.fold
+        changes.extend(closed.changes)
+    else:
+        changes.append(records.SessionChange(session=session))
+    return Folded(ended, tuple(changes), True)
+
+
+def _own_run(fold: SessionFold, event: Event) -> records.Run | None:
+    # An event of a run belongs to the session's newest run. One of another
+    # run, or with no run open, cannot be placed.
+    run = fold.run
+    if run is None or event.run_id != run.id or run.state == "ended":
+        return None
+    return run
+
+
+def _with_run(fold: SessionFold, run: records.Run) -> Folded:
+    return Folded(replace(fold, run=run), (records.RunChange(run=run),), True)
+
+
+def _totals(fold: SessionFold) -> records.RunTotals | None:
+    # The totals are summed as the day's report sums them, by its own
+    # reader, so the two never differ for the same run.
+    summary = run_summary(fold.run_events)
+    if summary is None:
+        return None
+    tokens = summary.tokens
+    return records.RunTotals(
+        steps=summary.steps,
+        tool_calls=summary.tool_calls,
+        tokens_in=tokens.uncached + tokens.read + tokens.written,
+        tokens_out=tokens.output,
+        cost=summary.micro_dollars,
+        cost_at_least=summary.least_micro_dollars,
+        models=summary.models_called,
+        moved_up=summary.escalated,
+        skills=summary.skills_loaded,
+    )
+
+
+def _with_copy(session: records.Session, copy: JsonValue) -> records.Session:
+    # The copy a session's first run works in names the session's kind, but
+    # only for a session that is no job, helper or service's own.
+    if not isinstance(copy, dict):
+        return session
+    found = copy.get("workspace_id")
+    kind = session.session_kind
+    if kind == "chat":
+        kind = "review" if copy.get("mode") == _REVIEW else "coding"
+    workspace_id = found if isinstance(found, str) else None
+    return replace(session, session_kind=kind, workspace=workspace_id)

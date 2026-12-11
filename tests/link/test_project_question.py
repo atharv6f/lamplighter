@@ -1,0 +1,303 @@
+"""The fold's cases for a question: how it is asked, from its call, and how it ends."""
+
+from dataclasses import replace
+
+import pytest
+
+from lamplighter.core.event_types import APPROVAL_EXPIRED, APPROVAL_SUPERSEDED
+from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, Event, ToolCallPart
+from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.owner_records import (
+    ItemChange,
+    Question,
+    Run,
+    RunChange,
+    Session,
+    SessionChange,
+    WaitingAnswer,
+)
+from tests.link.made_events import SESSION, Log, at
+
+CALL = ToolCallPart(
+    id="call-1",
+    name="put",
+    arguments={"name": "notes", "lines": 3, "tags": ["a", "b"]},
+)
+OTHER = ToolCallPart(id="call-2", name="wait", arguments={"seconds": 1})
+
+
+def _asking(log: Log, channel: str = "telegram") -> tuple[SessionFold, int]:
+    # A session whose run's newest reply made two calls. Gives its fold and
+    # the reply's seq.
+    state = new_fold(SESSION, Outside())
+    for event in (log.started(channel), log.run(), log.asked_model()):
+        state = fold(state, event).fold
+    reply = log.replied(CALL, OTHER)
+    return fold(state, reply).fold, reply.seq
+
+
+def _asked(log: Log, **more: JsonValue) -> Folded:
+    state, seq = _asking(log)
+    event = log.question(seq)
+    return fold(state, replace(event, payload={**event.payload, **more}))
+
+
+def _question(folded: Folded) -> Question:
+    [question] = [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, Question)
+    ]
+    return question
+
+
+def _run(folded: Folded) -> Run:
+    assert folded.fold.run is not None
+    return folded.fold.run
+
+
+def _session(folded: Folded) -> Session:
+    assert folded.fold.session is not None
+    return folded.fold.session
+
+
+def test_a_question_is_written_from_its_call_and_its_event() -> None:
+    log = Log()
+    folded = _asked(log)
+    question = _question(folded)
+    assert (question.id, question.session, question.run) == ("q1", SESSION, "run-1")
+    assert question.step == f"{SESSION}/4/0"
+    assert (question.at, question.expires_at) == (at(5), at(59))
+    assert (question.tool, question.action_class, question.outward) == (
+        "put",
+        "reversible_write",
+        False,
+    )
+    assert [(a.name, a.value.text, a.value.source) for a in question.arguments] == [
+        ("name", "notes", "model"),
+        ("lines", "3", "model"),
+        ("tags", '["a","b"]', "model"),
+    ]
+    assert (question.level, question.why_strong, question.can_undo) == (
+        "press",
+        None,
+        True,
+    )
+    assert (question.summary.text, question.summary.source) == (
+        "put asks for your yes.",
+        "harness",
+    )
+    assert (question.rule, question.rule_reason.source) == ("ask_put", "harness")
+    assert (question.shown, question.asked_on) == ("a" * 64, "phone")
+    assert (question.accepts, question.sign, question.code) == ((), None, None)
+    assert (question.ending, question.answer_waiting) == (None, None)
+
+
+def test_a_question_makes_its_run_ask_and_names_it_in_the_session() -> None:
+    folded = _asked(Log())
+    question, run, session = _question(folded), _run(folded), _session(folded)
+    assert folded.fold.question == question
+    assert (run.state, session.question) == ("asking", "q1")
+    assert folded.changes == (
+        ItemChange(session=SESSION, item=question),
+        RunChange(run=run),
+        SessionChange(session=session),
+    )
+
+
+def test_a_question_names_its_call_by_its_place_in_the_reply() -> None:
+    log = Log()
+    state, seq = _asking(log)
+    question = _question(fold(state, log.question(seq, call_index=1)))
+    assert (question.tool, question.step) == ("wait", f"{SESSION}/{seq}/1")
+
+
+@pytest.mark.parametrize(
+    ("reason", "class_", "can_undo"),
+    [
+        ("cannot_undo", "irreversible", False),
+        ("outside_text", "external_message", False),
+        ("standing_change", "reversible_write", True),
+    ],
+)
+def test_a_question_that_needs_its_code_is_strong(
+    reason: str, class_: str, can_undo: bool
+) -> None:
+    question = _question(_asked(Log(), code_reason=reason, action_class=class_))
+    assert (question.level, question.why_strong, question.can_undo) == (
+        "strong",
+        reason,
+        can_undo,
+    )
+
+
+def test_a_question_saved_before_its_kind_was_is_shown_as_the_most_careful() -> None:
+    question = _question(_asked(Log(), action_class=None, outward=None))
+    assert (question.action_class, question.outward, question.can_undo) == (
+        "irreversible",
+        True,
+        False,
+    )
+
+
+def test_a_question_whose_call_is_not_found_is_not_placed() -> None:
+    log = Log()
+    state, seq = _asking(log)
+    for event in (log.question(seq, call_index=2), log.question(seq - 1)):
+        assert fold(state, event) == Folded(state, (), False)
+
+
+@pytest.mark.parametrize(
+    "more",
+    [
+        {"approval_id": None},
+        {"summary": 3},
+        {"code_reason": "made_up"},
+        {"action_class": "made_up"},
+        {"outward": "no"},
+        {"call_index": "0"},
+    ],
+)
+def test_a_question_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
+    log = Log()
+    state, seq = _asking(log)
+    event = log.question(seq)
+    event = replace(event, payload={**event.payload, **more})
+    assert fold(state, event) == Folded(state, (), False)
+
+
+def _answer(log: Log, answer: str = "yes", **more: JsonValue) -> Event:
+    payload: dict[str, JsonValue] = {
+        "approval_id": "q1",
+        "answer": answer,
+        "answered_by": "you",
+        "channel": "telegram",
+        "unexpected": False,
+        "proof": None,
+    }
+    return log.in_run(APPROVAL_ANSWERED, {**payload, **more})
+
+
+def test_an_answer_ends_the_question_and_frees_the_session() -> None:
+    log = Log()
+    asked = _asked(log)
+    folded = fold(asked.fold, _answer(log, channel="mac"))
+    question, run, session = _question(folded), _run(folded), _session(folded)
+    assert (question.ending, question.ended_at, question.ended_on) == (
+        "yes",
+        at(6),
+        "mac",
+    )
+    assert (question.answered_with, question.answered_key) == (None, None)
+    assert (run.state, session.question, folded.fold.question) == (
+        "working",
+        None,
+        None,
+    )
+    assert folded.changes == (
+        ItemChange(session=SESSION, item=question),
+        RunChange(run=run),
+        SessionChange(session=session),
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "unexpected", "ending"),
+    [("no", False, "no"), ("no", True, "unexpected"), ("yes", False, "yes")],
+)
+def test_the_answer_names_how_the_question_ended(
+    answer: str, unexpected: bool, ending: str
+) -> None:
+    log = Log()
+    asked = _asked(log)
+    folded = fold(asked.fold, _answer(log, answer, unexpected=unexpected))
+    assert _question(folded).ending == ending
+
+
+def test_an_answer_saved_before_answers_named_a_channel_came_from_the_start() -> None:
+    log = Log()
+    asked = _asked(log)
+    assert _question(fold(asked.fold, _answer(log, channel=None))).ended_on == "phone"
+
+
+def test_a_signed_yes_keeps_its_proof_and_key() -> None:
+    log = Log()
+    asked = _asked(log, code_reason="cannot_undo", action_class="irreversible")
+    proof: JsonValue = {
+        "kind": "signature",
+        "key": "key-1",
+        "signature": "made-up",
+        "signed_text": "made-up",
+    }
+    question = _question(fold(asked.fold, _answer(log, proof=proof)))
+    assert (question.answered_with, question.answered_key) == ("signature", "key-1")
+
+
+def test_a_no_keeps_no_proof() -> None:
+    log = Log()
+    asked = _asked(log)
+    proof: JsonValue = {"kind": "presence", "by": "touch_id"}
+    question = _question(fold(asked.fold, _answer(log, "no", proof=proof)))
+    assert question.answered_with is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "ending"),
+    [(APPROVAL_EXPIRED, "expired"), (APPROVAL_SUPERSEDED, "set_aside")],
+)
+def test_an_ending_with_no_answer_names_no_place(kind: str, ending: str) -> None:
+    log = Log()
+    asked = _asked(log)
+    question = _question(fold(asked.fold, log.in_run(kind, {"approval_id": "q1"})))
+    assert (question.ending, question.ended_on) == (ending, None)
+
+
+def test_the_runs_end_ends_its_open_question_and_the_run_stays_ended() -> None:
+    log = Log()
+    asked = _asked(log)
+    end = log.in_run(RUN_END, {"reason": "failed", "detail": "", "second_look": []})
+    folded = fold(asked.fold, end)
+    question, run, session = _question(folded), _run(folded), _session(folded)
+    assert (question.ending, question.ended_on) == ("run_ended", None)
+    assert (run.state, session.question) == ("ended", None)
+    assert folded.changes == (
+        RunChange(run=run),
+        ItemChange(session=SESSION, item=question),
+        SessionChange(session=session),
+    )
+
+
+def test_an_ending_of_a_question_that_is_not_open_changes_nothing() -> None:
+    log = Log()
+    asked = _asked(log)
+    for event in (
+        _answer(log, approval_id="q9"),
+        log.in_run(APPROVAL_EXPIRED, {"approval_id": "q9"}),
+        log.in_run(APPROVAL_SUPERSEDED, {"approval_id": "q9"}),
+    ):
+        folded = fold(asked.fold, event)
+        assert (folded.placed, folded.changes) == (True, ())
+        assert folded.fold.question == asked.fold.question
+
+
+@pytest.mark.parametrize(
+    "more", [{"answer": "maybe"}, {"unexpected": None}, {"channel": 3}]
+)
+def test_an_answer_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
+    log = Log()
+    asked = _asked(log)
+    event = _answer(log)
+    event = replace(event, payload={**event.payload, **more})
+    assert fold(asked.fold, event) == Folded(asked.fold, (), False)
+
+
+def test_an_ending_clears_an_answer_that_was_waiting() -> None:
+    log = Log()
+    asked = _asked(log)
+    question = asked.fold.question
+    assert question is not None
+    waiting = WaitingAnswer(answer="yes", at=at(6))
+    state = replace(asked.fold, question=replace(question, answer_waiting=waiting))
+    ended = fold(state, log.in_run(APPROVAL_EXPIRED, {"approval_id": "q1"}))
+    assert _question(ended).answer_waiting is None

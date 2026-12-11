@@ -214,7 +214,7 @@ def test_the_first_outside_text_marks_the_session_once() -> None:
     state = _start(log).fold
     own = fold(state, log.message("my own words"))
     assert not _session(own).read_outside
-    assert own.changes == ()
+    assert _markers(own) == []
     forwarded = fold(own.fold, log.message("forwarded words", outside=True))
     session = _session(forwarded)
     assert session.read_outside
@@ -226,7 +226,8 @@ def test_the_first_outside_text_marks_the_session_once() -> None:
     )
     assert mark.line.text == harness_texts.READ_OUTSIDE
     again = fold(forwarded.fold, log.message("more outside", outside=True))
-    assert again.changes == ()
+    assert _markers(again) == []
+    assert not any(isinstance(change, SessionChange) for change in again.changes)
 
 
 def test_outside_text_in_a_change_of_the_session_sends_one_session() -> None:

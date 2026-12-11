@@ -3,12 +3,24 @@
 from dataclasses import dataclass, field
 
 from lamplighter.core.event_types import (
+    APPROVAL_ASKED,
     MODE_CHANGED,
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
     READ_VERSION,
     SESSION_STARTED,
 )
-from lamplighter.ports import USER_MESSAGE, Event, side_log_id
+from lamplighter.ports import (
+    RUN_STARTED,
+    USER_MESSAGE,
+    Event,
+    TextPart,
+    ToolCallPart,
+    Usage,
+    side_log_id,
+)
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from tests.run_history import reply_payload
 
 SESSION = "s" * 64
 SIDE = side_log_id(SESSION)
@@ -70,6 +82,54 @@ class Log:
             "skill": None,
         }
         return self.own(USER_MESSAGE, payload, run_id="run-1")
+
+    def run(self, run_id: str = "run-1", **more: JsonValue) -> Event:
+        """Give a `run_started`, as the lane writes it, of a run with no copy."""
+        payload: JsonObject = {
+            "config_id": "c" * 64,
+            "portable_config_id": "p" * 64,
+            "code_revision": "made-up-revision",
+            "trigger": "message",
+            "attempt": 0,
+            "check": {"name": "claims", "hash": "h" * 64},
+            "wall": {"adapter": "fake"},
+            "private": False,
+        }
+        return self.own(RUN_STARTED, {**payload, **more}, run_id=run_id)
+
+    def in_run(self, kind: str, payload: JsonObject, run_id: str = "run-1") -> Event:
+        """Give an event of a run in the session's own stream."""
+        return self.own(kind, payload, run_id=run_id)
+
+    def asked_model(self, model: str = "made-up-model") -> Event:
+        """Give a `model_request` of the run."""
+        return self.in_run(MODEL_REQUEST, {"deadline_ms": 1_000, "model_name": model})
+
+    def replied(self, *calls: ToolCallPart, cost: int | None = 30) -> Event:
+        """Give a `model_response` with these calls, or a text with none."""
+        parts = calls or (TextPart(text="Made-up answer."),)
+        usage = Usage(input_uncached=10, cache_read=2, cache_write=3, output=5)
+        reason = "tool_calls" if calls else "end"
+        payload = reply_payload(parts, reason, usage, cost, None)
+        return self.in_run(MODEL_RESPONSE, payload)
+
+    def question(self, reply_seq: int, call_index: int = 0, **more: JsonValue) -> Event:
+        """Give an `approval_asked` for a call of a reply, as the lane writes it."""
+        payload: JsonObject = {
+            "reply_seq": reply_seq,
+            "call_index": call_index,
+            "call_id": "call-1",
+            "approval_id": "q1",
+            "action_hash": "a" * 64,
+            "summary": "put asks for your yes.",
+            "expires_at": at(59),
+            "rule_id": "ask_put",
+            "reason": "The rule ask_put asks for it.",
+            "code_reason": None,
+            "action_class": "reversible_write",
+            "outward": False,
+        }
+        return self.in_run(APPROVAL_ASKED, {**payload, **more})
 
     def _event(
         self,
