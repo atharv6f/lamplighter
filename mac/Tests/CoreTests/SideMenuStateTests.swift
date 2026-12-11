@@ -106,7 +106,8 @@ private func at(_ minute: Int) -> Json {
         MadeUp.attention("c", kind: "sign_in_ending"), MadeUp.attention("d", kind: "failed_run"),
     ]
     let menu = state(store)
-    #expect(menu.needsYou == 4)
+    // The fact held and the sign-in light their own places' dots instead.
+    #expect(menu.needsYou == 2)
     #expect(menu.waitingAt == [.memory, .connections])
 }
 
