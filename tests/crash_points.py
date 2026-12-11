@@ -127,6 +127,7 @@ READS: Mapping[str, frozenset[str]] = {
     "BlobStore": frozenset({"get", "exists"}),
     "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of", "row"}),
     "Conversations": frozenset({"current"}),
+    "ProofCheck": frozenset({"signed"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
     "ToolProvider": frozenset({"list_tools", "plan", "check", "target"}),

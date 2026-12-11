@@ -6,6 +6,7 @@ from lamplighter.adapters.fake_broker import FakeBroker
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_compensator import FakeCompensator
 from lamplighter.adapters.fake_executor import FakeExecutor
+from lamplighter.adapters.fake_proofs import FakeProofs, made_up_signature
 from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.fake_wall_processes import FakeWallProcesses
@@ -18,6 +19,7 @@ from lamplighter.adapters.job_proposal import JobProposals
 from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
+from lamplighter.adapters.no_signatures import NoSignatures
 from lamplighter.adapters.recorded_model import RecordingModel, ReplayedModel
 from lamplighter.adapters.scripted_channel import ScriptedChannel
 from lamplighter.adapters.scripted_model import (
@@ -56,6 +58,9 @@ __all__ = [
     "FakeScreen",
     "FakeBroker",
     "FakeCompensator",
+    "FakeProofs",
+    "made_up_signature",
+    "NoSignatures",
     "FakeSecrets",
     "FakeWallProcesses",
     "KeychainSecrets",

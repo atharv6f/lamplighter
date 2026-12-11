@@ -282,6 +282,7 @@ from lamplighter.ports.outbox_check import (
 )
 from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
+from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.repo_remote import (
     NotOnRemote,
     PullHeads,
@@ -786,6 +787,7 @@ __all__ = [
     "ExecResult",
     "Executor",
     "Profile",
+    "ProofCheck",
     "EffectState",
     "ErrorEvent",
     "Event",
