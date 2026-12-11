@@ -14,12 +14,12 @@ class Held[T]:
 
     def __init__(self, value: T) -> None:
         """Hold `value` until the first `put`."""
-        self._value = value
+        self._now = value
 
     def get(self) -> T:
         """Give the value now."""
-        return self._value
+        return self._now
 
     def put(self, value: T) -> None:
         """Replace the value, for every later `get`."""
-        self._value = value
+        self._now = value
