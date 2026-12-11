@@ -23,37 +23,12 @@ private func isLineBreak(_ scalar: Unicode.Scalar) -> Bool {
 }
 
 /// The text with each range of unseen characters replaced by its name in
-/// brackets. Ranges count code points; they are sorted and overlapping ones
-/// merged first, and a range past the end is cut to the text.
+/// brackets.
 private func spelledOut(_ text: MarkedText) -> String {
-    let scalars = Array(text.text.unicodeScalars)
-    var spelled = ""
-    var next = 0
-    for range in merged(text.unseen, length: scalars.count) {
-        spelled.unicodeScalars.append(contentsOf: scalars[next..<range.start])
-        spelled += "[\(range.name)]"
-        next = range.end
-    }
-    spelled.unicodeScalars.append(contentsOf: scalars[next...])
-    return spelled
-}
-
-private func merged(_ ranges: [Unseen], length: Int) -> [Unseen] {
-    let inText = ranges.map {
-        Unseen(
-            start: max($0.start, 0), end: min(max($0.end, 0), length), name: $0.name)
-    }
-    .filter { $0.start < $0.end }
-    .sorted { $0.start < $1.start }
-    var result: [Unseen] = []
-    for range in inText {
-        if let last = result.last, range.start < last.end {
-            result[result.count - 1] = Unseen(
-                start: last.start, end: max(last.end, range.end),
-                name: "\(last.name), \(range.name)")
-        } else {
-            result.append(range)
+    pieces(of: text).map {
+        switch $0 {
+        case .shown(let characters): characters
+        case .unseen(let name): "[\(name)]"
         }
-    }
-    return result
+    }.joined()
 }
