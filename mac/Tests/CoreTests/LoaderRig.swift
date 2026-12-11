@@ -48,14 +48,23 @@ func callNumber(_ line: [String: Json]) -> Int {
     let client: LinkClient
     let loader: ReadLoader
 
-    init() {
+    /// The capabilities the service lists.
+    let capabilities: [String]
+
+    init(
+        capabilities: [String] = [
+            "link", "sessions", "run_record", "notices", "experiments", "skills", "jobs",
+        ]
+    ) {
+        self.capabilities = capabilities
         client = LinkClient(
             store: store, transport: transport, clock: linkClock, log: LogList(),
             role: LinkRole(rawValue: "service"), appVersion: "0.0.1")
         loader = ReadLoader(client: client, store: store, clock: loaderClock)
     }
 
-    /// Connects to a service with no stream, and gives its far end.
+    /// Connects, answering the hello and, when the service lists `watch`,
+    /// opening the stream from an empty snapshot, and gives the far end.
     func connect() async -> PipeFarEnd {
         async let connecting = client.connect(path: loaderSocket)
         let farEnd = await transport.nextFarEnd()
@@ -65,12 +74,13 @@ func callNumber(_ line: [String: Json]) -> Int {
                 callNumber(hello),
                 LinkHelloReturns(
                     protocol: 1, minor: 0, role: LinkRole(rawValue: "service"),
-                    capabilities: [
-                        "link", "sessions", "run_record", "notices", "experiments", "skills",
-                        "jobs",
-                    ],
+                    capabilities: capabilities,
                     limits: LinkLimits(frameBytes: 1_048_576, page: 200, textChars: 16_000),
                     owner: OwnerFacts(phonePaired: false), proofs: [], codeRevision: "made-up")))
+        if capabilities.contains("watch") {
+            let open = await sentCall(farEnd)
+            await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
+        }
         _ = await connecting
         return farEnd
     }
