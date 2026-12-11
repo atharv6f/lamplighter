@@ -47,8 +47,14 @@ private final class SocketConnection: LineConnection, @unchecked Sendable {
                 case .ready:
                     answer.give(true)
                 case .waiting, .failed:
-                    answer.give(false)
-                    self?.connection.cancel()
+                    // Before the socket took the connection, nothing is
+                    // there. After, the far end closed or failed: bytes it
+                    // sent first may still wait to be received, and the
+                    // receive that reaches the end closes the connection,
+                    // so cancelling here would throw them away.
+                    if answer.give(false) {
+                        self?.connection.cancel()
+                    }
                 case .cancelled:
                     answer.give(false)
                     self?.endReceive()
@@ -133,11 +139,13 @@ private final class OnceAnswer: @unchecked Sendable {
         self.continuation = continuation
     }
 
-    func give(_ answer: Bool) {
+    /// Gives the answer, and says whether it was the first.
+    @discardableResult func give(_ answer: Bool) -> Bool {
         let waiter = lock.withLock {
             defer { continuation = nil }
             return continuation
         }
         waiter?.resume(returning: answer)
+        return waiter != nil
     }
 }
