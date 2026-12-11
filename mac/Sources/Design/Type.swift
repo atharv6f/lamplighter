@@ -245,7 +245,19 @@ extension TextStyle {
 extension View {
     /// Sets this view's text in one of the canvas's text styles.
     public func textStyle(_ style: TextStyle) -> some View {
-        font(style.font)
+        modifier(TextStyleLook(style: style))
+    }
+}
+
+/// A text style set on a view. The typeface is found when the view is
+/// drawn, not when it is made, so a view made before the typefaces load
+/// still draws in them: the gallery makes a view, then loads them.
+private struct TextStyleLook: ViewModifier {
+    let style: TextStyle
+
+    func body(content: Content) -> some View {
+        content
+            .font(style.font)
             .lineHeight(.exact(points: style.lineHeight.rawValue))
             .tracking(style.tracking.rawValue * style.size.rawValue)
     }
