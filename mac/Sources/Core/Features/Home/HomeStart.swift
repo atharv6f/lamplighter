@@ -1,6 +1,7 @@
 // Starting a chat from the home page: the owner's first message, private or
-// not, goes as `session.start`, and the new chat opens once it is saved. A
-// draft that did not go stays in the box.
+// not, goes as `session.start`, and the new chat opens once it is saved,
+// also when the service asked for a confirmation first or no answer came at
+// once. A draft that did not go stays in the box.
 
 import LinkRecords
 import Observation
@@ -32,7 +33,24 @@ import Observation
     public func send() async {
         guard let control, hasMessage else { return }
         await control.press(SessionStartParams(text: draft, private: isPrivate))
-        guard let started = control.result else { return }
+        openIfStarted()
+    }
+
+    /// The owner pressed the confirming control of the challenge's card.
+    public func confirm() async {
+        await control?.pressConfirming()
+        openIfStarted()
+    }
+
+    /// The owner pressed "Try again" on a start that had no answer.
+    public func tryAgain() async {
+        await control?.tryAgain()
+        openIfStarted()
+    }
+
+    /// Opens the new chat once the service saved it, and empties the box.
+    private func openIfStarted() {
+        guard let started = control?.result else { return }
         draft = ""
         isPrivate = false
         navigation.open(.chat(started.session.id))
