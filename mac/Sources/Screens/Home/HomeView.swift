@@ -23,9 +23,8 @@ struct HomeView: View {
         let home = homeState(
             state: context.state, store: context.source.store, now: context.now(),
             zone: context.zone)
-        let lamp = lamp(context.state, LampFacts(of: context.source))
         HomeCentre {
-            Greeting(home.greeting, lamp: lamp.light.dot) {
+            Greeting(home.greeting, lamp: context.lamp.light.dot) {
                 if let pieces = home.needsYou {
                     NeedsYouLine(pieces.map(linePart))
                 }
