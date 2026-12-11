@@ -41,6 +41,10 @@ BENCH_CODE = (
 # The Mac app's own folder. Nothing of the service, its tasks or its
 # simulation reads it.
 MAC = "mac/"
+# The Mac app's files a Python test reads: the Swift records and their
+# samples that `scripts/owner_records_swift.py` writes, which
+# `tests/test_owner_records_swift.py` checks are current.
+RECORDS = ("mac/Sources/LinkRecords/", "mac/Tests/LinkRecordsTests/")
 # The only tests the Mac app reads: the Python fake it is tested against and
 # the conversations recorded with it.
 APP_TESTS = "tests/owner_link/"
@@ -70,6 +74,20 @@ def is_doc(name: str) -> bool:
     return name.startswith("docs/") or ("/" not in name and name.endswith(".md"))
 
 
+def leaves_python_alone(name: str) -> bool:
+    """Say whether a change to the file cannot change what lint, tests or the wall find.
+
+    Only the Mac app's own files leave them alone, since no Python reads
+    them, apart from the records a test checks against the schema. A
+    Python file there would still be linted.
+    """
+    return (
+        name.startswith(MAC)
+        and not name.startswith(RECORDS)
+        and not name.endswith((".py", ".pyi"))
+    )
+
+
 def leaves_tasks_alone(name: str) -> bool:
     """Say whether a change to the file cannot change the check of one task alone.
 
@@ -96,6 +114,8 @@ def leaves_mac_alone(name: str) -> bool:
 def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     """Give, for each job a pull request can skip, whether these changes need it.
 
+    `python` is `make check`'s lint and tests, and the wall's tests on a
+    Mac, which any file but the Mac app's own needs, docs included.
     `containers` runs the product, so any file but a doc or the Mac app
     needs it. `simulation` runs it too, and reads no task. `bench` checks
     every task, which only a change to a task or to the bench can break.
@@ -105,6 +125,7 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     names = list(names)
     service = [name for name in names if not is_doc(name) and not name.startswith(MAC)]
     return {
+        "python": any(not leaves_python_alone(name) for name in names),
         "containers": bool(service),
         "simulation": any(not name.startswith(TASKS) for name in service),
         "bench": any(not leaves_tasks_alone(name) for name in names),
