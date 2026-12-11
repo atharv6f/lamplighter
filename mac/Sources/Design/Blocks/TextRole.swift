@@ -1,0 +1,78 @@
+// The canvas's ways of setting a line of text: each is a text style, a colour,
+// and whether the line may wrap. A block sets its words in one of these, and a
+// screen sets a view it hands in, such as a record's text, in one of these
+// too, so the same part of a page looks the same wherever it is.
+
+import SwiftUI
+import Words
+
+/// One way the canvas sets a line of text.
+public struct TextRole: Sendable {
+    let style: TextStyle
+    let colour: Color
+    /// Whether the line keeps to one line, as the canvas's `nowrap` does.
+    let oneLine: Bool
+    /// Whether the line heads a part of the page, for VoiceOver.
+    let heading: Bool
+
+    init(_ style: TextStyle, _ colour: Color, oneLine: Bool = false, heading: Bool = false) {
+        self.style = style
+        self.colour = colour
+        self.oneLine = oneLine
+        self.heading = heading
+    }
+
+    /// The line under a page's title that says what the page is for.
+    public static let lead = TextRole(.ui(.size16, line: .line26), Palette.ink2)
+    /// A quiet line that explains.
+    public static let note = TextRole(.ui(.size13Half, line: .line21), Palette.ink3)
+    /// The small label over a group of rows.
+    public static let label = TextRole(
+        .ui(.size13, .medium, line: .line20), Palette.ink3, heading: true)
+    /// A value that cannot be changed here, said quietly at the right of a row.
+    public static let said = TextRole(.ui(.size14, line: .line22), Palette.ink3, oneLine: true)
+    /// The title of a row in a list.
+    public static let itemTitle = TextRole(.ui(.size15, .medium, line: .line23), Palette.ink)
+    /// The line under a row's title.
+    public static let itemDetail = TextRole(.ui(.size14, line: .line22), Palette.ink3)
+    /// The name in a pair of a name and its value.
+    public static let pairName = TextRole(.ui(.size14, line: .line22), Palette.ink3)
+    /// The value in a pair of a name and its value.
+    public static let pairValue = TextRole(.ui(.size14, line: .line22), Palette.ink)
+    /// The name in a pair of a chat's details, a step smaller.
+    public static let detailName = TextRole(.ui(.size13Half, line: .line21), Palette.ink3)
+    /// The value in a pair of a chat's details.
+    public static let detailValue = TextRole(.ui(.size13Half, line: .line21), Palette.ink)
+    /// A link inside a page.
+    public static let link = TextRole(
+        .ui(.size13Half, .medium, line: .line22), Palette.ink2, oneLine: true)
+    /// The link back to the page above.
+    public static let back = TextRole(.ui(.size13Half, line: .line20), Palette.ink3)
+}
+
+extension View {
+    /// Sets this view's text in one of the canvas's roles.
+    public func role(_ role: TextRole) -> some View {
+        textStyle(role.style)
+            .foregroundStyle(role.colour)
+            .fixedSize(horizontal: role.oneLine, vertical: false)
+            .accessibilityAddTraits(role.heading ? .isHeader : [])
+    }
+}
+
+/// Words the app wrote, set in one of the canvas's roles.
+public struct Phrase: View {
+    let words: AppWords
+    let textRole: TextRole
+
+    /// The words in a role.
+    public init(_ words: AppWords, _ role: TextRole) {
+        self.words = words
+        self.textRole = role
+    }
+
+    /// The words, as a text view in the role.
+    public var body: some View {
+        Text(verbatim: words.text).role(textRole)
+    }
+}
