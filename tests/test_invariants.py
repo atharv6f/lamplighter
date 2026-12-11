@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.core import deleted_notice
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
     Action,
@@ -30,7 +31,9 @@ from lamplighter.ports import (
     canonical_json,
     event_id_for,
     inbound_event_id,
+    notice_out_id,
     out_id_for,
+    phone_copy_out_id,
     service_session_id,
     side_log_id,
 )
@@ -239,10 +242,35 @@ def _service_log() -> tuple[Event, ...]:
         service_session_id(),
         [
             ("session_started", {"channel": "service"}),
-            ("session_deleted", {"session": GONE, "events": 3}),
+            (
+                "session_deleted",
+                {"session": GONE, "events": 3, "out_id": DELETED_NOTICE.out_id},
+            ),
+            (
+                "notice_saved",
+                {"out_id": DOWN_NOTICE.out_id, "to_phone": True, "text": "Down."},
+            ),
         ],
     )
     return tuple(dataclasses.replace(e, pos=SERVICE_POS + e.seq) for e in events)
+
+
+# The Mac's rows of the deleted session's notice and of a notice told,
+# and the phone's copy of that one.
+DELETED_NOTICE = deleted_notice(GONE, "/made/up/export")
+DOWN_NOTICE = Outbound(
+    notice_out_id("made-up-notice"),
+    service_session_id(),
+    "notice",
+    "Down.",
+    place="mac",
+)
+DOWN_COPY = dataclasses.replace(
+    DOWN_NOTICE, out_id=phone_copy_out_id(DOWN_NOTICE.out_id), place="phone"
+)
+SERVICE_ROWS = tuple(
+    OutboxRow(out, "pending") for out in (DELETED_NOTICE, DOWN_NOTICE, DOWN_COPY)
+)
 
 
 def clean() -> tuple[Saved, Seen]:
@@ -259,7 +287,7 @@ def clean() -> tuple[Saved, Seen]:
             InboxRow(_inbound("m1"), (SESSION, 3)),
             InboxRow(_inbound("m2", "yes"), (SESSION, 11)),
         ),
-        outbox=(OutboxRow(question, "sent"), OutboxRow(reply, "sent")),
+        outbox=(OutboxRow(question, "sent"), OutboxRow(reply, "sent"), *SERVICE_ROWS),
         effects=(_effect(),),
     )
     seen = Seen(
@@ -482,6 +510,20 @@ LEFT: dict[str, tuple[str, Callable[[Saved], dict[str, Any]]]] = {
 }
 
 
+def _without_row(saved: Saved, out: Outbound) -> Saved:
+    kept = tuple(row for row in saved.outbox if row.out != out)
+    return dataclasses.replace(saved, outbox=kept)
+
+
+def _with_row(saved: Saved, out: Outbound) -> Saved:
+    return dataclasses.replace(saved, outbox=(*saved.outbox, OutboxRow(out, "sent")))
+
+
+def _unnamed_notice() -> Outbound:
+    # A row of the service's session that no event of it names.
+    return dataclasses.replace(DOWN_NOTICE, out_id=notice_out_id("no-such-notice"))
+
+
 def _gone_left_in(saved: Saved, case: str) -> Saved:
     # The clean run with one row of the deleted session left, as `case` says.
     return dataclasses.replace(saved, **LEFT[case][1](saved))
@@ -687,6 +729,18 @@ BREAKS: dict[str, tuple[str, Break]] = {
             seen,
         ),
     ),
+    "a notice saved without its phone copy": (
+        "notices_whole",
+        lambda saved, seen: (_without_row(saved, DOWN_COPY), seen),
+    ),
+    "a notice's row with no notice": (
+        "notices_whole",
+        lambda saved, seen: (_with_row(saved, _unnamed_notice()), seen),
+    ),
+    "a deleted session's notice without its row": (
+        "notices_whole",
+        lambda saved, seen: (_without_row(saved, DELETED_NOTICE), seen),
+    ),
     "a row of a deleted session left in the outbox": (
         "deleted_gone",
         lambda saved, seen: (_gone_left_in(saved, "a row to send"), seen),
@@ -787,6 +841,7 @@ def test_every_rule_has_a_break() -> None:
         "no_secret_leaked",
         "side_logs_named",
         "deleted_gone",
+        "notices_whole",
     }
 
 
@@ -1371,7 +1426,8 @@ def _held_reply(queued: bool, shown_too: bool) -> tuple[Saved, Seen]:
         clean()[1],
     )
     if not queued:
-        saved = dataclasses.replace(saved, outbox=saved.outbox[:1])
+        # The question's row stays, and the service's own rows after it.
+        saved = dataclasses.replace(saved, outbox=saved.outbox[:1] + saved.outbox[2:])
     if not shown_too:
         seen = dataclasses.replace(seen, shown=seen.shown[:1])
     return saved, seen
@@ -1444,7 +1500,7 @@ def _undone(saved: Saved, ended: bool, stopped: bool = False) -> Saved:
         undo=None,
     )
     return dataclasses.replace(
-        saved, events={SESSION: tuple(events)}, effects=(post, undo)
+        saved, events={**saved.events, SESSION: tuple(events)}, effects=(post, undo)
     )
 
 

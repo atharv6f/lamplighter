@@ -20,8 +20,9 @@ from collections.abc import Iterator, Sequence
 import pytest
 
 from lamplighter.core.button_answers import TYPED_NOTICE
+from lamplighter.core.event_types import NOTICE_SAVED
 from lamplighter.core.undo_plan import UNDO_TOOL
-from lamplighter.ports import Effect, Failure, session_id_for
+from lamplighter.ports import Effect, Failure, service_session_id, session_id_for
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
@@ -32,6 +33,8 @@ from tests.service_table.scenarios import (
     JOB_ON_TIME,
     LONG_RUN,
     NEW_SESSION,
+    NOTICE_IN_SAFE_MODE,
+    NOTICE_TOLD,
     PRIVATE_JOB_REFUSED,
     REPAIR_CAPPED,
     REPAIRED,
@@ -323,6 +326,26 @@ def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> N
     assert notice.text.startswith("Job notes, due 07:40: not run")
 
 
+@pytest.mark.parametrize(
+    ("scenario", "kind"),
+    [(NOTICE_TOLD, "jobs_file"), (NOTICE_IN_SAFE_MODE, "safe_mode")],
+    ids=["serving", "safe mode"],
+)
+def test_a_notice_is_saved_once_and_its_phone_copy_pushed_once(
+    scenario: ServiceScenario, kind: str
+) -> None:
+    world = calm(scenario)
+    saved = world.saved()
+    notices = [e for e in saved.events[service_session_id()] if e.type == NOTICE_SAVED]
+    (notice,) = notices
+    assert (notice.payload["notice_kind"], notice.payload["to_phone"]) == (kind, True)
+    rows = {row.out.place: row.state for row in saved.outbox}
+    # The Mac's row waits for the app's receipt; the phone's was pushed.
+    assert rows == {"mac": "pending", "phone": "sent"}
+    (shown,) = world.shown
+    assert shown.text == notice.payload["text"]
+
+
 def test_the_run_undone_at_the_terminal_puts_the_file_back() -> None:
     world = calm(UNDONE_AT_THE_TERMINAL)
     assert world.folder is not None and world.terminal is not None
@@ -365,7 +388,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "acts.save": "the service has no owner link yet",
     "acts.note": "the service has no owner link yet",
     "acts.drop_before": "the service has no owner link yet",
     "operations.progress": "the service has no owner link yet",
