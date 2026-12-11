@@ -2,24 +2,33 @@
 
 import asyncio
 from datetime import UTC, datetime
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.in_memory import InMemoryJobLedger
-from lamplighter.app.service_status import StatusParts, status_of
+from lamplighter.app.service_status import (
+    StatusParts,
+    facts_of,
+    link_status,
+    status_of,
+)
 from lamplighter.core import (
     DailyCaps,
     JobSessions,
     OpenQuestions,
     ReadySessions,
     Sender,
+    StatusFacts,
 )
 from lamplighter.core.jobs_reading import NO_JOBS
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
-from lamplighter.core.session_channels import SessionChannels
-from lamplighter.ports import Channel
+from lamplighter.ports import Channel, EventLog, Failure, NewEvent, Outbound, out_id_for
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import History
+from tests.store_samples import inbound
+from tests.test_day_tally import FailingTail
 from tests.undo_kit import seed
 
 
@@ -35,9 +44,12 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
     chat_ready, code_ready = ReadySessions(), ReadySessions()
     chat_ready.begin("sess-b")
     code_ready.begin("sess-a")
-    channels = SessionChannels(loop.log, JobSessions(InMemoryJobLedger()))
+    channels = ReplyPlaces(loop.log, JobSessions(InMemoryJobLedger()))
     parts = StatusParts(
         log=loop.log,
+        inbox=loop.inbox,
+        outbox=loop.outbox,
+        places=channels,
         clock=loop.clock,
         zone=ZoneInfo("UTC"),
         caps=DailyCaps(loop.log, loop.clock, 3.0, 100),
@@ -64,3 +76,90 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         "Working: sess-b",
         "Working: sess-a",
     ]
+
+
+def _parts(caps_log: EventLog | None = None) -> StatusParts:
+    # An idle service on in-memory stores. `caps_log` is the log the day's
+    # caps read, the service's own when None.
+    loop = in_memory(ModelByRequest(in_order()))
+    channels = ReplyPlaces(loop.log, JobSessions(InMemoryJobLedger()))
+    return StatusParts(
+        log=loop.log,
+        inbox=loop.inbox,
+        outbox=loop.outbox,
+        places=channels,
+        clock=loop.clock,
+        zone=ZoneInfo("UTC"),
+        caps=DailyCaps(caps_log or loop.log, loop.clock, 3.0, 100),
+        readies=(ReadySessions(), ReadySessions()),
+        questions=OpenQuestions(),
+        sender=Sender(
+            SenderParts(loop.outbox, loop.log, loop.clock, channels, no_channel)
+        ),
+        up_since=datetime(2026, 11, 26, 7, 0, tzinfo=UTC),
+        telegram=None,
+        heartbeat=None,
+        health=None,
+        jobs=NO_JOBS,
+        unused_copies=0,
+    )
+
+
+def test_safe_mode_counts_the_messages_it_keeps_for_later() -> None:
+    parts = _parts()
+
+    async def scene() -> tuple[StatusFacts | Failure, StatusFacts | Failure]:
+        for native_id in ("m1", "m2"):
+            accepted = await parts.inbox.accept(inbound(native_id))
+            assert not isinstance(accepted, Failure), accepted
+        return (
+            await facts_of(parts, safe_mode=True, leaves_mac=False),
+            await facts_of(parts, safe_mode=False, leaves_mac=False),
+        )
+
+    safe, serving = asyncio.run(scene())
+    assert isinstance(safe, StatusFacts) and isinstance(serving, StatusFacts)
+    assert safe.kept_messages == 2
+    # Out of safe mode a lane takes them, so none is kept.
+    assert serving.kept_messages == 0
+
+
+def test_a_failed_read_is_given_back_and_the_text_says_so() -> None:
+    parts = _parts(FailingTail({}, 200_000))
+    found = asyncio.run(facts_of(parts, safe_mode=False, leaves_mac=False))
+    assert isinstance(found, Failure)
+    text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    assert text == "The status could not be read: made up"
+
+
+def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
+    parts = _parts()
+    at = "2026-11-26T07:00:00.000Z"
+    started = NewEvent("session_started", 1, {"channel": "mac"}, at)
+    # A terminal's replies are pushed to it, so no client waits on them.
+    terminal = NewEvent("session_started", 1, {"channel": "terminal"}, at)
+
+    async def scene() -> int:
+        assert await parts.log.append("sess-a", [started], 0) == 1
+        assert await parts.log.append("sess-t", [terminal], 0) == 1
+        for_terminal = Outbound(
+            out_id=out_id_for("sess-t", 1),
+            session_id="sess-t",
+            kind="reply",
+            text="Made up.",
+        )
+        assert await parts.outbox.enqueue(for_terminal) is None
+        kinds: tuple[Literal["reply", "notice"], ...] = ("reply", "notice", "reply")
+        for seq, kind in enumerate(kinds, start=1):
+            out = Outbound(
+                out_id=out_id_for("sess-a", seq),
+                session_id="sess-a",
+                kind=kind,
+                text="Made up.",
+            )
+            assert await parts.outbox.enqueue(out) is None
+        status = await link_status(parts, safe_mode=False, reading=False)
+        assert not isinstance(status, Failure), status
+        return status.results_waiting
+
+    assert asyncio.run(scene()) == 2

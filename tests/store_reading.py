@@ -25,6 +25,7 @@ from lamplighter.ports import (
     Outbound,
     from_stored,
     read_saved_json,
+    service_session_id,
 )
 from tests.fake_clock import FakeClock
 from tests.invariants import InboxRow, OutboxRow, Saved
@@ -82,7 +83,10 @@ async def _read(connection: sqlite3.Connection) -> Saved:
     effects: list[Effect] = []
     for info in sessions:
         events[info.session_id] = _found(await log.read(info.session_id, 0))
-        effects += _found(await ledger.effects_of(info.session_id))
+    # A deleted session has no log, but a delete that left its effects
+    # behind must still be seen.
+    for session_id in sorted({*events, *_deleted(events)}):
+        effects += _found(await ledger.effects_of(session_id))
     occurrences = _found(await SqliteJobLedger(connection).rows(EARLIEST, MOST_ROWS))
     return Saved(
         events=events,
@@ -91,6 +95,14 @@ async def _read(connection: sqlite3.Connection) -> Saved:
         effects=tuple(effects),
         occurrences=occurrences,
     )
+
+
+def _deleted(events: dict[str, tuple[Event, ...]]) -> set[str]:
+    return {
+        str(event.payload["session"])
+        for event in events.get(service_session_id(), ())
+        if event.type == "session_deleted"
+    }
 
 
 def _at_once[T](work: Coroutine[Any, Any, T]) -> T:

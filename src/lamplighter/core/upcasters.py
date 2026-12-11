@@ -91,6 +91,13 @@ def _approval_asked_from_1(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "code_reason": None}
 
 
+def _approval_asked_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Before the owner link showed a question whole, a question did not
+    # save the kind of change it asked about, nor whether it leaves the Mac.
+    del at
+    return {**payload, "action_class": None, "outward": None}
+
+
 def _check_verdict_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Before a job's check ran its repository's tests, no verdict said
     # what it found of a copy's saved tree.
@@ -142,5 +149,6 @@ UPCASTERS: Upcasters = {
     (MODEL_REQUEST, 2): _model_request_from_2,
     (MODEL_REQUEST, 3): _model_request_from_3,
     (APPROVAL_ASKED, 1): _approval_asked_from_1,
+    (APPROVAL_ASKED, 2): _approval_asked_from_2,
     (CHECK_VERDICT, 1): _check_verdict_from_1,
 }

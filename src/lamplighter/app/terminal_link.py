@@ -25,10 +25,12 @@ from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
 from lamplighter.app.config import Instance, command_of
 from lamplighter.app.session_kind import session_kind
 from lamplighter.core import (
+    MAC_CHANNEL,
+    PHONE_CHANNEL,
     JobSessions,
     OpenQuestions,
+    ReplyPlaces,
     RunningSessions,
-    SessionChannels,
     SessionRoots,
     result_waiting_line,
     run_intake,
@@ -69,6 +71,7 @@ def other_version(instance: Instance) -> str:
 OTHER_VERSION = other_version("main")
 BAD_ID = "The session id {session_id!r} breaks the id rule."
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
+ON_MAC_APP = "This session is in the Mac app. Carry it on there."
 ATTACHED_ELSEWHERE = "Another terminal is attached to this session."
 CODING_NOT_PRIVATE = (
     "Session {id} is a coding session that is not private. A private run"
@@ -111,7 +114,7 @@ class LinkParts:
     log: EventLog
     inbox: Inbox
     outbox: Outbox
-    channels: SessionChannels
+    channels: ReplyPlaces
     questions: OpenQuestions
     running: RunningSessions
     ids: IdSource
@@ -391,8 +394,10 @@ class TerminalLink:
         name = await parts.channels.channel_of(session_id)
         if isinstance(name, Failure):
             return name
-        if name == "telegram":
+        if name == PHONE_CHANNEL:
             return ON_TELEGRAM
+        if name == MAC_CHANNEL:
+            return ON_MAC_APP
         root = await SessionRoots(parts.log).root_of(session_id)
         if isinstance(root, Failure):
             return root

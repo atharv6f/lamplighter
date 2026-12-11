@@ -10,7 +10,7 @@ from lamplighter.adapters.sqlite.folder_store import save_folders
 from lamplighter.adapters.sqlite.inbox import insert_inbound
 from lamplighter.adapters.sqlite.job_ledger import insert_occurrences
 from lamplighter.adapters.sqlite.operation_store import ask_cancel, start_operations
-from lamplighter.adapters.sqlite.outbox import insert_outbound, mark_row_sent
+from lamplighter.adapters.sqlite.outbox import insert_outbound, mark_open_row_sent
 from lamplighter.adapters.sqlite.retention import has_waiting_message, remove_session
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
@@ -180,7 +180,7 @@ class SqliteActStore:
         self, c: sqlite3.Connection, change: ActChange, at: str
     ) -> None | Failure:
         if change.mark_sent is not None:
-            sent = mark_row_sent(
+            sent = mark_open_row_sent(
                 c, change.mark_sent.out_id, change.mark_sent.receipt, at
             )
             if sent is not None:

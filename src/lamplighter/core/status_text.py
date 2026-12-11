@@ -56,11 +56,15 @@ class Working:
 
 @dataclass(frozen=True, slots=True)
 class Asking:
-    """A question waiting for your answer: its tool, its session, and when it closes."""
+    """A question waiting for your answer: its tool, session, closing time and id.
+
+    `question` is the `approval_id` the question was saved with.
+    """
 
     tool: str
     session_id: str
     closes_at: str
+    question: str
     job: JobName | None = None
 
 
@@ -87,8 +91,8 @@ class StatusFacts:
     Times are in the saved time form or aware datetimes, and are shown in
     `zone`. `telegram_stopped` is why the Telegram channel stopped, if it
     did, and `telegram_set_up` is False when the service has no Telegram
-    channel at all. `telegram_taken_since` is the time, already in your
-    zone, since which another program reads the bot's messages.
+    channel at all. `telegram_taken_since` is the time, in the saved time
+    form, since which another program reads the bot's messages.
     `from_others` counts the messages from anyone but you since the start.
     `last_ping` is the last heartbeat ping that got through, and
     `heartbeat_set_up` is False when there is no ping URL. `next_jobs` are
@@ -97,7 +101,12 @@ class StatusFacts:
     a channel off this Mac, which names no private job. `working` has the
     run each lane is carrying on, the chat lane's first. `unused_copies`
     counts the ready copies no open run held when the service started,
-    or is None until they are counted.
+    or is None until they are counted. `counted_day` is the UTC day the
+    spend, the runs and `unpriced_calls`, today's model calls with no
+    price, were counted for: the clock may pass midnight while the rest
+    is read. The text leaves the unpriced calls out, since a sum in
+    dollars cannot hold them. `kept_messages` counts the messages
+    taken and kept for later, which only safe mode counts.
     """
 
     now: datetime
@@ -108,8 +117,10 @@ class StatusFacts:
     asking: tuple[Asking, ...]
     spent_micro_dollars: int
     cap_micro_dollars: int
+    counted_day: str
     runs: int
     cap_runs: int
+    unpriced_calls: int
     telegram_set_up: bool
     telegram_stopped: str | None
     telegram_taken_since: str | None
@@ -121,6 +132,7 @@ class StatusFacts:
     jobs_problem: str | None = None
     leaves_mac: bool = False
     unused_copies: int | None = 0
+    kept_messages: int = 0
 
 
 def status_text(facts: StatusFacts) -> str:
@@ -246,7 +258,7 @@ def _telegram(facts: StatusFacts) -> list[str]:
     if facts.telegram_taken_since is not None:
         lines.append(
             "Telegram: another program is reading this bot's messages since"
-            f" {facts.telegram_taken_since}."
+            f" {_clock(facts.telegram_taken_since, facts.zone)}."
         )
     if facts.telegram_stopped is not None:
         lines.append(f"Telegram: stopped, {facts.telegram_stopped}")
@@ -274,7 +286,9 @@ def asking_of(session_id: str, events: Sequence[Event]) -> Asking | None:
         request = call.request
         if request is not None and not request.closed:
             job = job_name_of(events)
-            return Asking(call.call.name, session_id, request.expires_at, job)
+            return Asking(
+                call.call.name, session_id, request.expires_at, request.approval_id, job
+            )
     return None
 
 

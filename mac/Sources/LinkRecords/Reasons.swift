@@ -24,6 +24,7 @@ public let reasonRows: [ReasonRow] = [
     ReasonRow(name: "read_only_reader", kind: FailureKind.unavailable, anyCall: true),
     ReasonRow(name: "not_ready", kind: FailureKind.unavailable, anyCall: true),
     ReasonRow(name: "work_going_on", kind: FailureKind.unavailable, anyCall: true),
+    ReasonRow(name: "service_fault", kind: FailureKind.fatal, anyCall: true),
     ReasonRow(name: "no_such", kind: FailureKind.invalidInput, anyCall: true),
     ReasonRow(name: "not_offered", kind: FailureKind.invalidInput, anyCall: true),
     ReasonRow(name: "bad_request", kind: FailureKind.invalidInput, anyCall: true),

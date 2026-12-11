@@ -5,7 +5,7 @@ import dataclasses
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
 from lamplighter.core.job_sessions import JobSessions
-from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     SUB_RUN_CHANNEL,
@@ -66,7 +66,7 @@ def test_a_childs_messages_go_to_its_parents_channel() -> None:
         await _started(log, ROOT, {"channel": "telegram"})
         parent = to_plain(ORIGIN)
         await _started(log, CHILD, {"channel": SUB_RUN_CHANNEL, "parent": parent})
-        channels = SessionChannels(log, JobSessions(InMemoryJobLedger()))
+        channels = ReplyPlaces(log, JobSessions(InMemoryJobLedger()))
         assert await channels.channel_of(CHILD) == "telegram"
 
     asyncio.run(scenario())

@@ -1,0 +1,98 @@
+"""The fold's record: what it holds for one session between two events."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from lamplighter.ports import Event, ToolCallPart, side_log_id
+from lamplighter.ports import owner_records as records
+
+# The fold does not know a session's state, which is about the service now
+# and not about its log. `as_sent` puts the state in every record that
+# leaves the service, so nothing reads this value.
+UNSENT_STATE: records.SessionState = "idle"
+
+
+@dataclass(frozen=True, slots=True)
+class Outside:
+    """What a session's own log does not say, which its caller looks up once.
+
+    `job` is the job whose ledger row names the session. `place` is where a
+    job's session or a helper's sends: its job's place, or its parent's.
+    Every other session's place follows from the channel it began on.
+    """
+
+    job: records.JobName | None = None
+    place: records.Place | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NewestReply:
+    """The model's newest reply in the session: its seq and its calls, in order.
+
+    A question names its call by the reply's seq and the call's place.
+    """
+
+    seq: int
+    calls: tuple[ToolCallPart, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionFold:
+    """What the fold holds for one session.
+
+    `session` is None until its `session_started`. Its mode is kept in
+    two parts, because the session's newest `mode_changed` wins over the
+    mode it started in, and the side log may change the mode before the
+    session's first event: `started_mode` is the one `session_started`
+    names, and `changed_mode` the newest `mode_changed`'s.
+
+    `run` is the session's newest run, open or ended, and `run_events` the
+    events of it that its totals are summed from. `question` is the open
+    question, and `reply` the model's newest reply, whose calls a question
+    names.
+    """
+
+    session_id: records.SessionId
+    side_log: str
+    outside: Outside
+    session: records.Session | None = None
+    started_mode: records.PermissionMode | None = None
+    changed_mode: records.PermissionMode | None = None
+    run: records.Run | None = None
+    run_events: tuple[Event, ...] = ()
+    question: records.Question | None = None
+    reply: NewestReply | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Folded:
+    """The fold after one event, and what that event changed.
+
+    `placed` is False for an event the fold could not place: it changed
+    nothing, and the caller writes a line to the service's log.
+    """
+
+    fold: SessionFold
+    changes: tuple[records.Change, ...]
+    placed: bool
+
+
+# One event type's case: the fold after the event, or None when the event
+# does not fit its type and so cannot be placed.
+type Case = Callable[[SessionFold, Event], Folded | None]
+
+
+def new_fold(session_id: records.SessionId, outside: Outside) -> SessionFold:
+    """Give the fold of a session before any of its events."""
+    return SessionFold(
+        session_id=session_id, side_log=side_log_id(session_id), outside=outside
+    )
+
+
+def session_mode(fold: SessionFold) -> records.PermissionMode:
+    """Give the session's mode: its newest change, else the one it began in.
+
+    A session that began before modes existed names none, and runs as the
+    owner's rules decide, which is `auto`.
+    """
+    return fold.changed_mode or fold.started_mode or "auto"

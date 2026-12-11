@@ -60,6 +60,8 @@ final class StatesUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             "--fixture", states.appendingPathComponent(state + ".json").path,
+            // macOS keeps no window state from an earlier run of the test.
+            "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
         return app

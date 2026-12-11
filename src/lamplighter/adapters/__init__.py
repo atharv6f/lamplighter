@@ -20,6 +20,8 @@ from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
 from lamplighter.adapters.no_signatures import NoSignatures
+from lamplighter.adapters.notifying_inbox import NotifyingInbox
+from lamplighter.adapters.notifying_log import NotifyingLog
 from lamplighter.adapters.recorded_model import RecordingModel, ReplayedModel
 from lamplighter.adapters.scripted_channel import ScriptedChannel
 from lamplighter.adapters.scripted_model import (
@@ -61,6 +63,8 @@ __all__ = [
     "FakeProofs",
     "made_up_signature",
     "NoSignatures",
+    "NotifyingInbox",
+    "NotifyingLog",
     "FakeSecrets",
     "FakeWallProcesses",
     "KeychainSecrets",

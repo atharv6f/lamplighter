@@ -35,13 +35,12 @@ private let challengeCard = URL(fileURLWithPath: #filePath)
     // A press before the card's second sends nothing.
     await start.confirm()
     #expect(shell.navigation.current == .home)
-    let before = clock.waitCount
     card.armed.appeared()
-    while clock.waitCount == before, !Task.isCancelled {
-        await Task.yield()
-    }
-    clock.advance(by: Limits.armedAfterSeconds)
+    // Time goes on in small steps until the card is armed. Other timers,
+    // such as the challenge's own, may start waiting first, so one step of
+    // the full second could pass before the card's wait began.
     while !card.armed.isArmed, !Task.isCancelled {
+        clock.advance(by: Limits.armedAfterSeconds / 10)
         await Task.yield()
     }
     await start.confirm()

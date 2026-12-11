@@ -15,8 +15,8 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import HELD_PRIVATE, Sender, SenderParts
-from lamplighter.core.session_channels import SessionChannels
 from lamplighter.ports import (
     RUN_STARTED,
     Capabilities,
@@ -29,6 +29,8 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     OutboxRow,
+    service_session_id,
+    side_log_id,
     utc_text,
 )
 from tests.fake_clock import START, FakeClock
@@ -95,7 +97,7 @@ class World:
                 outbox=self.outbox,
                 log=self.log,
                 clock=self.clock,
-                channels=SessionChannels(self.log, JobSessions(InMemoryJobLedger())),
+                channels=ReplyPlaces(self.log, JobSessions(InMemoryJobLedger())),
                 pick=self.pick,
             )
         )
@@ -403,3 +405,237 @@ def test_a_stop_while_waiting_ends_the_loop_at_once(world: World) -> None:
         return await asyncio.wait_for(running, 5.0)
 
     assert asyncio.run(scenario()) is None
+
+
+# The Mac, whose clients' receipts mark what they show.
+
+APP = "sess-app"
+
+
+def put(world: World, out: Outbound) -> str:
+    assert run(world.outbox.enqueue(out)) is None
+    return out.out_id
+
+
+def row_of(world: World, out_id: str) -> OutboxRow:
+    found = run(world.outbox.row(out_id))
+    assert isinstance(found, OutboxRow), found
+    return found
+
+
+async def a_client_shows(world: World, out_id: str) -> None:
+    receipt = DeliveryReceipt(at=utc_text(world.clock.now()), channel="mac")
+    assert await world.outbox.mark_sent(out_id, receipt) is None
+
+
+def test_a_reply_on_the_mac_waits_for_a_client_s_receipt(world: World) -> None:
+    world.started(APP, "mac")
+    reply = world.enqueue(APP, "one")
+    world.round()
+    assert row_of(world, reply).state == "pending"
+    assert world.phone.sent == []
+    assert world.screen is not None and world.screen.sent == []
+
+
+def test_a_question_on_the_mac_is_marked_sent_at_once_and_not_as_shown_here(
+    world: World,
+) -> None:
+    world.started(APP, "mac")
+    asked = put(world, question(APP))
+    world.round()
+    shown = row_of(world, asked)
+    assert (shown.state, shown.sent_at) == ("sent", utc_text(world.clock.now()))
+    assert world.phone.sent == []
+    assert not world.sender.sent_here(asked)
+    # The stream shows it again, so nothing is pushed.
+    assert run(world.sender.show_again(question(APP))) is None
+    assert world.phone.sent == []
+
+
+def test_a_row_s_own_place_comes_before_its_session_s(world: World) -> None:
+    service = service_session_id()
+    to_phone = put(
+        world,
+        Outbound(
+            out_id=oid(service, "phone"),
+            session_id=service,
+            kind="notice",
+            text="Safe mode began.",
+            place="phone",
+        ),
+    )
+    to_mac = put(
+        world,
+        Outbound(
+            out_id=oid(service, "mac"),
+            session_id=service,
+            kind="notice",
+            text="Safe mode began.",
+            place="mac",
+        ),
+    )
+    in_a_chat = put(
+        world,
+        Outbound(
+            out_id=oid(TG, "mac"), session_id=TG, kind="reply", text="Hi.", place="mac"
+        ),
+    )
+    world.round()
+    assert world.phone.texts() == ["Safe mode began."]
+    assert row_of(world, to_phone).state == "sent"
+    # A notice of the service's session, and a reply, wait for a client.
+    assert row_of(world, to_mac).state == "pending"
+    assert row_of(world, in_a_chat).state == "pending"
+
+
+@dataclass
+class ShownOnTheMacMeanwhile:
+    """A channel during whose send a client's receipt marks the row, then answers."""
+
+    world: World
+    answer: Failure | None = None
+    sent: list[Outbound] = field(default_factory=lambda: [])
+    capabilities: Capabilities = PHONE
+
+    async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
+        await a_client_shows(self.world, out.out_id)
+        self.sent.append(out)
+        return self.answer or DeliveryReceipt(at=utc_text(START))
+
+    def receive(self) -> AsyncGenerator[Inbound]:
+        return _nothing()
+
+    async def ack(self, native_id: str) -> None:
+        del native_id
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        del run_id, text
+
+
+@pytest.mark.parametrize(
+    "answer", [None, failed("unavailable"), failed("invalid_input")]
+)
+def test_a_row_a_client_marked_during_a_push_is_shown_and_the_next_goes(
+    answer: Failure | None,
+) -> None:
+    # The session moved to the Mac while its reply was being pushed to the
+    # phone, and a client showed it: each of the three calls after the
+    # send meets a row that is sent.
+    world = World()
+    world.started(TG, "telegram")
+    meanwhile = ShownOnTheMacMeanwhile(world, answer)
+    world.phone = meanwhile  # type: ignore[assignment]
+    first = world.enqueue(TG, "one")
+    second = world.enqueue(TG, "two")
+    world.round()
+    assert [out.text for out in meanwhile.sent] == ["one", "two"]
+    assert row_of(world, first).state == row_of(world, second).state == "sent"
+    # Only a push the phone took counts as shown here.
+    assert world.sender.sent_here(first) == (answer is None)
+
+
+def test_a_channel_s_answer_after_a_clash_still_holds_the_channel() -> None:
+    world = World()
+    world.started(TG, "telegram")
+    world.started("sess-telegram-2", "telegram")
+    meanwhile = ShownOnTheMacMeanwhile(world, failed("throttled", 5_000))
+    world.phone = meanwhile  # type: ignore[assignment]
+    world.enqueue(TG, "one")
+    world.enqueue("sess-telegram-2", "two")
+    world.round()
+    # The phone said to wait, so the other session's row waits too.
+    assert [out.text for out in meanwhile.sent] == ["one"]
+    assert world.due() == ["two"]
+
+
+def test_a_message_shown_on_the_mac_and_pushed_too_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world = World()
+    world.started(TG, "telegram")
+    world.phone = ShownOnTheMacMeanwhile(world)  # type: ignore[assignment]
+    world.enqueue(TG, "one")
+    with caplog.at_level(logging.WARNING):
+        world.round()
+    assert "A message a client showed was also sent to telegram." in caplog.text
+
+
+def test_a_question_marked_on_the_mac_is_shown_on_the_phone_after_a_move(
+    world: World,
+) -> None:
+    world.started(APP, "mac")
+    put(world, question(APP))
+    world.round()
+    moved = NewEvent(
+        "session_moved",
+        1,
+        {"session": APP, "to": "phone", "was": "mac", "by": "you"},
+        utc_text(world.clock.now()),
+    )
+    assert run(world.log.append(side_log_id(APP), [moved], 0)) == 1
+    assert run(world.sender.show_again(question(APP))) is None
+    (again,) = world.phone.sent
+    assert (again.text, again.maybe_duplicate) == ("Ask?", True)
+
+
+def test_a_row_a_client_marked_before_its_push_began_is_not_pushed() -> None:
+    class ShownFirst(InMemoryOutbox):
+        async def start_send(self, out_id: str) -> None | Failure:
+            await a_client_shows(world, out_id)
+            return await super().start_send(out_id)
+
+    world = World()
+    world.outbox = ShownFirst(world.clock, MAX_RECORD_BYTES)
+    world.sender = Sender(
+        SenderParts(
+            outbox=world.outbox,
+            log=world.log,
+            clock=world.clock,
+            channels=ReplyPlaces(world.log, JobSessions(InMemoryJobLedger())),
+            pick=world.pick,
+        )
+    )
+    world.started(TG, "telegram")
+    world.enqueue(TG, "one")
+    world.enqueue(TG, "two")
+    world.round()
+    assert world.phone.sent == []
+    assert world.due() == []
+
+
+def test_a_clash_on_a_row_no_client_marked_still_ends_the_round(world: World) -> None:
+    class Clashing(InMemoryOutbox):
+        async def start_send(self, out_id: str) -> None | Failure:
+            return failed("conflict")
+
+    world.outbox = Clashing(world.clock, MAX_RECORD_BYTES)
+    world.sender = Sender(
+        SenderParts(
+            outbox=world.outbox,
+            log=world.log,
+            clock=world.clock,
+            channels=ReplyPlaces(world.log, JobSessions(InMemoryJobLedger())),
+            pick=world.pick,
+        )
+    )
+    world.enqueue(TG, "one")
+    assert run(world.sender.round()) == failed("conflict")
+
+
+def test_a_private_session_s_row_that_names_the_phone_still_never_leaves_the_mac(
+    world: World,
+) -> None:
+    world.started(APP, "mac", private=True)
+    out = put(
+        world,
+        Outbound(
+            out_id=oid(APP, "x"),
+            session_id=APP,
+            kind="reply",
+            text="Hi.",
+            place="phone",
+        ),
+    )
+    world.round()
+    assert world.phone.sent == []
+    assert row_of(world, out).state == "pending"

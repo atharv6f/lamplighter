@@ -439,6 +439,10 @@ async def ask(
         "rule_id": shown.rule_id,
         "reason": shown.reason,
         "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
+        # Saved with the question so the question can be shown as it was
+        # asked, before any intent of the call is saved.
+        "action_class": action.action_class,
+        "outward": action.outward,
     }
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}

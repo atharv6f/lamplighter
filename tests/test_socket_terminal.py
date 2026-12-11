@@ -43,13 +43,14 @@ from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.terminal_link import (
     ATTACHED_ELSEWHERE,
     BAD_ID,
+    ON_MAC_APP,
     ON_TELEGRAM,
     OTHER_VERSION,
     LinkParts,
     TerminalLink,
     other_version,
 )
-from lamplighter.core import OpenQuestions, RunningSessions, SessionChannels
+from lamplighter.core import OpenQuestions, ReplyPlaces, RunningSessions
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.ports import (
@@ -164,7 +165,7 @@ class Served:
                 log=self.log,
                 inbox=self.inbox,
                 outbox=self.outbox,
-                channels=SessionChannels(self.log, JobSessions(self.jobs)),
+                channels=ReplyPlaces(self.log, JobSessions(self.jobs)),
                 questions=self.questions,
                 running=self.running,
                 ids=self.ids,
@@ -448,6 +449,18 @@ def test_a_session_on_telegram_is_refused(short_tmp: Path) -> None:
             "text": ON_TELEGRAM,
         }
         assert served.link.channel_of("sess-phone") is None
+
+    scene(served, play())
+
+
+def test_a_session_in_the_mac_app_is_refused(short_tmp: Path) -> None:
+    served = Served(short_tmp)
+
+    async def play() -> None:
+        await served.started("sess-app", "mac", private=False)
+        chat = await connect(served)
+        assert await chat.hello("sess-app") == {"type": "refused", "text": ON_MAC_APP}
+        assert served.link.channel_of("sess-app") is None
 
     scene(served, play())
 

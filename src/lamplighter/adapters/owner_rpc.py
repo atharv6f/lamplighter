@@ -77,6 +77,8 @@ def parse(line: bytes) -> Request | Notification | NotARequest | Unreadable:
     if not isinstance(found, dict):
         return Unreadable("not a JSON object")
     message = cast(dict[str, JsonValue], found)
+    if not _all_text_is_utf8(message):
+        return Unreadable("not JSON: text that has no UTF-8 form")
     raw_id = message.get("id")
     # bool is a kind of int in Python, and never an id in JSON-RPC.
     good_id = isinstance(raw_id, (int, str)) and not isinstance(raw_id, bool)
@@ -161,3 +163,14 @@ def line_of(message: JsonObject) -> bytes:
     """Give one message as the bytes of its line, ending in a line feed."""
     text = json.dumps(message, ensure_ascii=False, separators=(",", ":"))
     return text.encode("utf-8") + b"\n"
+
+
+def _all_text_is_utf8(found: JsonValue) -> bool:
+    # An escape such as \ud800 reads as a lone surrogate, which is no
+    # character: JSON text must be UTF-8 (RFC 8259, section 8.1), and the
+    # service's hashes and saves would raise on it later.
+    try:
+        json.dumps(found, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True

@@ -254,6 +254,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
       - run: make mac-check
+      # The runner's screen is small, and its Dock would sit over the
+      # bottom of the trial app's window, where a click meant for the app
+      # opens another one.
+      - run: defaults write com.apple.dock autohide -bool true && killall Dock
       - id: ui-test
         run: make mac-ui-test
       # The UI test keeps a picture of each state it drives the trial app

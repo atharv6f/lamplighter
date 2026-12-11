@@ -1,0 +1,225 @@
+"""The fold's cases for a session itself: its start, its mode and outside text.
+
+A session waiting for its first event, which has only an inbox row and a
+side log, is built here too, so the two kinds of `Session` agree.
+"""
+
+from collections.abc import Sequence
+from dataclasses import replace
+
+from lamplighter.core import harness_texts
+from lamplighter.core.deleted_session import SERVICE_CHANNEL
+from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.session_fold import (
+    UNSENT_STATE,
+    Folded,
+    Outside,
+    SessionFold,
+    session_mode,
+)
+from lamplighter.core.status_text import job_name_of
+from lamplighter.core.taint import holds_outside_text
+from lamplighter.ports import JOBS_CHANNEL, Event, Inbound
+from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonObject
+
+# The channels whose messages come from the phone: Telegram's, and the
+# phone's own name on the owner link. Every other channel is on this Mac.
+_PHONE_CHANNELS = ("telegram", "phone")
+
+# How much of a session's first message a list shows when it has no name.
+FIRST_WORDS = 80
+
+# Who changes a mode: the owner, or the owner through the helper's parent.
+_CHANGED_BY = ("you", "parent")
+
+
+def session_started(fold: SessionFold, event: Event) -> Folded | None:
+    """Make the session from its first event.
+
+    Its mode is the side log's newest change when one came first, as when
+    `session.start` saved a mode with the message, else the event's.
+    """
+    channel = event.payload.get("channel")
+    mode = event.payload.get("mode")
+    parent_fits, parent = _parent(event.payload)
+    if not isinstance(channel, str) or not parent_fits:
+        return None
+    if mode is not None and mode not in records.PERMISSION_MODE_VALUES:
+        return None
+    started = replace(fold, started_mode=mode)
+    place = fold.outside.place or place_of_channel(channel)
+    session = records.Session(
+        id=fold.session_id,
+        session_kind=_kind(channel, parent, fold.outside.job),
+        began_on=place,
+        reply_place=place,
+        private=False,
+        read_outside=False,
+        mode=session_mode(started),
+        job=fold.outside.job,
+        parent=parent,
+        started_at=event.at,
+        last_at=event.at,
+        state=UNSENT_STATE,
+    )
+    started = replace(started, session=session)
+    return Folded(started, (records.SessionChange(session=session),), True)
+
+
+def mode_changed(fold: SessionFold, event: Event) -> Folded | None:
+    """Set the session's mode, and mark the change in its timeline.
+
+    A new session's first mode, whose `was` is null, is no change to mark.
+    A change saved before the session's first event is kept for it.
+    """
+    payload = event.payload
+    to, was, by = payload.get("to"), payload.get("was"), payload.get("by")
+    if payload.get("session") != fold.session_id or by not in _CHANGED_BY:
+        return None
+    if to not in records.PERMISSION_MODE_VALUES:
+        return None
+    if was is not None and was not in records.PERMISSION_MODE_VALUES:
+        return None
+    changed = replace(fold, changed_mode=to)
+    if changed.session is None:
+        return Folded(changed, (), True)
+    session = replace(changed.session, mode=to)
+    changes: list[records.Change] = [records.SessionChange(session=session)]
+    if was is not None:
+        line = (
+            harness_texts.mode_changed(was, to)
+            if by == "you"
+            else harness_texts.mode_follows_parent(was, to)
+        )
+        marker = records.MarkerItem(
+            id=event.event_id,
+            at=event.at,
+            marker="mode_changed",
+            line=marked(line, "harness"),
+        )
+        changes.append(records.ItemChange(session=fold.session_id, item=marker))
+    return Folded(replace(changed, session=session), tuple(changes), True)
+
+
+def read_outside(folded: Folded, event: Event) -> Folded:
+    """Mark the session once it holds outside text, by the worker's own rule.
+
+    The first such event also puts a mark in its timeline. The mark's id
+    adds a word to the event's, because a message's item already has the
+    event's id.
+    """
+    session = folded.fold.session
+    if session is None or session.read_outside or not holds_outside_text(event):
+        return folded
+    session = replace(session, read_outside=True)
+    marker = records.MarkerItem(
+        id=f"{event.event_id}/read_outside",
+        run=event.run_id,
+        at=event.at,
+        marker="read_outside",
+        line=marked(harness_texts.READ_OUTSIDE, "harness"),
+    )
+    changes = (
+        *(
+            change
+            for change in folded.changes
+            if not isinstance(change, records.SessionChange)
+        ),
+        records.SessionChange(session=session),
+        records.ItemChange(session=session.id, item=marker),
+    )
+    return Folded(replace(folded.fold, session=session), changes, folded.placed)
+
+
+def waiting_session(
+    row: Inbound,
+    side: SessionFold,
+    default_mode: records.PermissionMode,
+) -> records.Session:
+    """Give the session of a message that waits, before its first event.
+
+    `side` is the session's fold of its side log alone. With no mode in it,
+    as for a phone's message, the session has the owner's default now: the
+    lane saves that same mode when it routes the row.
+    """
+    place = side.outside.place or place_of_channel(row.channel)
+    parent = row.sub_run.session_id if row.sub_run is not None else None
+    kind = _kind(row.channel, parent, side.outside.job)
+    if kind == "chat" and row.workspace is not None:
+        kind = "review" if row.workspace.review is not None else "coding"
+    return records.Session(
+        id=side.session_id,
+        session_kind=kind,
+        first_words=first_words(row.text, row.outside),
+        began_on=place,
+        reply_place=place,
+        private=row.private,
+        read_outside=False,
+        mode=side.changed_mode or default_mode,
+        job=side.outside.job,
+        workspace=row.workspace.workspace_id if row.workspace is not None else None,
+        parent=parent,
+        started_at=row.received_at,
+        last_at=row.received_at,
+        state=UNSENT_STATE,
+    )
+
+
+def first_words(text: str, outside: bool) -> records.MarkedText:
+    """Give the start of a session's first message, as a list shows it.
+
+    A longer message is marked cut. Its whole text is the session's first
+    message item, so no blob is named for it.
+    """
+    source: records.TextSource = "outside" if outside else "you"
+    return replace(marked(text[:FIRST_WORDS], source), cut=len(text) > FIRST_WORDS)
+
+
+def outside_of(own: Sequence[Event], channel: str | None) -> Outside:
+    """Give what a session's fold needs that its own log does not say.
+
+    `own` is the session's own events, whose first message names the job
+    a job's session runs. `channel` is where the session's messages go,
+    as the service works it out: a job's from its ledger row, a helper's
+    from its parent, any other from its first message. None is a session
+    that has not started.
+    """
+    job = job_name_of(own)
+    return Outside(
+        job=None
+        if job is None
+        else records.JobName(
+            job=job.job_id, private=job.private, rehearsal=job.rehearsal
+        ),
+        place=None if channel is None else place_of_channel(channel),
+    )
+
+
+def place_of_channel(channel: str) -> records.Place:
+    """Give the place a session's messages come from, by its channel's name."""
+    return "phone" if channel in _PHONE_CHANNELS else "mac"
+
+
+def _kind(
+    channel: str, parent: str | None, job: records.JobName | None
+) -> records.SessionKind:
+    # A session's first run decides between a chat, a coding session and a
+    # review; until it starts, a session that is none of these is a chat.
+    if channel == SERVICE_CHANNEL:
+        return "service"
+    if parent is not None:
+        return "helper"
+    if channel == JOBS_CHANNEL or job is not None:
+        return "job"
+    return "chat"
+
+
+def _parent(payload: JsonObject) -> tuple[bool, str | None]:
+    # Whether the payload's parent fits, and the parent's session id: None
+    # for a session with no parent.
+    parent = payload.get("parent")
+    if parent is None:
+        return True, None
+    found = parent.get("session_id") if isinstance(parent, dict) else None
+    return isinstance(found, str), found if isinstance(found, str) else None

@@ -33,7 +33,7 @@ from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
-from lamplighter.core.day_tally import DailyCaps
+from lamplighter.core.day_tally import DailyCaps, DayCount
 from lamplighter.core.deleted_session import (
     deleted_event,
     deleted_notice,
@@ -184,6 +184,8 @@ from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.reply_places import MAC_CHANNEL, PHONE_CHANNEL, ReplyPlaces
+from lamplighter.core.results_waiting import results_waiting
 from lamplighter.core.review_start import (
     FORK_NOT_RUN,
     ReviewStartParts,
@@ -285,7 +287,6 @@ from lamplighter.core.screen_text import WINDOW_CHARS, screen_prompt
 from lamplighter.core.screen_units import ResultRow
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
-from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
@@ -355,6 +356,8 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "MAC_CHANNEL",
+    "PHONE_CHANNEL",
     "deleted_event",
     "deleted_notice",
     "service_session_started",
@@ -558,6 +561,7 @@ __all__ = [
     "MODEL_RESPONSE",
     "TOOL_RESULT",
     "DailyCaps",
+    "DayCount",
     "DayReport",
     "Deps",
     "UndoDeps",
@@ -654,7 +658,8 @@ __all__ = [
     "SAFE_LINE",
     "Sender",
     "SenderParts",
-    "SessionChannels",
+    "ReplyPlaces",
+    "results_waiting",
     "CHAT_LANE",
     "CODE_LANE",
     "Lane",

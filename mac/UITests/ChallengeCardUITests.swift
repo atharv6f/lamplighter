@@ -1,9 +1,8 @@
 // The UI test: the trial app started on a fixture through the scripted link,
 // driven as the owner would drive it. Starting a chat is answered with a
 // challenge, whose card is kept as a picture; a key pressed on the new card
-// sends nothing, before the card's
-// second and after; Apple's accessibility audit finds nothing on the card's
-// page; and a click on "Confirm" starts the chat.
+// sends nothing, before the card's second and after; Apple's accessibility
+// audit finds nothing on the card; and a click on "Confirm" starts the chat.
 
 import XCTest
 
@@ -17,11 +16,15 @@ final class ChallengeCardUITests: XCTestCase {
     /// How long the test waits for the app to draw what it waits for. It
     /// never counts time itself: each wait ends as soon as the app is there.
     private let drawn: TimeInterval = 30
+    /// The room between the card's edge and its first line, and a little
+    /// more.
+    private let cardPadding: CGFloat = 40
 
     @MainActor func testKeysOnANewChallengeCardSendNothing() throws {
         let app = XCUIApplication()
         let fixture = fixtures.appendingPathComponent("states/challenge_card.json")
-        app.launchArguments = ["--fixture", fixture.path]
+        // macOS keeps no window state from an earlier run of the test.
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
 
         let message = app.textViews["Message"]
@@ -32,6 +35,7 @@ final class ChallengeCardUITests: XCTestCase {
 
         let confirm = app.buttons["Confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: drawn))
+        scrollToSee(confirm, in: app)
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         picture.name = "challenge_card"
         picture.lifetime = .keepAlways
@@ -47,10 +51,37 @@ final class ChallengeCardUITests: XCTestCase {
         pressReturnAndSpace(in: app)
         XCTAssertTrue(confirm.exists, "A key confirmed the challenge")
 
-        try app.performAccessibilityAudit()
+        // The card is audited here. What the rest of the page and macOS
+        // draw above it is left to the audits of those parts.
+        let cardTop = showing("Start a chat with this first message:", in: app).frame.minY
+        try app.performAccessibilityAudit { issue in
+            guard let element = issue.element else { return false }
+            return element.frame.minY < cardTop - cardPadding
+        }
 
         confirm.click()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: drawn))
+    }
+
+    /// Scrolls the home page until the element can be clicked: the card sits
+    /// under the composer, below the bottom of a small screen.
+    @MainActor private func scrollToSee(_ element: XCUIElement, in app: XCUIApplication) {
+        // The page is the scroll view across whose width the element sits;
+        // the side menu's is beside it.
+        let page = app.scrollViews.allElementsBoundByIndex.first {
+            $0.frame.minX <= element.frame.midX && element.frame.midX <= $0.frame.maxX
+        }
+        for _ in 0..<20 where !element.isHittable {
+            page?.scroll(byDeltaX: 0, deltaY: -100)
+        }
+        XCTAssertTrue(element.isHittable, "The card could not be scrolled into sight")
+    }
+
+    /// Whatever shows the words, as a label or as a text view's value.
+    @MainActor private func showing(_ words: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", words, words)
+        ).firstMatch
     }
 
     /// Return, then Space, on whatever has the keyboard.

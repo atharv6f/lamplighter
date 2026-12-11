@@ -246,16 +246,23 @@ public struct HomeCentre<Banner: View, Content: View>: View {
         self.content = content()
     }
 
-    /// The band, then the parts in the middle of what is left.
+    /// The band, then the parts in the middle of what is left. When they
+    /// are taller than the window, such as with a card under the composer,
+    /// the page scrolls rather than cut the card off.
     public var body: some View {
         VStack(spacing: 0) {
             banner
-            VStack(spacing: 34) { content }
-                .frame(maxWidth: PageWidth.regular.rawValue)
-                .padding(.bottom, 80)
-                .padding(.vertical, 40)
-                .padding(.horizontal, 28)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            GeometryReader { room in
+                ScrollView {
+                    VStack(spacing: 34) { content }
+                        .frame(maxWidth: PageWidth.regular.rawValue)
+                        .padding(.bottom, 80)
+                        .padding(.vertical, 40)
+                        .padding(.horizontal, 28)
+                        .frame(maxWidth: .infinity, minHeight: room.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
         }
         .background(Palette.bg)
     }

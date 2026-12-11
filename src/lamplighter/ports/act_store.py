@@ -58,7 +58,11 @@ class ServiceEvents:
 
 @dataclass(frozen=True, slots=True)
 class SentMark:
-    """An outbox row to mark sent, with the receipt that says where it was shown."""
+    """An outbox row to mark sent, with the receipt that says where it was shown.
+
+    A row already sent or given up is left as it is: a client's receipt
+    can come after another's, or after the sender's own.
+    """
 
     out_id: str
     receipt: DeliveryReceipt
@@ -188,11 +192,13 @@ class ActStore(Protocol):
     - A folder to remove, or long work to cancel, that was never saved is
       `invalid_input`. Asking to cancel work that has ended changes nothing.
       A due time already skipped stays skipped.
+    - A row to mark sent that has ended, sent or given up, is left as it
+      is, and the rest of the change and the act are saved.
     - A part that its own table refuses fails the whole save as that table
-      would: an out id already saved with another message, a row to mark
-      sent that has ended, a ledger row or an operation under a key already
-      saved, is `conflict`; a row to mark sent that was never enqueued is
-      `invalid_input`. These carry no `detail["check"]`.
+      would: an out id already saved with another message, a ledger row or
+      an operation under a key already saved, is `conflict`; a row to mark
+      sent that was never enqueued is `invalid_input`. These carry no
+      `detail["check"]`.
     - An expected failure is returned, never raised.
     """
 
