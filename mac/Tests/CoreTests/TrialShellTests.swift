@@ -27,6 +27,11 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     return try JSONDecoder().decode(Fixture.self, from: Data(text.utf8))
 }
 
+/// The trial app's shell on the fixture, its clock standing at the fixture's time.
+@MainActor private func fixtureShell(_ fixture: Fixture) -> TrialShell {
+    TrialShell(fixture: fixture, clock: HandClock(startingAt: fixture.now.date))
+}
+
 @Test func onlyTheFixtureArgumentChangesHowTheTrialAppStarts() {
     #expect(trialLaunch([]) == .trialCopy)
     #expect(
@@ -41,8 +46,8 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
 @MainActor @Test(.timeLimit(.minutes(1))) func aFixturesShellDrawsItsSourceStateAndRoute()
     async throws
 {
-    let shell = TrialShell(
-        fixture: try fixture(source: "main", watcher: #""serving""#, route: #""jobs""#))
+    let shell = fixtureShell(
+        try fixture(source: "main", watcher: #""serving""#, route: #""jobs""#))
     #expect(shell.source.role == .trial)
     #expect(shell.navigation.current == .jobs)
     #expect(shell.frame.shell == .main)
@@ -55,8 +60,8 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
 
 @MainActor @Test func aReaderFixtureHasNoRunnerAndSaysWhenTheServiceWasLastAlive() throws {
     let since = "2026-12-09T13:02:00Z"
-    let shell = TrialShell(
-        fixture: try fixture(source: "reader", watcher: #"{"not_running": {"since": "\#(since)"}}"#)
+    let shell = fixtureShell(
+        try fixture(source: "reader", watcher: #"{"not_running": {"since": "\#(since)"}}"#)
     )
     #expect(shell.frame.acts == nil)
     guard case .reader(let lastAlive) = shell.frame.shell else {
@@ -94,7 +99,7 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
 @MainActor @Test(.timeLimit(.minutes(1))) func aFixturesActsFollowItsStateNotItsStore() async throws
 {
     // The store says serving; the fixture draws safe mode, where an answer is refused.
-    let shell = TrialShell(fixture: try fixture(source: "main", watcher: #""safe_mode""#))
+    let shell = fixtureShell(try fixture(source: "main", watcher: #""safe_mode""#))
     await shell.open(socket: "/made-up/fixture.sock")
     #expect(WatcherState.linkedState(of: shell.source.store) == .serving)
     #expect(!shell.acts.maySend(Calls.questionAnswer.row))
