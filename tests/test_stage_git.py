@@ -19,6 +19,7 @@ from lamplighter.adapters.stage_git import (
     StageGit,
 )
 from lamplighter.ports import Failure
+from tests.child_env import given_env
 from tests.contract.workspaces import GIT
 
 # A stand-in for git that writes down its arguments and environment.
@@ -62,7 +63,8 @@ def test_every_call_closes_each_door_and_reads_none_of_your_config(
         "status",
     ]
     # Nothing of the harness's own environment comes through.
-    assert {k: v for k, v in call["env"].items() if k not in ("PWD", "SHLVL", "_")} == {
+    given = given_env(call["env"])
+    assert {k: v for k, v in given.items() if k not in ("PWD", "SHLVL", "_")} == {
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": "/dev/null",
         "GIT_ATTR_NOSYSTEM": "1",
