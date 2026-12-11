@@ -233,8 +233,15 @@ sys.stdin.readline()
 def test_a_question_is_answered_no_and_the_reply_is_read_to_the_prompt() -> None:
     terminal = Terminal.running([sys.executable, "-c", ASKING])
     try:
-        end, answers = reply_end(terminal, 0, 30.0, answer_no)
+        shown: list[str] = []
+
+        def answer(screen: str) -> str:
+            shown.append(screen)
+            return answer_no(screen)
+
+        end, answers = reply_end(terminal, 0, 30.0, answer)
         assert answers == ["no"]
+        assert shown == [f"Shall I? {QUESTION} It closes soon."]
         assert "You typed no." in terminal.seen[:end]
         # Only one answer was typed, so only one shows on the screen.
         assert terminal.seen[:end].count("\nno\n") == 1
