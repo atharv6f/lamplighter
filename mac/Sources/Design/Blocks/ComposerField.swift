@@ -1,0 +1,145 @@
+// The composer's field, drawn with AppKit's own text view, because SwiftUI's
+// text field cannot turn off the Mac's automatic replacements or refuse a
+// dropped file. What is sent must be what was typed: no curled quotes, no
+// dashes, no corrected spelling, no text from a dropped file, and a paste
+// reduced to its plain text. The writing tools are off too, since they could
+// hand a chat's words to a system service at one gesture. Return sends.
+
+import AppKit
+import SwiftUI
+import Words
+
+/// The field in the composer: AppKit's text view with every automatic
+/// change off, its words bound to the composer's draft.
+struct ComposerField: NSViewRepresentable {
+    let name: AppWords
+    @Binding var text: String
+    let colour: Color
+    let onReturn: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text)
+    }
+
+    /// The text view inside a scroll view, so a draft longer than the
+    /// field's eight lines scrolls and keeps the cursor's line in view.
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = PlainTextView(frame: .zero)
+        view.setUpAsComposerField(style: Self.style)
+        view.delegate = context.coordinator
+        view.setAccessibilityLabel(name.text)
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = view
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let view = scroll.documentView as? PlainTextView else { return }
+        context.coordinator.text = $text
+        view.onReturn = onReturn
+        view.isEditable = context.environment.isEnabled
+        view.isSelectable = context.environment.isEnabled
+        view.textColor = Palette.forAppKit(colour)
+        view.insertionPointColor = Palette.forAppKit(colour)
+        // The screen empties the draft after a send. Writing the same words
+        // back while the owner types would move the cursor.
+        if view.string != text {
+            view.string = text
+        }
+    }
+
+    /// As tall as its lines, from one line up to eight.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context)
+        -> CGSize?
+    {
+        guard let width = proposal.width, width.isFinite,
+            let view = scroll.documentView as? PlainTextView
+        else { return nil }
+        let lines = min(max(view.lineCount(within: width), 1), 8)
+        return CGSize(width: width, height: CGFloat(lines) * Self.style.lineHeight.rawValue)
+    }
+
+    /// The canvas sets the composer's words at 15.5 points on 26.
+    static let style = TextStyle.ui(.size15Half, line: .line26)
+
+    /// Carries what the owner types back to the composer's draft.
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        var text: Binding<String>
+
+        init(text: Binding<String>) {
+            self.text = text
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            text.wrappedValue = view.string
+        }
+    }
+}
+
+/// AppKit's text view, taking plain text only and sending on Return.
+final class PlainTextView: NSTextView {
+    var onReturn: () -> Void = {}
+
+    /// No file, picture or text is taken by dropping it here.
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
+
+    /// A paste takes only the plain text of what was copied.
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+    /// Return sends. The composer takes one paragraph, as the canvas's does.
+    override func insertNewline(_ sender: Any?) {
+        onReturn()
+    }
+
+    /// Turns off every change the Mac would make to what is typed, and sets
+    /// the canvas's look.
+    func setUpAsComposerField(style: TextStyle) {
+        isRichText = false
+        importsGraphics = false
+        allowsUndo = true
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false
+        isContinuousSpellCheckingEnabled = false
+        isGrammarCheckingEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        isAutomaticDataDetectionEnabled = false
+        smartInsertDeleteEnabled = false
+        writingToolsBehavior = .none
+        drawsBackground = false
+        textContainerInset = .zero
+        textContainer?.lineFragmentPadding = 0
+        textContainer?.widthTracksTextView = true
+        isHorizontallyResizable = false
+        isVerticallyResizable = true
+        autoresizingMask = [.width]
+        minSize = .zero
+        maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let font =
+            style.carriedFont().map { $0 as NSFont } ?? .systemFont(ofSize: style.size.rawValue)
+        let lines = NSMutableParagraphStyle()
+        lines.minimumLineHeight = style.lineHeight.rawValue
+        lines.maximumLineHeight = style.lineHeight.rawValue
+        self.font = font
+        defaultParagraphStyle = lines
+        typingAttributes = [.font: font, .paragraphStyle: lines]
+    }
+
+    /// How many lines the words take at a width, measured on the words
+    /// with the field's own font and line height.
+    func lineCount(within width: CGFloat) -> Int {
+        let words = NSAttributedString(
+            string: string.isEmpty ? " " : string, attributes: typingAttributes)
+        let height = words.boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        ).height
+        return Int((height / ComposerField.style.lineHeight.rawValue).rounded(.up))
+    }
+}

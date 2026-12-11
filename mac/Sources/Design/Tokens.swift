@@ -4,6 +4,7 @@
 // names no radius and no shadow, so a radius is named by its size and a
 // shadow by where the canvas puts it.
 
+import AppKit
 import SwiftUI
 
 /// The canvas's colours.
@@ -85,6 +86,12 @@ public enum Palette {
             blue: Double(hex & 0xFF) / 255,
             opacity: opacity
         )
+    }
+
+    /// A colour of the canvas as AppKit's own kind of colour, for the one
+    /// view the design draws with AppKit, the composer's field.
+    static func forAppKit(_ colour: Color) -> NSColor {
+        NSColor(colour)
     }
 }
 
