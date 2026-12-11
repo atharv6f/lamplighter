@@ -118,8 +118,9 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
-    # The notices need the watch, which is not built until its every call is.
-    assert built_capabilities() == ("link", "notices")
+    # The notices need the watch, which is not built until its every call
+    # is, and the modes need the sessions.
+    assert built_capabilities() == ("link", "notices", "modes")
     assert listed_capabilities() == ("link",)
 
 

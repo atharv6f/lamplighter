@@ -1,7 +1,7 @@
 """A session's mode in force: its newest change, else its first mode, else auto."""
 
 from lamplighter.core.event_types import MODE_CHANGED
-from lamplighter.core.mode_in_force import mode_in_force
+from lamplighter.core.mode_in_force import looser, mode_in_force, strictest
 from tests.link.made_events import SESSION, Log
 
 
@@ -52,3 +52,16 @@ def test_a_change_no_session_could_make_is_not_read() -> None:
 def test_a_start_with_a_mode_no_session_has_is_auto() -> None:
     log = Log()
     assert mode_in_force(SESSION, [log.started(mode="everything")], []) == "auto"
+
+
+def test_a_move_toward_auto_is_looser_and_one_away_is_not() -> None:
+    order = ("read_only", "ask", "auto")
+    for low, mode in enumerate(order):
+        for high, other in enumerate(order):
+            assert looser(other, mode) == (high > low), (mode, other)
+
+
+def test_the_strictest_mode_lets_the_fewest_changes_through() -> None:
+    assert strictest(["auto", "read_only", "ask"]) == "read_only"
+    assert strictest(["auto", "ask"]) == "ask"
+    assert strictest(["auto"]) == "auto"

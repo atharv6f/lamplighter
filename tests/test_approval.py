@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from lamplighter.core import TurnEnd, Waiting, harness_texts
-from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION
+from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
 from lamplighter.core.policy import MODE_ASK, MODE_READ_ONLY, TAINTED_OUTWARD, Rule
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
@@ -425,6 +425,52 @@ def test_a_change_in_a_read_only_session_is_refused_without_a_question() -> None
     (result,) = results(events)
     assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
     assert of_type(events, "approval_asked") == []
+    assert scene.world.texts == {}
+
+
+async def save_to(scene: Scene, stream: str, kind: str, payload: JsonObject) -> None:
+    """Save one made-up event at the end of a stream of the scene's log."""
+    log = scene.loop.deps.log
+    held = await log.read(stream, 0)
+    assert not isinstance(held, Failure)
+    change = NewEvent(kind, READ_VERSION[kind], payload, now_text(scene))
+    assert not isinstance(await log.append(stream, [change], len(held)), Failure)
+
+
+def test_a_helper_s_change_is_refused_when_its_parent_is_read_only() -> None:
+    # The helper's own streams say auto, as for a helper that started just
+    # after its parent's change was read: the parent's mode still holds.
+    scene = scene_of(asks(put("notes", "made-up")))
+    parent = "sess-parent"
+    origin: JsonObject = {
+        "session_id": parent,
+        "run_id": "run-parent",
+        "intent_seq": 3,
+        "kind": "explorer",
+        "depth": 1,
+    }
+
+    async def body(scene: Scene) -> None:
+        started: JsonObject = {
+            "channel": "terminal",
+            "conversation": SESSION,
+            "mode": "auto",
+            "parent": origin,
+        }
+        await save_to(scene, SESSION, SESSION_STARTED, started)
+        changed: JsonObject = {
+            "session": parent,
+            "to": "read_only",
+            "was": "auto",
+            "by": "you",
+            "client": "made-up client",
+        }
+        await save_to(scene, side_log_id(parent), MODE_CHANGED, changed)
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    (result,) = results(acted(scene, body))
+    assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
     assert scene.world.texts == {}
 
 
