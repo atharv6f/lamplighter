@@ -1,0 +1,65 @@
+// The app's way out to other programs: the only place that opens anything
+// outside the app. It hands a checked trace address to the owner's browser,
+// and shows the one settings file it was made with in Finder.
+
+import AppKit
+import Foundation
+import Ports
+
+/// Opens a checked address in the owner's browser, and the settings file in
+/// Finder, through macOS's workspace.
+public struct WorkspaceOpener: Opener {
+    private let settingsFile: String
+    private let handOn: @Sendable (Handing) async -> Bool
+
+    /// The opener, made with the one settings file it may show: the file in
+    /// the checkout the app was built from.
+    public init(settingsFile: String) {
+        self.init(settingsFile: settingsFile) { await Self.toWorkspace($0) }
+    }
+
+    /// The opener with what hands a thing to macOS replaced, so a test sees
+    /// what would be handed on without a browser opening.
+    init(settingsFile: String, handOn: @escaping @Sendable (Handing) async -> Bool) {
+        self.settingsFile = settingsFile
+        self.handOn = handOn
+    }
+
+    /// Hands the address, as its text, to the owner's browser.
+    public func open(_ address: TraceAddress) async -> Opening {
+        await handOn(.browser(address.text)) ? .opened : .notOpened
+    }
+
+    /// Shows the settings file in Finder.
+    public func showSettingsFile() async -> Opening {
+        await handOn(.finder(settingsFile)) ? .opened : .notOpened
+    }
+
+    /// What is handed to macOS: an address for the browser, or a file for
+    /// Finder.
+    enum Handing: Sendable, Equatable {
+        case browser(String)
+        case finder(String)
+    }
+
+    /// Hands it to macOS, and says whether macOS took it. The workspace's
+    /// open fails only when no program opened the address, which the port
+    /// gives as "not opened".
+    @MainActor static func toWorkspace(_ handing: Handing) async -> Bool {
+        switch handing {
+        case .browser(let text):
+            guard let address = URL(string: text) else { return false }
+            do {
+                _ = try await NSWorkspace.shared.open(
+                    address, configuration: NSWorkspace.OpenConfiguration())
+                return true
+            } catch {
+                return false
+            }
+        case .finder(let path):
+            guard FileManager.default.fileExists(atPath: path) else { return false }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            return true
+        }
+    }
+}
