@@ -12,9 +12,9 @@ import SwiftUI
 /// Lamplighter.
 enum ShellLines {
     /// The route lines and part lines the gate reads.
-    static let routes = RouteLines(routes: [], parts: [])
+    static let routes = RouteLines(routes: HomeRoutes.lines, parts: [])
     /// The view of each route this build draws.
-    @MainActor static let views: [ViewLine] = []
+    @MainActor static let views: [ViewLine] = [HomeView.line]
 }
 
 /// The main window's shell.
@@ -58,7 +58,8 @@ public struct ShellWindow: View {
                     zone: frame.zone, navigation: frame.navigation, actions: actions)
                 Router(
                     context: ScreenContext(
-                        source: frame.source, acts: frame.acts, navigation: frame.navigation),
+                        source: frame.source, acts: frame.acts, navigation: frame.navigation,
+                        state: frame.state, zone: frame.zone, now: frame.now),
                     lines: ShellLines.routes, views: ShellLines.views, built: built
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
