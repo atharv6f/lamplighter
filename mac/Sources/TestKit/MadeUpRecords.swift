@@ -49,6 +49,14 @@ public enum MadeUp {
         record(runBase, ["id": .string(id), "session": .string(session), "state": .string(state)])
     }
 
+    /// A run with fields set beyond the made-up ones, as the contract writes
+    /// them.
+    public static func run(_ id: String, session: String, with fields: [String: Json]) -> Run {
+        record(
+            runBase,
+            fields.merging(["id": .string(id), "session": .string(session)]) { given, _ in given })
+    }
+
     /// A notice of the kind given.
     public static func notice(_ id: String, kind: String = "safe_mode") -> Notice {
         record(noticeBase, ["id": .string(id), "notice_kind": .string(kind)])
@@ -87,6 +95,12 @@ public enum MadeUp {
     /// The service's status, in the state given.
     public static func status(_ state: String = "running") -> Status {
         record(statusBase, ["state": .string(state)])
+    }
+
+    /// The service's status with fields set beyond the made-up ones, as the
+    /// contract writes them.
+    public static func status(with fields: [String: Json]) -> Status {
+        record(statusBase, fields)
     }
 
     /// A snapshot of a new stream.
