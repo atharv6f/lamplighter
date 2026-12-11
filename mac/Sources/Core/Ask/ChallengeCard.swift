@@ -16,6 +16,8 @@ import Ports
     public private(set) var cannotReadWhole = false
     /// Whether the card's controls take a press now.
     public let armed: Armed
+    /// The proof the table picked, for a strong challenge, once it is found.
+    public private(set) var pick: ProofPick?
 
     @ObservationIgnored private let client: LinkClient
 
@@ -25,6 +27,11 @@ import Ports
         lines = challenge.statement
         armed = Armed(clock: clock)
         self.client = client
+    }
+
+    /// The proof the table picked for a strong challenge.
+    func picked(_ pick: ProofPick) {
+        self.pick = pick
     }
 
     /// Whether every line is on the card whole.
@@ -42,6 +49,15 @@ import Ports
         lines[index] = whole
         // The card grew, so it is armed again from zero.
         armed.moved()
+    }
+
+    /// What the confirming control does, given the act's state, with the
+    /// proof the card found. While a strong card is still finding it, the
+    /// control waits, as it does for its second.
+    public func confirming(_ act: ActState) -> ConfirmingControl {
+        let control = confirming(act, pick: pick)
+        let stillFinding = challenge.level == .strong && pick == nil
+        return stillFinding && control == .cannotConfirmHere ? .notArmed : control
     }
 
     /// What the confirming control does, given the act's state and, for a
