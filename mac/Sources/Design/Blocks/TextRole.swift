@@ -58,6 +58,14 @@ public struct TextRole: Sendable {
         .ui(.size16Half, .semibold, line: .line24), Palette.ink, heading: true)
     /// Why the question is asked.
     public static let askWhy = TextRole(.ui(.size14, line: .line22), Palette.ink2)
+    /// An action's value in its box, exactly as it will be done.
+    public static let exact = TextRole(.mono(.size13Half, line: .line21), Palette.ink)
+    /// The name beside a value in the box of an action, quieter.
+    public static let exactName = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+    /// The action of a question that has ended, in its one line.
+    public static let askedTitle = TextRole(.ui(.size14, .medium, line: .line22), Palette.ink2)
+    /// How a question ended, after its action.
+    public static let askedHow = TextRole(.ui(.size14, line: .line22), Palette.ink3)
     /// The rule that asked, in a question card's foot.
     public static let askRule = TextRole(.ui(.size13, line: .line20), Palette.ink3)
     /// A step's words in the chat's list of steps.
