@@ -127,9 +127,10 @@ def _store(done: bool) -> Saved:
     # The checker's clean run, whose first line is m1: its run has ended,
     # and its reply's row is sent once `done`.
     saved, _ = clean()
-    question, reply = saved.outbox
+    question, reply, *service_rows = saved.outbox
     state = "sent" if done else "pending"
-    return dataclasses.replace(saved, outbox=(question, OutboxRow(reply.out, state)))
+    rows = (question, OutboxRow(reply.out, state), *service_rows)
+    return dataclasses.replace(saved, outbox=rows)
 
 
 async def _with_service(
@@ -287,9 +288,9 @@ def test_a_run_end_before_the_line_s_run_started_does_not_end_it() -> None:
 
 def test_a_row_being_sent_is_not_yet_sent() -> None:
     saved = _store(done=True)
-    question, reply = saved.outbox
+    question, reply, *service_rows = saved.outbox
     sending = dataclasses.replace(
-        saved, outbox=(question, OutboxRow(reply.out, "sending"))
+        saved, outbox=(question, OutboxRow(reply.out, "sending"), *service_rows)
     )
     assert reply.out.out_id == out_id_for(SESSION, REPLY_SEQ)
     assert not line_done(sending, SESSION, "m1")

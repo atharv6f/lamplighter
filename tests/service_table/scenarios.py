@@ -10,8 +10,9 @@ coding job in its own copy, judged by its tests, a
 job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
 refused and its notice read at a terminal, a run undone at the terminal,
-a yes typed to a question with buttons, and a run past the day's cap or
-its own limit.
+a yes typed to a question with buttons, a run past the day's cap or
+its own limit, and a notice with a copy for the phone, while serving and
+in safe mode.
 """
 
 import dataclasses
@@ -128,7 +129,9 @@ class ServiceScenario:
     change a run with no kill makes, and `reaches` the crash points it must
     pass that no class scenario passes. `jobs` is the text of the jobs file
     in the store before the first process, or empty for none, and
-    `settings` changes the settings the service is given. You are at a
+    `settings` changes the settings the service is given, and the service
+    starts in safe mode, after three starts close together, when
+    `safe_mode` is set. You are at a
     terminal chat on the service's socket too when `at_terminal` is set.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
@@ -153,6 +156,7 @@ class ServiceScenario:
     reaches: frozenset[str] = frozenset()
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
+    safe_mode: bool = False
     at_terminal: bool = False
     in_a_folder: bool = False
     undoes: bool = False
@@ -570,6 +574,28 @@ SPENT_FOR_THE_RUN = dataclasses.replace(
     reaches=frozenset({"log.append:limit_hit"}),
 )
 
+# A jobs file that does not load: its notice needs you, so it has a copy
+# for the phone, which the sender pushes.
+BROKEN_JOBS = "not toml ["
+
+NOTICE_TOLD = ServiceScenario(
+    name="a notice with a copy for the phone, while serving",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    jobs=BROKEN_JOBS,
+    reaches=frozenset({"acts.save"}),
+)
+
+NOTICE_IN_SAFE_MODE = ServiceScenario(
+    name="a notice with a copy for the phone, in safe mode",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    safe_mode=True,
+    reaches=frozenset({"acts.save"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -586,4 +612,6 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     TYPED_YES,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
+    NOTICE_TOLD,
+    NOTICE_IN_SAFE_MODE,
 )
