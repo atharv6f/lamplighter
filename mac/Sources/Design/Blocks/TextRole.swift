@@ -68,6 +68,11 @@ public struct TextRole: Sendable {
     /// A link inside a page.
     public static let link = TextRole(
         .ui(.size13Half, .medium, line: .line22), Palette.ink2, oneLine: true)
+    /// The small heading in a side menu, over its chats or its pages.
+    public static let sideHeading = TextRole(
+        .ui(.size12, .medium, line: .line18), Palette.ink3, heading: true)
+    /// The quiet line in a side menu in place of rows there are none of yet.
+    public static let sideNote = TextRole(.ui(.size13Half, line: .line20), Palette.ink3)
     /// The link back to the page above.
     public static let back = TextRole(.ui(.size13Half, line: .line20), Palette.ink3)
 }
