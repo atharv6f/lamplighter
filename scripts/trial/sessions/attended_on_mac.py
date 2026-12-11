@@ -8,19 +8,23 @@ reply, or a Telegram id.
 """
 
 import asyncio
+import sys
+import termios
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
+from typing import TextIO
 
 from lamplighter.adapters import SystemClock
 from lamplighter.app.service_log import LOG_FILE, log_folder
 from lamplighter.ports import JsonObject
 from scripts.trial.clocks import read_clocks
-from scripts.trial.macos import wifi_power
+from scripts.trial.macos import idle_seconds, wifi_power
 from scripts.trial.pmset_log import PowerLine, Slept
 from scripts.trial.report import Report
 from scripts.trial.sessions.attended import (
     JOB_ID,
+    STILL_S,
     TIMER_S,
     Attended,
     ClocksOverLid,
@@ -60,6 +64,7 @@ def attended_of(mac: OnMac, wifi_device: str, home: Path, zone: tzinfo) -> Atten
 
     async def ready(text: str) -> None:
         print(text, flush=True)
+        drop_typed_ahead(sys.stdin)
         await asyncio.to_thread(input)
 
     def service_log() -> str:
@@ -74,6 +79,9 @@ def attended_of(mac: OnMac, wifi_device: str, home: Path, zone: tzinfo) -> Atten
         read=lambda: read_saved(mac.store),
         ready=ready,
         tell=lambda text: print(text, flush=True),
+        idle_s=lambda: idle_seconds(
+            mac.run(["ioreg", "-c", "IOHIDSystem"], 10.0).output
+        ),
         sleep_now=lambda: mac.run(["pmset", "sleepnow"], 30.0),
         power_log=lambda: mac.run(["pmset", "-g", "log"], 120.0).output,
         wifi_on=lambda: wifi_power(
@@ -85,6 +93,16 @@ def attended_of(mac: OnMac, wifi_device: str, home: Path, zone: tzinfo) -> Atten
         read_clocks=read_clocks,
         quiet=lambda: is_quiet(read_saved(mac.store)),
     )
+
+
+def drop_typed_ahead(stdin: TextIO) -> None:
+    """Drop what was typed in the terminal before a prompt, so only a new Enter answers.
+
+    A key pressed to wake the Mac, or a second Enter, would otherwise answer
+    the next prompt at once, while you are not watching.
+    """
+    if stdin.isatty():
+        termios.tcflush(stdin, termios.TCIFLUSH)
 
 
 def barrier_of(stamp: str) -> Line:
@@ -119,6 +137,11 @@ def step_wrong(step: Step) -> list[str]:
 
 
 def _sleep_asked_wrong(step: SleepAsked) -> list[str]:
+    if step.still_s is None:
+        return [
+            f"your keyboard and trackpad were never still for {STILL_S:.0f}"
+            " seconds, so no sleep was asked"
+        ]
     # A refused sleep is an answer, written down: it needs root.
     if step.status is None:
         return ["pmset sleepnow did not end within 30 seconds"]
@@ -139,8 +162,9 @@ def _lid_wrong(step: LidClosed) -> list[str]:
 
 def _phone_wrong(step: FromPhone) -> list[str]:
     wrong: list[str] = []
-    if step.messages != 2:
-        wrong.append(f"{step.messages} messages came from your phone, not 2")
+    # More than two is you sending more, which the trial must still answer.
+    if step.messages < 2:
+        wrong.append(f"{step.messages} messages came from your phone, fewer than 2")
     if step.answered < step.messages:
         unanswered = step.messages - step.answered
         wrong.append(f"{unanswered} messages from your phone were not answered")
@@ -218,7 +242,12 @@ def step_line(step: Step) -> JsonObject:
     """Give a step as one line of the report."""
     match step:
         case SleepAsked():
-            return {"step": "sleep_asked", "status": step.status, **_slept(step.slept)}
+            return {
+                "step": "sleep_asked",
+                "still_s": step.still_s,
+                "status": step.status,
+                **_slept(step.slept),
+            }
         case LidClosed():
             return {
                 "step": f"lid_in_{step.during}_run",
