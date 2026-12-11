@@ -121,8 +121,7 @@ final class PlainTextView: NSTextView {
         autoresizingMask = [.width]
         minSize = .zero
         maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        let font =
-            style.carriedFont().map { $0 as NSFont } ?? .systemFont(ofSize: style.size.rawValue)
+        let font = style.appKitFont
         let lines = NSMutableParagraphStyle()
         lines.minimumLineHeight = style.lineHeight.rawValue
         lines.maximumLineHeight = style.lineHeight.rawValue
