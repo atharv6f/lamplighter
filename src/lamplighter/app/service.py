@@ -85,6 +85,7 @@ from lamplighter.core import (
     CHAT_LANE,
     CODE_LANE,
     NO_CONFIG,
+    PHONE_CHANNEL,
     ChatIntake,
     CodingParts,
     ConfigRunParts,
@@ -98,6 +99,7 @@ from lamplighter.core import (
     OpenQuestions,
     OutOfUse,
     ReadySessions,
+    ReplyPlaces,
     RolloutRule,
     RouteDeps,
     RunConfigs,
@@ -105,7 +107,6 @@ from lamplighter.core import (
     RunSpec,
     Sender,
     SenderParts,
-    SessionChannels,
     SessionLanes,
     SessionRoots,
     TraceProjector,
@@ -449,7 +450,7 @@ class _Service:
             config.service.daily_runs,
         )
         self._job_sessions = JobSessions(opened.jobs)
-        self._channels = SessionChannels(stores.log, self._job_sessions)
+        self._channels = ReplyPlaces(stores.log, self._job_sessions)
         # The queue of each lane: chats and coding sessions run at once.
         self._readies: tuple[ReadySessions, ReadySessions] = (
             ReadySessions(self._lanes_moved),
@@ -755,7 +756,7 @@ class _Service:
             self._workers.wake()
 
     def _pick(self, channel: str, session_id: str) -> Channel | None:
-        if channel == "telegram":
+        if channel == PHONE_CHANNEL:
             return self._telegram
         if channel == "terminal" and self._link is not None:
             return self._link.channel_of(session_id)
@@ -1104,6 +1105,7 @@ class _Service:
             working_for=(
                 (lambda channel: ()) if workers is None else workers.working_for
             ),
+            channel_of=self._channels.channel_of,
         )
         return ChatIntake(
             channel=telegram,

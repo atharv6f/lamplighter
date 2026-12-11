@@ -5,13 +5,18 @@ never by the message it was pressed on, so every copy of a question works.
 A message with no other place goes to the chat's current session, or starts
 one whose id is worked out from the message, so a message given again after
 a kill finds the session it named before.
+
+No run ever starts in the service's own session, which holds its notices.
+A reply to a notice's copy on the phone is taken as a message that replies
+to nothing, so it goes to the chat's current session.
 """
 
 import dataclasses
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.next_move import is_stop
+from lamplighter.core.reply_places import place_of
 from lamplighter.ports import (
     ApprovalAsk,
     Conversations,
@@ -20,13 +25,14 @@ from lamplighter.ports import (
     Inbox,
     Outbox,
     approval_code,
+    service_session_id,
     session_id_for,
 )
 
 
 @dataclass(frozen=True, slots=True)
 class OpenQuestion:
-    """A question that is open now, in a session whose messages go to `channel`.
+    """A question that is open now, asked in a session whose messages went to `channel`.
 
     `session_id` is the session that asked, which a code is sent to, and
     `root` the session you talk to: the same one, or the parent of the
@@ -46,7 +52,8 @@ class RouteDeps:
     `open_questions` gives the questions open now. `working_for(channel)`
     gives the sessions the workers are running whose messages go to the
     channel, a chat's or a job's: the chat lane's first, then the coding
-    lane's.
+    lane's. `channel_of` gives the channel a session's messages go to now,
+    which a move of the session changes.
     """
 
     outbox: Outbox
@@ -54,6 +61,7 @@ class RouteDeps:
     conversations: Conversations
     open_questions: Callable[[], Sequence[OpenQuestion]]
     working_for: Callable[[str], tuple[str, ...]]
+    channel_of: Callable[[str], Awaitable[str | None | Failure]]
 
 
 async def route(inbound: Inbound, deps: RouteDeps) -> Inbound | None | Failure:
@@ -83,17 +91,12 @@ async def route(inbound: Inbound, deps: RouteDeps) -> Inbound | None | Failure:
 
 async def _placed(inbound: Inbound, deps: RouteDeps) -> str | None | Failure:
     # The rules after a press's, up to the chat's current session.
-    code = _code_session(inbound, deps.open_questions())
+    code = await _code_session(inbound, deps)
     if code is not None:
         return code
-    if inbound.reply_to is not None:
-        # A Failure is not None, so it is returned as it is.
-        found = await deps.outbox.session_of(inbound.channel, inbound.reply_to)
-        if found is not None:
-            return found
-        found = await deps.inbox.session_of(inbound.channel, inbound.reply_to)
-        if found is not None:
-            return found
+    replied = await _replied_to(inbound, deps)
+    if replied is not None:
+        return replied
     current = await deps.conversations.current(inbound.channel, inbound.conversation)
     if isinstance(current, Failure) or not is_stop(inbound):
         return current
@@ -103,7 +106,19 @@ async def _placed(inbound: Inbound, deps: RouteDeps) -> str | None | Failure:
     return working[0] if working and current not in working else current
 
 
-def _code_session(inbound: Inbound, questions: Sequence[OpenQuestion]) -> str | None:
+async def _replied_to(inbound: Inbound, deps: RouteDeps) -> str | None | Failure:
+    # The session of the message this one replies to, but the service's
+    # own: a reply there would start a run where none may start.
+    if inbound.reply_to is None:
+        return None
+    # A Failure is not None, so it is returned as it is.
+    found = await deps.outbox.session_of(inbound.channel, inbound.reply_to)
+    if found is None:
+        found = await deps.inbox.session_of(inbound.channel, inbound.reply_to)
+    return None if found == service_session_id() else found
+
+
+async def _code_session(inbound: Inbound, deps: RouteDeps) -> str | None | Failure:
     # A typed code reaches its question even in a job's session, which is
     # never a chat's current one. Two open questions with one code match
     # neither, and the code goes by the other rules.
@@ -111,13 +126,20 @@ def _code_session(inbound: Inbound, questions: Sequence[OpenQuestion]) -> str | 
         return None
     # Compared as text with the four ASCII digits, so no other digits count.
     typed = inbound.text.strip(" \t")
-    matched = [
-        question.session_id
-        for question in questions
-        if question.channel == inbound.channel
-        and question.ask.needs_code
-        and approval_code(question.ask.approval_id) == typed
-    ]
+    matched: list[str] = []
+    for question in deps.open_questions():
+        if not question.ask.needs_code:
+            continue
+        if approval_code(question.ask.approval_id) != typed:
+            continue
+        # The question is shown in the place its session's messages go
+        # now, which a move since it was asked changes. The terminal and
+        # the Mac's app are one place.
+        channel = await deps.channel_of(question.root)
+        if isinstance(channel, Failure):
+            return channel
+        if channel is not None and place_of(channel) == place_of(inbound.channel):
+            matched.append(question.session_id)
     return matched[0] if len(matched) == 1 else None
 
 

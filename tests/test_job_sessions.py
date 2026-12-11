@@ -6,7 +6,7 @@ from collections.abc import Coroutine
 from typing import Any
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryJobLedger
-from lamplighter.core import UPCASTERS, JobSessions, SessionChannels
+from lamplighter.core import UPCASTERS, JobSessions, ReplyPlaces
 from lamplighter.ports import Failure, OccurrenceRow
 from tests.test_job_runs import SESSION
 from tests.test_job_runs import row_of as job_row
@@ -55,9 +55,7 @@ def test_a_job_s_session_with_no_events_sends_where_its_job_says() -> None:
     ledger = InMemoryJobLedger()
     row = dataclasses.replace(job_row(), deliver_to="terminal")
     assert run(ledger.record_tick((row,), {}, ())) is None
-    channels = SessionChannels(
-        InMemoryEventLog(UPCASTERS, 4_194_304), JobSessions(ledger)
-    )
+    channels = ReplyPlaces(InMemoryEventLog(UPCASTERS, 4_194_304), JobSessions(ledger))
     assert run(channels.channel_of(SESSION)) == "terminal"
     # Any other session with no events has no channel yet.
     assert run(channels.channel_of("sess-plain")) is None

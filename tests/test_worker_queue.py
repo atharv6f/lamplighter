@@ -45,6 +45,7 @@ def order(ready: ReadySessions, table: dict[str, Place]) -> list[str]:
 def test_a_message_from_a_chat_puts_its_session_first() -> None:
     assert place_of([row("telegram", LATER)], None, EARLY) == Place(CHAT, LATER)
     assert place_of([row("terminal", LATER)], None, EARLY) == Place(CHAT, LATER)
+    assert place_of([row("mac", LATER)], None, EARLY) == Place(CHAT, LATER)
 
 
 def test_a_jobs_session_you_replied_to_goes_with_the_chats() -> None:

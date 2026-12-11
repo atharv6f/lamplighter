@@ -15,8 +15,8 @@ from lamplighter.core import (
     StatusFacts,
 )
 from lamplighter.core.jobs_reading import NO_JOBS
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
-from lamplighter.core.session_channels import SessionChannels
 from lamplighter.ports import Channel, EventLog, Failure
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -38,7 +38,7 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
     chat_ready, code_ready = ReadySessions(), ReadySessions()
     chat_ready.begin("sess-b")
     code_ready.begin("sess-a")
-    channels = SessionChannels(loop.log, JobSessions(InMemoryJobLedger()))
+    channels = ReplyPlaces(loop.log, JobSessions(InMemoryJobLedger()))
     parts = StatusParts(
         log=loop.log,
         inbox=loop.inbox,
@@ -74,7 +74,7 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
     # An idle service on in-memory stores. `caps_log` is the log the day's
     # caps read, the service's own when None.
     loop = in_memory(ModelByRequest(in_order()))
-    channels = SessionChannels(loop.log, JobSessions(InMemoryJobLedger()))
+    channels = ReplyPlaces(loop.log, JobSessions(InMemoryJobLedger()))
     return StatusParts(
         log=loop.log,
         inbox=loop.inbox,

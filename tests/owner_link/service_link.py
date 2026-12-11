@@ -33,8 +33,8 @@ from lamplighter.core import (
 )
 from lamplighter.core.jobs_reading import NO_JOBS, JobsReading
 from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import SenderParts
-from lamplighter.core.session_channels import SessionChannels
 from lamplighter.ports import ActChange, Channel, Failure, SavedAct
 from lamplighter.ports.owner_records import OwnerFacts, Status
 from tests.fake_clock import FakeClock
@@ -104,7 +104,7 @@ def _no_channel(channel: str, session_id: str) -> Channel | None:
 def service_link(world: ServiceWorld) -> LinkService:
     """Give the link service over fresh stores, reading `world` at each call."""
     loop = in_memory(ModelByRequest(in_order()))
-    channels = SessionChannels(loop.log, JobSessions(InMemoryJobLedger()))
+    channels = ReplyPlaces(loop.log, JobSessions(InMemoryJobLedger()))
     parts = StatusParts(
         log=loop.log,
         inbox=loop.inbox,

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from lamplighter.core.chat_session import Wake
-from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import Channel, Clock, EventLog, Failure, Outbound, Outbox
@@ -31,7 +31,7 @@ class SenderParts:
     outbox: Outbox
     log: EventLog
     clock: Clock
-    channels: SessionChannels
+    channels: ReplyPlaces
     pick: Callable[[str, str], Channel | None]
 
 

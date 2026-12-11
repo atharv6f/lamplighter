@@ -7,7 +7,7 @@ from lamplighter.ports import Inbound
 
 # The channels where you are waiting at the screen. A message from one of
 # them goes before anything else, even in a job's session.
-_CHAT_CHANNELS = ("telegram", "terminal")
+_CHAT_CHANNELS = ("telegram", "terminal", "mac")
 UNDO = 0
 CHAT = 1
 OTHER = 2
