@@ -141,6 +141,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
 from lamplighter.core.packet import RULE_PREFIX, packet
@@ -424,6 +425,7 @@ __all__ = [
     "REVIEW",
     "SubRunSettings",
     "offered_sub_runs",
+    "open_helpers",
     "run_tools",
     "review_tools",
     "FORK_NOT_RUN",

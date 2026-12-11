@@ -126,9 +126,10 @@ class Plan:
     session_id: str | None = None
 
 
-# An act's handler: the context and the params, read into the call's record
-# by the gates, give a plan, a refusal, or a store's failure.
-type ActHandler = Callable[[LinkContext, Any], Awaitable[Plan | Refusal | Failure]]
+# An act's handler: the context, the params read into the call's record by
+# the gates, and the name the client gave in `link.hello`, give a plan, a
+# refusal, or a store's failure.
+type ActHandler = Callable[[LinkContext, Any, str], Awaitable[Plan | Refusal | Failure]]
 
 # A step after the save and outside the lock. It takes the params and the
 # answer, and gives the answer the client gets.
@@ -196,13 +197,19 @@ class ActRunner:
         self._rows = rows
         self._levels = levels
 
-    async def run(self, call: str, params: object) -> JsonObject | Refusal | Failure:
-        """Run one act whose params passed the gates, and give its answer."""
+    async def run(
+        self, call: str, params: object, client: str
+    ) -> JsonObject | Refusal | Failure:
+        """Run one act whose params passed the gates, and give its answer.
+
+        `client` is the name the client gave in `link.hello`, which an act
+        that saves an event names it by.
+        """
         row = self._rows[call]
         asked = cast(_ActParams, params)
         args_hash = request_hash(call, owner_wire.to_wire(params))
         async with self._parts.lock:
-            outcome = await self._under_lock(call, row, asked, args_hash)
+            outcome = await self._under_lock(call, row, (asked, client), args_hash)
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
         if not isinstance(outcome, _Answered):
@@ -216,21 +223,22 @@ class ActRunner:
         return after
 
     async def _under_lock(
-        self, call: str, row: ActRow, asked: _ActParams, args_hash: str
+        self, call: str, row: ActRow, asked: tuple[_ActParams, str], args_hash: str
     ) -> "SavedAct | _Answered | Refusal | Failure":
         # The act saved under this request id before, or this act done now.
-        found = await self._parts.acts.find(asked.request_id)
+        found = await self._parts.acts.find(asked[0].request_id)
         if found is not None:
             return found
         return await self._first_time(call, row, asked, args_hash)
 
     async def _first_time(
-        self, call: str, row: ActRow, asked: _ActParams, args_hash: str
+        self, call: str, row: ActRow, by: tuple[_ActParams, str], args_hash: str
     ) -> "_Answered | Refusal | Failure":
         refused = self._state_refusal(call)
         if refused is not None:
             return refused
-        plan = await row.handler(self._context, asked)
+        asked, client = by
+        plan = await row.handler(self._context, asked, client)
         if not isinstance(plan, Plan):
             return plan
         if plan.shown is not None and plan.shown != plan.state:

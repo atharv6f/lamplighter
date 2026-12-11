@@ -19,6 +19,7 @@ from lamplighter.core.link.confirm_level import (
 )
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_message import is_waiting, waiting_message
 from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
@@ -57,6 +58,7 @@ __all__ = [
     "session_mode",
     "level_of",
     "listed",
+    "marked",
     "new_fold",
     "now_of",
     "outside_of",
