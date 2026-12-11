@@ -31,6 +31,8 @@ struct TrialApp: App {
             }
         }
         .restorationBehavior(.disabled)
+        // Each start opens the window, whatever an earlier run left.
+        .defaultLaunchBehavior(.presented)
     }
 
     @MainActor private static func makeShell() -> TrialShell {
