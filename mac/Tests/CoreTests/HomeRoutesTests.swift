@@ -1,7 +1,9 @@
 // The home route's line: what it cannot be drawn without, and what its
-// screens call that only the parts plugged into it read.
+// screens call that only the parts plugged into it read. A route no area
+// has a line for needs a newer Lamplighter.
 
 import Core
+import LinkRecords
 import TestKit
 import Testing
 
@@ -25,4 +27,15 @@ import Testing
             "Main calls into folders, which no line of home needs",
             "Main calls into jobs, which no line of home needs",
         ])
+}
+
+@Test func aRouteNoAreaHasALineForNeedsANewerLamplighter() {
+    let everything = Set(Calls.all.map(\.capability))
+    let everyRoute = Set(RouteName.allCases)
+    let lined = Set(areaLines.routes.map(\.route))
+    #expect(lined.contains(.home))
+    for route in RouteName.allCases where !lined.contains(route) {
+        #expect(
+            gate(route, lines: areaLines, offered: everything, built: everyRoute) == .needsNewer)
+    }
 }
