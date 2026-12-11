@@ -39,6 +39,7 @@ from lamplighter.ports.owner_records import ClientInfo, LinkHelloParams, OwnerFa
 from tests.link.feeds import StillClock, save_made
 from tests.link.made_events import SESSION, Log, at
 from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
 
@@ -89,6 +90,7 @@ class Bench:
             signals=self.signals,
             ahead=lambda: self.ahead,
             **vars(outbox_parts(self.log)),
+            settings=settings_parts(),
             default_mode=lambda: self.default_mode,
         )
         facts = HelloFacts(

@@ -26,6 +26,7 @@ from lamplighter.ports.owner_records import NoticeListParams, NoticeListReturns,
 from tests.link.feeds import quiet_feed
 from tests.link.made_events import Log
 from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
 from tests.link.test_tell import DOWN, Bench, made_bench
 
 AT = "2026-11-26T07:35:12.345Z"
@@ -48,6 +49,7 @@ def context_of(log: EventLog) -> LinkContext:
         signals=SignalHub(),
         ahead=lambda: {},
         **vars(outbox_parts(log)),
+        settings=settings_parts(),
     )
 
 

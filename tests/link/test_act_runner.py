@@ -61,6 +61,7 @@ from lamplighter.ports.owner_records import (
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
 from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
 from tests.owner_link.greeted import HELLO
 from tests.sqlite.helpers import opened
 
@@ -272,6 +273,7 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         signals=SignalHub(),
         ahead=lambda: {},
         **vars(outbox_parts(log, clock)),
+        settings=settings_parts(),
     )
     acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
     parts = RunnerParts(

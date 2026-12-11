@@ -228,7 +228,13 @@ from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.keep_awake import keep_awake
-from lamplighter.app.launchd import AGENT_NAMES, Ran, kickstart_line, run_program
+from lamplighter.app.launchd import (
+    AGENT_NAMES,
+    Ran,
+    kickstart_line,
+    run_program,
+    unit,
+)
 from lamplighter.app.link import SignalHub
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
@@ -1382,6 +1388,7 @@ def service_parts(
         ping=_ping(ping_url),
         phoenix=_phoenix(config),
         sink=trace_sinks(config, clock),
+        restart_viewer=viewer_restart(config),
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),
@@ -2747,6 +2754,27 @@ def read_adapters(home: Path) -> tuple[KeptAdapter, ...] | Failure:
         return bench
     ledger = FileLedger(Path(bench.dir) / "ledger.jsonl")
     return asyncio.run(kept_adapters(home, ledger))
+
+
+def viewer_restart(config: Config) -> Callable[[], Awaitable[None]] | None:
+    """Build what starts your trace viewer's agent again, or None for the trial's.
+
+    The trial shares your viewer, so its service never starts it again.
+    """
+    if config.service.instance != "main":
+        return None
+    uid = os.getuid()
+
+    async def restart() -> None:
+        # A kill waits for the viewer to stop, so it runs off the loop.
+        line = kickstart_line(uid, unit("main", "phoenix"))
+        ran = await asyncio.to_thread(run_program, line, None, BOOTOUT_S)
+        if ran.status != 0:
+            # The health watch tells you once the viewer stays down on its
+            # new port; the log says why it was not started.
+            _log.warning("The trace viewer did not start again: %s", ran.output)
+
+    return restart
 
 
 def screen_agents(place: Place) -> ScreenAgents:

@@ -61,6 +61,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.settings_kit import settings_parts
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
@@ -217,6 +218,7 @@ def bench(tmp_path: Path) -> Bench:
         outbox=SqliteOutbox(connection, clock, LIMIT),
         places=ReplyPlaces(log, JobSessions(InMemoryJobLedger())),
         clock=clock,
+        settings=settings_parts(),
     )
     acts = MeanwhileActs(connection, clock, LIMIT)
     parts = RunnerParts(
@@ -361,7 +363,7 @@ def test_the_change_names_the_client_that_greeted_the_link(bench: Bench) -> None
     facts = HelloFacts(
         role="trial",
         code_revision="0a1b2c3",
-        owner=OwnerFacts(zone=None, phone_paired=False),
+        owner=lambda: OwnerFacts(zone=None, phone_paired=False),
         other_version="The service runs a different version of this program.",
     )
     service = LinkService(bench.context, facts, ("link", "modes"), bench.runner)

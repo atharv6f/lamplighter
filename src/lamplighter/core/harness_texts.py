@@ -807,5 +807,38 @@ def helpers_follow(count: int, to: str) -> str:
     return f"{count} helpers at work change to {_MODE_WORDS[to]} too."
 
 
+def zone_change_asked(was: str | None, to: str) -> str:
+    """Say in a challenge which change of your zone a yes makes."""
+    if was is None:
+        return f"Your zone becomes {to}."
+    return f"Your zone changes from {was} to {to}."
+
+
+def default_mode_change_asked(was: str, to: str) -> str:
+    """Say in a challenge which change of the mode new chats start in a yes makes."""
+    return f"New chats start in {_MODE_WORDS[to]} rather than {_MODE_WORDS[was]}."
+
+
+def phone_copies_asked(on: bool) -> str:
+    """Say in a challenge whether notices that need you go to your phone after a yes."""
+    if on:
+        return "Notices that need you are copied to your phone."
+    return "Notices that need you are no longer copied to your phone."
+
+
+def trace_port_change_asked(was: int | None, to: int) -> str:
+    """Say in a challenge which port the trace viewer moves to after a yes."""
+    if was is None:
+        return f"The trace viewer listens on port {to}."
+    return f"The trace viewer moves from port {was} to port {to}."
+
+
+def day_turn_asked(follows_zone: bool) -> str:
+    """Say in a challenge where the spending day turns after a yes."""
+    if follows_zone:
+        return "The spending day turns at your midnight."
+    return "The spending day turns at midnight UTC."
+
+
 # The mark in a session's timeline where it first read outside text.
 READ_OUTSIDE = "This session read outside text. From now on every outward action asks."

@@ -40,6 +40,7 @@ from lamplighter.ports import ActChange, Channel, Failure, SavedAct
 from lamplighter.ports.owner_records import OwnerFacts, Status
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.settings_kit import settings_parts
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.owner_link.fake import CODE_REVISION
@@ -148,6 +149,7 @@ def service_link(world: ServiceWorld) -> LinkService:
         outbox=loop.outbox,
         places=channels,
         clock=loop.clock,
+        settings=settings_parts(),
     )
     runner = runner_without_acts(context)
     return LinkService(context, facts, built_capabilities(), runner)

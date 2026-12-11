@@ -37,6 +37,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.link.feeds import quiet_feed
 from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
@@ -72,6 +73,7 @@ def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEvent
         signals=SignalHub(),
         ahead=lambda: {},
         **vars(outbox_parts(log)),
+        settings=settings_parts(),
     )
     runner = runner_without_acts(context)
     return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
@@ -119,8 +121,8 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
     # The notices need the watch, which is not built until its every call
-    # is, and the modes need the sessions.
-    assert built_capabilities() == ("link", "notices", "modes")
+    # is, and the modes and the settings need the sessions.
+    assert built_capabilities() == ("link", "notices", "modes", "settings")
     assert listed_capabilities() == ("link",)
 
 
@@ -305,6 +307,7 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
         signals=SignalHub(),
         ahead=lambda: {},
         **vars(outbox_parts(log)),
+        settings=settings_parts(),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
@@ -327,6 +330,7 @@ def test_the_feed_runs_while_the_link_does_and_stops_with_it() -> None:
         signals=SignalHub(),
         ahead=lambda: {},
         **vars(outbox_parts(log)),
+        settings=settings_parts(),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)

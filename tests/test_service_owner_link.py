@@ -12,12 +12,13 @@ from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app import service
-from lamplighter.app.owner import OWNER_FILE
+from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.link import status_record
 from lamplighter.ports import Failure, HealthCheck, TraceSink, owner_wire
+from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     LinkHelloReturns,
@@ -215,6 +216,52 @@ class UpAlways:
 
     async def health(self) -> Failure | None:
         return None
+
+
+def test_a_change_of_settings_is_kept_and_taken_up_with_no_restart(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The settings are built but not listed until the sessions are, so the
+    # link offers them here as a client of a later service would see them.
+    def offered() -> tuple[str, ...]:
+        return ("link", "settings")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+
+    async def changed(client: OwnerSocketClient, given: JsonObject) -> object:
+        read = await client.read("settings.get", {})
+        assert not isinstance(read, Refusal), read
+        params: JsonObject = {"rev": read["rev"], "request_id": "req-1", **given}
+        asked = await client.act("settings.set", params)
+        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
+        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
+        return await client.act("settings.set", pressed)
+
+    async def scene(
+        made: Served,
+    ) -> tuple[object, LinkHelloReturns, StatusGetReturns, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        given: JsonObject = {"zone": "Asia/Kolkata", "day_follows_zone": True}
+        done = await changed(client, given)
+        # A new hello and the status read the settings as they are now.
+        again = OwnerSocketClient(made.folder / SOCKET_FILE)
+        hello = await again.hello(HELLO)
+        assert isinstance(hello, LinkHelloReturns), hello
+        status = await _status(again)
+        await client.close()
+        await again.close()
+        stop_politely()
+        return done, hello, status, await ended(running)
+
+    made = served(short_tmp, paired=False)
+    done, hello, status, code = asyncio.run(scene(made))
+    assert code == 0
+    assert isinstance(done, dict), done
+    assert hello.owner == OwnerFacts(zone="Asia/Kolkata", phone_paired=False)
+    # Kolkata's midnight after 26 November is 18:30 UTC that day.
+    assert status.status.today.resets_at == "2026-11-26T18:30:00.000Z"
+    assert read_owner(made.folder) == Owner(zone="Asia/Kolkata", day_follows_zone=True)
 
 
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:

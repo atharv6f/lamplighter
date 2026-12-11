@@ -60,8 +60,9 @@ from lamplighter.app.link import (
     Told,
     listed_capabilities,
 )
+from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.owner import Owner, day_zone, read_owner, zone_in_use
+from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
@@ -244,7 +245,9 @@ class ServiceParts:
     agents serving the configs in use, at each tick out of safe mode, or
     is None where there are none. `screen_sweep` sweeps the screen's
     datasets once a day, at a tick out of safe mode, or is None in a
-    service built without it.
+    service built without it. `restart_viewer` starts the trace viewer's
+    agent again on the port in force, or is None for an instance that
+    shares another's viewer.
     """
 
     models: Callable[[Config], ModelSet]
@@ -272,6 +275,7 @@ class ServiceParts:
     reader: Callable[[Config], OpenChild | None]
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
+    restart_viewer: Callable[[], Awaitable[None]] | None = None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -513,8 +517,11 @@ class _Service:
                 saved=self._notice_saved,
             )
         )
+        # The trace viewer's health, at the address in force: watched here,
+        # and given with your settings.
+        self._viewer = self._phoenix()
         self._health = HealthWatch(
-            _watched(self._phoenix(), self._models), parts.clock, self._teller
+            _watched(self._viewer, self._models), parts.clock, self._teller
         )
         self._sender = Sender(
             SenderParts(
@@ -629,6 +636,13 @@ class _Service:
             outbox=self._opened.stores.outbox,
             places=self._channels,
             clock=clock,
+            settings=SettingsParts(
+                held=self._settings,
+                write=partial(write_owner, self._folder),
+                trace_setting=self._config.traces.phoenix_url,
+                viewer_up=self._viewer_up,
+                restart_viewer=self._parts.restart_viewer,
+            ),
             default_mode=self._default_mode,
         )
         runner_parts = RunnerParts(
@@ -1288,6 +1302,9 @@ class _Service:
     def _phoenix(self) -> HealthCheck | None:
         build = self._parts.phoenix
         return None if build is None else HealthAtAddress(self._trace_url, build)
+
+    async def _viewer_up(self) -> bool:
+        return self._viewer is not None and await self._viewer.health() is None
 
     def _zone_named(self) -> str | None:
         # A proposed job's first file needs a zone you set, never a guess.
