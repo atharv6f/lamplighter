@@ -14,6 +14,8 @@ from lamplighter.adapters.builtin_tools import (
     FolderCopies,
     ToolSettings,
     WebAccess,
+    WorkFolder,
+    open_work_folder,
 )
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.ports import (
@@ -117,23 +119,27 @@ def tools_on(
 
     Commands run on the direct executor and time is the system's, unless
     others are given. With `copies`, the folder is copied before each
-    command, as a chat's is. Their handles on `work` close as the test ends.
+    command, as a chat's is. Their handle on `work` closes as the test ends.
     """
     settings = settings_for(work, cap)
     kept = blobs or InMemoryBlobStore(16_000_000)
-    folder_copies = FolderCopies(settings.work_dir, kept) if copies else None
-    if folder_copies is not None:
-        close_at_end(folder_copies.close)
-    made = BuiltinTools(
+    folder = work_folder(settings.work_dir)
+    return BuiltinTools(
         settings,
         kept,
         executor or DirectExecutor(work, SystemClock()),
         clock or SystemClock(),
         web,
-        copies=folder_copies,
+        work=folder,
+        copies=FolderCopies(folder, kept) if copies else None,
     )
-    close_at_end(made.close)
-    return made
+
+
+def work_folder(path: str | Path) -> WorkFolder:
+    """The handle on the folder at `path`, a resolved path, closed as the test ends."""
+    folder = open_work_folder(str(path))
+    close_at_end(folder.close)
+    return folder
 
 
 def planned(tools: BuiltinTools, name: str, **arguments: Any) -> Plan:

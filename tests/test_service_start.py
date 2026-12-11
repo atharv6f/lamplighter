@@ -38,6 +38,7 @@ from lamplighter.app.service_revision import (
     service_revision,
     write_service_revision,
 )
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
@@ -105,9 +106,10 @@ def test_a_stop_closes_every_handle_the_tools_held_on_the_work_folder(
     # The real tools of each config, as `main` builds them, which hold the
     # work folder open from the moment they are made.
     made = served(short_tmp)
+    shared = SharedWorkFolder(made.config.tools.work_dir)
 
     def tooling(config: Config, blobs: BlobStore) -> Tooling:
-        return builtin_tooling(config, SystemClock(), closed_web())(blobs)
+        return builtin_tooling(config, SystemClock(), closed_web(), shared)(blobs)
 
     parts = dataclasses.replace(made.parts, tooling=tooling, private_tooling=tooling)
     work = Path(made.config.tools.work_dir)
@@ -122,7 +124,7 @@ def test_a_stop_closes_every_handle_the_tools_held_on_the_work_folder(
         return await ended(running)
 
     assert asyncio.run(answered_then_stopped()) == 0
-    assert held[0] > 0
+    assert held == [1]
     assert handles_on(work) == 0
 
 

@@ -67,8 +67,7 @@ from lamplighter.ports import (
     ToolResult,
     utc_text,
 )
-from tests.builtin_kit import NO_WEB, PAGE_URL, served_page
-from tests.closed_at_end import close_at_end
+from tests.builtin_kit import NO_WEB, PAGE_URL, served_page, work_folder
 from tests.run_history import ALLOW_ALL
 from tests.stub_tools import StubTools
 from tests.tooling_kit import with_tool_folders
@@ -259,10 +258,11 @@ def chat(
         store / "blobs", clock, config.store.max_blob_bytes
     )
     executor = walled(config)
-    copies = FolderCopies(config.tools.work_dir, blobs)
-    close_at_end(copies.close)
-    built = BuiltinTools(config.tools, blobs, executor, clock, web, copies=copies)
-    close_at_end(built.close)
+    work = work_folder(config.tools.work_dir)
+    copies = FolderCopies(work, blobs)
+    built = BuiltinTools(
+        config.tools, blobs, executor, clock, web, work=work, copies=copies
+    )
     tools = wrap(built)
 
     async def one_process(given: ToolProvider) -> None:

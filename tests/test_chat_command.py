@@ -73,6 +73,7 @@ from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.secrets import KEY_IN_SHELL
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
 from lamplighter.core import (
@@ -952,7 +953,9 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
 def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
     config = config_in(tmp_path)
     Path(config.tools.work_dir).mkdir()
-    built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
+    built = builtin_tooling(
+        config, SystemClock(), closed_web(), SharedWorkFolder(config.tools.work_dir)
+    )(InMemoryBlobStore(10))
     close_at_end(built.close)
     assert [entry.spec.name for entry in built.tools.list_tools()] == [
         "edit_file",
@@ -983,7 +986,9 @@ def test_the_built_in_tools_reach_the_web_only_through_the_access_given(
         raise AssertionError("no fetch gets past the lookup")
 
     web = WebAccess(resolve=resolve, transport=transport)
-    built = builtin_tooling(config, SystemClock(), web)(InMemoryBlobStore(10))
+    built = builtin_tooling(
+        config, SystemClock(), web, SharedWorkFolder(config.tools.work_dir)
+    )(InMemoryBlobStore(10))
     close_at_end(built.close)
     fetched = asyncio.run(
         built.tools.call("web_fetch", {"url": "https://made-up.example/"})
@@ -1001,12 +1006,14 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
     config = config_in(tmp_path)
     screen, errors, keyboard = Screen(), io.StringIO(), typed(b"Hello.\n")
     make_active(config)
+    # One handle for both sets, as `main` shares it, closed as the chat ends.
+    work = SharedWorkFolder(config.tools.work_dir)
     parts = chat_parts(
         config,
         place_of(config),
         same_models(model_set(config, ModelByRequest(answers))),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
         keyboard.reader,
@@ -1469,7 +1476,9 @@ def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
     checks = Path(config.store.dir) / "checks"
     checks.mkdir(parents=True)
     (checks / "notes-tidy.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
-    built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
+    built = builtin_tooling(
+        config, SystemClock(), closed_web(), SharedWorkFolder(config.tools.work_dir)
+    )(InMemoryBlobStore(10))
     close_at_end(built.close)
     assert built.check is not None
     result = JobResult("s", "r", "Done.", (), "notes", 0)

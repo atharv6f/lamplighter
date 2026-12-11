@@ -15,7 +15,14 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Generator,
+    Mapping,
+    Sequence,
+)
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
@@ -59,9 +66,11 @@ from lamplighter.adapters.builtin_tools import (
     LoadableSkill,
     ToolSettings,
     WebAccess,
+    WorkFolder,
     builtin_entries,
     closed_web,
     command_env,
+    open_work_folder,
     system_web,
 )
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
@@ -275,6 +284,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
 from lamplighter.app.single_instance import lock_store
@@ -888,6 +898,8 @@ def _chat(
     redaction = guarded(key)
     clock = SystemClock()
     connectors = ProcessConnectors(secrets, redaction.add)
+    # Every config's tools work in the place's one folder, through one handle.
+    work = SharedWorkFolder(config.tools.work_dir)
     browsers = _reader_place(config, secrets, clock)
     if browsers is not None:
         sweep_leftovers(browsers, sys.stderr)
@@ -898,9 +910,9 @@ def _chat(
         # A private session is never given a connector: what it reads must
         # not leave this Mac.
         lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, system_web())(blobs)
+            each, builtin_tooling(each, clock, system_web(), work)(blobs)
         ),
-        lambda each, blobs: builtin_tooling(each, clock, closed_web())(blobs),
+        lambda each, blobs: builtin_tooling(each, clock, closed_web(), work)(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -1278,6 +1290,9 @@ def service_parts(
 
     ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)
+    # Every config's tools work in the place's one folder, through one
+    # handle, so a new config adds none.
+    work = SharedWorkFolder(config.tools.work_dir)
 
     def terminals(folder: Path) -> SocketTerminals:
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
@@ -1289,11 +1304,11 @@ def service_parts(
     return ServiceParts(
         models=lambda each: build_models(each, key, clock),
         tooling=lambda each, blobs: connectors.joined(
-            each, builtin_tooling(each, clock, system_web())(blobs)
+            each, builtin_tooling(each, clock, system_web(), work)(blobs)
         ),
-        private_tooling=lambda each, blobs: builtin_tooling(each, clock, closed_web())(
-            blobs
-        ),
+        private_tooling=lambda each, blobs: builtin_tooling(
+            each, clock, closed_web(), work
+        )(blobs),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
@@ -1483,7 +1498,10 @@ def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
         ids=SystemIds(),
         code_revision=code_revision(REPO_ROOT),
         open_store=open_store,
-        tooling=lambda config: builtin_tooling(config, clock, closed_web()),
+        # Each attempt works in a folder of its own, so each has its own handle.
+        tooling=lambda config: builtin_tooling(
+            config, clock, closed_web(), SharedWorkFolder(config.tools.work_dir)
+        ),
         models=lambda config: build_models(config, key, clock),
         memory_at=FileMemoryStore,
         out=sys.stdout,
@@ -1561,16 +1579,17 @@ def reached(store: str, name: str) -> None:
 
 
 def builtin_tooling(
-    config: Config, clock: Clock, web: WebAccess
+    config: Config, clock: Clock, web: WebAccess, work: SharedWorkFolder
 ) -> Callable[[BlobStore], Tooling]:
     """Build the built-in tools behind the wall, once their folders are made.
 
     `web` is how `web_fetch` reaches the web, or the closed access that
     reaches nothing. A job's check runs on the same work folder, behind
-    the check's own wall. The tooling's `close` closes the three handles
-    the copies, the tools and the undoer hold on the work folder. When one
-    of them cannot be opened, the OSError is raised with those opened
-    before it already closed.
+    the check's own wall. The copies, the tools and the undoer all reach
+    the work folder through the one handle `work` shares, and the
+    tooling's `close` closes it. Every tooling built on the same `work`
+    shares that handle, so closing any of them closes it for all: a
+    process closes them together, at its end, as it does their connectors.
     """
     checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
     wall = check_wall(config, clock)
@@ -1581,19 +1600,15 @@ def builtin_tooling(
             tools.work_dir, tools.scratch_dir, config.store.dir, config.protected, clock
         )
         skills = config.own.loadable()
-        with contextlib.ExitStack() as opened:
-            copies = FolderCopies(tools.work_dir, blobs)
-            opened.callback(copies.close)
-            built = BuiltinTools(
-                tools, blobs, executor, clock, web, skills, copies=copies
-            )
-            opened.callback(built.close)
-            undoer = BuiltinUndoer(tools.work_dir, blobs)
-            opened.callback(undoer.close)
-            close = opened.pop_all().close
+        folder = work.opened()
+        copies = FolderCopies(folder, blobs)
+        built = BuiltinTools(
+            tools, blobs, executor, clock, web, skills, work=folder, copies=copies
+        )
+        undoer = BuiltinUndoer(folder, blobs)
         scratch = config.checks.scratch_dir
         check = ScriptCheck(checks_dir, tools.work_dir, scratch, wall, SystemIds())
-        return Tooling(built, executor, undoer, check, close=close)
+        return Tooling(built, executor, undoer, check, close=work.close)
 
     return build
 
@@ -1806,10 +1821,10 @@ def copy_tooling(
     the copy's newest save, by the rules of the copy's repository, and
     `push_branch` pushes it where `pushes` says, when it says anywhere. A
     review's copy lists only the reads `review_tools` names.
-    Closing them closes the three handles they hold on the copy, and they
-    are busy while a change of theirs is still being written. When the
-    copy's folder cannot be opened, as when it is gone, they are
-    `unavailable`, with every handle already opened closed.
+    They all reach the copy through one handle, which closing them closes,
+    and they are busy while a change of theirs is still being written.
+    When the copy's folder cannot be opened, as when it is gone, they are
+    `unavailable`.
     """
 
     def build(
@@ -1825,25 +1840,21 @@ def copy_tooling(
         shut = shut_ports(config, listening_now) if asks else None
         executor = copy_executor(config, clock, workspace.wall_of(handle), shut)
         skills = config.own.loadable()
-        with contextlib.ExitStack() as opened:
-            try:
-                copies = FolderCopies(handle.folder, blobs)
-                opened.callback(copies.close)
-                built = BuiltinTools(
-                    tools, blobs, executor, clock, web, skills, copies=copies
-                )
-                opened.callback(built.close)
-                undoer = BuiltinUndoer(handle.folder, blobs)
-                opened.callback(undoer.close)
-            except OSError as error:
-                # Leaving the block closes what was opened before the error.
-                return Failure(
-                    kind="unavailable",
-                    effect="none",
-                    message=f"The copy's folder cannot be opened: {error.strerror}.",
-                    source="workspace",
-                )
-            close = opened.pop_all().close
+        try:
+            folder = open_work_folder(handle.folder)
+        except OSError as error:
+            return Failure(
+                kind="unavailable",
+                effect="none",
+                message=f"The copy's folder cannot be opened: {error.strerror}.",
+                source="workspace",
+            )
+        copies = FolderCopies(folder, blobs)
+        built = BuiltinTools(
+            tools, blobs, executor, clock, web, skills, work=folder, copies=copies
+        )
+        undoer = BuiltinUndoer(folder, blobs)
+        close = folder.close
         if handle.mode == "review":
             # A review reads its copy and changes nothing, so it lists no
             # tool that writes and runs no tests.
@@ -1971,6 +1982,15 @@ def _connectors_of(
     return McpToolProvider(ready.servers, links, broker, clock), connectors
 
 
+@contextlib.contextmanager
+def _undoer_on(folder: WorkFolder, blobs: BlobStore) -> Generator[Undoer]:
+    # The undo command's undoer, whose handle closes as the command ends.
+    try:
+        yield BuiltinUndoer(folder, blobs)
+    finally:
+        folder.close()
+
+
 def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> UndoParts:
     """Build the undo command on the SQLite store and the work folder's undoer.
 
@@ -1997,7 +2017,7 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
 
     def undoer(blobs: BlobStore) -> contextlib.AbstractContextManager[Undoer] | Failure:
         try:
-            return contextlib.closing(BuiltinUndoer(work_dir, blobs))
+            folder = open_work_folder(work_dir)
         except OSError as error:
             message = (
                 f"The work folder {work_dir} could not be opened: {error.strerror}."
@@ -2005,6 +2025,7 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
             return Failure(
                 kind="invalid_input", effect="none", message=message, source="undo"
             )
+        return _undoer_on(folder, blobs)
 
     return UndoParts(
         store_dir=Path(config.store.dir),
@@ -2385,10 +2406,11 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     ) -> Tooling:
         # No copy: a command's writes outside the work folder land in its
         # container, so a copy of the folder would not be whole.
+        folder = open_work_folder(settings.work_dir)
         built = BuiltinTools(
-            settings, blobs, wall, clock, closed_web(), skills, copies=None
+            settings, blobs, wall, clock, closed_web(), skills, work=folder, copies=None
         )
-        return Tooling(built, wall, close=built.close)
+        return Tooling(built, wall, close=folder.close)
 
     def models(config: Config) -> ModelSet:
         return build_models(config, key, clock)
@@ -2858,9 +2880,10 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
             kind="invalid_input", effect="none", message=refused, source="settings"
         )
     found: set[str] = set()
-    for web, private in ((system_web(), False), (closed_web(), True)):
-        blobs = InMemoryBlobStore(config.store.max_blob_bytes)
-        with contextlib.closing(builtin_tooling(config, clock, web)(blobs)) as tooling:
+    with contextlib.closing(SharedWorkFolder(config.tools.work_dir)) as work:
+        for web, private in ((system_web(), False), (closed_web(), True)):
+            blobs = InMemoryBlobStore(config.store.max_blob_bytes)
+            tooling = builtin_tooling(config, clock, web, work)(blobs)
             found.add(run_spec(config, tooling, "", private).config_id)
     return frozenset(found)
 
