@@ -1,5 +1,6 @@
 """Your settings as a test's link holds them: in memory, with each write kept."""
 
+import asyncio
 from dataclasses import dataclass, field
 
 from lamplighter.app.link.settings_parts import SettingsParts
@@ -18,6 +19,9 @@ class KeptSettings:
     refuse: Failure | None = None
     up: bool = True
     restarts: int = 0
+    # A lock to look at each time the viewer is started or asked.
+    lock: asyncio.Lock | None = None
+    locked_when_asked: list[bool] = field(default_factory=list[bool])
 
     def write(self, owner: Owner) -> Failure | None:
         """Keep the file's settings, or refuse as the test asked."""
@@ -28,11 +32,17 @@ class KeptSettings:
 
     async def viewer_up(self) -> bool:
         """Say whether the viewer answers, as the test set it."""
+        self._look()
         return self.up
 
     async def restart_viewer(self) -> None:
         """Count a start of the viewer."""
+        self._look()
         self.restarts += 1
+
+    def _look(self) -> None:
+        if self.lock is not None:
+            self.locked_when_asked.append(self.lock.locked())
 
 
 def settings_parts(

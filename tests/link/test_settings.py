@@ -16,7 +16,7 @@ from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, Sign
 from lamplighter.app.link.settings import settings_get, settings_mark
 from lamplighter.app.owner import Owner
 from lamplighter.core.link import LEVELS, Challenges
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, SavedAct
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -39,6 +39,21 @@ CLIENT = "Made-up Mac app"
 YOURS = Owner(zone="Europe/Lisbon", default_mode="ask")
 
 
+class NoteFails(SqliteActStore):
+    """The SQLite act store, whose next note a test can make fail."""
+
+    fail_next = False
+
+    async def note(self, act: SavedAct) -> int | Failure:
+        """Fail once when asked, as a kill after the write would leave it."""
+        if self.fail_next:
+            self.fail_next = False
+            return Failure(
+                kind="unavailable", effect="none", message="made up", source="t"
+            )
+        return await super().note(act)
+
+
 async def _no_status() -> Status | Failure:
     raise AssertionError("the settings read no status")
 
@@ -50,6 +65,8 @@ class Bench:
     context: LinkContext
     runner: ActRunner
     kept: KeptSettings
+    acts: "NoteFails"
+    lock: asyncio.Lock
     requests: list[int]
 
     def get(self) -> SettingsGetReturns:
@@ -86,6 +103,7 @@ class Make(Protocol):
         owner: Owner = YOURS,
         trace_setting: str = "http://127.0.0.1:6006",
         shares_viewer: bool = False,
+        safe: bool = False,
     ) -> Bench: ...
 
 
@@ -100,6 +118,7 @@ def _bench(
     owner: Owner = YOURS,
     trace_setting: str = "http://127.0.0.1:6006",
     shares_viewer: bool = False,
+    safe: bool = False,
 ) -> Bench:
     clock = FakeClock()
     log = InMemoryEventLog({}, LIMIT)
@@ -114,16 +133,19 @@ def _bench(
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(kept, owner, trace_setting, shares_viewer),
     )
+    acts = NoteFails(opened(store), clock, LIMIT)
+    lock = asyncio.Lock()
     parts = RunnerParts(
-        acts=SqliteActStore(opened(store), clock, LIMIT),
+        acts=acts,
         challenges=Challenges(clock, CountingIds("ch")),
         clock=clock,
-        safe=False,
+        safe=safe,
         reading=lambda: False,
         saved=lambda: None,
-        lock=asyncio.Lock(),
+        lock=lock,
     )
-    return Bench(context, ActRunner(context, parts, ACTS, LEVELS), kept, [0])
+    runner = ActRunner(context, parts, ACTS, LEVELS)
+    return Bench(context, runner, kept, acts, lock, [0])
 
 
 def _answer(found: object) -> JsonObject:
@@ -294,6 +316,8 @@ def test_the_port_the_viewer_is_on_already_changes_nothing_but_starts_it(
     made = bench()
     assert _answer(made.set(trace_port=6006))["trace_port"] == 6006
     assert made.kept.restarts == 1
+    # The settings file's port is not pinned as yours.
+    assert made.held() == YOURS
 
 
 def test_a_port_out_of_range_is_refused(bench: Make) -> None:
@@ -317,3 +341,51 @@ def test_a_zone_that_is_no_zone_is_refused(bench: Make) -> None:
     _refused(made.set(zone="Mars/Olympus"), "bad_setting")
     _refused(made.set(zone="localtime"), "bad_setting")
     assert made.held() == YOURS
+
+
+def test_a_repeat_gives_the_settings_as_they_are_now(bench: Make) -> None:
+    made = bench()
+    pressed, _ = _asked(made.set(zone="Asia/Tokyo"), "press")
+    params = SettingsSetParams(
+        zone="Asia/Tokyo", rev=made.get().rev, request_id="req-lost", confirm=pressed
+    )
+    run(made.runner.run("settings.set", params, CLIENT))
+    # Changed again from another client before the first one repeats.
+    made.context.settings.held.put(Owner(zone="Europe/Lisbon"))
+    made.kept.up = False
+    again = _answer(run(made.runner.run("settings.set", params, CLIENT)))
+    assert (again["zone"], again["trace_viewer_up"]) == ("Europe/Lisbon", False)
+    assert len(made.kept.written) == 1
+
+
+def test_a_write_whose_note_failed_is_made_again_by_its_repeat(bench: Make) -> None:
+    made = bench()
+    pressed, _ = _asked(made.set(trace_port=7007), "press")
+    params = SettingsSetParams(
+        trace_port=7007, rev=made.get().rev, request_id="req-cut", confirm=pressed
+    )
+    made.acts.fail_next = True
+    first = run(made.runner.run("settings.set", params, CLIENT))
+    assert isinstance(first, Failure) and first.effect == "done", first
+    # The repeat finds the port in force, asks nothing, and starts the
+    # viewer on it, as a kill between the change and the start needs.
+    again = _answer(run(made.runner.run("settings.set", params, CLIENT)))
+    assert again["trace_port"] == 7007
+    assert made.held().trace_port == 7007
+    assert made.kept.restarts == 1
+
+
+def test_the_viewer_is_started_and_asked_with_the_act_lock_free(bench: Make) -> None:
+    # Each waits on another program, so no other act or notice waits on it.
+    made = bench()
+    made.kept.lock = made.lock
+    pressed, _ = _asked(made.set(trace_port=7007), "press")
+    made.set(pressed, trace_port=7007)
+    assert made.kept.restarts == 1
+    assert made.kept.locked_when_asked and not any(made.kept.locked_when_asked)
+
+
+def test_settings_change_in_safe_mode(bench: Make) -> None:
+    made = bench(safe=True)
+    pressed, _ = _asked(made.set(day_follows_zone=True), "press")
+    assert _answer(made.set(pressed, day_follows_zone=True))["day_follows_zone"]

@@ -34,7 +34,7 @@ _KEYS = frozenset(
     }
 )
 # The ports a TCP address can name.
-_LARGEST_PORT = 65_535
+LARGEST_PORT = 65_535
 _PHONE_KEYS = frozenset({"telegram_user_id"})
 
 
@@ -163,8 +163,8 @@ def _trace_port(path: Path, found: JsonValue | None) -> int | None | Failure:
     if found is None:
         return None
     # A TOML true is a bool, which Python counts as an int: it is no port.
-    if type(found) is not int or not 1 <= found <= _LARGEST_PORT:
-        return _invalid(f"{path} must have trace_port, from 1 to {_LARGEST_PORT}.")
+    if type(found) is not int or not 1 <= found <= LARGEST_PORT:
+        return _invalid(f"{path} must have trace_port, from 1 to {LARGEST_PORT}.")
     return found
 
 
