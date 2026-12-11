@@ -56,7 +56,9 @@ import Testing
 @Test func onlyTheTextFilesTakeTheCharactersOut() throws {
     let readers: [String: Set<String>] = [
         #"\.drawnPieces\b"#: [],
-        #"\bpieces\((of|ofPlain):"#: ["Core/Text/RecordText.swift", "Core/Ask/ReasonLine.swift"],
+        #"\bpieces\((of|ofPlain):"#: [
+            "Core/Text/RecordText.swift", "Core/Text/Formatting.swift", "Core/Ask/ReasonLine.swift",
+        ],
     ]
     for (pattern, allowed) in readers {
         let regex = try Regex(pattern)
