@@ -6,26 +6,26 @@ import Testing
 
 @testable import Design
 
-private func shown(_ part: Double) -> Double {
+@MainActor private func shown(_ part: Double) -> Double {
     ProgressBar<EmptyView>.shownPart(part)
 }
 
-@Test func aPartInsideTheBarIsDrawnAsItIs() {
+@MainActor @Test func aPartInsideTheBarIsDrawnAsItIs() {
     #expect(shown(0.4) == 0.4)
     #expect(shown(1) == 1)
 }
 
-@Test func aBarThatHasHardlyStartedShowsASliver() {
+@MainActor @Test func aBarThatHasHardlyStartedShowsASliver() {
     #expect(shown(0) == 0.02)
     #expect(shown(0.001) == 0.02)
     #expect(shown(-3) == 0.02)
 }
 
-@Test func aPartPastTheEndStopsAtTheEnd() {
+@MainActor @Test func aPartPastTheEndStopsAtTheEnd() {
     #expect(shown(1.7) == 1)
 }
 
-@Test func aPartThatIsNotANumberShowsASliver() {
+@MainActor @Test func aPartThatIsNotANumberShowsASliver() {
     #expect(shown(.infinity) == 0.02)
     #expect(shown(.nan) == 0.02)
 }

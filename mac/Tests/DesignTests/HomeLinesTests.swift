@@ -5,18 +5,18 @@ import Testing
 
 @testable import Design
 
-private func cut(_ parts: [LinePart]) -> [String] {
+@MainActor private func cut(_ parts: [LinePart]) -> [String] {
     NeedsYouLine.pieces(of: parts).map { piece in
         let shown = piece.open == nil ? piece.text : "[\(piece.text)]"
         return piece.spaceAfter ? shown + " " : shown
     }
 }
 
-@Test func wordsAreCutAtTheirSpaces() {
+@MainActor @Test func wordsAreCutAtTheirSpaces() {
     #expect(cut([.words("Two things need you.")]) == ["Two ", "things ", "need ", "you."])
 }
 
-@Test func aPlaceKeepsTheCommaAfterIt() {
+@MainActor @Test func aPlaceKeepsTheCommaAfterIt() {
     let parts: [LinePart] = [
         .words("Six in "), .place("Activity", open: {}), .words(", and one in "),
         .place("Memory", open: {}), .words("."),
@@ -25,7 +25,7 @@ private func cut(_ parts: [LinePart]) -> [String] {
         cut(parts) == ["Six ", "in ", "[Activity]", ", ", "and ", "one ", "in ", "[Memory]", "."])
 }
 
-@Test func aSpaceAfterAPlaceStaysWithThePlace() {
+@MainActor @Test func aSpaceAfterAPlaceStaysWithThePlace() {
     let parts: [LinePart] = [.place("Memory", open: {}), .words(" and "), .place("Jobs", open: {})]
     #expect(cut(parts) == ["[Memory] ", "and ", "[Jobs]"])
 }
