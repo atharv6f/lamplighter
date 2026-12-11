@@ -55,3 +55,27 @@ extension ReadLoader {
         }
     }
 }
+
+extension ReadLoader {
+    /// The zone every time is drawn in: the owner's, from the settings the
+    /// base read holds. Until it is in, or when it is null or a name this
+    /// Mac does not know, times are drawn in UTC and say so. The Mac's own
+    /// zone is never used.
+    public var ownerZone: DrawingZone {
+        guard case .loaded(let answer) = state(Calls.settingsGet, SettingsGetParams()) else {
+            return DrawingZone(ownerZone: nil)
+        }
+        return DrawingZone(ownerZone: answer.settings.zone)
+    }
+}
+
+extension ReadLoader {
+    /// Whether only the model on this Mac does the work, from the models
+    /// the base read holds. False until it is in.
+    public var onlyThisMac: Bool {
+        guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()) else {
+            return false
+        }
+        return answer.choice == .thisMacOnly
+    }
+}
