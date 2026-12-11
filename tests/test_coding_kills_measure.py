@@ -13,6 +13,7 @@ from typing import cast
 import pytest
 
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.app.config import load_config
 from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.core import Reply
 from lamplighter.core.event_types import (
@@ -52,6 +53,7 @@ from scripts.measure.coding_kills import (
     exported,
     judged_kills,
     killed_at,
+    local_only,
     open_calls,
     question,
     results_twice,
@@ -69,7 +71,7 @@ from scripts.measure.coding_kills import (
     stopped,
     turned_away,
 )
-from scripts.measure.own_settings import Own
+from scripts.measure.own_settings import Own, own_settings
 
 
 def event(
@@ -519,3 +521,26 @@ def test_the_shop_s_test_leaves_a_process_naming_the_folder(tmp_path: Path) -> N
     assert argv[-1] == str(root)
     assert options["start_new_session"] is True
     assert started[1] == 20
+
+
+def test_the_kills_settings_load_with_every_route_on_the_local_model(
+    tmp_path: Path,
+) -> None:
+    own = own_settings(tmp_path)
+    own.settings.write_text(local_only(own.settings.read_text()))
+    config = load_config(own.settings)
+    assert [model.name for model in config.models] == [coding_kills.LOCAL]
+    assert all(route.models == (coding_kills.LOCAL,) for route in config.routes)
+
+
+@pytest.mark.parametrize(
+    ("models", "said"),
+    [
+        ('[[models]]\nname = "local"\n', "one frontier model table"),
+        ('[[models]]\nname = "frontier"\n' * 2, "one frontier model table"),
+        ('[[models]]\nname = "frontier"\n', "no model table after"),
+    ],
+)
+def test_settings_of_another_shape_stop_the_kills(models: str, said: str) -> None:
+    with pytest.raises(SystemExit, match=said):
+        local_only('models = ["frontier"]\n' + models)
