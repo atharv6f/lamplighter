@@ -46,6 +46,13 @@ public struct TextRole: Sendable {
     /// The word beside an outcome's dot.
     public static let result = TextRole(
         .ui(.size13Half, line: .line21), Palette.ink2, oneLine: true)
+    /// The service's own notice in a chat.
+    public static let notice = TextRole(.ui(.size14Half, line: .line23), Palette.ink2)
+    /// The name of where outside text came from, over its box.
+    public static let outsideSource = TextRole(
+        .ui(.size12Half, .medium, line: .line18), Palette.ink3)
+    /// A quiet word at the right of a group's label.
+    public static let groupNote = TextRole(.ui(.size13, line: .line20), Palette.ink3)
     /// A link inside a page.
     public static let link = TextRole(
         .ui(.size13Half, .medium, line: .line22), Palette.ink2, oneLine: true)
