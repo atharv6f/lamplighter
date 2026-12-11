@@ -16,7 +16,7 @@ private let allowedImports: [String: Set<String>] = [
     "Core": ["LinkRecords", "Ports", "Words", "Foundation", "Observation"],
     "TestKit": ["Core", "Ports", "LinkRecords", "Words", "Foundation"],
     "PortChecks": ["Ports", "Foundation", "Testing"],
-    // Each adapter's own framework is added with that adapter.
+    // Each adapter adds its own frameworks, in `adapters` below.
     "MacAdapters": ["Ports", "Foundation"],
     // CoreText registers the typefaces the app carries: AppKit has no call
     // that loads a typeface from a file.
@@ -24,6 +24,17 @@ private let allowedImports: [String: Set<String>] = [
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
     ],
+]
+
+/// Each file of `MacAdapters`: the adapter it holds, and the Apple frameworks
+/// that adapter may import beyond `Ports` and Foundation. A file with no row
+/// fails, so a new adapter is added here with its frameworks.
+private let adapters: [String: (name: String, frameworks: Set<String>)] = [
+    "MacAdapters.swift": ("", []),
+    "SystemClock.swift": ("SystemClock", []),
+    "SystemIds.swift": ("SystemIds", []),
+    // The Mac's own log, the unified log, is written through the `os` module.
+    "SystemLog.swift": ("SystemLog", ["os"]),
 ]
 
 /// Words that may stand before `import`, and between it and the module.
@@ -83,11 +94,39 @@ func importedModule(_ line: Substring) -> String? {
 @Test func eachFileImportsOnlyWhatItsTargetMay() throws {
     var wrong: [String] = []
     for target in try targetFolders() {
-        let allowed = allowedImports[target] ?? []
         for file in swiftFiles(of: target) {
+            let allowed = (allowedImports[target] ?? []).union(adapterFrameworks(of: file))
             let modules = try source(of: file).split(whereSeparator: \.isNewline).compactMap(
                 importedModule)
             wrong += modules.filter { !allowed.contains($0) }.map { "\(file) imports \($0)" }
+        }
+    }
+    #expect(wrong == [])
+}
+
+/// The frameworks an adapter's file may import beyond its target's, or none
+/// for a file of any other target.
+private func adapterFrameworks(of file: String) -> Set<String> {
+    guard file.hasPrefix("MacAdapters/") else { return [] }
+    return adapters[fileName(file)]?.frameworks ?? []
+}
+
+private func fileName(_ path: String) -> String {
+    String(path.split(separator: "/").last ?? "")
+}
+
+@Test func everyAdapterFileHasARow() {
+    let files = swiftFiles(of: "MacAdapters").map(fileName).sorted()
+    #expect(files == adapters.keys.sorted())
+}
+
+@Test func noAdapterNamesAnother() throws {
+    var wrong: [String] = []
+    for file in swiftFiles(of: "MacAdapters") {
+        let code = try source(of: file)
+        let own = adapters[fileName(file)]?.name
+        for (_, other) in adapters where !other.name.isEmpty && other.name != own {
+            if code.contains(other.name) { wrong.append("\(file) names \(other.name)") }
         }
     }
     #expect(wrong == [])
