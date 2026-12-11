@@ -353,12 +353,12 @@ def _kept_wrong(outside: Outside, act: Callable[[], None]) -> None:
 def _taken(outside: Outside, body: dict[str, Any], message_id: int) -> None:
     # Telegram has taken a message the bot sent: you see it, answer the
     # question it asks, and may pick it as the reply your message answers.
-    # A notice has no outbox row, and safe mode's is the one that asks
-    # something of you. The simulated service is the main one, whose
-    # notice `SAFE_NOTICE` is.
+    # Safe mode's notice is the one that asks something of you, whether
+    # the sender pushed its row or the safe intake answered with it. The
+    # simulated service is the main one, whose notice `SAFE_NOTICE` is.
+    outside.safe = outside.safe or body.get("text") == SAFE_NOTICE
     row = sending()
     if row is None:
-        outside.safe = outside.safe or body.get("text") == SAFE_NOTICE
         return
     outside.shown.append(row)
     if row.kind == "reply" and row.text.startswith("["):

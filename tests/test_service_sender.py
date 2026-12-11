@@ -641,11 +641,11 @@ def test_a_private_session_s_row_that_names_the_phone_still_never_leaves_the_mac
     assert row_of(world, out).state == "pending"
 
 
-def test_a_row_the_sender_does_not_take_waits_and_the_rest_go(world: World) -> None:
-    def takes(row: Outbound) -> bool:
-        return row.session_id == "sess-other"
+def test_the_rows_of_a_session_the_sender_does_not_take_wait(world: World) -> None:
+    def takes(session_id: str) -> bool:
+        return session_id == "sess-other"
 
-    world.sender = Sender(dataclasses.replace(world.parts, takes=takes))
+    world.sender = Sender(dataclasses.replace(world.parts, takes_session=takes))
     world.started("sess-other", "telegram")
     waiting = world.enqueue(TG, "Held.")
     went = world.enqueue("sess-other", "Sent.")

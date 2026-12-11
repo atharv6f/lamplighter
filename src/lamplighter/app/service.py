@@ -144,7 +144,6 @@ from lamplighter.ports import (
     IdSource,
     JobLedger,
     OccurrenceRow,
-    Outbound,
     RolloutLedger,
     Secret,
     ToolProvider,
@@ -173,6 +172,8 @@ LEFT_SAFE_MODE = "The service left safe mode, and runs again."
 # The whole polite stop, and the part of it the sender may take.
 STOP_BOUND_S = 20.0
 SENDER_BOUND_S = 5.0
+# How long safe mode's sender rests after a store failed it.
+SAFE_SENDER_WAIT_S = 60.0
 # How long a cancelled task is waited for. One that does not end by then,
 # such as a thread stuck in a write, is left: what is saved is safe after
 # a kill, and the stop must keep its bound.
@@ -399,14 +400,6 @@ def _zone(owner: Owner) -> ZoneInfo:
     return zone
 
 
-async def _kept_apart(sending: Awaitable[Failure | None]) -> None:
-    # Safe mode's sender: a store that fails ends the sending alone, and
-    # safe mode goes on taking your messages. The next start sends again.
-    failed = await sending
-    if failed is not None:
-        _log.error("The sender stopped in safe mode: %s", failed.message)
-
-
 def _off_since(folder: Path, clock: Clock) -> datetime | None:
     # The last heartbeat, when the service was off for more than a day
     # since it. Telegram drops a message it kept that long.
@@ -525,7 +518,7 @@ class _Service:
                 parts.clock,
                 self._channels,
                 self._pick,
-                takes=self._sends_now,
+                takes_session=self._sends_now,
             )
         )
         self._rollout = RolloutTicker(
@@ -582,14 +575,12 @@ class _Service:
         owner_link = await self._owner_link_service(safe)
         if isinstance(owner_link, Failure):
             return _store_failed(owner_link)
-        told = await self._start_told(safe, off_since)
-        if told is not None and not safe:
-            return _store_failed(told)
-        if told is not None:
-            # Safe mode keeps the service taking your messages while a store
-            # fails, so a notice it could not save does not end it. The
-            # next start tells it, and the safe intake answers with it.
-            _log.error("A notice of the start could not be saved: %s", told.message)
+        if safe:
+            await self._safe_mode_told(off_since)
+        else:
+            told = await self._start_told(off_since)
+            if told is not None:
+                return _store_failed(told)
         terminals = self._parts.terminals(self._folder, owner_link.connect)
         try:
             opened = await terminals.open(link.handle)
@@ -811,31 +802,55 @@ class _Service:
             return self._link.channel_of(session_id)
         return None
 
-    async def _start_told(
-        self, safe: bool, off_since: datetime | None
-    ) -> Failure | None:
-        # What the start tells: a long time off, and safe mode found or left.
-        # Each is a stretch, so a start again in it tells nothing new.
-        if off_since is not None:
-            off = Told(
-                "was_off", OFF_A_DAY, needs_you=False, episode=utc_text(off_since)
-            )
-            failed = await self._teller.tell(off)
-            if failed is not None:
-                return failed
-        if safe:
-            found = Told("safe_mode", self._safe_notice(), needs_you=True)
-            return await self._teller.began(found)
+    async def _start_told(self, off_since: datetime | None) -> Failure | None:
+        # What a start out of safe mode tells: a long time off, and that
+        # safe mode was left. A start again in either tells nothing new.
+        failed = await self._off_told(off_since)
+        if failed is not None:
+            return failed
         left = Told("safe_mode", LEFT_SAFE_MODE, needs_you=False)
         return await self._teller.ended(left)
 
-    def _sends_now(self, row: Outbound) -> bool:
+    async def _safe_mode_told(self, off_since: datetime | None) -> None:
+        # Safe mode keeps the service taking your messages while a store
+        # fails, so a notice it cannot save does not end it. It is logged,
+        # and safe mode's own notice is then sent straight, as a notice that
+        # needs you must reach you; the next start saves it.
+        off = await self._off_told(off_since)
+        if off is not None:
+            _log.error("The notice of a long time off was not saved: %s", off.message)
+        found = Told("safe_mode", self._safe_notice(), needs_you=True)
+        failed = await self._teller.began(found)
+        if failed is None:
+            return
+        _log.error("The notice of safe mode was not saved: %s", failed.message)
+        if self._telegram is not None:
+            await self._telegram.tell(self._safe_notice())
+
+    async def _off_told(self, off_since: datetime | None) -> Failure | None:
+        # Told once for each last heartbeat, which names its episode.
+        if off_since is None:
+            return None
+        episode = utc_text(off_since)
+        off = Told("was_off", OFF_A_DAY, needs_you=False, episode=episode)
+        return await self._teller.tell(off)
+
+    def _sends_now(self, session_id: str) -> bool:
         # Safe mode runs no chat, so only the service's own notices go out.
-        return not self._safe or row.session_id == service_session_id()
+        return not self._safe or session_id == service_session_id()
+
+    async def _safe_sending(self) -> None:
+        # Safe mode's sender. A store that fails stops its sending for a
+        # while, never safe mode, which goes on taking your messages. A
+        # stop, or a notice saved, wakes it early.
+        wake = self._sender.wake
+        while (failed := await self._sender.run()) is not None:
+            _log.error("The sender stopped in safe mode: %s", failed.message)
+            await wake.wait_at_most(SAFE_SENDER_WAIT_S, self._parts.clock)
 
     async def _in_safe_mode(self, link: TerminalLink, owner_link: LinkService) -> int:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
-            "sender": asyncio.ensure_future(_kept_apart(self._sender.run())),
+            "sender": asyncio.ensure_future(self._safe_sending()),
             "ticker": asyncio.ensure_future(run_ticker(self._ticker_parts(True))),
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
             "owner link": _owner_link_failed(owner_link),

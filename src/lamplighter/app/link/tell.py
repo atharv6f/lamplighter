@@ -132,12 +132,12 @@ class Teller:
         """
         async with self._parts.lock:
             if told.episode is not None:
-                newest = await self._newest_episode(told)
+                newest = await self._newest(told)
                 if isinstance(newest, Failure):
                     return newest
-                if newest == told.episode:
+                if newest.episode == told.episode:
                     return None
-            saved = await self._save(told)
+            saved = await self._save(told, told.needs_you)
         return self._shown(saved)
 
     async def began(self, told: Told) -> Failure | None:
@@ -149,35 +149,41 @@ class Teller:
         """
         parts = self._parts
         async with parts.lock:
-            newest = await self._newest_episode(told)
+            newest = await self._newest(told)
             if isinstance(newest, Failure):
                 return newest
-            if _is_open(newest):
+            if _is_open(newest.episode):
                 return None
             episode = utc_text(parts.clock.now()) + BEGAN
-            saved = await self._save(dataclasses.replace(told, episode=episode))
+            began = dataclasses.replace(told, episode=episode)
+            saved = await self._save(began, told.needs_you)
         return self._shown(saved)
 
     async def ended(self, told: Told) -> Failure | None:
         """Tell that a lasting state ended, when its stretch was told to begin.
 
-        The end's episode is the stretch's own, so it is told once.
+        The end's episode is the stretch's own, so it is told once. It goes
+        to the phone when its beginning did, even though it needs nothing
+        of you: a beginning the phone shows late, after the end, would
+        otherwise stand there uncorrected.
         """
         async with self._parts.lock:
-            newest = await self._newest_episode(told)
+            newest = await self._newest(told)
             if isinstance(newest, Failure):
                 return newest
-            if newest is None or not _is_open(newest):
+            if newest.episode is None or not _is_open(newest.episode):
                 return None
-            episode = newest.removesuffix(BEGAN) + ENDED
-            saved = await self._save(dataclasses.replace(told, episode=episode))
+            episode = newest.episode.removesuffix(BEGAN) + ENDED
+            ended = dataclasses.replace(told, episode=episode)
+            saved = await self._save(ended, newest.to_phone)
         return self._shown(saved)
 
-    async def _save(self, told: Told) -> int | Failure:
-        # Called with the act lock held.
+    async def _save(self, told: Told, phone_copy: bool) -> int | Failure:
+        # Called with the act lock held. `phone_copy` says the notice is one
+        # for the phone, which gets it while it takes copies.
         parts = self._parts
         at = utc_text(parts.clock.now())
-        to_phone = told.needs_you and parts.copies()
+        to_phone = phone_copy and parts.copies()
         change = notice_change(told, parts.ids.new_id(), at, to_phone)
         return await parts.acts.save(None, change)
 
@@ -188,10 +194,10 @@ class Teller:
         self._parts.saved()
         return None
 
-    async def _newest_episode(self, told: Told) -> str | None | Failure:
-        # The episode of the newest notice of the same kind about the same
-        # things. The service's session holds only notices and the notes of
-        # deleted sessions, so it is read whole.
+    async def _newest(self, told: Told) -> "_Newest | Failure":
+        # The newest notice of the same kind about the same things. The
+        # service's session holds only notices and the notes of deleted
+        # sessions, so it is read whole.
         events = await self._parts.log.read(service_session_id(), 0)
         if isinstance(events, Failure):
             return events
@@ -203,8 +209,19 @@ class Teller:
             if payload.get("about") != about:
                 continue
             episode = payload.get("episode")
-            return episode if isinstance(episode, str) else None
-        return None
+            return _Newest(
+                episode if isinstance(episode, str) else None,
+                payload.get("to_phone") is True,
+            )
+        return _Newest(None, False)
+
+
+@dataclass(frozen=True)
+class _Newest:
+    # The newest notice of a kind and subject: its episode, and whether it
+    # went to the phone.
+    episode: str | None
+    to_phone: bool
 
 
 def _is_open(episode: str | None) -> bool:
