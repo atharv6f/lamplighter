@@ -34,7 +34,13 @@ from lamplighter.adapters.terminal import PROMPT
 from lamplighter.app.code_commands import DIFF_CUT
 from lamplighter.core import TOOL_INTENT
 from lamplighter.ports import Event
-from scripts.measure.coding_settings import REPO, checkout_problem, coding_settings
+from scripts.measure.coding_settings import (
+    REPO,
+    RUN_SECONDS,
+    TEST_SECONDS,
+    checkout_problem,
+    coding_settings,
+)
 from scripts.measure.job_ending import alive
 from scripts.measure.lamplighter_cli import command_line, lamplighter
 from scripts.measure.own_service import start_service, stop_service
@@ -46,9 +52,10 @@ from scripts.measure.waiting import until
 from tests.pty_terminal import CTRL_D, Terminal
 
 SERVICE_CHECKOUT = Path.home() / "lamplighter-service"
-# A turn that runs the whole suite in the wall takes some ten minutes, and
-# a review runs it again on the head, so a reply gets half an hour.
-REPLY_S = 1800.0
+# A coding run may take as long as `[code]` lets it. A review first runs the
+# suite on the head, as long as `[code]` lets the tests take, and then its
+# run; so a reply gets both, and ten minutes more.
+REPLY_S = TEST_SECONDS + RUN_SECONDS + 600.0
 READY_S = 120.0
 # Each read of the screen waits this long before looking for a question.
 LOOK_S = 5.0
