@@ -27,7 +27,7 @@ private func isLineBreak(_ scalar: Unicode.Scalar) -> Bool {
 private func spelledOut(_ text: MarkedText) -> String {
     pieces(of: text).map {
         switch $0 {
-        case .shown(let characters): characters
+        case .shown(let characters), .outsideASCII(let characters): characters
         case .unseen(let name): "[\(name)]"
         }
     }.joined()

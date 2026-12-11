@@ -13,6 +13,9 @@ public enum TextPiece: Sendable, Hashable {
     /// Characters a reader cannot see, or that would mislead, drawn as the
     /// mark for a hidden character with this name in it.
     case unseen(String)
+    /// Characters of a host outside plain ASCII, drawn as they are inside a
+    /// mark, so a look-alike letter stands out.
+    case outsideASCII(String)
 }
 
 /// The pieces of a marked text, each range in its `unseen` replaced by the
