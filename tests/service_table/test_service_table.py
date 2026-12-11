@@ -378,6 +378,9 @@ NOT_YET: dict[str, str] = {
             "session_deleted",
         )
     },
+    "acts.save": "the service has no owner link yet",
+    "acts.note": "the service has no owner link yet",
+    "acts.drop_before": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",

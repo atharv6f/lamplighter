@@ -1,0 +1,194 @@
+"""The port that saves an owner's act together with the change it makes."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Protocol
+
+from lamplighter.ports.event_log import NewEvent
+from lamplighter.ports.failure import Failure
+from lamplighter.ports.inbound import Inbound, SavedProof
+from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.outbound import DeliveryReceipt, Outbound
+
+
+@dataclass(frozen=True, slots=True)
+class SavedAct:
+    """One act a client asked for, remembered under its request id.
+
+    `args_hash` is the hash of the call and its arguments, so a repeat can
+    be told from another act that reuses the id. `result` is what the act
+    answered: its result, or a refusal that still saved something. `proof`
+    is what a strong act was confirmed with. `session_id` names the session
+    the act is about, so that the session's delete removes the row, which
+    can hold its words.
+    """
+
+    request_id: str
+    call: str
+    args_hash: str
+    result: JsonValue
+    saved_at: str
+    proof: SavedProof | None = None
+    session_id: str | None = None
+    v: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class SideLogEvents:
+    """Events about one session, for its side log, which holds your own acts."""
+
+    session_id: str
+    events: tuple[NewEvent, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceEvents:
+    """Events for the service's own session, which holds its notices.
+
+    `started` is that session's first event. It is written before `events`
+    only when the session has no event yet, so no step of its own starts it.
+    """
+
+    started: NewEvent
+    events: tuple[NewEvent, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SentMark:
+    """An outbox row to mark sent, with the receipt that says where it was shown."""
+
+    out_id: str
+    receipt: DeliveryReceipt
+
+
+@dataclass(frozen=True, slots=True)
+class CurrentSession:
+    """The session a channel's conversation now goes to, or None to clear it."""
+
+    channel: str
+    conversation: str
+    session_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SessionDelete:
+    """A session to delete, with the hash of each file of the export it must match.
+
+    `export_sha256` is the export's own list: a file's name and the SHA-256
+    of its text. A session that changed after its export is not deleted.
+    """
+
+    session_id: str
+    export_sha256: Mapping[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class NoEventWithId:
+    """A thing that must hold: the session has no event with this id."""
+
+    session_id: str
+    event_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class NoMessageWaiting:
+    """A thing that must hold: no message of the session waits in the inbox."""
+
+    session_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class OutboxRowOpen:
+    """A thing that must hold: the outbox row is still pending or being sent."""
+
+    out_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class JobNotRunning:
+    """A thing that must hold: no run of the job is running or waiting."""
+
+    job_id: str
+
+
+type Hold = NoEventWithId | NoMessageWaiting | OutboxRowOpen | JobNotRunning
+
+
+@dataclass(frozen=True, slots=True)
+class ActChange:
+    """Everything one act writes, saved all together or not at all.
+
+    The parts are written in this order: the delete, the side logs' and the
+    service's events, the inbox rows to accept, the rows to take back, the
+    outbox rows to enqueue, the row to mark sent, then the conversation's
+    current session. `holds` are checked before any of it.
+    """
+
+    side_logs: tuple[SideLogEvents, ...] = ()
+    service: ServiceEvents | None = None
+    accept: tuple[Inbound, ...] = ()
+    take_back: tuple[int, ...] = ()
+    enqueue: tuple[Outbound, ...] = ()
+    mark_sent: SentMark | None = None
+    current: CurrentSession | None = None
+    delete: SessionDelete | None = None
+    holds: tuple[Hold, ...] = ()
+
+
+class ActStore(Protocol):
+    """Remembers your acts, each saved in one transaction with what it changes.
+
+    Callers can rely on this:
+    - `save` writes the change and the act together, or nothing, and gives
+      the newest position of the event log after it. When a thing that must
+      hold does not, it gives `conflict` and writes nothing. Its
+      `detail["check"]` names which: `no_event_with_id`,
+      `no_message_waiting`, `outbox_row_open` or `job_not_running`.
+    - `save` gives each event its seq, read inside the transaction, so a
+      command in another process that writes the same stream never makes it
+      stale. A caller gives no seq.
+    - A row to take back must still wait in the inbox, unrouted and not taken
+      back already; otherwise the save is `conflict` with
+      `detail["check"]` `inbox_row_waiting`. An inbox id never given out is
+      `invalid_input`.
+    - A delete removes the session from every table, its side log included,
+      after the same checks as the store's own delete, each refusal a
+      `conflict` naming its check in `detail["check"]`. A session whose rows
+      no longer match the export is `conflict` with `changed_since_export`.
+      The change's other parts say that the session went.
+    - `save` with no act writes the change alone. Only a notice the service
+      raises itself uses it: it is no client's act.
+    - A second `save` or `note` with a request id already saved and the same
+      `args_hash` writes nothing, not even the change, and gives the newest
+      position. With another hash it is `conflict`, with `detail["check"]`
+      `same_request`.
+    - `note` saves an act whose change was made outside the store, such as a
+      file written first.
+    - `find` gives the act as it was saved, result and proof included, or
+      None.
+    - `drop_before` removes every act saved before a time, and gives how
+      many. A time not in the saved form is `invalid_input`.
+    - A value that breaks a rule of its kind is `invalid_input`, and one over
+      the size limit is `too_large`; nothing is written.
+    - A part that its own table refuses fails the whole save as that table
+      would: an out id already saved with another message, or a row to mark
+      sent that has ended, is `conflict`, and one never enqueued is
+      `invalid_input`. These carry no `detail["check"]`.
+    - An expected failure is returned, never raised.
+    """
+
+    async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
+        """Save the change and the act in one transaction; give the newest position."""
+        ...
+
+    async def note(self, act: SavedAct) -> int | Failure:
+        """Save an act whose change was already made; give the newest position."""
+        ...
+
+    async def find(self, request_id: str) -> SavedAct | None | Failure:
+        """Give the act saved under the request id, or None."""
+        ...
+
+    async def drop_before(self, at: str) -> int | Failure:
+        """Remove the acts saved before `at`, and give how many went."""
+        ...

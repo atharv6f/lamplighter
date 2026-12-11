@@ -96,7 +96,7 @@ def _answer_problem(inbound: Inbound) -> str | None:
         return "Only a no to a question says it was unexpected."
     if inbound.proof is not None and inbound.answer != "yes":
         return "Only a yes to a question carries a proof."
-    if inbound.proof is not None and (problem := _proof_problem(inbound.proof)):
+    if inbound.proof is not None and (problem := proof_problem(inbound.proof)):
         return problem
     if inbound.skill is not None and (
         inbound.kind != "message" or not is_native_text(inbound.skill)
@@ -111,7 +111,8 @@ def _answer_problem(inbound: Inbound) -> str | None:
 _PRESENCE_BY = ("touch_id", "mac_password")
 
 
-def _proof_problem(proof: SavedProof) -> str | None:
+def proof_problem(proof: SavedProof) -> str | None:
+    """Give what is wrong with a saved proof, or None when it fits its kind."""
     signed = (proof.key, proof.signature, proof.signed_text)
     if proof.kind == "presence":
         if proof.by not in _PRESENCE_BY or signed != (None, None, None):

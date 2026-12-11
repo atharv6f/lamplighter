@@ -118,6 +118,12 @@ WRITES: tuple[Write, ...] = (
     # The undo of a connector change: a call that leaves this Mac. The
     # service makes it when it carries out an undo you said yes to.
     Write("Compensator", "compensate", "compensator"),
+    # The owner link saves each act of yours, with the change it makes, in
+    # one transaction; a note saves an act whose change is a file; the sweep
+    # drops old acts.
+    Write("ActStore", "save", "acts"),
+    Write("ActStore", "note", "acts"),
+    Write("ActStore", "drop_before", "acts"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -128,6 +134,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of", "row"}),
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
+    "ActStore": frozenset({"find"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
     "ToolProvider": frozenset({"list_tools", "plan", "check", "target"}),

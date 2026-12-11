@@ -60,6 +60,9 @@ _UNROUTED_FOR = (
     " AND c.conversation = json_extract(inbox.inbound, '$.conversation')))"
 )
 
+# How many of the session's messages wait to be read, not taken back.
+_WAITING = f"SELECT count(*) FROM inbox WHERE taken_back = 0 AND {_UNROUTED_FOR}"
+
 # The session's inbox rows: those routed to it, and those taken back that
 # no run has used up yet, which hold its words too.
 _INBOX_OF = f"routed_session_id = ? OR (taken_back = 1 AND {_UNROUTED_FOR})"
@@ -409,6 +412,22 @@ def delete_rows(
     It removes the session's rows of `act_requests`, so a caller that saves
     its own request with the session's id saves it after this returns.
     """
+    saved = _save_told(c, told, max_record_bytes)
+    if saved is not None:
+        return saved
+    return remove_session(c, session_id, exported.files_sha256)
+
+
+def remove_session(
+    c: sqlite3.Connection, session_id: str, export_sha256: Mapping[str, str]
+) -> int | Failure:
+    """Remove every row of one session inside the caller's transaction.
+
+    The checks and the rows are those `delete_rows` gives; this saves no
+    record of the delete, which its caller writes in the same transaction.
+    `export_sha256` is the export's list of each file and its hash. It
+    gives the session's last seq.
+    """
     refused = _refusal(c, session_id)
     if refused is not None:
         return refused
@@ -416,17 +435,15 @@ def delete_rows(
     if isinstance(now, Failure):
         return now
     hashes_now = {name: _sha256(text) for name, text in now.texts.items()}
-    if hashes_now != exported.files_sha256:
+    if hashes_now != dict(export_sha256):
         return Failure(
             kind="conflict",
             effect="none",
             message="The session changed after it was exported. Nothing was"
             " deleted. Export it again.",
             source=_SOURCE,
+            detail={"check": "changed_since_export"},
         )
-    saved = _save_told(c, told, max_record_bytes)
-    if saved is not None:
-        return saved
     side_log = side_log_id(session_id)
     c.execute("DELETE FROM events WHERE session_id IN (?, ?)", (session_id, side_log))
     c.execute("DELETE FROM effects WHERE session_id = ?", (session_id,))
@@ -609,10 +626,20 @@ _OPEN_WORK = (
     # message taken back is used up with no run, so it holds nothing open.
     (
         "waiting_message",
-        f"SELECT count(*) FROM inbox WHERE taken_back = 0 AND {_UNROUTED_FOR}",
+        _WAITING,
         "The session {} has a message still waiting to be read.",
     ),
 )
+
+
+def has_waiting_message(c: sqlite3.Connection, session_id: str) -> bool:
+    """Say whether a message of the session waits in the inbox, not taken back.
+
+    It is the delete's own `waiting_message` check, for a caller that must
+    know it inside its transaction.
+    """
+    (count,) = c.execute(_WAITING, (session_id,) * _WAITING.count("?")).fetchone()
+    return count > 0
 
 
 def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Failure:

@@ -100,41 +100,10 @@ class SqliteOutbox:
         refused = check_receipt(receipt, _SOURCE)
         if refused is not None:
             return refused
-        text = saved_json(receipt)
         at = utc_text(self._clock.now())
-
-        def body(connection: sqlite3.Connection) -> None | Failure:
-            row = connection.execute(
-                "SELECT state, receipt, session_id FROM outbox WHERE out_id = ?",
-                (out_id,),
-            ).fetchone()
-            if row is None:
-                return unknown_outbound(out_id, _SOURCE)
-            state, saved, session_id = row
-            if state == "sent":
-                if _read_receipt(saved) == as_saved(DeliveryReceipt, receipt):
-                    return None
-                return _conflict("The message was already sent with another receipt.")
-            if state == "given_up":
-                return _ended(state)
-            connection.execute(
-                "UPDATE outbox SET state = 'sent', receipt = ?, sent_at = ?"
-                " WHERE out_id = ?",
-                (text, at, out_id),
-            )
-            # A native id already saved for another row fails the insert,
-            # and the whole transaction with it, as `conflict`.
-            connection.executemany(
-                "INSERT INTO sent_native_ids (channel, native_id, out_id, session_id)"
-                " VALUES (?, ?, ?, ?)",
-                [
-                    (receipt.channel, native_id, out_id, session_id)
-                    for native_id in receipt.native_ids
-                ],
-            )
-            return None
-
-        return write(self._connection, _SOURCE, body)
+        return write(
+            self._connection, _SOURCE, lambda c: mark_row_sent(c, out_id, receipt, at)
+        )
 
     async def mark_failed(self, out_id: str, failure: Failure) -> None | Failure:
         """Save that a send failed, so the row is tried again later."""
@@ -274,6 +243,45 @@ def insert_outbound(
     if _read_outbound(row[0]) == as_saved(Outbound, out):
         return None
     return _conflict("Another message is saved under this out_id.")
+
+
+def mark_row_sent(
+    connection: sqlite3.Connection, out_id: str, receipt: DeliveryReceipt, at: str
+) -> None | Failure:
+    """Mark a row sent with a checked receipt, as of `at`.
+
+    It runs inside a transaction the caller holds. Marking a row sent again
+    with the same receipt changes nothing; with another it is `conflict`.
+    Every writer that marks a row sent in this package uses it.
+    """
+    row = connection.execute(
+        "SELECT state, receipt, session_id FROM outbox WHERE out_id = ?",
+        (out_id,),
+    ).fetchone()
+    if row is None:
+        return unknown_outbound(out_id, _SOURCE)
+    state, saved, session_id = row
+    if state == "sent":
+        if _read_receipt(saved) == as_saved(DeliveryReceipt, receipt):
+            return None
+        return _conflict("The message was already sent with another receipt.")
+    if state == "given_up":
+        return _ended(state)
+    connection.execute(
+        "UPDATE outbox SET state = 'sent', receipt = ?, sent_at = ? WHERE out_id = ?",
+        (saved_json(receipt), at, out_id),
+    )
+    # A native id already saved for another row fails the insert, and the
+    # whole transaction with it, as `conflict`.
+    connection.executemany(
+        "INSERT INTO sent_native_ids (channel, native_id, out_id, session_id)"
+        " VALUES (?, ?, ?, ?)",
+        [
+            (receipt.channel, native_id, out_id, session_id)
+            for native_id in receipt.native_ids
+        ],
+    )
+    return None
 
 
 def _one(

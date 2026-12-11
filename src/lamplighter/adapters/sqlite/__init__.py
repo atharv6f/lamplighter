@@ -4,6 +4,7 @@ The retention functions sit here too, because only the owner of the file can
 delete a session from every table in one transaction.
 """
 
+from lamplighter.adapters.sqlite.act_store import SqliteActStore
 from lamplighter.adapters.sqlite.conversations import SqliteConversations
 from lamplighter.adapters.sqlite.copied_blobs import hashes_in_copies, sessions_running
 from lamplighter.adapters.sqlite.database import open_database, open_read_only
@@ -29,6 +30,7 @@ from lamplighter.adapters.sqlite.retention import (
 )
 
 __all__ = [
+    "SqliteActStore",
     "SqliteConversations",
     "DeletedNotice",
     "DeleteReport",

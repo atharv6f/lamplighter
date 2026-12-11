@@ -36,23 +36,7 @@ class SqliteInbox:
         refused = check_accept(inbound, self._max_record_bytes, _SOURCE)
         if refused is not None:
             return refused
-        key = (inbound.channel, inbound.native_id)
-        text = saved_json(inbound)
-
-        def body(connection: sqlite3.Connection) -> Accepted:
-            made = connection.execute(
-                "INSERT INTO inbox (channel, native_id, inbound) VALUES (?, ?, ?)"
-                " ON CONFLICT (channel, native_id) DO NOTHING RETURNING inbox_id",
-                (*key, text),
-            ).fetchall()
-            if made:
-                return Accepted(inbox_id=made[0][0], is_new=True)
-            (inbox_id,) = connection.execute(
-                "SELECT inbox_id FROM inbox WHERE channel = ? AND native_id = ?", key
-            ).fetchone()
-            return Accepted(inbox_id=inbox_id, is_new=False)
-
-        return write(self._connection, _SOURCE, body)
+        return write(self._connection, _SOURCE, lambda c: insert_inbound(c, inbound))
 
     async def pending(self) -> tuple[InboxEntry, ...] | Failure:
         """Give every message not yet routed, oldest first."""
@@ -132,3 +116,23 @@ class SqliteInbox:
             return from_stored(Inbound, read_saved_json(text)).conversation
         except ValueError:
             return damaged("An inbox row does not fit.", _SOURCE)
+
+
+def insert_inbound(connection: sqlite3.Connection, inbound: Inbound) -> Accepted:
+    """Save a checked message, or find the copy already saved under its ids.
+
+    It runs inside a transaction the caller holds. Every writer of inbox
+    rows in this package uses it, so each row is made one way.
+    """
+    key = (inbound.channel, inbound.native_id)
+    made = connection.execute(
+        "INSERT INTO inbox (channel, native_id, inbound) VALUES (?, ?, ?)"
+        " ON CONFLICT (channel, native_id) DO NOTHING RETURNING inbox_id",
+        (*key, saved_json(inbound)),
+    ).fetchall()
+    if made:
+        return Accepted(inbox_id=made[0][0], is_new=True)
+    (inbox_id,) = connection.execute(
+        "SELECT inbox_id FROM inbox WHERE channel = ? AND native_id = ?", key
+    ).fetchone()
+    return Accepted(inbox_id=inbox_id, is_new=False)

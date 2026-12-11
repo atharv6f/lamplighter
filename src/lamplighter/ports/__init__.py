@@ -1,6 +1,22 @@
 """The interfaces the core calls. One file per interface."""
 
 from lamplighter.ports import owner_records, owner_wire
+from lamplighter.ports.act_check import check_act, check_change, check_drop_before
+from lamplighter.ports.act_store import (
+    ActChange,
+    ActStore,
+    CurrentSession,
+    Hold,
+    JobNotRunning,
+    NoEventWithId,
+    NoMessageWaiting,
+    OutboxRowOpen,
+    SavedAct,
+    SentMark,
+    ServiceEvents,
+    SessionDelete,
+    SideLogEvents,
+)
 from lamplighter.ports.bench_jobs import (
     AgentSpec,
     BenchJobs,
@@ -479,6 +495,22 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "ActChange",
+    "ActStore",
+    "CurrentSession",
+    "Hold",
+    "JobNotRunning",
+    "NoEventWithId",
+    "NoMessageWaiting",
+    "OutboxRowOpen",
+    "SavedAct",
+    "SentMark",
+    "ServiceEvents",
+    "SessionDelete",
+    "SideLogEvents",
+    "check_act",
+    "check_change",
+    "check_drop_before",
     "owner_records",
     "owner_wire",
     "DecisionFacts",

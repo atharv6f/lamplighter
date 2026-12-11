@@ -1,0 +1,96 @@
+"""An act store that scrubs the secrets in use out of every value it saves."""
+
+import dataclasses
+
+from lamplighter.adapters.redacting.forms import Redaction
+from lamplighter.ports import (
+    ActChange,
+    ActStore,
+    Failure,
+    NewEvent,
+    SavedAct,
+    SideLogEvents,
+)
+
+_STORE = "act store"
+
+
+class RedactingActStore:
+    """Scrubs an act's result and its change, then saves them. Satisfies ActStore.
+
+    The act store writes events and inbox rows without the log's and the
+    inbox's own scrubbing stores, so it scrubs them here the same way: each
+    event's payload and each message's text. The outbox rows are the
+    harness's own words, which the outbox does not scrub either.
+    """
+
+    def __init__(self, inner: ActStore, redaction: Redaction) -> None:
+        """Save into `inner`, with the forms of `redaction` taken out."""
+        self._inner = inner
+        self._redaction = redaction
+
+    async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
+        """Save the scrubbed change and act in `inner`."""
+        scrubbed = self._change(change)
+        if isinstance(scrubbed, Failure):
+            return scrubbed
+        if act is None:
+            return await self._inner.save(None, scrubbed)
+        clean = self._act(act)
+        if isinstance(clean, Failure):
+            return clean
+        return await self._inner.save(clean, scrubbed)
+
+    async def note(self, act: SavedAct) -> int | Failure:
+        """Save the scrubbed act in `inner`."""
+        clean = self._act(act)
+        if isinstance(clean, Failure):
+            return clean
+        return await self._inner.note(clean)
+
+    async def find(self, request_id: str) -> SavedAct | None | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.find(request_id)
+
+    async def drop_before(self, at: str) -> int | Failure:
+        """Remove the acts in `inner`."""
+        return await self._inner.drop_before(at)
+
+    def _act(self, act: SavedAct) -> SavedAct | Failure:
+        # The scrub takes an object, so the result goes in one and back out.
+        wrapped = self._redaction.json(_STORE, {"result": act.result})
+        if isinstance(wrapped, Failure):
+            return wrapped
+        return dataclasses.replace(act, result=wrapped["result"])
+
+    def _change(self, change: ActChange) -> ActChange | Failure:
+        side_logs: list[SideLogEvents] = []
+        for part in change.side_logs:
+            events = self._events(part.events)
+            if isinstance(events, Failure):
+                return events
+            side_logs.append(dataclasses.replace(part, events=events))
+        service = change.service
+        if service is not None:
+            events = self._events((service.started, *service.events))
+            if isinstance(events, Failure):
+                return events
+            service = dataclasses.replace(service, started=events[0], events=events[1:])
+        accept = tuple(
+            dataclasses.replace(
+                inbound, text=self._redaction.text(_STORE, inbound.text)
+            )
+            for inbound in change.accept
+        )
+        return dataclasses.replace(
+            change, side_logs=tuple(side_logs), service=service, accept=accept
+        )
+
+    def _events(self, events: tuple[NewEvent, ...]) -> tuple[NewEvent, ...] | Failure:
+        scrubbed: list[NewEvent] = []
+        for event in events:
+            payload = self._redaction.json(_STORE, event.payload)
+            if isinstance(payload, Failure):
+                return payload
+            scrubbed.append(dataclasses.replace(event, payload=payload))
+        return tuple(scrubbed)
