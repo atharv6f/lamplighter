@@ -4,8 +4,8 @@ from collections.abc import Callable
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
+from lamplighter.app.link.session_now import starting_mode_shown
 from lamplighter.app.link.stream import LinkWatch
-from lamplighter.core import saves_no_mode
 from lamplighter.core.link import (
     SessionFold,
     is_waiting,
@@ -15,7 +15,7 @@ from lamplighter.core.link import (
     waiting_as_sent,
     waiting_message,
 )
-from lamplighter.ports import Failure, InboxEntry
+from lamplighter.ports import Failure
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Watch
 
@@ -102,23 +102,6 @@ async def waiting_now(
     return await _waiting(context, head)
 
 
-async def _starting_mode(
-    context: LinkContext, entry: InboxEntry, head: int
-) -> records.PermissionMode | Failure:
-    # The mode a waiting message's new session shows: the one the lane
-    # saves when it routes the message, as `starting_mode` gives it.
-    inbound = entry.inbound
-    if saves_no_mode(inbound):
-        return "auto"
-    if inbound.sub_run is None:
-        return context.default_mode()
-    parts = context.feed.parts
-    parent = await built_fold(
-        parts.log, parts.outside, inbound.sub_run.session_id, head + 1
-    )
-    return parent if isinstance(parent, Failure) else session_mode(parent)
-
-
 async def _waiting(
     context: LinkContext, head: int
 ) -> tuple[records.WaitingMessage, ...] | Failure:
@@ -142,7 +125,7 @@ async def _waiting(
             return found
         built[session_id] = found
         if found.session is None:
-            mode = await _starting_mode(context, entry, head)
+            mode = await starting_mode_shown(context, entry, head)
             if isinstance(mode, Failure):
                 return mode
         else:

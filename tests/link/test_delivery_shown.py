@@ -118,7 +118,7 @@ class Bench:
             self.asked[0] += 1
             request_id = f"req-{self.asked[0]}"
         params = DeliveryShownParams(out_id=out_id, request_id=request_id)
-        return await self.runner.run("delivery.shown", params)
+        return await self.runner.run("delivery.shown", params, "test")
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
