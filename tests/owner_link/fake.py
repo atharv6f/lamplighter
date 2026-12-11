@@ -13,15 +13,19 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from lamplighter.core.link import FRAME_BYTES, PAGE, TEXT_CHARS, built, listed
+from lamplighter.core.link import built, listed
 from lamplighter.ports import owner_records, owner_wire
 from lamplighter.ports.clock import utc_text
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import (
+    FRAME_BYTES,
+    PAGE,
+    TEXT_CHARS,
     OwnerLink,
     Refusal,
     Watch,
     bad_request,
+    connection_ended,
     not_offered,
     refusal,
 )
@@ -143,8 +147,12 @@ class FakeConnection:
     def __init__(self, service: FakeService) -> None:
         self.service = service
         self.greeted = False
+        # A call before `link.hello` ends the connection, as the socket does.
+        self.ended = False
 
     async def hello(self, params: LinkHelloParams) -> LinkHelloReturns | Refusal:
+        if self.ended:
+            return connection_ended()
         if PROTOCOL not in params.protocols:
             return refusal(
                 "version_not_spoken",
@@ -163,7 +171,10 @@ class FakeConnection:
         return self._gate("watch", "watch.open") or not_offered("watch.open")
 
     def _gate(self, kind: str, call: str) -> Refusal | None:
+        if self.ended:
+            return connection_ended()
         if not self.greeted:
+            self.ended = True
             return refusal(
                 "bad_request", "The first call on a connection is link.hello."
             )

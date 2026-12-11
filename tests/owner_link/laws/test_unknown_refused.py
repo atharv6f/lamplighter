@@ -1,4 +1,7 @@
-"""What the service does not know gets a refusal, and the connection stays open."""
+"""What the service does not know gets a refusal, and the connection stays open.
+
+The one exception is a call before `link.hello`, which ends the connection.
+"""
 
 import asyncio
 import dataclasses
@@ -9,7 +12,7 @@ import pytest
 from lamplighter.adapters.owner_rpc import Request, answer
 from lamplighter.ports import owner_records, owner_wire
 from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.owner_link import OwnerLink, Refusal
+from lamplighter.ports.owner_link import OwnerLink, Refusal, connection_ended
 from lamplighter.ports.owner_records import LinkHelloReturns
 from tests.owner_link.greeted import HELLO, greeted
 from tests.owner_link.links import LinkUnderTest
@@ -48,17 +51,36 @@ def refused_as(found: object, reason: str) -> Refusal:
     return found
 
 
-@pytest.mark.parametrize("name", ["status.get", "made_up.call", "notice.list"])
-def test_a_call_before_hello_is_refused_and_hello_still_taken(
-    link_under_test: LinkUnderTest, name: str
+async def first_call(connection: OwnerLink, kind: str, name: str) -> object:
+    if kind == "watch":
+        return await connection.watch(None)
+    if kind == "read":
+        return await connection.read(name, {})
+    return await connection.act(name, {"request_id": "q1"})
+
+
+@pytest.mark.parametrize(
+    ("kind", "name"),
+    [
+        ("read", "status.get"),
+        ("read", "made_up.call"),
+        ("act", "status.get"),
+        ("act", "session.send"),
+        ("watch", "watch.open"),
+    ],
+)
+def test_a_call_before_hello_is_refused_and_ends_the_connection(
+    link_under_test: LinkUnderTest, kind: str, name: str
 ) -> None:
+    # The one client mistake that ends a connection: a client that skips
+    # `link.hello` does not know what it talks to.
     async def scenario() -> None:
         connection = link_under_test.connect()
-        refused_as(await connection.read(name, {}), "bad_request")
-        refused_as(await connection.act(name, {"request_id": "q1"}), "bad_request")
-        refused_as(await connection.watch(None), "bad_request")
-        assert isinstance(await connection.hello(HELLO), LinkHelloReturns)
-        await still_answers(connection)
+        refused_as(await first_call(connection, kind, name), "bad_request")
+        assert await connection.hello(HELLO) == connection_ended()
+        assert await connection.read("status.get", {}) == connection_ended()
+        another, _ = await greeted(link_under_test)
+        await still_answers(another)
 
     asyncio.run(scenario())
 
