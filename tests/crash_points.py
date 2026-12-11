@@ -164,6 +164,10 @@ READS: Mapping[str, frozenset[str]] = {
     # The screen changes nothing: a kill during a score is a kill before
     # the batch of screen results.
     "Screen": frozenset({"score"}),
+    # The service serves the owner link and never calls it. A client's act
+    # writes through the service's stores, and a kill is tested at those.
+    "OwnerLink": frozenset({"hello", "read", "act", "watch"}),
+    "WatchStream": frozenset({"next", "close"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point
