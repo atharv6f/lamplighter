@@ -113,6 +113,8 @@ private enum Phase: Equatable {
     private var unansweredHellos = 0
     /// When `service_state` was last asked, on the clock's count.
     private var lastStateAsk: Double?
+    /// Whether the Mac went to sleep since the link was last made new.
+    private var slept = false
     private var wakeUp: CheckedContinuation<Void, Never>?
     private var timer: Task<Void, Never>?
 
@@ -164,6 +166,24 @@ private enum Phase: Equatable {
         timer = nil
         wakeUp?.resume()
         wakeUp = nil
+    }
+
+    /// The Mac goes to sleep or woke. Before sleep the stream closes, so the
+    /// service lets go of it. After waking the connection closes too, since
+    /// one that slept may not be the one the service still holds, and the
+    /// watcher connects again at once from the store's place.
+    public func macEvent(_ event: MacEvent) {
+        switch event {
+        case .willSleep:
+            slept = true
+            Task { [source] in await source.client.stopWatching() }
+        case .woke where slept:
+            slept = false
+            Task { [source] in await source.client.close() }
+            tryAgain()
+        default:
+            return
+        }
     }
 
     /// The set-up screens are done. The watcher checks the command again and
