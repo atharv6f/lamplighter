@@ -367,6 +367,9 @@ BENCH = REPO_ROOT / "bench"
 SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
+# Where each tests run's scratch folder is made. The real path, not `/tmp`,
+# which is a link, since a wall takes no link.
+_TESTS_SCRATCHES = "/private/tmp"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
@@ -1772,11 +1775,15 @@ def tests_runner(
 
     Its runs are under the copies' folder, beside the copies, with their
     markers among the copies' walls. A run's id is random hex, which no
-    copy's id is, so a run never takes a copy's marker.
+    copy's id is, so a run never takes a copy's marker. Each run's scratch,
+    where its temp folder is, lies in `/private/tmp`, whose path is shorter
+    than the temp folder macOS gives you: a test may serve a unix socket
+    there, and the copies' folder may be too deep for the socket's path.
     """
 
     return WallTestRunner(
         code.dir,
+        _TESTS_SCRATCHES,
         workspace,
         tests_walls(config, clock),
         SeatbeltWallProcesses(clock),
