@@ -31,7 +31,7 @@ from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
-from lamplighter.app.main import stores_on
+from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
@@ -234,7 +234,10 @@ def served(
         inboxes.append(inbox)
         stores = dataclasses.replace(stores, inbox=inbox)
         return ServiceStores(
-            stores, SqliteConversations(connection), SqliteJobLedger(connection)
+            stores,
+            SqliteConversations(connection),
+            SqliteJobLedger(connection),
+            act_store_on(connection, config, clock, redaction),
         )
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:

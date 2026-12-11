@@ -45,9 +45,12 @@ from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
+    ACTS,
+    ActRunner,
     HelloFacts,
     LinkContext,
     LinkService,
+    RunnerParts,
     listed_capabilities,
 )
 from lamplighter.app.model_set import ModelSet
@@ -111,7 +114,9 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
+from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
+    ActStore,
     BlobStore,
     Channel,
     Clock,
@@ -163,11 +168,15 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class ServiceStores:
-    """The chat's stores, the conversations of chats that are not sessions, the jobs."""
+    """The chat's stores, the conversations of chats that are not sessions, the jobs.
+
+    `acts` saves the owner link's acts, each with the change it makes.
+    """
 
     stores: Stores
     conversations: Conversations
     jobs: JobLedger
+    acts: ActStore
 
 
 @dataclass(frozen=True)
@@ -531,7 +540,16 @@ class _Service:
         context = LinkContext(
             log=self._opened.stores.log, status=lambda: self._link_status(safe)
         )
-        return LinkService(context, facts, listed_capabilities())
+        clock = self._parts.clock
+        runner_parts = RunnerParts(
+            acts=self._opened.acts,
+            challenges=Challenges(clock, self._parts.ids),
+            clock=clock,
+            safe=safe,
+            reading=lambda: not self._open_runs_noted,
+        )
+        runner = ActRunner(context, runner_parts, ACTS, LEVELS)
+        return LinkService(context, facts, listed_capabilities(), runner)
 
     async def _link_status(self, safe: bool) -> Status | Failure:
         reading = not self._open_runs_noted

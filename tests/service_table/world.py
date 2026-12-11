@@ -74,7 +74,7 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
-from lamplighter.app.main import stores_on
+from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
@@ -135,6 +135,7 @@ from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
 from tests.port_counter import (
+    CountedActs,
     CountedBlobs,
     CountedCheck,
     CountedConversations,
@@ -801,7 +802,8 @@ def _parts(
             clock,
         )
         jobs = CountedJobs(seen, counter)
-        return ServiceStores(counted, conversations, jobs)
+        acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
+        return ServiceStores(counted, conversations, jobs, acts)
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)

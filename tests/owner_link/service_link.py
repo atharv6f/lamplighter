@@ -11,11 +11,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.app.link import (
+    ACTS,
+    ActRunner,
     HelloFacts,
     LinkContext,
     LinkService,
+    RunnerParts,
     built_capabilities,
 )
 from lamplighter.app.service_status import StatusParts, link_status
@@ -27,10 +31,12 @@ from lamplighter.core import (
     Sender,
 )
 from lamplighter.core.jobs_reading import NO_JOBS, JobsReading
+from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.core.sender import SenderParts
 from lamplighter.core.session_channels import SessionChannels
-from lamplighter.ports import Channel, Failure
+from lamplighter.ports import ActChange, Channel, Failure, SavedAct
 from lamplighter.ports.owner_records import OwnerFacts, Status
+from tests.fake_clock import FakeClock
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.owner_link.fake import CODE_REVISION
@@ -52,6 +58,39 @@ class ServiceWorld:
     def safe_mode_began(self) -> None:
         """The service started in safe mode."""
         self.safe = True
+
+
+class NoActsSaved:
+    """The act store of a link that offers no act yet. Satisfies ActStore.
+
+    No handler of an act is built, so the gates refuse every act before the
+    runner reaches its store; a call here is a test's bug.
+    """
+
+    async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
+        raise AssertionError("this link offers no act")
+
+    async def note(self, act: SavedAct) -> int | Failure:
+        raise AssertionError("this link offers no act")
+
+    async def find(self, request_id: str) -> SavedAct | None | Failure:
+        raise AssertionError("this link offers no act")
+
+    async def drop_before(self, at: str) -> int | Failure:
+        raise AssertionError("this link offers no act")
+
+
+def runner_without_acts(context: LinkContext) -> ActRunner:
+    """Give the act runner of a link that offers no act yet."""
+    clock = FakeClock()
+    parts = RunnerParts(
+        acts=NoActsSaved(),
+        challenges=Challenges(clock, CountingIds("ch")),
+        clock=clock,
+        safe=False,
+        reading=lambda: False,
+    )
+    return ActRunner(context, parts, ACTS, LEVELS)
 
 
 def _no_channel(channel: str, session_id: str) -> Channel | None:
@@ -93,4 +132,5 @@ def service_link(world: ServiceWorld) -> LinkService:
         other_version="The service runs a different version of this program.",
     )
     context = LinkContext(log=loop.log, status=status)
-    return LinkService(context, facts, built_capabilities())
+    runner = runner_without_acts(context)
+    return LinkService(context, facts, built_capabilities(), runner)

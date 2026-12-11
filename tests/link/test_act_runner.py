@@ -1,0 +1,817 @@
+"""The act runner's steps, on made-up acts registered only here.
+
+Each act below borrows a real call's name, so the contract's row gives it
+its confirmation value and its safe-mode rule, and a made-up handler gives
+the plan. The store is the real SQLite one, so a repeat that changed
+nothing is seen byte for byte.
+"""
+
+import asyncio
+import dataclasses
+import sqlite3
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog
+from lamplighter.app.link import (
+    ActRow,
+    ActRunner,
+    HelloFacts,
+    LinkContext,
+    LinkService,
+    Plan,
+    RunnerParts,
+    Saved,
+    SavedRefusal,
+    Written,
+)
+from lamplighter.core.link import Challenges, Difference, LevelRow
+from lamplighter.core.link.challenges import LIFETIME
+from lamplighter.ports import (
+    ActChange,
+    ActStore,
+    Failure,
+    NewEvent,
+    OutboxRowOpen,
+    SavedAct,
+    SideLogEvents,
+    owner_wire,
+)
+from lamplighter.ports.folder_store import FolderRow
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_records import (
+    CALLS,
+    ConfirmLevel,
+    Folder,
+    FolderCreateReturns,
+    JobPauseReturns,
+    LinkHelloReturns,
+    MarkedText,
+    OwnerFacts,
+    Status,
+)
+from tests.fake_clock import FakeClock
+from tests.owner_link.greeted import HELLO
+from tests.sqlite.helpers import opened
+
+LIMIT = 20_000
+LINE = MarkedText(text="The job runs again.", source="harness", unseen=(), cut=False)
+TOUCH = {"kind": "presence", "by": "touch_id"}
+
+
+@dataclass
+class World:
+    """What the made-up acts read and write outside the store."""
+
+    mode: str = "ask"
+    read_outside: bool = False
+    draft_hash: str = "d-1"
+    paused: list[str] = field(default_factory=list[str])
+    handled: list[str] = field(default_factory=list[str])
+    repeats: list[JsonObject] = field(default_factory=list[JsonObject])
+    after: list[JsonObject] = field(default_factory=list[JsonObject])
+
+
+def _folder(world: World, params: Any) -> Plan:
+    world.handled.append("folder.create")
+    row = FolderRow(f"f-{len(world.handled)}", params.name, "2026-11-26T07:35:12.345Z")
+    result = FolderCreateReturns(
+        folder=Folder(id=row.folder_id, name=row.name, sessions=0), at_pos=0
+    )
+    return Plan(Saved(ActChange(folders=(row,)), result), state="")
+
+
+def _pause(world: World, params: Any) -> Plan:
+    async def write() -> object:
+        if params.job == "j-gone":
+            return refusal("no_such", "No such job.")
+        world.paused.append(params.job)
+        return JobPauseReturns(at_pos=0)
+
+    return Plan(Written(write), state="")
+
+
+def _send(world: World, params: Any) -> Plan:
+    # Illustration only: a message kept at the day's cap.
+    row = FolderRow("f-kept", params.text, "2026-11-26T07:35:12.345Z")
+    told = refusal("cap_reached", "The day's cap is reached. Your message is kept.")
+    return Plan(SavedRefusal(ActChange(folders=(row,)), told), state="")
+
+
+def _run_now(world: World, params: Any) -> Plan | Refusal:
+    world.handled.append("job.run_now")
+    if params.job != "j-real":
+        return refusal("no_such", "No such job.")
+    return Plan(Saved(ActChange(), JobPauseReturns(at_pos=0)), state="")
+
+
+def _set_mode(world: World, params: Any) -> Plan:
+    difference = Difference("mode", world.mode, params.mode)
+    return Plan(
+        Saved(ActChange(), JobPauseReturns(at_pos=0)),
+        state=world.mode,
+        differences=(difference,),
+        facts={"read_outside": world.read_outside},
+        statement=(_line(f"The mode goes to {params.mode}."),),
+    )
+
+
+def _set_caps(world: World, params: Any) -> Plan:
+    # Its level rows are not written, as for any capability not built yet.
+    difference = Difference("day_cost", 5_000_000, params.day_cost)
+    return Plan(
+        Saved(ActChange(), JobPauseReturns(at_pos=0)),
+        state="caps-1",
+        differences=(difference,),
+    )
+
+
+def _resume(world: World, params: Any) -> Plan:
+    return Plan(
+        Saved(ActChange(), JobPauseReturns(at_pos=0)),
+        state=params.job_hash,
+        statement=(LINE,),
+        why="standing_change",
+    )
+
+
+def _save_job(world: World, params: Any) -> Plan:
+    return Plan(
+        Saved(ActChange(), JobPauseReturns(at_pos=0)),
+        state=world.draft_hash,
+        shown=params.draft_hash,
+    )
+
+
+def _rename(world: World, params: Any) -> Plan:
+    # Holds only while an outbox row that was never enqueued is open: never.
+    change = ActChange(holds=(OutboxRowOpen("0" * 64),))
+    clash = refusal("not_open", "That chat is no longer open.")
+    return Plan(Saved(change, JobPauseReturns(at_pos=0), clash), state="")
+
+
+def _broken(world: World, params: Any) -> Failure:
+    return MADE_UP
+
+
+def _file(world: World, params: Any) -> Plan:
+    # A change that writes an event, so the log's place moves.
+    event = NewEvent(
+        "session_named",
+        1,
+        {"session": params.session, "folder": params.folder},
+        "2026-11-26T07:35:12.345Z",
+    )
+    change = ActChange(side_logs=(SideLogEvents(params.session, (event,)),))
+    return Plan(
+        Saved(change, JobPauseReturns(at_pos=0)), state="", session_id=params.session
+    )
+
+
+def _looser(difference: Difference, facts: JsonObject) -> ConfirmLevel:
+    # Illustration only: a move to auto is strong after outside text, else
+    # a press challenge; any other move is done.
+    if difference.after != "auto":
+        return "none"
+    return "strong" if facts.get("read_outside") is True else "press"
+
+
+LEVELS: Mapping[str, LevelRow] = {"session.set_mode": {"mode": _looser}}
+
+
+def _line(text: str) -> MarkedText:
+    return MarkedText(text=text, source="harness", unseen=(), cut=False)
+
+
+class FlakyActs:
+    """The SQLite act store, whose `find` or `note` a test can make fail."""
+
+    def __init__(self, inner: ActStore) -> None:
+        self.inner = inner
+        self.find_fails = False
+        self.note_fails = False
+
+    async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
+        return await self.inner.save(act, change)
+
+    async def note(self, act: SavedAct) -> int | Failure:
+        return MADE_UP if self.note_fails else await self.inner.note(act)
+
+    async def find(self, request_id: str) -> SavedAct | None | Failure:
+        return MADE_UP if self.find_fails else await self.inner.find(request_id)
+
+    async def drop_before(self, at: str) -> int | Failure:
+        return await self.inner.drop_before(at)
+
+
+MADE_UP = Failure(kind="unavailable", effect="none", message="made up", source="t")
+
+
+@dataclass
+class Bench:
+    runner: ActRunner
+    world: World
+    clock: FakeClock
+    connection: sqlite3.Connection
+    reading: list[bool]
+    context: LinkContext
+    parts: RunnerParts
+    rows: dict[str, ActRow]
+    acts: FlakyActs
+    log: SqliteEventLog
+
+    def with_row(self, call: str, row: ActRow) -> None:
+        """Run `call` with `row` from now on."""
+        self.rows[call] = row
+        self.runner = ActRunner(self.context, self.parts, self.rows, LEVELS)
+
+    def act(self, call: str, **params: JsonValue) -> JsonObject | Refusal | Failure:
+        record = owner_wire.read_request(CALLS[call].params, params)
+        assert not isinstance(record, owner_wire.Unfit), record
+        return asyncio.run(self.runner.run(call, record))
+
+    def dump(self) -> list[str]:
+        return list(self.connection.iterdump())
+
+
+def _row(handler: Callable[[World, Any], object], world: World, **more: Any) -> ActRow:
+    async def handle(context: LinkContext, params: Any) -> Any:
+        return handler(world, params)
+
+    return ActRow(handler=handle, **more)
+
+
+async def _no_status() -> Status | Failure:
+    raise AssertionError("no act reads the status")
+
+
+def _bench(folder: Path, safe: bool = False) -> Bench:
+    connection = opened(folder / "state.db")
+    clock = FakeClock()
+    world = World()
+    reading = [False]
+    log = SqliteEventLog(connection, {}, LIMIT)
+    context = LinkContext(log=log, status=_no_status)
+    acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
+    parts = RunnerParts(
+        acts=acts,
+        challenges=Challenges(clock, CountingIds("ch")),
+        clock=clock,
+        safe=safe,
+        reading=lambda: reading[0],
+    )
+    rows = {
+        "folder.create": _row(_folder, world),
+        "job.pause": _row(_pause, world),
+        "session.send": _row(_send, world),
+        "job.run_now": _row(_run_now, world),
+        "session.set_mode": _row(_set_mode, world),
+        "job.resume": _row(_resume, world),
+        "usage.set_caps": _row(_set_caps, world),
+        "job.save": _row(_save_job, world),
+        "session.rename": _row(_rename, world),
+        "session.stop": _row(_broken, world),
+        "session.file": _row(_file, world),
+    }
+    runner = ActRunner(context, parts, rows, LEVELS)
+    return Bench(
+        runner, world, clock, connection, reading, context, parts, rows, acts, log
+    )
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Bench:
+    return _bench(tmp_path)
+
+
+def _answer(found: object) -> JsonObject:
+    assert isinstance(found, dict), found
+    return cast(JsonObject, found)
+
+
+def _refused(found: object, reason: str) -> Refusal:
+    assert isinstance(found, Refusal), found
+    assert found.reason == reason, found
+    return found
+
+
+def _challenge(found: object) -> str:
+    refused = _refused(found, "confirmation_needed")
+    assert refused.challenge is not None
+    return refused.challenge.id
+
+
+# A repeat changes nothing and gives the first result.
+
+
+def test_an_act_is_saved_once_and_answers_with_the_log_s_place(bench: Bench) -> None:
+    found = _answer(bench.act("folder.create", name="Trips", request_id="r-1"))
+    assert found["folder"] == {"id": "f-1", "name": "Trips", "sessions": 0}
+    assert isinstance(found["at_pos"], int)
+
+
+def test_a_repeat_changes_nothing_and_gives_the_first_result(bench: Bench) -> None:
+    first = _answer(bench.act("folder.create", name="Trips", request_id="r-1"))
+    before = bench.dump()
+    again = _answer(bench.act("folder.create", name="Trips", request_id="r-1"))
+    assert again == first
+    assert bench.dump() == before
+    # The handler was not asked again.
+    assert bench.world.handled == ["folder.create"]
+
+
+def test_a_repeat_with_a_confirmation_it_did_not_need_is_the_same_act(
+    bench: Bench,
+) -> None:
+    first = _answer(bench.act("folder.create", name="Trips", request_id="r-1"))
+    confirmed = bench.act(
+        "folder.create", name="Trips", request_id="r-1", confirm={"challenge": "x"}
+    )
+    assert confirmed == first
+
+
+def test_a_request_id_reused_for_another_act_is_refused(bench: Bench) -> None:
+    bench.act("folder.create", name="Trips", request_id="r-1")
+    before = bench.dump()
+    _refused(
+        bench.act("folder.create", name="Work", request_id="r-1"),
+        "same_request_differs",
+    )
+    assert bench.dump() == before
+
+
+def test_a_file_act_is_noted_after_its_write_and_not_written_again(
+    bench: Bench,
+) -> None:
+    first = _answer(bench.act("job.pause", job="j-1", request_id="r-1"))
+    again = _answer(bench.act("job.pause", job="j-1", request_id="r-1"))
+    assert again == first
+    assert bench.world.paused == ["j-1"]
+
+
+def test_a_file_act_whose_write_refuses_is_not_remembered(bench: Bench) -> None:
+    before = bench.dump()
+    _refused(bench.act("job.pause", job="j-gone", request_id="r-1"), "no_such")
+    assert bench.dump() == before
+
+
+def test_a_saved_refusal_tells_the_truth_and_is_given_again(bench: Bench) -> None:
+    first = _refused(
+        bench.act("session.send", session="s-1", text="Hello", request_id="r-1"),
+        "cap_reached",
+    )
+    assert first.effect == "done"
+    rows = bench.connection.execute("SELECT name FROM folders").fetchall()
+    assert rows == [("Hello",)]
+    again = bench.act("session.send", session="s-1", text="Hello", request_id="r-1")
+    assert again == first
+
+
+# Safe mode and the reading of cut-off runs.
+
+
+def test_an_act_that_runs_work_is_refused_in_safe_mode(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, safe=True)
+    _refused(bench.act("job.run_now", job="j-1", request_id="r-1"), "safe_mode")
+    assert bench.world.handled == []
+
+
+def test_a_message_is_still_taken_in_safe_mode(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, safe=True)
+    _refused(
+        bench.act("session.send", session="s-1", text="Hi", request_id="r-1"),
+        "cap_reached",
+    )
+
+
+def test_an_act_that_runs_work_waits_until_cut_off_runs_are_read(
+    bench: Bench,
+) -> None:
+    bench.reading[0] = True
+    _refused(bench.act("job.run_now", job="j-1", request_id="r-1"), "not_ready")
+    bench.reading[0] = False
+    _refused(bench.act("job.run_now", job="j-1", request_id="r-1"), "no_such")
+
+
+def test_a_saved_act_sent_again_in_safe_mode_gets_its_first_result(
+    tmp_path: Path,
+) -> None:
+    # The request id is looked up before the state of the service is, so
+    # an act safe mode refuses still gets its first result.
+    saved = _bench(tmp_path).act("job.run_now", job="j-real", request_id="r-1")
+    later = _bench(tmp_path, safe=True)
+    assert later.act("job.run_now", job="j-real", request_id="r-1") == saved
+    assert later.world.handled == []
+
+
+# A refusal before the change saves nothing and is not remembered.
+
+
+def test_a_handler_s_refusal_is_not_remembered(bench: Bench) -> None:
+    before = bench.dump()
+    _refused(bench.act("job.run_now", job="j-1", request_id="r-1"), "no_such")
+    _refused(bench.act("job.run_now", job="j-1", request_id="r-1"), "no_such")
+    assert bench.world.handled == ["job.run_now", "job.run_now"]
+    assert bench.dump() == before
+
+
+def test_a_clash_with_what_must_hold_is_the_plan_s_refusal(bench: Bench) -> None:
+    before = bench.dump()
+    _refused(
+        bench.act("session.rename", session="s-1", name="x", request_id="r-1"),
+        "not_open",
+    )
+    assert bench.dump() == before
+
+
+def test_a_store_s_failure_is_given_back_as_a_failure(bench: Bench) -> None:
+    found = bench.act("session.stop", session="s-1", run="run-1", request_id="r-1")
+    assert isinstance(found, Failure)
+
+
+# The mark the client saw.
+
+
+def test_an_act_on_a_thing_changed_since_shown_is_refused(bench: Bench) -> None:
+    bench.world.draft_hash = "d-2"
+    before = bench.dump()
+    _refused(
+        bench.act("job.save", draft="x", draft_hash="d-1", request_id="r-1"),
+        "changed_since_shown",
+    )
+    assert bench.dump() == before
+    _answer(bench.act("job.save", draft="x", draft_hash="d-2", request_id="r-2"))
+
+
+# Confirmations.
+
+
+def test_an_act_the_service_finds_tighter_is_done_at_once(bench: Bench) -> None:
+    bench.world.mode = "auto"
+    _answer(bench.act("session.set_mode", session="s-1", mode="ask", request_id="r-1"))
+
+
+def test_a_change_with_no_level_row_is_strong_and_says_what_changed(
+    bench: Bench,
+) -> None:
+    asked = bench.act("usage.set_caps", day_cost=1_000_000, request_id="r-1")
+    refused = _refused(asked, "confirmation_needed")
+    assert refused.challenge is not None
+    assert refused.challenge.level == "strong"
+    assert [line.text for line in refused.challenge.statement] == ["day_cost changes."]
+
+
+def test_a_press_challenge_is_confirmed_by_sending_it_back(bench: Bench) -> None:
+    asked = bench.act("session.set_mode", session="s-1", mode="auto", request_id="r-1")
+    refused = _refused(asked, "confirmation_needed")
+    assert refused.challenge is not None
+    assert refused.challenge.level == "press"
+    assert refused.challenge.accepts == ()
+    assert [line.text for line in refused.challenge.statement] == [
+        "The mode goes to auto."
+    ]
+    confirm: JsonValue = {"challenge": refused.challenge.id}
+    _answer(
+        bench.act(
+            "session.set_mode",
+            session="s-1",
+            mode="auto",
+            request_id="r-1",
+            confirm=confirm,
+        )
+    )
+
+
+def test_a_strong_challenge_needs_presence(bench: Bench) -> None:
+    bench.world.read_outside = True
+    asked = bench.act("session.set_mode", session="s-1", mode="auto", request_id="r-1")
+    refused = _refused(asked, "confirmation_needed")
+    assert refused.challenge is not None
+    assert (refused.challenge.level, refused.challenge.why) == ("strong", "adds_power")
+    assert refused.challenge.accepts == ("presence",)
+    challenge = refused.challenge.id
+
+    def confirm(proof: JsonValue) -> JsonObject | Refusal | Failure:
+        given: dict[str, JsonValue] = {"challenge": challenge}
+        if proof is not None:
+            given["proof"] = proof
+        return bench.act(
+            "session.set_mode",
+            session="s-1",
+            mode="auto",
+            request_id="r-1",
+            confirm=given,
+        )
+
+    _refused(confirm(None), "proof_refused")
+    _refused(confirm({"kind": "code", "code": "1234"}), "proof_refused")
+    # A refused proof leaves the challenge for the owner to try again.
+    _answer(confirm(TOUCH))
+    saved = bench.connection.execute("SELECT proof FROM act_requests").fetchone()
+    assert "touch_id" in saved[0]
+
+
+def test_an_act_the_contract_calls_strong_is_always_challenged(bench: Bench) -> None:
+    asked = bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
+    refused = _refused(asked, "confirmation_needed")
+    assert refused.challenge is not None
+    assert (refused.challenge.level, refused.challenge.why) == (
+        "strong",
+        "standing_change",
+    )
+    assert refused.challenge.statement == (LINE,)
+
+
+def test_a_challenge_used_once_answers_no_second_act(bench: Bench) -> None:
+    challenge = _challenge(
+        bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
+    )
+    confirm: JsonValue = {"challenge": challenge, "proof": TOUCH}
+    _answer(
+        bench.act(
+            "job.resume", job="j-1", job_hash="h-1", request_id="r-1", confirm=confirm
+        )
+    )
+    _refused(
+        bench.act(
+            "job.resume", job="j-1", job_hash="h-1", request_id="r-2", confirm=confirm
+        ),
+        "challenge_gone",
+    )
+
+
+def test_a_challenge_after_its_time_is_gone(bench: Bench) -> None:
+    challenge = _challenge(
+        bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
+    )
+    bench.clock.seconds += LIFETIME.total_seconds()
+    confirm: JsonValue = {"challenge": challenge, "proof": TOUCH}
+    _refused(
+        bench.act(
+            "job.resume", job="j-1", job_hash="h-1", request_id="r-1", confirm=confirm
+        ),
+        "challenge_gone",
+    )
+
+
+def test_a_challenge_made_for_other_arguments_is_a_bad_request(bench: Bench) -> None:
+    challenge = _challenge(
+        bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
+    )
+    confirm: JsonValue = {"challenge": challenge, "proof": TOUCH}
+    _refused(
+        bench.act(
+            "job.resume", job="j-2", job_hash="h-1", request_id="r-1", confirm=confirm
+        ),
+        "bad_request",
+    )
+
+
+def test_a_challenge_made_for_another_state_is_gone(bench: Bench) -> None:
+    challenge = _challenge(
+        bench.act("session.set_mode", session="s-1", mode="auto", request_id="r-1")
+    )
+    bench.world.mode = "read_only"
+    confirm: JsonValue = {"challenge": challenge}
+    _refused(
+        bench.act(
+            "session.set_mode",
+            session="s-1",
+            mode="auto",
+            request_id="r-1",
+            confirm=confirm,
+        ),
+        "challenge_gone",
+    )
+
+
+# The act's own steps.
+
+
+def test_after_save_gives_the_answer_and_runs_outside_the_lock(
+    tmp_path: Path,
+) -> None:
+    bench = _bench(tmp_path)
+
+    async def after(
+        context: LinkContext, params: Any, answer: JsonObject
+    ) -> JsonObject:
+        # Another act can run meanwhile: the lock is not held here.
+        inner = await bench.runner.run(
+            "job.pause", _params("job.pause", job="j-9", request_id="r-9")
+        )
+        bench.world.after.append(answer)
+        return {"inner": isinstance(inner, dict), **answer}
+
+    bench.with_row(
+        "folder.create",
+        dataclasses.replace(bench.rows["folder.create"], after_save=after),
+    )
+    record = _params("folder.create", name="Trips", request_id="r-1")
+
+    async def bounded() -> object:
+        # Bounded: a last step run under the lock would wait for ever.
+        return await asyncio.wait_for(bench.runner.run("folder.create", record), 5)
+
+    found = _answer(asyncio.run(bounded()))
+    assert found["inner"] is True
+    assert bench.world.paused == ["j-9"]
+    assert len(bench.world.after) == 1
+
+
+def test_on_repeat_answers_a_repeat_in_place_of_the_saved_result(
+    bench: Bench,
+) -> None:
+    async def repeat(
+        context: LinkContext, params: Any, saved: JsonObject
+    ) -> JsonObject:
+        bench.world.repeats.append(saved)
+        return {"as_now": True}
+
+    bench.with_row(
+        "folder.create",
+        dataclasses.replace(bench.rows["folder.create"], on_repeat=repeat),
+    )
+    first = _answer(bench.act("folder.create", name="Trips", request_id="r-1"))
+    assert bench.act("folder.create", name="Trips", request_id="r-1") == {
+        "as_now": True
+    }
+    assert bench.world.repeats == [{k: v for k, v in first.items() if k != "at_pos"}]
+
+
+def _params(call: str, **params: JsonValue) -> object:
+    record = owner_wire.read_request(CALLS[call].params, params)
+    assert not isinstance(record, owner_wire.Unfit), record
+    return record
+
+
+# Through the link: the gates, then the runner.
+
+FACTS = HelloFacts(
+    role="service",
+    code_revision="rev-1",
+    owner=OwnerFacts(zone=None, phone_paired=False),
+    other_version="Another version.",
+)
+
+
+def _service(bench: Bench) -> LinkService:
+    offered = ("folders", "sessions", "jobs")
+    return LinkService(bench.context, FACTS, offered, bench.runner)
+
+
+async def _act_on(
+    service: LinkService, call: str, params: JsonObject
+) -> JsonObject | Refusal:
+    connection = service.connect()
+    assert isinstance(await connection.hello(HELLO), LinkHelloReturns)
+    return await connection.act(call, params)
+
+
+def test_an_offered_act_runs_through_the_link(bench: Bench) -> None:
+    found = asyncio.run(
+        _act_on(
+            _service(bench), "folder.create", {"name": "Trips", "request_id": "r-1"}
+        )
+    )
+    assert _answer(found)["folder"] == {"id": "f-1", "name": "Trips", "sessions": 0}
+
+
+def test_a_failed_store_under_an_act_is_a_fault_that_ends_the_service(
+    bench: Bench,
+) -> None:
+    service = _service(bench)
+    stop = {"session": "s-1", "run": "run-1", "request_id": "r-1"}
+
+    async def scene() -> tuple[JsonObject | Refusal, Failure]:
+        found = await _act_on(service, "session.stop", stop)
+        return found, await asyncio.wait_for(service.until_failed(), 5)
+
+    found, failure = asyncio.run(scene())
+    assert _refused(found, "service_fault").effect == "none"
+    assert failure.message == "made up"
+
+
+def test_an_exception_under_an_act_is_a_fault_whose_effect_is_unknown(
+    bench: Bench,
+) -> None:
+    async def broken(context: LinkContext, params: Any) -> Plan:
+        raise ValueError("a made-up bug")
+
+    bench.with_row("folder.create", ActRow(handler=broken))
+    service = _service(bench)
+
+    async def scene() -> JsonObject | Refusal:
+        found = await _act_on(
+            service, "folder.create", {"name": "T", "request_id": "r"}
+        )
+        with pytest.raises(ValueError, match="a made-up bug"):
+            await asyncio.wait_for(service.until_failed(), 5)
+        return found
+
+    assert _refused(asyncio.run(scene()), "service_fault").effect == "unknown"
+
+
+# Findings of the review: a level that moved, effects after the change, the
+# log's place, the clash filter, and the store failing.
+
+
+def test_a_press_never_confirms_an_act_that_has_become_strong(bench: Bench) -> None:
+    challenge = _challenge(
+        bench.act("session.set_mode", session="s-1", mode="auto", request_id="r-1")
+    )
+    # The mode, which is the state's mark, holds; the session reads outside text.
+    bench.world.read_outside = True
+    confirm: JsonValue = {"challenge": challenge}
+    before = bench.dump()
+    _refused(
+        bench.act(
+            "session.set_mode",
+            session="s-1",
+            mode="auto",
+            request_id="r-1",
+            confirm=confirm,
+        ),
+        "challenge_gone",
+    )
+    assert bench.dump() == before
+    again = bench.act("session.set_mode", session="s-1", mode="auto", request_id="r-1")
+    refused = _refused(again, "confirmation_needed")
+    assert refused.challenge is not None and refused.challenge.level == "strong"
+
+
+def test_a_write_made_then_a_failed_note_says_the_change_is_done(
+    bench: Bench,
+) -> None:
+    bench.acts.note_fails = True
+    found = bench.act("job.pause", job="j-1", request_id="r-1")
+    assert isinstance(found, Failure) and found.effect == "done"
+    assert bench.world.paused == ["j-1"]
+    # Through the link the client is told the same.
+    bench.world.paused.clear()
+    service = _service(bench)
+
+    async def scene() -> JsonObject | Refusal:
+        return await _act_on(service, "job.pause", {"job": "j-2", "request_id": "r-2"})
+
+    assert _refused(asyncio.run(scene()), "service_fault").effect == "done"
+
+
+def test_a_last_step_s_refusal_still_says_the_act_is_saved(bench: Bench) -> None:
+    async def after(context: LinkContext, params: Any, answer: JsonObject) -> Refusal:
+        return refusal("not_open", "Made up: the lane did not take it.")
+
+    bench.with_row(
+        "folder.create",
+        dataclasses.replace(bench.rows["folder.create"], after_save=after),
+    )
+    found = _refused(
+        bench.act("folder.create", name="Trips", request_id="r-1"), "not_open"
+    )
+    assert found.effect == "done"
+
+
+def test_the_first_answer_has_the_save_s_place_and_a_repeat_the_place_now(
+    bench: Bench,
+) -> None:
+    first = _answer(
+        bench.act("session.file", session="s-1", folder="f-1", request_id="r-1")
+    )
+    head = asyncio.run(bench.log.head())
+    assert first["at_pos"] == head and head != 0
+    later = NewEvent("note", 1, {"text": "later"}, "2026-11-26T07:36:00.000Z")
+    asyncio.run(bench.log.append("s-2", [later], 0))
+    again = _answer(
+        bench.act("session.file", session="s-1", folder="f-1", request_id="r-1")
+    )
+    assert again["at_pos"] == asyncio.run(bench.log.head()) != head
+
+
+def test_the_act_is_saved_with_the_session_it_is_about(bench: Bench) -> None:
+    bench.act("session.file", session="s-1", folder="f-1", request_id="r-1")
+    found = asyncio.run(bench.acts.find("r-1"))
+    assert isinstance(found, SavedAct) and found.session_id == "s-1"
+
+
+def test_only_a_clash_with_what_must_hold_is_the_plan_s_refusal(bench: Bench) -> None:
+    async def bad_hold(context: LinkContext, params: Any) -> Plan:
+        # An out id the store refuses as invalid: a bug, not a clash.
+        change = ActChange(holds=(OutboxRowOpen("not a hash"),))
+        clash = refusal("not_open", "That chat is no longer open.")
+        return Plan(Saved(change, JobPauseReturns(at_pos=0), clash), state="")
+
+    bench.with_row("session.rename", ActRow(handler=bad_hold))
+    found = bench.act("session.rename", session="s-1", name="x", request_id="r-1")
+    assert isinstance(found, Failure) and found.kind == "invalid_input"
+
+
+def test_a_failed_lookup_is_a_failure_and_nothing_runs(bench: Bench) -> None:
+    bench.acts.find_fails = True
+    assert bench.act("folder.create", name="Trips", request_id="r-1") == MADE_UP
+    assert bench.world.handled == []

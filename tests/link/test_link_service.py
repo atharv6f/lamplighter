@@ -25,6 +25,7 @@ from lamplighter.ports.owner_records import (
     Status,
 )
 from tests.link.test_status_record import FACTS
+from tests.owner_link.service_link import runner_without_acts
 
 HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="0.1"))
 FACTS_AT_START = HelloFacts(
@@ -50,7 +51,8 @@ async def _status() -> Status | Failure:
 def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
     context = LinkContext(log=log, status=status)
-    return LinkService(context, FACTS_AT_START, listed_capabilities()), log
+    runner = runner_without_acts(context)
+    return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
 
 
 async def _greeted(service: LinkService) -> tuple[OwnerLink, LinkHelloReturns]:

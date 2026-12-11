@@ -99,6 +99,7 @@ from lamplighter.adapters.openai_chat import (
 )
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
+    RedactingActStore,
     RedactingBlobStore,
     RedactingEffectLedger,
     RedactingEventLog,
@@ -123,6 +124,7 @@ from lamplighter.adapters.socket_terminal import (
 from lamplighter.adapters.sqlite import (
     DeletedNotice,
     ExportReport,
+    SqliteActStore,
     SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
@@ -322,6 +324,7 @@ from lamplighter.core import (
     service_session_started,
 )
 from lamplighter.ports import (
+    ActStore,
     BlobStore,
     Check,
     ChildStart,
@@ -1286,7 +1289,10 @@ def service_parts(
             return connection
         stores = stores_on(connection, folder, config, clock, redaction)
         return ServiceStores(
-            stores, SqliteConversations(connection), SqliteJobLedger(connection)
+            stores,
+            SqliteConversations(connection),
+            SqliteJobLedger(connection),
+            act_store_on(connection, config, clock, redaction),
         )
 
     def telegram(token: Secret, owner: Owner) -> TelegramChannel:
@@ -2337,6 +2343,14 @@ def stores_on(
         looks_secret=secret_rule(redaction),
         close=connection.close,
     )
+
+
+def act_store_on(
+    connection: sqlite3.Connection, config: Config, clock: Clock, redaction: Redaction
+) -> ActStore:
+    """Build the store of the owner link's acts, which scrubs out `redaction`."""
+    acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
+    return RedactingActStore(acts, redaction)
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:

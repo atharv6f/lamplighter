@@ -12,6 +12,7 @@ import logging
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from lamplighter.app.link.act_runner import ActRunner
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
 from lamplighter.ports import Failure, owner_records
@@ -61,8 +62,9 @@ class LinkService:
         context: LinkContext,
         facts: HelloFacts,
         offered: Collection[str],
+        runner: ActRunner,
     ) -> None:
-        """Serve the capabilities in `offered`.
+        """Serve the capabilities in `offered`, and run acts through `runner`.
 
         The service offers the listed capabilities. A test may offer every
         built one, so a handler whose need is not built yet can be called.
@@ -70,6 +72,7 @@ class LinkService:
         self.context = context
         self.facts = facts
         self.offered = tuple(offered)
+        self.runner = runner
         self._failed: asyncio.Future[Failure] | None = None
 
     def connect(self) -> OwnerLink:

@@ -29,7 +29,7 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import run_limits
-from lamplighter.app.main import stores_on
+from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
@@ -51,6 +51,7 @@ from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
 from tests.port_counter import (
+    CountedActs,
     CountedBlobs,
     CountedCheck,
     CountedConversations,
@@ -138,7 +139,8 @@ def service_parts(
             lambda: open_now(outside.store),
             clock,
         )
-        built = ServiceStores(counted, conversations, CountedJobs(ticks, counter))
+        acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
+        built = ServiceStores(counted, conversations, CountedJobs(ticks, counter), acts)
         held.append(built)
         return built
 

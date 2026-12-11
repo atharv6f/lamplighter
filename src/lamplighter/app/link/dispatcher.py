@@ -67,9 +67,20 @@ class LinkConnection:
         return owner_wire.to_wire(result)
 
     async def act(self, call: str, params: JsonObject) -> JsonObject | Refusal:
-        """Refuse every act: none has a handler yet, so none is offered."""
+        """Run an act once it passes the gates, or refuse it."""
         gated = self._gate("act", call, params)
-        return gated if isinstance(gated, Refusal) else not_offered(call)
+        if isinstance(gated, Refusal):
+            return gated
+        service = self._service
+        try:
+            result = await service.runner.run(call, gated)
+        except Exception as fault:
+            # The act may have been saved before the bug: the client repeats
+            # it with the same request id once the service is back.
+            return service.fault(fault, "unknown")
+        if isinstance(result, Failure):
+            return service.fault(result, result.effect)
+        return result
 
     async def watch(self, after_pos: int | None) -> Watch | Refusal:
         """Refuse the watch, which this link does not offer yet."""
