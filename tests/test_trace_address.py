@@ -80,3 +80,14 @@ def test_the_health_is_asked_at_the_address_in_force() -> None:
     moved = asyncio.run(check.health())
     assert isinstance(first, Failure) and first.message == "http://127.0.0.1:6006"
     assert isinstance(moved, Failure) and moved.message == "http://127.0.0.1:7007"
+
+
+def test_whether_spans_leave_the_mac_is_the_first_sink_s_answer() -> None:
+    # The port moves only on this Mac, so the answer never changes: a
+    # later sink's own answer is never read.
+    address = ["first"]
+    sinks = {"first": InMemoryTraceSink(True), "moved": InMemoryTraceSink(False)}
+    sink = SinkAtAddress(lambda: address[0], sinks.__getitem__)
+    address[0] = "moved"
+    assert asyncio.run(sink.export(spans())) is None
+    assert sink.leaves_this_mac
