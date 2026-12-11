@@ -12,8 +12,9 @@ from tests.bench_kit import git
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "jobs_needed.py"
-ALL = {"containers", "simulation", "bench", "mac", "mac-app-next"}
+ALL = {"containers", "simulation", "bench", "mac", "mac-app-next", "mac-link"}
 APP = {"mac", "mac-app-next"}
+LINK = "mac-link"
 
 
 def needed(*names: str) -> set[str]:
@@ -37,13 +38,13 @@ def test_docs_alone_need_no_job() -> None:
 def test_the_product_and_its_tests_need_every_job_but_the_task_check_and_the_app(
     name: str,
 ) -> None:
-    assert needed(name) == ALL - {"bench"} - APP
+    assert needed(name) == ALL - {"bench", LINK} - APP
 
 
 def test_the_python_pins_need_every_job_but_the_task_check_and_the_newest_xcode() -> (
     None
 ):
-    assert needed("pyproject.toml") == ALL - {"bench", "mac-app-next"}
+    assert needed("pyproject.toml") == ALL - {"bench", "mac-app-next", LINK}
 
 
 @pytest.mark.parametrize(
@@ -55,7 +56,7 @@ def test_the_python_pins_need_every_job_but_the_task_check_and_the_newest_xcode(
     ],
 )
 def test_a_task_needs_every_job_but_the_simulation_and_the_app(name: str) -> None:
-    assert needed(name) == ALL - {"simulation"} - APP
+    assert needed(name) == ALL - {"simulation", LINK} - APP
 
 
 @pytest.mark.parametrize(
@@ -71,7 +72,7 @@ def test_a_task_needs_every_job_but_the_simulation_and_the_app(name: str) -> Non
     ],
 )
 def test_the_bench_needs_every_job_but_the_app(name: str) -> None:
-    assert needed(name) == ALL - APP
+    assert needed(name) == ALL - {LINK} - APP
 
 
 @pytest.mark.parametrize(
@@ -87,7 +88,7 @@ def test_the_bench_needs_every_job_but_the_app(name: str) -> None:
 def test_the_pins_and_a_file_no_rule_knows_need_every_job_but_the_newest_xcode(
     name: str,
 ) -> None:
-    assert needed(name) == ALL - {"mac-app-next"}
+    assert needed(name) == ALL - {"mac-app-next", LINK}
 
 
 @pytest.mark.parametrize(
@@ -115,10 +116,9 @@ def test_the_mac_apps_portable_code_and_views_need_only_its_own_check(
 @pytest.mark.parametrize(
     "name",
     [
-        "mac/Sources/MacAdapters/SocketTransport.swift",
+        "mac/Sources/MacAdapters/ProcessRunner.swift",
         "mac/App/LamplighterApp.swift",
         "mac/TrialApp/Info.plist",
-        "mac/Package.swift",
         "mac/Gallery/Package.swift",
         "mac/project.yml",
         "mac/scripts/build_app.sh",
@@ -138,6 +138,51 @@ def test_what_a_new_xcode_can_break_needs_the_newest_xcode_too(name: str) -> Non
 )
 def test_what_the_app_is_built_and_tested_from_needs_its_check(name: str) -> None:
     assert "mac" in needed(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "tests/owner_link/serve_fake.py",
+        "tests/owner_link/fake.py",
+        "tests/fake_clock.py",
+        "src/lamplighter/adapters/socket_terminal.py",
+        "src/lamplighter/core/link/listing.py",
+        "src/lamplighter/ports/owner_records.py",
+        "contract/owner_link.json",
+        "mac/Sources/Core/Link/LinkClient.swift",
+        "mac/Sources/LinkRecords/Calls.swift",
+        "mac/Tests/TwoSidedTests/TwoSidedTests.swift",
+    ],
+)
+def test_either_side_of_the_owner_link_needs_the_two_sided_test(name: str) -> None:
+    assert LINK in needed(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["mac/Sources/MacAdapters/SocketTransport.swift", "mac/Package.swift"],
+)
+def test_the_apps_socket_and_manifest_need_the_newest_xcode_and_the_two_sided_test(
+    name: str,
+) -> None:
+    assert needed(name) == APP | {LINK}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "mac/Sources/Core/Acts/ActRunner.swift",
+        "mac/Sources/Screens/Screens.swift",
+        "src/lamplighter/adapters/sqlite/inbox.py",
+        "tests/test_gate.py",
+        "uv.lock",
+    ],
+)
+def test_what_neither_side_of_the_link_reads_leaves_the_two_sided_test_out(
+    name: str,
+) -> None:
+    assert LINK not in needed(name)
 
 
 def test_one_file_that_needs_a_job_is_enough_among_many_that_do_not() -> None:
@@ -249,7 +294,7 @@ def test_a_pull_request_is_judged_by_all_it_changes_since_it_left_main(
     # what main changed since does not.
     checkout = stack_on_main(tmp_path)
     assert printed(checkout, "pull_request") == (
-        "containers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\n"
+        "containers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
     )
 
 
@@ -271,7 +316,7 @@ def test_a_file_moved_out_of_a_task_still_counts_as_a_change_to_the_task(
     git(checkout, "mv", "bench/tasks/made-up/check.sh", "docs/check.md")
     git(checkout, "commit", "-q", "-m", "moved")
     assert printed(checkout, "pull_request") == (
-        "containers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\n"
+        "containers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
     )
 
 
@@ -281,12 +326,12 @@ def test_a_pull_request_of_docs_alone_needs_no_job(tmp_path: Path) -> None:
     (checkout / "README.md").write_text("Made up, once more.\n")
     git(checkout, "commit", "-q", "-am", "docs")
     assert printed(checkout, "pull_request") == (
-        "containers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\n"
+        "containers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\n"
     )
 
 
 def test_any_other_event_needs_every_job(tmp_path: Path) -> None:
     # A push to main is not judged by its files: the folder is no checkout.
     assert printed(tmp_path, "push") == (
-        "containers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\n"
+        "containers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\nmac-link=yes\n"
     )
