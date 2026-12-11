@@ -18,7 +18,9 @@ private let allowedImports: [String: Set<String>] = [
     "PortChecks": ["Ports", "Foundation", "Testing"],
     // Each adapter's own framework is added with that adapter.
     "MacAdapters": ["Ports", "Foundation"],
-    "Design": ["Words", "SwiftUI", "AppKit", "Foundation"],
+    // CoreText registers the typefaces the app carries: AppKit has no call
+    // that loads a typeface from a file.
+    "Design": ["Words", "SwiftUI", "AppKit", "CoreText", "Foundation"],
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
     ],
