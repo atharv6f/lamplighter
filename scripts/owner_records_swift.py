@@ -450,6 +450,16 @@ public struct Time: Codable, Sendable, Hashable, Comparable {
         left.date < right.date
     }
 
+    /// Says whether two times name the same moment, whatever their text.
+    public static func == (left: Time, right: Time) -> Bool {
+        left.date == right.date
+    }
+
+    /// Hashes the moment, as `==` compares it.
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(date)
+    }
+
     private static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

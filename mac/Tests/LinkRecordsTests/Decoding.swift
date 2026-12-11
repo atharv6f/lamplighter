@@ -119,6 +119,13 @@ private func written<Value: Encodable>(_ value: Value) throws -> Json {
     #expect(plain < fraction)
 }
 
+@Test func twoTextsOfOneMomentAreTheSameTime() throws {
+    let plain = try read(Time.self, #""2026-12-09T22:15:04Z""#)
+    let zeros = try read(Time.self, #""2026-12-09T22:15:04.000Z""#)
+    #expect(plain == zeros)
+    #expect(Set([plain, zeros]).count == 1)
+}
+
 @Test func aTimeMadeByTheAppIsWrittenToTheWholeSecond() {
     #expect(Time(Date(timeIntervalSince1970: 1_796_854_504.9)).text == "2026-12-09T22:15:04Z")
 }
