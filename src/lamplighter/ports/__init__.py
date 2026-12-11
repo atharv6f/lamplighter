@@ -1,5 +1,6 @@
 """The interfaces the core calls. One file per interface."""
 
+from lamplighter.ports import owner_records, owner_wire
 from lamplighter.ports.bench_jobs import (
     AgentSpec,
     BenchJobs,
@@ -470,6 +471,8 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "owner_records",
+    "owner_wire",
     "DecisionFacts",
     "DecisionWhy",
     "GateScreen",
