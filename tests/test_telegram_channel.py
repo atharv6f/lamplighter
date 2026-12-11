@@ -413,7 +413,7 @@ def test_ten_minutes_of_another_reader_tells_you_once_and_says_since_when() -> N
     assert told == [TAKEN_NOTICE]
     # The notice is paced as any send, so it starts no wait of its own.
     assert set(gaps) == {10}
-    assert since == (START + timedelta(seconds=600)).astimezone(ZONE).strftime("%H:%M")
+    assert since == utc_text(START + timedelta(seconds=600))
 
 
 def test_another_reader_for_less_than_ten_minutes_says_nothing() -> None:

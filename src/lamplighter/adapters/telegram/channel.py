@@ -98,7 +98,8 @@ class TelegramChannel:
     place in Telegram's queue is held in memory and moved past an update
     only once it is saved or dropped, so a kill before that makes Telegram
     give it again. `from_others` counts the messages from anyone else, and
-    `taken_since` is set while another program reads the bot's messages.
+    `taken_since` is set, in the saved time form, while another program
+    reads the bot's messages.
     """
 
     def __init__(
@@ -387,9 +388,7 @@ class TelegramChannel:
         if self._taken_from is None:
             self._taken_from = now
         if self.taken_since is None and now - self._taken_from >= TAKEN_AFTER_S:
-            self.taken_since = (
-                self._clock.now().astimezone(self._zone).strftime("%H:%M")
-            )
+            self.taken_since = utc_text(self._clock.now())
             _log.warning("Another program is reading this bot's messages.")
             await self.tell(TAKEN_NOTICE)
         await self._wait(TAKEN_WAIT_S)

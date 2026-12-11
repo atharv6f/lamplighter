@@ -42,7 +42,9 @@ FACTS = StatusFacts(
     spent_micro_dollars=1_234_567,
     cap_micro_dollars=3_000_000,
     runs=7,
+    counted_day="2026-11-26",
     cap_runs=100,
+    unpriced_calls=0,
     telegram_set_up=True,
     telegram_stopped=None,
     telegram_taken_since=None,
@@ -69,11 +71,13 @@ def test_every_line_in_its_order() -> None:
         up_since=START - timedelta(seconds=59),
         working=(Working("0123456789abcdef", 3, "2026-11-26T07:30:00.000Z"),),
         asking=(
-            Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z"),
-            Asking("write_file", "0011223344556677", "2026-11-26T08:00:00.000Z"),
+            Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z", "ap-1"),
+            Asking(
+                "write_file", "0011223344556677", "2026-11-26T08:00:00.000Z", "ap-2"
+            ),
         ),
         telegram_stopped="Unauthorized.",
-        telegram_taken_since="21:02",
+        telegram_taken_since="2026-11-26T07:17:00.000Z",
         from_others=4,
         last_ping=START - timedelta(minutes=3),
         health=(
@@ -122,7 +126,7 @@ def test_with_no_telegram_channel_it_says_so() -> None:
         FACTS,
         telegram_set_up=False,
         telegram_stopped="x",
-        telegram_taken_since="21:02",
+        telegram_taken_since="2026-11-26T07:17:00.000Z",
         from_others=4,
     )
     assert status_text(facts).splitlines()[-1] == "Telegram: not set up."
@@ -169,7 +173,7 @@ def test_the_working_session_counts_the_open_run_s_model_calls() -> None:
 
 def test_the_question_waiting_is_named_by_its_tool_and_closing_time() -> None:
     history = waiting()
-    assert asking_of(SESSION, history.events) == Asking("wait", SESSION, UNTIL)
+    assert asking_of(SESSION, history.events) == Asking("wait", SESSION, UNTIL, "ap-1")
     closed(history, "approval_expired")
     assert asking_of(SESSION, history.events) is None
     assert asking_of(SESSION, History().start().events) is None
@@ -186,7 +190,9 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
         FACTS,
         working=(Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),),
         asking=(
-            Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z", DIARY),
+            Asking(
+                "shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z", "ap-1", DIARY
+            ),
         ),
     )
     on_mac = status_text(facts).splitlines()
@@ -284,7 +290,7 @@ def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
 def test_a_question_in_a_job_s_session_names_the_job() -> None:
     history = waiting()
     events = with_job_id(history, "notes")
-    assert asking_of(SESSION, events) == Asking("wait", SESSION, UNTIL, NOTES)
+    assert asking_of(SESSION, events) == Asking("wait", SESSION, UNTIL, "ap-1", NOTES)
 
 
 def test_each_lane_s_run_has_its_own_working_line() -> None:

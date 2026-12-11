@@ -13,7 +13,7 @@ from pathlib import Path
 
 from lamplighter.adapters.sqlite import SqliteEventLog, open_read_only
 from lamplighter.app.config import Config
-from lamplighter.core import UPCASTERS, DailyCaps
+from lamplighter.core import UPCASTERS, DailyCaps, DayCount
 from lamplighter.ports import Clock, Failure
 
 # How long a read waits on a write of the running trial.
@@ -67,8 +67,8 @@ def day_cap_reached(config: Config, clock: Clock) -> NoRoom | None:
     return _reached(used, caps.caps)
 
 
-def _reached(used: tuple[int, int], caps: tuple[int, int]) -> NoRoom | None:
-    spent, started = used
+def _reached(used: DayCount, caps: tuple[int, int]) -> NoRoom | None:
+    spent, started = used.micro_dollars, used.runs
     most_spent, most_started = caps
     if spent >= most_spent:
         why = (

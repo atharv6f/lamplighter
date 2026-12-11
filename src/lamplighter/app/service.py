@@ -1018,6 +1018,7 @@ class _Service:
         return await status_of(
             StatusParts(
                 log=self._opened.stores.log,
+                inbox=self._opened.stores.inbox,
                 clock=self._parts.clock,
                 zone=self._zone,
                 caps=self._caps,

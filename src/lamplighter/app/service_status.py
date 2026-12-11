@@ -22,14 +22,14 @@ from lamplighter.core import (
     status_text,
     working_of,
 )
-from lamplighter.ports import Clock, EventLog, Failure
+from lamplighter.ports import Clock, EventLog, Failure, Inbox
 
 NOT_READ = "The status could not be read: {message}"
 
 
 @dataclass(frozen=True)
 class StatusParts:
-    """What the status reads: the log, the day's tally and the service's state.
+    """What the status reads: the log, the inbox, the day's tally, the service's state.
 
     `telegram` is the Telegram channel, `heartbeat` the ping and `health`
     the watch of the programs beside the service, each None when there is
@@ -40,6 +40,7 @@ class StatusParts:
     """
 
     log: EventLog
+    inbox: Inbox
     clock: Clock
     zone: ZoneInfo
     caps: DailyCaps
@@ -60,52 +61,81 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
     `leaves_mac` says it goes to a channel off this Mac, so it names no
     private job.
     """
+    facts = await facts_of(parts, safe_mode, leaves_mac)
+    if isinstance(facts, Failure):
+        return NOT_READ.format(message=facts.message)
+    return status_text(facts)
+
+
+async def facts_of(
+    parts: StatusParts, safe_mode: bool, leaves_mac: bool
+) -> StatusFacts | Failure:
+    """Gather what the status says now, or give the store's failure."""
     used = await parts.caps.used()
     if isinstance(used, Failure):
-        return NOT_READ.format(message=used.message)
+        return used
+    working = await _working(parts)
+    if isinstance(working, Failure):
+        return working
+    asking = await _asking(parts)
+    if isinstance(asking, Failure):
+        return asking
+    # Only safe mode keeps messages for later; otherwise a lane takes them.
+    kept = await parts.inbox.pending() if safe_mode else ()
+    if isinstance(kept, Failure):
+        return kept
+    cap_micro_dollars, cap_runs = parts.caps.caps
+    return StatusFacts(
+        now=parts.clock.now(),
+        zone=parts.zone,
+        safe_mode=safe_mode,
+        up_since=parts.up_since,
+        working=working,
+        asking=asking,
+        spent_micro_dollars=used.micro_dollars,
+        counted_day=used.day,
+        cap_micro_dollars=cap_micro_dollars,
+        runs=used.runs,
+        cap_runs=cap_runs,
+        unpriced_calls=used.unpriced,
+        telegram_set_up=parts.telegram is not None,
+        telegram_stopped=parts.sender.stopped.get("telegram"),
+        telegram_taken_since=(
+            None if parts.telegram is None else parts.telegram.taken_since
+        ),
+        from_others=0 if parts.telegram is None else parts.telegram.from_others,
+        heartbeat_set_up=parts.heartbeat is not None,
+        last_ping=None if parts.heartbeat is None else parts.heartbeat.last_ping,
+        health=() if parts.health is None else parts.health.states(),
+        next_jobs=next_jobs(parts.jobs.in_force, parts.clock.now()),
+        jobs_problem=parts.jobs.problem,
+        leaves_mac=leaves_mac,
+        unused_copies=parts.unused_copies,
+        kept_messages=len(kept),
+    )
+
+
+async def _working(parts: StatusParts) -> tuple[Working, ...] | Failure:
     working: list[Working] = []
     for session_id in working_sessions(parts.readies):
         events = await parts.log.read(session_id, 0)
         if isinstance(events, Failure):
-            return NOT_READ.format(message=events.message)
+            return events
         found = working_of(session_id, events)
         if found is not None:
             working.append(found)
+    return tuple(working)
+
+
+async def _asking(parts: StatusParts) -> tuple[Asking, ...] | Failure:
     asking: list[Asking] = []
     for question in parts.questions.for_routing():
         events = await parts.log.read(question.session_id, 0)
         if isinstance(events, Failure):
-            return NOT_READ.format(message=events.message)
+            return events
         # The question is read from the session that asked, and named by
         # the session you talk to.
         asked = asking_of(question.root, events)
         if asked is not None:
             asking.append(asked)
-    cap_micro_dollars, cap_runs = parts.caps.caps
-    return status_text(
-        StatusFacts(
-            now=parts.clock.now(),
-            zone=parts.zone,
-            safe_mode=safe_mode,
-            up_since=parts.up_since,
-            working=tuple(working),
-            asking=tuple(asking),
-            spent_micro_dollars=used[0],
-            cap_micro_dollars=cap_micro_dollars,
-            runs=used[1],
-            cap_runs=cap_runs,
-            telegram_set_up=parts.telegram is not None,
-            telegram_stopped=parts.sender.stopped.get("telegram"),
-            telegram_taken_since=(
-                None if parts.telegram is None else parts.telegram.taken_since
-            ),
-            from_others=0 if parts.telegram is None else parts.telegram.from_others,
-            heartbeat_set_up=parts.heartbeat is not None,
-            last_ping=None if parts.heartbeat is None else parts.heartbeat.last_ping,
-            health=() if parts.health is None else parts.health.states(),
-            next_jobs=next_jobs(parts.jobs.in_force, parts.clock.now()),
-            jobs_problem=parts.jobs.problem,
-            leaves_mac=leaves_mac,
-            unused_copies=parts.unused_copies,
-        )
-    )
+    return tuple(asking)
