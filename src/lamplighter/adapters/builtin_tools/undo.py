@@ -21,7 +21,7 @@ from lamplighter.adapters.builtin_tools.tree_copy import (
     folder_entries,
     path_entry,
 )
-from lamplighter.adapters.builtin_tools.work_paths import WorkFolder, open_work_folder
+from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
 from lamplighter.ports import (
     BlobHandle,
     BlobStore,
@@ -62,14 +62,13 @@ _MODE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 class BuiltinUndoer:
     """Undoes what the built-in tools did in one work folder. Satisfies Undoer."""
 
-    def __init__(self, root: str, blobs: BlobStore) -> None:
-        """Work in the folder at `root`, a resolved path, with its copies in `blobs`."""
-        self._work = open_work_folder(root)
-        self._blobs = blobs
+    def __init__(self, work: WorkFolder, blobs: BlobStore) -> None:
+        """Work in the folder `work` is a handle on, with its copies in `blobs`.
 
-    def close(self) -> None:
-        """Close the handle on the work folder. Nothing is undone after."""
-        self._work.close()
+        The caller opened the handle, and closes it.
+        """
+        self._work = work
+        self._blobs = blobs
 
     async def changes(self, effect: Effect) -> ChangeSet | Failure:
         """Give the paths undoing the effect would put back, or why it cannot."""

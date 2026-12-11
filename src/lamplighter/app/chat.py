@@ -217,12 +217,14 @@ class Tooling:
     that the service or a chat on its session carries on. Tools that never
     run a job's session, such as a trial's, leave it out.
     `connectors` is what the tools hold of your connectors, none by default.
-    `close` closes the handles the tools and the undoer hold open on their
-    folders. Whoever built the tooling calls it once, at its end, after
-    every command of theirs is killed. A process that builds tools again
-    and again, as the bench does for each trial, would run out of handles
-    without it. A copy's tools are closed through their `CopyTooling`, and
-    tools that hold no folder open, such as a test's stubs, leave it out.
+    `close` closes the handle the tools and the undoer hold open on their
+    folder. Every config's tools in a chat or the service share that one
+    handle, so it is called only at the end, for all of them at once,
+    after every command of theirs is killed. A process that builds tools
+    again and again, as the bench does for each trial, would run out of
+    handles without it. A copy's tools are closed through their
+    `CopyTooling`, and tools that hold no folder open, such as a test's
+    stubs, leave it out.
     """
 
     tools: ToolProvider

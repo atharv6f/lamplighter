@@ -26,6 +26,7 @@ from lamplighter.adapters.builtin_tools import (
     LoadableSkill,
     ToolSettings,
     closed_web,
+    open_work_folder,
 )
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.fake_screen import FakeScreen
@@ -58,6 +59,7 @@ from lamplighter.app.main import (
     trial_store,
 )
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import (
     NO_SCREEN,
@@ -276,10 +278,18 @@ class Trial:
             wall: Executor,
             skills: tuple[LoadableSkill, ...],
         ) -> Tooling:
+            folder = open_work_folder(settings.work_dir)
             built = BuiltinTools(
-                settings, blobs, wall, clock, closed_web(), skills, copies=None
+                settings,
+                blobs,
+                wall,
+                clock,
+                closed_web(),
+                skills,
+                work=folder,
+                copies=None,
             )
-            return Tooling(built, wall, close=built.close)
+            return Tooling(built, wall, close=folder.close)
 
         async def close() -> None:
             self.closed.append("model")
@@ -1013,12 +1023,14 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
     in_chat = playing(DONE)
     screen, errors = Screen(), io.StringIO()
     make_active(config)
+    # Closed by the chat as it ends, as `main` shares it.
+    work = SharedWorkFolder(config.tools.work_dir)
     parts = chat_parts(
         config,
         place_of(config),
         same_models(model_set(config, in_chat)),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
-        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web(), work)),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
         typed(b"Hello.\n").reader,
@@ -1142,7 +1154,8 @@ def test_a_chat_s_commands_are_copied_first_and_a_trial_s_are_not(
     plan = Plan(target=".", probe=None, undo=None)
     asked: JsonObject = {"command": "true"}
     in_chat = Counted()
-    tooling = builtin_tooling(config, SystemClock(), closed_web())(in_chat)
+    work = SharedWorkFolder(config.tools.work_dir)
+    tooling = builtin_tooling(config, SystemClock(), closed_web(), work)(in_chat)
     try:
         # The walk comes before the command, which the wall of a Mac would run.
         asyncio.run(tooling.tools.apply("shell", asked, plan))
