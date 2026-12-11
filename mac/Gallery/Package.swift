@@ -20,6 +20,9 @@ let package = Package(
             name: "GalleryTests",
             dependencies: [
                 .product(name: "Design", package: "mac"),
+                .product(name: "Core", package: "mac"),
+                .product(name: "Screens", package: "mac"),
+                .product(name: "TestKit", package: "mac"),
                 .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
             ],
             swiftSettings: [.treatAllWarnings(as: .error)]
