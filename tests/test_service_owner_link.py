@@ -110,7 +110,7 @@ def test_the_service_says_hello_serves_its_status_and_a_bad_call_ends_nothing(
     hello, states, code = asyncio.run(scene(served(short_tmp)))
     assert code == 0
     assert hello.role == "service"
-    assert hello.capabilities == ("link",)
+    assert hello.capabilities == ("link", "watch", "notices")
     assert hello.owner == OwnerFacts(zone=ZONE, phone_paired=True)
     assert hello.code_revision == REVISION
     assert set(states) <= {"reading", "serving"}

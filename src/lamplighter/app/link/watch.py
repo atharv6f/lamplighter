@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from lamplighter.app.link.attention import attention_now
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.marks import every_mark
@@ -47,6 +48,9 @@ async def open_watch(
     waiting = await _waiting(context, head)
     if isinstance(waiting, Failure):
         return waiting
+    attention = await attention_now(context)
+    if isinstance(attention, Failure):
+        return attention
     revs = await every_mark(context)
     if isinstance(revs, Failure):
         return revs
@@ -56,8 +60,7 @@ async def open_watch(
         start_over=start_over,
         status=status,
         questions=questions,
-        # No source of the attention list exists yet, so it is empty.
-        attention=(),
+        attention=attention,
         waiting=waiting,
         revs=revs,
     )

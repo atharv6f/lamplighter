@@ -1,6 +1,6 @@
 """What a handler of the owner link is given, and the shape of a read's handler."""
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,7 +9,13 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.core import ReplyPlaces, auto_mode
 from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
-from lamplighter.ports.owner_records import CollectionName, PermissionMode, Rev, Status
+from lamplighter.ports.owner_records import (
+    AttentionEntry,
+    CollectionName,
+    PermissionMode,
+    Rev,
+    Status,
+)
 
 
 @dataclass(frozen=True)
@@ -31,6 +37,8 @@ class LinkContext:
     now, which a new chat starts in. `marks` holds the function that works
     out each collection's mark, by the collection, for each capability
     that registered one: a collection with none is named nowhere.
+    `attention` holds the source of each kind of attention entry built so
+    far.
     """
 
     log: EventLog
@@ -47,11 +55,18 @@ class LinkContext:
     marks: Mapping[CollectionName, "MarkOf"] = field(
         default_factory=dict[CollectionName, "MarkOf"]
     )
+    attention: Sequence["AttentionSource"] = ()
 
 
 # A collection's mark: a hash of what its reads show, worked out as it is
 # now, or the failure of the store it read.
 type MarkOf = Callable[[LinkContext], Awaitable[Rev | Failure]]
+
+# A source of the attention list: the entries of one kind as they are now,
+# or the failure of the store it read.
+type AttentionSource = Callable[
+    [LinkContext], Awaitable[Sequence[AttentionEntry] | Failure]
+]
 
 
 # A read's handler: the context and the call's params, already read into

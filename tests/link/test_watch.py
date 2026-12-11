@@ -13,6 +13,9 @@ import pytest
 from lamplighter.adapters import NotifyingInbox, NotifyingLog
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
 from lamplighter.app.link import (
+    ATTENTION,
+    MARKS,
+    MOVED_BY_EVENTS,
     PROOFS,
     Feed,
     FeedParts,
@@ -25,6 +28,7 @@ from lamplighter.app.link import stream as stream_module
 from lamplighter.core import Wake
 from lamplighter.core.link import Outside, ServiceNow, status_record
 from lamplighter.ports import (
+    APPROVAL_ANSWERED,
     JOBS_CHANNEL,
     Event,
     Failure,
@@ -34,6 +38,7 @@ from lamplighter.ports import (
     ToolCallPart,
 )
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import OwnerLink, Refusal, StreamMessage, Watch
 from lamplighter.ports.owner_records import ClientInfo, LinkHelloParams, OwnerFacts
 from tests.link.feeds import StillClock, save_made
@@ -77,7 +82,7 @@ class Bench:
             clock=StillClock(),
             outside=_outside,
             service_now=_service_now,
-            folded=lambda: None,
+            folded=lambda: self.signals.collections_changed(MOVED_BY_EVENTS),
         )
         self.feed = Feed(parts, 0)
         # The link's inbox tells the hub of each message that starts or
@@ -93,6 +98,8 @@ class Bench:
             **vars(outbox_parts(self.log)),
             settings=settings_parts(),
             default_mode=lambda: self.default_mode,
+            marks=MARKS,
+            attention=ATTENTION,
         )
         facts = HelloFacts(
             role="service",
@@ -218,7 +225,9 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     snapshot = watch.snapshot
     assert (snapshot.head_pos, snapshot.start_over) == (1, False)
     assert snapshot.status.state == "serving"
-    assert (snapshot.questions, snapshot.attention, snapshot.revs) == ((), (), {})
+    assert (snapshot.questions, snapshot.attention) == ((), ())
+    # Only the collections whose capability is built have a mark.
+    assert set(snapshot.revs) == {"attention", "settings"}
     # A typed answer is not a waiting message.
     [waiting] = snapshot.waiting
     assert waiting.message.text.text == "Plan my week."
@@ -266,6 +275,56 @@ async def test_an_open_question_is_in_the_snapshot_with_the_proofs_it_takes(
     [question] = watch.snapshot.questions
     assert (question.level, question.ending) == ("strong", None)
     assert question.accepts == PROOFS
+
+
+@benched
+async def test_an_open_question_needs_you_until_it_is_answered(bench: Bench) -> None:
+    log = Log()
+    call = ToolCallPart(id="call-1", name="put", arguments={"path": "notes.md"})
+    await bench.save(log.started(), log.run(), log.asked_model(), log.replied(call))
+    await bench.save(log.question(reply_seq=4))
+    # The list reads each session as the feed has folded it.
+    await bench.settled()
+    connection = await bench.connected()
+    watch = opened(await connection.watch(None))
+    [asked] = watch.snapshot.attention
+    assert (asked.id, asked.kind, asked.question) == ("question:q1", "question", "q1")
+    assert (asked.session, asked.run, asked.line.text) == (
+        SESSION,
+        "run-1",
+        "put asks for your yes.",
+    )
+    listed = await connection.read("attention.list", {})
+    assert isinstance(listed, dict), listed
+    assert listed["rev"] == watch.snapshot.revs["attention"]
+    await bench.save(log.in_run(APPROVAL_ANSWERED, ANSWER))
+    signal = await heard_collection(watch, "attention")
+    after = await connection.read("attention.list", {})
+    assert isinstance(after, dict), after
+    assert (after["entries"], after["rev"]) == ([], signal.rev)
+
+
+async def heard_collection(watch: Watch, name: str) -> records.CollectionSignal:
+    # Messages of other kinds pass by; each read is bounded.
+    while True:
+        message = await read(watch)
+        assert message is not None, "the stream ended"
+        if (
+            isinstance(message, records.WatchSignalParams)
+            and isinstance(message.signal, records.CollectionSignal)
+            and message.signal.name == name
+        ):
+            return message.signal
+
+
+ANSWER: JsonObject = {
+    "approval_id": "q1",
+    "answer": "yes",
+    "answered_by": "you",
+    "channel": "telegram",
+    "unexpected": False,
+    "proof": None,
+}
 
 
 @benched

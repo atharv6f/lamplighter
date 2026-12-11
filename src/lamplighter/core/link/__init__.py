@@ -9,6 +9,11 @@ from lamplighter.core.link.as_sent import (
     session_as_sent,
     waiting_as_sent,
 )
+from lamplighter.core.link.attention import (
+    attention_mark,
+    attention_of,
+    question_entry,
+)
 from lamplighter.core.link.challenges import ChallengeAsk, Challenges
 from lamplighter.core.link.confirm_level import (
     Difference,
@@ -51,6 +56,8 @@ __all__ = [
     "SessionFold",
     "StateFacts",
     "as_sent",
+    "attention_mark",
+    "attention_of",
     "built",
     "fold",
     "is_waiting",
@@ -63,6 +70,7 @@ __all__ = [
     "now_of",
     "outside_of",
     "question_as_sent",
+    "question_entry",
     "request_hash",
     "session_as_sent",
     "session_state",

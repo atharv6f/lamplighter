@@ -46,6 +46,7 @@ from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
+    ATTENTION,
     MARKS,
     MOVED_BY_EVENTS,
     PROOFS,
@@ -648,6 +649,7 @@ class _Service:
             ),
             default_mode=self._default_mode,
             marks=MARKS,
+            attention=ATTENTION,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,

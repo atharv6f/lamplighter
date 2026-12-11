@@ -27,7 +27,7 @@ from lamplighter.ports import (
     side_log_id,
 )
 from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.owner_link import OwnerLink, Refusal, connection_ended
+from lamplighter.ports.owner_link import OwnerLink, Refusal, Watch, connection_ended
 from lamplighter.ports.owner_records import (
     ClientInfo,
     LinkHelloParams,
@@ -92,14 +92,14 @@ def _refused(found: object, reason: str) -> Refusal:
     return found
 
 
-def test_hello_says_what_this_service_is_and_lists_only_the_link() -> None:
+def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
     service, _ = _service()
     _, hello = asyncio.run(_greeted(service))
     assert hello == LinkHelloReturns(
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=("link",),
+        capabilities=("link", "watch", "notices"),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -120,10 +120,9 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
-    # The notices need the watch, which is not built until its every call
-    # is, and the modes and the settings need the sessions.
-    assert built_capabilities() == ("link", "notices", "modes", "settings")
-    assert listed_capabilities() == ("link",)
+    # The modes and the settings need the sessions, which are not built.
+    assert built_capabilities() == ("link", "watch", "notices", "modes", "settings")
+    assert listed_capabilities() == ("link", "watch", "notices")
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:
@@ -217,12 +216,14 @@ def test_a_call_before_hello_ends_the_connection() -> None:
     assert after == [connection_ended(), connection_ended()]
 
 
-def test_the_watch_is_not_offered_yet() -> None:
+def test_the_watch_is_offered_and_opens_on_its_snapshot() -> None:
     async def scene() -> object:
         connection, _ = await _greeted(_service()[0])
         return await connection.watch(None)
 
-    _refused(asyncio.run(scene()), "not_offered")
+    watch = asyncio.run(scene())
+    assert isinstance(watch, Watch), watch
+    assert watch.snapshot.attention == ()
 
 
 def test_a_failed_store_is_a_fault_with_no_detail_and_ends_the_service() -> None:
