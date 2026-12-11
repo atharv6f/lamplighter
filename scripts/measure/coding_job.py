@@ -27,7 +27,7 @@ list of files is cut, cannot be judged.
 import os
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from lamplighter.app.code_settings import rules_of_repo
@@ -83,10 +83,10 @@ code = "{REPO}"
 """
 
 
-def scratch_repository(folder: Path) -> Path:
-    """Make the made-up repository, with one commit on main, and give its path."""
+def scratch_repository(folder: Path, files: Mapping[str, str] = FILES) -> Path:
+    """Make a made-up repository of `files`, one commit on main; give its path."""
     folder.mkdir()
-    for name, text in FILES.items():
+    for name, text in files.items():
         (folder / name).parent.mkdir(exist_ok=True)
         (folder / name).write_text(text)
     for words in (
@@ -103,18 +103,26 @@ def scratch_repository(folder: Path) -> Path:
 def code_table(copies: Path, repo: Path) -> str:
     """Give `[code]`: the copies in `copies`, and the made-up repository.
 
+    Each attempt may spend a dollar at most, so the three a job may make
+    stay within the measurement's estimate.
+    """
+    header = f'\n[code]\ndir = "{copies}"\nmax_dollars = 1.0\n'
+    return header + shop_entry(repo)
+
+
+def shop_entry(repo: Path) -> str:
+    """Give the made-up repository's `[[code.repos]]` table, as `shop`.
+
     Its tests run with the Python behind this checkout's environment,
     whose standard library has unittest, so the copy needs no environment
     of its own. That Python lies outside your home folder, which the
-    tests wall closes. Each attempt may spend a dollar at most, so the
-    three a job may make stay within the measurement's estimate.
+    tests wall closes.
     """
     python = os.path.realpath(sys.executable)
     command = f'"{python}", "-m", "unittest", "discover", "-s", "tests"'
     protected = ", ".join(f'"{path}"' for path in PROTECTED)
     return (
-        f'\n[code]\ndir = "{copies}"\nmax_dollars = 1.0\n\n'
-        f'[[code.repos]]\nname = "{REPO}"\n'
+        f'\n[[code.repos]]\nname = "{REPO}"\n'
         f'path = "{repo}"\ndefault_branch = "main"\ntest_command = [{command}]\n'
         f"test_seconds = 120\nprotected = [{protected}]\n"
     )
