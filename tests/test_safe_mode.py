@@ -359,6 +359,44 @@ def test_safe_mode_takes_messages_while_its_sender_meets_a_failing_store(
     assert [n.notice_kind for n in asyncio.run(notices_in(made))] == ["safe_mode"]
 
 
+def test_safe_mode_s_sender_tries_again_after_a_store_failed_it(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await made.clock.advance(TICK_S)
+        assert made.api.sent_texts() == []
+        down[0] = False
+        # Past the sender's rest, the phone copy goes.
+        await until_in_time(
+            lambda: SAFE_NOTICE in made.api.sent_texts(), made.clock, "tell"
+        )
+        stop_politely()
+        return await ended(running)
+
+    down = [True]
+    made = safe_start(short_tmp)
+    made.parts = dataclasses.replace(
+        made.parts, open_stores=_failing(made.parts.open_stores, _due_while(down))
+    )
+    assert asyncio.run(scene(made)) == 0
+    assert made.api.sent_texts() == [SAFE_NOTICE]
+
+
+def _due_while(down: list[bool]) -> Callable[[ServiceStores], ServiceStores]:
+    def broken(stores: ServiceStores) -> ServiceStores:
+        outbox = stores.stores.outbox
+        real = outbox.due
+
+        async def due() -> tuple[Outbound, ...] | Failure:
+            return MADE_UP_FAILURE if down[0] else await real()
+
+        setattr(outbox, "due", due)  # noqa: B010
+        return stores
+
+    return broken
+
+
 async def _answered_in_safe_mode(made: Served) -> int:
     running = asyncio.ensure_future(run_service(made.config, made.parts))
     # A minute passes, so a sender that rests after a failure is run again.
