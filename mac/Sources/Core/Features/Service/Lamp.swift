@@ -80,8 +80,10 @@ public func lamp(_ state: WatcherState, _ facts: LampFacts) -> Lamp {
     case .connecting: Lamp(light: .ring, line: "Connecting", tone: .quiet)
     case .reconnecting: Lamp(light: .ring, line: "Reconnecting", tone: .quiet)
     case .catchingUp: Lamp(light: .ring, line: "Catching up", tone: .quiet)
-    case .cannotTalk: Lamp(light: .ring, line: "Cannot talk to this Lamplighter", tone: .quiet)
-    case .notKnown: Lamp(light: .ring, line: "In a state this app does not know", tone: .quiet)
+    case .cannotTalk:
+        Lamp(light: .ring, line: "This app cannot talk to this Lamplighter", tone: .quiet)
+    case .notKnown:
+        Lamp(light: .ring, line: "Lamplighter is in a state this app does not know", tone: .quiet)
     }
 }
 
