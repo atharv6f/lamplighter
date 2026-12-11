@@ -24,12 +24,14 @@ public struct AppPorts {
     public let presence: any PresenceCheck
     /// This Mac's signing keys.
     public let signer: any KeySigner
+    /// The Mac's sleep and waking, and the window's.
+    public let events: any MacEvents
 
     /// Gathers the adapters.
     public init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         commands: any CommandRunner, files: any FileFacts, presence: any PresenceCheck,
-        signer: any KeySigner
+        signer: any KeySigner, events: any MacEvents
     ) {
         self.transport = transport
         self.clock = clock
@@ -39,6 +41,7 @@ public struct AppPorts {
         self.files = files
         self.presence = presence
         self.signer = signer
+        self.events = events
     }
 }
 
@@ -146,6 +149,17 @@ public struct BuiltWith: Sendable, Equatable {
     /// stays not connected rather than guessing another folder.
     public static func mainSocket(files: any FileFacts) -> String {
         (files.homeFolder() ?? "") + "/.lamplighter/service.sock"
+    }
+
+    /// Passes the Mac's events on until they end: sleep and waking to the
+    /// watcher, and sleep to the act runners, which drop any proof they hold.
+    public func followMacEvents() async {
+        while let event = await ports.events.next() {
+            watcher.macEvent(event)
+            guard event == .willSleep else { continue }
+            acts.macWillSleep()
+            trialActs?.runner.macWillSleep()
+        }
     }
 
     /// The act runner of a source: the main one's, the trial copy's while it
