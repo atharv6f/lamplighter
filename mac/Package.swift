@@ -68,6 +68,11 @@ var targets: [Target] = [
             swiftSettings: strict
         ),
         .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),
+        .testTarget(
+            name: "MacAdaptersTests",
+            dependencies: ["MacAdapters", "PortChecks", "Ports"],
+            swiftSettings: strict
+        ),
     ]
     // The gallery's package, in `Gallery/`, draws the design's parts.
     products += [.library(name: "Design", targets: ["Design"])]
