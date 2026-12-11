@@ -300,6 +300,11 @@ from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.trace_address import (
+    viewer_port,
+    your_trace_port,
+    your_trace_url,
+)
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
@@ -447,14 +452,23 @@ def needs_key(config: Config) -> bool:
 
 
 def trace_sink(config: Config, clock: Clock) -> PhoenixSink:
-    """Build the sink for the trace store the settings name.
+    """Build the sink for the trace store the settings name, on your port.
+
+    The port is read from your owner file now, once: a command's sink
+    lives no longer than the command.
+    """
+    return trace_sinks(config, clock)(your_trace_url(config))
+
+
+def trace_sinks(config: Config, clock: Clock) -> Callable[[str], PhoenixSink]:
+    """Give what builds the sink for a trace store's address, all on one client.
 
     The client takes no proxy from the environment, so spans for an
     address on this Mac can never be routed through another machine.
     """
     http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
-    traces = config.traces
-    return PhoenixSink(traces.phoenix_url, traces.project, http, clock)
+    project = config.traces.project
+    return lambda address: PhoenixSink(address, project, http, clock)
 
 
 def trace_cursor(config: Config) -> FileTraceCursor:
@@ -463,7 +477,9 @@ def trace_cursor(config: Config) -> FileTraceCursor:
     The target holds the address the loopback rule gives back, or none.
     The setting itself never goes in: one that fails the rule may hold any
     text. With no address, every command refuses the sink first, so that
-    cursor is never read or written.
+    cursor is never read or written. Your trace port is not in it: a port
+    you set moves the same viewer, with the same folder of spans, so the
+    spans it holds are not sent again.
     """
     address = local_address(config.traces.phoenix_url) or ""
     target = canonical_json([address, config.traces.project, SPAN_LAYOUT])
@@ -526,6 +542,8 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
         )
     if args.command != "traces":
         return None
+    if args.action == "viewer":
+        return _trace_viewer(config)
     # Refused before the cursor is touched, so none is ever kept for an
     # address off this Mac.
     if trace_sink(config, SystemClock()).leaves_this_mac:
@@ -535,6 +553,16 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
         cursor = trace_cursor(config)
         return asyncio.run(reset_cursor(cursor, sys.stdout, sys.stderr))
     return None
+
+
+def _trace_viewer(config: Config) -> int:
+    # Phoenix's launchd agent runs this, so the viewer listens on the port
+    # in force at each start: a change of your trace port starts it again.
+    port = viewer_port(config.traces.phoenix_url, your_trace_port(config))
+    script = str(REPO_ROOT / "scripts" / "phoenix" / "start.sh")
+    # An empty folder is the script's own default folder.
+    line = ["/bin/sh", script] if port is None else ["/bin/sh", script, "", str(port)]
+    os.execv(line[0], line)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -603,6 +631,7 @@ def _parser() -> argparse.ArgumentParser:
     steps = traces.add_subparsers(dest="action", required=True)
     steps.add_parser("export", help="send every span not yet sent")
     steps.add_parser("reset", help="send every span again at the next export")
+    steps.add_parser("viewer", help="start the trace viewer on the port in force")
     report = commands.add_parser("report", help="report one day from the log")
     report.add_argument("--day", type=_day, help="the day in UTC, as YYYY-MM-DD")
     keys = commands.add_parser("secrets", help="check the key, or scan the store")
@@ -1249,12 +1278,12 @@ def _install_trial(mac: Mac, store: Path, args: argparse.Namespace) -> int:
     return install_trial(mac, args.config, store)
 
 
-def _phoenix(config: Config) -> PhoenixHealth | None:
+def _phoenix(config: Config) -> Callable[[str], PhoenixHealth] | None:
     # Watched only on this Mac, where its launchd agent keeps it running.
     if local_address(config.traces.phoenix_url) is None:
         return None
     http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
-    return PhoenixHealth(config.traces.phoenix_url, http)
+    return lambda address: PhoenixHealth(address, http)
 
 
 def _read(secrets: SecretStore, name: str) -> Secret | None:
@@ -1350,7 +1379,7 @@ def service_parts(
         terminals=terminals,
         ping=_ping(ping_url),
         phoenix=_phoenix(config),
-        sink=trace_sink(config, clock),
+        sink=trace_sinks(config, clock),
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),
@@ -1799,7 +1828,11 @@ def tests_walls(config: Config, clock: Clock) -> TestsWalls:
     """
 
     def walls(wall: CopyWall, loopback: bool) -> Executor:
-        shut = shut_ports(config, listening_now) if loopback else None
+        shut = (
+            shut_ports(config, your_trace_port(config), listening_now)
+            if loopback
+            else None
+        )
         return copy_executor(config, clock, wall, shut)
 
     return walls
@@ -1866,7 +1899,9 @@ def copy_tooling(
         asks = rules[handle.repo].loopback and (
             handle.mode == "code" or handle.head_is_own
         )
-        shut = shut_ports(config, listening_now) if asks else None
+        shut = (
+            shut_ports(config, your_trace_port(config), listening_now) if asks else None
+        )
         executor = copy_executor(config, clock, workspace.wall_of(handle), shut)
         skills = config.own.loadable()
         try:

@@ -1,12 +1,14 @@
 """The running service serves the owner link on its socket, and ends on its faults."""
 
 import asyncio
+import dataclasses
 import itertools
 import time
 from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app import service
@@ -15,7 +17,7 @@ from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.link import status_record
-from lamplighter.ports import Failure, owner_wire
+from lamplighter.ports import Failure, HealthCheck, TraceSink, owner_wire
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     LinkHelloReturns,
@@ -176,6 +178,43 @@ def test_the_spending_day_turns_at_your_midnight_when_you_ask(
     assert code == 0
     assert status.status.today.day == "2026-11-26"
     assert status.status.today.resets_at == resets_at
+
+
+def test_spans_go_to_your_trace_port_and_phoenix_is_asked_there(
+    short_tmp: Path,
+) -> None:
+    sinks: list[str] = []
+    checks: list[str] = []
+
+    def sink_at(address: str) -> TraceSink:
+        sinks.append(address)
+        return InMemoryTraceSink()
+
+    def check_at(address: str) -> HealthCheck:
+        checks.append(address)
+        return UpAlways()
+
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    made = served(short_tmp, paired=False)
+    parts = dataclasses.replace(made.parts, sink=sink_at, phoenix=check_at)
+    made = dataclasses.replace(made, parts=parts)
+    (made.folder / OWNER_FILE).write_text("v = 2\ntrace_port = 7007\n")
+    assert asyncio.run(scene(made)) == 0
+    assert sinks == ["http://127.0.0.1:7007"]
+    assert checks == ["http://127.0.0.1:7007"]
+
+
+class UpAlways:
+    """A trace viewer that is always up."""
+
+    async def health(self) -> Failure | None:
+        return None
 
 
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:

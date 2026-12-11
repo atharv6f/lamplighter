@@ -291,7 +291,7 @@ def served(
         terminals=terminals,
         ping=None,
         phoenix=None,
-        sink=InMemoryTraceSink(),
+        sink=lambda _: InMemoryTraceSink(),
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,

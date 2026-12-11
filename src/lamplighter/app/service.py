@@ -82,6 +82,8 @@ from lamplighter.app.terminal_link import (
 )
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.trace_address import trace_url
+from lamplighter.app.trace_parts import HealthAtAddress, SinkAtAddress
 from lamplighter.app.visible_results import VisibleResults
 from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import (
@@ -227,8 +229,10 @@ class ServiceParts:
     account, which reads your zone from `zone` at each message.
     `terminals(folder, owner_link)` makes the socket in the store that a
     chat attaches to, which also serves the owner link's connections.
-    `ping` is the heartbeat ping, or None with no ping URL, and `phoenix` the health
-    check of the trace store, or None when traces go nowhere. `pid` is this
+    `ping` is the heartbeat ping, or None with no ping URL. `phoenix`
+    builds the health check of the trace store at an address, or is None
+    when traces go nowhere, and `sink` builds the trace sink for an
+    address: each is built again when your trace port moves it. `pid` is this
     process's id, for the count of starts. `rollout` is the rollout ledger,
     read for the config each run starts on, before each step of a run and
     while a run is parked, so a run on a config taken out of use ends.
@@ -255,8 +259,8 @@ class ServiceParts:
     telegram: Callable[[Secret, int, Callable[[], ZoneInfo]], TelegramChannel]
     terminals: Callable[[Path, NewConnection], SocketTerminals]
     ping: HeartbeatPing | None
-    phoenix: HealthCheck | None
-    sink: TraceSink
+    phoenix: Callable[[str], HealthCheck] | None
+    sink: Callable[[str], TraceSink]
     cursor: TraceCursor
     code_revision: str
     pid: int
@@ -510,7 +514,7 @@ class _Service:
             )
         )
         self._health = HealthWatch(
-            _watched(parts, self._models), parts.clock, self._teller
+            _watched(self._phoenix(), self._models), parts.clock, self._teller
         )
         self._sender = Sender(
             SenderParts(
@@ -1165,7 +1169,8 @@ class _Service:
         link_failed: asyncio.Task[Failure | None],
     ) -> dict[str, asyncio.Task[Failure | None]]:
         parts = self._parts
-        projector = TraceProjector(self._opened.stores.log, parts.sink, parts.cursor)
+        sink = SinkAtAddress(self._trace_url, parts.sink)
+        projector = TraceProjector(self._opened.stores.log, sink, parts.cursor)
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run())),
@@ -1274,6 +1279,15 @@ class _Service:
         # The spending day turns at your midnight only when you ask and
         # have a zone; else at UTC's, as it always has.
         return day_zone(self._settings.get())
+
+    def _trace_url(self) -> str:
+        # The trace store's address, on your trace port when you set one.
+        port = self._settings.get().trace_port
+        return trace_url(self._config.traces.phoenix_url, port)
+
+    def _phoenix(self) -> HealthCheck | None:
+        build = self._parts.phoenix
+        return None if build is None else HealthAtAddress(self._trace_url, build)
 
     def _zone_named(self) -> str | None:
         # A proposed job's first file needs a zone you set, never a guess.
@@ -1433,12 +1447,12 @@ class _Service:
         bound.cancel()
 
 
-def _watched(parts: ServiceParts, first: ModelSet) -> dict[str, HealthCheck]:
+def _watched(phoenix: HealthCheck | None, first: ModelSet) -> dict[str, HealthCheck]:
     # The programs beside the service, by the names you are told. The
     # servers watched are those of the config the service started on.
     checks: dict[str, HealthCheck] = {}
-    if parts.phoenix is not None:
-        checks["Phoenix"] = parts.phoenix
+    if phoenix is not None:
+        checks["Phoenix"] = phoenix
     if first.screen_health is not None:
         checks["Screen"] = first.screen_health
     models = sorted(first.health.items())

@@ -181,7 +181,13 @@ def test_a_failed_save_of_a_notice_is_given_to_the_ticker() -> None:
 def watched(made: Served, web: Web, phoenix: Program) -> Served:
     """The same service, with its ping on the fake web and Phoenix as given."""
     ping = HeartbeatPing(made_up(), httpx.MockTransport(web.handle))
-    parts = dataclasses.replace(made.parts, ping=ping, phoenix=phoenix)
+
+    def at(address: str) -> Program:
+        # Phoenix as given, wherever the trace port puts it.
+        del address
+        return phoenix
+
+    parts = dataclasses.replace(made.parts, ping=ping, phoenix=at)
     return dataclasses.replace(made, parts=parts)
 
 

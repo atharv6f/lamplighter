@@ -890,7 +890,7 @@ def _parts(
         terminals=terminals,
         ping=None,
         phoenix=None,
-        sink=CountedSink(world.sink, counter),
+        sink=lambda _: CountedSink(world.sink, counter),
         cursor=CountedCursor(FileTraceCursor(world.store, CURSOR_TARGET), counter),
         code_revision=REVISION,
         pid=PID,

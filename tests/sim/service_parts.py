@@ -209,7 +209,7 @@ def service_parts(
         terminals=terminals,
         ping=None,
         phoenix=None,
-        sink=CountedSink(outside.sink, counter),
+        sink=lambda _: CountedSink(outside.sink, counter),
         cursor=CountedCursor(outside.cursor, counter),
         code_revision=REVISION,
         pid=FIRST_PID + len(outside.held) - 1,

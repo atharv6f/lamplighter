@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import io
+import json
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -18,8 +19,10 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
 )
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
+from lamplighter.app import main as main_module
 from lamplighter.app.chat import OFF_THIS_MAC
 from lamplighter.app.main import main
+from lamplighter.app.owner import OWNER_FILE
 from lamplighter.app.report import day_lines
 from lamplighter.app.traces import (
     AT,
@@ -565,3 +568,68 @@ def test_a_report_with_no_day_is_of_the_day_now_in_utc(
 
     first = capsys.readouterr().out.splitlines()[0]
     assert first in {f"Day {day}, 00:00 to 24:00 UTC" for day in (before, after)}
+
+
+def owner_file(tmp_path: Path, text: str) -> None:
+    folder = tmp_path / "store"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    (folder / OWNER_FILE).write_text(text)
+
+
+def test_an_export_goes_to_your_trace_port(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Nothing listens on port 1: only your port reaches the trace store.
+    saved(tmp_path, EVENTS)
+    with stand_in() as server:
+        port = int(server.url.rpartition(":")[2])
+        owner_file(tmp_path, f"v = 2\ntrace_port = {port}\n")
+        path = settings(tmp_path, "http://127.0.0.1:1")
+        code = main(["--config", path, "traces", "export"])
+        held = set(server.names("lamplighter"))
+
+    assert code == 0, capsys.readouterr().err
+    assert held == TRUTH
+    # The cursor is the settings file's store's: your port moves it, and
+    # the spans it holds are not sent again.
+    written = json.loads((tmp_path / "store" / "trace_cursor.json").read_text())
+    target = canonical_json(["http://127.0.0.1:1", "lamplighter", SPAN_LAYOUT])
+    assert list(written["cursors"]) == [target]
+
+
+class Started(Exception):
+    """The program the viewer command started in its place."""
+
+
+@pytest.mark.parametrize(
+    ("owner", "port"),
+    [(None, "6006"), ("v = 2\ntrace_port = 7007\n", "7007")],
+)
+def test_the_viewer_starts_on_the_port_in_force(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owner: str | None, port: str
+) -> None:
+    def started(program: str, line: list[str]) -> None:
+        raise Started(program, line)
+
+    monkeypatch.setattr(main_module.os, "execv", started)
+    if owner is not None:
+        owner_file(tmp_path, owner)
+    with pytest.raises(Started) as found:
+        main(["--config", settings(tmp_path), "traces", "viewer"])
+    script = str(main_module.REPO_ROOT / "scripts" / "phoenix" / "start.sh")
+    assert found.value.args == ("/bin/sh", ["/bin/sh", script, "", port])
+
+
+def test_with_the_store_off_this_mac_the_viewer_starts_on_its_own_port(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def started(program: str, line: list[str]) -> None:
+        raise Started(program, line)
+
+    monkeypatch.setattr(main_module.os, "execv", started)
+    owner_file(tmp_path, "v = 2\ntrace_port = 7007\n")
+    path = settings(tmp_path, "https://traces.example:7003")
+    with pytest.raises(Started) as found:
+        main(["--config", path, "traces", "viewer"])
+    script = str(main_module.REPO_ROOT / "scripts" / "phoenix" / "start.sh")
+    assert found.value.args == ("/bin/sh", ["/bin/sh", script])

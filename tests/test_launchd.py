@@ -191,7 +191,7 @@ def test_the_other_agents_differ_only_in_label_program_and_log() -> None:
         "screen-candidate": screen_program(CLONE, "candidate"),
     }
     assert programs == {
-        "phoenix": ["/bin/sh", f"{CLONE}/scripts/phoenix/start.sh"],
+        "phoenix": [f"{CLONE}/.venv/bin/lamplighter", "traces", "viewer"],
         "model": [
             "/bin/sh",
             f"{CLONE}/scripts/local_model.sh",
