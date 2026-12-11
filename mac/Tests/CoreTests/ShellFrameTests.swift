@@ -20,7 +20,8 @@ import Testing
     -> ShellFrame
 {
     ShellFrame(
-        source: shown, shell: shell, state: state, main: main, acts: nil, navigation: Navigation())
+        source: shown, shell: shell, state: state, main: main, acts: nil, navigation: Navigation(),
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)))
 }
 
 @MainActor @Test func theCountsAreCurrentOnlyWhileTheServiceShownIsUp() {

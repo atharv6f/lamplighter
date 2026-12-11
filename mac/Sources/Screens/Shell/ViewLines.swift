@@ -8,9 +8,10 @@ import LinkRecords
 import SwiftUI
 
 /// What a screen's view is handed: the source that drew it, that source's
-/// act runner, and the shell's place in the window. A view has no other way
-/// to reach anything, so a press goes to the runner of the source it was
-/// drawn from.
+/// act runner, the shell's place in the window, the main source's state, the
+/// zone times are drawn in and the time now on the app's clock. A view has no other way to
+/// reach anything, so a press goes to the runner of the source it was drawn
+/// from.
 struct ScreenContext {
     /// The source the screen is drawn from.
     let source: Source
@@ -19,6 +20,12 @@ struct ScreenContext {
     let acts: ActRunner?
     /// Where the shell is in the window.
     let navigation: Navigation
+    /// The main source's state, which says what may be sent.
+    let state: WatcherState
+    /// The zone every time on the page is drawn in.
+    let zone: DrawingZone
+    /// The time now, on the app's clock.
+    let now: @MainActor () -> Date
 }
 
 /// The view for a route line: given the route with what it shows, the parts
