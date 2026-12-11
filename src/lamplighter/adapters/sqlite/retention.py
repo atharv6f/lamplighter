@@ -50,6 +50,20 @@ EXPORT_FORMAT = 5
 
 MANIFEST = "manifest.json"
 
+# An inbox row not yet routed that is for a session: its conversation is the
+# session, as a terminal's message names it, or a chat whose current session
+# it is. Both "?" stand for the session's id.
+_UNROUTED_FOR = (
+    "routed_session_id IS NULL AND (json_extract(inbound, '$.conversation') = ?"
+    " OR EXISTS (SELECT 1 FROM conversations AS c WHERE c.session_id = ?"
+    " AND c.channel = inbox.channel"
+    " AND c.conversation = json_extract(inbox.inbound, '$.conversation')))"
+)
+
+# The session's inbox rows: those routed to it, and those taken back that
+# no run has used up yet, which hold its words too.
+_INBOX_OF = f"routed_session_id = ? OR (taken_back = 1 AND {_UNROUTED_FOR})"
+
 # Each table's rows of one session, and the columns that hold saved JSON.
 # An export writes those columns as nested values, not as text inside text.
 # The side log's rows are read by its own id, which `_id_of` gives.
@@ -57,9 +71,7 @@ _SESSION_ROWS = {
     "events.jsonl": "SELECT * FROM events WHERE session_id = ? ORDER BY seq",
     "side_log.jsonl": "SELECT * FROM events WHERE session_id = ? ORDER BY seq",
     "effects.jsonl": "SELECT * FROM effects WHERE session_id = ? ORDER BY effect_id",
-    "inbox.jsonl": (
-        "SELECT * FROM inbox WHERE routed_session_id = ? ORDER BY inbox_id"
-    ),
+    "inbox.jsonl": f"SELECT * FROM inbox WHERE {_INBOX_OF} ORDER BY inbox_id",
     "outbox.jsonl": "SELECT * FROM outbox WHERE session_id = ? ORDER BY outbox_id",
 }
 _JSON_COLUMNS = frozenset(
@@ -276,9 +288,9 @@ async def export_for_request(
 
     A folder with a manifest holds a whole export, the first try's, and it
     is used as it is. A folder without one was left by a try cut off part
-    way, which only this request could have made, so it is removed and the
-    export written again. Whether the rows still match a whole export is
-    for the delete to check, as it does for any export.
+    way, so it is removed and the export written again. Whether the rows
+    still match a whole export is for the delete to check, as it does for
+    any export.
     """
     if (folder / MANIFEST).is_file():
         return _found_export(folder, session_id)
@@ -393,6 +405,9 @@ def delete_rows(
     be settled before its record goes. It also gives `conflict` when the
     session's rows no longer match `exported`, because something was added
     or changed since the export. It gives the session's last seq.
+
+    It removes the session's rows of `act_requests`, so a caller that saves
+    its own request with the session's id saves it after this returns.
     """
     refused = _refusal(c, session_id)
     if refused is not None:
@@ -415,7 +430,8 @@ def delete_rows(
     side_log = side_log_id(session_id)
     c.execute("DELETE FROM events WHERE session_id IN (?, ?)", (session_id, side_log))
     c.execute("DELETE FROM effects WHERE session_id = ?", (session_id,))
-    c.execute("DELETE FROM inbox WHERE routed_session_id = ?", (session_id,))
+    # Before the conversations go, since a taken-back row is found by them.
+    c.execute(f"DELETE FROM inbox WHERE {_INBOX_OF}", (session_id,) * 3)
     c.execute("DELETE FROM outbox WHERE session_id = ?", (session_id,))
     # The native ids are a copy of what the outbox's receipts hold.
     c.execute("DELETE FROM sent_native_ids WHERE session_id = ?", (session_id,))
@@ -593,11 +609,7 @@ _OPEN_WORK = (
     # message taken back is used up with no run, so it holds nothing open.
     (
         "waiting_message",
-        "SELECT count(*) FROM inbox AS i WHERE i.routed_session_id IS NULL"
-        " AND i.taken_back = 0 AND (json_extract(i.inbound, '$.conversation') = ?"
-        " OR EXISTS (SELECT 1 FROM conversations AS c WHERE c.session_id = ?"
-        " AND c.channel = i.channel"
-        " AND c.conversation = json_extract(i.inbound, '$.conversation')))",
+        f"SELECT count(*) FROM inbox WHERE taken_back = 0 AND {_UNROUTED_FOR}",
         "The session {} has a message still waiting to be read.",
     ),
 )
@@ -610,7 +622,8 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
     recipes: list[object] = []
     last_seq = 0
     for name, sql in _SESSION_ROWS.items():
-        cursor = c.execute(sql, (_id_of(name, session_id),))
+        # Each "?" of a query stands for the stream's id.
+        cursor = c.execute(sql, (_id_of(name, session_id),) * sql.count("?"))
         columns = [description[0] for description in cursor.description]
         try:
             rows = [_plain_row(columns, row) for row in cursor.fetchall()]
@@ -707,6 +720,9 @@ async def _write_export(
     """
     try:
         folder.mkdir(mode=0o700, parents=True)
+        # The folder's own entry must outlast a power cut too, since the
+        # rows go once the export is written.
+        flush_folder(folder.parent)
         (folder / "blobs").mkdir(mode=0o700)
         for name, text in rows.texts.items():
             write_flushed(folder / name, text.encode("utf-8"))

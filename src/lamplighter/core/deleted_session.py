@@ -35,11 +35,11 @@ def service_session_started(at: str) -> NewEvent:
 def deleted_notice(session_id: str, exported_to: str) -> Outbound:
     """Give the Mac's row of the notice that a session was deleted.
 
-    Its out id comes from the session's id, so a delete tried again finds
-    the row it saved before.
+    Its out id comes from the session's id and the export's folder, as
+    `deleted_notice_id` says.
     """
     return Outbound(
-        out_id=notice_out_id(deleted_notice_id(session_id)),
+        out_id=notice_out_id(deleted_notice_id(session_id, exported_to)),
         session_id=service_session_id(),
         kind="notice",
         text=session_deleted(exported_to),

@@ -631,7 +631,7 @@ def test_a_delete_saves_that_the_session_went_with_its_notice_row(
 ) -> None:
     report = store.delete("sess-a", tmp_path / "out")
     assert isinstance(report, DeleteReport), report
-    out_id = notice_out_id(deleted_notice_id("sess-a"))
+    out_id = notice_out_id(deleted_notice_id("sess-a", str(tmp_path / "out")))
     started = {"channel": "service", "conversation": service_session_id(), "mode": None}
     gone = {
         "session": "sess-a",
@@ -697,7 +697,7 @@ def test_a_notice_row_that_cannot_be_saved_leaves_the_session_whole(
     # A row of another message under the notice's out id stops the delete
     # after its event is written, and the transaction takes the event back.
     taken = Outbound(
-        out_id=notice_out_id(deleted_notice_id("sess-b")),
+        out_id=notice_out_id(deleted_notice_id("sess-b", str(tmp_path / "out"))),
         session_id=service_session_id(),
         kind="notice",
         text="Another notice.",
@@ -780,14 +780,71 @@ def test_a_message_waiting_in_a_chat_whose_session_it_is_stops_its_delete(
     assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
 
 
-def test_a_message_taken_back_does_not_stop_the_delete(
-    store: Store, tmp_path: Path
-) -> None:
-    inbox_id = accept_for(store, "w1", "sess-b")
+def take_back(store: Store, inbox_id: int) -> None:
     store.connection.execute(
         "UPDATE inbox SET taken_back = 1 WHERE inbox_id = ?", (inbox_id,)
     )
+
+
+def test_a_message_taken_back_goes_with_its_session_into_the_export(
+    store: Store, tmp_path: Path
+) -> None:
+    # It holds nothing open, but it holds the session's words, so it is
+    # exported and deleted with the session.
+    take_back(store, accept_for(store, "w1", "sess-b"))
+    report = store.delete("sess-b", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    (row,) = lines(tmp_path / "out" / "inbox.jsonl")
+    assert (row["native_id"], row["taken_back"]) == ("w1", 1)
+    assert (
+        count(store.connection, "SELECT count(*) FROM inbox WHERE native_id = 'w1'")
+        == 0
+    )
+
+
+def test_a_message_taken_back_in_a_chat_goes_with_the_chat_s_session(
+    store: Store, tmp_path: Path
+) -> None:
+    conversations = SqliteConversations(store.connection)
+    assert run(conversations.set_current("telegram", "chat-1", "sess-b")) is None
+    (waiting,) = store.connection.execute(
+        "SELECT inbox_id FROM inbox WHERE native_id = '2'"
+    ).fetchone()
+    take_back(store, waiting)
     assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
+    assert (
+        count(store.connection, "SELECT count(*) FROM inbox WHERE native_id = '2'") == 0
+    )
+
+
+def test_a_message_in_another_channel_with_the_same_chat_does_not_stop_it(
+    store: Store, tmp_path: Path
+) -> None:
+    # Message "2" waits in the phone's chat "chat-1". A chat of that name on
+    # another channel is another chat.
+    conversations = SqliteConversations(store.connection)
+    assert run(conversations.set_current("terminal", "chat-1", "sess-b")) is None
+    assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
+    assert (
+        count(store.connection, "SELECT count(*) FROM inbox WHERE native_id = '2'") == 1
+    )
+
+
+def test_a_session_id_used_again_after_a_delete_can_be_deleted_again(
+    store: Store, tmp_path: Path
+) -> None:
+    assert isinstance(store.delete("sess-b", tmp_path / "first"), DeleteReport)
+    store.append("sess-b", note("back again"))
+    assert isinstance(store.delete("sess-b", tmp_path / "second"), DeleteReport)
+    assert (
+        count(
+            store.connection,
+            "SELECT count(*) FROM outbox WHERE session_id = '"
+            + service_session_id()
+            + "'",
+        )
+        == 2
+    )
 
 
 def test_a_message_that_arrives_after_the_export_stops_the_delete(
