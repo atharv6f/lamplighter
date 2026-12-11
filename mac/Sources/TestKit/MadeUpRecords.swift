@@ -34,6 +34,16 @@ public enum MadeUp {
         record(attentionBase, ["id": .string(id)])
     }
 
+    /// A run of a session, in the state given.
+    public static func run(_ id: String, session: String, state: String = "running") -> Run {
+        record(runBase, ["id": .string(id), "session": .string(session), "state": .string(state)])
+    }
+
+    /// A notice of the kind given.
+    public static func notice(_ id: String, kind: String = "safe_mode") -> Notice {
+        record(noticeBase, ["id": .string(id), "notice_kind": .string(kind)])
+    }
+
     /// The service's status, in the state given.
     public static func status(_ state: String = "running") -> Status {
         record(statusBase, ["state": .string(state)])
@@ -71,6 +81,17 @@ private let questionBase = """
 private let messageBase = """
     {"kind": "message", "at": "2026-12-09T22:15:04Z", "text": \(markedText),
      "sent_from": "mac", "kept": false, "taken_back": false}
+    """
+
+private let runBase = #"""
+    {"trigger": "message", "attempt": 1, "started_at": "2026-12-09T22:15:04Z",
+     "differs": false, "private": false, "mode": "auto", "config": "made-up-config",
+     "code_revision": "made-up-revision", "changes": 0, "can_undo": false, "second_look": [],
+     "seen": false}
+    """#
+
+private let noticeBase = """
+    {"at": "2026-12-09T22:15:04Z", "text": \(markedText), "needs_you": false, "to_phone": false}
     """
 
 private let attentionBase = """
