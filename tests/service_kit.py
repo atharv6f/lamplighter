@@ -9,6 +9,7 @@ from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
     CountingIds,
@@ -40,7 +41,7 @@ from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.model_settings import ServerPlace
-from lamplighter.app.owner import Owner, write_owner, zone_of
+from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, NoCoding, Wake
@@ -257,12 +258,8 @@ def served(
             signals,
         )
 
-    def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
-        zone = zone_of(owner.zone)
-        assert not isinstance(zone, Failure)
-        return TelegramChannel(
-            secret, owner.telegram_user_id, zone, clock, api.transport
-        )
+    def telegram(secret: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+        return TelegramChannel(secret, user_id, zone, clock, api.transport)
 
     ids = CountingIds()
 

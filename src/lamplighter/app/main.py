@@ -27,6 +27,7 @@ from datetime import date
 from pathlib import Path
 from secrets import randbelow
 from typing import TextIO, cast
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -241,7 +242,6 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
-from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
@@ -1310,11 +1310,8 @@ def service_parts(
             signals,
         )
 
-    def telegram(token: Secret, owner: Owner) -> TelegramChannel:
-        zone = zone_of(owner.zone)
-        # The owner file was read with its zone checked.
-        assert not isinstance(zone, Failure), zone
-        return TelegramChannel(token, owner.telegram_user_id, zone, clock)
+    def telegram(token: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+        return TelegramChannel(token, user_id, zone, clock)
 
     ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)

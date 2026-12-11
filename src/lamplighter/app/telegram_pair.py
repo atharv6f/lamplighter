@@ -1,5 +1,6 @@
 """The `telegram pair` command: tells the service which Telegram account is yours."""
 
+import dataclasses
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,7 +9,7 @@ from typing import TextIO
 
 from lamplighter.adapters.telegram import Account, NoCode, PairingBot, has_token_form
 from lamplighter.app.config import Instance, command_of
-from lamplighter.app.owner import Owner, write_owner, zone_of
+from lamplighter.app.owner import Owner, read_owner, write_owner, zone_of
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.trial_secrets import keychain_service
 from lamplighter.ports import Failure, Secret, SecretStore
@@ -20,6 +21,7 @@ TOO_MANY_WRONG = "Too many wrong codes. Nothing was changed."
 NO_CODE = "No code arrived. Nothing was changed."
 NOT_PAIRED = "Nothing was changed."
 PAIRED = "Paired."
+SETTINGS_RESET = "It is written again with your other settings at their defaults."
 
 
 @dataclass(frozen=True)
@@ -118,7 +120,7 @@ async def _pair_with(bot: PairingBot, folder: Path, zone: str, parts: PairParts)
     if parts.ask(CONFIRM).strip() != "y":
         print(NOT_PAIRED, file=parts.out)
         return 1
-    saved = write_owner(folder, Owner(telegram_user_id=found.user_id, zone=zone))
+    saved = write_owner(folder, _paired(folder, found.user_id, zone, parts))
     if isinstance(saved, Failure):
         # Not "nothing was changed": the copy may have replaced the old file.
         print(saved.message, file=parts.errors)
@@ -133,6 +135,16 @@ async def _pair_with(bot: PairingBot, folder: Path, zone: str, parts: PairParts)
         return 0
     print(PAIRED, file=parts.out)
     return 0
+
+
+def _paired(folder: Path, user_id: int, zone: str, parts: PairParts) -> Owner:
+    # Your other settings stay as they were. A file that cannot be read is
+    # replaced, as pairing has always done, and you are told what it loses.
+    before = read_owner(folder)
+    if isinstance(before, Failure):
+        print(f"{before.message} {SETTINGS_RESET}", file=parts.errors)
+        before = Owner()
+    return dataclasses.replace(before, telegram_user_id=user_id, zone=zone)
 
 
 def _account_line(account: Account) -> str:

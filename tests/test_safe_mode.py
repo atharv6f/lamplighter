@@ -20,6 +20,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, last_alive, write_heartbeat
+from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import (
     SAFE_NOTICE,
     STARTS_FILE,
@@ -41,10 +42,12 @@ from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core import SAFE_LINE
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.ports import Failure, InboxEntry, NewEvent, Outbound, utc_text
+from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import START
 from tests.link.test_tell import MADE_UP_FAILURE, FailingActs
 from tests.saved_notices import notices_in
 from tests.service_kit import (
+    ZONE,
     Served,
     ended,
     sent_starting,
@@ -318,6 +321,22 @@ def test_safe_mode_is_told_once_a_stretch_and_its_end_on_the_mac(
     # mode is left there.
     assert (left.needs_you, left.to_phone) == (False, True)
     assert made.api.sent_texts() == [SAFE_NOTICE, LEFT_SAFE_MODE]
+
+
+def test_with_copies_to_the_phone_off_safe_mode_is_told_on_the_mac_alone(
+    short_tmp: Path,
+) -> None:
+    made = safe_start(short_tmp)
+    quiet = Owner(OWNER_ID, ZONE, notices_to_phone=False)
+    assert write_owner(made.folder, quiet) is None
+    assert asyncio.run(_ticked_then_stopped(made)) == 0
+    (found,) = asyncio.run(notices_in(made))
+    assert (found.notice_kind, found.needs_you, found.to_phone) == (
+        "safe_mode",
+        True,
+        False,
+    )
+    assert made.api.sent_texts() == []
 
 
 def test_safe_mode_sends_its_notice_and_leaves_a_chat_s_reply_waiting(

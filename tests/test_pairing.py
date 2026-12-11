@@ -24,6 +24,7 @@ from lamplighter.app.telegram_pair import (
     NO_CODE,
     PAIRED,
     SERVICE_RUNNING,
+    SETTINGS_RESET,
     TOO_MANY_WRONG,
     PairParts,
     pair,
@@ -95,7 +96,7 @@ class Session:
         )
         return asyncio.run(pair(self.folder, zone, parts))
 
-    def owner(self) -> Owner | None:
+    def owner(self) -> Owner:
         found = read_owner(self.folder)
         assert not isinstance(found, Failure)
         return found
@@ -136,7 +137,7 @@ def test_anything_but_y_changes_nothing(session: Session, typed: str) -> None:
     session.later(lambda api: api.message(CODE))
     session.answers = [typed]
     assert session.run() == 1
-    assert session.owner() is None
+    assert session.owner() == Owner()
     assert session.api.calls_of("sendMessage") == []
 
 
@@ -176,7 +177,7 @@ def test_five_private_messages_that_are_not_the_code_end_the_pairing(
     session.later(lambda api: api.message(CODE))
     assert session.run() == 1
     assert TOO_MANY_WRONG in session.errors.getvalue()
-    assert session.owner() is None and session.asked == []
+    assert session.owner() == Owner() and session.asked == []
 
 
 def test_four_wrong_codes_and_messages_elsewhere_still_leave_the_code_its_chance(
@@ -207,7 +208,7 @@ def test_messages_waiting_before_the_code_was_shown_do_not_count(
 def test_no_code_in_ten_minutes_changes_nothing(session: Session) -> None:
     assert session.run() == 1
     assert NO_CODE in session.errors.getvalue()
-    assert session.owner() is None
+    assert session.owner() == Owner()
     waited = session.api.clock.seconds
     assert PAIR_WAIT_S <= waited < PAIR_WAIT_S + 60
 
@@ -232,14 +233,33 @@ def test_a_poll_refused_for_another_reason_ends_the_pairing(session: Session) ->
     session.later(lambda api: api.refuse("getUpdates", 409))
     assert session.run() == 1
     assert "Another program is reading" in session.errors.getvalue()
-    assert session.owner() is None
+    assert session.owner() == Owner()
 
 
 def test_a_refused_token_changes_nothing(session: Session) -> None:
     session.api.refuse("getMe", 401)
     assert session.run() == 1
     assert "The Telegram token was refused." in session.errors.getvalue()
-    assert session.owner() is None
+    assert session.owner() == Owner()
+
+
+def test_pairing_keeps_your_other_settings(session: Session) -> None:
+    write_owner(session.folder, Owner(zone="UTC", notices_to_phone=False))
+    session.later(lambda api: api.message(CODE))
+    assert session.run() == 0
+    assert session.owner() == Owner(
+        telegram_user_id=OWNER_ID, zone=ZONE, notices_to_phone=False
+    )
+
+
+def test_pairing_over_a_file_it_cannot_read_says_what_it_resets(
+    session: Session,
+) -> None:
+    (session.folder / OWNER_FILE).write_text("v = 2\nnotices_to_phone = 1\n")
+    session.later(lambda api: api.message(CODE))
+    assert session.run() == 0
+    assert SETTINGS_RESET in session.errors.getvalue()
+    assert session.owner() == Owner(telegram_user_id=OWNER_ID, zone=ZONE)
 
 
 def test_a_second_pairing_replaces_the_first(session: Session) -> None:
@@ -324,14 +344,59 @@ def test_a_folder_that_is_not_there_is_unavailable(tmp_path: Path) -> None:
     assert (found.kind, found.effect) == ("unavailable", "unknown")
 
 
-def test_no_owner_file_is_no_owner(tmp_path: Path) -> None:
-    assert read_owner(tmp_path) is None
+def test_no_owner_file_is_every_default_and_no_phone(tmp_path: Path) -> None:
+    assert read_owner(tmp_path) == Owner(
+        telegram_user_id=None, zone=None, notices_to_phone=True
+    )
+
+
+def test_a_file_of_the_first_version_is_read_with_the_defaults(tmp_path: Path) -> None:
+    (tmp_path / OWNER_FILE).write_text('v = 1\ntelegram_user_id = 5\nzone = "UTC"\n')
+    assert read_owner(tmp_path) == Owner(
+        telegram_user_id=5, zone="UTC", notices_to_phone=True
+    )
+
+
+@pytest.mark.parametrize(
+    "owner",
+    [
+        Owner(),
+        Owner(zone="Asia/Kolkata", notices_to_phone=False),
+        Owner(telegram_user_id=7, notices_to_phone=False),
+    ],
+)
+def test_settings_with_no_phone_or_no_zone_are_read_back(
+    tmp_path: Path, owner: Owner
+) -> None:
+    assert write_owner(tmp_path, owner) is None
+    assert read_owner(tmp_path) == owner
+
+
+def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> None:
+    (tmp_path / OWNER_FILE).write_text('v = 1\ntelegram_user_id = 5\nzone = "UTC"\n')
+    found = read_owner(tmp_path)
+    assert not isinstance(found, Failure)
+    write_owner(tmp_path, found)
+    assert (tmp_path / OWNER_FILE).read_text() == (
+        'v = 2\nzone = "UTC"\nnotices_to_phone = true\n\n'
+        "[phone]\ntelegram_user_id = 5\n"
+    )
 
 
 @pytest.mark.parametrize(
     "text",
     [
         'v = 2\ntelegram_user_id = 5\nzone = "UTC"\n',
+        "v = 3\n",
+        'v = true\ntelegram_user_id = 5\nzone = "UTC"\n',
+        'v = 1.0\ntelegram_user_id = 5\nzone = "UTC"\n',
+        "v = 2.0\n",
+        "v = 2\nnotices_to_phone = 1\n",
+        "v = 2\nnotice_to_phone = false\n",
+        "v = 2\nphone = 5\n",
+        "v = 2\n[phone]\ntelegram_user_id = 5\nzone = 'UTC'\n",
+        "v = 2\n[phone]\ntelegram_user_id = 0\n",
+        "v = 2\nzone = 'Mars/Olympus'\n",
         'telegram_user_id = 5\nzone = "UTC"\n',
         'v = 1\ntelegram_user_id = 0\nzone = "UTC"\n',
         f'v = 1\ntelegram_user_id = {2**52 + 1}\nzone = "UTC"\n',

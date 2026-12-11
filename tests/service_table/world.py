@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
     FakeCheck,
@@ -78,7 +79,7 @@ from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, stores_on
-from lamplighter.app.owner import Owner, write_owner, zone_of
+from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
@@ -816,13 +817,9 @@ def _parts(
         )
         return ServiceStores(told, conversations, jobs, acts, flag, signals)
 
-    def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
-        zone = zone_of(owner.zone)
-        assert not isinstance(zone, Failure), zone
+    def telegram(secret: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
         transport = world.api.transport(clock, alive)
-        return CountedTelegram(
-            secret, owner.telegram_user_id, zone, clock, transport, counter
-        )
+        return CountedTelegram(secret, user_id, zone, clock, transport, counter)
 
     def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
         path, you = at / SOCKET_FILE, world.terminal
