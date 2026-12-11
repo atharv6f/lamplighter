@@ -52,11 +52,18 @@ final class ChallengeCardUITests: XCTestCase {
         XCTAssertTrue(confirm.exists, "A key confirmed the challenge")
 
         // The card is audited here. What the rest of the page and macOS
-        // draw above it is left to the audits of those parts.
-        let cardTop = app.showing("Start a chat with this first message:").frame.minY
+        // draw around it is left to the audits of those parts. The card
+        // starts at its first line and is as wide as the composer above it,
+        // whose send button sits at its right edge.
+        let heading = try XCTUnwrap(
+            text(startingWith: "Start a chat with this first message:", in: app))
+        let card = CGRect(
+            x: heading.frame.minX - cardPadding, y: heading.frame.minY - cardPadding,
+            width: app.buttons["Send"].frame.maxX - heading.frame.minX + 2 * cardPadding,
+            height: .greatestFiniteMagnitude)
         try app.performAccessibilityAudit { issue in
             guard let element = issue.element else { return false }
-            return element.frame.minY < cardTop - self.cardPadding
+            return !card.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
         }
 
         confirm.click()
@@ -75,6 +82,17 @@ final class ChallengeCardUITests: XCTestCase {
             page?.scroll(byDeltaX: 0, deltaY: -100)
         }
         XCTAssertTrue(element.isHittable, "The card could not be scrolled into sight")
+    }
+
+    /// The text on the window whose value starts with the words. A text's
+    /// value can be styled text, which a query's predicate cannot search,
+    /// so each text is read here.
+    @MainActor private func text(startingWith words: String, in app: XCUIApplication)
+        -> XCUIElement?
+    {
+        app.staticTexts.allElementsBoundByIndex.first {
+            String(describing: $0.value ?? "").hasPrefix(words)
+        }
     }
 
     /// Return, then Space, on whatever has the keyboard.
