@@ -31,11 +31,14 @@ private let allowedImports: [String: Set<String>] = [
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     "DefaultsSettings.swift": ("DefaultsSettings", []),
+    "EnclaveKey.swift": ("EnclaveKey", []),
     "MacAdapters.swift": ("", []),
     "SystemClock.swift": ("SystemClock", []),
     "SystemIds.swift": ("SystemIds", []),
     // The Mac's own log, the unified log, is written through the `os` module.
     "SystemLog.swift": ("SystemLog", ["os"]),
+    "TouchPresence.swift": ("TouchPresence", []),
+    "UserNotifier.swift": ("UserNotifier", []),
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
     "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),
