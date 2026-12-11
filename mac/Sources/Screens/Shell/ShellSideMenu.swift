@@ -1,0 +1,171 @@
+// The window's side menu, drawn from its state: the app's name with the lamp,
+// a new chat and search, the places, the chats in their folders, and the
+// settings. A row picks a top route; a row whose route the gate refuses is
+// drawn disabled. While the service is not up, its counts and dots are the
+// ones saved when it stopped, in grey.
+
+import Core
+import Design
+import SwiftUI
+import Words
+
+/// The side menu of one shell.
+struct ShellSideMenu: View {
+    let state: SideMenuState
+    let navigation: Navigation
+
+    var body: some View {
+        SideMenu {
+            SideBrand(
+                ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
+                tone: state.lamp.tone.brand, isHere: state.here == .brand
+            ) { navigation.openTop(.status) }
+            .disabled(state.closed.contains(.brand))
+        } top: {
+            fixedRow(ShellWords.newChat, icon: .plus, row: .newChat, to: .home)
+            fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
+        } places: {
+            ForEach(state.places, id: \.self) { place in
+                fixedRow(
+                    ShellWords.place(place), icon: place.icon, row: .place(place), to: place.route,
+                    mark: placeMark(place))
+            }
+        } chats: {
+            if state.showsChats || state.showsFolders {
+                SideHeading(ShellWords.chats)
+                chatRows
+            }
+        } foot: {
+            fixedRow(ShellWords.settings, icon: .sliders, row: .settings, to: .settings(.general))
+        }
+    }
+
+    @ViewBuilder private var chatRows: some View {
+        let folders = state.showsFolders ? state.folders : []
+        let chats = state.showsChats ? state.chats : []
+        if folders.isEmpty && chats.isEmpty {
+            SideNote(ShellWords.noChatsYet)
+        }
+        ForEach(folders, id: \.id) { folder in
+            SideItem(
+                icon: .folder, level: .chat, isHere: state.here == .folder(folder.id),
+                mark: folder.asking ? askingMark : .none
+            ) {
+                navigation.openTop(.folder(folder.id))
+            } label: {
+                RecordTextView(
+                    folder.name,
+                    role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
+            }
+            ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
+                chatRow(chat, level: .chatInFolder)
+            }
+        }
+        if !folders.isEmpty {
+            Spacer().frame(height: 6)
+        }
+        ForEach(chats, id: \.id) { chat in
+            chatRow(chat, level: .chat)
+        }
+    }
+
+    private func chatRow(_ chat: SideChat, level: SideItemLevel) -> some View {
+        let isHere = state.here == .chat(chat.id)
+        return SideItem(
+            level: level, isHere: isHere, mark: chat.asking ? askingMark : .none,
+            privateMark: chat.isPrivate ? ShellWords.privateChat : nil
+        ) {
+            navigation.openTop(.chat(chat.id))
+        } label: {
+            ChatName(name: chat.name, role: .sideItem(level: level, isHere: isHere))
+        }
+    }
+
+    private func fixedRow(
+        _ words: AppWords, icon: Icon, row: SideRow, to route: Route, mark: SideMark = .none
+    ) -> some View {
+        SideItem(words, icon: icon, isHere: state.here == row, mark: mark) {
+            navigation.openTop(route)
+        }
+        .disabled(state.closed.contains(row))
+    }
+
+    private func placeMark(_ place: SidePlace) -> SideMark {
+        if place == .activity, state.needsYou > 0 {
+            let count = AppWords(state.needsYou)
+            return state.live ? .count(count) : .savedCount(count)
+        }
+        return state.waitingAt.contains(place) ? askingMark : .none
+    }
+
+    /// The dot of something asking, with what VoiceOver says for it.
+    private var askingMark: SideMark {
+        state.live ? .asking(ShellWords.isAsking) : .wasAsking(ShellWords.wasAsking)
+    }
+}
+
+/// A chat's name in its row: the name the owner gave it, its first words, or
+/// the app's own words when it has neither.
+private struct ChatName: View {
+    let name: SideChatName
+    let role: TextRole
+
+    var body: some View {
+        switch name {
+        case .named(let words): RecordTextView(words, role: role)
+        case .firstWords(let words):
+            MarkedTextView(inRow: words, role: role, outsideLabel: ShellWords.fromOutside)
+        case .unnamed: Phrase(ShellWords.unnamedChat, role)
+        }
+    }
+}
+
+extension LampLight {
+    /// The dot that draws the lamp.
+    var dot: DotKind {
+        switch self {
+        case .ring: .unknown
+        case .lit: .lamp
+        case .needs: .lampNeeds
+        case .held: .lampHold
+        }
+    }
+}
+
+extension LampTone {
+    /// The tone of the line under the app's name.
+    var brand: BrandTone {
+        switch self {
+        case .quiet: .quiet
+        case .second: .kept
+        case .amber: .needs
+        case .failure: .down
+        }
+    }
+}
+
+extension SidePlace {
+    /// The place's icon, as the canvas draws it.
+    fileprivate var icon: Icon {
+        switch self {
+        case .activity: .activity
+        case .jobs: .clock
+        case .memory: .memory
+        case .skills: .book
+        case .connections: .link
+        case .developer: .code
+        }
+    }
+
+    /// The top route the place opens.
+    fileprivate var route: Route {
+        switch self {
+        case .activity: .activity
+        case .jobs: .jobs
+        case .memory: .memory
+        case .skills: .skills
+        case .connections: .connections
+        case .developer: .developer
+        }
+    }
+}
