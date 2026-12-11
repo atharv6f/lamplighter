@@ -14,7 +14,7 @@ private let lines = RouteLines(
 
 private let jobsView = ViewLine(route: .jobs) { _, _, _ in AnyView(EmptyView()) }
 
-@Test func aRouteOpensThroughItsViewLineWithTheListedParts() {
+@MainActor @Test func aRouteOpensThroughItsViewLineWithTheListedParts() {
     let drawn = Router.drawing(
         .jobs, lines: lines, views: [jobsView], offered: ["jobs"], built: [.jobs])
     #expect(drawn?.0.route == .jobs)
@@ -24,12 +24,12 @@ private let jobsView = ViewLine(route: .jobs) { _, _, _ in AnyView(EmptyView()) 
     #expect(withPart?.1 == lines.parts)
 }
 
-@Test func aRouteTheServiceCannotServeIsNotDrawn() {
+@MainActor @Test func aRouteTheServiceCannotServeIsNotDrawn() {
     #expect(
         Router.drawing(.jobs, lines: lines, views: [jobsView], offered: [], built: [.jobs]) == nil)
 }
 
-@Test func aRouteWithNoViewLineIsNotDrawnEvenWhenCountedAsBuilt() {
+@MainActor @Test func aRouteWithNoViewLineIsNotDrawnEvenWhenCountedAsBuilt() {
     #expect(
         Router.drawing(
             .jobs, lines: lines, views: [], offered: ["jobs"], built: Set(RouteName.allCases))
