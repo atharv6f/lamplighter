@@ -281,6 +281,7 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         safe=safe,
         reading=lambda: reading[0],
         saved=lambda: saves.append(None),
+        lock=asyncio.Lock(),
     )
     rows = {
         "folder.create": _row(_folder, world),

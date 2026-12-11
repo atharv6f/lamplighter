@@ -6,6 +6,7 @@ first result.
 """
 
 import asyncio
+from typing import Any
 
 from lamplighter.ports import owner_wire
 from lamplighter.ports.json_value import JsonObject
@@ -16,6 +17,14 @@ from tests.owner_link.laws.test_unknown_refused import fitting_params, offered_c
 from tests.owner_link.links import LinkUnderTest
 
 
+def _first_page(name: str) -> dict[str, Any]:
+    # A cursor is only ever one the service gave, so a client's first read
+    # of a list names none.
+    params = fitting_params(name)
+    params.pop("cursor", None)
+    return params
+
+
 def test_every_read_answers_in_safe_mode(link_under_test: LinkUnderTest) -> None:
     link_under_test.world.safe_mode_began()
 
@@ -23,9 +32,7 @@ def test_every_read_answers_in_safe_mode(link_under_test: LinkUnderTest) -> None
         connection, hello = await greeted(link_under_test)
         reads = offered_calls(hello, "read")
         assert reads
-        return {
-            name: await connection.read(name, fitting_params(name)) for name in reads
-        }
+        return {name: await connection.read(name, _first_page(name)) for name in reads}
 
     answers = asyncio.run(scenario())
 

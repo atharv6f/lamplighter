@@ -172,6 +172,7 @@ def made_bench(path: Path, outbox_type: type[SqliteOutbox] = SqliteOutbox) -> Be
         safe=False,
         reading=lambda: False,
         saved=lambda: None,
+        lock=asyncio.Lock(),
     )
     runner = ActRunner(context, parts, ACTS, LEVELS)
     return Bench(connection, clock, log, outbox, places, hub, runner, acts)

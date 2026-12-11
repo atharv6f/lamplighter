@@ -106,8 +106,9 @@ def test_hello_says_what_this_service_is_and_lists_only_the_link() -> None:
     )
 
 
-def test_built_and_listed_are_the_link_alone_while_it_has_no_other_handler() -> None:
-    assert built_capabilities() == ("link",)
+def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
+    # The notices need the watch, which is not built until its every call is.
+    assert built_capabilities() == ("link", "notices")
     assert listed_capabilities() == ("link",)
 
 

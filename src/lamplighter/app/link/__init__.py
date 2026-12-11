@@ -18,6 +18,7 @@ from lamplighter.app.link.handlers import (
 )
 from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
 from lamplighter.app.link.signals import SignalHub
+from lamplighter.app.link.tell import Teller, TellParts, Told, notice_change
 
 __all__ = [
     "ACTS",
@@ -34,7 +35,11 @@ __all__ = [
     "Saved",
     "SavedRefusal",
     "SignalHub",
+    "TellParts",
+    "Teller",
+    "Told",
     "Written",
     "built_capabilities",
     "listed_capabilities",
+    "notice_change",
 ]

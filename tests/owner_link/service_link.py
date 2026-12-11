@@ -6,6 +6,7 @@ handler whose need is not built yet. Its world moves the service's own
 parts: the jobs file's reading, and safe mode.
 """
 
+import asyncio
 import dataclasses
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -92,6 +93,7 @@ def runner_without_acts(context: LinkContext) -> ActRunner:
         safe=False,
         reading=lambda: False,
         saved=lambda: None,
+        lock=asyncio.Lock(),
     )
     return ActRunner(context, parts, ACTS, LEVELS)
 

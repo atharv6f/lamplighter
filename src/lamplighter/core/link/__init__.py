@@ -20,6 +20,7 @@ from lamplighter.core.link.confirm_level import (
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.project_message import is_waiting, waiting_message
+from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
@@ -46,6 +47,7 @@ __all__ = [
     "built",
     "fold",
     "is_waiting",
+    "notice_of",
     "level_of",
     "listed",
     "new_fold",

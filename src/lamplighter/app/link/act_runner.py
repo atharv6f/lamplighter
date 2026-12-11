@@ -166,7 +166,9 @@ class RunnerParts:
     `safe` says the service runs in safe mode. `reading` says whether it is
     still noting the runs a kill left open. `saved` is called after each
     change the store saved, since the store appends its events without the
-    log that raises the feed's flag.
+    log that raises the feed's flag. `lock` is the act lock, which the
+    service's own notices take too, since they write the same store. It is
+    never held while waiting for a lane, a model, the network or a client.
     """
 
     acts: ActStore
@@ -175,6 +177,7 @@ class RunnerParts:
     safe: bool
     reading: Callable[[], bool]
     saved: Callable[[], None]
+    lock: asyncio.Lock
 
 
 class ActRunner:
@@ -192,16 +195,13 @@ class ActRunner:
         self._parts = parts
         self._rows = rows
         self._levels = levels
-        # The act lock. Never held while waiting for a lane, a model, the
-        # network or a client.
-        self._lock = asyncio.Lock()
 
     async def run(self, call: str, params: object) -> JsonObject | Refusal | Failure:
         """Run one act whose params passed the gates, and give its answer."""
         row = self._rows[call]
         asked = cast(_ActParams, params)
         args_hash = request_hash(call, owner_wire.to_wire(params))
-        async with self._lock:
+        async with self._parts.lock:
             outcome = await self._under_lock(call, row, asked, args_hash)
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
