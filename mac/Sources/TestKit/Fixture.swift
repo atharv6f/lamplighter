@@ -62,7 +62,11 @@ public struct Fixture: Decodable, Sendable {
 
     /// Reads the fixture in a file.
     public init(contentsOf file: URL) throws {
-        self = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
+        // Read by its path: Data's own loader would also fetch an address.
+        guard let data = FileManager.default.contents(atPath: file.path) else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        self = try JSONDecoder().decode(Fixture.self, from: data)
     }
 }
 
