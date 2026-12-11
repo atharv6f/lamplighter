@@ -10,6 +10,9 @@ public enum ActState: Sendable, Equatable {
     case sending
     /// The service asks the owner to confirm, with this challenge.
     case confirming(Challenge)
+    /// The Mac's check asks the owner for a proof: Touch ID, the Mac's
+    /// password, or a touch for this Mac's key.
+    case proving
     /// No answer came: the link dropped, or 30 seconds passed. Whether the
     /// service saved the act is not known.
     case notConfirmed
@@ -24,7 +27,7 @@ public enum ActState: Sendable, Equatable {
     public var isAtAnEnd: Bool {
         switch self {
         case .ready, .done, .refused, .ended: true
-        case .sending, .confirming, .notConfirmed: false
+        case .sending, .confirming, .proving, .notConfirmed: false
         }
     }
 }
@@ -37,8 +40,13 @@ public enum ActEnd: Sendable, Equatable {
     case cancelled
     /// The owner left the page.
     case left
-    /// The challenge ran out by the app's clock.
+    /// The challenge, or the strong question, ran out by the app's clock.
     case ranOut
+    /// The link dropped while the Mac's check asked for a proof.
+    case linkDropped
+    /// The record under the card changed while the Mac's check asked for a
+    /// proof.
+    case recordChanged
     /// The act was forgotten with no answer: the owner pressed "See what was
     /// saved", or "Try again" was offered for its whole time. The screen
     /// reads its reads again, so the owner sees what is true.

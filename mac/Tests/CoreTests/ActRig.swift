@@ -20,13 +20,17 @@ import TestKit
     let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
     let log = LogList()
     let sendSwitch = SendSwitch()
+    let presence: ScriptedPresence
+    let keys: KeysInMemory
     let runner: ActRunner
 
-    init() {
+    init(presence: ScriptedPresence = ScriptedPresence(), keys: KeysInMemory = KeysInMemory()) {
         let sendSwitch = sendSwitch
+        self.presence = presence
+        self.keys = keys
         runner = ActRunner(
-            client: link.client, ids: CountingIds(), clock: clock, log: log,
-            maySend: { _ in sendSwitch.mayBeSent })
+            client: link.client, ids: CountingIds(), clock: clock, log: log, presence: presence,
+            signer: keys, maySend: { _ in sendSwitch.mayBeSent })
     }
 
     /// A control for renaming a chat.
