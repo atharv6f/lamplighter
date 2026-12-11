@@ -50,10 +50,10 @@ public struct InTheStore: Sendable, Equatable {
 /// over; and after a reconnect. Any other failure is shown, and the owner's
 /// "Try again" sends it.
 @MainActor @Observable public final class ReadLoader {
-    private let client: LinkClient
-    private let store: Store
+    let client: LinkClient
+    let store: Store
     private let clock: any Clock
-    private var entries: [ReadKey: ReadEntry] = [:]
+    var entries: [ReadKey: ReadEntry] = [:]
 
     /// Makes the loader of one source, with that source's client and store.
     public init(client: LinkClient, store: Store, clock: any Clock) {
@@ -65,16 +65,19 @@ public struct InTheStore: Sendable, Equatable {
     /// A screen that names the read has opened. The read is sent, unless a
     /// send of it is on its way already, and this returns once it settled.
     public func open<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) async {
-        let key = ReadKey(call.row.name, params)
-        let entry =
-            entries[key]
-            ?? ReadEntry { [weak self] entry in
-                await self?.send(call, params, entry)
-            }
+        await hold(ReadKey(call.row.name, params)) { [weak self] entry in
+            await self?.send(call, params, entry)
+        }
+    }
+
+    /// Holds a read for one more open screen, and sends it unless a send of
+    /// it is on its way already.
+    func hold(_ key: ReadKey, send: @escaping @MainActor (ReadEntry) async -> Void) async {
+        let entry = entries[key] ?? ReadEntry(send: send)
         entries[key] = entry
         entry.screens += 1
         if case .loading = entry.state { return }
-        await send(call, params, entry)
+        await entry.send(entry)
     }
 
     /// A screen that named the read has closed. Once no open screen names it,
@@ -113,11 +116,12 @@ public struct InTheStore: Sendable, Equatable {
         }
     }
 
-    /// The owner pressed "Try again" on a read an open screen holds.
+    /// The owner pressed "Try again" on a read an open screen holds. A list
+    /// is read again from its first page.
     public func tryAgain<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) async {
         guard let entry = entries[ReadKey(call.row.name, params)] else { return }
         entry.triedAgainBySelf = false
-        await send(call, params, entry)
+        await entry.send(entry)
     }
 
     /// The connection came back. Every read an open screen holds is sent
@@ -144,31 +148,11 @@ public struct InTheStore: Sendable, Equatable {
     private func send<Params, Returns>(
         _ call: Call<Params, Returns>, _ params: Params, _ entry: ReadEntry
     ) async {
-        entry.sent += 1
-        let number = entry.sent
-        entry.waitsForServing = false
-        if case .loaded = entry.state {
-            // The old answer stays on screen until the new one comes.
-        } else {
-            entry.state = .loading
-        }
+        let number = entry.begin()
         let answer = await client.read(call, params) { [weak self, weak entry] answer in
             self?.take(answer, number, entry)
         }
-        // A send made after this one owns the state now.
-        guard entry.sent == number else { return }
-        switch answer {
-        case .answered:
-            break
-        case .refused(let error):
-            await refused(error, number, entry)
-        case .noAnswer:
-            entry.state = .failed(.noAnswer)
-        case .notDecoded:
-            entry.state = .failed(.notReadable)
-        case .notLinked:
-            entry.state = .failed(.notLinked)
-        }
+        await settle(answer, number, entry)
     }
 
     /// Runs when the answer arrives, before the next line is taken, even when
@@ -183,9 +167,23 @@ public struct InTheStore: Sendable, Equatable {
         entry.state = .loaded(filling == nil ? answer : InTheStore())
     }
 
+    /// Puts a send's failure into the state, or sends again where a rule says
+    /// so. A send made after this one owns the state instead.
+    func settle<Returns>(_ answer: CallAnswer<Returns>, _ number: Int, _ entry: ReadEntry) async {
+        guard entry.sent == number, let failure = ReadFailure(answer) else { return }
+        if case .refused(let error) = failure {
+            await refused(error, number, entry)
+        } else {
+            entry.state = .failed(failure)
+        }
+    }
+
     private func refused(_ error: ErrorData, _ number: Int, _ entry: ReadEntry) async {
         if error.reason == "not_ready" {
             entry.waitsForServing = true
+        } else if error.kind == .tooLarge, entry.halve() {
+            await entry.send(entry)
+            return
         } else if Self.passing.contains(error.kind), !entry.triedAgainBySelf {
             entry.triedAgainBySelf = true
             let seconds = Double(error.retryAfterMs ?? 1000) / 1000
@@ -201,7 +199,22 @@ public struct InTheStore: Sendable, Equatable {
     private static let passing: Set<FailureKind> = [.transient, .throttled, .timeout]
 }
 
-/// One read: its call's name and the params a screen named it with.
+extension ReadFailure {
+    /// The failure a call's answer is, or nil for an answer.
+    init?<Returns>(_ answer: CallAnswer<Returns>) {
+        switch answer {
+        case .answered: return nil
+        case .refused(let error): self = .refused(error)
+        case .noAnswer: self = .noAnswer
+        case .notDecoded: self = .notReadable
+        case .notLinked: self = .notLinked
+        }
+    }
+}
+
+/// One read: its call's name and the params a screen named it with. Every
+/// page of a list is held under it: a page asks with its own cursor and
+/// limit.
 struct ReadKey: Hashable {
     let call: String
     let params: String
@@ -218,7 +231,7 @@ struct ReadKey: Hashable {
 /// What the loader holds of one read. It is observed itself: a screen that
 /// reads a state is told when that entry changes, not only when a read is
 /// added or forgotten.
-@MainActor @Observable private final class ReadEntry {
+@MainActor @Observable final class ReadEntry {
     /// How many open screens name the read.
     var screens = 0
     var state = HeldState.notAsked
@@ -229,16 +242,44 @@ struct ReadKey: Hashable {
     /// Whether the one send after a passing refusal was made.
     var triedAgainBySelf = false
     var waitsForServing = false
+    /// For a list: how many records a page asks for, whether that was halved
+    /// after `too_large`, the pages held, where the next one starts, and
+    /// whether more can be read.
+    var limit: Int?
+    var halved = false
+    var pages: [any Sendable] = []
+    var next: Cursor?
+    var more = MorePages.end
     /// Sends the read again, with the call and params it was named with.
     let send: @MainActor (ReadEntry) async -> Void
 
     init(send: @escaping @MainActor (ReadEntry) async -> Void) {
         self.send = send
     }
+
+    /// Numbers a new send and shows it as loading, unless an answer is on
+    /// screen: the old answer stays until the new one comes.
+    func begin() -> Int {
+        sent += 1
+        waitsForServing = false
+        if case .loaded = state {
+            return sent
+        }
+        state = .loading
+        return sent
+    }
+
+    /// Halves a list's page once, and says whether it did.
+    func halve() -> Bool {
+        guard let limit, !halved else { return false }
+        halved = true
+        self.limit = max(1, limit / 2)
+        return true
+    }
 }
 
 /// A read's state with its answer of any type.
-private enum HeldState {
+enum HeldState {
     case notAsked
     case loading
     case loaded(any Sendable)
