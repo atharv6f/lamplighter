@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, cast
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import available_timezones
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
@@ -242,14 +242,19 @@ def read_jobs_file(data: bytes, limits: JobLimits) -> JobsFile | Failure:
 
 
 def is_zone(value: object) -> bool:
-    """Say whether a value names a time zone `zoneinfo` knows, other than localtime."""
-    if not isinstance(value, str) or value in ("", "localtime"):
+    """Say whether a value is a time zone's name, spelled as the zone database has it.
+
+    `localtime` is never a zone's name: it is whatever the Mac is set to.
+    Nor is a name the database keeps apart from its zones, such as one
+    under `posix/` or `right/`, though `zoneinfo` can open its file.
+    """
+    if not isinstance(value, str) or value == "localtime":
         return False
-    try:
-        ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError, OSError):
-        return False
-    return True
+    # The names are read from the database's folders, and not checked by
+    # opening the zone's file: a Mac's disk ignores case, so the file of
+    # "pacific/chatham" opens there, and a name saved so fails on a disk
+    # that keeps case apart.
+    return value in available_timezones()
 
 
 def _top_level(

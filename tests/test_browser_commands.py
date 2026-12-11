@@ -26,6 +26,7 @@ from lamplighter.app.config import load_config
 from lamplighter.app.main import main
 from lamplighter.app.sign_in_window import Window, saved_state
 from lamplighter.ports import Failure, JsonObject
+from tests.child_env import given_env
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
 from tests.fake_node import fake_node, pipe_folder, seen, signals
@@ -140,7 +141,7 @@ def test_a_sign_in_reads_the_window_through_a_pipe_and_keeps_only_the_site(
     ]
     # Only the fixed environment, a pipe of your own in a folder of your
     # own with nothing beside it, and the folder is gone after.
-    assert noted["env"] == {
+    assert given_env(cast(dict[str, str], noted["env"])) == {
         "HOME": str(tmp_path / "home"),
         "PATH": "/usr/bin:/bin",
         "LC_ALL": "C",
