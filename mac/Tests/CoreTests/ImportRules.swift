@@ -39,6 +39,8 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
     "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),
+    // The workspace's notices of sleep and wake, and the window's, are AppKit's.
+    "WorkspaceEvents.swift": ("WorkspaceEvents", ["AppKit"]),
 ]
 
 /// Words that may stand before `import`, and between it and the module.
