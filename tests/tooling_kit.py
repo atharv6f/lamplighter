@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from lamplighter.adapters import FakeExecutor
-from lamplighter.adapters.builtin_tools import BuiltinUndoer
+from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
 from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
 from lamplighter.ports import BlobStore, Command, ExecResult, Failure, ToolProvider
@@ -63,8 +63,9 @@ def undoing_tooling_for(
     given = tooling_for(config, tools, answer)
 
     def build(blobs: BlobStore) -> Tooling:
-        undoer = BuiltinUndoer(config.tools.work_dir, blobs)
-        return dataclasses.replace(given(blobs), undoer=undoer, close=undoer.close)
+        folder = open_work_folder(config.tools.work_dir)
+        undoer = BuiltinUndoer(folder, blobs)
+        return dataclasses.replace(given(blobs), undoer=undoer, close=folder.close)
 
     return build
 

@@ -31,11 +31,12 @@ class Refused:
 class WorkFolder:
     """The work folder: its resolved path, and a handle opened on it once.
 
-    Each walk starts from a handle of its own on the root, which
-    `open_root` gives. A walk that a cancel left running in a thread may
-    begin after `close`. It is refused then, so it never starts from the
-    number the handle had, which the process may since have given to
-    another folder.
+    The tools, the folder copies and the undoer on one folder can share
+    one, which whoever opened it closes. Each walk starts from a handle of
+    its own on the root, which `open_root` gives. A walk that a cancel left
+    running in a thread may begin after `close`. It is refused then, so it
+    never starts from the number the handle had, which the process may
+    since have given to another folder.
     """
 
     def __init__(self, root: str, fd: int) -> None:

@@ -25,7 +25,8 @@ from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES
 from lamplighter.app import undo as undo_module
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.config import load_config
-from lamplighter.app.main import builtin_tooling, main
+from lamplighter.app.main import builtin_tooling, main, undo_parts
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.undo import (
     MOST_PATHS_SHOWN,
@@ -51,7 +52,9 @@ from lamplighter.ports import (
     PutBack,
     Undoer,
 )
+from tests.open_handles import handles_on
 from tests.pending_undo_kit import pending_undo
+from tests.redaction_kit import NO_SECRETS
 from tests.run_history import SESSION
 from tests.test_undo_made_up import DELETE, connector_change
 from tests.undo_kit import FailingPutBack, Undoing, tree, undoing
@@ -483,6 +486,23 @@ def test_the_entry_point_finishes_a_cut_off_undo_on_the_real_store(
     assert path.read_bytes() == OLD
 
 
+def test_main_s_undoer_holds_the_work_folder_only_while_the_command_runs(
+    tmp_path: Path,
+) -> None:
+    config = load_config(Path(settings(tmp_path, tmp_path / "work")))
+    (tmp_path / "work").mkdir()
+    work = Path(config.tools.work_dir)
+    parts = undo_parts(config, FakeSecrets({}), NO_SECRETS)
+
+    opened = parts.undoer(InMemoryBlobStore(10_000))
+    assert not isinstance(opened, Failure), opened
+    with opened as undoer:
+        assert handles_on(work) == 1
+        now = asyncio.run(undoer.now())
+    assert not isinstance(now, Failure), now
+    assert handles_on(work) == 0
+
+
 def test_the_built_in_tools_give_the_undoer_of_their_work_folder(
     tmp_path: Path,
 ) -> None:
@@ -491,8 +511,9 @@ def test_the_built_in_tools_give_the_undoer_of_their_work_folder(
     (tmp_path / "work" / "a.txt").write_bytes(OLD)
     blobs = InMemoryBlobStore(10_000)
 
+    work = SharedWorkFolder(config.tools.work_dir)
     with contextlib.closing(
-        builtin_tooling(config, SystemClock(), closed_web())(blobs)
+        builtin_tooling(config, SystemClock(), closed_web(), work)(blobs)
     ) as built:
         assert built.undoer is not None
         now = asyncio.run(built.undoer.now())

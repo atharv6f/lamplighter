@@ -38,7 +38,11 @@ from lamplighter.adapters import (
     ScriptedTools,
     SystemClock,
 )
-from lamplighter.adapters.builtin_tools import BuiltinTools, FolderCopies
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    FolderCopies,
+    open_work_folder,
+)
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteInbox, open_database
 from lamplighter.app.chat import Tooling, chat
@@ -396,14 +400,12 @@ def builtin_tooling(
             if walled
             else DirectExecutor(Path(tools.work_dir), clock, record.parent / KILLS)
         )
-        copies = FolderCopies(tools.work_dir, blobs)
-        made = BuiltinTools(tools, blobs, executor, clock, NO_WEB, copies=copies)
-
-        def close() -> None:
-            made.close()
-            copies.close()
-
-        return Tooling(RecordedTools(made, record), executor, close=close)
+        folder = open_work_folder(tools.work_dir)
+        copies = FolderCopies(folder, blobs)
+        made = BuiltinTools(
+            tools, blobs, executor, clock, NO_WEB, work=folder, copies=copies
+        )
+        return Tooling(RecordedTools(made, record), executor, close=folder.close)
 
     return build
 
