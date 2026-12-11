@@ -1,7 +1,6 @@
 """The service's side of the terminal's socket: the peer check, frames and chats."""
 
 import asyncio
-import contextlib
 import json
 import os
 import socket
@@ -12,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from lamplighter.adapters.owner_socket import OwnerConnection
+from lamplighter.adapters.stream_lines import close_writer, read_line, within_bound
 from lamplighter.ports import (
     Capabilities,
     Clock,
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     is_id,
     utc_text,
 )
+from lamplighter.ports.owner_link import FRAME_BYTES, NewConnection
 
 SOCKET_FILE = "service.sock"
 # macOS keeps a socket's path in a field of 104 bytes, the last one a zero.
@@ -32,10 +34,6 @@ MAX_PATH_BYTES = 103
 # A line from a chat is at most what one read of the terminal gives.
 MAX_LINE_BYTES = 65_536
 VERSION = 1
-# The longest a frame waits for a chat to read what is sent before it.
-# A chat that stops reading, such as one put in the background, is cut
-# off then, so it cannot hold the service's other sends.
-WRITE_BOUND_S = 5.0
 # The same channel as a chat in its own process, so a session carries on
 # whichever way the terminal reached it.
 CHANNEL = "terminal"
@@ -312,12 +310,14 @@ class TerminalConnection:
         writer: asyncio.StreamWriter,
         clock: Clock,
         ids: IdSource,
+        first_line: bytes | None = None,
     ) -> None:
-        """Read frames from `reader` and write them to `writer`."""
+        """Read frames from `reader`, `first_line` first if given; write to `writer`."""
         self.clock = clock
         self.ids = ids
         self._reader = reader
         self._writer = writer
+        self._first_line: bytes | None = first_line
 
     @property
     def closed(self) -> bool:
@@ -407,10 +407,12 @@ class TerminalConnection:
 
     async def read_frame(self) -> dict[str, JsonValue] | None:
         """Give the next frame, or None at the end or at a line that does not read."""
-        try:
-            line = await self._reader.readuntil(b"\n")
-        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError):
-            # The stream's limit refuses a line longer than MAX_LINE_BYTES.
+        line, self._first_line = self._first_line, None
+        if line is None:
+            line = await read_line(self._reader)
+        # The socket takes the owner link's longer lines, so this wire keeps
+        # its own bound. The line's ending is not counted.
+        if not line or len(line) - 1 > MAX_LINE_BYTES:
             return None
         try:
             frame = json.loads(line.decode("utf-8"))
@@ -428,7 +430,7 @@ class TerminalConnection:
         data = json.dumps(frame, ensure_ascii=False).encode("utf-8") + b"\n"
         try:
             self._writer.write(data)
-            drained = await _within(self._writer.drain(), self.clock)
+            drained = await within_bound(self._writer.drain(), self.clock)
         except OSError:
             self._writer.close()
             return False
@@ -440,11 +442,7 @@ class TerminalConnection:
 
     async def close(self) -> None:
         """End the connection, at once when the chat does not read what is left."""
-        self._writer.close()
-        # The other end may have gone first: the connection is ended either way.
-        with contextlib.suppress(OSError):
-            if not await _within(self._writer.wait_closed(), self.clock):
-                self._writer.transport.abort()
+        await close_writer(self._writer, self.clock)
 
 
 class SocketTerminals:
@@ -457,8 +455,12 @@ class SocketTerminals:
     - The socket's path is at most 103 bytes, or `open` refuses it.
     - An old file at the path is removed first, and `close` removes the
       file the service made.
-    - Each connection is handed to `handle` once its peer is checked, and
-      is closed once `handle` returns.
+    - Two wires share the socket, told apart by a connection's first line.
+      A line that is a JSON object with `jsonrpc` starts the owner link,
+      served by `owner_link`'s connection. Any other is the first frame of
+      a chat, and that connection is handed to `handle`.
+    - Each connection is served once its peer is checked, and is closed
+      once it is done.
     """
 
     def __init__(
@@ -468,8 +470,14 @@ class SocketTerminals:
         ids: IdSource,
         own_uid: int,
         peer_uid: Callable[[socket.socket], int | None] = read_peer_uid,
+        owner_link: NewConnection | None = None,
     ) -> None:
-        """Serve at `path`; `peer_uid` reads the user id at the other end."""
+        """Serve at `path`; `peer_uid` reads the user id at the other end.
+
+        With no `owner_link` the socket serves chats alone, and a JSON-RPC
+        line is a first frame that does not read.
+        """
+        self._owner_link = owner_link
         self._path = path
         self._clock = clock
         self._ids = ids
@@ -494,7 +502,7 @@ class SocketTerminals:
         try:
             self._path.unlink(missing_ok=True)
             self._server = await asyncio.start_unix_server(
-                connected, self._path, limit=MAX_LINE_BYTES
+                connected, self._path, limit=FRAME_BYTES
             )
         except OSError as error:
             return self._failed(
@@ -508,14 +516,20 @@ class SocketTerminals:
         writer: asyncio.StreamWriter,
         handle: Callable[[TerminalConnection], Awaitable[None]],
     ) -> None:
-        connection = TerminalConnection(reader, writer, self._clock, self._ids)
         try:
             connected = writer.get_extra_info("socket")
             if self._peer_uid(connected) != self._own_uid:
                 return
-            await handle(connection)
+            first = await read_line(reader)
+            if self._owner_link is not None and starts_owner_link(first):
+                link = self._owner_link()
+                await OwnerConnection(reader, writer, link, self._clock).serve(first)
+                return
+            await handle(
+                TerminalConnection(reader, writer, self._clock, self._ids, first)
+            )
         finally:
-            await connection.close()
+            await close_writer(writer, self._clock)
 
     async def close(self) -> None:
         """Stop taking connections, end every chat, and remove the socket file."""
@@ -526,7 +540,7 @@ class SocketTerminals:
         # asyncio removes the socket file it made, once it is closed.
         server.close()
         server.close_clients()
-        if not await _within(server.wait_closed(), self._clock):
+        if not await within_bound(server.wait_closed(), self._clock):
             # A chat that does not read keeps its connection open.
             server.abort_clients()
             await server.wait_closed()
@@ -635,17 +649,10 @@ _ASKS: dict[str, Callable[[int, dict[str, JsonValue]], FirstFrame | None]] = {
 }
 
 
-async def _within(work: Awaitable[None], clock: Clock) -> bool:
-    # Says whether `work` ended within WRITE_BOUND_S on `clock`; it is
-    # cancelled when it did not.
-    done = asyncio.ensure_future(work)
-    bound = asyncio.ensure_future(clock.sleep(WRITE_BOUND_S))
+def starts_owner_link(line: bytes) -> bool:
+    """Say whether a first line starts the owner link: an object with `jsonrpc`."""
     try:
-        await asyncio.wait({done, bound}, return_when=asyncio.FIRST_COMPLETED)
-    finally:
-        bound.cancel()
-    if not done.done():
-        done.cancel()
+        found = json.loads(line)
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return False
-    done.result()
-    return True
+    return isinstance(found, dict) and "jsonrpc" in found

@@ -30,13 +30,13 @@ from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     MAX_PATH_BYTES,
     SOCKET_FILE,
-    WRITE_BOUND_S,
     DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
     read_peer_uid,
 )
+from lamplighter.adapters.stream_lines import WRITE_BOUND_S
 from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
 from lamplighter.app.config import Instance
 from lamplighter.app.safe_mode import SAFE_NOTICE
@@ -565,6 +565,53 @@ def test_a_line_of_the_longest_length_is_taken(short_tmp: Path) -> None:
         await chat.read()
         await chat.write({"type": "line", "id": "line-1", "text": text})
         assert await chat.read() == {"type": "ack", "id": "line-1"}
+
+    scene(served, play())
+
+
+def hello_line(length: int) -> bytes:
+    """Give a chat's first frame of `length` bytes, padded with spaces."""
+    head = json.dumps(
+        {"v": 1, "type": "hello", "session": TERM, "private": False}
+    ).encode()
+    return head + b" " * (length - len(head)) + b"\n"
+
+
+def test_a_first_frame_of_the_longest_length_is_taken(short_tmp: Path) -> None:
+    # The socket takes the owner link's longer lines, so the first frame,
+    # read before the wire is known, is held to this wire's own bound.
+    served = Served(short_tmp)
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write_raw(hello_line(MAX_LINE_BYTES))
+        attached = await chat.read()
+        assert attached is not None and attached["type"] == "attached"
+
+    scene(served, play())
+
+
+def test_a_first_frame_one_byte_too_long_closes_the_chat(short_tmp: Path) -> None:
+    served = Served(short_tmp)
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write_raw(hello_line(MAX_LINE_BYTES + 1))
+        assert await chat.read() is None
+        assert served.link.channel_of(TERM) is None
+
+    scene(served, play())
+
+
+def test_a_json_rpc_line_is_a_bad_first_frame_when_no_owner_link_is_served(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp)
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write({"jsonrpc": "2.0", "id": 1, "method": "link.hello"})
+        assert await chat.read() is None
 
     scene(served, play())
 

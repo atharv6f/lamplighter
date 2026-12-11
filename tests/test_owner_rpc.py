@@ -97,8 +97,10 @@ def test_a_refusal_is_an_error_with_the_refusal_as_its_data() -> None:
 @pytest.mark.parametrize("method", ["watch.open", "watch.close", "made_up.call"])
 def test_the_links_gates_decide_in_their_order(method: str) -> None:
     async def scenario() -> list[object]:
-        connection = FakeService().connect()
-        before = await answer(connection, Request(1, method, {}))
+        service = FakeService()
+        before = await answer(service.connect(), Request(1, method, {}))
+        # A call before hello ends its connection, so hello comes on another.
+        connection = service.connect()
         hello = {"protocols": [1], "client": {"name": "test", "version": "1"}}
         await answer(connection, Request(2, "link.hello", hello))
         after = await answer(connection, Request(3, method, {}))

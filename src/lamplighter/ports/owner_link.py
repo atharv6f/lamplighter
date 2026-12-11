@@ -18,6 +18,15 @@ from lamplighter.ports.owner_records import (
 )
 from lamplighter.ports.owner_wire import Unfit
 
+# The sizes a client must keep to, given in `link.hello`. They are the
+# contract's examples taken as first values, not measured ones.
+# The longest line, in bytes, either side may send, not counting its line feed.
+FRAME_BYTES = 1_048_576
+# The most records a list gives in one page.
+PAGE = 200
+# The longest text, in characters, sent whole. A longer one is cut.
+TEXT_CHARS = 16_000
+
 # A refusal carries the fields of the contract's `ErrorData`: a kind, whether
 # anything changed, a fixed reason, a message for the owner, and maybe a wait,
 # a challenge and more facts. It is the contract's record, so the two cannot
@@ -70,8 +79,8 @@ class OwnerLink(Protocol):
       and test scripts. The service answers. It never calls a client except
       through the watch stream.
     - Takes in: calls named in `owner_records.CALLS`, each with its params as
-      plain JSON. The first call is `hello`. Every call before it is refused
-      with `bad_request`.
+      plain JSON. The first call is `hello`. A call before it is refused with
+      `bad_request`, and the connection ends there.
     - Gives out: records for reads, a result for an act, and for the watch a
       snapshot and then a stream of changes, each with its `pos`, and signals.
     - Errors: a `Refusal` with the failure's kind, whether anything changed, a
@@ -102,6 +111,9 @@ class OwnerLink(Protocol):
     - `act`'s result holds `at_pos`, the newest `pos` once the act was saved,
       so a client that has applied that `pos` has seen the act's changes.
     - A connection has at most one watch open at a time.
+    - Once a connection has ended, by either side, every call on it gives
+      `connection_ended()`. A client opens a new connection, and repeats an
+      act with the same `request_id`, since the act may have been saved.
     """
 
     async def hello(self, params: LinkHelloParams) -> LinkHelloReturns | Refusal:
@@ -146,3 +158,25 @@ def bad_request(unfit: Unfit) -> Refusal:
     """Give the refusal of params that do not fit their call, naming where."""
     where = unfit.where or "the params"
     return refusal("bad_request", f"{where}: {unfit.problem}.")
+
+
+def connection_ended() -> Refusal:
+    """Give the refusal of a call on a connection that has ended.
+
+    Nothing says whether the call reached the service, so its effect is
+    unknown. The reason is the one a service gives while it cannot act yet,
+    because the client's next step is the same: try again on a new
+    connection, which also says whether the service is starting.
+    """
+    return Refusal(
+        kind="unavailable",
+        effect="unknown",
+        reason="not_ready",
+        message=MarkedText(
+            text="The connection to the service has ended. It may be stopping "
+            "or starting.",
+            source="harness",
+            unseen=(),
+            cut=False,
+        ),
+    )

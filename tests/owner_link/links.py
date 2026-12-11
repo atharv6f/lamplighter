@@ -3,14 +3,22 @@
 Every law takes the `link_under_test` fixture and runs once for each entry of
 `LINKS`. A law moves the world only through `World`, which each link
 implements its own way: the fake sets a value, the real link drives the
-service's own parts.
+service's own parts. The fake also runs behind the socket's server and
+client, so every law that goes through the port's methods also checks that
+the two adapters carry the link unchanged. A law that calls `answer` reads
+its request before any adapter, so the socket's own tests cover that wire.
 """
 
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
+from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.ports.owner_link import NewConnection
 from tests.owner_link.fake import FakeService
+from tests.owner_link.served import served
 
 
 class World(Protocol):
@@ -29,10 +37,28 @@ class LinkUnderTest:
     world: World
 
 
-def fake_link() -> LinkUnderTest:
-    """Give the in-memory fake."""
+# Given a folder with a short path, for a socket, a link is up for the block.
+type LinkMaker = Callable[[Path], AbstractContextManager[LinkUnderTest]]
+
+
+@contextmanager
+def fake_link(folder: Path) -> Generator[LinkUnderTest]:
+    """Give the in-memory fake, called directly."""
     service = FakeService()
-    return LinkUnderTest(connect=service.connect, world=service.world)
+    yield LinkUnderTest(connect=service.connect, world=service.world)
 
 
-LINKS = {"fake": fake_link}
+@contextmanager
+def fake_through_the_socket(folder: Path) -> Generator[LinkUnderTest]:
+    """Give the fake behind the socket's server, reached by the socket's client."""
+    service = FakeService()
+    with served(folder, service.connect) as path:
+        yield LinkUnderTest(
+            connect=lambda: OwnerSocketClient(path), world=service.world
+        )
+
+
+LINKS: dict[str, LinkMaker] = {
+    "fake": fake_link,
+    "fake through the socket": fake_through_the_socket,
+}
