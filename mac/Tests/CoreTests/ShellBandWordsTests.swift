@@ -44,6 +44,9 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
     #expect(ShellBand.reconnecting.words(in: london) == "Reconnecting")
     #expect(ShellBand.catchingUp.words(in: london) == "Catching up")
     #expect(
+        ShellBand.notKnown(ServiceState(rawValue: "made_up")).words(in: london)
+            == "Lamplighter is in a state this app does not know:")
+    #expect(
         ShellBand.readAgain.words(in: london)
             == "A change could not be read. What this app shows was read again from Lamplighter.")
 }

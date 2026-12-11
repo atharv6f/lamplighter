@@ -32,8 +32,13 @@ private let alive = Time(Date(timeIntervalSince1970: 1_796_825_760))
     #expect(shellBands(state: .starting, source: .main, store: store()) == [.starting])
     #expect(shellBands(state: .reconnecting, source: .main, store: store()) == [.reconnecting])
     #expect(shellBands(state: .catchingUp, source: .main, store: store()) == [.catchingUp])
+    let unknown = ServiceState(rawValue: "made_up")
+    #expect(
+        shellBands(state: .notKnown(unknown), source: .main, store: store())
+            == [.notKnown(unknown)])
     for state: WatcherState in [
         .serving, .connecting, .notRunning(since: alive), .notSetUp(.neverRan),
+        .cannotTalk(.noAnswers),
     ] {
         #expect(shellBands(state: state, source: .main, store: store()) == [], "\(state)")
     }
