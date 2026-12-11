@@ -229,3 +229,6 @@ class FailingOnType:
 
     async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
         return await self.inner.tail(after_pos, limit)
+
+    async def head(self) -> int | Failure:
+        return await self.inner.head()

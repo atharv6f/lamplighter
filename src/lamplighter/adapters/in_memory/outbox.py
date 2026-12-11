@@ -150,16 +150,25 @@ class InMemoryOutbox:
     async def rows_of(self, session_id: str) -> tuple[OutboxRow, ...] | Failure:
         """Give where each message of the session stands, oldest first."""
         return tuple(
-            OutboxRow(
-                out_id=out_id,
-                state=row.state,
-                reason=row.reason,
-                enqueued_at=row.enqueued_at,
-                sent_at=row.sent_at,
-            )
+            _outbox_row(out_id, row)
             for out_id, row in self._rows.items()
             if row.outbound.session_id == session_id
         )
+
+    async def row(self, out_id: str) -> OutboxRow | None | Failure:
+        """Give where one message stands, or None when it was never enqueued."""
+        found = self._rows.get(out_id)
+        return None if found is None else _outbox_row(out_id, found)
+
+
+def _outbox_row(out_id: str, row: _Row) -> OutboxRow:
+    return OutboxRow(
+        out_id=out_id,
+        state=row.state,
+        reason=row.reason,
+        enqueued_at=row.enqueued_at,
+        sent_at=row.sent_at,
+    )
 
 
 def _ended(row: _Row) -> Failure:

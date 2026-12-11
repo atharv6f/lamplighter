@@ -16,7 +16,7 @@ from lamplighter.adapters.builtin_tools import (
 from lamplighter.adapters.builtin_tools.file_change import file_check
 from lamplighter.adapters.builtin_tools.settings import ToolSettings
 from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
-from lamplighter.adapters.builtin_tools.work_paths import open_work_folder, path_target
+from lamplighter.adapters.builtin_tools.work_paths import WorkFolder, path_target
 from lamplighter.ports import (
     ActionClass,
     BlobStore,
@@ -59,11 +59,11 @@ _TARGET_KEYS = {
 class BuiltinTools:
     """The tools that work in the work folder. Satisfies ToolProvider.
 
-    Every file is reached from one handle on the work folder, opened when
-    the provider is made, and its blocking work runs in a worker thread. A
-    file change waits for its thread, even when it is cancelled, so it
-    always answers with what the thread did. While that thread runs, a
-    second change to the same file is refused. Searches and commands run
+    Every file is reached from the handle on the work folder it is given,
+    which its caller opened and closes, and its blocking work runs in a
+    worker thread. A file change waits for its thread, even when it is
+    cancelled, so it always answers with what the thread did. While that
+    thread runs, a second change to the same file is refused. Searches and commands run
     through the Executor, behind its wall. `load_skill` is listed only when
     there is at least one skill to load. With `copies`, the work folder is
     copied before each command, so the command can be undone.
@@ -78,15 +78,23 @@ class BuiltinTools:
         web: web_fetch.WebAccess,
         skills: tuple[load_skill.LoadableSkill, ...] = (),
         *,
+        work: WorkFolder,
         copies: FolderCopies | None,
     ) -> None:
         """Work as the settings say. Keep old copies and read cut results in `blobs`.
 
-        `copies` is None where a copy would not be whole, as in a trial,
-        whose commands write outside the work folder in their container.
+        `work` is the handle on the settings' work folder. Raises ValueError
+        when it is on another folder, as the wall would then guard a folder
+        the tools do not work in. `copies` is None where a copy would not
+        be whole, as in a trial, whose commands write outside the work
+        folder in their container.
         """
+        if work.root != settings.work_dir:
+            raise ValueError(
+                f"the tools' handle is on {work.root}, not on {settings.work_dir}"
+            )
         self._settings = settings
-        self._work = open_work_folder(settings.work_dir)
+        self._work = work
         self._blobs = blobs
         self._executor = executor
         self._clock = clock
@@ -94,10 +102,6 @@ class BuiltinTools:
         self._skills = skills
         self._copies = copies
         self._entries = builtin_entries(settings, skills)
-
-    def close(self) -> None:
-        """Close the handle on the work folder. No tool is called after."""
-        self._work.close()
 
     def is_writing(self) -> bool:
         """Say whether a change's thread in the folder has not ended, by any tools."""

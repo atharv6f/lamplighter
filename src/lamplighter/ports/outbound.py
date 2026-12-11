@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.ports.owner_records import Place
+
 # Why a question is answered only by typing its code, not by a press: the
 # change cannot be undone, the session has read text from outside, or the
 # change sets up a job or a skill that outlasts the session.
@@ -54,7 +56,9 @@ class Outbound:
     `notice` is a short line from the harness, a `reply` is the model's own
     text, and an `approval_request` is a question about one action, with
     its `approval`. Only a reply has a `stamp`. `maybe_duplicate` is set
-    when this copy may not be the first.
+    when this copy may not be the first. `place` sends the row to the Mac
+    or the phone whatever its session's place; None, as on every row
+    saved before it existed, leaves that to the session.
     """
 
     out_id: str
@@ -64,6 +68,7 @@ class Outbound:
     maybe_duplicate: bool = False
     approval: ApprovalAsk | None = None
     stamp: Stamp | None = None
+    place: Place | None = None
     v: int = 1
 
 

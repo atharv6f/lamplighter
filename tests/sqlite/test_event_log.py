@@ -85,3 +85,17 @@ def test_every_payload_is_saved_as_its_saved_json(tmp_path: Path) -> None:
     run(log_on(connection).append("sess-a", [note("café")], 0))
     (text,) = connection.execute("SELECT payload FROM events").fetchone()
     assert text == '{"text":"café"}'
+
+
+def test_the_head_does_not_go_back_when_the_newest_rows_are_deleted(
+    tmp_path: Path,
+) -> None:
+    # A session's delete removes its rows; a watcher resumed from the head
+    # must not be handed a position that a later event will take again.
+    connection = opened(tmp_path / "state.db")
+    log = log_on(connection)
+    run(log.append("sess-a", [note()], 0))
+    run(log.append("sess-b", [note(), note()], 0))
+    before = run(log.head())
+    connection.execute("DELETE FROM events WHERE session_id = 'sess-b'")
+    assert run(log.head()) == before

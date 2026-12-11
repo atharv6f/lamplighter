@@ -3,10 +3,10 @@
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, is_zone
 
 OWNER_FILE = "owner.toml"
 # Telegram's docs say an id fits in 52 bits.
@@ -25,15 +25,13 @@ class Owner:
 def zone_of(name: str) -> ZoneInfo | Failure:
     """Give the zone of that name, or say it is not one.
 
-    `localtime` is refused: it is whatever the Mac is set to at the moment,
-    so the times of jobs would move when the Mac's setting does.
+    The name is checked as the jobs file's zone is. `localtime` is refused:
+    it is whatever the Mac is set to at the moment, so the times of jobs
+    would move when the Mac's setting does.
     """
-    if name != "localtime":
-        try:
-            return ZoneInfo(name)
-        except (ZoneInfoNotFoundError, ValueError):
-            pass
-    return _invalid(f"{name!r} is not a time zone name, such as Europe/Lisbon.")
+    if not is_zone(name):
+        return _invalid(f"{name!r} is not a time zone name, such as Europe/Lisbon.")
+    return ZoneInfo(name)
 
 
 def read_owner(folder: Path) -> Owner | None | Failure:

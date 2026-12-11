@@ -47,7 +47,7 @@ from lamplighter.adapters import (
     MadeUpWorld,
     WorldTools,
 )
-from lamplighter.adapters.builtin_tools import BuiltinUndoer
+from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -98,6 +98,7 @@ from lamplighter.ports import (
     Failure,
     JobLedger,
     JobResult,
+    JobSkip,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -841,13 +842,14 @@ def _parts(
         if world.folder is None:
             return Tooling(tools, counted, check=check)
         on_folder = CountedTools(world.folder.tools(blobs, _nobody_arrives), counter)
-        undoer = BuiltinUndoer(config.tools.work_dir, blobs)
+        folder = open_work_folder(config.tools.work_dir)
+        undoer = BuiltinUndoer(folder, blobs)
         return Tooling(
             on_folder,
             counted,
             CountedUndoer(undoer, counter),
             check,
-            close=undoer.close,
+            close=folder.close,
         )
 
     # The settings' config is the one in use, and no scenario stores
@@ -1055,6 +1057,9 @@ class TicksSeen:
 
     async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
         return await self._inner.newest_ok(job_id)
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        return await self._inner.skips()
 
 
 class _WakeWatched:

@@ -51,6 +51,7 @@ from lamplighter.ports import (
 )
 from tests.broker_world import oauth_item
 from tests.config_kit import put_in_use
+from tests.open_handles import handles_on
 from tests.redaction_kit import keychain_with_key
 from tests.run_history import SPEC
 from tests.stub_tools import StubTools
@@ -305,11 +306,15 @@ def test_a_private_chat_is_built_with_no_connector(
     monkeypatch.setattr(main_module, "chat", no_chat)
     nothing = (tmp_path / "typed").open("w+")
     monkeypatch.setattr("sys.stdin", nothing)
-    settings = tmp_path / "lamplighter.toml"
+    # The chat's tools share one handle on its work folder, so the folders
+    # are those of the configs the test builds below, which the settings
+    # file may not hold.
+    settings = tmp_path / "settings" / "lamplighter.toml"
+    settings.parent.mkdir()
     settings.write_text(
-        SETTINGS.read_text().replace(
-            'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
-        )
+        SETTINGS.read_text()
+        .replace('dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"')
+        .replace("~/lamplighter-work", str(tmp_path / "store-work"))
     )
     put_in_use(settings)
     try:
@@ -322,10 +327,16 @@ def test_a_private_chat_is_built_with_no_connector(
     # and the others' with them.
     config, blobs = config_in(tmp_path), InMemoryBlobStore(10)
     Path(config.tools.work_dir).mkdir()
-    args[4](config, blobs)
+    private = args[4](config, blobs)
     assert joined == []
-    args[3](config, blobs)
+    shown = args[3](config, blobs)
     assert joined == [config]
+    # Both sets reach the work folder through the chat's one handle.
+    assert handles_on(Path(config.tools.work_dir)) == 1
+    private.close()
+    shown.close()
+    asyncio.run(closed(shown))
+    assert handles_on(Path(config.tools.work_dir)) == 0
     # Each sign-in the broker reads is added to the chat's own scrub, the
     # one its stores, logs and tracebacks use.
     [on_new_secret] = handed

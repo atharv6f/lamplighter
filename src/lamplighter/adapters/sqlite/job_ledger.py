@@ -9,6 +9,7 @@ from lamplighter.ports import (
     END_STATES,
     DeliverTo,
     Failure,
+    JobSkip,
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
@@ -68,13 +69,7 @@ class SqliteJobLedger:
             return refused
 
         def body(connection: sqlite3.Connection) -> None:
-            # A key already saved fails the insert, and the whole
-            # transaction with it, as `conflict`.
-            connection.executemany(
-                f"INSERT INTO occurrences ({_COLUMNS})"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [_values(row) for row in rows],
-            )
+            insert_occurrences(connection, rows)
             connection.executemany(
                 "INSERT INTO horizons (job_id, at) VALUES (?, ?)"
                 " ON CONFLICT (job_id) DO UPDATE SET at = excluded.at",
@@ -199,6 +194,34 @@ class SqliteJobLedger:
         if isinstance(found, Failure) or found is None:
             return found
         return _row(found)
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        """Give every due time you asked to skip, by job id, then due time."""
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT job_id, due_at FROM job_skips ORDER BY job_id, due_at"
+            ).fetchall(),
+        )
+        if isinstance(found, Failure):
+            return found
+        return tuple(JobSkip(job_id=job_id, due_at=due_at) for job_id, due_at in found)
+
+
+def insert_occurrences(
+    connection: sqlite3.Connection, rows: Sequence[OccurrenceRow]
+) -> None:
+    """Write checked rows of the ledger inside a transaction the caller holds.
+
+    A key already saved fails the insert, and the whole transaction with
+    it, as `conflict`. Every writer of ledger rows in this package uses it.
+    """
+    connection.executemany(
+        f"INSERT INTO occurrences ({_COLUMNS})"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [_values(row) for row in rows],
+    )
 
 
 def _values(row: OccurrenceRow) -> tuple[object, ...]:

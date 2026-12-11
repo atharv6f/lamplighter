@@ -1,0 +1,1909 @@
+// swift-format-ignore-file
+// Written by scripts/owner_records_swift.py from contract/owner_link.json.
+// Do not edit it by hand: change the schema file and run `make records`.
+
+import Foundation
+
+/// What kind of call a call is.
+public enum CallKind: String, Sendable {
+    /// The first call on every connection.
+    case hello
+    /// A call that changes nothing.
+    case read
+    /// A call that changes something. It carries a request id.
+    case act
+    /// The call that opens or closes the stream.
+    case watch
+}
+
+/// One call of the link, as the contract lists it.
+public struct CallRow: Sendable, Equatable {
+    /// The call's name, as sent: `session.rename`.
+    public let name: String
+    /// What kind of call it is.
+    public let kind: CallKind
+    /// The capability the service lists when it offers the call.
+    public let capability: String
+    /// For an act: what a yes takes, `none`, `press` or `strong`, or `service` when
+    /// the service decides each time. Nil for a call that is not an act.
+    public let confirm: String?
+    /// For an act: what safe mode does with it, `works`, `refused` or `kept`.
+    public let safeMode: String?
+    /// The reasons the call may be refused with, besides those any call may give.
+    public let reasons: [String]
+}
+
+/// A call, with the types of its params and its result, so a caller cannot
+/// send one call's params or read another call's result.
+public struct Call<Params: Codable & Sendable, Returns: Codable & Sendable>: Sendable {
+    /// The call's row of the table.
+    public let row: CallRow
+}
+
+/// Every call of the link.
+public enum Calls {
+    /// The first call on every connection. Nothing else is answered before it. It settles the
+    /// protocol version and says what this service can do.
+    public static let linkHello =
+        Call<LinkHelloParams, LinkHelloReturns>(
+        row: CallRow(
+            name: "link.hello",
+            kind: CallKind.hello,
+            capability: "link",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["version_not_spoken"]))
+
+    /// The service's status at one moment, and the mark of every collection.
+    public static let statusGet =
+        Call<StatusGetParams, StatusGetReturns>(
+        row: CallRow(
+            name: "status.get",
+            kind: CallKind.read,
+            capability: "link",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Start this connection's one stream. The answer is a snapshot. After it the service sends
+    /// `watch.changes` for every saved change after the client's place, then `watch.caught_up`,
+    /// then goes on with changes and signals as they happen.
+    public static let watchOpen =
+        Call<WatchOpenParams, WatchOpenReturns>(
+        row: CallRow(
+            name: "watch.open",
+            kind: CallKind.watch,
+            capability: "watch",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["already_watching"]))
+
+    /// Stop the stream on this connection. Calls go on working.
+    public static let watchClose =
+        Call<WatchCloseParams, WatchCloseReturns>(
+        row: CallRow(
+            name: "watch.close",
+            kind: CallKind.watch,
+            capability: "watch",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Say that a message to the owner has been shown on this Mac. A client sends it for every
+    /// message it draws that carries an `out_id`. The first receipt marks the outbox row sent when
+    /// the row's place is the Mac. A later one, or one for a row whose place is the phone, changes
+    /// nothing.
+    public static let deliveryShown =
+        Call<DeliveryShownParams, DeliveryShownReturns>(
+        row: CallRow(
+            name: "delivery.shown",
+            kind: CallKind.act,
+            capability: "watch",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Everything that needs the owner now, worked out in one place so that the home line, the menu
+    /// bar, the side menu and Activity always agree.
+    public static let attentionList =
+        Call<AttentionListParams, AttentionListReturns>(
+        row: CallRow(
+            name: "attention.list",
+            kind: CallKind.read,
+            capability: "watch",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The service's notices, newest first. New ones also arrive on the stream.
+    public static let noticeList =
+        Call<NoticeListParams, NoticeListReturns>(
+        row: CallRow(
+            name: "notice.list",
+            kind: CallKind.read,
+            capability: "notices",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The long pieces of work running now, and the ones that ended lately.
+    public static let operationList =
+        Call<OperationListParams, OperationListReturns>(
+        row: CallRow(
+            name: "operation.list",
+            kind: CallKind.read,
+            capability: "operations",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One piece of work, with its result once it has ended.
+    public static let operationGet =
+        Call<OperationGetParams, OperationGetReturns>(
+        row: CallRow(
+            name: "operation.get",
+            kind: CallKind.read,
+            capability: "operations",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Stop a piece of work. What it has saved so far stays.
+    public static let operationCancel =
+        Call<OperationCancelParams, OperationCancelReturns>(
+        row: CallRow(
+            name: "operation.cancel",
+            kind: CallKind.act,
+            capability: "operations",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Sessions, newest activity first. Every channel's sessions are in it.
+    public static let sessionList =
+        Call<SessionListParams, SessionListReturns>(
+        row: CallRow(
+            name: "session.list",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One session's summary.
+    public static let sessionGet =
+        Call<SessionGetParams, SessionGetReturns>(
+        row: CallRow(
+            name: "session.get",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// A page of a session's timeline, with the runs its items belong to. Newest page first;
+    /// `before` walks back.
+    public static let sessionTimeline =
+        Call<SessionTimelineParams, SessionTimelineReturns>(
+        row: CallRow(
+            name: "session.timeline",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Start a chat with its first message. The session and the message are saved together, so
+    /// there is never an empty session.
+    public static let sessionStart =
+        Call<SessionStartParams, SessionStartReturns>(
+        row: CallRow(
+            name: "session.start",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "kept",
+            reasons: ["local_model_down", "cap_reached"]))
+
+    /// Send a message to a session. It is saved before the call returns. Sent while a run is open,
+    /// it joins that run or starts the next, as today. Sent while a question is open, it sets the
+    /// question aside.
+    public static let sessionSend =
+        Call<SessionSendParams, SessionSendReturns>(
+        row: CallRow(
+            name: "session.send",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "kept",
+            reasons: ["local_model_down", "cap_reached", "session_gone"]))
+
+    /// Stop a session's open run. It ends as `cancelled`, and what it had already done stays in the
+    /// record.
+    public static let sessionStop =
+        Call<SessionStopParams, SessionStopReturns>(
+        row: CallRow(
+            name: "session.stop",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Every message that is saved and has not started a run, oldest first. In safe mode these are
+    /// the kept messages, shown before leaving it so that a stale request is a choice and not a
+    /// surprise.
+    public static let sessionWaiting =
+        Call<SessionWaitingParams, SessionWaitingReturns>(
+        row: CallRow(
+            name: "session.waiting",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Take back a message that has not started a run yet, such as one kept in safe mode. The
+    /// session's record keeps that it was sent and taken back, and it will not run.
+    public static let sessionTakeBack =
+        Call<SessionTakeBackParams, SessionTakeBackReturns>(
+        row: CallRow(
+            name: "session.take_back",
+            kind: CallKind.act,
+            capability: "safe_mode_messages",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["already_running"]))
+
+    /// Change a session's permission mode. The change is saved in the session's record.
+    public static let sessionSetMode =
+        Call<SessionSetModeParams, SessionSetModeReturns>(
+        row: CallRow(
+            name: "session.set_mode",
+            kind: CallKind.act,
+            capability: "modes",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed"]))
+
+    /// Move where a session's replies and questions are pushed: "Carry this on here". The move is
+    /// saved, so it survives a restart.
+    public static let sessionMove =
+        Call<SessionMoveParams, SessionMoveReturns>(
+        row: CallRow(
+            name: "session.move",
+            kind: CallKind.act,
+            capability: "reply_place",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["private_stays", "phone_not_paired"]))
+
+    /// Give a session a name, or take its name away.
+    public static let sessionRename =
+        Call<SessionRenameParams, SessionRenameReturns>(
+        row: CallRow(
+            name: "session.rename",
+            kind: CallKind.act,
+            capability: "manage_sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// File a session in a folder, or take it out of its folder. A folder only groups: it changes
+    /// nothing about what a session may do.
+    public static let sessionFile =
+        Call<SessionFileParams, SessionFileReturns>(
+        row: CallRow(
+            name: "session.file",
+            kind: CallKind.act,
+            capability: "manage_sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Write a session's saved data to a folder on this Mac. Nothing leaves the Mac.
+    public static let sessionExport =
+        Call<SessionExportParams, SessionExportReturns>(
+        row: CallRow(
+            name: "session.export",
+            kind: CallKind.act,
+            capability: "manage_sessions",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Delete a session's saved data from this Mac. It always exports first, as today. The service
+    /// saves that the session was deleted before it removes anything. It cannot be undone, and it
+    /// takes power from nobody, so it is a press on a control that says so.
+    public static let sessionDelete =
+        Call<SessionDeleteParams, SessionDeleteReturns>(
+        row: CallRow(
+            name: "session.delete",
+            kind: CallKind.act,
+            capability: "manage_sessions",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown", "run_open", "not_settled"]))
+
+    /// One run.
+    public static let runGet =
+        Call<RunGetParams, RunGetReturns>(
+        row: CallRow(
+            name: "run.get",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One step in full: the call as saved, the decision on it, and what came back.
+    public static let runStep =
+        Call<RunStepParams, RunStepReturns>(
+        row: CallRow(
+            name: "run.step",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What a run changed, from the action ledger and never from the model's words.
+    public static let runChanges =
+        Call<RunChangesParams, RunChangesReturns>(
+        row: CallRow(
+            name: "run.changes",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One action's changes path by path: what each was before and what it became.
+    public static let runChange =
+        Call<RunChangeParams, RunChangeReturns>(
+        row: CallRow(
+            name: "run.change",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Mark runs as seen by the owner: runs that could not be checked, and passes worth a second
+    /// look. An unchecked run leaves what needs the owner and still counts as not checked
+    /// everywhere runs are counted. A second-look pass keeps its reasons and leaves the home line.
+    /// It approves no action.
+    public static let runMarkSeen =
+        Call<RunMarkSeenParams, RunMarkSeenReturns>(
+        row: CallRow(
+            name: "run.mark_seen",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Run a job's occurrence or a chat's last message again, as a new run. The old run stays in
+    /// the record.
+    public static let runAgain =
+        Call<RunAgainParams, RunAgainReturns>(
+        row: CallRow(
+            name: "run.again",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["cap_reached", "local_model_down"]))
+
+    /// Answer one question by its id. A yes to a `strong` question carries its proof. A no never
+    /// needs one. The first answer saved is the one that counts, and it closes the question when a
+    /// worker takes it. Most often that is within the call, and the result shows the question
+    /// closed. When the worker is busy with another session, the result shows the question still
+    /// open with `answer_waiting` set, and its ending arrives on the stream. A later answer changes
+    /// nothing and says so. If the question closes another way before the worker reaches the
+    /// answer, because it ran out or an earlier message set it aside, that ending stands and the
+    /// answer is not used. In safe mode nothing can act on an answer, so it is refused: a question
+    /// left open by a kill is closed with its run when the service next starts normally, and no
+    /// answer means no.
+    public static let questionAnswer =
+        Call<QuestionAnswerParams, QuestionAnswerReturns>(
+        row: CallRow(
+            name: "question.answer",
+            kind: CallKind.act,
+            capability: "sessions",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["not_open", "proof_needed", "proof_refused", "changed_since_shown"]))
+
+    /// Past questions with how each ended, newest first.
+    public static let questionHistory =
+        Call<QuestionHistoryParams, QuestionHistoryReturns>(
+        row: CallRow(
+            name: "question.history",
+            kind: CallKind.read,
+            capability: "sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Work out what an undo would do, without doing any of it. The plan says for every action in
+    /// scope whether it will be put back, has changed since, or cannot be undone, and why.
+    public static let undoPlan =
+        Call<UndoPlanParams, UndoPlanReturns>(
+        row: CallRow(
+            name: "undo.plan",
+            kind: CallKind.read,
+            capability: "undo",
+            confirm: nil,
+            safeMode: nil,
+            reasons: ["run_open"]))
+
+    /// Do exactly the plan that was shown. If anything in its scope changed since, nothing is
+    /// undone and the owner is shown a new plan.
+    public static let undoApply =
+        Call<UndoApplyParams, UndoApplyReturns>(
+        row: CallRow(
+            name: "undo.apply",
+            kind: CallKind.act,
+            capability: "undo",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["changed_since_shown", "run_open"]))
+
+    /// The folders, in the owner's order.
+    public static let folderList =
+        Call<FolderListParams, FolderListReturns>(
+        row: CallRow(
+            name: "folder.list",
+            kind: CallKind.read,
+            capability: "folders",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Make a folder.
+    public static let folderCreate =
+        Call<FolderCreateParams, FolderCreateReturns>(
+        row: CallRow(
+            name: "folder.create",
+            kind: CallKind.act,
+            capability: "folders",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Rename a folder.
+    public static let folderRename =
+        Call<FolderRenameParams, FolderRenameReturns>(
+        row: CallRow(
+            name: "folder.rename",
+            kind: CallKind.act,
+            capability: "folders",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Remove a folder. Its sessions are kept and no longer filed.
+    public static let folderRemove =
+        Call<FolderRemoveParams, FolderRemoveReturns>(
+        row: CallRow(
+            name: "folder.remove",
+            kind: CallKind.act,
+            capability: "folders",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search
+    /// leaves the Mac or is saved.
+    public static let searchFind =
+        Call<SearchFindParams, SearchFindReturns>(
+        row: CallRow(
+            name: "search.find",
+            kind: CallKind.read,
+            capability: "manage_sessions",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The five columns of Activity, read at one moment so that they agree. A card is never moved
+    /// by a client: the record moves it.
+    public static let activityBoard =
+        Call<ActivityBoardParams, ActivityBoardReturns>(
+        row: CallRow(
+            name: "activity.board",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The jobs in force, and any draft not yet saved.
+    public static let jobList =
+        Call<JobListParams, JobListReturns>(
+        row: CallRow(
+            name: "job.list",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One job.
+    public static let jobGet =
+        Call<JobGetParams, JobGetReturns>(
+        row: CallRow(
+            name: "job.get",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Occurrences from the run ledger, newest first: one row for every time a job was due, whether
+    /// or not it ran.
+    public static let jobRuns =
+        Call<JobRunsParams, JobRunsReturns>(
+        row: CallRow(
+            name: "job.runs",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One day, hour by hour: what was due and how it went, what is running, and what is still to
+    /// come.
+    public static let jobDay =
+        Call<JobDayParams, JobDayReturns>(
+        row: CallRow(
+            name: "job.day",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// What a job's runs used against what they were allowed, added up, so that its limits can be
+    /// fitted to them.
+    public static let jobUse =
+        Call<JobUseParams, JobUseReturns>(
+        row: CallRow(
+            name: "job.use",
+            kind: CallKind.read,
+            capability: "jobs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Run a job now, once, beside its schedule. It is a new row in the run ledger and counts
+    /// against the caps.
+    public static let jobRunNow =
+        Call<JobRunNowParams, JobRunNowReturns>(
+        row: CallRow(
+            name: "job.run_now",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["cap_reached", "local_model_down", "job_running"]))
+
+    /// Skip one due time of a job. The ledger records it as skipped by the owner.
+    public static let jobSkip =
+        Call<JobSkipParams, JobSkipReturns>(
+        row: CallRow(
+            name: "job.skip",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["job_running"]))
+
+    /// Pause a job. It takes power away, so it is a press.
+    public static let jobPause =
+        Call<JobPauseParams, JobPauseReturns>(
+        row: CallRow(
+            name: "job.pause",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Turn a paused job back on. It always takes the stronger confirmation.
+    public static let jobResume =
+        Call<JobResumeParams, JobResumeReturns>(
+        row: CallRow(
+            name: "job.resume",
+            kind: CallKind.act,
+            capability: "jobs",
+            confirm: "strong",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// Remove a job. Its past runs stay in the record, and its id is never used again.
+    public static let jobRemove =
+        Call<JobRemoveParams, JobRemoveReturns>(
+        row: CallRow(
+            name: "job.remove",
+            kind: CallKind.act,
+            capability: "job_edit",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["job_running"]))
+
+    /// Draft a new job or a change to one from a form. The service drafts or re-drafts the check
+    /// and tries it on planted cases, which takes a while, so this starts an operation. Nothing is
+    /// in force until the draft is saved.
+    public static let jobDraft =
+        Call<JobDraftParams, JobDraftReturns>(
+        row: CallRow(
+            name: "job.draft",
+            kind: CallKind.act,
+            capability: "job_edit",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["bad_job", "private_stays", "cap_reached", "local_model_down"]))
+
+    /// Put a draft in force, exactly as it was shown. The service writes the jobs file. A job
+    /// cannot be saved without a check.
+    public static let jobSave =
+        Call<JobSaveParams, JobSaveReturns>(
+        row: CallRow(
+            name: "job.save",
+            kind: CallKind.act,
+            capability: "job_edit",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "check_not_ready"]))
+
+    /// Throw a draft away.
+    public static let jobDiscardDraft =
+        Call<JobDiscardDraftParams, JobDiscardDraftReturns>(
+        row: CallRow(
+            name: "job.discard_draft",
+            kind: CallKind.act,
+            capability: "job_edit",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// One check, with what its last try caught.
+    public static let checkGet =
+        Call<CheckGetParams, CheckGetReturns>(
+        row: CallRow(
+            name: "check.get",
+            kind: CallKind.read,
+            capability: "checks",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Try a check on its planted cases again. It changes what the check counts as, never the
+    /// check.
+    public static let checkTry =
+        Call<CheckTryParams, CheckTryReturns>(
+        row: CallRow(
+            name: "check.try",
+            kind: CallKind.act,
+            capability: "checks",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: []))
+
+    /// The week's fixed sample of 10 runs that passed, and the rates from every label so far.
+    public static let auditSample =
+        Call<AuditSampleParams, AuditSampleReturns>(
+        row: CallRow(
+            name: "audit.sample",
+            kind: CallKind.read,
+            capability: "audit",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Label a run right or wrong. A label is given once and never changed. Labelling a run that
+    /// could not be checked also takes it out of what needs the owner.
+    public static let auditLabel =
+        Call<AuditLabelParams, AuditLabelReturns>(
+        row: CallRow(
+            name: "audit.label",
+            kind: CallKind.act,
+            capability: "audit",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["already_labelled"]))
+
+    /// Rehearse a job once. Every change and every outward action, outward reads too, is refused.
+    /// It uses a model and counts against the caps.
+    public static let jobRehearse =
+        Call<JobRehearseParams, JobRehearseReturns>(
+        row: CallRow(
+            name: "job.rehearse",
+            kind: CallKind.act,
+            capability: "rehearsal",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["cap_reached", "local_model_down"]))
+
+    /// The facts, held ones first.
+    public static let memoryList =
+        Call<MemoryListParams, MemoryListReturns>(
+        row: CallRow(
+            name: "memory.list",
+            kind: CallKind.read,
+            capability: "memory",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One fact, where it came from, and the replies it shaped.
+    public static let memoryGet =
+        Call<MemoryGetParams, MemoryGetReturns>(
+        row: CallRow(
+            name: "memory.get",
+            kind: CallKind.read,
+            capability: "memory",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Add a fact in the owner's own words. It is used at once.
+    public static let memoryAdd =
+        Call<MemoryAddParams, MemoryAddReturns>(
+        row: CallRow(
+            name: "memory.add",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["bad_fact"]))
+
+    /// Keep or discard a held fact. One that is kept stays marked as having come after outside
+    /// text.
+    public static let memoryDecide =
+        Call<MemoryDecideParams, MemoryDecideReturns>(
+        row: CallRow(
+            name: "memory.decide",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown"]))
+
+    /// Say a fact is still true. It sets when the fact was last confirmed.
+    public static let memoryConfirm =
+        Call<MemoryConfirmParams, MemoryConfirmReturns>(
+        row: CallRow(
+            name: "memory.confirm",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Forget a fact, or every fact that came from one session. It is no longer used. The fact's
+    /// row stays, marked forgotten, so the record of what shaped past replies stays true.
+    public static let memoryForget =
+        Call<MemoryForgetParams, MemoryForgetReturns>(
+        row: CallRow(
+            name: "memory.forget",
+            kind: CallKind.act,
+            capability: "memory",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Run the memory test. It works in a throwaway store, grades in code, and uses a model, so it
+    /// counts against the caps.
+    public static let memoryTest =
+        Call<MemoryTestParams, MemoryTestReturns>(
+        row: CallRow(
+            name: "memory.test",
+            kind: CallKind.act,
+            capability: "memory_test",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["cap_reached", "local_model_down"]))
+
+    /// The last memory test's result.
+    public static let memoryTestLast =
+        Call<MemoryTestLastParams, MemoryTestLastReturns>(
+        row: CallRow(
+            name: "memory.test_last",
+            kind: CallKind.read,
+            capability: "memory_test",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Every skill: in use, suggested, on trial, waiting, and left out.
+    public static let skillList =
+        Call<SkillListParams, SkillListReturns>(
+        row: CallRow(
+            name: "skill.list",
+            kind: CallKind.read,
+            capability: "skills",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One skill's text as the config in use holds it, so that what is read is what Lamplighter is
+    /// given, and its earlier texts.
+    public static let skillGet =
+        Call<SkillGetParams, SkillGetReturns>(
+        row: CallRow(
+            name: "skill.get",
+            kind: CallKind.read,
+            capability: "skills",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Save a skill the owner wrote or edited by hand. It is in use at once, and its earlier text
+    /// is kept. The text is the owner's own words; a skill pasted in from someone else is not
+    /// supported, and the app says so.
+    public static let skillSave =
+        Call<SkillSaveParams, SkillSaveReturns>(
+        row: CallRow(
+            name: "skill.save",
+            kind: CallKind.act,
+            capability: "skills",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_skill"]))
+
+    /// Put an earlier text of the owner's own skill back in use.
+    public static let skillGoBack =
+        Call<SkillGoBackParams, SkillGoBackReturns>(
+        row: CallRow(
+            name: "skill.go_back",
+            kind: CallKind.act,
+            capability: "skills",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed"]))
+
+    /// Remove a skill from use. It takes power away, so it is a press. Its texts are kept.
+    public static let skillRemove =
+        Call<SkillRemoveParams, SkillRemoveReturns>(
+        row: CallRow(
+            name: "skill.remove",
+            kind: CallKind.act,
+            capability: "skills",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed"]))
+
+    /// The candidates: the one in rollout first, then the suggested, then the ended.
+    public static let candidateList =
+        Call<CandidateListParams, CandidateListReturns>(
+        row: CallRow(
+            name: "candidate.list",
+            kind: CallKind.read,
+            capability: "improvement",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One candidate with all its evidence, shown before anything is done: the change in full, each
+    /// gate decision, and each stage's report.
+    public static let candidateGet =
+        Call<CandidateGetParams, CandidateGetReturns>(
+        row: CallRow(
+            name: "candidate.get",
+            kind: CallKind.read,
+            capability: "improvement",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Start a candidate's trial: the gate on both sets of tasks, then its rollout. It spends from
+    /// the loop's monthly limits.
+    public static let candidateTry =
+        Call<CandidateTryParams, CandidateTryReturns>(
+        row: CallRow(
+            name: "candidate.try",
+            kind: CallKind.act,
+            capability: "improvement",
+            confirm: "strong",
+            safeMode: "refused",
+            reasons: ["confirmation_needed", "changed_since_shown", "loop_limit", "another_in_rollout"]))
+
+    /// Put a candidate in use. `not_measured` puts one in use without its trial: a separate, named
+    /// choice whose challenge says "Not measured".
+    public static let candidatePromote =
+        Call<CandidatePromoteParams, CandidatePromoteReturns>(
+        row: CallRow(
+            name: "candidate.promote",
+            kind: CallKind.act,
+            capability: "improvement",
+            confirm: "strong",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "stage_not_done"]))
+
+    /// Take a candidate out of its rollout, or stop a wait. It takes power away, so it is a press.
+    public static let candidateWithdraw =
+        Call<CandidateWithdrawParams, CandidateWithdrawReturns>(
+        row: CallRow(
+            name: "candidate.withdraw",
+            kind: CallKind.act,
+            capability: "improvement",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// The loop at a glance: the config in use, the candidate in rollout, the limits, the wait and
+    /// every move so far.
+    public static let improvementGet =
+        Call<ImprovementGetParams, ImprovementGetReturns>(
+        row: CallRow(
+            name: "improvement.get",
+            kind: CallKind.read,
+            capability: "improvement",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Go back to the version before the one in use. The one left is out of use for good.
+    public static let improvementGoBack =
+        Call<ImprovementGoBackParams, ImprovementGoBackReturns>(
+        row: CallRow(
+            name: "improvement.go_back",
+            kind: CallKind.act,
+            capability: "improvement",
+            confirm: "strong",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// Change the loop's own settings: the wait, the monthly limits, and running trials only while
+    /// idle and on power.
+    public static let improvementSet =
+        Call<ImprovementSetParams, ImprovementSetReturns>(
+        row: CallRow(
+            name: "improvement.set",
+            kind: CallKind.act,
+            capability: "improvement",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed"]))
+
+    /// The stored versions, newest use first, and how the owner's draft stands.
+    public static let configList =
+        Call<ConfigListParams, ConfigListReturns>(
+        row: CallRow(
+            name: "config.list",
+            kind: CallKind.read,
+            capability: "configs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The difference between two versions, part by part. `draft` names the owner's draft.
+    public static let configDiff =
+        Call<ConfigDiffParams, ConfigDiffReturns>(
+        row: CallRow(
+            name: "config.diff",
+            kind: CallKind.read,
+            capability: "configs",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Store the owner's draft and put it in use. The record keeps that the owner did it by hand.
+    public static let configUseDraft =
+        Call<ConfigUseDraftParams, ConfigUseDraftReturns>(
+        row: CallRow(
+            name: "config.use_draft",
+            kind: CallKind.act,
+            capability: "configs",
+            confirm: "strong",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_draft"]))
+
+    /// The book of experiments, newest first.
+    public static let experimentList =
+        Call<ExperimentListParams, ExperimentListReturns>(
+        row: CallRow(
+            name: "experiment.list",
+            kind: CallKind.read,
+            capability: "experiments",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One experiment in full: every row the book has for it, and each task that changed.
+    public static let experimentGet =
+        Call<ExperimentGetParams, ExperimentGetReturns>(
+        row: CallRow(
+            name: "experiment.get",
+            kind: CallKind.read,
+            capability: "experiments",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Start a coding session on a repository, in a new copy, with its first message.
+    public static let codeStart =
+        Call<CodeStartParams, CodeStartReturns>(
+        row: CallRow(
+            name: "code.start",
+            kind: CallKind.act,
+            capability: "coding",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["no_such_repo", "cap_reached", "local_model_down", "copy_problem"]))
+
+    /// Start a review of one pull request, or of a branch against a base. It needs no message.
+    public static let codeReview =
+        Call<CodeReviewParams, CodeReviewReturns>(
+        row: CallRow(
+            name: "code.review",
+            kind: CallKind.act,
+            capability: "coding",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["no_such_repo", "no_github_name", "cap_reached", "local_model_down", "copy_problem"]))
+
+    /// Start a new coding session in a copy from before.
+    public static let codeCarryOn =
+        Call<CodeCarryOnParams, CodeCarryOnReturns>(
+        row: CallRow(
+            name: "code.carry_on",
+            kind: CallKind.act,
+            capability: "coding",
+            confirm: "none",
+            safeMode: "refused",
+            reasons: ["copy_held", "private_stays", "copy_problem"]))
+
+    /// The working copies, each with the session that holds it.
+    public static let copyList =
+        Call<CopyListParams, CopyListReturns>(
+        row: CallRow(
+            name: "copy.list",
+            kind: CallKind.read,
+            capability: "coding",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// A copy's change against its base: each file, and the change's text.
+    public static let copyChanges =
+        Call<CopyChangesParams, CopyChangesReturns>(
+        row: CallRow(
+            name: "copy.changes",
+            kind: CallKind.read,
+            capability: "coding",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Discard a copy and everything in it that was not pushed. The owner sees what is removed and
+    /// types the copy's name again; the service compares the name. It cannot be undone. It is
+    /// refused in safe mode, as today, because the service has not read which runs hold which copy.
+    public static let copyDiscard =
+        Call<CopyDiscardParams, CopyDiscardReturns>(
+        row: CallRow(
+            name: "copy.discard",
+            kind: CallKind.act,
+            capability: "coding",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["changed_since_shown", "copy_held", "name_differs"]))
+
+    /// The repositories in the settings. With none, no session can code.
+    public static let repoList =
+        Call<RepoListParams, RepoListReturns>(
+        row: CallRow(
+            name: "repo.list",
+            kind: CallKind.read,
+            capability: "coding",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Read a folder the owner chose and say what a repository there would be: its default branch,
+    /// its remote and its name on GitHub. It changes nothing.
+    public static let repoLook =
+        Call<RepoLookParams, RepoLookReturns>(
+        row: CallRow(
+            name: "repo.look",
+            kind: CallKind.read,
+            capability: "repos",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Add a repository, or change one. The service writes the settings and takes the change up
+    /// with no restart.
+    public static let repoSave =
+        Call<RepoSaveParams, RepoSaveReturns>(
+        row: CallRow(
+            name: "repo.save",
+            kind: CallKind.act,
+            capability: "repos",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_repo"]))
+
+    /// Take a repository out of the settings. Its copies stay until they are discarded.
+    public static let repoRemove =
+        Call<RepoRemoveParams, RepoRemoveReturns>(
+        row: CallRow(
+            name: "repo.remove",
+            kind: CallKind.act,
+            capability: "repos",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// The connector servers and whether each can be used.
+    public static let connectorList =
+        Call<ConnectorListParams, ConnectorListReturns>(
+        row: CallRow(
+            name: "connector.list",
+            kind: CallKind.read,
+            capability: "connectors",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// One connector tool by tool, with every line that is new or changed since the copy the owner
+    /// approved.
+    public static let connectorGet =
+        Call<ConnectorGetParams, ConnectorGetReturns>(
+        row: CallRow(
+            name: "connector.get",
+            kind: CallKind.read,
+            capability: "connectors",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Approve a connector's tools exactly as they were shown. The connector is used from the next
+    /// run, with no restart.
+    public static let connectorApprove =
+        Call<ConnectorApproveParams, ConnectorApproveReturns>(
+        row: CallRow(
+            name: "connector.approve",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "strong",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// Switch one tool of a connector on or off. After a change the tools are looked over once more
+    /// before the connector is used.
+    public static let connectorSetTool =
+        Call<ConnectorSetToolParams, ConnectorSetToolReturns>(
+        row: CallRow(
+            name: "connector.set_tool",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed"]))
+
+    /// Check that a connector's sign-in works, by one harmless call to its server. Also call it
+    /// after the owner has signed in, so that the service reads the new sign-in from the Keychain.
+    public static let connectorCheck =
+        Call<ConnectorCheckParams, ConnectorCheckReturns>(
+        row: CallRow(
+            name: "connector.check",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Sign a connector out. Its sign-in is removed from the Keychain.
+    public static let connectorSignOut =
+        Call<ConnectorSignOutParams, ConnectorSignOutReturns>(
+        row: CallRow(
+            name: "connector.sign_out",
+            kind: CallKind.act,
+            capability: "connectors",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// The web sites the browser may read, and which are signed in.
+    public static let siteList =
+        Call<SiteListParams, SiteListReturns>(
+        row: CallRow(
+            name: "site.list",
+            kind: CallKind.read,
+            capability: "sites",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Remove a site's saved sign-in.
+    public static let siteSignOut =
+        Call<SiteSignOutParams, SiteSignOutReturns>(
+        row: CallRow(
+            name: "site.sign_out",
+            kind: CallKind.act,
+            capability: "sites",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Say that the owner has just signed in to a site in the sign-in window, so that the service
+    /// reads the saved sign-in again.
+    public static let siteTookSignIn =
+        Call<SiteTookSignInParams, SiteTookSignInReturns>(
+        row: CallRow(
+            name: "site.took_sign_in",
+            kind: CallKind.act,
+            capability: "sites",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// The owner's settings.
+    public static let settingsGet =
+        Call<SettingsGetParams, SettingsGetReturns>(
+        row: CallRow(
+            name: "settings.get",
+            kind: CallKind.read,
+            capability: "settings",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Change the owner's settings. Only the fields given change.
+    public static let settingsSet =
+        Call<SettingsSetParams, SettingsSetReturns>(
+        row: CallRow(
+            name: "settings.set",
+            kind: CallKind.act,
+            capability: "settings",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
+
+    /// The owner's rules in order, the three fixed rules, and how long a question stays open.
+    public static let ruleList =
+        Call<RuleListParams, RuleListReturns>(
+        row: CallRow(
+            name: "rule.list",
+            kind: CallKind.read,
+            capability: "rules",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Try a rule against the owner's past questions before it applies. It changes nothing.
+    public static let ruleTry =
+        Call<RuleTryParams, RuleTryReturns>(
+        row: CallRow(
+            name: "rule.try",
+            kind: CallKind.read,
+            capability: "rules",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Add a rule or change one. It is a change to the config in use: the service changes the
+    /// owner's draft and puts it in use in one step. If the draft already differed from the config
+    /// in use, the challenge lists every difference, because all of it goes in use.
+    public static let rulePut =
+        Call<RulePutParams, RulePutReturns>(
+        row: CallRow(
+            name: "rule.put",
+            kind: CallKind.act,
+            capability: "rules",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
+
+    /// Remove one of the owner's rules.
+    public static let ruleRemove =
+        Call<RuleRemoveParams, RuleRemoveReturns>(
+        row: CallRow(
+            name: "rule.remove",
+            kind: CallKind.act,
+            capability: "rules",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// The owner's standing instructions: words the model reads every time. A rule is enforced;
+    /// these are not.
+    public static let instructionsGet =
+        Call<InstructionsGetParams, InstructionsGetReturns>(
+        row: CallRow(
+            name: "instructions.get",
+            kind: CallKind.read,
+            capability: "rules",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Save the owner's standing instructions.
+    public static let instructionsSave =
+        Call<InstructionsSaveParams, InstructionsSaveReturns>(
+        row: CallRow(
+            name: "instructions.save",
+            kind: CallKind.act,
+            capability: "rules",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "bad_setting"]))
+
+    /// The models, whether each answers now, and which work uses which.
+    public static let modelList =
+        Call<ModelListParams, ModelListReturns>(
+        row: CallRow(
+            name: "model.list",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Choose which model does the work that is not private. It is a change to the config in use.
+    public static let modelChoose =
+        Call<ModelChooseParams, ModelChooseReturns>(
+        row: CallRow(
+            name: "model.choose",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_key", "no_local_model"]))
+
+    /// Compare another model on this Mac with the one in use. It takes a long while and uses the
+    /// Mac's memory.
+    public static let modelCompare =
+        Call<ModelCompareParams, ModelCompareReturns>(
+        row: CallRow(
+            name: "model.compare",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: []))
+
+    /// The comparisons run so far.
+    public static let modelCompared =
+        Call<ModelComparedParams, ModelComparedReturns>(
+        row: CallRow(
+            name: "model.compared",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Cost and runs by day, the day's caps and the limits of a run.
+    public static let usageGet =
+        Call<UsageGetParams, UsageGetReturns>(
+        row: CallRow(
+            name: "usage.get",
+            kind: CallKind.read,
+            capability: "usage",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Change the day's caps or the limits of a run. The service takes the change up with no
+    /// restart.
+    public static let usageSetCaps =
+        Call<UsageSetCapsParams, UsageSetCapsReturns>(
+        row: CallRow(
+            name: "usage.set_caps",
+            kind: CallKind.act,
+            capability: "usage",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "bad_setting"]))
+
+    /// What left this Mac in a period, one by one and summed by kind.
+    public static let privacyLeft =
+        Call<PrivacyLeftParams, PrivacyLeftReturns>(
+        row: CallRow(
+            name: "privacy.left",
+            kind: CallKind.read,
+            capability: "privacy",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Whether all work is kept on this Mac, since when, and what is held now.
+    public static let privacyKeepHere =
+        Call<PrivacyKeepHereParams, PrivacyKeepHereReturns>(
+        row: CallRow(
+            name: "privacy.keep_here",
+            kind: CallKind.read,
+            capability: "privacy",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Keep all work on this Mac, or stop doing so. While it is on nothing goes to a paid model, no
+    /// web page is read, no account tool is used and nothing is pushed. Messages to the phone and
+    /// the heartbeat still go out. It is saved, so it survives a restart.
+    public static let privacySetKeepHere =
+        Call<PrivacySetKeepHereParams, PrivacySetKeepHereReturns>(
+        row: CallRow(
+            name: "privacy.set_keep_here",
+            kind: CallKind.act,
+            capability: "privacy",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown"]))
+
+    /// The walls and the nets, and the threat model's own list of what they do not stop.
+    public static let protectionList =
+        Call<ProtectionListParams, ProtectionListReturns>(
+        row: CallRow(
+            name: "protection.list",
+            kind: CallKind.read,
+            capability: "protections",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Run a safety drill on the trial copy: planted attempts to get past each wall, to watch.
+    /// Nothing of the real store is touched.
+    public static let protectionDrill =
+        Call<ProtectionDrillParams, ProtectionDrillReturns>(
+        row: CallRow(
+            name: "protection.drill",
+            kind: CallKind.act,
+            capability: "protections",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: []))
+
+    /// The secrets by name, and whether each is set.
+    public static let secretList =
+        Call<SecretListParams, SecretListReturns>(
+        row: CallRow(
+            name: "secret.list",
+            kind: CallKind.read,
+            capability: "secrets",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Say that a secret was just put in the Keychain or taken out of it, by name. The service
+    /// reads it again and checks it. The value is not in this call.
+    public static let secretTook =
+        Call<SecretTookParams, SecretTookReturns>(
+        row: CallRow(
+            name: "secret.took",
+            kind: CallKind.act,
+            capability: "secrets",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Scan saved data for any form of a secret. The scan is a net: it can miss a form it does not
+    /// know.
+    public static let secretScan =
+        Call<SecretScanParams, SecretScanReturns>(
+        row: CallRow(
+            name: "secret.scan",
+            kind: CallKind.act,
+            capability: "secrets",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// The phone's pairing.
+    public static let phoneGet =
+        Call<PhoneGetParams, PhoneGetReturns>(
+        row: CallRow(
+            name: "phone.get",
+            kind: CallKind.read,
+            capability: "phone",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Open a pairing. The owner then sends the code to the bot from their phone, and the pairing
+    /// closes itself. The `phone` collection changes when it does.
+    public static let phonePair =
+        Call<PhonePairParams, PhonePairReturns>(
+        row: CallRow(
+            name: "phone.pair",
+            kind: CallKind.act,
+            capability: "phone",
+            confirm: "strong",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "no_token"]))
+
+    /// Unpair the phone. Sessions whose replies went to it move to the Mac.
+    public static let phoneUnpair =
+        Call<PhoneUnpairParams, PhoneUnpairReturns>(
+        row: CallRow(
+            name: "phone.unpair",
+            kind: CallKind.act,
+            capability: "phone",
+            confirm: "press",
+            safeMode: "works",
+            reasons: []))
+
+    /// Leave safe mode. The owner has seen what waits (`session.waiting`); the messages named in
+    /// `set_aside` are taken back and the rest run.
+    public static let serviceResume =
+        Call<ServiceResumeParams, ServiceResumeReturns>(
+        row: CallRow(
+            name: "service.resume",
+            kind: CallKind.act,
+            capability: "safe_mode_messages",
+            confirm: "press",
+            safeMode: "works",
+            reasons: ["changed_since_shown", "not_in_safe_mode"]))
+
+    /// The enrolled keys, the anchors this service takes, and which proofs it takes now.
+    public static let keyList =
+        Call<KeyListParams, KeyListReturns>(
+        row: CallRow(
+            name: "key.list",
+            kind: CallKind.read,
+            capability: "signed_confirmation",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Offer a public key for enrolment. Nothing is enrolled: the answer is a text the key must
+    /// sign, to prove the app really holds it. This guards against a key in the anchor that nothing
+    /// can sign with, which would lock the owner out. One try is open for a key at a time: a new
+    /// offer of the same key replaces the old one.
+    public static let keyOffer =
+        Call<KeyOfferParams, KeyOfferReturns>(
+        row: CallRow(
+            name: "key.offer",
+            kind: CallKind.act,
+            capability: "signed_confirmation",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["bad_request"]))
+
+    /// Take a key into use. The service checks two things: the signature over the enrolment text
+    /// fits the offered key, and that key is in an anchor it takes. From then on it takes only
+    /// `signature` for the stronger confirmation, and a saved notice says a key was enrolled. Every
+    /// open `strong` question comes again on the stream with its new `accepts`, so no client is
+    /// left offering a proof that is no longer taken.
+    public static let keyEnroll =
+        Call<KeyEnrollParams, KeyEnrollReturns>(
+        row: CallRow(
+            name: "key.enroll",
+            kind: CallKind.act,
+            capability: "signed_confirmation",
+            confirm: "none",
+            safeMode: "works",
+            reasons: ["not_anchored", "proof_refused", "challenge_gone"]))
+
+    /// Tell the service the anchor changed, so that it reads it again. A key that is no longer in
+    /// the anchor is dropped, with a saved notice. When the last key goes, the service takes
+    /// `presence` again: going back is possible only through the anchor, so it takes what the
+    /// anchor takes. Open `strong` questions come again on the stream with their new `accepts`.
+    public static let keyTook =
+        Call<KeyTookParams, KeyTookReturns>(
+        row: CallRow(
+            name: "key.took",
+            kind: CallKind.act,
+            capability: "signed_confirmation",
+            confirm: "none",
+            safeMode: "works",
+            reasons: []))
+
+    /// Events of the log as saved, in order.
+    public static let recordEvents =
+        Call<RecordEventsParams, RecordEventsReturns>(
+        row: CallRow(
+            name: "record.events",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// A piece of a saved body: a long tool result, a file's earlier contents, a long change.
+    public static let recordBlob =
+        Call<RecordBlobParams, RecordBlobReturns>(
+        row: CallRow(
+            name: "record.blob",
+            kind: CallKind.read,
+            capability: "run_record",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The exact text a model was sent at one step, built from the event log as saved, with what
+    /// trimming removed. A private chat's text is shown too: it never left this Mac, and neither
+    /// does this page.
+    public static let recordSent =
+        Call<RecordSentParams, RecordSentReturns>(
+        row: CallRow(
+            name: "record.sent",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The safety record: every allow, ask and deny with its rule, every question with how it
+    /// ended, what the detector flagged, and every change of a mode.
+    public static let recordDecisions =
+        Call<RecordDecisionsParams, RecordDecisionsReturns>(
+        row: CallRow(
+            name: "record.decisions",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The address of one run's trace in the trace viewer on this Mac. The app opens it; it draws
+    /// no trace itself.
+    public static let recordTrace =
+        Call<RecordTraceParams, RecordTraceReturns>(
+        row: CallRow(
+            name: "record.trace",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// The day's report: one UTC day counted from the log.
+    public static let recordDay =
+        Call<RecordDayParams, RecordDayReturns>(
+        row: CallRow(
+            name: "record.day",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// How the machinery ran: the cache's share, speed per model, runs ended for repeating
+    /// themselves, cuts of older text, the store's sizes and the programs launchd runs.
+    public static let machineryGet =
+        Call<MachineryGetParams, MachineryGetReturns>(
+        row: CallRow(
+            name: "machinery.get",
+            kind: CallKind.read,
+            capability: "developer",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Find the first step where two runs differ, and what differs between their configs.
+    public static let recordCompare =
+        Call<RecordCompareParams, RecordCompareReturns>(
+        row: CallRow(
+            name: "record.compare",
+            kind: CallKind.read,
+            capability: "reruns",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Find the first stored config at which a job's check began to fail, from its saved runs.
+    public static let recordFirstFailure =
+        Call<RecordFirstFailureParams, RecordFirstFailureReturns>(
+        row: CallRow(
+            name: "record.first_failure",
+            kind: CallKind.read,
+            capability: "reruns",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Send one saved request to the model again and show what it answers. One call, and no tool is
+    /// run.
+    public static let rerunAskAgain =
+        Call<RerunAskAgainParams, RerunAskAgainReturns>(
+        row: CallRow(
+            name: "rerun.ask_again",
+            kind: CallKind.act,
+            capability: "reruns",
+            confirm: "service",
+            safeMode: "refused",
+            reasons: ["confirmation_needed", "cap_reached", "local_model_down", "private_stays"]))
+
+    /// Run again from one step, as a rehearsal: every change and every outward action is refused.
+    /// It never runs on the trial copy, which would move data between stores.
+    public static let rerunFromStep =
+        Call<RerunFromStepParams, RerunFromStepReturns>(
+        row: CallRow(
+            name: "rerun.from_step",
+            kind: CallKind.act,
+            capability: "reruns",
+            confirm: "service",
+            safeMode: "refused",
+            reasons: ["confirmation_needed", "cap_reached", "local_model_down"]))
+
+    /// Start a short run of the kill tests on the trial copy: the service is killed at each write
+    /// and must carry on with nothing lost and nothing done twice.
+    public static let selftestKill =
+        Call<SelftestKillParams, SelftestKillReturns>(
+        row: CallRow(
+            name: "selftest.kill",
+            kind: CallKind.act,
+            capability: "self_tests",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["no_trial_copy"]))
+
+    /// The connection points: each thing the core calls, with the part that fills it now.
+    public static let selftestPoints =
+        Call<SelftestPointsParams, SelftestPointsReturns>(
+        row: CallRow(
+            name: "selftest.points",
+            kind: CallKind.read,
+            capability: "self_tests",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Run a connection point's tests against the owner's own part, and say which promise it
+    /// breaks. It runs on the trial copy.
+    public static let selftestPart =
+        Call<SelftestPartParams, SelftestPartReturns>(
+        row: CallRow(
+            name: "selftest.part",
+            kind: CallKind.act,
+            capability: "self_tests",
+            confirm: "press",
+            safeMode: "refused",
+            reasons: ["no_trial_copy"]))
+
+    /// Every call's row, in the contract's order.
+    public static let all: [CallRow] = [
+        linkHello.row,
+        statusGet.row,
+        watchOpen.row,
+        watchClose.row,
+        deliveryShown.row,
+        attentionList.row,
+        noticeList.row,
+        operationList.row,
+        operationGet.row,
+        operationCancel.row,
+        sessionList.row,
+        sessionGet.row,
+        sessionTimeline.row,
+        sessionStart.row,
+        sessionSend.row,
+        sessionStop.row,
+        sessionWaiting.row,
+        sessionTakeBack.row,
+        sessionSetMode.row,
+        sessionMove.row,
+        sessionRename.row,
+        sessionFile.row,
+        sessionExport.row,
+        sessionDelete.row,
+        runGet.row,
+        runStep.row,
+        runChanges.row,
+        runChange.row,
+        runMarkSeen.row,
+        runAgain.row,
+        questionAnswer.row,
+        questionHistory.row,
+        undoPlan.row,
+        undoApply.row,
+        folderList.row,
+        folderCreate.row,
+        folderRename.row,
+        folderRemove.row,
+        searchFind.row,
+        activityBoard.row,
+        jobList.row,
+        jobGet.row,
+        jobRuns.row,
+        jobDay.row,
+        jobUse.row,
+        jobRunNow.row,
+        jobSkip.row,
+        jobPause.row,
+        jobResume.row,
+        jobRemove.row,
+        jobDraft.row,
+        jobSave.row,
+        jobDiscardDraft.row,
+        checkGet.row,
+        checkTry.row,
+        auditSample.row,
+        auditLabel.row,
+        jobRehearse.row,
+        memoryList.row,
+        memoryGet.row,
+        memoryAdd.row,
+        memoryDecide.row,
+        memoryConfirm.row,
+        memoryForget.row,
+        memoryTest.row,
+        memoryTestLast.row,
+        skillList.row,
+        skillGet.row,
+        skillSave.row,
+        skillGoBack.row,
+        skillRemove.row,
+        candidateList.row,
+        candidateGet.row,
+        candidateTry.row,
+        candidatePromote.row,
+        candidateWithdraw.row,
+        improvementGet.row,
+        improvementGoBack.row,
+        improvementSet.row,
+        configList.row,
+        configDiff.row,
+        configUseDraft.row,
+        experimentList.row,
+        experimentGet.row,
+        codeStart.row,
+        codeReview.row,
+        codeCarryOn.row,
+        copyList.row,
+        copyChanges.row,
+        copyDiscard.row,
+        repoList.row,
+        repoLook.row,
+        repoSave.row,
+        repoRemove.row,
+        connectorList.row,
+        connectorGet.row,
+        connectorApprove.row,
+        connectorSetTool.row,
+        connectorCheck.row,
+        connectorSignOut.row,
+        siteList.row,
+        siteSignOut.row,
+        siteTookSignIn.row,
+        settingsGet.row,
+        settingsSet.row,
+        ruleList.row,
+        ruleTry.row,
+        rulePut.row,
+        ruleRemove.row,
+        instructionsGet.row,
+        instructionsSave.row,
+        modelList.row,
+        modelChoose.row,
+        modelCompare.row,
+        modelCompared.row,
+        usageGet.row,
+        usageSetCaps.row,
+        privacyLeft.row,
+        privacyKeepHere.row,
+        privacySetKeepHere.row,
+        protectionList.row,
+        protectionDrill.row,
+        secretList.row,
+        secretTook.row,
+        secretScan.row,
+        phoneGet.row,
+        phonePair.row,
+        phoneUnpair.row,
+        serviceResume.row,
+        keyList.row,
+        keyOffer.row,
+        keyEnroll.row,
+        keyTook.row,
+        recordEvents.row,
+        recordBlob.row,
+        recordSent.row,
+        recordDecisions.row,
+        recordTrace.row,
+        recordDay.row,
+        machineryGet.row,
+        recordCompare.row,
+        recordFirstFailure.row,
+        rerunAskAgain.row,
+        rerunFromStep.row,
+        selftestKill.row,
+        selftestPoints.row,
+        selftestPart.row,
+    ]
+}
