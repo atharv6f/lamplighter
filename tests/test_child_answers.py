@@ -6,10 +6,10 @@ import dataclasses
 from lamplighter.adapters import MadeUpWorld, ScriptedChannel
 from lamplighter.adapters.in_memory import InMemoryConversations
 from lamplighter.core import RunningSessions, SessionRoots
-from lamplighter.core.approval_step import Waiting
+from lamplighter.core.approval_step import Waiting, answered_payload
 from lamplighter.core.child_answers import to_open_child
 from lamplighter.core.conversation_routing import RouteDeps
-from lamplighter.core.event_types import APPROVAL_ANSWERED
+from lamplighter.core.event_types import APPROVAL_ANSWERED, READ_VERSION
 from lamplighter.core.intake import ChatIntake, run_intake, take_from_chat
 from lamplighter.ports import (
     DeliveryReceipt,
@@ -133,12 +133,8 @@ def test_a_yes_once_the_childs_question_is_answered_is_yours() -> None:
         answered = NewEvent(
             event_id=inbound_event_id("terminal", "y0"),
             type=APPROVAL_ANSWERED,
-            v=1,
-            payload={
-                "approval_id": approval.approval_id,
-                "answer": "yes",
-                "answered_by": "you",
-            },
+            v=READ_VERSION[APPROVAL_ANSWERED],
+            payload=answered_payload(approval.approval_id, "yes", "you"),
             at=AT,
             run_id=events[-1].run_id,
             step=None,

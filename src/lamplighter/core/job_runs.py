@@ -24,6 +24,7 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
     OutboxRow,
@@ -46,7 +47,6 @@ from lamplighter.ports import (
 MAX_REPAIRS = 2
 # The sender of every job's brief: the service itself, which you set up.
 JOB_SENDER = Sender(id="jobs", verified=True)
-_MODE_WORDS = {"on_time": "on time", "catch_up": "as a catch-up"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +166,7 @@ def first_line(
     """
     due = _local(row.due_at, zone)
     run_at = _local(row.claimed_at, zone)
-    mode = _MODE_WORDS[row.mode or "on_time"]
+    mode = _mode_words(row.mode or "on_time")
     coding = ""
     if ask is not None and ask.request is not None:
         coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
@@ -359,3 +359,14 @@ def _local(at: str, zone: ZoneInfo) -> datetime:
 def _text(event: Event, name: str) -> str:
     value = event.payload.get(name)
     return value if isinstance(value, str) else ""
+
+
+def _mode_words(mode: OccurrenceMode) -> str:
+    # A match, so that pyright refuses a new mode that has no words here.
+    match mode:
+        case "on_time":
+            return "on time"
+        case "catch_up":
+            return "as a catch-up"
+        case "by_hand":
+            return "because you started it"

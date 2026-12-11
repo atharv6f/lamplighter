@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from lamplighter.adapters.sqlite import SqliteInbox
-from lamplighter.ports import Accepted
+from lamplighter.ports import Accepted, Failure
 from tests.sqlite.helpers import failure_of, opened, run
 from tests.store_samples import inbound
 
@@ -36,4 +36,18 @@ def test_the_channel_and_native_id_are_saved_beside_the_message(
     run(SqliteInbox(connection, 2_000).accept(inbound("8812")))
     assert connection.execute("SELECT channel, native_id FROM inbox").fetchall() == [
         ("telegram", "8812")
+    ]
+
+
+def test_a_taken_back_row_is_still_pending_and_says_so(tmp_path: Path) -> None:
+    connection = opened(tmp_path / "state.db")
+    inbox = SqliteInbox(connection, 2_000)
+    run(inbox.accept(inbound("1")))
+    run(inbox.accept(inbound("2")))
+    connection.execute("UPDATE inbox SET taken_back = 1 WHERE native_id = '2'")
+    entries = run(inbox.pending())
+    assert not isinstance(entries, Failure)
+    assert [(e.inbound.native_id, e.taken_back) for e in entries] == [
+        ("1", False),
+        ("2", True),
     ]

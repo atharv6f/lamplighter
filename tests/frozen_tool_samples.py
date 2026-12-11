@@ -17,8 +17,9 @@ tests/stores/version_5_verdicts_and_stamps.sql,
 tests/stores/version_5_seen_by_others.sql,
 tests/stores/version_6_first_text_verdicts_and_stamps.sql,
 tests/stores/version_6_verdicts_stamps_and_built_under.sql,
-tests/stores/version_6_first_text_verdicts_stamps_and_built_under.sql and
-tests/stores/version_6_seen_by_others.sql were each made once, by running
+tests/stores/version_6_first_text_verdicts_stamps_and_built_under.sql,
+tests/stores/version_6_seen_by_others.sql and
+tests/stores/version_7_owner_link.sql were each made once, by running
 these chats through the loop of their day on the SQLite adapters and
 dumping the file as SQL. The text files are never edited, and these chats
 are not changed. The test compares the newest file with what the in-memory

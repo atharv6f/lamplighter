@@ -60,8 +60,11 @@ class Outbox(Protocol):
       that approval id, or None.
     - `rows_of` gives every row of a session, in every state, in the order
       they were enqueued.
-    - An `out_id` the outbox never saw is `invalid_input`. An Outbound whose
-      saved JSON is over the size limit is `too_large`.
+    - `row` gives where one row stands, or None for an `out_id` never
+      enqueued.
+    - Any other call with an `out_id` the outbox never saw is
+      `invalid_input`. An Outbound whose saved JSON is over the size limit
+      is `too_large`.
     """
 
     async def enqueue(self, out: Outbound) -> None | Failure:
@@ -98,4 +101,8 @@ class Outbox(Protocol):
 
     async def rows_of(self, session_id: str) -> tuple[OutboxRow, ...] | Failure:
         """Give where each message of the session stands, oldest first."""
+        ...
+
+    async def row(self, out_id: str) -> OutboxRow | None | Failure:
+        """Give where one message stands, or None when it was never enqueued."""
         ...

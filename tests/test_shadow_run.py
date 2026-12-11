@@ -104,6 +104,9 @@ def test_a_read_a_rule_asks_about_is_answered_no_at_once_in_a_rehearsal() -> Non
         "approval_id": request.payload["approval_id"],
         "answer": "no",
         "answered_by": "shadow",
+        "channel": None,
+        "unexpected": False,
+        "proof": None,
     }
     assert answered.seq == request.seq + 1
     assert results(events)[-1]["harness"] == "declined"

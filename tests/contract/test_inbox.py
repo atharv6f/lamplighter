@@ -13,6 +13,7 @@ from lamplighter.ports import (
     Inbound,
     Inbox,
     InboxEntry,
+    SavedProof,
     WorkspaceAsk,
     WorkspaceRequest,
 )
@@ -141,7 +142,59 @@ BROKEN = {
     "v zero": dataclasses.replace(inbound(), v=0),
     "an empty reply_to": dataclasses.replace(inbound(), reply_to=""),
     "a reply_to that is too long": dataclasses.replace(inbound(), reply_to="1" * 257),
-}
+    "an unexpected yes": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        unexpected=True,
+    ),
+    "a proof with a no": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="no",
+        proof=SavedProof(kind="presence", by="touch_id"),
+    ),
+    "a presence proof with no prompt": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(kind="presence"),
+    ),
+    "a presence proof with a key": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(kind="presence", by="touch_id", key="key-1"),
+    ),
+    "a signature proof with no signed text": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(kind="signature", key="key-1", signature="c2ln"),
+    ),
+    "a command that names a skill": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop", skill="notes"
+    ),
+    "an empty skill": dataclasses.replace(inbound(), skill=""),
+    "a presence proof by something else": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(kind="presence", by="face_id"),
+    ),
+    "a signature proof that names a prompt": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(
+            kind="signature", by="touch_id", key="key-1", signature="c2ln",
+            signed_text="yes to ask-3",
+        ),
+    ),
+    "a yes with a proof that names a skill": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(kind="presence", by="touch_id"), skill="notes",
+    ),
+    "a signature proof with an empty key": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(
+            kind="signature", key="", signature="c2ln", signed_text="yes to ask-3"
+        ),
+    ),
+    "a code proof that names a prompt": dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=SavedProof(kind="code", by="touch_id"),
+    ),
+    "a command kept on this Mac": dataclasses.replace(
+        inbound(), kind="command", text="", command="stop", on_this_mac=True
+    ),
+}  # fmt: skip
 
 
 @pytest.mark.parametrize("broken", BROKEN.values(), ids=BROKEN.keys())
@@ -204,3 +257,38 @@ def test_a_message_never_saved_has_no_session(inbox: Inbox) -> None:
     run(inbox.accept(inbound("8812", channel="telegram")))
     assert run(inbox.session_of("telegram", "8813")) is None
     assert run(inbox.session_of("terminal", "8812")) is None
+
+
+ANSWERS = {
+    "a yes with a presence proof": SavedProof(kind="presence", by="touch_id"),
+    "a yes with a code proof": SavedProof(kind="code"),
+    "a yes with a signature proof": SavedProof(
+        kind="signature", key="key-1", signature="c2lnbmVk", signed_text="Yes to q1."
+    ),
+}
+
+
+@pytest.mark.parametrize("proof", ANSWERS.values(), ids=ANSWERS.keys())
+def test_a_yes_keeps_its_proof(inbox: Inbox, proof: SavedProof) -> None:
+    answer = dataclasses.replace(
+        inbound(), kind="approval_answer", approval_id="ask-3", answer="yes",
+        proof=proof,
+    )  # fmt: skip
+    run(inbox.accept(answer))
+    assert [e.inbound for e in pending(inbox)] == [answer]
+
+
+def test_an_unexpected_no_a_skill_and_this_mac_are_kept(inbox: Inbox) -> None:
+    no = dataclasses.replace(
+        inbound("1"), kind="approval_answer", approval_id="ask-3", answer="no",
+        unexpected=True,
+    )  # fmt: skip
+    message = dataclasses.replace(inbound("2"), skill="notes", on_this_mac=True)
+    run(inbox.accept(no))
+    run(inbox.accept(message))
+    assert [e.inbound for e in pending(inbox)] == [no, message]
+
+
+def test_a_message_is_pending_as_not_taken_back(inbox: Inbox) -> None:
+    run(inbox.accept(inbound()))
+    assert [e.taken_back for e in pending(inbox)] == [False]

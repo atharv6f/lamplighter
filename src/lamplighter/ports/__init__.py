@@ -1,6 +1,22 @@
 """The interfaces the core calls. One file per interface."""
 
 from lamplighter.ports import owner_records, owner_wire
+from lamplighter.ports.act_check import check_act, check_change, check_drop_before
+from lamplighter.ports.act_store import (
+    ActChange,
+    ActStore,
+    CurrentSession,
+    Hold,
+    JobNotRunning,
+    NoEventWithId,
+    NoMessageWaiting,
+    OutboxRowOpen,
+    SavedAct,
+    SentMark,
+    ServiceEvents,
+    SessionDelete,
+    SideLogEvents,
+)
 from lamplighter.ports.bench_jobs import (
     AgentSpec,
     BenchJobs,
@@ -158,6 +174,7 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
@@ -168,6 +185,7 @@ from lamplighter.ports.inbound import (
     Inbound,
     PullAsk,
     RepairOf,
+    SavedProof,
     Sender,
     SubRunOrigin,
     WorkspaceAsk,
@@ -184,6 +202,7 @@ from lamplighter.ports.job_ledger import (
     MISSING_CHECK,
     NOTHING_NEW,
     JobLedger,
+    JobSkip,
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
@@ -265,6 +284,15 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
+from lamplighter.ports.operation_check import check_ending, check_progress
+from lamplighter.ports.operation_store import (
+    OperationEnd,
+    OperationEndState,
+    OperationRow,
+    OperationStart,
+    OperationState,
+    OperationStore,
+)
 from lamplighter.ports.outbound import (
     ApprovalAsk,
     CodeReason,
@@ -281,6 +309,7 @@ from lamplighter.ports.outbox_check import (
 )
 from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
+from lamplighter.ports.proof_check import ProofCheck
 from lamplighter.ports.repo_remote import (
     NotOnRemote,
     PullHeads,
@@ -477,6 +506,32 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "FolderRow",
+    "FolderStore",
+    "OperationEnd",
+    "OperationEndState",
+    "OperationRow",
+    "OperationStart",
+    "OperationState",
+    "OperationStore",
+    "check_ending",
+    "check_progress",
+    "ActChange",
+    "ActStore",
+    "CurrentSession",
+    "Hold",
+    "JobNotRunning",
+    "NoEventWithId",
+    "NoMessageWaiting",
+    "OutboxRowOpen",
+    "SavedAct",
+    "SentMark",
+    "ServiceEvents",
+    "SessionDelete",
+    "SideLogEvents",
+    "check_act",
+    "check_change",
+    "check_drop_before",
     "owner_records",
     "owner_wire",
     "DecisionFacts",
@@ -641,6 +696,7 @@ __all__ = [
     "JobLimits",
     "JobsFile",
     "OccurrenceMode",
+    "JobSkip",
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
@@ -785,6 +841,7 @@ __all__ = [
     "ExecResult",
     "Executor",
     "Profile",
+    "ProofCheck",
     "EffectState",
     "ErrorEvent",
     "Event",
@@ -793,6 +850,7 @@ __all__ = [
     "FailureEffect",
     "FailureKind",
     "Inbound",
+    "SavedProof",
     "JOBS_CHANNEL",
     "SHADOW_CHANNEL",
     "SUB_RUN_CHANNEL",
