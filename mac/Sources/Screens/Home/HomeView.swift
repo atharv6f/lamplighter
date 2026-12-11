@@ -1,7 +1,10 @@
 // The home page: the lamp and the greeting, the line of what needs the owner
 // with the place of each, and the composer that starts a chat, private or
-// not, with the card of a challenge and the lines after its act under it. "Main", "Starting" and "Reading" are this page under the bands the
-// shell draws; under "Not running" its composer waits for the service.
+// not, with the card of a challenge and the lines after its act under it.
+// Other areas plug in lines under the greeting, controls in the composer,
+// and starts of their own kind and the folders under it. "Main",
+// "Starting" and "Reading" are this page under the bands the shell draws;
+// under "Not running" its composer waits for the service.
 
 import Core
 import Design
@@ -12,17 +15,20 @@ import Words
 /// The home page.
 struct HomeView: View {
     let context: ScreenContext
+    /// The parts other areas plug into the home page that the gate let in.
+    let parts: [PartLine]
     @State private var start: HomeStart
 
     /// The route's view line. A new source, such as the reader after the
     /// service stopped, gets a page of its own, since its act runner is
     /// another.
-    static let line = ViewLine(route: .home) { _, _, context in
-        AnyView(HomeView(context: context).id(ObjectIdentifier(context.source)))
+    static let line = ViewLine(route: .home) { _, parts, context in
+        AnyView(HomeView(context: context, parts: parts).id(ObjectIdentifier(context.source)))
     }
 
-    init(context: ScreenContext) {
+    init(context: ScreenContext, parts: [PartLine]) {
         self.context = context
+        self.parts = parts
         // Made here rather than when the page appears, so the first frame
         // already has its composer. SwiftUI keeps the first one; a later one
         // made by a redraw is dropped, and its control with it.
@@ -39,9 +45,19 @@ struct HomeView: View {
                 if let pieces = home.needsYou {
                     NeedsYouLine(pieces.map(linePart))
                 }
+                PartsHost(kind: .homeAttention, plugged: parts, context: context)
+                PartsHost(kind: .homeQuiet, plugged: parts, context: context)
+                PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
             }
             if home.composer != .leftOut {
-                HomeComposer(start: start, home: home)
+                HomeComposer(start: start, home: home) {
+                    PartsHost(kind: .homeComposer, plugged: parts, context: context)
+                }
+                // The starts of a chat of another kind, under the composer.
+                HStack(spacing: 8) {
+                    PartsHost(kind: .homeStart, plugged: parts, context: context)
+                }
+                PartsHost(kind: .homeFolders, plugged: parts, context: context)
             }
             if let control = start.control {
                 StartAfter(start: start, control: control, zone: context.zone)
@@ -61,11 +77,13 @@ struct HomeView: View {
     }
 }
 
-/// The composer on the home page, with the private switch and the round
-/// button. It is off while the service cannot take a first message.
-private struct HomeComposer: View {
+/// The composer on the home page, with the controls other areas plug in,
+/// the private switch and the round button. It is off while the service
+/// cannot take a first message.
+private struct HomeComposer<Plugged: View>: View {
     @Bindable var start: HomeStart
     let home: HomeState
+    @ViewBuilder let plugged: Plugged
 
     var body: some View {
         let sends = home.composer.sends
@@ -73,6 +91,7 @@ private struct HomeComposer: View {
         Composer(
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             controls: {
+                plugged
                 HStack(spacing: 8) {
                     Toggle(isOn: $start.isPrivate) {
                         Text(verbatim: HomeWords.privateChat.text)
