@@ -10,6 +10,7 @@ import pytest
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app import service
+from lamplighter.app.owner import OWNER_FILE
 from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
@@ -121,6 +122,31 @@ def test_with_no_owner_file_no_zone_and_no_phone_are_named(short_tmp: Path) -> N
     hello, code = asyncio.run(scene(served(short_tmp, paired=False)))
     assert code == 0
     assert hello.owner == OwnerFacts(zone=None, phone_paired=False)
+
+
+@pytest.mark.parametrize(
+    ("text", "owner"),
+    [
+        (f'v = 2\nzone = "{ZONE}"\n', OwnerFacts(zone=ZONE, phone_paired=False)),
+        ("v = 2\nnotices_to_phone = 1\n", OwnerFacts(zone=None, phone_paired=False)),
+    ],
+)
+def test_a_zone_needs_no_phone_and_a_file_that_does_not_read_names_neither(
+    short_tmp: Path, text: str, owner: OwnerFacts
+) -> None:
+    async def scene(made: Served) -> tuple[LinkHelloReturns, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, hello = await _hello(made)
+        await client.close()
+        stop_politely()
+        return hello, await ended(running)
+
+    made = served(short_tmp, paired=False)
+    (made.folder / OWNER_FILE).write_text(text)
+    hello, code = asyncio.run(scene(made))
+    assert code == 0
+    assert hello.owner == owner
+    assert made.api.calls == []
 
 
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:

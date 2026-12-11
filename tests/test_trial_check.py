@@ -146,12 +146,16 @@ def _mac(made_up: MadeUpMac, store: Path, clocks_moved: float = 60.0) -> Mac:
     )
 
 
+# A made-up account, in the owner file's form.
+PAIRED_OWNER = "v = 2\n\n[phone]\ntelegram_user_id = 5\n"
+
+
 @pytest.fixture
 def store(short_tmp: Path) -> Path:
     # Short, so the socket's path is within its limit on a Mac too.
     folder = short_tmp / ".lamplighter-trial"
     folder.mkdir()
-    (folder / "owner.toml").write_text("made-up\n")
+    (folder / "owner.toml").write_text(PAIRED_OWNER)
     return folder
 
 
@@ -276,8 +280,15 @@ def test_a_key_not_read_or_a_bot_token_missing_fails_the_keychain(store: Path) -
     )
 
 
-def test_a_bot_not_paired_fails(store: Path) -> None:
+@pytest.mark.parametrize(
+    "text",
+    [None, 'v = 2\nzone = "Europe/Lisbon"\n', "made-up\n"],
+    ids=["no file", "settings and no phone", "not read"],
+)
+def test_a_bot_not_paired_fails(store: Path, text: str | None) -> None:
     (store / "owner.toml").unlink()
+    if text is not None:
+        (store / "owner.toml").write_text(text)
     assert set(_failed(run_checks(_mac(MadeUpMac(), store, 0.01)))) == {"bot"}
 
 
@@ -384,7 +395,7 @@ def test_a_socket_path_of_the_limit_passes_and_one_byte_more_fails(
         name = "x" * (size - len(str(short_tmp)) - len("/") - len("/service.sock"))
         store = short_tmp / name
         store.mkdir()
-        (store / "owner.toml").write_text("made-up\n")
+        (store / "owner.toml").write_text(PAIRED_OWNER)
         assert len(bytes(store / "service.sock")) == size
         assert set(_failed(run_checks(_mac(MadeUpMac(), store, 0.01)))) == failed
 

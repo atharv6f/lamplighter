@@ -17,6 +17,7 @@ from lamplighter.core.link.session_fold import (
     SessionFold,
     session_mode,
 )
+from lamplighter.core.mode_in_force import mode_change
 from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import JOBS_CHANNEL, Event, Inbound
@@ -29,9 +30,6 @@ _PHONE_CHANNELS = ("telegram", "phone")
 
 # How much of a session's first message a list shows when it has no name.
 FIRST_WORDS = 80
-
-# Who changes a mode: the owner, or the owner through the helper's parent.
-_CHANGED_BY = ("you", "parent")
 
 
 def session_started(fold: SessionFold, event: Event) -> Folded | None:
@@ -73,20 +71,16 @@ def mode_changed(fold: SessionFold, event: Event) -> Folded | None:
     A new session's first mode, whose `was` is null, is no change to mark.
     A change saved before the session's first event is kept for it.
     """
-    payload = event.payload
-    to, was, by = payload.get("to"), payload.get("was"), payload.get("by")
-    if payload.get("session") != fold.session_id or by not in _CHANGED_BY:
+    to = mode_change(event.payload, fold.session_id)
+    if to is None:
         return None
-    if to not in records.PERMISSION_MODE_VALUES:
-        return None
-    if was is not None and was not in records.PERMISSION_MODE_VALUES:
-        return None
+    was, by = event.payload.get("was"), event.payload.get("by")
     changed = replace(fold, changed_mode=to)
     if changed.session is None:
         return Folded(changed, (), True)
     session = replace(changed.session, mode=to)
     changes: list[records.Change] = [records.SessionChange(session=session)]
-    if was is not None:
+    if isinstance(was, str):
         line = (
             harness_texts.mode_changed(was, to)
             if by == "you"

@@ -9,6 +9,8 @@ import pytest
 
 from lamplighter.core.policy import (
     FROZEN_PATH,
+    MODE_ASK,
+    MODE_READ_ONLY,
     NO_RULE,
     PRIVATE_OUTWARD,
     PROTECTED_PATH,
@@ -27,6 +29,7 @@ from lamplighter.core.policy import (
 )
 from lamplighter.core.shell_words import shell_words
 from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
+from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES
 
 WORK = "/Users/made-up/lamplighter-work"
 CHECKOUT = "/Users/made-up/Documents/Lamplighter"
@@ -316,6 +319,65 @@ def test_a_job_the_table_denies_is_denied() -> None:
 def test_the_marks_are_not_read_for_a_tool_that_is_not_standing() -> None:
     found = decide(job(private=True), CLEAN, ALLOW_JOBS)
     assert found == Decision("allow", "jobs", "rule jobs")
+
+
+# The session's mode.
+
+READ_ONLY = dataclasses.replace(CLEAN, mode="read_only")
+ASK = dataclasses.replace(CLEAN, mode="ask")
+READ_ONLY_DENY = Decision(
+    "deny", MODE_READ_ONLY, "this session's mode is read only, so it changes nothing"
+)
+ASK_FIRST = Decision("ask", MODE_ASK, "this session's mode asks before each change")
+
+
+def test_read_only_refuses_a_change_the_table_allows_and_lets_a_read_be() -> None:
+    assert decide(action(), READ_ONLY, SHIPPED) == READ_ONLY_DENY
+    read = action("read_file", "read")
+    assert decide(read, READ_ONLY, SHIPPED) == Decision("allow", "reads", "rule reads")
+
+
+def test_read_only_refuses_a_change_a_tainted_session_would_only_ask_about() -> None:
+    sent = action("send_message", "external_message", outward=True)
+    tainted = dataclasses.replace(READ_ONLY, tainted=True)
+    allow_sends = (Rule(id="sends", decision="allow", tool="send_message"),)
+    assert decide(sent, tainted, allow_sends) == READ_ONLY_DENY
+
+
+def test_ask_asks_about_a_change_the_table_allows() -> None:
+    assert decide(action(), ASK, SHIPPED) == ASK_FIRST
+    read = action("read_file", "read")
+    assert decide(read, ASK, SHIPPED) == Decision("allow", "reads", "rule reads")
+
+
+def test_ask_keeps_the_table_s_own_question_and_its_refusal() -> None:
+    asks = (Rule(id="asks", decision="ask", action_class="reversible_write"),)
+    assert decide(action(), ASK, asks) == Decision("ask", "asks", "rule asks")
+    denies = (Rule(id="denies", decision="deny", action_class="reversible_write"),)
+    assert decide(action(), ASK, denies) == Decision("deny", "denies", "rule denies")
+
+
+def test_under_ask_the_late_rules_still_give_their_own_question() -> None:
+    sent = action("send_message", "external_message", outward=True)
+    allow_sends = (Rule(id="sends", decision="allow", tool="send_message"),)
+    tainted = dataclasses.replace(ASK, tainted=True)
+    assert decide(sent, tainted, allow_sends).rule_id == TAINTED_OUTWARD
+    reader = dataclasses.replace(ASK, sub_run_kind="read_pages")
+    press = action("browser_click", "irreversible")
+    allow_press = (Rule(id="press", decision="allow", tool="browser_click"),)
+    assert decide(press, reader, allow_press).rule_id == READER_CHANGE
+    assert decide(job(), standing(ASK), ALLOW_JOBS).rule_id == STANDING_CHANGE
+
+
+def test_the_fixed_refusals_come_before_the_mode() -> None:
+    made = action(target=f"{STORE}/state.db")
+    assert decide(made, READ_ONLY, SHIPPED).rule_id == PROTECTED_PATH
+    shadow = dataclasses.replace(READ_ONLY, shadow=True)
+    assert decide(action(), shadow, SHIPPED).rule_id == SHADOW_RUN
+
+
+def test_the_mode_s_rules_are_reserved_ids() -> None:
+    assert {MODE_READ_ONLY, MODE_ASK} <= set(RESERVED_IDS)
 
 
 # The table.
@@ -645,6 +707,7 @@ def random_context(rng: random.Random, made: Action) -> PolicyContext:
         standing=made.tool == "propose_job",
         sub_run_kind=rng.choice((None, "read_pages")),
         shadow=rng.random() < 0.2,
+        mode=rng.choice(PERMISSION_MODE_VALUES),
     )
 
 
@@ -670,6 +733,7 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     if spared:
         assert found.rule_id != TAINTED_OUTWARD
     check_reader_laws(made, context, rules, found)
+    check_mode_laws(made, context, rules, found)
     if found.decision != "allow":
         return
     # No table allows a standing tool.
@@ -682,6 +746,22 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert not context.shadow or (made.action_class == "read" and not made.outward)
     rule = next(rule for rule in rules if rule.id == found.rule_id)
     assert rule.command is None or plain(made)
+
+
+def check_mode_laws(
+    made: Action, context: PolicyContext, rules: Sequence[Rule], found: Decision
+) -> None:
+    auto = decide(made, dataclasses.replace(context, mode="auto"), rules)
+    # A read is the same in every mode, and no mode loosens a decision.
+    if made.action_class == "read":
+        assert found == auto
+    assert STRICTNESS[found.decision] >= STRICTNESS[auto.decision], (made, context)
+    # Only a read runs without a yes outside `auto`, and nothing but a
+    # read runs at all under `read_only`.
+    if context.mode != "auto" and found.decision == "allow":
+        assert made.action_class == "read"
+    if context.mode == "read_only" and made.action_class != "read":
+        assert found.decision in ("deny", "skipped")
 
 
 def check_reader_laws(
