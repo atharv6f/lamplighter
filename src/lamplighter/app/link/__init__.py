@@ -23,6 +23,7 @@ from lamplighter.app.link.long_work import PROGRESS_EVERY_S, LongWork, Progress,
 from lamplighter.app.link.marks import MOVED_BY_EVENTS
 from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
 from lamplighter.app.link.signals import SignalHub
+from lamplighter.app.link.sweep import LinkSweep, SweepParts
 from lamplighter.app.link.tell import (
     BEGAN,
     Teller,
@@ -47,6 +48,7 @@ __all__ = [
     "HelloFacts",
     "LinkContext",
     "LinkService",
+    "LinkSweep",
     "LongWork",
     "Plan",
     "Progress",
@@ -55,6 +57,7 @@ __all__ = [
     "SavedRefusal",
     "SignalHub",
     "Started",
+    "SweepParts",
     "TellParts",
     "Teller",
     "Telling",

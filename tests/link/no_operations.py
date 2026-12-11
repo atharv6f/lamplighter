@@ -38,6 +38,11 @@ class NoOperations:
         del at
         return 0
 
+    async def drop_ended_before(self, at: str) -> int | Failure:
+        """Remove none: none ended."""
+        del at
+        return 0
+
 
 def no_long_work(signals: SignalHub, clock: FakeClock | None = None) -> LongWork:
     """Give long work over a store with no rows, telling `signals`."""

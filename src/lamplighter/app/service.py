@@ -56,9 +56,11 @@ from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
     LinkService,
+    LinkSweep,
     LongWork,
     RunnerParts,
     SignalHub,
+    SweepParts,
     Teller,
     TellParts,
     Told,
@@ -513,6 +515,11 @@ class _Service:
         # The act lock: the link's acts and the service's notices write the
         # store through it one at a time.
         self._act_lock = asyncio.Lock()
+        self._link_sweep = LinkSweep(
+            SweepParts(
+                acts=opened.acts, operations=opened.operations, clock=parts.clock
+            )
+        )
         self._teller = Teller(
             TellParts(
                 acts=opened.acts,
@@ -1251,10 +1258,14 @@ class _Service:
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
         # In safe mode nothing is called that could be down, so nothing
-        # is watched: the ping alone says the service is unwell.
+        # is watched: the ping alone says the service is unwell. Nor is
+        # anything swept: safe mode writes as little as it can.
         pinging = () if self._heartbeat is None else (self._heartbeat,)
         screen = (self._parts.screen_agents, self._parts.screen_sweep)
-        serving = tuple(watch for watch in screen if watch is not None)
+        serving = (
+            self._link_sweep,
+            *(watch for watch in screen if watch is not None),
+        )
         # The feed's flag is raised at each tick too, so an event another
         # program saved reaches the watches within a tick.
         always = (*pinging, self._feed_ticked, self._status_ticked)

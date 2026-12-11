@@ -109,6 +109,9 @@ class FailingProgress:
     async def fail_running(self, at: str) -> int | Failure:
         return await self._inner.fail_running(at)
 
+    async def drop_ended_before(self, at: str) -> int | Failure:
+        return await self._inner.drop_ended_before(at)
+
 
 class FailingSave:
     """An act store whose saves fail, as a full disk's would."""
