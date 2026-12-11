@@ -1,0 +1,85 @@
+// Pictures of the two side menus: the main one with a chat open inside a
+// folder, the same while the service is not running, the first one before
+// any chat, and the settings' menu. Every word is made up.
+
+import Design
+import SwiftUI
+import Testing
+
+@Test @MainActor func theSideMenu() {
+    let view = sideMenu(
+        brand: SideBrand(
+            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, tone: .quiet, isHere: false
+        ) {},
+        count: .count("6"), asking: .asking("Is asking you something"))
+    expectPicture(of: view, named: "Side menu", in: "blocks")
+}
+
+@Test @MainActor func theSideMenuWhileNotRunning() {
+    let view = sideMenu(
+        brand: SideBrand(
+            "Lamplighter", line: "Not running since 14:16", lamp: .unknown, tone: .down,
+            isHere: false
+        ) {},
+        count: .savedCount("6"),
+        asking: .wasAsking("Was asking you something when Lamplighter stopped"))
+    expectPicture(of: view, named: "Side menu, not running", in: "blocks")
+}
+
+@Test @MainActor func theFirstSideMenu() {
+    let view = SideMenu {
+        SideBrand(
+            "Lamplighter", line: "Not set up yet", lamp: .unknown, tone: .quiet, isHere: false
+        ) {}
+    } top: {
+        SideItem("New chat", icon: .plus, isHere: true) {}
+        SideItem("Search", icon: .search, isHere: false) {}
+    } places: {
+        SideItem("Activity", icon: .activity, isHere: false) {}
+    } chats: {
+        SideHeading("Chats")
+        SideNote("No chats yet")
+    } foot: {
+        SideItem("Settings", icon: .sliders, isHere: false) {}
+    }
+    .frame(width: 260, height: 520)
+    expectPicture(of: view, named: "Side menu, first", in: "blocks")
+}
+
+@Test @MainActor func theSettingsMenu() {
+    let view = SettingsMenu("Settings") {
+        SideItem("Back", icon: .back, isHere: false) {}
+    } pages: {
+        SideItem("General", level: .chat, isHere: true) {}
+        SideItem("Models", level: .chat, isHere: false) {}
+        SideItem("Permissions", level: .chat, isHere: false) {}
+    }
+    .frame(width: 260, height: 360)
+    expectPicture(of: view, named: "Settings menu", in: "blocks")
+}
+
+@MainActor private func sideMenu(brand: SideBrand, count: SideMark, asking: SideMark)
+    -> some View
+{
+    SideMenu {
+        brand
+    } top: {
+        SideItem("New chat", icon: .plus, isHere: false) {}
+        SideItem("Search", icon: .search, isHere: false) {}
+    } places: {
+        SideItem("Activity", icon: .activity, isHere: false, mark: count) {}
+        SideItem("Jobs", icon: .clock, isHere: false) {}
+        SideItem("Memory", icon: .memory, isHere: false, mark: asking) {}
+    } chats: {
+        SideHeading("Chats") {
+            IconButton(.folderPlus, "New folder", size: .small) {}
+        }
+        SideItem("Trips", icon: .folder, level: .chat, isHere: false) {}
+        SideItem("Train times", level: .chatInFolder, isHere: true) {}
+        SideItem("Tax papers", level: .chat, isHere: false, privateMark: "Private") {}
+        SideItem("Invoices for 2026", level: .chat, isHere: false, mark: asking) {}
+    } foot: {
+        SideItem("Settings", icon: .sliders, isHere: false) {}
+    }
+    .frame(width: 260, height: 620)
+}
