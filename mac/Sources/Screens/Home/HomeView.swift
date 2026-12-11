@@ -1,6 +1,6 @@
 // The home page: the lamp and the greeting, the line of what needs the owner
 // with the place of each, and the composer that starts a chat, private or
-// not. "Main", "Starting" and "Reading" are this page under the bands the
+// not, with the card of a challenge and the lines after its act under it. "Main", "Starting" and "Reading" are this page under the bands the
 // shell draws; under "Not running" its composer waits for the service.
 
 import Core
@@ -43,7 +43,12 @@ struct HomeView: View {
             if home.composer != .leftOut {
                 HomeComposer(start: start, home: home)
             }
+            if let control = start.control {
+                StartAfter(start: start, control: control, zone: context.zone)
+            }
         }
+        // Nothing is confirmed, or sent again, on a page the owner left.
+        .onDisappear { start.control?.leave() }
     }
 
     private func linePart(_ piece: NeedsYouPiece) -> LinePart {
@@ -88,6 +93,37 @@ private struct HomeComposer: View {
 
     private func send() {
         Task { await start.send() }
+    }
+}
+
+/// Under the composer, once the start is past its press: the card of the
+/// service's challenge, and the lines after the act with the presses they
+/// offer. The working chat's press is not drawn: the home page knows no chat
+/// at work.
+private struct StartAfter: View {
+    let start: HomeStart
+    let control: ActControl<SessionStartParams, SessionStartReturns>
+    let zone: DrawingZone
+
+    var body: some View {
+        if let card = control.card {
+            ChallengeCardView(
+                card: card, state: control.state, zone: zone,
+                confirm: { Task { await start.confirm() } }, cancel: { control.cancel() })
+        }
+        if let after = actAfter(
+            control.state, canTryAgain: control.canTryAgain,
+            proofNotPossible: control.proofNotPossible)
+        {
+            ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
+                switch offer {
+                case .pressAgain: Task { await start.send() }
+                case .tryAgain: Task { await start.tryAgain() }
+                case .seeWhatWasSaved: control.seeWhatWasSaved()
+                case .openWorkingChat: break
+                }
+            }
+        }
     }
 }
 
