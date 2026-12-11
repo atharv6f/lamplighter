@@ -36,6 +36,9 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     "DiskFacts.swift": ("DiskFacts", ["Darwin"]),
     "EnclaveKey.swift": ("EnclaveKey", []),
     "MacAdapters.swift": ("", []),
+    // The system's own `posix_spawn` starts a program in a group of its own,
+    // which Foundation's `Process` cannot.
+    "ProcessRunner.swift": ("ProcessRunner", ["Darwin"]),
     "SystemClock.swift": ("SystemClock", []),
     "SystemIds.swift": ("SystemIds", []),
     // The Mac's own log, the unified log, is written through the `os` module.
