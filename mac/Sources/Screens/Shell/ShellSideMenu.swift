@@ -158,7 +158,7 @@ extension SidePlace {
     }
 
     /// The top route the place opens.
-    fileprivate var route: Route {
+    var route: Route {
         switch self {
         case .activity: .activity
         case .jobs: .jobs
