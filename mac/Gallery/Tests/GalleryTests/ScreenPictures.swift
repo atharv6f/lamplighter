@@ -29,7 +29,8 @@ private func fixtures(in folder: String) -> [String] {
     let fixture = try Fixture(
         contentsOf: fixturesFolder.appendingPathComponent(folder).appendingPathComponent(file))
     let window = ShellWindow(
-        frame: fixture.pictureFrame(), showsDeveloper: false, startService: {}, backToMine: {}
+        frame: fixture.pictureFrame(), showsDeveloper: false, startService: {}, backToMine: {},
+        tryAgain: {}
     )
     .frame(height: CGFloat(fixture.app.height))
     expectPicture(
