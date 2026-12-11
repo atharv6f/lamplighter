@@ -12,10 +12,11 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters.socket_terminal import MAX_PATH_BYTES, SOCKET_FILE
-from lamplighter.app.owner import OWNER_FILE
+from lamplighter.app.owner import OWNER_FILE, read_owner
 from lamplighter.app.secrets import KEY_NAME
 from lamplighter.app.telegram_pair import TOKEN_NAME, add_token
 from lamplighter.app.trial_secrets import keychain_service
+from lamplighter.ports import Failure
 from scripts.trial.clocks import Clocks, clocks_wrong, over_a_timer
 from scripts.trial.config_in_use import NotInUse
 from scripts.trial.macos import (
@@ -140,10 +141,13 @@ def keychain(mac: Mac) -> Checked:
 
 
 def bot(mac: Mac) -> Checked:
-    """The trial's bot is paired: its store holds your Telegram account."""
-    if not (mac.store / OWNER_FILE).is_file():
-        fix = f"lamplighter --config {mac.clone / 'trial.toml'} telegram pair"
-        return Checked("bot", f"no {OWNER_FILE} in {mac.store}", fix)
+    """The trial's bot is paired: its store's owner file names your Telegram account."""
+    fix = f"lamplighter --config {mac.clone / 'trial.toml'} telegram pair"
+    owner = read_owner(mac.store)
+    if isinstance(owner, Failure):
+        return Checked("bot", owner.message, fix)
+    if owner.telegram_user_id is None:
+        return Checked("bot", f"no phone paired in {mac.store / OWNER_FILE}", fix)
     return Checked("bot", "paired")
 
 

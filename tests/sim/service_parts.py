@@ -14,6 +14,7 @@ import sqlite3
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
     FakeExecutor,
@@ -38,7 +39,6 @@ from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, NoCoding, Wake
@@ -159,13 +159,9 @@ def service_parts(
         held.append(built)
         return built
 
-    def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
-        zone = zone_of(owner.zone)
-        assert not isinstance(zone, Failure), zone
+    def telegram(secret: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
         transport = outside.api.transport(outside.true_clock, alive)
-        channel = CountedTelegram(
-            secret, owner.telegram_user_id, zone, clock, transport, counter
-        )
+        channel = CountedTelegram(secret, user_id, zone, clock, transport, counter)
         held.append(channel)
         return channel
 

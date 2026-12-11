@@ -223,10 +223,10 @@ class ServiceParts:
     is the tool that proposes a skill. `open_stores`
     opens the stores once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
-    `telegram(token, owner)` makes the Telegram channel. `terminals(folder, owner_link)`
-    makes the socket in the store that a chat attaches to, which also
-    serves the owner link's connections. `ping` is the
-    heartbeat ping, or None with no ping URL, and `phoenix` the health
+    `telegram(token, user_id, zone)` makes the Telegram channel to that
+    account. `terminals(folder, owner_link)` makes the socket in the store
+    that a chat attaches to, which also serves the owner link's connections.
+    `ping` is the heartbeat ping, or None with no ping URL, and `phoenix` the health
     check of the trace store, or None when traces go nowhere. `pid` is this
     process's id, for the count of starts. `rollout` is the rollout ledger,
     read for the config each run starts on, before each step of a run and
@@ -251,7 +251,7 @@ class ServiceParts:
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
     telegram_token: Secret | None
-    telegram: Callable[[Secret, Owner], TelegramChannel]
+    telegram: Callable[[Secret, int, ZoneInfo], TelegramChannel]
     terminals: Callable[[Path, NewConnection], SocketTerminals]
     ping: HeartbeatPing | None
     phoenix: HealthCheck | None
@@ -349,19 +349,22 @@ async def _with_telegram(
             await telegram.close()
 
 
-def _owner(folder: Path) -> Owner | None:
+def _owner(folder: Path) -> Owner:
     owner = read_owner(folder)
-    if owner is None:
-        _log.warning("There is no owner.toml, so the service runs without Telegram.")
-        return None
     if isinstance(owner, Failure):
-        _log.warning("Telegram is off: %s", owner.message)
-        return None
+        # As before the file held settings: the service still runs, on
+        # the defaults, and says why the phone and your zone are not used.
+        _log.warning(
+            "The owner file is not used, so Telegram is off: %s", owner.message
+        )
+        return Owner()
+    if owner.telegram_user_id is None:
+        _log.warning("No phone is paired, so the service runs without Telegram.")
     return owner
 
 
-def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | None:
-    if owner is None:
+def _telegram(owner: Owner, parts: ServiceParts) -> TelegramChannel | None:
+    if owner.telegram_user_id is None:
         return None
     token = parts.telegram_token
     if token is None:
@@ -370,7 +373,7 @@ def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | Non
     if not has_token_form(token):
         _log.warning("Telegram is off: its token in the Keychain has the wrong form.")
         return None
-    return parts.telegram(token, owner)
+    return parts.telegram(token, owner.telegram_user_id, _zone(owner))
 
 
 def session_toolings(
@@ -394,6 +397,8 @@ def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
 
 
 def _zone(owner: Owner) -> ZoneInfo:
+    if owner.zone is None:
+        return _UTC
     zone = zone_of(owner.zone)
     # read_owner has checked the name, so this is a zone.
     assert not isinstance(zone, Failure), zone
@@ -424,7 +429,7 @@ class _Service:
         opened: ServiceStores,
         parts: ServiceParts,
         telegram: TelegramChannel | None,
-        owner: Owner | None,
+        owner: Owner,
         stopping: asyncio.Event,
     ) -> None:
         self._config = config
@@ -432,12 +437,11 @@ class _Service:
         self._opened = opened
         self._parts = parts
         self._telegram = telegram
-        self._zone = _UTC if owner is None else _zone(owner)
+        self._owner = owner
+        self._zone = _zone(owner)
         # A proposed job's first file needs a zone you set, never a guess.
-        self._owner_zone = None if owner is None else owner.zone
-        # The owner file names your Telegram account, so a phone is paired
-        # whenever there is one.
-        self._phone_paired = owner is not None
+        self._owner_zone = owner.zone
+        self._phone_paired = owner.telegram_user_id is not None
         self._stopping = stopping
         # The models of the config the service started on, whose servers
         # on this Mac are watched. Another config builds its own.
@@ -504,7 +508,7 @@ class _Service:
                 clock=parts.clock,
                 ids=parts.ids,
                 lock=self._act_lock,
-                copies=lambda: self._telegram is not None,
+                copies=self._copies_to_phone,
                 saved=self._notice_saved,
             )
         )
@@ -1251,6 +1255,11 @@ class _Service:
         # The watches show it, and the sender pushes its phone copy.
         self._opened.feed_flag.wake()
         self._sender.wake.wake()
+
+    def _copies_to_phone(self) -> bool:
+        # A notice is copied only where it can be pushed, and only while
+        # the owner file asks for copies.
+        return self._telegram is not None and self._owner.notices_to_phone
 
     def _unwell(self) -> bool:
         # The fail URL is pinged in safe mode, and while another program
