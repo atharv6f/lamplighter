@@ -11,13 +11,15 @@ local branch whose tip is a made-up commit the remote lacks, is planned
 the same way. The local branch is removed after. While both run, the
 process list is read every tenth of a second. Every folder it uses lies in
 a new folder of your home folder, removed after; this checkout gets only
-the throwaway local branch, for the second copy.
+the throwaway local branch and its commit, for the second copy.
 
 Rule: the branch holds one commit on the copy's base, made by `[code]
 author`, which is your git author line, and changing only the made-up
-file. The second plan is refused and names the local commit. The token is
-in no process's arguments and no file the run wrote, and the sign-in
-helper gives it for github.com over https alone.
+file, and it is gone after. The second plan is refused and names the local
+commit; it is never applied. The token is in no process's arguments and in
+no plain file left in the measurement's folder (git keeps its objects
+compressed, so they are not searched), and the sign-in helper gives it
+for https to github.com alone.
 """
 
 import asyncio
@@ -26,17 +28,23 @@ import subprocess
 import sys
 import threading
 import uuid
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.adapters import KeychainSecrets, SystemClock
-from lamplighter.adapters.coding_tools.push_branch import apply_push, plan_push
+from lamplighter.adapters.coding_tools.push_branch import (
+    Pushing,
+    apply_push,
+    plan_push,
+)
 from lamplighter.adapters.git_remote import credential_helper
 from lamplighter.adapters.stage import stage_path
 from lamplighter.app.code_settings import rules_of_repo
 from lamplighter.app.config import Config
 from lamplighter.app.main import code_remote, code_workspace, pushing_of
-from lamplighter.ports import Failure, Plan, WorkspaceRequest, utc_text
+from lamplighter.ports import Failure, Plan, ToolResult, WorkspaceRequest, utc_text
 from scripts.measure.coding_settings import (
     GITHUB,
     REPO,
@@ -61,15 +69,18 @@ def git(*words: str, cwd: Path = REPO_ROOT) -> str:
     ).stdout.strip()
 
 
-def helper_answer(host: str) -> str:
-    """Give the sign-in helper's answer for https to `host`, given a made-up token."""
+def helper_answer(protocol: str, host: str) -> str:
+    """Give the sign-in helper's answer for `protocol` to `host`, given a made-up token.
+
+    It is the helper's own function, called here as git's request would
+    reach it, with a token that is not yours.
+    """
     reading, writing = os.pipe()
     os.write(writing, b"made-up-token")
     os.close(writing)
     try:
-        return credential_helper.answer(
-            "get", f"protocol=https\nhost={host}\n", reading
-        )
+        request = f"protocol={protocol}\nhost={host}\n"
+        return credential_helper.answer("get", request, reading)
     finally:
         os.close(reading)
 
@@ -97,8 +108,11 @@ class ProcessWatch:
         while not self._stop.is_set():
             line = ["/bin/ps", "-axww", "-o", "args="]
             listed = subprocess.run(line, capture_output=True, text=True, check=False)
-            self.samples += 1
-            self.seen = self.seen or any(text in listed.stdout for text in self._texts)
+            # Only a read that worked counts: an empty list proves nothing.
+            if listed.returncode == 0:
+                self.samples += 1
+                held = any(text in listed.stdout for text in self._texts)
+                self.seen = self.seen or held
             self._stop.wait(SAMPLE_S)
 
 
@@ -116,9 +130,10 @@ def unpushed_branch() -> tuple[str, str]:
 
 @dataclass(frozen=True, slots=True)
 class Tried:
-    """One copy's push: its base, the plan's or the push's text, the commit planned.
+    """One copy's try: its base, the plan's or the push's text, and a commit.
 
-    `commit` is empty when the plan was refused or failed.
+    `commit` is the commit pushed, or, for a plan only, the commit the plan
+    would push. It is empty when nothing was pushed or planned.
     """
 
     base: str | None
@@ -126,8 +141,15 @@ class Tried:
     commit: str
 
 
-async def push_once(config: Config, workspace_id: str, base: str | None) -> Tried:
-    """Copy `base`, add the made-up file, save, and push by push_branch's own steps."""
+@asynccontextmanager
+async def saved_copy(
+    config: Config, workspace_id: str, base: str | None
+) -> AsyncGenerator[tuple[str | None, Pushing | str]]:
+    """Copy `base`, add the made-up file and save; give the base and the push's parts.
+
+    Gives why in place of the parts when the copy was not made or saved.
+    The copy is discarded after, whatever happened.
+    """
     code = config.code
     assert code is not None, "the settings were written with [code]"
     (repo,) = code.repos
@@ -137,29 +159,59 @@ async def push_once(config: Config, workspace_id: str, base: str | None) -> Trie
     request = WorkspaceRequest(REPO, base, None, "code", None, False, False, None)
     handle = await workspace.create(workspace_id, request, utc_text(clock.now()))
     if isinstance(handle, Failure):
-        return Tried(None, f"the copy could not be made: {handle.message}", "")
+        yield None, f"the copy could not be made: {handle.message}"
+        return
     try:
         copy = Path(code.dir) / "copies" / workspace_id
         (copy / MADE_UP_FILE).write_text("A made-up change for a push measurement.\n")
         saved = await workspace.diff(workspace_id, utc_text(clock.now()))
         if isinstance(saved, Failure):
-            return Tried(handle.base, f"the copy was not saved: {saved.message}", "")
-        pushing = pushing_of(
-            code, workspace, remote, {REPO: rules_of_repo(repo, code)}, handle
-        )
+            yield handle.base, f"the copy was not saved: {saved.message}"
+            return
+        rules = {REPO: rules_of_repo(repo, code)}
+        pushing = pushing_of(code, workspace, remote, rules, handle)
         assert pushing is not None, "the settings name a remote and an author"
-        plan = await plan_push(pushing, MESSAGE)
-        if isinstance(plan, Failure):
-            return Tried(handle.base, plan.message, "")
-        if not isinstance(plan, Plan):
-            return Tried(handle.base, plan.text, "")
-        assert plan.probe is not None, "a push's plan holds its probe"
-        pushed = await apply_push(pushing, MESSAGE, plan)
-        text = pushed.message if isinstance(pushed, Failure) else pushed.text
-        return Tried(handle.base, text, str(plan.probe["commit"]))
+        yield handle.base, pushing
     finally:
         await workspace.end_processes(workspace_id)
         await workspace.discard(workspace_id)
+
+
+def plan_text(plan: Plan | ToolResult | Failure) -> str:
+    """Give what a plan says: its target, or why it was refused or failed."""
+    if isinstance(plan, Failure):
+        return plan.message
+    return plan.text if isinstance(plan, ToolResult) else f"planned: {plan.target}"
+
+
+async def push_once(config: Config, workspace_id: str) -> Tried:
+    """Push a saved copy of `main` by push_branch's own plan and apply."""
+    async with saved_copy(config, workspace_id, None) as (base, pushing):
+        if isinstance(pushing, str):
+            return Tried(base, pushing, "")
+        plan = await plan_push(pushing, MESSAGE)
+        if not isinstance(plan, Plan) or plan.probe is None:
+            return Tried(base, plan_text(plan), "")
+        pushed = await apply_push(pushing, MESSAGE, plan)
+        if isinstance(pushed, Failure):
+            return Tried(base, pushed.message, "")
+        # Only a push that says it is done made the commit the plan named.
+        done = not pushed.is_error
+        return Tried(base, pushed.text, str(plan.probe["commit"]) if done else "")
+
+
+async def plan_once(config: Config, workspace_id: str, base: str) -> Tried:
+    """Plan the push of a saved copy of `base`, and never apply it.
+
+    A plan here is the failure this measures, so nothing more is pushed.
+    """
+    async with saved_copy(config, workspace_id, base) as (copied, pushing):
+        if isinstance(pushing, str):
+            return Tried(copied, pushing, "")
+        plan = await plan_push(pushing, MESSAGE)
+        if isinstance(plan, Plan) and plan.probe is not None:
+            return Tried(copied, plan_text(plan), str(plan.probe["commit"]))
+        return Tried(copied, plan_text(plan), "")
 
 
 def commit_lines(config: Config, commit: str) -> tuple[list[str], str, list[str]]:
@@ -174,16 +226,18 @@ def commit_lines(config: Config, commit: str) -> tuple[list[str], str, list[str]
     return parents, author, files.splitlines()
 
 
-def remote_tip(branch: str) -> str:
-    """Give the commit the public repo's `branch` is at, read with no sign-in, or ''."""
-    line = [
-        "git",
-        "ls-remote",
-        f"https://github.com/{GITHUB}.git",
-        f"refs/heads/{branch}",
-    ]
-    listed = subprocess.run(line, capture_output=True, text=True, check=False).stdout
-    return listed.split()[0] if listed.strip() else ""
+def remote_tip(branch: str) -> str | None:
+    """Give the commit the public repo's `branch` is at, '' for none, None if unknown.
+
+    It is read with no sign-in, as anyone could read it.
+    """
+    url = f"https://github.com/{GITHUB}.git"
+    line = ["git", "ls-remote", "--exit-code", url, f"refs/heads/{branch}"]
+    listed = subprocess.run(line, capture_output=True, text=True, check=False)
+    # --exit-code gives 2 when the remote has no such branch.
+    if listed.returncode == 2:
+        return ""
+    return listed.stdout.split()[0] if listed.returncode == 0 else None
 
 
 def files_holding(root: Path, texts: tuple[str, ...]) -> list[str]:
@@ -229,23 +283,29 @@ def judged_refusal(refused: Tried) -> int:
 
 
 def judged_helper() -> int:
-    """Judge the sign-in helper: a sign-in for github.com alone."""
-    hosts = ("github.com", "gist.github.com", "example.com", "github.com.example.com")
-    answers = {host: bool(helper_answer(host)) for host in hosts}
-    held = answers == {host: host == "github.com" for host in hosts}
-    return judged(
-        "The sign-in helper",
-        f"gives a sign-in: {answers}",
-        "for github.com alone",
-        held,
+    """Judge the sign-in helper: a sign-in for https to github.com alone."""
+    asked = (
+        ("https", "github.com"),
+        ("http", "github.com"),
+        ("https", "gist.github.com"),
+        ("https", "example.com"),
+        ("https", "github.com.example.com"),
     )
+    answers = {f"{p}://{h}": bool(helper_answer(p, h)) for p, h in asked}
+    held = answers == {f"{p}://{h}": (p, h) == asked[0] for p, h in asked}
+    saw = f"gives a sign-in: {answers}"
+    return judged("The sign-in helper", saw, "for https to github.com alone", held)
 
 
-def deleted(branch: str) -> bool:
-    """Delete the public repo's `branch` with gh, and say whether it is gone."""
+def deleted(branch: str) -> str:
+    """Delete the public repo's `branch` with gh, and say what came of it."""
     line = ["gh", "api", "-X", "DELETE", f"repos/{GITHUB}/git/refs/heads/{branch}"]
-    subprocess.run(line, capture_output=True, text=True, check=False)
-    return remote_tip(branch) == ""
+    asked = subprocess.run(line, capture_output=True, text=True, check=False)
+    tip = remote_tip(branch)
+    if tip == "":
+        return "gone"
+    said = "unknown, as the remote could not be read" if tip is None else "still there"
+    return f"{said}; gh exited {asked.returncode}"
 
 
 def measured(config: Config, root: Path, token: str) -> int:
@@ -254,22 +314,27 @@ def measured(config: Config, root: Path, token: str) -> int:
     branch = f"lamplighter/{first}"
     name, _ = unpushed_branch()
     try:
-        with ProcessWatch((token, "x-access-token:")) as watch:
-            pushed = asyncio.run(push_once(config, first, None))
-            refused = asyncio.run(push_once(config, f"measure-{name[-17:]}", name))
-        failed = judged_push(config, branch, pushed)
+        try:
+            with ProcessWatch((token, "x-access-token:")) as watch:
+                pushed = asyncio.run(push_once(config, first))
+                refused = asyncio.run(plan_once(config, f"measure-{name[-17:]}", name))
+            failed = judged_push(config, branch, pushed)
+        finally:
+            # Deleted whatever was judged or raised, so no branch stays public.
+            outcome = deleted(branch)
     finally:
         git("branch", "-D", name)
-        # Deleted whatever was judged, so no throwaway branch stays public.
-        gone = deleted(branch)
-    failed += judged("The throwaway branch", f"gone: {gone}", "it is gone after", gone)
+    rule = "it is gone after"
+    failed += judged(
+        "The throwaway branch", f"{branch}: {outcome}", rule, outcome == "gone"
+    )
     failed += judged_refusal(refused)
     written = files_holding(root, (token,))
     saw = f"{watch.samples} reads of the process list, token seen: {watch.seen};"
     saw += f" files holding it: {written}"
-    rule = "in no process's arguments and no file the run wrote"
-    failed += judged("The token", saw, rule, not watch.seen and not written)
-    return failed + judged_helper()
+    rule = "read the process list, and the token is in no process nor file"
+    held = watch.samples > 0 and not watch.seen and not written
+    return failed + judged("The token", saw, rule, held) + judged_helper()
 
 
 def main() -> int:

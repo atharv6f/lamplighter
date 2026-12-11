@@ -7,14 +7,22 @@ import tomllib
 import uuid
 from pathlib import Path
 
-from lamplighter.ports import TestEnd, TestReport
-from scripts.measure.coding_push import ProcessWatch, files_holding, helper_answer
+from lamplighter.ports import LinesSeen, TestEnd, TestReport
+from scripts.measure.coding_push import (
+    UNPUSHED_SUBJECT,
+    ProcessWatch,
+    Tried,
+    files_holding,
+    helper_answer,
+    judged_refusal,
+)
 from scripts.measure.coding_settings import TEST_COMMAND, code_table
 from scripts.measure.coding_tests_wall import (
     failed_ids,
     judged_recorder,
     judged_wall_run,
     last_line,
+    passed_count,
 )
 
 SUMMARY = """\
@@ -28,8 +36,15 @@ ERROR tests/test_made_up.py::test_three - OSError: made-up
 """
 
 
-def report(output: str, ms: int, ended: TestEnd = "exited") -> TestReport:
-    return TestReport(ended, 1, output, None, ms)
+def report(
+    output: str, ms: int, ended: TestEnd = "exited", seen: int | None = None
+) -> TestReport:
+    files = (
+        None
+        if seen is None
+        else tuple(LinesSeen(f"src/f{n}.py", (1,), (1,)) for n in range(seen))
+    )
+    return TestReport(ended, 1, output, files, ms)
 
 
 def test_the_failed_ids_are_read_from_the_summary_and_not_from_log_lines() -> None:
@@ -42,28 +57,44 @@ def test_the_failed_ids_are_read_from_the_summary_and_not_from_log_lines() -> No
 
 def test_the_last_line_is_pytest_s_counts() -> None:
     assert last_line(SUMMARY + "\n\n") == "2 failed, 15 passed, 1 error in 3.21s"
+    assert passed_count(SUMMARY) == 15
+    assert passed_count("The tests were stopped.") is None
 
 
-def test_a_wall_run_failing_only_what_failed_outside_holds() -> None:
-    outside = failed_ids(SUMMARY)
-    assert judged_wall_run((), report(SUMMARY, 1000), outside) == 0
+def test_a_wall_run_like_the_run_outside_holds() -> None:
+    assert judged_wall_run((), report(SUMMARY, 1000), SUMMARY) == 0
 
 
 def test_a_wall_run_failing_a_test_that_passed_outside_fails() -> None:
-    outside = failed_ids(SUMMARY) - {"tests/test_made_up.py::test_one"}
+    outside = SUMMARY.replace("FAILED tests/test_made_up.py::test_one", "")
     assert judged_wall_run((), report(SUMMARY, 1000), outside) == 1
 
 
-def test_a_wall_run_stopped_before_its_summary_fails() -> None:
+def test_a_wall_run_passing_fewer_tests_than_outside_fails() -> None:
+    skipped = SUMMARY.replace("15 passed", "14 passed, 1 skipped")
+    assert judged_wall_run((), report(skipped, 1000), SUMMARY) == 1
+
+
+def test_a_wall_run_that_did_not_exit_fails() -> None:
     cut = "........ [ 40%]\nThe tests were stopped.\n"
-    assert judged_wall_run((), report(cut, 1000, "stopped"), frozenset()) == 1
-    assert judged_wall_run((), report(cut, 1000), frozenset()) == 1
+    assert judged_wall_run((), report(SUMMARY, 1000, "stopped"), SUMMARY) == 1
+    assert judged_wall_run((), report(cut, 1000), SUMMARY) == 1
 
 
-def test_the_recorder_must_add_under_a_quarter() -> None:
-    assert judged_recorder([((), report("", 1000)), (("src",), report("", 1249))]) == 0
-    assert judged_recorder([((), report("", 1000)), (("src",), report("", 1250))]) == 1
-    assert judged_recorder([((), report("", 1000))]) == 1
+def test_the_recorder_must_watch_files_and_add_under_a_quarter() -> None:
+    plain = ((), report("", 1000))
+    assert judged_recorder([plain, (("src",), report("", 1249, seen=3))]) == 0
+    assert judged_recorder([plain, (("src",), report("", 1250, seen=3))]) == 1
+    assert judged_recorder([plain, (("src",), report("", 1100))]) == 1
+    assert judged_recorder([plain, (("src",), report("", 900, "stopped", 3))]) == 1
+    assert judged_recorder([plain]) == 1
+
+
+def test_a_refused_plan_naming_the_local_commit_holds() -> None:
+    said = f'The copy\'s base holds 1 commit(s) ... "{UNPUSHED_SUBJECT}" by Made Up'
+    assert judged_refusal(Tried("a" * 40, said, "")) == 0
+    assert judged_refusal(Tried("a" * 40, said, "b" * 40)) == 1
+    assert judged_refusal(Tried("a" * 40, "planned: somewhere", "")) == 1
 
 
 def test_the_code_table_names_this_checkout_and_the_suite_s_command() -> None:
@@ -85,9 +116,10 @@ def test_a_code_table_with_no_author_has_no_remote() -> None:
 
 
 def test_the_sign_in_helper_answers_github_com_alone() -> None:
-    assert "password=made-up-token" in helper_answer("github.com")
+    assert "password=made-up-token" in helper_answer("https", "github.com")
+    assert helper_answer("http", "github.com") == ""
     for host in ("gist.github.com", "example.com", "github.com.example.com"):
-        assert helper_answer(host) == ""
+        assert helper_answer("https", host) == ""
 
 
 def test_files_holding_a_text_are_found(tmp_path: Path) -> None:

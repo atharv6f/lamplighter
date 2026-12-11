@@ -1,10 +1,10 @@
 """Writes a measurement's own settings with `[code]`, its one repository this checkout.
 
 The store, the tool folders and the copies' folder all lie in one new
-folder of your home folder, removed after, so a measurement of coding
-reaches nothing of yours but the checkout it runs from, which only ever
-gets copied. The home folder is used, not the temporary folder, since a
-copy's wall needs its marker under a folder every wall closes to reads.
+folder of your home folder, removed after. The checkout is copied, never
+written, by the workspace; a measurement that needs more of it says so.
+The home folder is used, not the temporary folder, since a copy's wall
+needs its marker under a folder every wall closes to reads.
 """
 
 import os
@@ -18,7 +18,7 @@ from lamplighter.app.config import Config, load_config
 from scripts.measure.own_settings import REPO_ROOT, Own, own_settings
 
 REPO = "lamplighter"
-# The suite's default run, four at once as CI's splits run it, with no
+# The suite's default run, four at once to keep it near ten minutes, with no
 # tracebacks and a summary line for each failure and error, so the ids of
 # the failed tests are in the tail the tests runner keeps.
 TEST_COMMAND = (

@@ -2,22 +2,25 @@
 
     uv run python -m scripts.measure.coding_tests_wall
 
-It calls no model and touches nothing of yours: the copy and every other
+It calls no model and changes nothing of yours: the copy and every other
 folder it uses lie in a new folder of your home folder, removed after.
 The repository is this checkout, which must be clean and at `main`. The
 suite runs three times, about ten minutes each with four at once: here,
 outside any wall, as you would run it; then in the tests wall on a copy of
-`main` with loopback, with no recorder; then again recording `src`.
+`main` with loopback, with no recorder; then again with the recorder
+watching every Python file under `src`, many more than a change may hold
+under `[code]`'s cap on files, so its time is an upper bound.
 
-Rule: each run in the wall ends with an exit code and pytest's counts, and
-fails no test that passed outside, so a failure in the wall is one this
-Mac has anyway. The recorder adds under 25% to the time of the run
-without it. A stop with
-Ctrl-C ends the run at work and starts no further one.
+Rule: each run in the wall ends with an exit code and pytest's counts,
+passes as many tests as the run outside, and fails no test that passed
+outside, so a failure in the wall is one this Mac has anyway. The recorder
+watches the files and adds under 25% to the time of the run without it.
+A stop with Ctrl-C ends the run at work and starts no further one.
 """
 
 import asyncio
 import dataclasses
+import re
 import subprocess
 import sys
 import time
@@ -39,6 +42,9 @@ WORKSPACE_ID = "measure-tests-wall"
 RECORDED = ("src",)
 MOST_RECORDER_PERMILLE = 1250
 _FAILED_PREFIXES = ("FAILED tests/", "ERROR tests/")
+_PASSED = re.compile(r"(\d+) passed")
+
+type Runs = list[tuple[tuple[str, ...], TestReport]]
 
 
 def failed_ids(output: str) -> frozenset[str]:
@@ -57,6 +63,19 @@ def last_line(output: str) -> str:
     return lines[-1] if lines else "(no output)"
 
 
+def passed_count(output: str) -> int | None:
+    """Give how many tests pytest's counts line says passed, or None with no counts."""
+    found = _PASSED.search(last_line(output))
+    return None if found is None else int(found.group(1))
+
+
+def python_files_under_src() -> tuple[str, ...]:
+    """Give the Python files `main` holds under `src`, which the recorder watches."""
+    line = ["git", "-C", str(REPO_ROOT), "ls-tree", "-r", "--name-only", "main", "src"]
+    listed = subprocess.run(line, capture_output=True, text=True, check=True).stdout
+    return tuple(path for path in listed.splitlines() if path.endswith(".py"))
+
+
 def outside_run() -> tuple[str, float]:
     """Run the suite in this checkout, outside any wall: its output and seconds."""
     begun = time.monotonic()
@@ -66,12 +85,14 @@ def outside_run() -> tuple[str, float]:
     return ran.stdout + ran.stderr, time.monotonic() - begun
 
 
-async def wall_runs() -> list[tuple[tuple[str, ...], TestReport]] | str:
+async def wall_runs() -> Runs | str:
     """Copy `main`, save it, and run the suite on the save in the wall, twice.
 
     Gives each run's recorded folders and report, or why there was none.
-    The runner gives a stop as a report that ended `stopped`, not as an
-    error, so a stop ends the loop here: no further run starts after it.
+    The recorder watches only the job's changed files that lie under
+    `record`, so the files under `src` are given as the change. The runner
+    gives a stop as a report that ended `stopped`, not as an error, so a
+    stop ends the loop here: no further run starts after it.
     """
     with coding_settings("tests-wall", None) as (_own, config):
         code = config.code
@@ -88,60 +109,56 @@ async def wall_runs() -> list[tuple[tuple[str, ...], TestReport]] | str:
             saved = await workspace.diff(WORKSPACE_ID, utc_text(clock.now()))
             if isinstance(saved, Failure) or saved.commit is None:
                 return f"the copy could not be saved: {saved}"
-            rules = rules_of_repo(repo, code)
-            reports: list[tuple[tuple[str, ...], TestReport]] = []
+            rules, watched = rules_of_repo(repo, code), python_files_under_src()
+            runs: Runs = []
             for record in ((), RECORDED):
                 asked = dataclasses.replace(rules, record=record)
-                report = await runner.run(
-                    TestJob(WORKSPACE_ID, saved.commit, asked, ())
-                )
-                reports.append((record, report))
+                job = TestJob(WORKSPACE_ID, saved.commit, asked, watched)
+                report = await runner.run(job)
+                runs.append((record, report))
                 if report.ended == "stopped":
                     break
-            return reports
+            return runs
         finally:
             await workspace.end_processes(WORKSPACE_ID)
             await workspace.discard(WORKSPACE_ID)
 
 
 def judged_wall_run(
-    record: tuple[str, ...], report: TestReport, outside: frozenset[str]
+    record: tuple[str, ...], report: TestReport, outside_output: str
 ) -> int:
-    """Judge one run in the wall against the failures outside it."""
-    new = sorted(failed_ids(report.output_tail) - outside)
+    """Judge one run in the wall against the run outside it."""
+    new = sorted(failed_ids(report.output_tail) - failed_ids(outside_output))
+    passed = passed_count(report.output_tail)
+    passed_outside = passed_count(outside_output)
     saw = (
         f"recording {list(record)}: ended {report.ended}, exit {report.exit_code},"
         f" {report.ms / 1000:.0f} s; {last_line(report.output_tail)};"
         f" failed only in the wall: {new or 'none'}"
     )
-    # A run that stopped before its summary names no failure at all, so
-    # it must also have got as far as pytest's counts.
-    counts = last_line(report.output_tail)
-    held = report.ended == "exited" and " passed" in counts and not new
-    return judged(
-        "The suite in the wall",
-        saw,
-        "no test fails in the wall that passed outside",
-        held,
+    # A run that stopped before its summary names no failure at all, and a
+    # test the wall skipped fails nothing, so the passed counts must match.
+    as_many = (
+        passed is not None and passed_outside is not None and passed >= passed_outside
     )
+    held = report.ended == "exited" and as_many and not new
+    rule = "as many pass as outside, and none fails that passed outside"
+    return judged("The suite in the wall", saw, rule, held)
 
 
-def judged_recorder(reports: list[tuple[tuple[str, ...], TestReport]]) -> int:
-    """Judge the time the recorder adds, from the two runs' times."""
-    if len(reports) != 2:
-        return judged(
-            "The recorder's time", "the second run did not happen", "under 25%", False
-        )
-    plain, recorded = reports[0][1].ms, reports[1][1].ms
-    permille = recorded * 1000 // max(plain, 1)
-    added = permille / 10 - 100
-    saw = f"{plain / 1000:.0f} s without, {recorded / 1000:.0f} s with: {added:+.1f}%"
-    return judged(
-        "The recorder's time",
-        saw,
-        "it adds under 25%",
-        permille < MOST_RECORDER_PERMILLE,
-    )
+def judged_recorder(runs: Runs) -> int:
+    """Judge the recorder: it watched the files, and the time it added."""
+    what, rule = "The recorder", "it watches the files and adds under 25%"
+    if len(runs) != 2:
+        return judged(what, "the run with the recorder did not happen", rule, False)
+    plain, recorded = runs[0][1], runs[1][1]
+    files = None if recorded.seen is None else len(recorded.seen)
+    permille = recorded.ms * 1000 // max(plain.ms, 1)
+    saw = f"{plain.ms / 1000:.0f} s without, {recorded.ms / 1000:.0f} s with:"
+    saw += f" {permille / 10 - 100:+.1f}%; files seen: {files}"
+    exited = plain.ended == "exited" and recorded.ended == "exited"
+    held = exited and bool(files) and permille < MOST_RECORDER_PERMILLE
+    return judged(what, saw, rule, held)
 
 
 def main() -> int:
@@ -151,17 +168,15 @@ def main() -> int:
         print(f"Not measured: {problem}.", file=sys.stderr)
         return 1
     output, seconds = outside_run()
-    outside = failed_ids(output)
     print(f"Outside the wall: {last_line(output)}, {seconds:.0f} s.")
-    for test in sorted(outside):
+    for test in sorted(failed_ids(output)):
         print(f"  failed outside: {test}")
-    reports = asyncio.run(wall_runs())
-    if isinstance(reports, str):
-        return judged(
-            "The suite in the wall", reports, "the copy is made and saved", False
-        )
-    failed = sum(judged_wall_run(record, report, outside) for record, report in reports)
-    return 1 if failed + judged_recorder(reports) else 0
+    runs = asyncio.run(wall_runs())
+    if isinstance(runs, str):
+        rule = "the copy is made and saved"
+        return judged("The suite in the wall", runs, rule, False)
+    failed = sum(judged_wall_run(record, report, output) for record, report in runs)
+    return 1 if failed + judged_recorder(runs) else 0
 
 
 if __name__ == "__main__":
