@@ -81,7 +81,6 @@ from lamplighter.ports import (
     Plan,
     TextPart,
     ToolCallPart,
-    ToolProvider,
     ToolResult,
     ToolResultPart,
     Usage,
@@ -96,6 +95,7 @@ from tests.fake_clock import FakeClock
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.no_reader import no_reader
+from tests.open_handles import handles_on
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
@@ -249,8 +249,11 @@ class Trial:
         config = trial_config(request)
         parts = self.parts(playing())
         executor = parts.executor(request.as_root, request.user, self.work)
-        tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
-        spec = run_spec(config, Tooling(tools, executor), REVISION, private=False)
+        tooling = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
+        try:
+            spec = run_spec(config, tooling, REVISION, private=False)
+        finally:
+            tooling.close()
         return spec.portable_config_id
 
     def parts(self, model: ModelByRequest) -> TrialParts:
@@ -272,10 +275,11 @@ class Trial:
             blobs: BlobStore,
             wall: Executor,
             skills: tuple[LoadableSkill, ...],
-        ) -> ToolProvider:
-            return BuiltinTools(
+        ) -> Tooling:
+            built = BuiltinTools(
                 settings, blobs, wall, clock, closed_web(), skills, copies=None
             )
+            return Tooling(built, wall, close=built.close)
 
         async def close() -> None:
             self.closed.append("model")
@@ -384,6 +388,33 @@ def test_a_whole_trial_writes_its_record_last_from_the_runs_own_events(
     assert (exported / "manifest.json").is_file()
     assert record.session_id == SESSION and record.code_revision == REVISION
     assert record.left_out_of_bounds is None
+
+
+# A deny rule on a tool no trial lists, which its tools' check refuses.
+REFUSED_RULE = """
+[[policy.rules]]
+id = "no_fetch"
+decision = "deny"
+tool = "web_fech"
+"""
+
+
+def test_a_trial_closes_its_tools_handles_on_the_work_folder(tmp_path: Path) -> None:
+    # Harbor runs every trial of a job in one process, so a handle left
+    # open by each would run the process out of them.
+    trial = Trial(tmp_path)
+    assert handles_on(trial.work) == 0
+    assert trial.run(playing(SHELL, DONE)).run_reason == "done"
+    assert handles_on(trial.work) == 0
+
+
+def test_a_trial_s_tools_are_closed_when_their_rules_refuse_them(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path, quick_settings() + REFUSED_RULE)
+    with pytest.raises(ValueError):
+        trial.run(playing(SHELL, DONE))
+    assert handles_on(trial.work) == 0
 
 
 def test_a_trial_in_the_bench_s_folder_may_change_its_own_box(
@@ -920,8 +951,12 @@ def test_the_real_parts_of_a_trial_have_no_network(
     config = trial_config(trial.request())
     parts = trial_parts(made_up_key(), REVISION)
     executor = parts.executor(trial.container, (1001, 1001), trial.work)
-    tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
-    fetched = asyncio.run(tools.call("web_fetch", {"url": "https://made-up.invalid/"}))
+    tooling = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
+    try:
+        asked = {"url": "https://made-up.invalid/"}
+        fetched = asyncio.run(tooling.tools.call("web_fetch", asked))
+    finally:
+        tooling.close()
     assert isinstance(fetched, ToolResult), fetched
     assert "could not be found" in fetched.text and fetched.is_error
 
@@ -1108,12 +1143,19 @@ def test_a_chat_s_commands_are_copied_first_and_a_trial_s_are_not(
     asked: JsonObject = {"command": "true"}
     in_chat = Counted()
     tooling = builtin_tooling(config, SystemClock(), closed_web())(in_chat)
-    # The walk comes before the command, which the wall of a Mac would run.
-    asyncio.run(tooling.tools.apply("shell", asked, plan))
+    try:
+        # The walk comes before the command, which the wall of a Mac would run.
+        asyncio.run(tooling.tools.apply("shell", asked, plan))
+    finally:
+        tooling.close()
     assert b"Made-up words.\n" in in_chat.puts
     in_trial = Counted()
     fake = FakeExecutor(Path(config.tools.work_dir), lambda _: exited)
-    tools = trial_parts(made_up_key(), REVISION).tools(config.tools, in_trial, fake, ())
-    result = asyncio.run(tools.apply("shell", asked, plan))
+    parts = trial_parts(made_up_key(), REVISION)
+    tooling = parts.tools(config.tools, in_trial, fake, ())
+    try:
+        result = asyncio.run(tooling.tools.apply("shell", asked, plan))
+    finally:
+        tooling.close()
     assert isinstance(result, ToolResult) and result.undo is None
     assert in_trial.puts == []

@@ -120,6 +120,7 @@ from lamplighter.ports import (
     out_id_for,
     to_plain,
 )
+from tests.closed_at_end import close_at_end
 from tests.config_kit import put_in_use
 from tests.footer_kit import not_run_footed, passed
 from tests.model_by_request import (
@@ -130,6 +131,7 @@ from tests.model_by_request import (
 )
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader, only_reader
+from tests.open_handles import handles_on
 from tests.projector_kit import DOWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
@@ -951,6 +953,7 @@ def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) ->
     config = config_in(tmp_path)
     Path(config.tools.work_dir).mkdir()
     built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
+    close_at_end(built.close)
     assert [entry.spec.name for entry in built.tools.list_tools()] == [
         "edit_file",
         "read_file",
@@ -981,6 +984,7 @@ def test_the_built_in_tools_reach_the_web_only_through_the_access_given(
 
     web = WebAccess(resolve=resolve, transport=transport)
     built = builtin_tooling(config, SystemClock(), web)(InMemoryBlobStore(10))
+    close_at_end(built.close)
     fetched = asyncio.run(
         built.tools.call("web_fetch", {"url": "https://made-up.example/"})
     )
@@ -1023,6 +1027,8 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
         assert "The sandbox is not available: The wall needs macOS" in (
             screen.getvalue()
         )
+    # The chat closed what its tools held open on the work folder.
+    assert handles_on(Path(config.tools.work_dir)) == 0
 
 
 def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
@@ -1464,6 +1470,7 @@ def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
     checks.mkdir(parents=True)
     (checks / "notes-tidy.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
     built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
+    close_at_end(built.close)
     assert built.check is not None
     result = JobResult("s", "r", "Done.", (), "notes", 0)
     # The file there is read and hashed before anything runs, so another

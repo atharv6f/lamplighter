@@ -7,6 +7,7 @@ them, without a shell.
 """
 
 import asyncio
+import contextlib
 import os
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
@@ -41,6 +42,7 @@ from lamplighter.ports import (
     Undoer,
     effect_key,
 )
+from tests.closed_at_end import close_at_end
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, History
@@ -85,11 +87,13 @@ class Undoing:
         Its row is of the reply at `reply_seq`, or of a made-up one after
         every seeded event.
         """
-        copies = FolderCopies(str(self.work), self.loop.blobs)
-        before = run(copies.before())
-        assert isinstance(before, BlobHandle), before
-        change(self.work)
-        recipe = run(copies.recipe(before))
+        with contextlib.closing(
+            FolderCopies(str(self.work), self.loop.blobs)
+        ) as copies:
+            before = run(copies.before())
+            assert isinstance(before, BlobHandle), before
+            change(self.work)
+            recipe = run(copies.recipe(before))
         assert recipe is not None and recipe["kind"] == "restore_tree", recipe
         self.commands += 1
         seq = 100 + self.commands if reply_seq is None else reply_seq
@@ -166,6 +170,8 @@ def undoing(
 ) -> Undoing:
     """Give a fresh work folder and a session that has run once.
 
+    The undoer's handle on the folder is closed as the test ends.
+
     `undoer` wraps the built-in undoer, for a test that makes it fail.
     `model` plays the replies of a run the test starts. The default has none.
     """
@@ -173,6 +179,7 @@ def undoing(
     work.mkdir()
     loop = in_memory(model or ModelByRequest(in_order()))
     builtin = BuiltinUndoer(str(work.resolve()), loop.blobs)
+    close_at_end(builtin.close)
     made = Undoing(loop, work.resolve(), undoer(builtin) if undoer else builtin)
     made.history.start().answered()
     seed(loop, made.history.events)

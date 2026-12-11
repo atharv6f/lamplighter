@@ -51,15 +51,17 @@ class UndoParts:
     The store and the undoer are given as functions, because the store is
     opened only once its folder is locked, and the undoer reads its copies
     from the store's blobs. The undoer is refused when the work folder
-    cannot be opened. `connectors` builds the sessions to your connectors
-    that an undo of a connector change calls, only when the command runs
-    alone. `ask` reads the line you type. `frame_bytes` is the longest
-    frame the service may send.
+    cannot be opened. It comes as a context, which the command leaves as it
+    ends, so the handle it holds on the work folder is closed even when the
+    command runs in a process that goes on. `connectors` builds the
+    sessions to your connectors that an undo of a connector change calls,
+    only when the command runs alone. `ask` reads the line you type.
+    `frame_bytes` is the longest frame the service may send.
     """
 
     store_dir: Path
     open_stores: Callable[[Path], Stores | Failure]
-    undoer: Callable[[BlobStore], Undoer | Failure]
+    undoer: Callable[[BlobStore], contextlib.AbstractContextManager[Undoer] | Failure]
     connectors: Callable[[], Connectors]
     clock: Clock
     ask: Callable[[], str]
@@ -102,21 +104,22 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
         if isinstance(stores, Failure):
             return _refused(stores.message, parts)
         try:
-            undoer = parts.undoer(stores.blobs)
-            if isinstance(undoer, Failure):
-                return _refused(undoer.message, parts)
-            connectors = parts.connectors()
-            deps = UndoDeps(
-                stores.log,
-                stores.ledger,
-                stores.blobs,
-                parts.clock,
-                undoer,
-                connectors.compensator,
-            )
-            most = None if args.all else MOST_PATHS_SHOWN
-            undo = _undo(args.session, scope, most, deps, parts)
-            return asyncio.run(_closing(undo, connectors))
+            opened = parts.undoer(stores.blobs)
+            if isinstance(opened, Failure):
+                return _refused(opened.message, parts)
+            with opened as undoer:
+                connectors = parts.connectors()
+                deps = UndoDeps(
+                    stores.log,
+                    stores.ledger,
+                    stores.blobs,
+                    parts.clock,
+                    undoer,
+                    connectors.compensator,
+                )
+                most = None if args.all else MOST_PATHS_SHOWN
+                undo = _undo(args.session, scope, most, deps, parts)
+                return asyncio.run(_closing(undo, connectors))
         finally:
             stores.close()
     finally:

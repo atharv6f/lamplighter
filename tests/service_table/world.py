@@ -842,7 +842,13 @@ def _parts(
             return Tooling(tools, counted, check=check)
         on_folder = CountedTools(world.folder.tools(blobs, _nobody_arrives), counter)
         undoer = BuiltinUndoer(config.tools.work_dir, blobs)
-        return Tooling(on_folder, counted, CountedUndoer(undoer, counter), check)
+        return Tooling(
+            on_folder,
+            counted,
+            CountedUndoer(undoer, counter),
+            check,
+            close=undoer.close,
+        )
 
     # The settings' config is the one in use, and no scenario stores
     # another, so every run takes the same models and tools.

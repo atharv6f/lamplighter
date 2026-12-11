@@ -398,7 +398,12 @@ def builtin_tooling(
         )
         copies = FolderCopies(tools.work_dir, blobs)
         made = BuiltinTools(tools, blobs, executor, clock, NO_WEB, copies=copies)
-        return Tooling(RecordedTools(made, record), executor)
+
+        def close() -> None:
+            made.close()
+            copies.close()
+
+        return Tooling(RecordedTools(made, record), executor, close=close)
 
     return build
 
