@@ -533,7 +533,14 @@ def test_the_kills_settings_load_with_every_route_on_the_local_model(
     assert all(route.models == (coding_kills.LOCAL,) for route in config.routes)
 
 
-def test_settings_without_the_frontier_table_stop_the_kills() -> None:
-    text = 'models = ["frontier"]\n[[models]]\nname = "local"\n'
-    with pytest.raises(SystemExit, match="frontier model table"):
-        local_only(text)
+@pytest.mark.parametrize(
+    ("models", "said"),
+    [
+        ('[[models]]\nname = "local"\n', "one frontier model table"),
+        ('[[models]]\nname = "frontier"\n' * 2, "one frontier model table"),
+        ('[[models]]\nname = "frontier"\n', "no model table after"),
+    ],
+)
+def test_settings_of_another_shape_stop_the_kills(models: str, said: str) -> None:
+    with pytest.raises(SystemExit, match=said):
+        local_only('models = ["frontier"]\n' + models)

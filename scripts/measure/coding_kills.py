@@ -644,7 +644,8 @@ def local_only(text: str) -> str:
     """Give the settings `text` with every route on the local model, and no other.
 
     The frontier model's table is cut up to the next model's, so its prices
-    and the comment above the next table go with it.
+    and the comment above the next table go with it; the comment above the
+    frontier's own table stays, a line of a file that is removed after.
     """
     text = replaced_once(text, *LOCAL_ROUTE)
     if text.count(FRONTIER_TABLE) != 1:
