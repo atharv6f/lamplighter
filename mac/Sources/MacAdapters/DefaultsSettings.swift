@@ -10,12 +10,19 @@ import Ports
 /// that is not a yes or a no reads as the switch's starting value, and no
 /// switch here may matter for safety.
 public struct DefaultsSettings: AppSettings {
-    private let defaults: UserDefaults
+    /// The set of defaults by its name, nil for the app's own. The newest
+    /// macOS no longer marks `UserDefaults` as safe to share between tasks,
+    /// and the settings are, so the set is opened by its name at each use.
+    private let suite: String?
 
-    /// The switches in a set of defaults: the app's own in the app, a
-    /// separate set in a test.
-    public init(_ defaults: UserDefaults) {
-        self.defaults = defaults
+    /// The switches in a set of defaults: the app's own in the app (nil), a
+    /// separate set by its name in a test.
+    public init(suite: String?) {
+        self.suite = suite
+    }
+
+    private var defaults: UserDefaults {
+        suite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
     }
 
     /// The switch as it was set last, or its starting value.

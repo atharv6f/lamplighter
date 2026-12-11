@@ -21,10 +21,11 @@ public final class WorkspaceEvents: NSObject, MacEvents, @unchecked Sendable {
     private let screen: NotificationCenter
     private let windowIsSeen: @MainActor (NSWindow) -> Bool
 
-    /// Events from macOS's own notices. Make it on the main thread, before
-    /// the window opens.
-    @MainActor public convenience init() {
-        self.init(
+    /// Events from macOS's own notices. Make them on the main thread,
+    /// before the window opens. A function rather than an `init()`, which
+    /// newer SDKs read as an override of the Objective-C object's own.
+    @MainActor public static func fromThisMac() -> WorkspaceEvents {
+        WorkspaceEvents(
             workspace: NSWorkspace.shared.notificationCenter, app: .default,
             screen: DistributedNotificationCenter.default()
         ) { $0.occlusionState.contains(.visible) }

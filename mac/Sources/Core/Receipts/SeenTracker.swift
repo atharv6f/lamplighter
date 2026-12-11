@@ -129,11 +129,10 @@ public enum RowPlace: Sendable, Equatable {
     private func watchNextChange(of source: Source) {
         withObservationTracking {
             _ = source.store.caughtUp
-        } onChange: { [weak self, weak source] in
+        } onChange: {
             // The change is told before the value is written, so it is read
-            // in a later turn of the main actor, once it is. Neither the
-            // tracker nor the source is held by the wait.
-            Task { @MainActor in
+            // in a later turn of the main actor, once it is.
+            Task { @MainActor [weak self, weak source] in
                 guard let self, let source else { return }
                 self.watchNextChange(of: source)
                 self.lookAgain()

@@ -24,7 +24,9 @@ public struct DiskFacts: FileFacts {
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
         let length = confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count)
         guard length > 0, length <= buffer.count else { return NSTemporaryDirectory() }
-        return Self.withoutTrailingSlash(String(cString: buffer))
+        // The length counts the closing zero byte.
+        let bytes = buffer.prefix(length - 1).map { UInt8(bitPattern: $0) }
+        return Self.withoutTrailingSlash(String(decoding: bytes, as: UTF8.self))
     }
 
     /// The home folder in the user's record.

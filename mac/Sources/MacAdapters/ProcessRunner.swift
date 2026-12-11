@@ -390,7 +390,7 @@ private final class Child: @unchecked Sendable {
         posix_spawn_file_actions_adddup2(&actions, pipes.inputRead, 0)
         posix_spawn_file_actions_adddup2(&actions, pipes.outputWrite, 1)
         posix_spawn_file_actions_adddup2(&actions, pipes.errorWrite, 2)
-        posix_spawn_file_actions_addchdir_np(&actions, command.folder)
+        posix_spawn_file_actions_addchdir(&actions, command.folder)
 
         let arguments = ([command.program] + command.arguments).map { strdup($0) } + [nil]
         let environment = command.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]

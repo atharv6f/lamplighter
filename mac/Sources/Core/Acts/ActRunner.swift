@@ -130,7 +130,7 @@ public final class ActControl<
     @ObservationIgnored private var firstSentAt = 0.0
     @ObservationIgnored private var lastPressAt = 0.0
     /// Whether the Mac slept since the owner last pressed for the act.
-    @ObservationIgnored private var sleptSincePress = false
+    @ObservationIgnored private(set) var sleptSincePress = false
     /// Whether the act was sent again by itself since the owner last pressed.
     @ObservationIgnored private var repeatedSincePress = false
     /// Where the state goes back to if the proof is not given, and when the

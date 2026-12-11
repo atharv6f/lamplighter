@@ -16,7 +16,7 @@ import SwiftUI
 struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
     @State private var app = Self.makeApp()
-    private let settings = DefaultsSettings(.standard)
+    private let settings = DefaultsSettings(suite: nil)
 
     var body: some Scene {
         Window("Lamplighter", id: "main") {
@@ -39,7 +39,7 @@ struct LamplighterApp: App {
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter"),
             commands: ProcessRunner(), files: DiskFacts(), presence: TouchPresence(),
-            signer: EnclaveKey())
+            signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac())
         return OwnersApp(ports: ports, built: built)
     }
 }

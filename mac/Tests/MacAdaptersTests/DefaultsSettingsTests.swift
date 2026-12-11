@@ -14,7 +14,7 @@ private let suite = "io.github.atharv6f.lamplighter.tests.settings"
     let blank = try #require(UserDefaults(suiteName: suite))
     blank.removePersistentDomain(forName: suite)
     defer { blank.removePersistentDomain(forName: suite) }
-    checkAppSettings { DefaultsSettings(UserDefaults(suiteName: suite) ?? blank) }
+    checkAppSettings { DefaultsSettings(suite: suite) }
 }
 
 @Test func aValueThatIsNotAYesOrANoReadsAsTheStartingValue() throws {
@@ -23,7 +23,7 @@ private let suite = "io.github.atharv6f.lamplighter.tests.settings"
     defer { defaults.removePersistentDomain(forName: name) }
     defaults.set("made-up text", forKey: DefaultsSettings.key(of: .showInMenuBar))
     defaults.set(7, forKey: DefaultsSettings.key(of: .notifyMe))
-    let settings = DefaultsSettings(defaults)
+    let settings = DefaultsSettings(suite: name)
     #expect(settings.value(of: .showInMenuBar) == AppSetting.showInMenuBar.startingValue)
     #expect(settings.value(of: .notifyMe) == AppSetting.notifyMe.startingValue)
 }
