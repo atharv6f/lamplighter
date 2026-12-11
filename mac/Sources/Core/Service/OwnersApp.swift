@@ -77,7 +77,8 @@ public struct BuiltWith: Sendable, Equatable {
     /// Where the shell is in the window.
     public let navigation = Navigation()
 
-    private let ports: AppPorts
+    /// The ports `main` built; the frame reads the clock.
+    let ports: AppPorts
     /// The trial copy's act runner, made for the source it was opened with.
     private var trialActs: (source: Source, runner: ActRunner)?
 
