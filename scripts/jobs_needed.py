@@ -16,7 +16,10 @@ a push to `main`, gets `yes` for every job.
 
 Each rule names the files known to leave a job alone. A file no rule
 knows makes the job run, so a wrong guess costs time and never hides a
-failure.
+failure. One job has the other form of rule: `mac-app-next` runs only for
+the files named, since `mac-app` already builds every change and the newer
+Xcode can only differ where macOS's own frameworks or the build itself
+are touched. A push to `main` and the nightly run still run it.
 """
 
 import os
@@ -41,6 +44,21 @@ MAC = "mac/"
 # The only tests the Mac app reads: the Python fake it is tested against and
 # the conversations recorded with it.
 APP_TESTS = "tests/owner_link/"
+# What can build on one Xcode and not on the next: the code that touches
+# macOS, the two apps, the manifests, the project, and how CI and make
+# build them. Only these run the build with the newest Xcode.
+NEXT_XCODE = (
+    "mac/Sources/MacAdapters/",
+    "mac/App/",
+    "mac/TrialApp/",
+    "mac/Package.swift",
+    "mac/Gallery/Package.swift",
+    "mac/project.yml",
+    "mac/scripts/",
+    "Makefile",
+    ".github/workflows/checks.yml",
+    "scripts/jobs_needed.py",
+)
 
 
 def is_doc(name: str) -> bool:
@@ -81,7 +99,8 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     `containers` runs the product, so any file but a doc or the Mac app
     needs it. `simulation` runs it too, and reads no task. `bench` checks
     every task, which only a change to a task or to the bench can break.
-    `mac-core` builds and tests the Mac app's portable code on Linux.
+    `mac` builds and tests the Mac app, on Linux and on a Mac.
+    `mac-app-next` builds it again with the newest Xcode.
     """
     names = list(names)
     service = [name for name in names if not is_doc(name) and not name.startswith(MAC)]
@@ -89,7 +108,8 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
         "containers": bool(service),
         "simulation": any(not name.startswith(TASKS) for name in service),
         "bench": any(not leaves_tasks_alone(name) for name in names),
-        "mac-core": any(not leaves_mac_alone(name) for name in names),
+        "mac": any(not leaves_mac_alone(name) for name in names),
+        "mac-app-next": any(name.startswith(NEXT_XCODE) for name in names),
     }
 
 
