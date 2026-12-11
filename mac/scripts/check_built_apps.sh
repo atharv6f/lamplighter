@@ -50,8 +50,10 @@ for app in "$owner" "$trial"; do
         fail "$(basename "$app") is signed without the hardened runtime."
     fi
 done
-if codesign -d --entitlements - --xml "$owner" 2>/dev/null | grep -q '<key>'; then
-    fail "the owner's app has an entitlement."
+entitlements="$(codesign -d --entitlements - --xml "$owner" 2>/dev/null |
+    grep -o '<key>[^<]*</key>' | sed 's/<[^>]*>//g' | tr '\n' ' ' || true)"
+if [ -n "$entitlements" ]; then
+    fail "the owner's app has entitlements: $entitlements"
 fi
 
 # TestKit's symbols, which hold its module's name. A build that links TestKit
