@@ -740,7 +740,8 @@ def test_the_one_message_comes_from_the_bench(tmp_path: Path) -> None:
     assert started.payload == {
         "channel": "bench",
         "conversation": SESSION,
-        "mode": None,
+        # The bench never reads an owner file: its chat starts in auto.
+        "mode": "auto",
     }
 
 

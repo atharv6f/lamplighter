@@ -10,6 +10,7 @@ from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.session_copy import kept_handle
+from lamplighter.core.starting_mode import starting_mode
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -26,6 +27,7 @@ from lamplighter.ports import (
     to_plain,
     utc_text,
 )
+from lamplighter.ports.owner_records import PermissionMode
 
 
 async def finish_routing(
@@ -75,7 +77,10 @@ async def use_up_with_no_run(
     """
     seq = view.last_seq
     if new_session:
-        started = session_started(rows[0].inbound, utc_text(deps.clock.now()))
+        mode = await starting_mode(rows[0].inbound, deps)
+        if isinstance(mode, Failure):
+            return mode
+        started = session_started(rows[0].inbound, utc_text(deps.clock.now()), mode)
         saved = await deps.log.append(session_id, (started,), view.last_seq)
         if isinstance(saved, Failure):
             return saved
@@ -128,7 +133,10 @@ async def start_run(
     at = utc_text(deps.clock.now())
     batch: list[NewEvent] = []
     if new_session:
-        batch.append(session_started(first, at))
+        mode = await starting_mode(first, deps)
+        if isinstance(mode, Failure):
+            return mode
+        batch.append(session_started(first, at, mode))
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
@@ -227,17 +235,17 @@ async def take_messages(
     return saved if isinstance(saved, Failure) else None
 
 
-def session_started(inbound: Inbound, at: str) -> NewEvent:
+def session_started(inbound: Inbound, at: str, mode: PermissionMode | None) -> NewEvent:
     """Give the first event of a new session, which names where it came from.
 
     A child's session names the call that started it, so its questions and
-    notices go where its parent's do.
+    notices go where its parent's do. `mode` is the mode it starts in, as
+    `starting_mode` gives it.
     """
-    # No session starts in a mode of its own yet, so its mode is null.
     payload: dict[str, JsonValue] = {
         "channel": inbound.channel,
         "conversation": inbound.conversation,
-        "mode": None,
+        "mode": mode,
     }
     if inbound.sub_run is not None:
         payload["parent"] = to_plain(inbound.sub_run)
