@@ -361,7 +361,7 @@ def test_the_change_names_the_client_that_greeted_the_link(bench: Bench) -> None
     facts = HelloFacts(
         role="trial",
         code_revision="0a1b2c3",
-        owner=OwnerFacts(zone=None, phone_paired=False),
+        owner=lambda: OwnerFacts(zone=None, phone_paired=False),
         other_version="The service runs a different version of this program.",
     )
     service = LinkService(bench.context, facts, ("link", "modes"), bench.runner)
