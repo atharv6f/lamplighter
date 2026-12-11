@@ -593,7 +593,7 @@
  },
  "record": {
   "Unseen": {
-   "doc": "One run of characters a reader cannot see, or that would mislead: a zero-width space, a direction mark, a look-alike. Worked out by the core's own rule, so that every client spells them out the same way.",
+   "doc": "One run of characters a reader cannot see, such as a zero-width space or a direction mark. Worked out by the core's own rule, so that every client spells them out the same way. The rule names a default-ignorable code point, a character of the categories Cc, Cf, Cs, Co or Cn, and any white space but the plain space. A record's plain strings, such as a name, a path, a host or a title, are given exactly as saved: the service never cleans them, because a cleaned path would not be the path a yes acts on, and it gives them no marks. A client spells out every character of that rule in them, as it does in a `MarkedText`.",
    "fields": [
     [
      "start",
