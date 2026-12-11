@@ -98,6 +98,10 @@ class InMemoryEventLog:
         later = [event for event in self._in_order if event.pos > after_pos]
         return tuple(self._newest(event) for event in later[:limit])
 
+    async def head(self) -> int | Failure:
+        """Give the newest position given out so far, or 0."""
+        return self._last_pos
+
     def _newest(self, event: Event) -> Event:
         v, payload = upcast(
             event.type, event.v, event.payload, event.at, self._upcasters

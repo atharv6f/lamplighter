@@ -1,0 +1,197 @@
+// swift-format-ignore-file
+// Written by scripts/owner_records_swift.py from contract/owner_link.json.
+// Do not edit it by hand: change the schema file and run `make records`.
+
+import Foundation
+
+/// Proof that the owner was present for one challenge or one question.
+public enum Proof: Codable, Sendable, Equatable {
+    case presence(PresenceProof)
+    case signature(SignatureProof)
+    case code(CodeProof)
+    /// A kind this app does not know. Every reader skips it.
+    case unknown(kind: String)
+
+    private enum TagKey: String, CodingKey {
+        case tag = "kind"
+    }
+
+    /// Reads the tag, then the case it names.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: TagKey.self)
+        let kind = try container.decode(String.self, forKey: .tag)
+        switch kind {
+        case "presence": self = .presence(try PresenceProof(from: decoder))
+        case "signature": self = .signature(try SignatureProof(from: decoder))
+        case "code": self = .code(try CodeProof(from: decoder))
+        default: self = .unknown(kind: kind)
+        }
+    }
+
+    /// Writes the case. A kind this app does not know is never sent.
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .presence(let value): try value.encode(to: encoder)
+        case .signature(let value): try value.encode(to: encoder)
+        case .code(let value): try value.encode(to: encoder)
+        case .unknown(let kind):
+            throw EncodingError.invalidValue(
+                kind,
+                EncodingError.Context(
+                    codingPath: encoder.codingPath,
+                    debugDescription: "An unknown Proof is not sent."))
+        }
+    }
+}
+
+/// One thing a saved event changed. A client replaces what it holds under the same id. A client
+/// that does not know a value of `kind` skips that change.
+public enum Change: Codable, Sendable, Equatable {
+    case session(SessionChange)
+    case run(RunChange)
+    case item(ItemChange)
+    case notice(NoticeChange)
+    case sessionDeleted(SessionDeleted)
+    /// A kind this app does not know. Every reader skips it.
+    case unknown(kind: String)
+
+    private enum TagKey: String, CodingKey {
+        case tag = "kind"
+    }
+
+    /// Reads the tag, then the case it names.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: TagKey.self)
+        let kind = try container.decode(String.self, forKey: .tag)
+        switch kind {
+        case "session": self = .session(try SessionChange(from: decoder))
+        case "run": self = .run(try RunChange(from: decoder))
+        case "item": self = .item(try ItemChange(from: decoder))
+        case "notice": self = .notice(try NoticeChange(from: decoder))
+        case "session_deleted": self = .sessionDeleted(try SessionDeleted(from: decoder))
+        default: self = .unknown(kind: kind)
+        }
+    }
+
+    /// Writes the case. A kind this app does not know is never sent.
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .session(let value): try value.encode(to: encoder)
+        case .run(let value): try value.encode(to: encoder)
+        case .item(let value): try value.encode(to: encoder)
+        case .notice(let value): try value.encode(to: encoder)
+        case .sessionDeleted(let value): try value.encode(to: encoder)
+        case .unknown(let kind):
+            throw EncodingError.invalidValue(
+                kind,
+                EncodingError.Context(
+                    codingPath: encoder.codingPath,
+                    debugDescription: "An unknown Change is not sent."))
+        }
+    }
+}
+
+/// A live signal. A client that does not know a value of `kind` skips it.
+public enum Signal: Codable, Sendable, Equatable {
+    case status(StatusSignal)
+    case collection(CollectionSignal)
+    case queue(QueueSignal)
+    case waiting(WaitingSignal)
+    case operation(OperationSignal)
+    case dropped(DroppedSignal)
+    /// A kind this app does not know. Every reader skips it.
+    case unknown(kind: String)
+
+    private enum TagKey: String, CodingKey {
+        case tag = "kind"
+    }
+
+    /// Reads the tag, then the case it names.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: TagKey.self)
+        let kind = try container.decode(String.self, forKey: .tag)
+        switch kind {
+        case "status": self = .status(try StatusSignal(from: decoder))
+        case "collection": self = .collection(try CollectionSignal(from: decoder))
+        case "queue": self = .queue(try QueueSignal(from: decoder))
+        case "waiting": self = .waiting(try WaitingSignal(from: decoder))
+        case "operation": self = .operation(try OperationSignal(from: decoder))
+        case "dropped": self = .dropped(try DroppedSignal(from: decoder))
+        default: self = .unknown(kind: kind)
+        }
+    }
+
+    /// Writes the case. A kind this app does not know is never sent.
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .status(let value): try value.encode(to: encoder)
+        case .collection(let value): try value.encode(to: encoder)
+        case .queue(let value): try value.encode(to: encoder)
+        case .waiting(let value): try value.encode(to: encoder)
+        case .operation(let value): try value.encode(to: encoder)
+        case .dropped(let value): try value.encode(to: encoder)
+        case .unknown(let kind):
+            throw EncodingError.invalidValue(
+                kind,
+                EncodingError.Context(
+                    codingPath: encoder.codingPath,
+                    debugDescription: "An unknown Signal is not sent."))
+        }
+    }
+}
+
+/// One thing in a session's timeline. A client that does not know a value of `kind` shows nothing
+/// for it and does not fail.
+public enum Item: Codable, Sendable, Equatable {
+    case message(MessageItem)
+    case step(StepItem)
+    case question(Question)
+    case reply(ReplyItem)
+    case undo(UndoItem)
+    case copySaved(CopySavedItem)
+    case fact(FactItem)
+    case marker(MarkerItem)
+    /// A kind this app does not know. Every reader skips it.
+    case unknown(kind: String)
+
+    private enum TagKey: String, CodingKey {
+        case tag = "kind"
+    }
+
+    /// Reads the tag, then the case it names.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: TagKey.self)
+        let kind = try container.decode(String.self, forKey: .tag)
+        switch kind {
+        case "message": self = .message(try MessageItem(from: decoder))
+        case "step": self = .step(try StepItem(from: decoder))
+        case "question": self = .question(try Question(from: decoder))
+        case "reply": self = .reply(try ReplyItem(from: decoder))
+        case "undo": self = .undo(try UndoItem(from: decoder))
+        case "copy_saved": self = .copySaved(try CopySavedItem(from: decoder))
+        case "fact": self = .fact(try FactItem(from: decoder))
+        case "marker": self = .marker(try MarkerItem(from: decoder))
+        default: self = .unknown(kind: kind)
+        }
+    }
+
+    /// Writes the case. A kind this app does not know is never sent.
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .message(let value): try value.encode(to: encoder)
+        case .step(let value): try value.encode(to: encoder)
+        case .question(let value): try value.encode(to: encoder)
+        case .reply(let value): try value.encode(to: encoder)
+        case .undo(let value): try value.encode(to: encoder)
+        case .copySaved(let value): try value.encode(to: encoder)
+        case .fact(let value): try value.encode(to: encoder)
+        case .marker(let value): try value.encode(to: encoder)
+        case .unknown(let kind):
+            throw EncodingError.invalidValue(
+                kind,
+                EncodingError.Context(
+                    codingPath: encoder.codingPath,
+                    debugDescription: "An unknown Item is not sent."))
+        }
+    }
+}

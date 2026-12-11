@@ -281,6 +281,10 @@ class SavedKill:
         """Tail as the real log does."""
         return await self._inner.tail(after_pos, limit)
 
+    async def head(self) -> int | Failure:
+        """Give the head as the real log does."""
+        return await self._inner.head()
+
 
 @dataclass(frozen=True, slots=True)
 class Brain:

@@ -49,9 +49,9 @@ SESSION_DELETED = "session_deleted"
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
 READ_VERSION = {
-    SESSION_STARTED: 1,
+    SESSION_STARTED: 2,
     RUN_STARTED: 4,
-    USER_MESSAGE: 3,
+    USER_MESSAGE: 4,
     MODEL_REQUEST: 4,
     MODEL_RESPONSE: 1,
     TOOL_INTENT: 1,
@@ -59,14 +59,14 @@ READ_VERSION = {
     LIMIT_HIT: 1,
     CANCELLED: 1,
     REPLY_READY: 2,
-    RUN_END: 1,
+    RUN_END: 2,
     ROUTE_DECIDED: 1,
     CONTEXT_TRIMMED: 1,
     COMPACTION_REQUEST: 1,
     COMPACTION: 1,
     CONTEXT_TOO_LARGE: 1,
     APPROVAL_ASKED: 2,
-    APPROVAL_ANSWERED: 1,
+    APPROVAL_ANSWERED: 2,
     APPROVAL_EXPIRED: 1,
     APPROVAL_SUPERSEDED: 1,
     MEMORY_SNAPSHOT: 1,

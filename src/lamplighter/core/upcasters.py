@@ -5,10 +5,13 @@ from lamplighter.core.event_types import (
     CHECK_VERDICT,
     MODEL_REQUEST,
     REPLY_READY,
+    SESSION_STARTED,
 )
 from lamplighter.ports import (
+    APPROVAL_ANSWERED,
     CLAIMS,
     CLAIMS_CHECK_HASH,
+    RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
     JsonObject,
@@ -95,12 +98,45 @@ def _check_verdict_from_1(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "tests": None}
 
 
+def _session_started_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before sessions had modes, each one ran in the one mode there was,
+    # which a null mode stands for.
+    del at
+    return {**payload, "mode": None}
+
+
+def _user_message_from_3(payload: JsonObject, at: str) -> JsonObject:
+    # Before the owner link, a message came in on its session's first
+    # channel, since no session moved, and no skill was picked for it.
+    # The channel is left null here and read as that one where the
+    # session is known, because an upcaster is given no session.
+    del at
+    return {**payload, "channel": None, "skill": None}
+
+
+def _approval_answered_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before the owner link, an answer came in on its session's channel,
+    # was never marked unexpected and brought no proof.
+    del at
+    return {**payload, "channel": None, "unexpected": False, "proof": None}
+
+
+def _run_end_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before second looks, no run named a reason to look at it again.
+    del at
+    return {**payload, "second_look": []}
+
+
 UPCASTERS: Upcasters = {
+    (SESSION_STARTED, 1): _session_started_from_1,
     (RUN_STARTED, 1): _run_started_from_1,
     (RUN_STARTED, 2): _run_started_from_2,
     (RUN_STARTED, 3): _run_started_from_3,
     (USER_MESSAGE, 1): _user_message_from_1,
     (USER_MESSAGE, 2): _user_message_from_2,
+    (USER_MESSAGE, 3): _user_message_from_3,
+    (APPROVAL_ANSWERED, 1): _approval_answered_from_1,
+    (RUN_END, 1): _run_end_from_1,
     (REPLY_READY, 1): _reply_ready_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,

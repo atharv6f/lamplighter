@@ -19,6 +19,7 @@ from lamplighter.adapters.stage_git import (
     StageGit,
 )
 from lamplighter.ports import Failure
+from tests.child_env import given_env
 from tests.contract.workspaces import GIT
 
 # A stand-in for git that writes down its arguments and environment.
@@ -62,7 +63,8 @@ def test_every_call_closes_each_door_and_reads_none_of_your_config(
         "status",
     ]
     # Nothing of the harness's own environment comes through.
-    assert {k: v for k, v in call["env"].items() if k not in ("PWD", "SHLVL", "_")} == {
+    given = given_env(call["env"])
+    assert {k: v for k, v in given.items() if k not in ("PWD", "SHLVL", "_")} == {
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": "/dev/null",
         "GIT_ATTR_NOSYSTEM": "1",
@@ -221,8 +223,12 @@ def alive(pid: int, within: float = 2) -> bool:
         except ProcessLookupError:
             return False
         # A killed child of a dead parent is a zombie until init reaps it.
-        status = Path(f"/proc/{pid}/status")
-        if status.exists() and "zombie" in status.read_text():
+        # Its status file can go between the check above and this read,
+        # once it is reaped: then it is gone too.
+        try:
+            if "zombie" in Path(f"/proc/{pid}/status").read_text():
+                return False
+        except (FileNotFoundError, ProcessLookupError):
             return False
         time.sleep(0.05)
     return True

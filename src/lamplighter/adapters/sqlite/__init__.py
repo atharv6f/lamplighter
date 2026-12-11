@@ -1,31 +1,42 @@
 """The stores that live in one SQLite file: the log, ledgers, inbox and outbox.
 
 The retention functions sit here too, because only the owner of the file can
-delete a session from four tables in one transaction.
+delete a session from every table in one transaction.
 """
 
+from lamplighter.adapters.sqlite.act_store import SqliteActStore
 from lamplighter.adapters.sqlite.conversations import SqliteConversations
 from lamplighter.adapters.sqlite.copied_blobs import hashes_in_copies, sessions_running
 from lamplighter.adapters.sqlite.database import open_database, open_read_only
 from lamplighter.adapters.sqlite.effect_ledger import SqliteEffectLedger
 from lamplighter.adapters.sqlite.event_log import SqliteEventLog
+from lamplighter.adapters.sqlite.folder_store import SqliteFolderStore
 from lamplighter.adapters.sqlite.inbox import SqliteInbox
 from lamplighter.adapters.sqlite.job_ledger import SqliteJobLedger
+from lamplighter.adapters.sqlite.operation_store import SqliteOperationStore
 from lamplighter.adapters.sqlite.outbox import SqliteOutbox
 from lamplighter.adapters.sqlite.retention import (
+    DeletedNotice,
     DeleteReport,
     ExportReport,
     SessionSize,
     SizeReport,
     TableSize,
+    delete_rows,
     delete_session,
+    export_folder_name,
+    export_for_request,
     export_session,
     hashes_in_use,
     store_sizes,
 )
 
 __all__ = [
+    "SqliteActStore",
+    "SqliteFolderStore",
+    "SqliteOperationStore",
     "SqliteConversations",
+    "DeletedNotice",
     "DeleteReport",
     "ExportReport",
     "SessionSize",
@@ -36,7 +47,10 @@ __all__ = [
     "SqliteJobLedger",
     "SqliteOutbox",
     "TableSize",
+    "delete_rows",
     "delete_session",
+    "export_for_request",
+    "export_folder_name",
     "export_session",
     "hashes_in_copies",
     "hashes_in_use",

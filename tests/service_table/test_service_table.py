@@ -350,7 +350,7 @@ def test_a_run_past_a_spend_cap_ends_before_its_next_model_call(
 ) -> None:
     world = calm(scenario)
     (ended,) = [e for e in world.saved().every_event() if e.type == "run_end"]
-    assert ended.payload == {"reason": "limit", "detail": detail}
+    assert ended.payload == {"reason": "limit", "detail": detail, "second_look": []}
     assert len(world.requests) == 1
 
 
@@ -378,6 +378,12 @@ NOT_YET: dict[str, str] = {
             "session_deleted",
         )
     },
+    "acts.save": "the service has no owner link yet",
+    "acts.note": "the service has no owner link yet",
+    "acts.drop_before": "the service has no owner link yet",
+    "operations.progress": "the service has no owner link yet",
+    "operations.end": "the service has no owner link yet",
+    "operations.fail_running": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
