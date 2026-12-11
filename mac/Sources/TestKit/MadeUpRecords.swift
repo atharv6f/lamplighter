@@ -49,6 +49,11 @@ public enum MadeUp {
         record(operationBase, ["id": .string(id), "state": .string(state)])
     }
 
+    /// A key the service takes a signature from.
+    public static func key(_ id: String) -> SigningKey {
+        record(keyBase, ["id": .string(id)])
+    }
+
     /// The service's status, in the state given.
     public static func status(_ state: String = "running") -> Status {
         record(statusBase, ["state": .string(state)])
@@ -101,6 +106,11 @@ private let noticeBase = """
 
 private let operationBase = #"""
     {"started_by": "made-up", "started_at": "2026-12-09T22:15:04Z"}
+    """#
+
+private let keyBase = #"""
+    {"public_key": "bWFkZS11cA==", "algorithm": "p256_sha256", "anchor": "store",
+     "enrolled_at": "2026-12-09T22:15:04Z", "uses": 0}
     """#
 
 private let attentionBase = """
