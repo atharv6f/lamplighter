@@ -10,9 +10,13 @@ after Wi-Fi is on again. Time runs 500 times faster.
 import asyncio
 import dataclasses
 import json
+import os
+import select
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+import pytest
 
 from lamplighter.app.launchd import Ran
 from lamplighter.app.socket_client import read_frame, write_frame
@@ -43,9 +47,13 @@ from scripts.trial.runs_seen import (
 from scripts.trial.service_lines import PollAgain, PollFailed, poll_lines
 from scripts.trial.sessions.attended import (
     ASK_SLEEP,
+    BEFORE_CHAT_LID,
+    BEFORE_JOB_LID,
+    BEFORE_WIFI,
     CLOSE_LID,
     CLOSE_LID_AND_SEND,
     JOB_ID,
+    READY,
     SLEEP_WAIT,
     WIFI_OFF,
     Attended,
@@ -61,6 +69,7 @@ from scripts.trial.sessions.attended import (
 from scripts.trial.sessions.attended_on_mac import (
     attended_wrong,
     barrier_of,
+    drop_typed_ahead,
     once_job,
     sleep_model_differs,
     sleep_model_said,
@@ -168,9 +177,12 @@ class MadeUpMac:
     `polls_again` False for a service that never polls well again,
     `again_after_s` how long after Wi-Fi is on it says so, and
     `call_ends_first` True for a model call that ends after you are told
-    to switch Wi-Fi off but before it goes. An earlier message from your
-    phone, answered, is in the store from the start, and so is an
-    occurrence of the job from an earlier session.
+    to switch Wi-Fi off but before it goes. Your hands leave the keyboard
+    `hands_off_after_s` after you are told the Mac will sleep, never when
+    it is None, and the first `unreadable_reads` reads of the idle time
+    cannot be read. An earlier message from your phone, answered, is in the store
+    from the start, and so is an occurrence of the job from an earlier
+    session.
     """
 
     def __init__(self, clock: ScaledClock) -> None:
@@ -193,7 +205,12 @@ class MadeUpMac:
         self.polls_again = True
         self.again_after_s = 20.0
         self.call_ends_first = False
+        self.hands_off_after_s: float | None = 3.0
+        self.unreadable_reads = 0
+        self.sleep_asked_at: datetime | None = None
         self.told: list[str] = []
+        self.told_at: list[tuple[datetime, str]] = []
+        self.readied: list[str] = []
         self.power: list[tuple[datetime, str]] = []
         self.wakes: dict[str, datetime] = {}
         self.job_at: datetime | None = None
@@ -204,10 +221,13 @@ class MadeUpMac:
 
     async def ready(self, text: str) -> None:
         self.told.append(text)
+        self.told_at.append((self.clock.now(), text))
+        self.readied.append(text)
 
     def tell(self, text: str) -> None:
         self.told.append(text)
         now = self.clock.now()
+        self.told_at.append((now, text))
         if text in (CLOSE_LID, CLOSE_LID_AND_SEND):
             why = "'Clamshell Sleep'"
             self.wakes[text] = self._sleep(now, why, ASLEEP_AFTER_S, self.lid_s)
@@ -220,7 +240,18 @@ class MadeUpMac:
             off = now + timedelta(seconds=OFF_AFTER_S)
             self.off = (off, off + timedelta(seconds=OFF_FOR_S))
 
+    def idle_s(self) -> float | None:
+        if self.unreadable_reads > 0:
+            self.unreadable_reads -= 1
+            return None
+        told = next((at for at, text in self.told_at if text == ASK_SLEEP), None)
+        if told is None or self.hands_off_after_s is None:
+            return 0.5
+        off = told + timedelta(seconds=self.hands_off_after_s)
+        return max(0.0, (self.clock.now() - off).total_seconds())
+
     def sleep_now(self) -> Ran:
+        self.sleep_asked_at = self.clock.now()
         # `pmset sleepnow` sleeps within the second it is run.
         if self.sleepnow_status == 0:
             self._sleep(self.clock.now(), "'Software Sleep pid=812'", 0.0, SLEEP_S)
@@ -526,6 +557,7 @@ def _play(
             read=mac.read,
             ready=mac.ready,
             tell=mac.tell,
+            idle_s=mac.idle_s,
             sleep_now=mac.sleep_now,
             power_log=mac.power_log,
             wifi_on=mac.wifi_on,
@@ -565,6 +597,8 @@ def test_a_whole_session_on_a_mac_that_does_each_step_breaks_no_rule(
     ]
     asked = _step(played, SleepAsked)
     assert asked.status == 0 and asked.slept is not None
+    # The sleep is asked once your hands have been still for 10 seconds.
+    assert asked.still_s is not None and 10.0 <= asked.still_s <= 20.0
     assert asked.slept.sleep.reason == "Software Sleep pid=812"
     assert asked.slept.sleep.pid == 812
     job, chat = _step(played, LidClosed), _step(played, LidClosed, 1)
@@ -676,7 +710,18 @@ def test_each_prompt_comes_in_order_and_the_lid_only_once_a_run_asks(
     mac = MadeUpMac(ScaledClock())
     _play(short_tmp, mac)
     asked = [t for t in mac.told if t.startswith("You:")]
-    assert asked[1:] == [ASK_SLEEP, CLOSE_LID, CLOSE_LID_AND_SEND, WIFI_OFF]
+    # You press Enter before each step, so you are watching as it comes.
+    assert asked[1:] == [
+        ASK_SLEEP,
+        BEFORE_JOB_LID,
+        CLOSE_LID,
+        BEFORE_CHAT_LID,
+        CLOSE_LID_AND_SEND,
+        BEFORE_WIFI,
+        WIFI_OFF,
+    ]
+    # Each step's warning waits for your Enter.
+    assert mac.readied == [READY, BEFORE_JOB_LID, BEFORE_CHAT_LID, BEFORE_WIFI]
     assert mac.job_at is not None and mac.job_at.second == 0
 
 
@@ -684,10 +729,58 @@ def test_a_refused_sleep_is_written_down_and_breaks_no_rule(short_tmp: Path) -> 
     mac = MadeUpMac(ScaledClock())
     mac.sleepnow_status = 1
     played, _ = _play(short_tmp, mac)
-    assert _step(played, SleepAsked) == SleepAsked(1, None)
+    assert _step(played, SleepAsked) == SleepAsked(_still(played), 1, None)
     assert attended_wrong(played) == []
     # A refused sleep is not waited for: the job is put at once.
     assert mac.job_at is not None and mac.job_at - WALL < timedelta(minutes=5)
+
+
+def _still(played: Played) -> float | None:
+    return _step(played, SleepAsked).still_s
+
+
+def test_the_sleep_is_asked_only_once_your_hands_are_still(short_tmp: Path) -> None:
+    mac = MadeUpMac(ScaledClock())
+    mac.hands_off_after_s = 40.0
+    played, _ = _play(short_tmp, mac)
+    told = next(at for at, text in mac.told_at if text == ASK_SLEEP)
+    assert mac.sleep_asked_at is not None
+    waited = (mac.sleep_asked_at - told).total_seconds()
+    assert 50.0 <= waited <= 60.0
+    assert attended_wrong(played) == []
+
+
+def test_an_idle_time_unreadable_at_first_is_read_again(short_tmp: Path) -> None:
+    mac = MadeUpMac(ScaledClock())
+    mac.unreadable_reads = 30
+    played, _ = _play(short_tmp, mac)
+    still_s = _still(played)
+    assert still_s is not None and still_s >= 10.0
+    assert mac.sleep_asked_at is not None
+    assert attended_wrong(played) == []
+
+
+@pytest.mark.parametrize("idle", ["never_still", "unreadable"])
+def test_hands_never_still_ask_no_sleep_and_are_named(
+    short_tmp: Path, idle: str
+) -> None:
+    mac = MadeUpMac(ScaledClock())
+    if idle == "never_still":
+        mac.hands_off_after_s = None
+    else:
+        mac.unreadable_reads = 10**6
+    played, _ = _play(short_tmp, mac)
+    assert mac.sleep_asked_at is None
+    assert _step(played, SleepAsked) == SleepAsked(None, None, None)
+    assert attended_wrong(played) == [
+        "your keyboard and trackpad were never still for 10 seconds,"
+        " so no sleep was asked"
+    ]
+    # The wait for still hands lasts its two minutes, then the session goes on.
+    told = {text: at for at, text in mac.told_at}
+    waited = (told[BEFORE_JOB_LID] - told[ASK_SLEEP]).total_seconds()
+    assert 120.0 <= waited <= 140.0
+    assert mac.job_at is not None
 
 
 def test_sleeps_never_read_back_are_named(short_tmp: Path) -> None:
@@ -745,7 +838,19 @@ def test_one_message_from_your_phone_is_named(short_tmp: Path) -> None:
     mac.phone = 1
     played, _ = _play(short_tmp, mac)
     assert _step(played, FromPhone) == FromPhone(1, 1)
-    assert attended_wrong(played) == ["1 messages came from your phone, not 2"]
+    assert attended_wrong(played) == ["1 messages came from your phone, fewer than 2"]
+
+
+def test_more_messages_from_your_phone_all_answered_break_no_rule(
+    short_tmp: Path,
+) -> None:
+    mac = MadeUpMac(ScaledClock())
+    mac.phone = 4
+    mac.phone_gap_s = 1.0
+    played, _ = _play(short_tmp, mac)
+    phone = _step(played, FromPhone)
+    assert phone.messages >= 3 and phone.answered == phone.messages
+    assert attended_wrong(played) == []
 
 
 def test_wifi_that_never_goes_off_is_named(short_tmp: Path) -> None:
@@ -831,6 +936,7 @@ def test_the_report_holds_no_message_s_text_or_telegram_id(short_tmp: Path) -> N
         assert secret not in text
     lines = [json.loads(line) for line in text.splitlines()]
     assert lines[0]["sleep"]["reason"] == "Software Sleep pid=812"
+    assert lines[0]["still_s"] == _still(played)
     assert (lines[1]["step"], lines[1]["call_open"]) == ("lid_in_job_run", True)
     wifi = lines[-1]
     assert wifi["step"] == "wifi_dropped"
@@ -1069,18 +1175,46 @@ def test_the_once_job_is_one_the_service_reads() -> None:
     ]
 
 
+def test_what_was_typed_before_a_prompt_is_dropped() -> None:
+    lead, follow = os.openpty()
+    with open(follow, encoding="utf-8") as terminal:
+        os.write(lead, b"\n\n")
+        drop_typed_ahead(terminal)
+        waiting, _, _ = select.select([terminal], [], [], 0.2)
+        assert waiting == []
+        os.write(lead, b"\n")
+        waiting, _, _ = select.select([terminal], [], [], 2.0)
+        assert waiting == [terminal]
+    os.close(lead)
+
+
+def test_a_stdin_that_is_no_terminal_is_left_alone(tmp_path: Path) -> None:
+    piped = tmp_path / "in.txt"
+    piped.write_text("\n")
+    with piped.open(encoding="utf-8") as stdin:
+        drop_typed_ahead(stdin)
+        assert stdin.readline() == "\n"
+
+
 def test_the_barrier_has_an_id_of_its_own() -> None:
     assert barrier_of(STAMP).native_id == f"attended-{STAMP}-barrier"
 
 
 def test_a_step_with_nothing_wrong_names_nothing() -> None:
-    assert step_wrong(SleepAsked(None, None)) == [
+    assert step_wrong(SleepAsked(10.0, None, None)) == [
         "pmset sleepnow did not end within 30 seconds"
+    ]
+    assert step_wrong(SleepAsked(None, None, None)) == [
+        "your keyboard and trackpad were never still for 10 seconds,"
+        " so no sleep was asked"
     ]
     assert step_wrong(FromPhone(2, 1)) == [
         "1 messages from your phone were not answered"
     ]
-    assert step_wrong(FromPhone(3, 3)) == ["3 messages came from your phone, not 2"]
+    assert step_wrong(FromPhone(3, 3)) == []
+    assert step_wrong(FromPhone(3, 2)) == [
+        "1 messages from your phone were not answered"
+    ]
     assert step_wrong(FromPhone(2, 2)) == []
     stuck = WifiDropped(WALL, WALL, True, ("made-up",), 8.0, (), line_ended=False)
     assert step_wrong(stuck) == ["the line sent before the drop never ended"]
