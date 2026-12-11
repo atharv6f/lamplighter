@@ -70,7 +70,7 @@ OWN_CASES: Mapping[str, Case] = {
     SESSION_STARTED: project_session.session_started,
     RUN_STARTED: project_run.run_started,
     MODEL_RESPONSE: project_run.model_response,
-    ROUTE_DECIDED: project_run.totals_moved,
+    ROUTE_DECIDED: project_run.route_decided,
     COMPACTION: project_run.totals_moved,
     LIMIT_HIT: project_run.limit_hit,
     CANCELLED: project_run.cancelled,

@@ -58,13 +58,19 @@ def user_message(fold: SessionFold, event: Event) -> Folded | None:
 
 
 def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
-    """Make the reply item, with the outbox row a receipt names."""
-    session = fold.session
+    """Make the reply item, with the outbox row a receipt names when it has one.
+
+    A held reply, a helper's, whose reply is its parent's report, and a
+    rehearsal's go to no outbox, so they name no row.
+    """
+    session, run = fold.session, fold.run
     text, kind, held = (event.payload.get(key) for key in ("text", "kind", "held"))
     if session is None or not isinstance(text, str) or not isinstance(held, bool):
         return None
     if kind not in records.REPLY_KIND_VALUES:
         return None
+    rehearsal = run is not None and run.trigger == "shadow"
+    unsent = held or session.parent is not None or rehearsal
     reply = records.ReplyItem(
         id=event.event_id,
         run=event.run_id,
@@ -72,7 +78,7 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         reply_kind=kind,
         text=marked(text, "model" if kind == "reply" else "harness"),
         held=held,
-        out_id=out_id_for(session.id, event.seq),
+        out_id=None if unsent else out_id_for(session.id, event.seq),
         maybe_repeat=False,
     )
     change = records.ItemChange(session=session.id, item=reply)

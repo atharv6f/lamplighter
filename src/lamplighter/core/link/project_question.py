@@ -10,7 +10,7 @@ from lamplighter.core.button_answers import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
 from lamplighter.core.link.session_fold import Folded, SessionFold
-from lamplighter.ports import Event, ToolCallPart, canonical_json
+from lamplighter.ports import Event, ToolCallPart, saved_json
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject, JsonValue
 
@@ -21,6 +21,23 @@ _CODE_REASONS: tuple[records.StrongReason, ...] = (
     "outside_text",
     "standing_change",
 )
+
+# The fields of a question saved as text, in the order they are read.
+_TEXT_KEYS = (
+    "approval_id",
+    "action_hash",
+    "summary",
+    "expires_at",
+    "rule_id",
+    "reason",
+)
+
+# What closed a question that no answer ended: the owner's message set it
+# aside, or its run ended first.
+_CLOSED_BY: dict[JsonValue, records.QuestionEnding] = {
+    "message": "set_aside",
+    "run_end": "run_ended",
+}
 
 # A question saved before it kept its kind of change is shown as the most
 # careful one: a change that cannot be undone and leaves the Mac. Such a
@@ -39,8 +56,8 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
     if event.run_id != run.id:
         return None
     payload = event.payload
-    call = _call_of(fold, payload)
-    question = None if call is None else _question(session, run, call, payload, event)
+    found = _call_of(fold, payload)
+    question = None if found is None else _question(session, run, found, payload, event)
     if question is None:
         return None
     session = replace(session, question=question.id)
@@ -63,10 +80,10 @@ def approval_answered(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if channel is not None and not isinstance(channel, str):
         return None
-    if not _is_open(fold, payload):
+    if not _is_open(fold, payload) or fold.session is None:
         return Folded(fold, (), True)
     ending: records.QuestionEnding = "unexpected" if unexpected else answer
-    on = place_of_channel(channel) if channel is not None else None
+    on = _answered_on(fold.session, channel, payload.get("answered_by"))
     kind, key = _proof_of(proof) if answer == "yes" else (None, None)
     return end_question(
         fold, ending, event.at, on=on, answered_with=kind, answered_key=key
@@ -81,10 +98,17 @@ def approval_expired(fold: SessionFold, event: Event) -> Folded | None:
 
 
 def approval_superseded(fold: SessionFold, event: Event) -> Folded | None:
-    """End the open question as set aside, as a plain message sets it aside."""
+    """End the open question as set aside by a message, or as ended with its run.
+
+    The worker closes a run's open question this way just before the run's
+    end. A closing saved before closings named their cause was a message's.
+    """
+    by = event.payload.get("by", "message")
+    if by not in _CLOSED_BY:
+        return None
     if not _is_open(fold, event.payload):
         return Folded(fold, (), True)
-    return end_question(fold, "set_aside", event.at)
+    return end_question(fold, _CLOSED_BY[by], event.at)
 
 
 def end_question(
@@ -100,14 +124,11 @@ def end_question(
 
     A run that was asking goes back to work. A run that has ended stays
     ended. `on` is where the answer came from, None for an ending with no
-    answer. The place of an answer saved before answers named one is the
-    place the session began on, since no session moved before then.
+    answer from the owner.
     """
     question, session = fold.question, fold.session
     if question is None or session is None:
         raise ValueError("only an open question of a session can end")
-    if on is None and ending in ("yes", "no", "unexpected"):
-        on = session.began_on
     question = replace(
         question,
         ending=ending,
@@ -137,50 +158,53 @@ def _is_open(fold: SessionFold, payload: JsonObject) -> bool:
     return question is not None and payload.get("approval_id") == question.id
 
 
-def _call_of(fold: SessionFold, payload: JsonObject) -> ToolCallPart | None:
-    reply, seq, place = fold.reply, payload.get("reply_seq"), payload.get("call_index")
-    if reply is None or reply.seq != seq or not isinstance(place, int):
+def _answered_on(
+    session: records.Session, channel: str | None, answered_by: JsonValue
+) -> records.Place | None:
+    # Where the owner's answer came from. An answer saved before answers
+    # named their channel came where the session began, since no session
+    # moved before then. An answer the harness gave itself, as a bench's or
+    # a rehearsal's, came from nowhere.
+    if channel is not None:
+        return place_of_channel(channel)
+    return session.began_on if answered_by == "you" else None
+
+
+def _call_of(
+    fold: SessionFold, payload: JsonObject
+) -> tuple[int, int, ToolCallPart] | None:
+    # The call a question names: by the reply's seq and its place in the
+    # reply, never by its id alone, which a later reply may use again. The
+    # id must still be the call's.
+    reply, place = fold.reply, payload.get("call_index")
+    if reply is None or not _whole(payload.get("reply_seq")):
         return None
-    return reply.calls[place] if 0 <= place < len(reply.calls) else None
+    if payload.get("reply_seq") != reply.seq or not isinstance(place, int):
+        return None
+    if not _whole(place) or not 0 <= place < len(reply.calls):
+        return None
+    call = reply.calls[place]
+    return (reply.seq, place, call) if payload.get("call_id") == call.id else None
 
 
 def _question(
     session: records.Session,
     run: records.Run,
-    call: ToolCallPart,
+    found: tuple[int, int, ToolCallPart],
     payload: JsonObject,
     event: Event,
 ) -> records.Question | None:
-    texts = [
-        payload.get(key)
-        for key in (
-            "approval_id",
-            "action_hash",
-            "summary",
-            "expires_at",
-            "rule_id",
-            "reason",
-        )
-    ]
-    reason, outward = payload.get("code_reason"), payload.get("outward")
-    saved_class = payload.get("action_class")
-    action_class = _UNKNOWN_CLASS if saved_class is None else saved_class
-    if not all(isinstance(text, str) for text in texts):
+    texts, kind = _saved_texts(payload), _kind_of(payload)
+    if texts is None or kind is None:
         return None
-    if reason is not None and reason not in _CODE_REASONS:
-        return None
-    if action_class not in records.ACTION_CLASS_VALUES:
-        return None
-    if outward is not None and not isinstance(outward, bool):
-        return None
-    approval_id, shown, summary, expires_at, rule, rule_reason = (
-        str(text) for text in texts
-    )
+    approval_id, shown, summary, expires_at, rule, rule_reason = texts
+    action_class, outward, reason = kind
+    seq, place, call = found
     return records.Question(
         id=approval_id,
         session=session.id,
         run=run.id,
-        step=f"{session.id}/{payload.get('reply_seq')}/{payload.get('call_index')}",
+        step=f"{session.id}/{seq}/{place}",
         at=event.at,
         expires_at=expires_at,
         level="press" if reason is None else "strong",
@@ -191,7 +215,7 @@ def _question(
         action_class=action_class,
         arguments=_arguments(call),
         can_undo=action_class not in CANNOT_UNDO,
-        outward=True if outward is None else outward,
+        outward=outward,
         rule=rule,
         rule_reason=marked(rule_reason, "harness"),
         shown=shown,
@@ -199,6 +223,35 @@ def _question(
         job=session.job,
         parent=session.parent,
     )
+
+
+def _saved_texts(payload: JsonObject) -> tuple[str, ...] | None:
+    # The question's id, its action's hash, its summary, its expiry, its
+    # rule and the rule's reason, each saved as text.
+    texts = tuple(payload.get(key) for key in _TEXT_KEYS)
+    return (
+        tuple(str(text) for text in texts)
+        if all(isinstance(text, str) for text in texts)
+        else None
+    )
+
+
+def _kind_of(
+    payload: JsonObject,
+) -> tuple[records.ActionClass, bool, records.StrongReason | None] | None:
+    # The kind of change, whether it leaves the Mac, and why only its code
+    # may say yes. A question saved before it kept its kind is shown as
+    # the most careful.
+    saved_class, outward = payload.get("action_class"), payload.get("outward")
+    reason = payload.get("code_reason")
+    action_class = _UNKNOWN_CLASS if saved_class is None else saved_class
+    if action_class not in records.ACTION_CLASS_VALUES:
+        return None
+    if reason is not None and reason not in _CODE_REASONS:
+        return None
+    if outward is not None and not isinstance(outward, bool):
+        return None
+    return action_class, True if outward is None else outward, reason
 
 
 def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:
@@ -210,7 +263,14 @@ def _arguments(call: ToolCallPart) -> tuple[records.Argument, ...]:
 
 
 def _as_text(value: JsonValue) -> str:
-    return value if isinstance(value, str) else canonical_json(value)
+    # A value that is not text is written as the reply saved it, which
+    # allows floats, as a model's arguments may hold them.
+    return value if isinstance(value, str) else saved_json(value)
+
+
+def _whole(value: JsonValue) -> bool:
+    # A whole number, and not a bool, which Python counts as one.
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _proof_of(proof: JsonValue) -> tuple[records.ProofKind | None, str | None]:

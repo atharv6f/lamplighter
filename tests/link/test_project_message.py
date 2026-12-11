@@ -139,7 +139,7 @@ def _ready(log: Log, kind: str = "reply", held: bool = False) -> Event:
 def test_a_reply_names_the_outbox_row_its_receipt_names() -> None:
     log = Log()
     state = _started(log)
-    event = _ready(log, held=True)
+    event = _ready(log)
     folded = fold(state, event)
     reply = _item(folded, ReplyItem)
     assert (reply.id, reply.run, reply.at, reply.reply_kind, reply.held) == (
@@ -147,7 +147,7 @@ def test_a_reply_names_the_outbox_row_its_receipt_names() -> None:
         "run-1",
         at(2),
         "reply",
-        True,
+        False,
     )
     assert reply.out_id == out_id_for(SESSION, event.seq)
     assert (reply.text.text, reply.text.source) == ("Made-up answer.", "model")
@@ -215,3 +215,25 @@ def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None
     assert replace(session, run=None, last_at=at(0)) == waiting.session
     message = _item(folded, MessageItem)
     assert replace(message, run=None, at=at(0)) == waiting.message
+
+
+def test_a_held_reply_names_no_outbox_row() -> None:
+    log = Log()
+    state = _started(log)
+    reply = _item(fold(state, _ready(log, held=True)), ReplyItem)
+    assert (reply.held, reply.out_id) == (True, None)
+
+
+def test_a_helpers_reply_names_no_outbox_row() -> None:
+    log = Log()
+    parent: JsonValue = {"session_id": "p" * 64, "run_id": "r", "intent_seq": 3}
+    state = fold(
+        new_fold(SESSION, Outside(place="mac")), log.started("sub_run", parent=parent)
+    ).fold
+    assert _item(fold(state, _ready(log)), ReplyItem).out_id is None
+
+
+def test_a_rehearsals_reply_names_no_outbox_row() -> None:
+    log = Log()
+    state = fold(_started(log, "shadow"), log.run(trigger="shadow")).fold
+    assert _item(fold(state, _ready(log)), ReplyItem).out_id is None

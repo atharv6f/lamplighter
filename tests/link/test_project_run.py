@@ -8,6 +8,7 @@ from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.event_types import (
     CANCELLED,
     CHECK_VERDICT,
+    COMPACTION,
     LIMIT_HIT,
     ROUTE_DECIDED,
     TOOL_RESULT,
@@ -16,7 +17,13 @@ from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
 from lamplighter.core.run_summary import run_summary
 from lamplighter.ports import RUN_END, Event, Evidence, ToolCallPart
 from lamplighter.ports.json_value import JsonValue
-from lamplighter.ports.owner_records import Run, RunChange, Session, SessionChange
+from lamplighter.ports.owner_records import (
+    JobName,
+    Run,
+    RunChange,
+    Session,
+    SessionChange,
+)
 from lamplighter.ports.verdict import CheckVerdict
 from tests.link.made_events import SESSION, Log, at
 
@@ -297,3 +304,63 @@ def test_an_end_that_does_not_fit_is_not_placed(payload: dict[str, JsonValue]) -
     log = Log()
     state = _fold_all([log.started(), log.run()]).fold
     assert fold(state, log.in_run(RUN_END, payload)) == Folded(state, (), False)
+
+
+def test_a_choice_of_model_alone_sends_the_runs_totals() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run(), log.asked_model()]).fold
+    chose = log.in_run(ROUTE_DECIDED, {"reason": "start", "model": "made-up-model"})
+    folded = fold(state, chose)
+    assert folded.changes == (RunChange(run=_run(folded)),)
+    totals = _run(folded).totals
+    assert totals is not None and totals.steps == 1
+
+
+@pytest.mark.parametrize("more", [{"reason": []}, {"reason": None}, {"model": {}}])
+def test_a_choice_that_does_not_fit_is_not_placed_nor_summed(
+    more: dict[str, JsonValue],
+) -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    chose = log.in_run(ROUTE_DECIDED, {"reason": "start", "model": "m", **more})
+    assert fold(state, chose) == Folded(state, (), False)
+    assert _run(_fold_all([log.asked_model(), log.replied()], state)).totals
+
+
+def test_a_summary_sends_the_runs_totals() -> None:
+    log = Log()
+    state = _fold_all([log.started(), log.run()]).fold
+    summary = replace(log.replied(), type=COMPACTION)
+    summary = replace(summary, payload={**summary.payload, "cut": 3})
+    folded = fold(state, summary)
+    assert folded.changes == (RunChange(run=_run(folded)),)
+    totals = _run(folded).totals
+    assert totals is not None and totals.tokens_out == 5
+
+
+def test_the_end_counts_what_came_after_the_last_reply_and_the_skills() -> None:
+    log = Log()
+    load = ToolCallPart(id="call-1", name="load_skill", arguments={"name": "invoices"})
+    result = {"call_id": "call-1", "text": "made-up skill", "is_error": False}
+    events = [
+        log.started(),
+        log.run(),
+        log.asked_model(),
+        log.replied(load),
+        log.in_run(TOOL_RESULT, result),
+    ]
+    before = _run(_fold_all(events)).totals
+    assert before is not None and before.tool_calls == 0
+    ended = _run(_fold_all([*events, _end(log)])).totals
+    assert ended is not None
+    assert (ended.tool_calls, ended.skills) == (1, ("invoices",))
+
+
+def test_a_jobs_run_names_its_job_and_an_attempt_is_no_bool() -> None:
+    log = Log()
+    job = JobName(job="digest", private=False, rehearsal=False)
+    state = fold(new_fold(SESSION, Outside(job=job)), log.started("jobs")).fold
+    assert _run(fold(state, log.run())).job == job
+    flag = log.run()
+    flag = replace(flag, payload={**flag.payload, "attempt": True})
+    assert fold(state, flag) == Folded(state, (), False)

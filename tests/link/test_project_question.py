@@ -10,6 +10,7 @@ from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, Event, ToolCallPart
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
+    JobName,
     Question,
     Run,
     RunChange,
@@ -22,7 +23,13 @@ from tests.link.made_events import SESSION, Log, at
 CALL = ToolCallPart(
     id="call-1",
     name="put",
-    arguments={"name": "notes", "lines": 3, "tags": ["a", "b"]},
+    arguments={
+        "name": "notes",
+        "lines": 3,
+        "tags": ["a", "b"],
+        "seconds": 1.5,
+        "filter": {"Größe": 1},
+    },
 )
 OTHER = ToolCallPart(id="call-2", name="wait", arguments={"seconds": 1})
 
@@ -78,6 +85,8 @@ def test_a_question_is_written_from_its_call_and_its_event() -> None:
         ("name", "notes", "model"),
         ("lines", "3", "model"),
         ("tags", '["a","b"]', "model"),
+        ("seconds", "1.5", "model"),
+        ("filter", '{"Größe":1}', "model"),
     ]
     assert (question.level, question.why_strong, question.can_undo) == (
         "press",
@@ -109,7 +118,7 @@ def test_a_question_makes_its_run_ask_and_names_it_in_the_session() -> None:
 def test_a_question_names_its_call_by_its_place_in_the_reply() -> None:
     log = Log()
     state, seq = _asking(log)
-    question = _question(fold(state, log.question(seq, call_index=1)))
+    question = _question(fold(state, log.question(seq, call_index=1, call_id="call-2")))
     assert (question.tool, question.step) == ("wait", f"{SESSION}/{seq}/1")
 
 
@@ -157,6 +166,9 @@ def test_a_question_whose_call_is_not_found_is_not_placed() -> None:
         {"action_class": "made_up"},
         {"outward": "no"},
         {"call_index": "0"},
+        {"call_index": False},
+        {"reply_seq": 4.0},
+        {"call_id": "call-2"},
     ],
 )
 def test_a_question_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
@@ -301,3 +313,58 @@ def test_an_ending_clears_an_answer_that_was_waiting() -> None:
     state = replace(asked.fold, question=replace(question, answer_waiting=waiting))
     ended = fold(state, log.in_run(APPROVAL_EXPIRED, {"approval_id": "q1"}))
     assert _question(ended).answer_waiting is None
+
+
+@pytest.mark.parametrize(
+    ("more", "ending"),
+    [
+        ({"by": "run_end"}, "run_ended"),
+        ({"by": "message"}, "set_aside"),
+        ({}, "set_aside"),
+    ],
+)
+def test_a_closing_names_whether_a_message_or_the_runs_end_closed_it(
+    more: dict[str, JsonValue], ending: str
+) -> None:
+    log = Log()
+    asked = _asked(log)
+    closing = log.in_run(APPROVAL_SUPERSEDED, {"approval_id": "q1", **more})
+    assert _question(fold(asked.fold, closing)).ending == ending
+
+
+def test_a_closing_by_something_else_is_not_placed() -> None:
+    log = Log()
+    asked = _asked(log)
+    closing = log.in_run(APPROVAL_SUPERSEDED, {"approval_id": "q1", "by": "made_up"})
+    assert fold(asked.fold, closing) == Folded(asked.fold, (), False)
+
+
+def test_an_answer_the_harness_gave_itself_names_no_place() -> None:
+    log = Log()
+    asked = _asked(log)
+    answer = _answer(log, "no", channel=None, answered_by="bench")
+    assert _question(fold(asked.fold, answer)).ended_on is None
+
+
+def test_a_question_cannot_name_a_call_of_an_earlier_run() -> None:
+    log = Log()
+    state, seq = _asking(log)
+    end = log.in_run(RUN_END, {"reason": "done", "detail": "", "second_look": []})
+    state = fold(fold(state, end).fold, log.run("run-2")).fold
+    asked = log.question(seq)
+    asked = replace(asked, run_id="run-2")
+    assert fold(state, asked) == Folded(state, (), False)
+
+
+def test_a_jobs_or_helpers_question_names_its_job_or_parent() -> None:
+    log = Log()
+    job = JobName(job="digest", private=False, rehearsal=False)
+    parent: JsonValue = {"session_id": "p" * 64, "run_id": "r", "intent_seq": 3}
+    state = new_fold(SESSION, Outside(job=job, place="mac"))
+    for event in (log.started("sub_run", parent=parent), log.run(), log.asked_model()):
+        state = fold(state, event).fold
+    reply = log.replied(CALL)
+    state = fold(state, reply).fold
+    question = _question(fold(state, log.question(reply.seq)))
+    assert (question.job, question.parent) == (job, "p" * 64)
+    assert _run(Folded(state, (), True)).job == job

@@ -38,9 +38,9 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
         return None
     if not isinstance(config, str) or not isinstance(code_revision, str):
         return None
-    if trigger not in records.RUN_TRIGGER_VALUES or not isinstance(attempt, int):
+    if trigger not in records.RUN_TRIGGER_VALUES or not _whole(attempt):
         return None
-    if not isinstance(private, bool):
+    if not isinstance(private, bool) or not isinstance(attempt, int):
         return None
     run = records.Run(
         id=event.run_id,
@@ -82,6 +82,14 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
     return totals_moved(replace(fold, reply=newest), event)
 
 
+def route_decided(fold: SessionFold, event: Event) -> Folded | None:
+    """Give the totals again after the run chose a model, which may move it up."""
+    reason, model = event.payload.get("reason"), event.payload.get("model")
+    if not isinstance(reason, str) or not isinstance(model, str):
+        return None
+    return totals_moved(fold, event)
+
+
 def totals_moved(fold: SessionFold, event: Event) -> Folded | None:
     """Give the run's totals again, after a reply, a summary or a choice of model."""
     run = _own_run(fold, event)
@@ -98,8 +106,9 @@ def limit_hit(fold: SessionFold, event: Event) -> Folded | None:
     used, allowed = event.payload.get("used"), event.payload.get("allowed")
     if run is None or not isinstance(limit, str):
         return None
-    if not isinstance(used, int) or not isinstance(allowed, int):
+    if not _whole(used) or not _whole(allowed):
         return None
+    assert isinstance(used, int) and isinstance(allowed, int)
     hit = records.LimitHit(limit=limit, used=used, allowed=allowed)
     return _with_run(fold, replace(run, limit=hit))
 
@@ -183,6 +192,11 @@ def _own_run(fold: SessionFold, event: Event) -> records.Run | None:
     if run is None or event.run_id != run.id or run.state == "ended":
         return None
     return run
+
+
+def _whole(value: JsonValue) -> bool:
+    # A whole number, and not a bool, which Python counts as one.
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _with_run(fold: SessionFold, run: records.Run) -> Folded:
