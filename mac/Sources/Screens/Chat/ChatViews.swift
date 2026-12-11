@@ -1,0 +1,7 @@
+// The chat area's view lines: the view of each of its route lines.
+
+/// The chat area's view lines.
+enum ChatViews {
+    /// Its view lines.
+    @MainActor static let lines: [ViewLine] = []
+}
