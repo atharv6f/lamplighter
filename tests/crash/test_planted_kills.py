@@ -16,7 +16,7 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     open_database,
 )
-from lamplighter.ports import Accepted, Failure
+from lamplighter.ports import Accepted, Failure, service_session_id
 from tests.crash.child import MAX_RECORD_BYTES, batch, crash_action, crash_inbound
 from tests.crash.runner import run_planted
 
@@ -39,6 +39,17 @@ def event_count(folder: Path) -> int:
     events = asyncio.run(log_of(folder).read("crash-a", 0))
     assert not isinstance(events, Failure), events
     return len(events)
+
+
+def told_of_deletes(folder: Path) -> tuple[list[str], int]:
+    """The service's own session's event types, and its outbox rows."""
+    events = asyncio.run(log_of(folder).read(service_session_id(), 0))
+    assert not isinstance(events, Failure), events
+    connection = opened(folder)
+    (rows,) = connection.execute(
+        "SELECT count(*) FROM outbox WHERE session_id = ?", (service_session_id(),)
+    ).fetchone()
+    return [event.type for event in events], rows
 
 
 def test_a_kill_before_the_commit_of_an_append_leaves_no_batch(tmp_path: Path) -> None:
@@ -133,6 +144,7 @@ def test_a_kill_before_the_commit_of_a_delete_leaves_the_session_whole(
     run_planted("delete_before_commit", tmp_path)
     assert (tmp_path / "export" / "manifest.json").exists()
     assert event_count(tmp_path) == 3
+    assert told_of_deletes(tmp_path) == ([], 0)
 
 
 def test_a_kill_after_the_commit_of_a_delete_leaves_the_session_gone(
@@ -141,6 +153,7 @@ def test_a_kill_after_the_commit_of_a_delete_leaves_the_session_gone(
     idle_session(tmp_path)
     run_planted("delete_after_commit", tmp_path)
     assert event_count(tmp_path) == 0
+    assert told_of_deletes(tmp_path) == (["session_started", "session_deleted"], 1)
 
 
 def test_a_kill_before_the_first_open_commits_leaves_a_file_the_next_open_makes(

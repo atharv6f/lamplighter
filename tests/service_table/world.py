@@ -98,6 +98,7 @@ from lamplighter.ports import (
     Failure,
     JobLedger,
     JobResult,
+    JobSkip,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -1056,6 +1057,9 @@ class TicksSeen:
 
     async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
         return await self._inner.newest_ok(job_id)
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        return await self._inner.skips()
 
 
 class _WakeWatched:

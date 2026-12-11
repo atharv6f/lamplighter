@@ -26,6 +26,10 @@ def user_message_payload(inbound: Inbound) -> JsonObject:
             "attempt": inbound.repair.attempt,
             "verdict_seq": inbound.repair.verdict_seq,
         },
+        # Null until the owner link fills them: the session's first
+        # channel says where a message came in, and no skill is picked.
+        "channel": None,
+        "skill": None,
     }
     if inbound.channel == SHADOW_CHANNEL:
         # A shadow session is told apart, and its occurrence found again

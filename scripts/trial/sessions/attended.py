@@ -75,22 +75,26 @@ READY = (
 )
 # Each step that needs you is told a few seconds after its model call
 # starts, and the call may end within half a minute, so you press Enter
-# first to say you are watching.
+# first to say you are watching. Until that step's line comes the lid stays
+# open and Wi-Fi stays on: on the Mac, "watch this window" alone read as
+# watching it with the lid already shut.
 BEFORE_JOB_LID = (
-    "You: next, you close the lid while a job runs. Stay at the Mac and"
-    " watch this window: the step comes within 3 minutes, and the lid must"
-    " close within 20 seconds of it. Press Enter when ready."
+    "You: next step: close the lid while a job runs. Keep the lid open for"
+    " now and this window in view. Within 3 minutes a line here tells you to"
+    " close the lid; close it within 20 seconds of that line. Press Enter"
+    " when ready."
 )
 BEFORE_CHAT_LID = (
-    "You: next, you close the lid while a chat runs, then send two messages"
-    " from your phone. Stay at the Mac and watch this window: the step comes"
-    " within a minute, and the lid must close within 20 seconds of it."
-    " Press Enter when ready."
+    "You: next step: close the lid while a chat runs, then send two messages"
+    " from your phone while it is shut. Keep the lid open for now and this"
+    " window in view. Within a minute a line here tells you to close the"
+    " lid; close it within 20 seconds of that line. Press Enter when ready."
 )
 BEFORE_WIFI = (
-    "You: next, you switch Wi-Fi off while a chat runs. Stay at the Mac and"
-    " watch this window: the step comes within a minute, and Wi-Fi must go"
-    " off within 20 seconds of it. Press Enter when ready."
+    "You: next step: switch Wi-Fi off while a chat runs. Keep Wi-Fi on for"
+    " now and this window in view. Within a minute a line here tells you to"
+    " switch it off; do it within 20 seconds of that line. Press Enter when"
+    " ready."
 )
 ASK_SLEEP = (
     "You: take your hands off the keyboard and trackpad. The Mac will sleep"
@@ -106,7 +110,24 @@ CLOSE_LID_AND_SEND = (
     " bot from your phone. Open the lid when your phone's clock shows 5"
     " minutes have passed."
 )
-WIFI_OFF = "You: switch Wi-Fi off in Control Center now, and on again after 2 minutes."
+# Only Wi-Fi's power is read, so the line names the switch: clicking a
+# network's name drops the network but leaves the power on, and reads as
+# Wi-Fi never going off.
+WIFI_OFF = (
+    "You: open Control Center now and click the Wi-Fi switch so Wi-Fi turns"
+    " off. Do not click a network's name: that leaves Wi-Fi on. Switch it on"
+    " again after 2 minutes."
+)
+# Told as soon as Wi-Fi is seen on again, or the step ends without it:
+# nothing after needs you, but the session goes on waiting for the line's
+# run to end (a hosted call can take minutes), for Telegram to poll
+# again (AGAIN_WAIT) and for the trial to go quiet (QUIET_WAIT), then sends
+# a barrier line, which on the Mac looked stuck.
+ALL_DONE = (
+    "You: that was the last step. Switch Wi-Fi on now if it is still off;"
+    " nothing more needs you. The session finishes on its own and may stay"
+    " silent for up to an hour before it prints its result."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,6 +372,7 @@ async def _drop_wifi(att: Attended, talk: Talk, line: Line) -> WifiDropped:
         att, lambda saved: asked_model(_line_run(saved, talk, line)), end
     )
     if not seen:
+        att.tell(ALL_DONE)
         line_ended = await sent
         return WifiDropped(None, None, False, (), None, (), line_ended)
     told = att.clock.now()
@@ -368,6 +390,7 @@ async def _drop_wifi(att: Attended, talk: Talk, line: Line) -> WifiDropped:
         else await _wifi_becomes(att, True, off_at, off_at + WIFI_ON_WAIT)
     )
     on_at = back and back[1]
+    att.tell(ALL_DONE)
     line_ended = await sent
     failed, again = await _polls(att, off_at, on_at)
     run = _line_run(att.read(), talk, line)
