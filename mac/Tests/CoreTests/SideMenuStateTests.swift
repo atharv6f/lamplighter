@@ -1,6 +1,7 @@
 // The side menu's state: which chats it lists and in what order, the open
 // folder and the dot a closed one carries, the count and dots of the places,
-// the row shown, the developer's place, and the chats read from the reader.
+// the row shown, the developer's place, the chats read from the reader, and
+// how the read of the chats stands.
 
 import LinkRecords
 import TestKit
@@ -11,11 +12,12 @@ import Testing
 private let lit = Lamp(light: .lit, line: "Running", tone: .quiet)
 
 @MainActor private func state(
-    _ store: Store, chats: Store? = nil, route: Route = .home, showsDeveloper: Bool = false,
-    opens: (Route) -> Bool = { _ in true }
+    _ store: Store, chats: Store? = nil, chatsRead: ReadState<PagedList<InTheStore>> = .notAsked,
+    route: Route = .home, showsDeveloper: Bool = false, opens: (Route) -> Bool = { _ in true }
 ) -> SideMenuState {
     sideMenuState(
-        from: SideMenuSources(main: store, chats: chats ?? store), lamp: lit, live: true,
+        from: SideMenuSources(main: store, chats: chats ?? store, chatsRead: chatsRead),
+        lamp: lit, live: true,
         route: route, showsDeveloper: showsDeveloper, opens: opens)
 }
 
@@ -163,4 +165,19 @@ private func encoded(_ text: MarkedText) -> Json {
     #expect(state(main, chats: reader).showsFolders)
     reader.applyHello(MadeUp.hello(["sessions"]))
     #expect(state(main, chats: reader).showsChats)
+}
+
+@MainActor @Test func onlyTheFirstPageOfTheChatsSaysWhetherTheyLoadOrFailed() {
+    let store = holding([])
+    let failure = ReadFailure.refused(madeUpRefusal("not_ready", kind: .unavailable))
+    let read: [(ReadState<PagedList<InTheStore>>, ChatsRead)] = [
+        (.notAsked, .held),
+        (.loading, .loading),
+        (.failed(failure), .failed),
+        (.loaded(PagedList(pages: [InTheStore()], more: .end)), .held),
+        (.loaded(PagedList(pages: [InTheStore()], more: .failed(failure))), .held),
+    ]
+    for (given, said) in read {
+        #expect(state(store, chatsRead: given).chatsRead == said)
+    }
 }
