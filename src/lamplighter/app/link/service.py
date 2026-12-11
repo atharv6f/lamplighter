@@ -30,10 +30,11 @@ from lamplighter.ports.owner_records import (
     LinkRole,
     MarkedText,
     OwnerFacts,
+    ProofKind,
 )
 
 # The proofs a yes may carry while no signing key is enrolled.
-_PROOFS = ("presence", "code")
+PROOFS: tuple[ProofKind, ...] = ("presence", "code")
 FAULT_TEXT = (
     "Something failed inside the service. It is stopping, and will start again."
 )
@@ -90,17 +91,27 @@ class LinkService:
                 frame_bytes=FRAME_BYTES, page=PAGE, text_chars=TEXT_CHARS
             ),
             owner=self.facts.owner,
-            proofs=_PROOFS,
+            proofs=PROOFS,
             code_revision=self.facts.code_revision,
         )
 
     async def until_failed(self) -> Failure:
-        """Wait until a handler meets a failed store, and give its failure.
+        """Run the feed until the link fails, and give the failure.
 
-        An exception in a handler is raised here instead, so the service
-        ends on it as a crash.
+        The link fails when a handler meets a failed store, or when the
+        feed's read of the log fails. An exception in a handler or in the
+        feed is raised here instead, so the service ends on it as a crash.
+        The feed stops when this ends or is cancelled.
         """
-        return await self._failure()
+        feeding = asyncio.ensure_future(self.context.feed.run())
+        failed = self._failure()
+        try:
+            await asyncio.wait({feeding, failed}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            feeding.cancel()
+        if failed.done():
+            return failed.result()
+        return feeding.result()
 
     def fault(self, cause: Failure | Exception, effect: FailureEffect) -> Refusal:
         """Note a fault for the service to end on, and give the client's refusal.

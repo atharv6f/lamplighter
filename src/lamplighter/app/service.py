@@ -46,7 +46,10 @@ from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
+    PROOFS,
     ActRunner,
+    Feed,
+    FeedParts,
     HelloFacts,
     LinkContext,
     LinkService,
@@ -106,6 +109,7 @@ from lamplighter.core import (
     SessionRoots,
     TraceProjector,
     UndoDeps,
+    Wake,
     Worker,
     WorkerParts,
     project_while_open,
@@ -114,7 +118,13 @@ from lamplighter.core import (
     undo_deps,
     workspaces_text,
 )
-from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.core.link import (
+    LEVELS,
+    Challenges,
+    Outside,
+    ServiceNow,
+    outside_of,
+)
 from lamplighter.ports import (
     ActStore,
     BlobStore,
@@ -122,6 +132,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     Conversations,
+    Event,
     Failure,
     HealthCheck,
     IdSource,
@@ -171,12 +182,15 @@ class ServiceStores:
     """The chat's stores, the conversations of chats that are not sessions, the jobs.
 
     `acts` saves the owner link's acts, each with the change it makes.
+    `feed_flag` is the owner link's feed's flag. `stores.log` raises it
+    after each batch it saves, so the feed reads the batch then.
     """
 
     stores: Stores
     conversations: Conversations
     jobs: JobLedger
     acts: ActStore
+    feed_flag: Wake
 
 
 @dataclass(frozen=True)
@@ -517,7 +531,9 @@ class _Service:
         # Built before the lanes, so a client sees the service start, read
         # the runs a kill left open, then serve, and never a closed socket
         # once the store is open.
-        owner_link = self._owner_link_service(safe)
+        owner_link = await self._owner_link_service(safe)
+        if isinstance(owner_link, Failure):
+            return _store_failed(owner_link)
         terminals = self._parts.terminals(self._folder, owner_link.connect)
         try:
             opened = await terminals.open(link.handle)
@@ -529,7 +545,21 @@ class _Service:
         finally:
             await terminals.close()
 
-    def _owner_link_service(self, safe: bool) -> LinkService:
+    async def _owner_link_service(self, safe: bool) -> LinkService | Failure:
+        # The feed starts at the newest place before any client can connect,
+        # so a watch never asks for a place the feed has not passed.
+        log = self._opened.stores.log
+        place = await log.head()
+        if isinstance(place, Failure):
+            return place
+        clock = self._parts.clock
+        feed_parts = FeedParts(
+            log=log,
+            wake=self._opened.feed_flag,
+            clock=clock,
+            outside=self._outside_of,
+            service_now=lambda: self._service_now(safe),
+        )
         instance = self._config.service.instance
         facts = HelloFacts(
             role="service" if instance == "main" else "trial",
@@ -538,18 +568,44 @@ class _Service:
             other_version=other_version(instance),
         )
         context = LinkContext(
-            log=self._opened.stores.log, status=lambda: self._link_status(safe)
+            log=log,
+            status=lambda: self._link_status(safe),
+            feed=Feed(feed_parts, place),
         )
-        clock = self._parts.clock
         runner_parts = RunnerParts(
             acts=self._opened.acts,
             challenges=Challenges(clock, self._parts.ids),
             clock=clock,
             safe=safe,
             reading=lambda: not self._open_runs_noted,
+            saved=self._opened.feed_flag.wake,
         )
         runner = ActRunner(context, runner_parts, ACTS, LEVELS)
         return LinkService(context, facts, listed_capabilities(), runner)
+
+    async def _outside_of(
+        self, session_id: str, own: Sequence[Event]
+    ) -> Outside | Failure:
+        channel = await self._channels.channel_of(session_id)
+        if isinstance(channel, Failure):
+            return channel
+        return outside_of(own, channel)
+
+    async def _service_now(self, safe: bool) -> ServiceNow | Failure:
+        # A row not routed yet names, as its conversation, the session it
+        # will be saved to. A row taken back waits for nothing.
+        pending = await self._opened.stores.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        waiting = frozenset(
+            entry.inbound.conversation for entry in pending if not entry.taken_back
+        )
+        return ServiceNow(
+            safe=safe,
+            waiting=waiting,
+            carried=frozenset(working_sessions(self._readies)),
+            proofs=PROOFS,
+        )
 
     async def _link_status(self, safe: bool) -> Status | Failure:
         reading = not self._open_runs_noted
@@ -1041,15 +1097,21 @@ class _Service:
         pinging = () if self._heartbeat is None else (self._heartbeat,)
         screen = (self._parts.screen_agents, self._parts.screen_sweep)
         serving = tuple(watch for watch in screen if watch is not None)
+        # The feed's flag is raised at each tick too, so an event another
+        # program saved reaches the watches within a tick.
+        always = (*pinging, self._feed_ticked)
         return TickerParts(
             folder=self._folder,
             clock=self._parts.clock,
             up_at=self._up_at,
             safe_mode=safe,
             woken=self._woken,
-            watchers=pinging if safe else (*pinging, self._health, *serving),
+            watchers=always if safe else (*always, self._health, *serving),
             jobs=None if safe else self._tick,
         )
+
+    async def _feed_ticked(self, at: float) -> None:
+        self._opened.feed_flag.wake()
 
     async def _tick(self) -> Failure | None:
         # The rollout moves first, so a job started in the same tick is

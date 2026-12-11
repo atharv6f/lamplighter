@@ -4,6 +4,7 @@ A session waiting for its first event, which has only an inbox row and a
 side log, is built here too, so the two kinds of `Session` agree.
 """
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 from lamplighter.core import harness_texts
@@ -12,9 +13,11 @@ from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.session_fold import (
     UNSENT_STATE,
     Folded,
+    Outside,
     SessionFold,
     session_mode,
 )
+from lamplighter.core.status_text import job_name_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import JOBS_CHANNEL, Event, Inbound
 from lamplighter.ports import owner_records as records
@@ -171,6 +174,26 @@ def first_words(text: str, outside: bool) -> records.MarkedText:
     """
     source: records.TextSource = "outside" if outside else "you"
     return replace(marked(text[:FIRST_WORDS], source), cut=len(text) > FIRST_WORDS)
+
+
+def outside_of(own: Sequence[Event], channel: str | None) -> Outside:
+    """Give what a session's fold needs that its own log does not say.
+
+    `own` is the session's own events, whose first message names the job
+    a job's session runs. `channel` is where the session's messages go,
+    as the service works it out: a job's from its ledger row, a helper's
+    from its parent, any other from its first message. None is a session
+    that has not started.
+    """
+    job = job_name_of(own)
+    return Outside(
+        job=None
+        if job is None
+        else records.JobName(
+            job=job.job_id, private=job.private, rehearsal=job.rehearsal
+        ),
+        place=None if channel is None else place_of_channel(channel),
+    )
 
 
 def place_of_channel(channel: str) -> records.Place:

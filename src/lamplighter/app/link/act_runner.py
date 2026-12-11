@@ -164,7 +164,9 @@ class RunnerParts:
     """What the runner needs beside the handlers.
 
     `safe` says the service runs in safe mode. `reading` says whether it is
-    still noting the runs a kill left open.
+    still noting the runs a kill left open. `saved` is called after each
+    change the store saved, since the store appends its events without the
+    log that raises the feed's flag.
     """
 
     acts: ActStore
@@ -172,6 +174,7 @@ class RunnerParts:
     clock: Clock
     safe: bool
     reading: Callable[[], bool]
+    saved: Callable[[], None]
 
 
 class ActRunner:
@@ -309,6 +312,7 @@ class ActRunner:
                 pos = await acts.save(act.saved({"result": saved}, self._now()), change)
                 if isinstance(pos, Failure):
                     return _clash_or(pos, clash)
+                self._parts.saved()
                 return _Answered({**saved, "at_pos": pos})
             case Written(write=write):
                 result = await write()
@@ -327,6 +331,7 @@ class ActRunner:
                 pos = await acts.save(act.saved({"refusal": wire}, self._now()), change)
                 if isinstance(pos, Failure):
                     return pos
+                self._parts.saved()
                 return told
 
     async def _repeat(

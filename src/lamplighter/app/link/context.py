@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from lamplighter.app.link.feed import Feed
 from lamplighter.ports import EventLog, Failure
 from lamplighter.ports.owner_records import Status
 
@@ -14,11 +15,14 @@ class LinkContext:
 
     `log` gives the newest place in the log, which every answer carries.
     `status` gathers the service's status as it is now, or gives the
-    failure of the store it read.
+    failure of the store it read. `feed` gives a session's fold as the
+    watches have it (`fold_of`), and waits until the fold shows what an
+    act waits for (`wait_for`).
     """
 
     log: EventLog
     status: Callable[[], Awaitable[Status | Failure]]
+    feed: Feed
 
 
 # A read's handler: the context and the call's params, already read into

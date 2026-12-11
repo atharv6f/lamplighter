@@ -6,7 +6,14 @@ import pytest
 
 from lamplighter.core import harness_texts
 from lamplighter.core.event_types import TOOL_RESULT
-from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link import (
+    Folded,
+    Outside,
+    SessionFold,
+    fold,
+    new_fold,
+    outside_of,
+)
 from lamplighter.core.link.project_session import (
     FIRST_WORDS,
     first_words,
@@ -15,6 +22,7 @@ from lamplighter.core.link.project_session import (
 )
 from lamplighter.core.link.session_fold import session_mode
 from lamplighter.ports import (
+    USER_MESSAGE,
     Inbound,
     PullAsk,
     Sender,
@@ -23,7 +31,12 @@ from lamplighter.ports import (
     owner_records,
 )
 from lamplighter.ports.json_value import JsonValue
-from lamplighter.ports.owner_records import ItemChange, MarkerItem, SessionChange
+from lamplighter.ports.owner_records import (
+    ItemChange,
+    JobName,
+    MarkerItem,
+    SessionChange,
+)
 from tests.link.made_events import SESSION, Log, at
 
 PARENT = "p" * 64
@@ -352,3 +365,22 @@ def test_a_waiting_forwarded_row_marks_its_first_words_as_outside() -> None:
     session = waiting_session(_row(outside=True), _side(), "auto")
     assert session.first_words is not None
     assert session.first_words.source == "outside"
+
+
+def test_a_job_s_session_is_told_its_job_and_its_place_from_outside() -> None:
+    log = Log()
+    started = log.started(channel="jobs")
+    brief = log.own(
+        USER_MESSAGE,
+        {**log.message("Check the feed.").payload, "job_id": "morning-news"},
+    )
+    found = outside_of([started, brief], "telegram")
+    assert found == Outside(
+        job=JobName(job="morning-news", private=False, rehearsal=False),
+        place="phone",
+    )
+
+
+def test_a_session_that_runs_no_job_and_has_not_started_is_told_nothing() -> None:
+    assert outside_of([], None) == Outside(job=None, place=None)
+    assert outside_of([Log().started()], "terminal") == Outside(place="mac")

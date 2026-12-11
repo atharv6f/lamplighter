@@ -45,6 +45,7 @@ from lamplighter.adapters import (
     HeldCheck,
     JobProposals,
     MadeUpWorld,
+    NotifyingLog,
     WorldTools,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
@@ -84,6 +85,7 @@ from lamplighter.core import (
     CodingLimits,
     NoCoding,
     ReviewStartParts,
+    Wake,
 )
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
@@ -803,7 +805,9 @@ def _parts(
         )
         jobs = CountedJobs(seen, counter)
         acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
-        return ServiceStores(counted, conversations, jobs, acts)
+        flag = Wake()
+        told = dataclasses.replace(counted, log=NotifyingLog(counted.log, flag.wake))
+        return ServiceStores(told, conversations, jobs, acts, flag)
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)

@@ -10,17 +10,21 @@ from lamplighter.app.link.act_runner import (
     Written,
 )
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.feed import Feed, FeedParts
 from lamplighter.app.link.handlers import (
     ACTS,
     built_capabilities,
     listed_capabilities,
 )
-from lamplighter.app.link.service import HelloFacts, LinkService
+from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
 
 __all__ = [
     "ACTS",
+    "PROOFS",
     "ActRow",
     "ActRunner",
+    "Feed",
+    "FeedParts",
     "HelloFacts",
     "LinkContext",
     "LinkService",

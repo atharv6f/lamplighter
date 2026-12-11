@@ -28,32 +28,35 @@ SIDE = side_log_id(SESSION)
 
 def at(second: int) -> str:
     """Give a saved time, `second` seconds after a made-up start."""
-    return f"2026-12-01T09:00:{second:02d}.000Z"
+    minute, second = divmod(second, 60)
+    return f"2026-12-01T09:{minute:02d}:{second:02d}.000Z"
 
 
 @dataclass
 class Log:
     """Gives events in the order they are saved, each with the next `pos`.
 
-    Each stream counts its own seq, as the log does.
+    Each stream counts its own seq, as the log does. `session` is the
+    session the events are of.
     """
 
     pos: int = 0
     seqs: dict[str, int] = field(default_factory=dict[str, int])
+    session: str = SESSION
 
     def own(self, kind: str, payload: JsonObject, **more: str | None) -> Event:
         """Give the session's next event in its own stream."""
-        return self._event(SESSION, kind, payload, **more)
+        return self._event(self.session, kind, payload, **more)
 
     def side(self, kind: str, payload: JsonObject) -> Event:
         """Give the session's next event in its side log."""
-        return self._event(SIDE, kind, payload)
+        return self._event(side_log_id(self.session), kind, payload)
 
     def started(self, channel: str = "telegram", **more: JsonValue) -> Event:
         """Give the session's `session_started`."""
         payload: JsonObject = {
             "channel": channel,
-            "conversation": SESSION,
+            "conversation": self.session,
             "mode": None,
         }
         return self.own(SESSION_STARTED, {**payload, **more})
@@ -61,7 +64,7 @@ class Log:
     def mode(self, to: str, was: str | None, by: str = "you") -> Event:
         """Give a `mode_changed` in the side log."""
         payload: JsonObject = {
-            "session": SESSION,
+            "session": self.session,
             "to": to,
             "was": was,
             "by": by,

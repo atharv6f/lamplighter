@@ -39,6 +39,7 @@ from lamplighter.adapters import (
     FileTraceCursor,
     JobProposals,
     KeychainSecrets,
+    NotifyingLog,
     SystemClock,
     SystemIds,
     TerminalChannel,
@@ -313,6 +314,7 @@ from lamplighter.core import (
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
+    Wake,
     deleted_event,
     deleted_notice,
     described,
@@ -1288,11 +1290,17 @@ def service_parts(
         if isinstance(connection, Failure):
             return connection
         stores = stores_on(connection, folder, config, clock, redaction)
+        # The owner link's feed is told of each append through this log at
+        # once. The act store appends without it, so the act runner raises the
+        # flag after each of its saves.
+        feed_flag = Wake()
+        notifying = NotifyingLog(stores.log, feed_flag.wake)
         return ServiceStores(
-            stores,
+            dataclasses.replace(stores, log=notifying),
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             act_store_on(connection, config, clock, redaction),
+            feed_flag,
         )
 
     def telegram(token: Secret, owner: Owner) -> TelegramChannel:

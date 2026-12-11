@@ -6,9 +6,11 @@ record leaves the service through here: on a read, on the stream and in
 a signal.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
+from lamplighter.core.link.session_fold import SessionFold
+from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.ports import approval_code
 from lamplighter.ports import owner_records as records
 
@@ -24,6 +26,48 @@ class Now:
 
     states: Mapping[records.SessionId, records.SessionState]
     proofs: tuple[records.ProofKind, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceNow:
+    """What the service holds now that the records sent are filled from.
+
+    `safe` is whether it runs in safe mode. `waiting` names the sessions
+    that have a message in the inbox no run has taken, and `carried` the
+    sessions a lane carries now. `proofs` are the kinds of proof it takes
+    now for a yes that needs the stronger confirmation.
+    """
+
+    safe: bool
+    waiting: frozenset[records.SessionId]
+    carried: frozenset[records.SessionId]
+    proofs: tuple[records.ProofKind, ...]
+
+
+def now_of(service: ServiceNow, folds: Iterable[SessionFold]) -> Now:
+    """Give the state now of each session these folds hold, for the records sent.
+
+    A fold before its session's first event names no session, and so no
+    record of it is sent.
+    """
+    states: dict[records.SessionId, records.SessionState] = {
+        fold.session_id: _state_of(service, fold)
+        for fold in folds
+        if fold.session is not None
+    }
+    return Now(states=states, proofs=service.proofs)
+
+
+def _state_of(service: ServiceNow, fold: SessionFold) -> records.SessionState:
+    run = fold.run
+    facts = StateFacts(
+        safe=service.safe,
+        waiting=fold.session_id in service.waiting,
+        carried=fold.session_id in service.carried,
+        asking=fold.question is not None,
+        working=run is not None and run.ended_at is None,
+    )
+    return session_state(facts)
 
 
 def as_sent(change: records.Change, now: Now) -> records.Change:

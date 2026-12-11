@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 
 import pytest
 
+from lamplighter.adapters import NotifyingLog
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app.link import (
     HelloFacts,
@@ -13,8 +14,16 @@ from lamplighter.app.link import (
     built_capabilities,
     listed_capabilities,
 )
+from lamplighter.core import Wake
 from lamplighter.core.link import status_record
-from lamplighter.ports import Failure, NewEvent, owner_records, owner_wire
+from lamplighter.ports import (
+    Event,
+    Failure,
+    NewEvent,
+    owner_records,
+    owner_wire,
+    side_log_id,
+)
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import OwnerLink, Refusal, connection_ended
 from lamplighter.ports.owner_records import (
@@ -24,6 +33,7 @@ from lamplighter.ports.owner_records import (
     OwnerFacts,
     Status,
 )
+from tests.link.feeds import quiet_feed
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
 
@@ -50,7 +60,7 @@ async def _status() -> Status | Failure:
 
 def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
-    context = LinkContext(log=log, status=status)
+    context = LinkContext(log=log, status=status, feed=quiet_feed(log))
     runner = runner_without_acts(context)
     return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
 
@@ -241,3 +251,67 @@ def test_the_first_fault_is_the_one_the_service_ends_on() -> None:
         return await asyncio.wait_for(service.until_failed(), _BOUND_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE
+
+
+def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None:
+    class FailingTail(InMemoryEventLog):
+        async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
+            return MADE_UP_FAILURE
+
+    log = FailingTail({}, 200_000)
+    context = LinkContext(log=log, status=_status, feed=quiet_feed(log))
+    service = LinkService(
+        context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
+    )
+
+    async def scene() -> Failure:
+        return await asyncio.wait_for(service.until_failed(), _BOUND_S)
+
+    assert asyncio.run(scene()) == MADE_UP_FAILURE
+
+
+def test_the_feed_runs_while_the_link_does_and_stops_with_it() -> None:
+    wake = Wake()
+    log = NotifyingLog(InMemoryEventLog({}, 200_000), wake.wake)
+    context = LinkContext(log=log, status=_status, feed=quiet_feed(log, wake=wake))
+    service = LinkService(
+        context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
+    )
+    heard: list[int] = []
+    context.feed.join(lambda message: heard.append(message.pos))
+    started = NewEvent(
+        type="session_started",
+        v=2,
+        payload={"channel": "terminal", "conversation": "s" * 64, "mode": None},
+        at="2026-12-01T09:00:00.000Z",
+    )
+
+    async def scene() -> bool:
+        running = asyncio.ensure_future(service.until_failed())
+        await asyncio.sleep(0)
+        assert await log.append("s" * 64, [started], 0) == 1
+        while not heard:
+            await asyncio.sleep(0)
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+        # Once the link has stopped, a save that changes the session
+        # reaches no listener.
+        mode = NewEvent(
+            type="mode_changed",
+            v=1,
+            payload={
+                "session": "s" * 64,
+                "to": "ask",
+                "was": None,
+                "by": "you",
+                "client": "made-up client",
+            },
+            at="2026-12-01T09:00:01.000Z",
+        )
+        assert await log.append(side_log_id("s" * 64), [mode], 0) == 1
+        for _ in range(20):
+            await asyncio.sleep(0)
+        return True
+
+    assert asyncio.run(asyncio.wait_for(scene(), _BOUND_S))
+    assert heard == [1]

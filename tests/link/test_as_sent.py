@@ -7,15 +7,18 @@ import pytest
 from lamplighter.core.link import (
     Now,
     Outside,
+    ServiceNow,
+    SessionFold,
     as_sent,
     fold,
     new_fold,
+    now_of,
     question_as_sent,
     session_as_sent,
     waiting_as_sent,
     waiting_message,
 )
-from lamplighter.ports import Inbound, Sender, ToolCallPart, approval_code
+from lamplighter.ports import Event, Inbound, Sender, ToolCallPart, approval_code
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
@@ -131,3 +134,53 @@ def test_a_waiting_message_is_kept_exactly_when_its_session_is(
     sent = waiting_as_sent(waiting, Now(states={SESSION: state}))
     assert (sent.session.state, sent.message.kept) == (state, kept)
     assert replace(sent.message, kept=False) == waiting.message
+
+
+def _folded(*events: Event) -> SessionFold:
+    state = new_fold(events[0].session_id if events else SESSION, Outside())
+    for event in events:
+        state = fold(state, event).fold
+    return state
+
+
+def _service(
+    safe: bool = False, waiting: bool = False, carried: bool = False
+) -> ServiceNow:
+    return ServiceNow(
+        safe=safe,
+        waiting=frozenset({SESSION}) if waiting else frozenset(),
+        carried=frozenset({SESSION}) if carried else frozenset(),
+        proofs=("presence",),
+    )
+
+
+def test_the_state_now_is_worked_out_from_the_service_and_the_fold() -> None:
+    log = Log()
+    started = _folded(log.started())
+    running = _folded(log.started(), log.run())
+    assert now_of(_service(), [started]).states == {SESSION: "idle"}
+    assert now_of(_service(waiting=True), [started]).states == {SESSION: "waiting"}
+    assert now_of(_service(waiting=True, carried=True), [running]).states == {
+        SESSION: "working"
+    }
+    assert now_of(_service(safe=True, waiting=True), [running]).states == {
+        SESSION: "kept"
+    }
+    assert now_of(_service(), [started]).proofs == ("presence",)
+
+
+def test_an_ended_run_is_not_working_and_an_open_question_is_asking() -> None:
+    log = Log()
+    ended = _folded(
+        log.started(),
+        log.run(),
+        log.in_run("run_end", {"reason": "done", "detail": "", "second_look": []}),
+    )
+    assert ended.run is not None and ended.run.ended_at is not None
+    assert now_of(_service(), [ended]).states == {SESSION: "idle"}
+    asking = replace(ended, question=_question_change().item)
+    assert now_of(_service(carried=True), [asking]).states == {SESSION: "asking"}
+
+
+def test_a_fold_before_its_session_s_first_event_names_no_state() -> None:
+    assert now_of(_service(), [new_fold(SESSION, Outside())]).states == {}

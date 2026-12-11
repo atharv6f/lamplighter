@@ -1,0 +1,476 @@
+"""The feed: each saved event read once, folded, and handed to every listener."""
+
+import asyncio
+import logging
+from collections.abc import Coroutine, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+import pytest
+
+from lamplighter.adapters import NotifyingLog
+from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.app.link.feed import BATCH, KEEP_UP_S, Feed, FeedParts
+from lamplighter.core.chat_session import Wake
+from lamplighter.core.link import Outside, ServiceNow, SessionFold
+from lamplighter.ports import (
+    USER_MESSAGE,
+    Event,
+    EventLog,
+    Failure,
+    NewEvent,
+    ToolCallPart,
+    inbound_event_id,
+)
+from lamplighter.ports import owner_records as records
+from tests.fake_clock import FakeClock
+from tests.link.feeds import StillClock
+from tests.link.made_events import SESSION, Log
+
+OTHER = "o" * 64
+CALM = ServiceNow(
+    safe=False, waiting=frozenset(), carried=frozenset(), proofs=("presence", "code")
+)
+FAILED = Failure(kind="fatal", effect="none", message="made-up", source="test")
+
+
+def run[T](call: Coroutine[Any, Any, T]) -> T:
+    return asyncio.run(call)
+
+
+@dataclass
+class World:
+    """A log, a feed reading it, and what one listener heard."""
+
+    clock: FakeClock = field(default_factory=FakeClock)
+    service: ServiceNow | Failure = CALM
+    heard: list[records.WatchChangesParams] = field(
+        default_factory=list[records.WatchChangesParams]
+    )
+    wake: Wake = field(default_factory=Wake)
+    inner: EventLog = field(default_factory=lambda: InMemoryEventLog({}, 100_000))
+    outside_fails: bool = False
+    service_looks: int = 0
+    # How many own events each look outside was given.
+    looked_up: list[int] = field(default_factory=list[int])
+
+    def __post_init__(self) -> None:
+        self.log = NotifyingLog(self.inner, self.wake.wake)
+
+    def feed(self, place: int = 0) -> Feed:
+        parts = FeedParts(
+            log=self.log,
+            wake=self.wake,
+            clock=self.clock,
+            outside=self._outside,
+            service_now=self._service_now,
+        )
+        made = Feed(parts, place)
+        made.join(self.heard.append)
+        return made
+
+    async def save(self, *events: Event) -> None:
+        for event in events:
+            # Only a user message carries its own id; the log makes the rest.
+            own_id = (
+                inbound_event_id("telegram", f"n{event.pos}")
+                if event.type == USER_MESSAGE
+                else None
+            )
+            new = NewEvent(
+                type=event.type,
+                v=event.v,
+                payload=event.payload,
+                at=event.at,
+                run_id=event.run_id,
+                event_id=own_id,
+            )
+            saved = await self.log.append(event.session_id, [new], event.seq - 1)
+            assert saved == event.seq, saved
+
+    async def _outside(
+        self, session_id: str, own: Sequence[Event]
+    ) -> Outside | Failure:
+        self.looked_up.append(len(own))
+        if self.outside_fails:
+            return FAILED
+        # Made up: a session whose own log has begun sends to the phone.
+        return Outside(place="phone") if own else Outside()
+
+    async def _service_now(self) -> ServiceNow | Failure:
+        self.service_looks += 1
+        return self.service
+
+
+def kinds(message: records.WatchChangesParams) -> list[str]:
+    return [change.kind for change in message.changes]
+
+
+def test_each_event_is_handed_on_once_with_its_place_and_the_state_now() -> None:
+    world, log = World(), Log()
+    started = log.started()
+
+    async def steps() -> Feed:
+        feed = world.feed()
+        await world.save(started, log.message("Plan my week."))
+        assert await feed.step() is False
+        # A step with nothing new hands nothing on, and asks the service
+        # nothing.
+        assert await feed.step() is False
+        assert world.service_looks == 1
+        return feed
+
+    feed = run(steps())
+    assert [message.pos for message in world.heard] == [1, 2]
+    assert [kinds(message) for message in world.heard] == [
+        ["session"],
+        ["item", "session"],
+    ]
+    first = world.heard[0].changes[0]
+    assert isinstance(first, records.SessionChange)
+    assert first.session.state == "idle"
+    assert world.heard[0].at == started.at
+    assert feed.place == 2
+
+
+def test_the_state_sent_is_the_service_s_now_for_every_message_of_the_batch() -> None:
+    world, log = World(), Log()
+    world.service = ServiceNow(
+        safe=True, waiting=frozenset({SESSION}), carried=frozenset(), proofs=()
+    )
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.started())
+        await feed.step()
+
+    run(steps())
+    [change] = world.heard[0].changes
+    assert isinstance(change, records.SessionChange)
+    assert change.session.state == "kept"
+
+
+def test_a_session_met_first_after_the_start_is_folded_from_its_whole_log() -> None:
+    world, log = World(), Log()
+    call = ToolCallPart(id="call-1", name="put", arguments={"path": "notes.md"})
+
+    async def steps() -> None:
+        # Saved before the feed starts, so the feed starts after them.
+        await world.save(log.started(), log.run(), log.asked_model())
+        await world.save(log.replied(call))
+        feed = world.feed(place=4)
+        await world.save(log.question(reply_seq=4))
+        await feed.step()
+
+    run(steps())
+    # The question names the call of a reply the feed never read itself.
+    [message] = world.heard
+    assert message.pos == 5
+    question = next(
+        change.item
+        for change in message.changes
+        if isinstance(change, records.ItemChange)
+    )
+    assert isinstance(question, records.Question)
+    assert question.ending is None
+    # Filled as sent: an open question that a press answers takes no proof.
+    assert question.accepts == ()
+
+
+def test_an_event_of_a_side_log_goes_to_its_session() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.started(), log.mode("read_only", None))
+        await feed.step()
+
+    run(steps())
+    change = world.heard[1].changes[0]
+    assert isinstance(change, records.SessionChange)
+    assert change.session.mode == "read_only"
+
+
+def test_an_event_the_fold_cannot_place_is_noted_and_sends_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world, log, other = World(), Log(), Log(session=OTHER)
+    # A side log's event that names another session than the side log's.
+    made = log.mode("read_only", None)
+    stray = replace(made, payload={**made.payload, "session": OTHER})
+
+    async def steps() -> Feed:
+        feed = world.feed()
+        await world.save(log.started(), other.started(), stray)
+        await feed.step()
+        return feed
+
+    with caplog.at_level(logging.WARNING):
+        feed = run(steps())
+    assert [message.pos for message in world.heard] == [1, 2]
+    assert "could not place event" in caplog.text
+    assert feed.place == 3
+
+
+def test_a_session_with_no_session_started_first_is_noted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world, log = World(), Log()
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.message("No start before me."))
+        await feed.step()
+
+    with caplog.at_level(logging.WARNING):
+        run(steps())
+    assert world.heard == []
+    assert "of type user_message" in caplog.text
+
+
+def test_a_long_run_of_events_is_read_in_batches_with_no_wait_between() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> list[bool | Failure]:
+        feed = world.feed()
+        await world.save(log.started())
+        for second in range(BATCH):
+            await world.save(log.mode("read_only" if second % 2 else "ask", None))
+        return [await feed.step(), await feed.step()]
+
+    assert run(steps()) == [True, False]
+    assert [message.pos for message in world.heard] == list(range(1, BATCH + 2))
+
+
+def test_a_place_passed_with_no_change_is_sent_with_no_changes_at_most_every_5_s() -> (
+    None
+):
+    world, log = World(), Log()
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.started(), log.asked_model())
+        await feed.step()
+        # The model's request changes nothing a client holds.
+        assert [message.pos for message in world.heard] == [1]
+        world.clock.seconds += KEEP_UP_S - 0.5
+        await feed.step()
+        assert [message.pos for message in world.heard] == [1]
+        world.clock.seconds += 0.5
+        await feed.step()
+        await feed.step()
+
+    run(steps())
+    assert [(message.pos, message.changes) for message in world.heard[1:]] == [(2, ())]
+
+
+def test_a_listener_hears_from_the_next_batch_on_and_not_after_it_leaves() -> None:
+    world, log = World(), Log()
+    late: list[records.WatchChangesParams] = []
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.started())
+        await feed.step()
+        feed.join(late.append)
+        await world.save(log.mode("ask", None))
+        await feed.step()
+        feed.leave(late.append)
+        feed.leave(late.append)
+        await world.save(log.mode("auto", "ask"))
+        await feed.step()
+
+    run(steps())
+    assert [message.pos for message in late] == [2]
+    assert [message.pos for message in world.heard] == [1, 2, 3]
+
+
+def test_a_failed_read_of_the_log_ends_the_feed_with_its_failure() -> None:
+    class FailingTail(InMemoryEventLog):
+        async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
+            return FAILED
+
+    world = World(inner=FailingTail({}, 100_000))
+    assert run(world.feed().run()) == FAILED
+
+
+def test_a_failed_look_at_the_service_hands_nothing_on_and_keeps_the_place() -> None:
+    world, log = World(), Log()
+    world.service = FAILED
+
+    async def steps() -> tuple[bool | Failure, int]:
+        feed = world.feed()
+        await world.save(log.started())
+        return await feed.step(), feed.place
+
+    assert run(steps()) == (FAILED, 0)
+    assert world.heard == []
+
+
+def test_the_feed_reads_as_soon_as_a_save_raises_its_flag() -> None:
+    world, log = World(clock=StillClock()), Log()
+
+    async def steps() -> None:
+        feed = world.feed()
+        feeding = asyncio.ensure_future(feed.run())
+        await world.save(log.started())
+        while not world.heard:
+            await asyncio.sleep(0)
+        feeding.cancel()
+
+    run(asyncio.wait_for(steps(), 5))
+    assert [message.pos for message in world.heard] == [1]
+
+
+def test_wait_for_returns_once_the_feed_folds_an_event_that_makes_it_hold() -> None:
+    world, log = World(clock=StillClock()), Log()
+
+    async def steps() -> tuple[bool, bool]:
+        feed = world.feed()
+        await world.save(log.started())
+        await feed.step()
+
+        def read_only(state: SessionFold) -> bool:
+            return state.changed_mode == "read_only"
+
+        waiting = asyncio.ensure_future(feed.wait_for(SESSION, read_only, 30))
+        await asyncio.sleep(0)
+        await world.save(log.mode("ask", None))
+        await feed.step()
+        assert not waiting.done()
+        await world.save(log.mode("read_only", "ask"))
+        await feed.step()
+        found = await waiting
+        # Already true of the fold the feed holds: no wait.
+        again = await feed.wait_for(SESSION, read_only, 30)
+        return found, again
+
+    assert run(asyncio.wait_for(steps(), 5)) == (True, True)
+
+
+def test_wait_for_says_no_once_its_time_is_up() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> bool:
+        feed = world.feed()
+        await world.save(log.started())
+        await feed.step()
+        return await feed.wait_for(SESSION, lambda state: state.run is not None, 2)
+
+    assert run(steps()) is False
+    assert world.clock.slept == [2]
+
+
+def test_a_fold_asked_for_is_the_session_s_as_of_the_feed_s_place() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> tuple[SessionFold | Failure, SessionFold | Failure]:
+        await world.save(log.started())
+        feed = world.feed(place=1)
+        # Saved but not yet read by the feed, so not in the fold.
+        await world.save(log.mode("read_only", None))
+        before = await feed.fold_of(SESSION)
+        await feed.step()
+        return before, await feed.fold_of(SESSION)
+
+    before, after = run(steps())
+    assert isinstance(before, SessionFold) and isinstance(after, SessionFold)
+    assert before.session is not None and before.changed_mode is None
+    assert after.changed_mode == "read_only"
+
+
+def test_a_step_takes_the_flag_down_so_the_feed_waits_for_the_next_save() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> tuple[bool, bool]:
+        feed = world.feed()
+        await world.save(log.started())
+        raised_by_the_save = world.wake.raised
+        await feed.step()
+        return raised_by_the_save, world.wake.raised
+
+    assert run(steps()) == (True, False)
+
+
+def test_a_session_whose_side_log_comes_first_is_looked_up_again_at_its_start() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> None:
+        feed = world.feed()
+        # A mode saved with the message, before the session's first event.
+        await world.save(log.mode("ask", None))
+        await feed.step()
+        await world.save(log.started(channel="terminal"))
+        await feed.step()
+
+    run(steps())
+    assert world.looked_up == [0, 1]
+    [change] = world.heard[0].changes
+    assert isinstance(change, records.SessionChange)
+    assert (change.session.reply_place, change.session.mode) == ("phone", "ask")
+
+
+def test_a_fold_asked_for_before_its_session_starts_is_built_again_at_it() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> None:
+        feed = world.feed()
+        unstarted = await feed.fold_of(SESSION)
+        assert isinstance(unstarted, SessionFold) and unstarted.session is None
+        await world.save(log.started(channel="terminal"))
+        await feed.step()
+
+    run(steps())
+    assert world.looked_up == [0, 1]
+    [change] = world.heard[0].changes
+    assert isinstance(change, records.SessionChange)
+    assert change.session.reply_place == "phone"
+
+
+def test_a_failed_look_outside_hands_nothing_on_and_keeps_the_place() -> None:
+    world, log = World(), Log()
+
+    async def steps() -> tuple[bool | Failure, int, SessionFold | Failure]:
+        feed = world.feed()
+        await world.save(log.started())
+        world.outside_fails = True
+        stepped = await feed.step()
+        return stepped, feed.place, await feed.fold_of(SESSION)
+
+    stepped, place, fold_asked = run(steps())
+    assert (stepped, place, fold_asked) == (FAILED, 0, FAILED)
+    assert world.heard == []
+
+
+def test_a_fold_built_while_a_step_moves_the_place_is_built_again() -> None:
+    class HeldFirstRead(InMemoryEventLog):
+        # The first read waits until the test lets it go, as a slow read
+        # of the store would, so a whole step runs in between.
+        gate = asyncio.Event()
+        reads = 0
+
+        async def read(
+            self, session_id: str, after_seq: int
+        ) -> tuple[Event, ...] | Failure:
+            self.reads += 1
+            if self.reads == 1:
+                await self.gate.wait()
+            return await super().read(session_id, after_seq)
+
+    inner = HeldFirstRead({}, 100_000)
+    world, log = World(inner=inner), Log()
+
+    async def steps() -> tuple[SessionFold | Failure, SessionFold | Failure]:
+        await world.save(log.started())
+        feed = world.feed(place=1)
+        await world.save(log.mode("read_only", None))
+        asked = asyncio.ensure_future(feed.fold_of(SESSION))
+        await asyncio.sleep(0)
+        await feed.step()
+        inner.gate.set()
+        return await asked, await feed.fold_of(SESSION)
+
+    found, kept = run(steps())
+    # The fold read before the step is behind the place, so it is read again.
+    assert isinstance(found, SessionFold) and isinstance(kept, SessionFold)
+    assert (found.changed_mode, kept.changed_mode) == ("read_only", "read_only")

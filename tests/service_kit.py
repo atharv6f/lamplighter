@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters import CountingIds, JobProposals, ScriptedReply
+from lamplighter.adapters import CountingIds, JobProposals, NotifyingLog, ScriptedReply
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -36,7 +36,7 @@ from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
-from lamplighter.core import NO_CODE_SETTINGS, NoCoding
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding, Wake
 from lamplighter.ports import (
     Accepted,
     Failure,
@@ -232,12 +232,15 @@ def served(
         stores = stores_on(connection, at, config, clock, redaction)
         inbox = FailingInbox(stores.inbox)
         inboxes.append(inbox)
-        stores = dataclasses.replace(stores, inbox=inbox)
+        flag = Wake()
+        log = NotifyingLog(stores.log, flag.wake)
+        stores = dataclasses.replace(stores, inbox=inbox, log=log)
         return ServiceStores(
             stores,
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             act_store_on(connection, config, clock, redaction),
+            flag,
         )
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:

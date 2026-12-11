@@ -57,6 +57,7 @@ from lamplighter.ports.owner_records import (
     Status,
 )
 from tests.fake_clock import FakeClock
+from tests.link.feeds import quiet_feed
 from tests.owner_link.greeted import HELLO
 from tests.sqlite.helpers import opened
 
@@ -225,6 +226,8 @@ class Bench:
     rows: dict[str, ActRow]
     acts: FlakyActs
     log: SqliteEventLog
+    # One entry for each time the runner said the store saved a change.
+    saves: list[None]
 
     def with_row(self, call: str, row: ActRow) -> None:
         """Run `call` with `row` from now on."""
@@ -256,8 +259,9 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
     clock = FakeClock()
     world = World()
     reading = [False]
+    saves: list[None] = []
     log = SqliteEventLog(connection, {}, LIMIT)
-    context = LinkContext(log=log, status=_no_status)
+    context = LinkContext(log=log, status=_no_status, feed=quiet_feed(log))
     acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
     parts = RunnerParts(
         acts=acts,
@@ -265,6 +269,7 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         clock=clock,
         safe=safe,
         reading=lambda: reading[0],
+        saved=lambda: saves.append(None),
     )
     rows = {
         "folder.create": _row(_folder, world),
@@ -281,7 +286,17 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
     }
     runner = ActRunner(context, parts, rows, LEVELS)
     return Bench(
-        runner, world, clock, connection, reading, context, parts, rows, acts, log
+        runner,
+        world,
+        clock,
+        connection,
+        reading,
+        context,
+        parts,
+        rows,
+        acts,
+        log,
+        saves,
     )
 
 
@@ -371,6 +386,21 @@ def test_a_saved_refusal_tells_the_truth_and_is_given_again(bench: Bench) -> Non
     assert rows == [("Hello",)]
     again = bench.act("session.send", session="s-1", text="Hello", request_id="r-1")
     assert again == first
+
+
+def test_the_feed_is_told_of_each_saved_change_and_of_nothing_else(
+    bench: Bench,
+) -> None:
+    # A saved result and a saved refusal append events; a refusal before
+    # the save, a repeat and a file act's note append none.
+    bench.act("folder.create", name="Trips", request_id="r-1")
+    bench.act("session.send", session="s-1", text="Hello", request_id="r-2")
+    assert len(bench.saves) == 2
+    bench.act("folder.create", name="Trips", request_id="r-1")
+    bench.act("session.rename", session="s-1", name="x", request_id="r-3")
+    bench.act("job.pause", job="j-1", request_id="r-4")
+    bench.act("session.stop", session="s-1", run="run-1", request_id="r-5")
+    assert len(bench.saves) == 2
 
 
 # Safe mode and the reading of cut-off runs.
