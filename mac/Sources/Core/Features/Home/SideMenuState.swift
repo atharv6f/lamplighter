@@ -131,7 +131,8 @@ public struct SideMenuSources {
         lamp: lamp, live: live, here: here,
         places: places,
         needsYou: sources.main.attention.count,
-        waitingAt: Set(sources.main.attention.compactMap { waitingPlace[$0.kind] }),
+        waitingAt: Set(
+            sources.main.attention.map { place(of: $0.kind) }.filter { $0 != .activity }),
         folders: folders,
         chats: sideChats(listed.filter { $0.folder.map { !filed.contains($0) } ?? true }),
         showsChats: sources.chats.facts?.offers("sessions") == true,
@@ -143,11 +144,18 @@ public struct SideMenuSources {
 /// "Jobs", and a helper under the chat that started it.
 private let listedKinds: Set<SessionKind> = [.chat, .coding, .review]
 
-/// The place whose dot an entry of what needs the owner lights, besides the
-/// count on "Activity".
-private let waitingPlace: [AttentionKind: SidePlace] = [
-    .heldFact: .memory, .connectorHeldBack: .connections, .signInEnding: .connections,
-]
+/// The place an entry of what needs the owner is in: a fact held in
+/// "Memory", a connector held back or a sign-in running out in
+/// "Connections", and every other kind in "Activity". The side menu lights
+/// the place's dot besides the count on "Activity", and the home page names
+/// the place.
+func place(of kind: AttentionKind) -> SidePlace {
+    switch kind {
+    case .heldFact: .memory
+    case .connectorHeldBack, .signInEnding: .connections
+    default: .activity
+    }
+}
 
 /// The route a fixed row of the menu opens.
 private func pageRoute(of row: SideRow) -> Route {

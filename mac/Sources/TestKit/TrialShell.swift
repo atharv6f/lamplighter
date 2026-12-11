@@ -40,6 +40,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
     public let navigation = Navigation()
     /// The fixture, when the app plays one.
     public let fixture: Fixture?
+    private let clock: any Clock
 
     /// The trial app on a fixture. Its clock stands at the fixture's time,
     /// and every port that would reach the Mac is a fake.
@@ -70,6 +71,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
             role: .trial, transport: transport, clock: clock, log: log, appVersion: "trial")
         self.source = source
         self.fixture = fixture
+        self.clock = clock
         let state = { [fixture] () -> WatcherState in
             fixture?.watcher.state ?? .linkedState(of: source.store)
         }
@@ -96,12 +98,12 @@ public func trialCopySocket(files: any FileFacts) -> String {
                 source.store.facts == nil ? .connecting : .linkedState(of: source.store)
             return ShellFrame(
                 source: source, shell: .trial, state: state, main: source, acts: acts,
-                navigation: navigation)
+                navigation: navigation, clock: clock)
         }
         let shell = Self.shell(of: fixture)
         return ShellFrame(
             source: source, shell: shell, state: fixture.watcher.state, main: source,
-            acts: fixture.source == .reader ? nil : acts, navigation: navigation)
+            acts: fixture.source == .reader ? nil : acts, navigation: navigation, clock: clock)
     }
 
     private static func shell(of fixture: Fixture) -> ShellSource {
