@@ -101,10 +101,13 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "rule_id",
         "reason",
         "code_reason",
+        "action_class",
+        "outward",
     }
     # A change that can be undone, from a session with no outside text,
-    # takes a press.
+    # takes a press. The question keeps the kind of change it asks about.
     assert payload["code_reason"] is None
+    assert (payload["action_class"], payload["outward"]) == ("reversible_write", False)
     assert (payload["call_index"], payload["call_id"], payload["rule_id"]) == (
         0,
         "c1",
