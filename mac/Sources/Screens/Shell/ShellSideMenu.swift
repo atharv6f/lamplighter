@@ -1,6 +1,7 @@
 // The window's side menu, drawn from its state: the app's name with the lamp,
 // a new chat and search, the places, the chats in their folders, and the
-// settings. A row picks a top route; a row whose route the gate refuses is
+// settings. Under "Chats" it says when there are none, or that they could
+// not be read, and says nothing while they load. A row picks a top route; a row whose route the gate refuses is
 // drawn disabled. While the service is not up, its counts and dots are the
 // ones saved when it stopped, in grey.
 
@@ -9,10 +10,12 @@ import Design
 import SwiftUI
 import Words
 
-/// The side menu of one shell.
+/// The side menu of one shell. `readChatsAgain` is the owner's "Try again"
+/// after the read of the chats failed.
 struct ShellSideMenu: View {
     let state: SideMenuState
     let navigation: Navigation
+    let readChatsAgain: @MainActor () -> Void
 
     var body: some View {
         SideMenu {
@@ -43,7 +46,11 @@ struct ShellSideMenu: View {
     @ViewBuilder private var chatRows: some View {
         let folders = state.showsFolders ? state.folders : []
         let chats = state.showsChats ? state.chats : []
-        if folders.isEmpty && chats.isEmpty {
+        if state.chatsRead == .failed {
+            SideNote(ReadWords.couldNotRead)
+            TextLink(ReadWords.tryAgain, action: readChatsAgain)
+                .padding(.horizontal, 12)
+        } else if folders.isEmpty && chats.isEmpty && state.chatsRead == .held {
             SideNote(ShellWords.noChatsYet)
         }
         ForEach(folders, id: \.id) { folder in
@@ -59,6 +66,10 @@ struct ShellSideMenu: View {
             }
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
+            }
+            // An open folder with no chats says so as the empty menu does.
+            if folder.isOpen, folder.chats.isEmpty, state.showsChats, state.chatsRead == .held {
+                SideNote(ShellWords.noChatsYet).padding(.leading, 16)
             }
         }
         if !folders.isEmpty {
