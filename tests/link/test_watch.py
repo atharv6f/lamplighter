@@ -24,7 +24,15 @@ from lamplighter.app.link import (
 from lamplighter.app.link import stream as stream_module
 from lamplighter.core import Wake
 from lamplighter.core.link import Outside, ServiceNow, status_record
-from lamplighter.ports import Event, Failure, Inbound, Sender, ToolCallPart
+from lamplighter.ports import (
+    JOBS_CHANNEL,
+    Event,
+    Failure,
+    Inbound,
+    Sender,
+    SubRunOrigin,
+    ToolCallPart,
+)
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import OwnerLink, Refusal, StreamMessage, Watch
 from lamplighter.ports.owner_records import ClientInfo, LinkHelloParams, OwnerFacts
@@ -52,6 +60,8 @@ class Bench:
     signals: SignalHub = field(default_factory=SignalHub)
     # Each session in a lane's line, with how many are ahead of it.
     ahead: dict[str, int] = field(default_factory=dict[str, int])
+    # Your default mode, which a new chat starts in.
+    default_mode: records.PermissionMode = "auto"
     status: records.Status = field(
         default_factory=lambda: status_record(
             FACTS, reading=False, results_waiting=0, keep_here=False
@@ -79,6 +89,7 @@ class Bench:
             signals=self.signals,
             ahead=lambda: self.ahead,
             **vars(outbox_parts(self.log)),
+            default_mode=lambda: self.default_mode,
         )
         facts = HelloFacts(
             role="service",
@@ -213,6 +224,31 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert (waiting.session.began_on, waiting.session.started_at) == ("phone", at(1))
     assert waiting.session.state == "waiting"
     assert await read(watch) == records.WatchCaughtUpParams(pos=1)
+
+
+@benched
+async def test_a_waiting_message_s_new_session_shows_the_mode_it_will_start_in(
+    bench: Bench,
+) -> None:
+    bench.default_mode = "ask"
+    parent = Log(session="p" * 64)
+    await bench.save(parent.started(mode="auto"), parent.mode("read_only", "auto"))
+    origin = SubRunOrigin(parent.session, "run-1", 3, "read_pages", 1)
+    rows = {
+        "chat": waiting_row("n1"),
+        "job": dataclasses.replace(
+            waiting_row("n2"), channel=JOBS_CHANNEL, conversation="j" * 64
+        ),
+        "helper": dataclasses.replace(
+            waiting_row("n3"), conversation="h" * 64, sub_run=origin
+        ),
+    }
+    for row in rows.values():
+        await bench.inbox.accept(row)
+    watch = opened(await (await bench.connected()).watch(None))
+    shown = {each.session.id: each.session.mode for each in watch.snapshot.waiting}
+    # A chat in your default, a job as auto, a helper in its parent's mode.
+    assert shown == {SESSION: "ask", "j" * 64: "auto", "h" * 64: "read_only"}
 
 
 @benched

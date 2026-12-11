@@ -20,6 +20,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.owner import read_owner
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
@@ -85,6 +86,7 @@ from lamplighter.ports import (
     is_id,
     to_plain,
 )
+from lamplighter.ports.owner_records import PermissionMode
 
 _log = logging.getLogger(__name__)
 
@@ -492,6 +494,16 @@ class ChatConfigs:
         self._built_later: list[Tooling] = []
         self._built = BuiltConfigs(self._build, parts.configs, parts.place)
 
+    def _default_mode(self) -> PermissionMode:
+        # Read when a session starts, so it is your default at that moment.
+        # A file that does not read starts the chat as the service does
+        # with one: on the defaults, and it says so.
+        owner = read_owner(Path(self._parts.place.store.dir))
+        if isinstance(owner, Failure):
+            self._say(f"{owner.message} The chat starts in the default mode, auto.")
+            return "auto"
+        return owner.default_mode
+
     def start_on(self, config: Config, tooling: Tooling) -> TurnParts:
         """Keep the parts of the config the chat started on, built on `tooling`."""
         made = self._turn_parts(config, tooling)
@@ -551,6 +563,7 @@ class ChatConfigs:
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
+            default_mode=self._default_mode,
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),

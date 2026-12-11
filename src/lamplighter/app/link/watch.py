@@ -5,21 +5,19 @@ from collections.abc import Callable
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.stream import LinkWatch
+from lamplighter.core import saves_no_mode
 from lamplighter.core.link import (
     SessionFold,
     is_waiting,
     now_of,
     question_as_sent,
+    session_mode,
     waiting_as_sent,
     waiting_message,
 )
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, InboxEntry
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Watch
-
-# The mode a waiting message's new session shows. The lane saves no mode
-# when it starts a session, and a session that names none runs as `auto`.
-NEW_SESSION_MODE: records.PermissionMode = "auto"
 
 
 async def open_watch(
@@ -104,6 +102,24 @@ async def waiting_now(
     return await _waiting(context, head)
 
 
+async def _starting_mode(
+    context: LinkContext, entry: InboxEntry, head: int
+) -> records.PermissionMode | Failure:
+    # The mode a waiting message's new session shows: the one the lane
+    # saves when it routes the message, as `starting_mode` gives it. A
+    # session that exists shows its own, so this is not used for it.
+    inbound = entry.inbound
+    if saves_no_mode(inbound):
+        return "auto"
+    if inbound.sub_run is None:
+        return context.default_mode()
+    parts = context.feed.parts
+    parent = await built_fold(
+        parts.log, parts.outside, inbound.sub_run.session_id, head + 1
+    )
+    return parent if isinstance(parent, Failure) else session_mode(parent)
+
+
 async def _waiting(
     context: LinkContext, head: int
 ) -> tuple[records.WaitingMessage, ...] | Failure:
@@ -126,7 +142,10 @@ async def _waiting(
         if isinstance(found, Failure):
             return found
         built[session_id] = found
-        made = waiting_message(entry.inbound, found, NEW_SESSION_MODE)
+        mode = await _starting_mode(context, entry, head)
+        if isinstance(mode, Failure):
+            return mode
+        made = waiting_message(entry.inbound, found, mode)
         session = made.session if found.session is None else found.session
         folds.append(found)
         messages.append(records.WaitingMessage(session=session, message=made.message))

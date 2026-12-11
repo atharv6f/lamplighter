@@ -73,3 +73,8 @@ def _mode(value: object) -> PermissionMode | None:
         if value == mode:
             return mode
     return None
+
+
+def auto_mode() -> PermissionMode:
+    """Give `auto`, the default mode where no owner file sets one."""
+    return "auto"

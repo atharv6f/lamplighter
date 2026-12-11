@@ -21,7 +21,7 @@ from lamplighter.app.child_tools import OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
 from lamplighter.app.main import builtin_tooling
-from lamplighter.app.owner import OWNER_FILE
+from lamplighter.app.owner import OWNER_FILE, Owner, write_owner
 from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.app.service import (
     CANCEL_BOUND_S,
@@ -42,6 +42,7 @@ from lamplighter.app.service_revision import (
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import SETTLED_S, TICK_S
+from lamplighter.core.event_types import SESSION_STARTED
 from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     BlobStore,
@@ -60,6 +61,7 @@ from tests.open_handles import handles_on
 from tests.saved_notices import notices_in
 from tests.service_kit import (
     PID,
+    ZONE,
     Served,
     ended,
     in_use,
@@ -72,6 +74,7 @@ from tests.service_kit import (
 )
 from tests.settings_text import with_browser
 from tests.stub_tools import StubTools
+from tests.test_service_run_config import every_event
 from tests.waiting_clock import settle
 
 AGAIN = f"{REPEAT_LINE}\nAnswer 1."
@@ -381,6 +384,15 @@ def test_an_owner_file_that_does_not_read_runs_without_telegram_and_says_why(
         and "notices_to_phone" in line
         for line in caplog.messages
     )
+
+
+def test_a_chat_from_the_phone_starts_in_your_default_mode(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    owner = Owner(OWNER_ID, ZONE, default_mode="ask")
+    assert write_owner(made.folder, owner) is None
+    assert asyncio.run(answered_then_stopped(made)) == 0
+    (first,) = [e for e in every_event(made.folder) if e.type == SESSION_STARTED]
+    assert (first.payload["channel"], first.payload["mode"]) == ("telegram", "ask")
 
 
 def test_ten_minutes_up_empties_the_count_of_starts(short_tmp: Path) -> None:

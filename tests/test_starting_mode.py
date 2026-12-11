@@ -1,0 +1,124 @@
+"""The mode a new session starts in: a chat your default, a helper its parent's."""
+
+import asyncio
+import dataclasses
+
+from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
+from lamplighter.core.policy import MODE_READ_ONLY
+from lamplighter.core.starting_mode import starting_mode
+from lamplighter.ports import (
+    JOBS_CHANNEL,
+    SHADOW_CHANNEL,
+    Failure,
+    Inbound,
+    JsonObject,
+    NewEvent,
+    SubRunOrigin,
+    side_log_id,
+)
+from lamplighter.ports.owner_records import PermissionMode
+from tests.question_kit import Scene, acted, asks, of_type, put, results, scene_of
+from tests.run_history import SESSION, inbound
+
+PARENT = "parent-session"
+AT = "2026-12-01T09:00:00.000Z"
+
+
+def helper_row() -> Inbound:
+    origin = SubRunOrigin(PARENT, "run-1", 3, "read_pages", 1)
+    return dataclasses.replace(inbound("h1", "Read the page."), sub_run=origin)
+
+
+def started(mode: PermissionMode | None) -> NewEvent:
+    payload: JsonObject = {"channel": "terminal", "conversation": PARENT, "mode": mode}
+    return NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], payload, AT)
+
+
+def changed(to: PermissionMode, was: PermissionMode | None) -> NewEvent:
+    payload: JsonObject = {
+        "session": PARENT,
+        "to": to,
+        "was": was,
+        "by": "you",
+        "client": "made-up client",
+    }
+    return NewEvent(MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, AT)
+
+
+def mode_for(
+    row: Inbound,
+    parent: list[NewEvent],
+    side: list[NewEvent],
+    default: PermissionMode = "ask",
+) -> PermissionMode | None | Failure:
+    scene = scene_of()
+    scene.loop.default_mode = lambda: default
+
+    async def run() -> PermissionMode | None | Failure:
+        log = scene.loop.log
+        if parent:
+            assert not isinstance(await log.append(PARENT, parent, 0), Failure)
+        if side:
+            assert not isinstance(
+                await log.append(side_log_id(PARENT), side, 0), Failure
+            )
+        return await starting_mode(row, scene.loop.deps)
+
+    try:
+        return asyncio.run(run())
+    finally:
+        scene.close()
+
+
+def test_a_chat_starts_in_your_default_mode() -> None:
+    assert mode_for(inbound("m1", "Hello."), [], [], default="ask") == "ask"
+    assert mode_for(inbound("m1", "Hello."), [], [], default="read_only") == "read_only"
+
+
+def test_a_helper_starts_in_the_mode_in_force_in_its_parent() -> None:
+    parent = [started("ask")]
+    assert mode_for(helper_row(), parent, [], default="auto") == "ask"
+    tightened = [changed("read_only", "ask")]
+    assert mode_for(helper_row(), parent, tightened, default="auto") == "read_only"
+
+
+def test_a_helper_of_a_session_from_before_modes_starts_in_auto() -> None:
+    assert mode_for(helper_row(), [started(None)], [], default="read_only") == "auto"
+
+
+def test_a_job_and_a_rehearsal_save_no_mode_of_their_own() -> None:
+    for channel in (JOBS_CHANNEL, SHADOW_CHANNEL):
+        row = dataclasses.replace(inbound("j1", "Do the job."), channel=channel)
+        assert mode_for(row, [], [], default="read_only") is None
+
+
+def test_a_chat_started_read_only_refuses_a_change_and_saves_its_mode() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    scene.loop.default_mode = lambda: "read_only"
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+        await scene.turn()
+
+    events = acted(scene, body)
+    (first,) = of_type(events, SESSION_STARTED)
+    assert first.payload["mode"] == "read_only"
+    (result,) = results(events)
+    assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
+    assert scene.world.texts == {}
+    assert events[0].session_id == SESSION
+
+
+def test_a_later_change_of_your_default_moves_no_session_that_exists() -> None:
+    scene = scene_of(asks(put("notes", "made-up")), asks(put("notes", "again", "c2")))
+    scene.loop.default_mode = lambda: "auto"
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+        await scene.turn()
+        scene.loop.default_mode = lambda: "read_only"
+        await scene.say(inbound("m2", "Write it again."))
+        await scene.turn()
+
+    acted(scene, body)
+    assert scene.world.texts == {"notes": "again"}
