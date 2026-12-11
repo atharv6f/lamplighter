@@ -56,6 +56,7 @@ from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import assistant_turns
 from tests.no_reader import only_reader
 from tests.open_handles import handles_on
+from tests.saved_notices import notices_in
 from tests.service_kit import (
     PID,
     Served,
@@ -84,6 +85,13 @@ async def answered_then_stopped(made: Served) -> int:
     running = asyncio.ensure_future(run_service(made.config, made.parts))
     made.api.message("Hello.")
     await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+    stop_politely()
+    return await ended(running)
+
+
+async def ticked_then_stopped(made: Served) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    await made.clock.advance(TICK_S)
     stop_politely()
     return await ended(running)
 
@@ -276,27 +284,41 @@ def test_a_store_that_fails_while_up_exits_74(short_tmp: Path) -> None:
     assert made.model.begun == 0
 
 
-def test_a_heartbeat_more_than_a_day_old_brings_a_notice(short_tmp: Path) -> None:
-    async def scene(made: Served) -> int:
-        running = asyncio.ensure_future(run_service(made.config, made.parts))
-        made.api.message("Hello.")
-        await until_in_time(
-            lambda: bool(sent_starting(made.api, "Answer 1.")), made.clock, "answer"
-        )
-        stop_politely()
-        return await ended(running)
+def test_a_heartbeat_more_than_a_day_old_is_told_once_on_the_mac(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> tuple[int, int]:
+        first = await answered_then_stopped(made)
+        # A start again that measures the same time off, as after a kill
+        # before the first heartbeat, tells nothing new.
+        assert write_heartbeat(made.folder, off) is None
+        return first, await ticked_then_stopped(made)
 
     made = served(short_tmp)
+    off = made.clock.now() - timedelta(hours=25)
+    assert write_heartbeat(made.folder, off) is None
+    assert asyncio.run(scene(made)) == (0, 0)
+    (notice,) = asyncio.run(notices_in(made))
+    assert (notice.notice_kind, notice.text.text) == ("was_off", OFF_A_DAY)
+    # It is no news to act on, so the phone gets no copy.
+    assert (notice.needs_you, notice.to_phone) == (False, False)
+    assert OFF_A_DAY not in made.api.sent_texts()
+
+
+def test_a_long_time_off_is_not_told_with_no_phone_paired(short_tmp: Path) -> None:
+    # The notice is of Telegram's messages lost, so with no Telegram it is
+    # not told.
+    made = served(short_tmp, paired=False)
     assert write_heartbeat(made.folder, made.clock.now() - timedelta(hours=25)) is None
-    assert asyncio.run(scene(made)) == 0
-    assert made.api.sent_texts()[0] == OFF_A_DAY
+    assert asyncio.run(ticked_then_stopped(made)) == 0
+    assert asyncio.run(notices_in(made)) == []
 
 
 def test_a_heartbeat_of_less_than_a_day_brings_none(short_tmp: Path) -> None:
     made = served(short_tmp)
     assert write_heartbeat(made.folder, made.clock.now() - timedelta(hours=23)) is None
     assert asyncio.run(answered_then_stopped(made)) == 0
-    assert OFF_A_DAY not in made.api.sent_texts()
+    assert asyncio.run(notices_in(made)) == []
 
 
 def test_with_no_owner_file_the_service_runs_without_telegram(short_tmp: Path) -> None:

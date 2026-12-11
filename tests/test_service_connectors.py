@@ -27,6 +27,7 @@ from tests.fake_clock import FakeClock
 from tests.model_by_request import assistant_turns
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
+from tests.saved_notices import notices_in
 from tests.service_kit import (
     Served,
     answers,
@@ -40,7 +41,6 @@ from tests.service_kit import (
 from tests.test_chat_connectors import closed, with_folders
 from tests.test_connector_approval import copy_text
 from tests.test_service_jobs import JOBS, ledger_rows
-from tests.test_service_watches import notices_in
 
 NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
 SCHEMA: JsonObject = {"type": "object", "properties": {}}

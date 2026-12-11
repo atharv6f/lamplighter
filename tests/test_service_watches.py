@@ -11,7 +11,6 @@ import httpx
 import pytest
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
-from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.adapters.telegram.channel import (
     TAKEN_AFTER_S,
     TAKEN_NOTICE,
@@ -20,16 +19,14 @@ from lamplighter.adapters.telegram.channel import (
 from lamplighter.app.config import Config
 from lamplighter.app.health_watch import DOWN_AFTER_TICKS, HealthWatch
 from lamplighter.app.heartbeat_watch import LOG_EVERY_S, PING_EVERY_S, HeartbeatWatch
-from lamplighter.app.link.notices import notice_list
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.core import Health
 from lamplighter.ports import Failure
-from lamplighter.ports import owner_records as records
 from tests.fake_clock import START, FakeClock
 from tests.fake_telling import FakeTelling
-from tests.link.test_notices import context_of
+from tests.saved_notices import notices_in
 from tests.service_kit import (
     Served,
     ended,
@@ -287,20 +284,6 @@ def test_the_running_service_tells_of_the_screen_down(short_tmp: Path) -> None:
         made, parts=dataclasses.replace(made.parts, models=with_screen)
     )
     assert asyncio.run(scene(made)) == 0
-
-
-async def notices_in(made: Served) -> list[records.Notice]:
-    """Give the notices in the store, as the list gives them.
-
-    They are read through a connection of the test's own.
-    """
-    connection = open_database(made.folder / "state.db", 5.0)
-    assert not isinstance(connection, Failure), connection
-    log = SqliteEventLog(connection, {}, 200_000)
-    found = await notice_list(context_of(log), records.NoticeListParams())
-    connection.close()
-    assert isinstance(found, records.NoticeListReturns), found
-    return list(found.notices)
 
 
 @pytest.mark.parametrize("paired", [True, False])

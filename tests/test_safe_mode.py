@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import hashlib
 import json
 import stat
 from collections.abc import Mapping
@@ -10,8 +11,14 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import SystemClock
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, VERSION
-from lamplighter.adapters.sqlite import SqliteInbox, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteEventLog,
+    SqliteInbox,
+    SqliteOutbox,
+    open_database,
+)
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, last_alive, write_heartbeat
 from lamplighter.app.safe_mode import (
     SAFE_NOTICE,
@@ -23,12 +30,14 @@ from lamplighter.app.safe_mode import (
     kept_starts,
     safe_notice,
 )
-from lamplighter.app.service import run_service
+from lamplighter.app.service import LEFT_SAFE_MODE, run_service
 from lamplighter.app.terminal_link import other_version
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core import SAFE_LINE
-from lamplighter.ports import Failure, InboxEntry, utc_text
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.ports import Failure, InboxEntry, NewEvent, Outbound, utc_text
 from tests.fake_clock import START
+from tests.saved_notices import notices_in
 from tests.service_kit import (
     Served,
     ended,
@@ -281,3 +290,79 @@ async def _answer(path: Path, frame: Mapping[str, object]) -> object:
     finally:
         writer.close()
         await writer.wait_closed()
+
+
+def test_safe_mode_is_told_once_a_stretch_and_its_end_on_the_mac(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> tuple[int, int, int]:
+        first = await _safe_until_told(made)
+        # A start again in safe mode is the same stretch.
+        again = await _ticked_then_stopped(made)
+        assert clear_starts(made.folder) is None
+        return first, again, await _ticked_then_stopped(made)
+
+    made = safe_start(short_tmp)
+    assert asyncio.run(scene(made)) == (0, 0, 0)
+    left, found = asyncio.run(notices_in(made))
+    assert (found.notice_kind, found.text.text) == ("safe_mode", SAFE_NOTICE)
+    assert (found.needs_you, found.to_phone) == (True, True)
+    assert (left.notice_kind, left.text.text) == ("safe_mode", LEFT_SAFE_MODE)
+    assert (left.needs_you, left.to_phone) == (False, False)
+    assert made.api.sent_texts() == [SAFE_NOTICE]
+
+
+def test_safe_mode_sends_its_notice_and_leaves_a_chat_s_reply_waiting(
+    short_tmp: Path,
+) -> None:
+    made = safe_start(short_tmp)
+    waiting = asyncio.run(_reply_waiting(made))
+    assert asyncio.run(_safe_until_told(made)) == 0
+    assert made.api.sent_texts() == [SAFE_NOTICE]
+    assert asyncio.run(_state_of(made, waiting)) == "pending"
+
+
+async def _safe_until_told(made: Served) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    await until_in_time(
+        lambda: SAFE_NOTICE in made.api.sent_texts(), made.clock, "say safe mode"
+    )
+    stop_politely()
+    return await ended(running)
+
+
+async def _ticked_then_stopped(made: Served) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    await made.clock.advance(TICK_S)
+    stop_politely()
+    return await ended(running)
+
+
+async def _reply_waiting(made: Served) -> Outbound:
+    # A chat's reply that a kill left unsent, before safe mode began.
+    connection = open_database(made.folder / "state.db", 5.0)
+    assert not isinstance(connection, Failure), connection
+    clock = SystemClock()
+    log = SqliteEventLog(connection, {}, 200_000)
+    started = NewEvent(
+        SESSION_STARTED,
+        READ_VERSION[SESSION_STARTED],
+        {"channel": "telegram", "mode": None},
+        utc_text(NOW),
+    )
+    assert not isinstance(await log.append("sess-chat", [started], 0), Failure)
+    out_id = hashlib.sha256(b"a reply that waits").hexdigest()
+    reply = Outbound(out_id, "sess-chat", "reply", "A reply that waits.")
+    assert await SqliteOutbox(connection, clock, 200_000).enqueue(reply) is None
+    connection.close()
+    return reply
+
+
+async def _state_of(made: Served, out: Outbound) -> str:
+    connection = open_database(made.folder / "state.db", 5.0)
+    assert not isinstance(connection, Failure), connection
+    outbox = SqliteOutbox(connection, SystemClock(), 200_000)
+    row = await outbox.row(out.out_id)
+    connection.close()
+    assert row is not None and not isinstance(row, Failure), row
+    return row.state

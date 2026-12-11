@@ -7,7 +7,7 @@ import os
 import signal
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -144,6 +144,7 @@ from lamplighter.ports import (
     IdSource,
     JobLedger,
     OccurrenceRow,
+    Outbound,
     RolloutLedger,
     Secret,
     ToolProvider,
@@ -153,6 +154,8 @@ from lamplighter.ports import (
     WorkspaceHandle,
     WorkspaceInfo,
     rollout_state,
+    service_session_id,
+    utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import OwnerFacts, Status
@@ -166,6 +169,7 @@ OFF_A_DAY = (
     "The service was off for more than a day. Telegram keeps messages for a day,"
     " so older ones may be lost."
 )
+LEFT_SAFE_MODE = "The service left safe mode, and runs again."
 # The whole polite stop, and the part of it the sender may take.
 STOP_BOUND_S = 20.0
 SENDER_BOUND_S = 5.0
@@ -333,13 +337,12 @@ async def _with_telegram(
 ) -> int:
     owner = _owner(folder)
     telegram = _telegram(owner, parts)
+    # Measured before the first tick writes the heartbeat again, and told
+    # once the parts that save a notice exist.
+    off_since = _off_since(folder, parts.clock) if telegram is not None else None
     try:
-        if telegram is not None:
-            alive = last_alive(folder)
-            if alive is not None and parts.clock.now() - alive > _OFF_FOR:
-                await _notice(telegram, OFF_A_DAY)
         service = _Service(config, folder, opened, parts, telegram, owner, stopping)
-        return await service.run(safe)
+        return await service.run(safe, off_since)
     finally:
         if telegram is not None:
             await telegram.close()
@@ -396,11 +399,21 @@ def _zone(owner: Owner) -> ZoneInfo:
     return zone
 
 
-async def _notice(telegram: TelegramChannel, text: str) -> None:
-    # A service notice belongs to no session, so it goes straight and is
-    # never sent again: a lost one is lost.
-    await telegram.tell(text)
-    _log.info("A service notice was sent to Telegram: %s", text.split(",")[0])
+async def _kept_apart(sending: Awaitable[Failure | None]) -> None:
+    # Safe mode's sender: a store that fails ends the sending alone, and
+    # safe mode goes on taking your messages. The next start sends again.
+    failed = await sending
+    if failed is not None:
+        _log.error("The sender stopped in safe mode: %s", failed.message)
+
+
+def _off_since(folder: Path, clock: Clock) -> datetime | None:
+    # The last heartbeat, when the service was off for more than a day
+    # since it. Telegram drops a message it kept that long.
+    alive = last_alive(folder)
+    if alive is None or clock.now() - alive <= _OFF_FOR:
+        return None
+    return alive
 
 
 def _store_failed(failure: Failure) -> int:
@@ -507,7 +520,12 @@ class _Service:
         )
         self._sender = Sender(
             SenderParts(
-                stores.outbox, stores.log, parts.clock, self._channels, self._pick
+                stores.outbox,
+                stores.log,
+                parts.clock,
+                self._channels,
+                self._pick,
+                takes=self._sends_now,
             )
         )
         self._rollout = RolloutTicker(
@@ -554,7 +572,7 @@ class _Service:
             workspaces=self._all_workspaces,
         )
 
-    async def run(self, safe: bool) -> int:
+    async def run(self, safe: bool, off_since: datetime | None) -> int:
         self._safe = safe
         link = TerminalLink(self._link_parts(safe))
         self._link = link
@@ -564,6 +582,14 @@ class _Service:
         owner_link = await self._owner_link_service(safe)
         if isinstance(owner_link, Failure):
             return _store_failed(owner_link)
+        told = await self._start_told(safe, off_since)
+        if told is not None and not safe:
+            return _store_failed(told)
+        if told is not None:
+            # Safe mode keeps the service taking your messages while a store
+            # fails, so a notice it could not save does not end it. The
+            # next start tells it, and the safe intake answers with it.
+            _log.error("A notice of the start could not be saved: %s", told.message)
         terminals = self._parts.terminals(self._folder, owner_link.connect)
         try:
             opened = await terminals.open(link.handle)
@@ -785,14 +811,36 @@ class _Service:
             return self._link.channel_of(session_id)
         return None
 
+    async def _start_told(
+        self, safe: bool, off_since: datetime | None
+    ) -> Failure | None:
+        # What the start tells: a long time off, and safe mode found or left.
+        # Each is a stretch, so a start again in it tells nothing new.
+        if off_since is not None:
+            off = Told(
+                "was_off", OFF_A_DAY, needs_you=False, episode=utc_text(off_since)
+            )
+            failed = await self._teller.tell(off)
+            if failed is not None:
+                return failed
+        if safe:
+            found = Told("safe_mode", self._safe_notice(), needs_you=True)
+            return await self._teller.began(found)
+        left = Told("safe_mode", LEFT_SAFE_MODE, needs_you=False)
+        return await self._teller.ended(left)
+
+    def _sends_now(self, row: Outbound) -> bool:
+        # Safe mode runs no chat, so only the service's own notices go out.
+        return not self._safe or row.session_id == service_session_id()
+
     async def _in_safe_mode(self, link: TerminalLink, owner_link: LinkService) -> int:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
+            "sender": asyncio.ensure_future(_kept_apart(self._sender.run())),
             "ticker": asyncio.ensure_future(run_ticker(self._ticker_parts(True))),
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
             "owner link": _owner_link_failed(owner_link),
         }
         if self._telegram is not None:
-            await _notice(self._telegram, self._safe_notice())
             intake = self._intake(self._telegram, True)
             tasks["intake"] = asyncio.ensure_future(
                 run_safe_intake(intake, self._safe_notice())
@@ -800,6 +848,7 @@ class _Service:
         try:
             return await self._until_stopped(tasks)
         finally:
+            await self._sender_stopped(tasks["sender"])
             await _cancel(tasks.values(), self._parts.clock)
 
     async def _serving(
@@ -1325,12 +1374,15 @@ class _Service:
         workers = (tasks["chat worker"], tasks["coding worker"], tasks["copies"])
         await _cancel(workers, clock)
         _kill_all(self._toolings)
+        await self._sender_stopped(tasks["sender"])
+        await _cancel(tasks.values(), clock)
+
+    async def _sender_stopped(self, sender: asyncio.Task[Failure | None]) -> None:
+        # The sender ends the send it is in, for a bounded while.
         self._sender.stop()
-        sender = tasks["sender"]
-        bound = asyncio.ensure_future(clock.sleep(SENDER_BOUND_S))
+        bound = asyncio.ensure_future(self._parts.clock.sleep(SENDER_BOUND_S))
         await asyncio.wait({sender, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
-        await _cancel(tasks.values(), clock)
 
 
 def _watched(parts: ServiceParts, first: ModelSet) -> dict[str, HealthCheck]:

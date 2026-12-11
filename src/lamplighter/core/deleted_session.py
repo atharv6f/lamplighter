@@ -36,13 +36,15 @@ def deleted_notice(session_id: str, exported_to: str) -> Outbound:
     """Give the Mac's row of the notice that a session was deleted.
 
     Its out id comes from the session's id and the export's folder, as
-    `deleted_notice_id` says.
+    `deleted_notice_id` says. Its place is the Mac, so the app's receipt
+    marks it, as it marks any other notice.
     """
     return Outbound(
         out_id=notice_out_id(deleted_notice_id(session_id, exported_to)),
         session_id=service_session_id(),
         kind="notice",
         text=session_deleted(exported_to),
+        place="mac",
     )
 
 
