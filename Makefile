@@ -1,4 +1,4 @@
-.PHONY: check lint mac-core-check mac-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-project mac-app mac-trial
 check: lint
 	uv run pytest -q
 
@@ -9,6 +9,13 @@ lint:
 	uv run ruff check .
 	uv run pyright
 	uv run lint-imports
+
+# The owner link's records, in Python for the service and in Swift for the
+# Mac app, from contract/owner_link.json. A pull request that changes the
+# schema runs this, so neither side falls behind it.
+records:
+	uv run python -m scripts.owner_records
+	uv run python -m scripts.owner_records_swift
 
 # The Mac app's portable code, as the `mac-core` job checks it on Linux.
 # On a Mac it builds and tests every target.

@@ -30,6 +30,12 @@ var targets: [Target] = [
     ),
     .target(name: "PortChecks", dependencies: ["Ports"], swiftSettings: strict),
     .testTarget(
+        name: "LinkRecordsTests",
+        dependencies: ["LinkRecords"],
+        exclude: ["samples.json"],
+        swiftSettings: strict
+    ),
+    .testTarget(
         name: "CoreTests",
         dependencies: ["Core", "TestKit"],
         swiftSettings: strict
