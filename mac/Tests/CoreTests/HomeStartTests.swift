@@ -70,3 +70,32 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await start.send()
     #expect(start.draft == "Plan the made-up trip")
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChallengedStartOpensTheChatOnceConfirmed() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = HomeStart(acts: rig.runner, navigation: navigation)
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let first = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(
+            callNumber(first),
+            madeUpRefusal(
+                "confirmation_needed", kind: .needsUser, challenge: madeUpChallenge(.press))))
+    await sent
+    #expect(navigation.current == .home)
+    #expect(start.draft == "Plan the made-up trip")
+    guard let card = start.control?.card else {
+        Issue.record("no card")
+        return
+    }
+    await rig.arm(card)
+    async let confirmed: Void = start.confirm()
+    let second = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(second), started))
+    await confirmed
+    #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
+    #expect(start.draft.isEmpty)
+}
