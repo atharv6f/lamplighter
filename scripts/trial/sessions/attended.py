@@ -118,12 +118,15 @@ WIFI_OFF = (
     " off. Do not click a network's name: that leaves Wi-Fi on. Switch it on"
     " again after 2 minutes."
 )
-# Nothing after the Wi-Fi step needs you, but the session still waits up to
-# QUIET_WAIT for the trial to go quiet, which looked stuck on the Mac.
+# Told as soon as Wi-Fi is seen on again, or the step ends without it:
+# nothing after needs you, but the session goes on waiting for the line's
+# run to end (a hosted call can take minutes), for Telegram to poll
+# again (AGAIN_WAIT) and for the trial to go quiet (QUIET_WAIT), then sends
+# a barrier line, which on the Mac looked stuck.
 ALL_DONE = (
-    "You: that was the last step, nothing more needs you. The session now"
-    f" waits up to {QUIET_WAIT.seconds // 60} minutes for the trial to go"
-    " quiet, then prints its result."
+    "You: that was the last step. Switch Wi-Fi on now if it is still off;"
+    " nothing more needs you. The session finishes on its own and may stay"
+    " silent for up to an hour before it prints its result."
 )
 
 
@@ -263,7 +266,6 @@ async def play_attended(
         done(step)
     await att.ready(BEFORE_WIFI)
     done(await _drop_wifi(att, talk, Line(f"attended-{stamp}-wifi", LONG_ASK)))
-    att.tell(ALL_DONE)
     quiet = await _quiet(att)
     barrier_ended = await say(att.connect, att.clock, att.read, talk, barrier)
     return Played(tuple(steps), quiet, barrier_ended, talk)
@@ -370,6 +372,7 @@ async def _drop_wifi(att: Attended, talk: Talk, line: Line) -> WifiDropped:
         att, lambda saved: asked_model(_line_run(saved, talk, line)), end
     )
     if not seen:
+        att.tell(ALL_DONE)
         line_ended = await sent
         return WifiDropped(None, None, False, (), None, (), line_ended)
     told = att.clock.now()
@@ -387,6 +390,7 @@ async def _drop_wifi(att: Attended, talk: Talk, line: Line) -> WifiDropped:
         else await _wifi_becomes(att, True, off_at, off_at + WIFI_ON_WAIT)
     )
     on_at = back and back[1]
+    att.tell(ALL_DONE)
     line_ended = await sent
     failed, again = await _polls(att, off_at, on_at)
     run = _line_run(att.read(), talk, line)

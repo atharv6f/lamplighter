@@ -54,6 +54,7 @@ from scripts.trial.sessions.attended import (
     CLOSE_LID,
     CLOSE_LID_AND_SEND,
     JOB_ID,
+    POWER_POLL_S,
     READY,
     SLEEP_WAIT,
     WIFI_OFF,
@@ -703,6 +704,10 @@ def test_the_wifi_drop_is_read_back_from_wifi_and_the_service_log(
     assert abs(dropped.again_after_s - 8.0) <= 3.0
     assert dropped.call_failures == ("unavailable",)
     assert dropped.line_ended
+    # You hear that nothing more needs you as soon as Wi-Fi is seen on, not
+    # after the good poll 20 seconds later or the quiet wait.
+    told = {text: at for at, text in mac.told_at}
+    assert (told[ALL_DONE] - dropped.on_at).total_seconds() < POWER_POLL_S
 
 
 def test_each_prompt_comes_in_order_and_the_lid_only_once_a_run_asks(
