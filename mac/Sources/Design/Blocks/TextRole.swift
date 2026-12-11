@@ -29,6 +29,9 @@ public struct TextRole: Sendable {
     /// The small label over a group of rows.
     public static let label = TextRole(
         .ui(.size13, .medium, line: .line20), Palette.ink3, heading: true)
+    /// The words beside a switch in the composer, such as "Private".
+    public static let switchLabel = TextRole(
+        .ui(.size13Half, .medium, line: .line20), Palette.ink3)
     /// A value that cannot be changed here, said quietly at the right of a row.
     public static let said = TextRole(.ui(.size14, line: .line22), Palette.ink3, oneLine: true)
     /// The title of a row in a list.
