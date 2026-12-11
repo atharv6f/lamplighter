@@ -85,11 +85,25 @@ public struct SideMenuState: Sendable, Equatable {
     /// Whether the chats are listed: the store they come from lists
     /// `sessions`.
     public let showsChats: Bool
+    /// How the read of the chats stands.
+    public let chatsRead: ChatsRead
     /// Whether the folders are listed: the main store lists `folders`.
     public let showsFolders: Bool
     /// The rows whose page the gate refuses, drawn disabled so the menu does
     /// not jump as the service grows.
     public let closed: Set<SideRow>
+}
+
+/// How the read of the chats stands, for what the menu says under "Chats"
+/// when it has no rows to show.
+public enum ChatsRead: Sendable, Equatable {
+    /// The store holds what was read: no rows means "No chats yet".
+    case held
+    /// The first page is on its way, so no rows means nothing yet, and the
+    /// menu does not say there are no chats.
+    case loading
+    /// The read failed: "This could not be read", with "Try again".
+    case failed
 }
 
 /// Where the side menu reads from.
@@ -99,11 +113,15 @@ public struct SideMenuSources {
     /// The store the chats are listed from: the main store's, or the
     /// reader's while the reader runs.
     public let chats: Store
+    /// How that store's source's read of the chats stands. A source that
+    /// never asked, such as a picture's, holds what its store holds.
+    public let chatsRead: ReadState<PagedList<InTheStore>>
 
-    /// The two stores.
-    public init(main: Store, chats: Store) {
+    /// The two stores, and the read that fills the chats.
+    public init(main: Store, chats: Store, chatsRead: ReadState<PagedList<InTheStore>>) {
         self.main = main
         self.chats = chats
+        self.chatsRead = chatsRead
     }
 }
 
@@ -136,8 +154,19 @@ public struct SideMenuSources {
         folders: folders,
         chats: sideChats(listed.filter { $0.folder.map { !filed.contains($0) } ?? true }),
         showsChats: sources.chats.facts?.offers("sessions") == true,
+        chatsRead: chatsRead(sources.chatsRead),
         showsFolders: sources.main.facts?.offers("folders") == true,
         closed: Set(fixedRows.filter { !opens(pageRoute(of: $0)) }))
+}
+
+/// What the menu says of the read of the chats. A later page that failed
+/// leaves the rows already read, so only the first page counts.
+private func chatsRead(_ state: ReadState<PagedList<InTheStore>>) -> ChatsRead {
+    switch state {
+    case .loading: .loading
+    case .failed: .failed
+    case .notAsked, .loaded: .held
+    }
 }
 
 /// The kinds of session the owner talks in. A job's sessions are under
