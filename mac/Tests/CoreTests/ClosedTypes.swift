@@ -11,8 +11,7 @@ private let closedTypes: [(name: String, builds: [String], allowed: Set<String>)
     (
         "Command",
         [#"\bCommand(\.init)?\("#, #"\.init\(program:"#, #"\bextension Command\b"#],
-        // The step runner's file joins this list when it is written.
-        []
+        ["Core/Steps/StepRunner.swift"]
     ),
     (
         "TraceAddress",
