@@ -87,4 +87,33 @@ private let partDown: Json = .array([
     #expect(lamp(.serving, facts()) == Lamp(light: .lit, line: "Running", tone: .quiet))
 }
 
+@Test func inTheMenuBarALitLampNeedsTheOwnerWhileSomethingIsOpen() {
+    let spends = MadeUp.status(with: ["state": .string("serving"), "today": today(spent: 400_000)])
+    #expect(
+        menuBarLamp(.serving, facts(spends), needsYou: 2)
+            == Lamp(light: .needs, line: "Running, $0.40 today", tone: .quiet))
+    #expect(
+        menuBarLamp(.reading, facts(), needsYou: 1)
+            == Lamp(light: .needs, line: "Checking open runs", tone: .quiet))
+    let held = MadeUp.status(with: ["state": .string("serving"), "keep_here": .bool(true)])
+    #expect(
+        menuBarLamp(.serving, facts(held), needsYou: 1)
+            == Lamp(light: .needs, line: "Running. Kept on this Mac", tone: .second))
+}
+
+@Test func inTheMenuBarNothingOpenLeavesTheTablesLamp() {
+    let held = MadeUp.status(with: ["state": .string("serving"), "keep_here": .bool(true)])
+    for (state, status) in [(WatcherState.serving, held), (.serving, nil), (.reading, nil)] {
+        #expect(
+            menuBarLamp(state, facts(status), needsYou: 0) == lamp(state, facts(status)),
+            "\(state)")
+    }
+}
+
+@Test func inTheMenuBarARingOrALampAlreadyNeedingTheOwnerStays() {
+    for state in [WatcherState.connecting, .starting, .safeMode, .notSetUp(.neverRan)] {
+        #expect(menuBarLamp(state, facts(), needsYou: 3) == lamp(state, facts()), "\(state)")
+    }
+}
+
 private typealias AppWordsAndTone = (AppWords, LampTone)
