@@ -132,7 +132,9 @@ def main(arguments: list[str]) -> int:
     """Print which jobs the run needs, for the event given."""
     (event,) = arguments
     if event == "pull_request":
-        needed = jobs_needed(changed_files())
+        # This branch only builds the Mac app: the service's jobs are left
+        # out whatever the files say.
+        needed = {job: job.startswith("mac") for job in jobs_needed([])}
     else:
         needed = dict.fromkeys(jobs_needed([]), True)
     lines = "".join(f"{job}={'yes' if run else 'no'}\n" for job, run in needed.items())
