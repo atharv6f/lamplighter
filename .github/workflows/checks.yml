@@ -27,7 +27,6 @@ jobs:
       bench: ${{ steps.needed.outputs.bench }}
       mac: ${{ steps.needed.outputs.mac }}
       mac-app-next: ${{ steps.needed.outputs.mac-app-next }}
-      mac-link: ${{ steps.needed.outputs.mac-link }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -237,23 +236,6 @@ jobs:
           name: gallery-pictures
           path: ${{ runner.temp }}/pictures
           if-no-files-found: ignore
-
-  # The app's socket adapter and link client against the service's Python
-  # fake, served on a real socket by the service's own server. A job of its
-  # own, so a change on one side that the other has not met yet shows here
-  # and leaves the app's own checks alone. It needs the Python project, so
-  # it sets up uv as the service's jobs do.
-  mac-link:
-    needs: changes
-    if: needs.changes.outputs.mac-link != 'no'
-    runs-on: macos-26
-    timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: make mac-link-check
 
   # The same on the newest Xcode 27, so the next macOS breaks a build here
   # before it breaks the app. nightly.yml runs it too.

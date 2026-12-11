@@ -1,4 +1,4 @@
-.PHONY: check lint records mac-core-check mac-check mac-link-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-project mac-app mac-trial
 check: lint
 	uv run pytest -q
 
@@ -30,15 +30,9 @@ mac-core-check:
 mac-check: mac-project
 	cd mac && swift build --explicit-target-dependency-import-check error --target Screens
 	cd mac && swift build --explicit-target-dependency-import-check error
-	cd mac && swift test --explicit-target-dependency-import-check error --skip TwoSidedTests
+	cd mac && swift test --explicit-target-dependency-import-check error
 	mac/scripts/build_app.sh Lamplighter
 	mac/scripts/build_app.sh LamplighterTrial
-
-# What the `mac-link` job checks, on a Mac: the app's link against the
-# service's Python fake, served on a real socket.
-mac-link-check:
-	uv sync --locked
-	cd mac && swift test --explicit-target-dependency-import-check error --filter TwoSidedTests
 
 # The Xcode project, made from mac/project.yml by a pinned XcodeGen.
 mac-project:

@@ -16,13 +16,10 @@ a push to `main`, gets `yes` for every job.
 
 Each rule names the files known to leave a job alone. A file no rule
 knows makes the job run, so a wrong guess costs time and never hides a
-failure. Two jobs have the other form of rule and run only for the files
-named. `mac-app-next`, since `mac-app` already builds every change and the
-newer Xcode can only differ where macOS's own frameworks or the build
-itself are touched. A push to `main` and the nightly run still run it.
-`mac-link`, since it meets the two sides of the owner link and nothing
-else: the service's socket server and fake, the app's link client and
-socket adapter, and the records both are made from.
+failure. One job has the other form of rule: `mac-app-next` runs only for
+the files named, since `mac-app` already builds every change and the newer
+Xcode can only differ where macOS's own frameworks or the build itself
+are touched. A push to `main` and the nightly run still run it.
 """
 
 import os
@@ -58,28 +55,6 @@ NEXT_XCODE = (
     "mac/Gallery/Package.swift",
     "mac/project.yml",
     "mac/scripts/",
-    "Makefile",
-    ".github/workflows/checks.yml",
-    "scripts/jobs_needed.py",
-)
-
-# What the test of the two sides of the owner link runs: the service's
-# socket server and the fake it serves, the app's link client and socket,
-# the contract and both sides' records, and how CI and make set it up.
-# A change to the Python pins alone waits for the push to `main`, which
-# runs every job: GitHub's Macs are few.
-LINK = (
-    "tests/owner_link/",
-    "tests/fake_clock.py",
-    "src/lamplighter/adapters/socket_terminal.py",
-    "src/lamplighter/core/link/",
-    "src/lamplighter/ports/owner_",
-    "contract/",
-    "mac/Sources/Core/Link/",
-    "mac/Sources/LinkRecords/",
-    "mac/Sources/MacAdapters/SocketTransport.swift",
-    "mac/Tests/TwoSidedTests/",
-    "mac/Package.swift",
     "Makefile",
     ".github/workflows/checks.yml",
     "scripts/jobs_needed.py",
@@ -125,8 +100,7 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     needs it. `simulation` runs it too, and reads no task. `bench` checks
     every task, which only a change to a task or to the bench can break.
     `mac` builds and tests the Mac app, on Linux and on a Mac.
-    `mac-app-next` builds it again with the newest Xcode. `mac-link` runs
-    the app's link against the service's fake on a socket.
+    `mac-app-next` builds it again with the newest Xcode.
     """
     names = list(names)
     service = [name for name in names if not is_doc(name) and not name.startswith(MAC)]
@@ -136,7 +110,6 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
         "bench": any(not leaves_tasks_alone(name) for name in names),
         "mac": any(not leaves_mac_alone(name) for name in names),
         "mac-app-next": any(name.startswith(NEXT_XCODE) for name in names),
-        "mac-link": any(name.startswith(LINK) for name in names),
     }
 
 
