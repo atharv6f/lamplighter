@@ -55,7 +55,8 @@ private struct MainWindow: View {
     var body: some View {
         ShellWindow(
             frame: app.frame, showsDeveloper: settings.value(of: .showDeveloper),
-            startService: startService, backToMine: backToMine
+            startService: startService, backToMine: backToMine,
+            tryAgain: { app.watcher.tryAgain() }
         )
         .onAppear {
             dockAndMenuBar.windowOpened(

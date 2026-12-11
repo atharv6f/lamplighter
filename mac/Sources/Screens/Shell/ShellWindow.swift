@@ -25,21 +25,23 @@ public struct ShellWindow: View {
 
     /// The shell, drawn from the frame. `showsDeveloper` is the app's own
     /// switch for the developer's place. `startService` runs `service_start`
-    /// from the reader's band, and `backToMine` leaves the trial copy.
+    /// from the reader's band, `backToMine` leaves the trial copy, and
+    /// `tryAgain` tries the owner's service again at once.
     public init(
         frame: ShellFrame, showsDeveloper: Bool,
         startService: @escaping @MainActor () -> Void,
-        backToMine: @escaping @MainActor () -> Void
+        backToMine: @escaping @MainActor () -> Void,
+        tryAgain: @escaping @MainActor () -> Void
     ) {
         self.frame = frame
         self.showsDeveloper = showsDeveloper
-        actions = BandActions(startService: startService, backToMine: backToMine)
+        actions = BandActions(
+            startService: startService, backToMine: backToMine, tryAgain: tryAgain)
     }
 
     /// The side menu, then the bands over the routed page.
     public var body: some View {
         let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
-        let built = Set(ShellLines.views.map(\.route))
         HStack(alignment: .top, spacing: 0) {
             ShellSideMenu(
                 state: sideMenuState(
@@ -56,16 +58,28 @@ public struct ShellWindow: View {
                     bands: shellBands(
                         state: frame.state, source: frame.shell, store: frame.source.store),
                     zone: frame.zone, navigation: frame.navigation, actions: actions)
-                Router(
-                    context: ScreenContext(
-                        source: frame.source, acts: frame.acts, navigation: frame.navigation,
-                        state: frame.state, lamp: frame.lamp, zone: frame.zone,
-                        now: frame.now),
-                    lines: ShellLines.routes, views: ShellLines.views, built: built
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .deadLinks()
+    }
+
+    /// The routes this build draws.
+    private var built: Set<RouteName> { Set(ShellLines.views.map(\.route)) }
+
+    /// The routed page, or, while the app cannot talk to the owner's
+    /// service, the page that says so in place of every route.
+    @ViewBuilder private var page: some View {
+        if case .cannotTalk(let why) = frame.state, frame.shell == .main {
+            CannotTalkView(
+                why: why, lamp: frame.lamp, revision: frame.main.store.facts?.hello.codeRevision,
+                tryAgain: actions.tryAgain)
+        } else {
+            Router(
+                context: ScreenContext(
+                    source: frame.source, acts: frame.acts, navigation: frame.navigation,
+                    state: frame.state, lamp: frame.lamp, zone: frame.zone, now: frame.now),
+                lines: ShellLines.routes, views: ShellLines.views, built: built)
+        }
     }
 }
