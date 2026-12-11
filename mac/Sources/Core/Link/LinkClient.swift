@@ -235,6 +235,7 @@ import Ports
             breachesInARow += 1
         }
         lastEnding = why
+        store.applyConnectionLost()
         timing?.cancel()
         timing = nil
         let unanswered = waiting.values

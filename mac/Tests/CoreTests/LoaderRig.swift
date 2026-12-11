@@ -50,6 +50,9 @@ func callNumber(_ line: [String: Json]) -> Int {
 
     /// The capabilities the service lists.
     let capabilities: [String]
+    /// Whether the store was caught up when the base reads were in, noted
+    /// before the test's service closes the connection.
+    var caughtUpOnceRead = false
 
     init(
         capabilities: [String] = [

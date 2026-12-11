@@ -29,7 +29,8 @@ private let everything = [
         }
     }
     await rig.loader.openBaseReads(signsWithTheKey: signsWithTheKey)
-    // Closing the service's end ends its loop.
+    rig.caughtUpOnceRead = rig.store.caughtUp
+    // Closing the service's end ends its loop, and the connection.
     await farEnd.close()
     await service.value
     return played.methods
@@ -82,7 +83,7 @@ private func answer(to call: [String: Json]) -> [UInt8] {
     // Every chat was read, across both pages.
     #expect(Set(rig.store.sessions.keys.map(\.rawValue)) == ["s1", "s2"])
     #expect(rig.store.enrolledKeys == [])
-    #expect(!rig.store.caughtUp)
+    #expect(!rig.caughtUpOnceRead)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aReadTheServiceDoesNotListIsNotSent() async {
@@ -102,5 +103,5 @@ private func answer(to call: [String: Json]) -> [UInt8] {
     let methods = await baseReads(rig)
     #expect(methods == ["status.get", "folder.list"])
     #expect(rig.store.status != nil)
-    #expect(rig.store.caughtUp)
+    #expect(rig.caughtUpOnceRead)
 }

@@ -1,0 +1,67 @@
+// One source of the app: a link, its own store, and the reads its screens
+// make. The main service, the reader and the trial copy are each one, and
+// nothing read from one is put in another's store.
+
+import LinkRecords
+import Ports
+
+/// A link with its own store and its own reads.
+///
+/// The client alone writes the store. What it applies reaches the loader, so
+/// the reads that a line feeds, and the reads that wait for the service to
+/// serve, are sent again.
+@MainActor public final class Source {
+    /// The role the service must give in its hello.
+    public let role: LinkRole
+    /// This source's store, which no other source writes.
+    public let store: Store
+    /// This source's link client.
+    public let client: LinkClient
+    /// This source's reads.
+    public let loader: ReadLoader
+    private var linkedBefore = false
+
+    /// Makes a source of the role, with a store of its own.
+    public init(
+        role: LinkRole, transport: any LineTransport, clock: any Clock, log: any EventLog,
+        appVersion: String
+    ) {
+        self.role = role
+        let store = Store()
+        let client = LinkClient(
+            store: store, transport: transport, clock: clock, log: log, role: role,
+            appVersion: appVersion)
+        let loader = ReadLoader(client: client, store: store, clock: clock)
+        self.store = store
+        self.client = client
+        self.loader = loader
+        client.arrived = { arrivals in
+            Task { await loader.take(arrivals) }
+        }
+    }
+
+    /// The source has linked. The first time, the base reads are opened and
+    /// held. After that, every read an open screen holds is sent again, the
+    /// base reads among them. Only the main source reads the enrolled keys,
+    /// since the key signs for no other.
+    public func linked() async {
+        guard linkedBefore else {
+            linkedBefore = true
+            await loader.openBaseReads(signsWithTheKey: role == .service)
+            return
+        }
+        await loader.reconnected()
+    }
+}
+
+extension ReadLoader {
+    /// Takes what a line from the service brought: the reads it feeds go
+    /// again, and a new status may let the reads that waited for the service
+    /// to serve go again.
+    fileprivate func take(_ arrivals: [ReadArrival]) async {
+        await arrived(arrivals)
+        if arrivals.contains(where: { if case .statusSignal = $0 { true } else { false } }) {
+            await statusChanged()
+        }
+    }
+}
