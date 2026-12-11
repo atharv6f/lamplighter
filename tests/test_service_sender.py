@@ -15,8 +15,8 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.sender import HELD_PRIVATE, Sender, SenderParts
-from lamplighter.core.session_channels import SessionChannels
 from lamplighter.ports import (
     RUN_STARTED,
     Capabilities,
@@ -95,7 +95,7 @@ class World:
                 outbox=self.outbox,
                 log=self.log,
                 clock=self.clock,
-                channels=SessionChannels(self.log, JobSessions(InMemoryJobLedger())),
+                channels=ReplyPlaces(self.log, JobSessions(InMemoryJobLedger())),
                 pick=self.pick,
             )
         )

@@ -186,8 +186,8 @@ READS: Mapping[str, frozenset[str]] = {
     "WatchStream": frozenset({"next", "close"}),
 }
 
-# Each event type `EventLog.append` may be given. A batch reaches the point
-# of every type it holds.
+# Each event type the code saves. A batch of the log reaches the point of
+# every type it holds; the act store saves the types below on its own.
 EVENT_TYPES: frozenset[str] = frozenset(
     {
         "session_started",
@@ -231,6 +231,22 @@ EVENT_TYPES: frozenset[str] = frozenset(
     }
 )
 
+# The types only the act store saves, in one transaction with your act, or
+# a delete saves with its rows' removal: never by `EventLog.append`. A kill
+# there lands at that save's own point, so the log has no point for them.
+SAVED_BY_ACTS: frozenset[str] = frozenset(
+    {
+        "session_named",
+        "session_moved",
+        "mode_changed",
+        "run_seen",
+        "message_taken_back",
+        "answer_saved",
+        "notice_saved",
+        "session_deleted",
+    }
+)
+
 ALL_CLASSES: frozenset[ActionClass] = frozenset(
     {"read", "reversible_write", "compensable", "irreversible", "external_message"}
 )
@@ -262,8 +278,12 @@ PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
 }
 
 _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
-# The check only reads, so no write gives its counted name.
-_SHORTS = {write.port: write.short for write in WRITES} | {"Check": "check"}
+# These only read, so no write gives their counted names.
+_SHORTS = {write.port: write.short for write in WRITES} | {
+    "Check": "check",
+    "FolderStore": "folders",
+    "ProofCheck": "proofs",
+}
 # A job tick that writes nothing is counted as a read of its own name, so
 # quiet ticks add no kills.
 _READ_POINTS = {
@@ -276,7 +296,7 @@ _READ_POINTS = {
 
 def _points_of_write(write: Write) -> frozenset[str]:
     if (write.short, write.method) == ("log", "append"):
-        return frozenset(f"log.append:{kind}" for kind in EVENT_TYPES)
+        return frozenset(f"log.append:{kind}" for kind in EVENT_TYPES - SAVED_BY_ACTS)
     return frozenset({f"{write.short}.{write.method}"})
 
 
@@ -300,7 +320,10 @@ def points_of(name: str) -> tuple[str, ...]:
     """
     point, _, detail = name.partition(" ")
     if point == "log.append":
-        return tuple(f"log.append:{kind}" for kind in detail.split(","))
+        kinds = detail.split(",")
+        if wrong := sorted(set(kinds) & SAVED_BY_ACTS):
+            raise ValueError(f"{wrong} are saved only by the act store")
+        return tuple(f"log.append:{kind}" for kind in kinds)
     if point in _POINTS:
         return (point,)
     if point in _READ_POINTS:

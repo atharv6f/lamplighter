@@ -10237,6 +10237,7 @@ REASONS = {
     "read_only_reader": ReasonRow("read_only_reader", "unavailable", True),
     "not_ready": ReasonRow("not_ready", "unavailable", True),
     "work_going_on": ReasonRow("work_going_on", "unavailable", True),
+    "service_fault": ReasonRow("service_fault", "fatal", True),
     "no_such": ReasonRow("no_such", "invalid_input", True),
     "not_offered": ReasonRow("not_offered", "invalid_input", True),
     "bad_request": ReasonRow("bad_request", "invalid_input", True),

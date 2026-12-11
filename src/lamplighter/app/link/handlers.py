@@ -1,0 +1,37 @@
+"""The table of the link's handlers, one line for each capability's module.
+
+Which capabilities are built, and which of those are listed, is worked out
+from this table and the contract's own rows, never kept by hand.
+"""
+
+from collections.abc import Mapping
+
+from lamplighter.app.link import link
+from lamplighter.app.link.act_runner import ActRow
+from lamplighter.app.link.context import ReadHandler
+from lamplighter.core.link import built, listed
+from lamplighter.ports.owner_records import CAPABILITIES
+
+READS: Mapping[str, ReadHandler] = {**link.READS}
+
+ACTS: Mapping[str, ActRow] = {}
+
+# The link service answers `link.hello` itself, and each connection opens
+# and closes its own watch, so these count as handled.
+_ANSWERED = frozenset({"link.hello", "watch.open", "watch.close", *READS, *ACTS})
+
+
+def built_capabilities() -> tuple[str, ...]:
+    """Give the capabilities whose every call has a handler, in the contract's order."""
+    calls_of = {row.name: row.calls for row in CAPABILITIES.values()}
+    found = built(calls_of, _ANSWERED)
+    return tuple(name for name in CAPABILITIES if name in found)
+
+
+def listed_capabilities() -> tuple[str, ...]:
+    """Give the built capabilities whose needs are all listed.
+
+    This is the list `link.hello` gives, and the one the capability gate holds calls to.
+    """
+    needs_of = {row.name: row.after for row in CAPABILITIES.values()}
+    return listed(needs_of, built_capabilities())

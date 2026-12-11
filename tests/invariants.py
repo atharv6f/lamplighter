@@ -30,6 +30,8 @@ from lamplighter.ports import (
     check_id_of_tests,
     inbound_event_id,
     out_id_for,
+    service_session_id,
+    side_log_id,
     to_plain,
 )
 from lamplighter.ports.job_ledger import END_STATES
@@ -280,9 +282,12 @@ def messages_once(saved: Saved, seen: Seen) -> list[str]:
     every = saved.every_event()
     # A message you type is saved as what you said or, when it answers a
     # question, as the answer. A typed yes, no or code that a question with
-    # buttons does not take is saved as an answer not taken.
+    # buttons does not take is saved as an answer not taken. A message you
+    # took back before any run read it is saved as taken back instead, in
+    # its session's side log, so it counts as said once.
     saves = _Saves(
-        said=Tally(e.event_id for e in of(every, "user_message", "approval_answered")),
+        said=Tally(e.event_id for e in of(every, "user_message", "approval_answered"))
+        + _taken_back(every),
         not_taken=Tally(e.event_id for e in of(every, "answer_not_taken")),
         started=Tally(e.cause for e in of(every, "run_started")),
         expired=_expired(every),
@@ -312,6 +317,15 @@ class _Saves:
     not_taken: Tally[str | None]
     started: Tally[str | None]
     expired: Mapping[str, str]
+
+
+def _taken_back(events: Sequence[Event]) -> Tally[str | None]:
+    # A taken-back message is named by its channel and native id, from which
+    # the event id its `user_message` would have had is worked out.
+    return Tally(
+        inbound_event_id(str(e.payload["channel"]), str(e.payload["native_id"]))
+        for e in of(events, "message_taken_back")
+    )
 
 
 def _expired(events: Sequence[Event]) -> dict[str, str]:
@@ -414,6 +428,8 @@ def _short(seqs: Sequence[int]) -> str:
 def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
     """Each time a job was due has one row in an end state, and no row another time.
 
+    A row of a run asked for by hand must end too, but is held to no time.
+
     The range of each job is read from the scheduler's own writes: from the
     first horizon it saved to the last. No saved horizon is later than the
     wall clock at its call, and the last is at most two ticks before the
@@ -422,9 +438,11 @@ def jobs_once(saved: Saved, seen: Seen, jobs: Jobs) -> list[str]:
     wrong = _ticks_wrong(seen)
     by_job: dict[str, list[OccurrenceRow]] = {}
     for row in saved.occurrences:
-        by_job.setdefault(row.job_id, []).append(row)
         if row.state not in END_STATES:
             wrong.append(f"{row.key} is still {row.state}")
+        # A run you asked for by hand is at no time of the job's schedule.
+        if row.mode != "by_hand":
+            by_job.setdefault(row.job_id, []).append(row)
     for job in jobs.jobs:
         horizons = [
             tick.horizons[job.id] for tick in seen.ticks if job.id in tick.horizons
@@ -999,6 +1017,112 @@ def _late_answers(events: Sequence[Event], came: Mapping[str, str]) -> list[str]
     return wrong
 
 
+# What only a session's side log holds: the owner's own acts on it.
+SIDE_LOG_TYPES = frozenset(
+    {
+        "session_named",
+        "session_moved",
+        "mode_changed",
+        "run_seen",
+        "message_taken_back",
+        "answer_saved",
+    }
+)
+
+
+def side_logs_named(saved: Saved) -> list[str]:
+    """Each event of a side log names the one session that side log is beside.
+
+    A reader finds a session's side log from the session alone, so an act
+    saved in another stream, or naming another session, is never folded in,
+    and a side log holds only your acts.
+    """
+    acts = [
+        (stream, event)
+        for stream, events in sorted(saved.events.items())
+        for event in events
+        if event.type in SIDE_LOG_TYPES
+    ]
+    sessions = {*saved.events, *(str(e.payload.get("session")) for _, e in acts)}
+    beside = {side_log_id(session_id): session_id for session_id in sessions}
+    wrong = [
+        f"{stream}: seq {event.seq}, a {event.type} of"
+        f" {event.payload.get('session')}, is not in its side log"
+        for stream, event in acts
+        if stream != side_log_id(str(event.payload.get("session")))
+    ]
+    return wrong + [
+        f"{stream}: seq {event.seq}, a {event.type}, is in the side log"
+        f" of {beside[stream]}"
+        for stream, events in sorted(saved.events.items())
+        if stream in beside
+        for event in events
+        if event.type not in SIDE_LOG_TYPES
+    ]
+
+
+def deleted_gone(saved: Saved) -> list[str]:
+    """No table holds a row of a session saved before its `session_deleted`.
+
+    The delete removes the session's rows in the one transaction that saves
+    the event, so a kill leaves either all of them or none. Its job ledger
+    rows stay, since each time a job was due keeps its row. A session may
+    start again under the same id, as a terminal's does, so only rows from
+    before the delete count, told by the log's position.
+    """
+    deletes = {
+        str(e.payload["session"]): e
+        for e in of(saved.events.get(service_session_id(), ()), "session_deleted")
+    }
+    return [
+        f"{session_id} was deleted, but {where} still holds it"
+        for session_id, delete in sorted(deletes.items())
+        for where in _left(saved, session_id, delete)
+    ]
+
+
+def _left(saved: Saved, session_id: str, delete: Event) -> list[str]:
+    # Each table the checker reads that holds a row the delete should have
+    # removed. A row that names a seq is from before the delete when that
+    # seq's event is older than the delete, or is gone.
+    log = saved.events.get(session_id, ())
+    pos_of = {event.seq: event.pos for event in log}
+
+    def before(seq: int) -> bool:
+        return pos_of.get(seq, 0) < delete.pos
+
+    # Outbox rows carry no seq or time, so a session started again hides them.
+    started_again = any(event.pos > delete.pos for event in log)
+    side_log = saved.events.get(side_log_id(session_id), ())
+    tables = {
+        "its log": any(event.pos < delete.pos for event in log),
+        "its side log": any(event.pos < delete.pos for event in side_log),
+        "the inbox": any(
+            _inbox_row_of(row, session_id, delete, before) for row in saved.inbox
+        ),
+        "the outbox": not started_again
+        and any(row.out.session_id == session_id for row in saved.outbox),
+        "the effect ledger": any(
+            e.action.session_id == session_id and before(e.action.reply_seq)
+            for e in saved.effects
+        ),
+    }
+    return [name for name, holds in tables.items() if holds]
+
+
+def _inbox_row_of(
+    row: InboxRow, session_id: str, delete: Event, before: Callable[[int], bool]
+) -> bool:
+    # A row the session took, or one still waiting in its conversation, such
+    # as a message you took back that no lane has used up. Only a terminal
+    # names its session as its conversation, so a phone's waiting row is
+    # not seen here.
+    if row.routed is not None:
+        return row.routed[0] == session_id and before(row.routed[1])
+    waiting = row.inbound.conversation == session_id
+    return waiting and row.inbound.received_at <= delete.at
+
+
 @dataclass(frozen=True, slots=True)
 class Expected:
     """What the run was given that the checker needs: its jobs and its secret."""
@@ -1030,6 +1154,8 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("chains_whole", lambda: chains_whole(saved)),
         ("undos_end", lambda: undos_end(saved)),
         ("wakes_once", lambda: wakes_once(saved)),
+        ("side_logs_named", lambda: side_logs_named(saved)),
+        ("deleted_gone", lambda: deleted_gone(saved)),
         ("claims_true", lambda: claims_true(seen)),
     ]
     jobs, secret = expected.jobs, expected.secret

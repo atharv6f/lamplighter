@@ -230,6 +230,7 @@ async def one_life(
             conversations=conversations,
             open_questions=lambda: [],
             working_for=lambda channel: (),
+            channel_of=_nowhere,
         ),
         running=KilledRunning(killer),
         wake=lambda: None,
@@ -309,3 +310,8 @@ def test_no_message_is_lost_or_saved_twice_over_many_runs(
     seed: int, tmp_path: Path
 ) -> None:
     check_run(seed, tmp_path)
+
+
+async def _nowhere(session_id: str) -> str | None:
+    # No question is open, so no session's channel is asked for.
+    return None

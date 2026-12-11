@@ -39,6 +39,8 @@ from lamplighter.adapters import (
     FileTraceCursor,
     JobProposals,
     KeychainSecrets,
+    NotifyingInbox,
+    NotifyingLog,
     SystemClock,
     SystemIds,
     TerminalChannel,
@@ -99,6 +101,7 @@ from lamplighter.adapters.openai_chat import (
 )
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
+    RedactingActStore,
     RedactingBlobStore,
     RedactingEffectLedger,
     RedactingEventLog,
@@ -123,6 +126,7 @@ from lamplighter.adapters.socket_terminal import (
 from lamplighter.adapters.sqlite import (
     DeletedNotice,
     ExportReport,
+    SqliteActStore,
     SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
@@ -224,6 +228,7 @@ from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENT_NAMES, Ran, kickstart_line, run_program
+from lamplighter.app.link import SignalHub
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -311,6 +316,7 @@ from lamplighter.core import (
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
+    Wake,
     deleted_event,
     deleted_notice,
     described,
@@ -322,6 +328,7 @@ from lamplighter.core import (
     service_session_started,
 )
 from lamplighter.ports import (
+    ActStore,
     BlobStore,
     Check,
     ChildStart,
@@ -352,6 +359,7 @@ from lamplighter.ports import (
     config_record_id,
     utc_text,
 )
+from lamplighter.ports.owner_link import NewConnection
 
 BENCH = REPO_ROOT / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
@@ -1284,8 +1292,22 @@ def service_parts(
         if isinstance(connection, Failure):
             return connection
         stores = stores_on(connection, folder, config, clock, redaction)
+        # The owner link's feed is told of each append through this log at
+        # once. The act store appends without it, so the act runner raises the
+        # flag after each of its saves.
+        feed_flag = Wake()
+        log = NotifyingLog(stores.log, feed_flag.wake)
+        # The link's signal hub is told of each message that starts or
+        # stops waiting, from any channel and any run, through this inbox.
+        signals = SignalHub()
+        inbox = NotifyingInbox(stores.inbox, signals.waiting_changed)
         return ServiceStores(
-            stores, SqliteConversations(connection), SqliteJobLedger(connection)
+            dataclasses.replace(stores, log=log, inbox=inbox),
+            SqliteConversations(connection),
+            SqliteJobLedger(connection),
+            act_store_on(connection, config, clock, redaction),
+            feed_flag,
+            signals,
         )
 
     def telegram(token: Secret, owner: Owner) -> TelegramChannel:
@@ -1300,8 +1322,10 @@ def service_parts(
     # handle, so a new config adds none.
     work = SharedWorkFolder(config.tools.work_dir)
 
-    def terminals(folder: Path) -> SocketTerminals:
-        return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
+    def terminals(folder: Path, owner_link: NewConnection) -> SocketTerminals:
+        return SocketTerminals(
+            folder / SOCKET_FILE, clock, ids, os.getuid(), owner_link=owner_link
+        )
 
     rollout = rollout_ledger(config.store.dir)
     configs = config_store(config.store.dir)
@@ -2334,6 +2358,14 @@ def stores_on(
         looks_secret=secret_rule(redaction),
         close=connection.close,
     )
+
+
+def act_store_on(
+    connection: sqlite3.Connection, config: Config, clock: Clock, redaction: Redaction
+) -> ActStore:
+    """Build the store of the owner link's acts, which scrubs out `redaction`."""
+    acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
+    return RedactingActStore(acts, redaction)
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:

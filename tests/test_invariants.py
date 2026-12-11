@@ -31,6 +31,8 @@ from lamplighter.ports import (
     event_id_for,
     inbound_event_id,
     out_id_for,
+    service_session_id,
+    side_log_id,
 )
 from tests.invariants import (
     Expected,
@@ -42,10 +44,12 @@ from tests.invariants import (
     SeenRequest,
     SeenTick,
     chains_whole,
+    deleted_gone,
     messages_once,
     open_jobs,
     problems,
     run_open,
+    side_logs_named,
 )
 from tests.run_history import AT, CONFIG, reply_payload
 from tests.schedule_kit import job
@@ -203,12 +207,54 @@ def _request(system: str = "You are a made-up helper.") -> SeenRequest:
     return SeenRequest(SESSION, stays_on_mac=False, request=request)
 
 
+def _stream(
+    session_id: str, steps: Sequence[tuple[str, dict[str, Any]]]
+) -> tuple[Event, ...]:
+    # A stream of events with no run, such as a side log, in seq order.
+    return tuple(
+        dataclasses.replace(
+            _event(seq, kind, payload, run_id=None),
+            session_id=session_id,
+            event_id=event_id_for(session_id, seq),
+        )
+        for seq, (kind, payload) in enumerate(steps, 1)
+    )
+
+
+# A session deleted before the made-up run, of which only its record is left.
+GONE = "sess-gone"
+
+
+def _side_log() -> tuple[Event, ...]:
+    # You named the session from the Mac while it ran.
+    return _stream(side_log_id(SESSION), [("session_named", {"session": SESSION})])
+
+
+# Where the service's own events sit in the whole log: after the run's.
+SERVICE_POS = 100
+
+
+def _service_log() -> tuple[Event, ...]:
+    events = _stream(
+        service_session_id(),
+        [
+            ("session_started", {"channel": "service"}),
+            ("session_deleted", {"session": GONE, "events": 3}),
+        ],
+    )
+    return tuple(dataclasses.replace(e, pos=SERVICE_POS + e.seq) for e in events)
+
+
 def clean() -> tuple[Saved, Seen]:
     """Give the made-up run with no rule broken."""
     question = _out(QUESTION_SEQ, "May I post?", kind="notice")
     reply = _out(REPLY_SEQ, "Posted.")
     saved = Saved(
-        events={SESSION: tuple(_events())},
+        events={
+            SESSION: tuple(_events()),
+            side_log_id(SESSION): _side_log(),
+            service_session_id(): _service_log(),
+        },
         inbox=(
             InboxRow(_inbound("m1"), (SESSION, 3)),
             InboxRow(_inbound("m2", "yes"), (SESSION, 11)),
@@ -233,24 +279,19 @@ EXPECTED = Expected(secret=Secret("anthropic", MARKER))
 def _with_events(saved: Saved, change: Callable[[list[Event]], object]) -> Saved:
     events = list(saved.events[SESSION])
     change(events)
-    return dataclasses.replace(saved, events={SESSION: tuple(events)})
+    return dataclasses.replace(saved, events={**saved.events, SESSION: tuple(events)})
 
 
 def _saved_twice(saved: Saved) -> Saved:
     # A second session, whose copy is saved and then saved again at once.
     other = "s-other"
-    steps = [
-        ("session_started", {"channel": "terminal"}),
-        ("workspace_saved", {"workspace_id": "w1"}),
-        ("workspace_saved", {"workspace_id": "w1"}),
-    ]
-    events = tuple(
-        dataclasses.replace(
-            _event(seq, kind, payload, run_id=None),
-            session_id=other,
-            event_id=event_id_for(other, seq),
-        )
-        for seq, (kind, payload) in enumerate(steps, 1)
+    events = _stream(
+        other,
+        [
+            ("session_started", {"channel": "terminal"}),
+            ("workspace_saved", {"workspace_id": "w1"}),
+            ("workspace_saved", {"workspace_id": "w1"}),
+        ],
     )
     return dataclasses.replace(saved, events={**saved.events, other: events})
 
@@ -370,6 +411,80 @@ def _compensated(saved: Saved, seen: Seen, calls: int = 1) -> tuple[Saved, Seen]
 
 def test_an_undo_made_up_for_by_one_call_breaks_no_rule() -> None:
     assert problems(*_compensated(*clean()), EXPECTED) == []
+
+
+def _taken_back(native_id: str) -> tuple[str, dict[str, Any]]:
+    # You took the message back from the Mac before any run read it.
+    payload = {"session": SESSION, "channel": "terminal", "native_id": native_id}
+    return "message_taken_back", payload
+
+
+def _with_side_log(saved: Saved, *steps: tuple[str, dict[str, Any]]) -> Saved:
+    # The clean run with more of your acts in the session's side log.
+    side_log = side_log_id(SESSION)
+    events = (*saved.events[side_log], *_stream(side_log, steps))
+    renumbered = tuple(
+        dataclasses.replace(e, seq=n, pos=n, event_id=event_id_for(side_log, n))
+        for n, e in enumerate(events, 1)
+    )
+    return dataclasses.replace(saved, events={**saved.events, side_log: renumbered})
+
+
+def _gone_events(session_id: str, *, pos: int = 0) -> dict[str, Any]:
+    # A stream of the deleted session's id whose events sit at `pos` on.
+    events = _stream(session_id, [("session_started", {"channel": "terminal"})])
+    if session_id != GONE:
+        events = _stream(session_id, [("session_named", {"session": GONE})])
+    moved = tuple(dataclasses.replace(e, pos=pos + e.pos) for e in events)
+    return {session_id: moved}
+
+
+def _waiting_in_gone() -> InboxRow:
+    # A message to the deleted terminal session that no lane used up.
+    return InboxRow(dataclasses.replace(_inbound("m9"), conversation=GONE), None)
+
+
+def _gone_effect() -> Effect:
+    action = dataclasses.replace(_effect().action, session_id=GONE)
+    return dataclasses.replace(_effect(), effect_id=2, action=action)
+
+
+def _gone_out() -> OutboxRow:
+    return OutboxRow(Outbound(out_id_for(GONE, 2), GONE, "reply", "Hi."), "sent")
+
+
+# Each way a delete can leave a row of its session, and the table it names.
+LEFT: dict[str, tuple[str, Callable[[Saved], dict[str, Any]]]] = {
+    "an event": (
+        "its log",
+        lambda saved: {"events": {**saved.events, **_gone_events(GONE)}},
+    ),
+    "a side log's event": (
+        "its side log",
+        lambda saved: {"events": {**saved.events, **_gone_events(side_log_id(GONE))}},
+    ),
+    "a row it took": (
+        "the inbox",
+        lambda saved: {"inbox": (*saved.inbox, InboxRow(_inbound("m9"), (GONE, 2)))},
+    ),
+    "a row still waiting": (
+        "the inbox",
+        lambda saved: {"inbox": (*saved.inbox, _waiting_in_gone())},
+    ),
+    "a row to send": (
+        "the outbox",
+        lambda saved: {"outbox": (*saved.outbox, _gone_out())},
+    ),
+    "an effect": (
+        "the effect ledger",
+        lambda saved: {"effects": (*saved.effects, _gone_effect())},
+    ),
+}
+
+
+def _gone_left_in(saved: Saved, case: str) -> Saved:
+    # The clean run with one row of the deleted session left, as `case` says.
+    return dataclasses.replace(saved, **LEFT[case][1](saved))
 
 
 type Break = Callable[[Saved, Seen], tuple[Saved, Seen]]
@@ -561,6 +676,21 @@ BREAKS: dict[str, tuple[str, Break]] = {
         "chains_whole",
         lambda saved, seen: (_chain(_attempt(0, held=True)), seen),
     ),
+    "a message saved as said and as taken back": (
+        "messages_once",
+        lambda saved, seen: (_with_side_log(saved, _taken_back("m1")), seen),
+    ),
+    "a side log event that names another session": (
+        "side_logs_named",
+        lambda saved, seen: (
+            _with_side_log(saved, ("session_named", {"session": "sess-b"})),
+            seen,
+        ),
+    ),
+    "a row of a deleted session left in the outbox": (
+        "deleted_gone",
+        lambda saved, seen: (_gone_left_in(saved, "a row to send"), seen),
+    ),
     "the secret in a log line": (
         "no_secret_leaked",
         lambda saved, seen: (
@@ -655,6 +785,8 @@ def test_every_rule_has_a_break() -> None:
         "held",
         "chains_whole",
         "no_secret_leaked",
+        "side_logs_named",
+        "deleted_gone",
     }
 
 
@@ -1373,4 +1505,90 @@ def test_a_failed_undo_row_whose_effect_is_marked_undone_by_it_is_named() -> Non
     assert _undo_found(saved) == [
         "undos_end: undo row 2 failed, and effect 1 is marked undone by it",
         "undos_end: row 1 is undone by 2, no undo's done row",
+    ]
+
+
+def test_a_message_taken_back_in_place_of_said_is_saved_once() -> None:
+    saved, seen = clean()
+    m1 = inbound_event_id("terminal", "m1")
+
+    def unsaid(events: list[Event]) -> None:
+        # m1 never reached a run: its user_message and run are gone.
+        events[:] = [e for e in events if e.event_id != m1 and e.cause != m1]
+
+    taken_back = _with_side_log(_with_events(saved, unsaid), _taken_back("m1"))
+    assert messages_once(taken_back, seen) == []
+    assert messages_once(_with_events(saved, unsaid), seen) == [
+        "message m1 on terminal is in the log 0 times"
+    ]
+
+
+def test_a_side_log_event_in_no_side_log_is_named() -> None:
+    saved, _ = clean()
+    found = side_logs_named(
+        _with_events(saved, lambda e: _append(e, *_taken_back("m1")))
+    )
+    assert found == [
+        f"{SESSION}: seq 18, a message_taken_back of {SESSION}, is not in its side log"
+    ]
+
+
+def test_a_run_s_event_in_a_side_log_is_named() -> None:
+    saved, _ = clean()
+    found = side_logs_named(
+        _with_side_log(saved, ("run_started", {"session": SESSION}))
+    )
+    assert found == [
+        f"{side_log_id(SESSION)}: seq 2, a run_started, is in the side log of {SESSION}"
+    ]
+
+
+@pytest.mark.parametrize("case", LEFT)
+def test_a_row_of_a_deleted_session_left_in_any_table_is_named(case: str) -> None:
+    saved, _ = clean()
+    assert deleted_gone(_gone_left_in(saved, case)) == [
+        f"{GONE} was deleted, but {LEFT[case][0]} still holds it"
+    ]
+
+
+def test_a_deleted_session_s_job_rows_stay() -> None:
+    saved, _ = clean()
+    row = dataclasses.replace(_row(TIMES[0]), session_id=GONE)
+    assert deleted_gone(dataclasses.replace(saved, occurrences=(row,))) == []
+
+
+def test_a_session_started_again_under_a_deleted_id_is_no_leftover() -> None:
+    saved, _ = clean()
+    after = SERVICE_POS + 10
+    started_again = dataclasses.replace(
+        saved,
+        events={**saved.events, **_gone_events(GONE, pos=after)},
+        inbox=(*saved.inbox, InboxRow(_inbound("m9"), (GONE, 1))),
+        outbox=(*saved.outbox, _gone_out()),
+    )
+    assert deleted_gone(started_again) == []
+    # Its first row from before the delete is still named.
+    taken_before = dataclasses.replace(
+        started_again, inbox=(*started_again.inbox, InboxRow(_inbound("m8"), (GONE, 5)))
+    )
+    assert deleted_gone(taken_before) == [
+        f"{GONE} was deleted, but the inbox still holds it"
+    ]
+
+
+def _by_hand(due_at: str, state: str = "ok") -> OccurrenceRow:
+    return dataclasses.replace(
+        _row(due_at, state), key=f"quarter@{due_at}#hand", mode="by_hand"
+    )
+
+
+def test_a_run_asked_for_by_hand_is_held_to_no_time_of_the_job() -> None:
+    rows = (*(_row(t) for t in TIMES), _by_hand("2026-03-07T10:20:00Z"))
+    assert problems(*_jobs_run(*rows), JOBS) == []
+
+
+def test_a_run_asked_for_by_hand_must_still_end() -> None:
+    rows = (*(_row(t) for t in TIMES), _by_hand("2026-03-07T10:20:00Z", "running"))
+    assert problems(*_jobs_run(*rows), JOBS) == [
+        "jobs_once: quarter@2026-03-07T10:20:00Z#hand is still running"
     ]

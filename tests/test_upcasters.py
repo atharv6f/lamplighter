@@ -3,7 +3,7 @@
 import pytest
 
 from lamplighter.core import UPCASTERS
-from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.event_types import APPROVAL_ASKED, READ_VERSION, SESSION_STARTED
 from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, USER_MESSAGE, JsonObject
 from lamplighter.ports.upcast import upcast
 
@@ -30,6 +30,18 @@ AT = "2026-11-26T07:35:12.345Z"
             1,
             {"approval_id": "a1", "answer": "yes", "answered_by": "you"},
             {"channel": None, "unexpected": False, "proof": None},
+        ),
+        (
+            APPROVAL_ASKED,
+            2,
+            {"approval_id": "a1", "summary": "Made up.", "code_reason": None},
+            {"action_class": None, "outward": None},
+        ),
+        (
+            APPROVAL_ASKED,
+            1,
+            {"approval_id": "a1", "summary": "Made up."},
+            {"code_reason": None, "action_class": None, "outward": None},
         ),
         (
             RUN_END,

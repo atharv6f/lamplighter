@@ -5355,6 +5355,11 @@
    "doc": "This needs both workers idle, and a run is working. The service waited a few seconds and then refused, so that the owner's next act, a stop above all, is not held up behind this one. Nothing changed. `message` names the chats that are working. The owner stops the run or tries again; a client can tell the moment from the stream, when no session is `working`. The service gives no `retry_after_ms`, because it does not know when a turn ends.",
    "any_call": true
   },
+  "service_fault": {
+   "kind": "fatal",
+   "doc": "Something failed inside the service, not in the request: a store that failed, or a fault in its code. The detail goes to the service's log and never into the message. The service then stops, and launchd starts it again. An act's `effect` is `unknown`: the client opens a new connection and sends the act again with the same `request_id`, which gives the first result if it was saved.",
+   "any_call": true
+  },
   "no_such": {
    "kind": "invalid_input",
    "doc": "The id names nothing the service holds.",

@@ -101,6 +101,12 @@ def test_a_counted_call_names_its_crash_points() -> None:
     assert points_of("effects.effects_of") == ()
 
 
+def test_an_append_of_a_type_only_the_act_store_saves_raises() -> None:
+    # The log has no point for it, so such an append would never be killed at.
+    with pytest.raises(ValueError, match="session_named"):
+        points_of("log.append run_started,session_named")
+
+
 def test_a_counted_call_named_for_no_port_raises() -> None:
     # A write under a wrong name would otherwise never be killed at.
     with pytest.raises(ValueError, match="ledger.mark_undone"):

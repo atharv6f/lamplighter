@@ -20,10 +20,10 @@ from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.rehearsals import shadow_inbound
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sender import Sender, SenderParts
-from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.core.worker import Worker, WorkerParts
@@ -134,7 +134,7 @@ class Service:
         self.rehearsed: list[OccurrenceRow] = []
         # Whether a rehearsal still has a candidate in shadow to run on.
         self.in_shadow = True
-        channels = SessionChannels(self.loop.log, JobSessions(self.ledger))
+        channels = ReplyPlaces(self.loop.log, JobSessions(self.ledger))
         self.sender = Sender(
             SenderParts(
                 self.loop.outbox, self.loop.log, self.loop.clock, channels, self.pick

@@ -771,3 +771,24 @@ def session_deleted(exported_to: str) -> str:
     It holds no name and no word of the session, which is gone.
     """
     return f"A session was deleted. Its export is in {exported_to}."
+
+
+# How a session's timeline names each permission mode.
+_MODE_WORDS = {"read_only": "read only", "ask": "ask", "auto": "auto"}
+
+
+def mode_changed(was: str, to: str) -> str:
+    """Say in a session's timeline that you changed its permission mode."""
+    return f"The mode changed from {_MODE_WORDS[was]} to {_MODE_WORDS[to]}."
+
+
+def mode_follows_parent(was: str, to: str) -> str:
+    """Say in a helper's timeline that its mode changed with its parent's."""
+    return (
+        f"The mode changed from {_MODE_WORDS[was]} to {_MODE_WORDS[to]},"
+        " with the session that started this one."
+    )
+
+
+# The mark in a session's timeline where it first read outside text.
+READ_OUTSIDE = "This session read outside text. From now on every outward action asks."

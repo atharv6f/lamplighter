@@ -22,6 +22,7 @@ from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.rehearsals import rehearsed_key
+from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.routing import use_up_unstarted
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
@@ -30,7 +31,6 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
-from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_lanes import Lane, SessionLanes
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.session_roots import SessionRoots
@@ -93,7 +93,7 @@ class WorkerParts:
     settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
     questions: OpenQuestions
-    channels: SessionChannels
+    channels: ReplyPlaces
     sender: Sender
     pick: Callable[[str, str], Channel | None]
     zone: ZoneInfo

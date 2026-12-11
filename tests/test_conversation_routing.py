@@ -35,6 +35,7 @@ from lamplighter.ports import (
     WorkspaceRequest,
     approval_code,
     out_id_for,
+    service_session_id,
     session_id_for,
     session_workspace_id,
 )
@@ -96,6 +97,8 @@ class Setting:
     stores: Stores
     questions: list[OpenQuestion] = field(default_factory=lambda: [])
     working: dict[str, tuple[str, ...]] = field(default_factory=lambda: {})
+    # The channel each moved session's messages go to now.
+    moved: dict[str, str] = field(default_factory=lambda: {})
 
     def __post_init__(self) -> None:
         self.outbox = self.stores.outbox()
@@ -109,7 +112,13 @@ class Setting:
             conversations=self.conversations,
             open_questions=lambda: self.questions,
             working_for=lambda channel: self.working.get(channel, ()),
+            channel_of=self.channel_of,
         )
+
+    async def channel_of(self, session_id: str) -> str | None:
+        # Where a question was asked, unless its session moved since.
+        asked = [q.channel for q in self.questions if q.root == session_id]
+        return self.moved.get(session_id, asked[0] if asked else None)
 
 
 @pytest.fixture(params=["in_memory", "sqlite"])
@@ -276,6 +285,39 @@ def _two_ids_with_one_code() -> tuple[str, str]:
     raise AssertionError("no two ids share a code")
 
 
+def test_a_code_follows_its_question_s_session_where_it_was_moved(
+    setting: Setting,
+) -> None:
+    # One question asked on the phone and moved to the Mac since, and one
+    # asked at the Mac and moved to the phone: the code typed on the phone
+    # is the second's.
+    first, second = _two_ids_with_one_code()
+    setting.questions.extend(
+        [
+            OpenQuestion(CHANNEL, "sess-moved-away", ask(first), "sess-moved-away"),
+            # A helper's question, shown where its parent's messages go.
+            OpenQuestion("mac", "sess-helper", ask(second), "sess-moved-here"),
+        ]
+    )
+    setting.moved.update({"sess-moved-away": "mac", "sess-moved-here": CHANNEL})
+    run(current_is(setting, "sess-current"))
+    typed = chat("m:5550123:1", approval_code(second))
+    assert routed_to(setting, typed) == "sess-helper"
+
+
+def test_the_terminal_and_the_mac_app_are_one_place_for_a_code(
+    setting: Setting,
+) -> None:
+    setting.questions.append(
+        OpenQuestion("terminal", "sess-terminal", ask(), "sess-terminal")
+    )
+    run(current_is(setting, "sess-current"))
+    typed = dataclasses.replace(
+        chat("m:5550123:1", approval_code(APPROVAL)), channel="mac"
+    )
+    assert routed_to(setting, typed) == "sess-terminal"
+
+
 # A reply.
 
 
@@ -305,6 +347,14 @@ def test_a_reply_to_a_message_nobody_knows_goes_to_the_current_session(
 ) -> None:
     run(current_is(setting, "sess-current"))
     replying = chat("m:5550123:2", reply_to="m:5550123:99")
+    assert routed_to(setting, replying) == "sess-current"
+
+
+def test_a_reply_to_a_notice_goes_to_the_current_session(setting: Setting) -> None:
+    # The service's own session holds its notices, and no run starts there.
+    run(a_reply_shown(setting, service_session_id(), "m:5550123:80"))
+    run(current_is(setting, "sess-current"))
+    replying = chat("m:5550123:2", reply_to="m:5550123:80")
     assert routed_to(setting, replying) == "sess-current"
 
 
