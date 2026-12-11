@@ -138,8 +138,16 @@ import Ports
         _ call: Call<Params, Returns>, _ params: Params,
         apply: @escaping @MainActor (Returns) -> Void
     ) async -> CallAnswer<Returns> {
+        await send(call.row.name, params, apply: apply)
+    }
+
+    /// Sends a call by its name with params of any shape. The act runner
+    /// adds the fields every act carries this way.
+    func send<Params: Encodable, Returns: Decodable & Sendable>(
+        _ method: String, _ params: Params,
+        apply: @escaping @MainActor (Returns) -> Void
+    ) async -> CallAnswer<Returns> {
         guard let connection else { return .notLinked }
-        let method = call.row.name
         let number = book.begin(method, at: clock.elapsed())
         guard let line = wireLine(WireCall(id: number, method: method, params: params)) else {
             return .notLinked
