@@ -45,7 +45,7 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class HelloFacts:
-    """What `link.hello` says that the service knows at its start.
+    """What `link.hello` says of the service and of you.
 
     `owner` gives your facts as they are now, which you may change while
     the service runs. `other_version` is the sentence a client of another

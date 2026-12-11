@@ -221,10 +221,9 @@ class ServiceParts:
     holds the stored configs, each built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
     store's ledger and a reader of your zone, which gives None when none
-    is set. `skill_tools`
-    is the tool that proposes a skill. `open_stores`
-    opens the stores once the folder is locked. `telegram_token` is the bot's token
-    from the Keychain, or None when it could not be read, and
+    is set. `skill_tools` is the tool that proposes a skill. `open_stores`
+    opens the stores once the folder is locked. `telegram_token` is the
+    bot's token from the Keychain, or None when it could not be read, and
     `telegram(token, user_id, zone)` makes the Telegram channel to that
     account, which reads your zone from `zone` at each message.
     `terminals(folder, owner_link)` makes the socket in the store that a

@@ -374,6 +374,8 @@ class TerminalLink:
             return due
         lines: list[str] = []
         named: set[str] = {attaching}
+        # One zone for every line: you may change yours while rows are read.
+        zone = self._parts.zone()
         for out in due:
             if out.session_id in named:
                 continue
@@ -382,7 +384,7 @@ class TerminalLink:
             if isinstance(row, Failure):
                 return row
             if row is not None and row.deliver_to == "terminal":
-                lines.append(result_waiting_line(row, self._parts.zone()))
+                lines.append(result_waiting_line(row, zone))
         return tuple(lines)
 
     async def _known(self, session_id: str, private: bool) -> str | bool | Failure:
