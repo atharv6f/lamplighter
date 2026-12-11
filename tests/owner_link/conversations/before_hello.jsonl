@@ -1,2 +1,2 @@
-{"jsonrpc":"2.0","id":1,"method":"status.get","params":{}}
-{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"The first call on a connection is link.hello.","data":{"kind":"invalid_input","effect":"none","reason":"bad_request","message":{"text":"The first call on a connection is link.hello.","source":"harness","unseen":[],"cut":false,"whole":null},"retry_after_ms":null,"challenge":null,"detail":null}}}
+{"from":"client","line":{"jsonrpc":"2.0","id":1,"method":"status.get","params":{}}}
+{"from":"service","line":{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"The first call on a connection is link.hello.","data":{"kind":"invalid_input","effect":"none","reason":"bad_request","message":{"text":"The first call on a connection is link.hello.","source":"harness","unseen":[],"cut":false,"whole":null},"retry_after_ms":null,"challenge":null,"detail":null}}}}

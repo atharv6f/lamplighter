@@ -17,7 +17,7 @@ import stat
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.adapters.builtin_tools.work_paths import WorkFolder, open_work_folder
+from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
 from lamplighter.ports import BlobHandle, BlobStore, Failure, JsonObject
 
 # Past either bound a copy would take too long, so no copy is taken.
@@ -67,14 +67,13 @@ class FolderCopies:
     A copy is never older than the command: it is taken right before it.
     """
 
-    def __init__(self, root: str, blobs: BlobStore) -> None:
-        """Copy the work folder at `root`, a resolved path, into `blobs`."""
-        self._work = open_work_folder(root)
-        self._blobs = blobs
+    def __init__(self, work: WorkFolder, blobs: BlobStore) -> None:
+        """Copy the work folder `work` is a handle on into `blobs`.
 
-    def close(self) -> None:
-        """Close the handle on the work folder. Nothing is copied after."""
-        self._work.close()
+        The caller opened the handle, and closes it.
+        """
+        self._work = work
+        self._blobs = blobs
 
     async def before(self) -> BlobHandle | None | Failure:
         """Keep each file not yet in the store, and save the "before" manifest.
