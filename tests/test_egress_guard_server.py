@@ -85,10 +85,12 @@ DEFAULT_LIMITS = Limits()
 
 async def closed(reader: asyncio.StreamReader) -> bool:
     # A guard that closes with bytes it has not read sends a reset, and
-    # one that has read them all sends an end: either is a close.
+    # one that has read them all sends an end: either is a close. On a Mac
+    # a write after the reset fails with a broken pipe, and the stream
+    # gives that failure to the read in place of the reset.
     try:
         return await asyncio.wait_for(reader.read(), 5) == b""
-    except ConnectionResetError:
+    except (ConnectionResetError, BrokenPipeError):
         return True
 
 

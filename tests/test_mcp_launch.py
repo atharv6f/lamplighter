@@ -23,6 +23,7 @@ from lamplighter.ports import (
     StaticSignIn,
     StdioServer,
 )
+from tests.child_env import given_env
 from tests.fake_clock import FakeClock
 
 # A program that writes down what it was started with, then ends.
@@ -114,11 +115,11 @@ def test_the_program_gets_its_variables_its_folder_and_nothing_of_the_harness(
     folder = str(place.connectors / "notes")
     assert told["argv"] == ["made-up"]
     assert told["cwd"] == os.path.realpath(folder)
-    # Python sets LC_CTYPE itself when it finds the C locale, and macOS adds
-    # its text encoding; neither came from the launcher.
-    for added_by_the_child in ("LC_CTYPE", "__CF_USER_TEXT_ENCODING"):
-        told["env"].pop(added_by_the_child, None)
-    assert told["env"] == {
+    # Python sets LC_CTYPE itself when it finds the C locale, so it did not
+    # come from the launcher.
+    env = given_env(told["env"])
+    env.pop("LC_CTYPE", None)
+    assert env == {
         "TELL_TO": str(place.told),
         "NOTES_MODE": "made-up",
         "NOTES_TOKEN": TOKEN,

@@ -1,5 +1,6 @@
 """Made-up stretches for tests: short, with one thing each to look at."""
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -15,7 +16,11 @@ def new_root() -> Path:
     # heartbeat file at each tick, every 15 seconds, and on a disk those
     # syncs took a third of a stretch's time.
     shm = Path("/dev/shm")
-    return Path(tempfile.mkdtemp(prefix="ll", dir=shm if shm.is_dir() else None))
+    folder = tempfile.mkdtemp(prefix="ll", dir=shm if shm.is_dir() else None)
+    # Resolved, since the service refuses a tool folder reached through a
+    # link, and on a Mac the system's temporary folder is under /var, which
+    # is a link to /private/var.
+    return Path(os.path.realpath(folder))
 
 
 def asking(
