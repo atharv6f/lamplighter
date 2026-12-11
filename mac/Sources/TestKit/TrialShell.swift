@@ -42,10 +42,9 @@ public func trialCopySocket(files: any FileFacts) -> String {
     public let fixture: Fixture?
     private let clock: any Clock
 
-    /// The trial app on a fixture. Its clock stands at the fixture's time,
-    /// and every port that would reach the Mac is a fake.
-    public convenience init(fixture: Fixture) {
-        let clock = HandClock(startingAt: fixture.now.date)
+    /// The trial app on a fixture, on a clock that starts at the fixture's
+    /// time. Every port that would reach the Mac is a fake.
+    public convenience init(fixture: Fixture, clock: any Clock) {
         self.init(
             transport: ScriptedLink(fixture: fixture), clock: clock, ids: CountingIds(),
             log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory(),
