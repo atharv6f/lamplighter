@@ -27,6 +27,11 @@ settings:
     ENABLE_APP_SANDBOX: NO
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
+# The apps' code is the Swift package beside this file.
+packages:
+  Lamplighter:
+    path: .
+
 targets:
   Lamplighter:
     type: application
@@ -38,6 +43,16 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Lamplighter.entitlements
+        # The checkout's folder, written into the app's Info.plist when it is
+        # built: the folder above this file. The app takes the ".." out.
+        LAMPLIGHTER_CHECKOUT: $(SRCROOT)/..
+    dependencies:
+      - package: Lamplighter
+        product: Core
+      - package: Lamplighter
+        product: Screens
+      - package: Lamplighter
+        product: MacAdapters
     scheme: {}
 
   LamplighterTrial:
@@ -49,4 +64,13 @@ targets:
         PRODUCT_NAME: Lamplighter Trial
         PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.trial
         INFOPLIST_FILE: TrialApp/Info.plist
+    dependencies:
+      - package: Lamplighter
+        product: Core
+      - package: Lamplighter
+        product: Screens
+      - package: Lamplighter
+        product: MacAdapters
+      - package: Lamplighter
+        product: TestKit
     scheme: {}
