@@ -1,0 +1,161 @@
+// The Mac steps the app runs as commands: for each, its program, its words,
+// the kind of each argument, its form and its time limit. The contract gives
+// each command as a sentence for a person, so this table is the app's own.
+
+/// A step the app runs as a command, by its name in the contract.
+///
+/// The contract lists three more that are not commands the app runs:
+/// `key_make` happens inside the app through the `KeySigner` port,
+/// `key_anchor` the owner runs in Terminal, and `app_update` is not in the
+/// owner's build, which has no updater.
+public enum Step: String, CaseIterable, Sendable {
+    case serviceState = "service_state"
+    case serviceInstall = "service_install"
+    case serviceUninstall = "service_uninstall"
+    case serviceStart = "service_start"
+    case serviceStop = "service_stop"
+    case serviceRestart = "service_restart"
+    case serviceUpdate = "service_update"
+    case setupSettings = "setup_settings"
+    case secretPut = "secret_put"
+    case secretRemove = "secret_remove"
+    case connectorSignIn = "connector_sign_in"
+    case siteSignIn = "site_sign_in"
+    case modelStart = "model_start"
+    case modelDownload = "model_download"
+    case readerStart = "reader_start"
+    case trialStart = "trial_start"
+    case trialStop = "trial_stop"
+}
+
+/// What one argument of a step may be.
+public enum ArgumentKind: Sendable, Equatable {
+    /// A name one of the app's own lists holds.
+    case name
+    /// A web site's host that `site.list` gave.
+    case host
+    /// A name in the Mac's own list of time zones.
+    case zone
+    /// One of these words.
+    case choice([String])
+    /// A path the app itself built in this run.
+    case appPath
+    /// launchd's name for a job of this user, made from a model's label.
+    case launchdTarget
+}
+
+/// How a step runs, and how long it may take.
+public enum StepForm: Sendable, Equatable {
+    /// It ends and gives one result. It may take this many seconds.
+    case short(seconds: Double)
+    /// It gives a result on each line as it goes. It may take this many
+    /// seconds, or runs until the app closes its input when there is no limit.
+    case long(seconds: Double?)
+}
+
+/// The program a step runs.
+enum StepProgram: Equatable {
+    /// The `lamplighter` command at the path the app was built with.
+    case lamplighter
+    /// macOS's own `launchctl`.
+    case launchctl
+}
+
+/// One word of a step's argument list.
+enum StepWord: Equatable {
+    /// A word that is always the same.
+    case fixed(String)
+    /// The next argument, of this kind.
+    case argument(ArgumentKind)
+    /// A file in the checkout's folder, given by its full path.
+    case checkoutFile(String)
+}
+
+/// What the app knows of one step.
+struct StepRow {
+    let program: StepProgram
+    let words: [StepWord]
+    let form: StepForm
+    /// Whether the step reads a secret on its standard input.
+    let takesSecret: Bool
+
+    init(
+        _ words: [StepWord], _ form: StepForm, program: StepProgram = .lamplighter,
+        takesSecret: Bool = false
+    ) {
+        self.program = program
+        self.words = words
+        self.form = form
+        self.takesSecret = takesSecret
+    }
+
+    /// The kinds of the arguments the step takes, in order.
+    var kinds: [ArgumentKind] {
+        words.compactMap { word in
+            if case .argument(let kind) = word { return kind }
+            return nil
+        }
+    }
+}
+
+/// The routes `setup_settings` may write, as the contract's command lists them.
+public let setupRoutes = ["this_mac_only", "this_mac_first", "paid_only"]
+
+/// The trial copy's settings file, in the checkout's folder.
+private let trialSettings = StepWord.checkoutFile("trial.toml")
+
+private let tenMinutes = 600.0
+
+extension Step {
+    /// The step's row of the table.
+    var row: StepRow {
+        switch self {
+        case .serviceState: StepRow(words("service", "status", "--json"), .short(seconds: 5))
+        case .serviceInstall: StepRow(words("service", "install"), .short(seconds: 30))
+        case .serviceUninstall: StepRow(words("service", "uninstall"), .short(seconds: 30))
+        case .serviceStart: StepRow(words("service", "start"), .short(seconds: 30))
+        case .serviceStop: StepRow(words("service", "stop"), .short(seconds: 30))
+        case .serviceRestart: StepRow(words("service", "restart"), .short(seconds: 30))
+        case .serviceUpdate: StepRow(words("service", "update"), .long(seconds: tenMinutes))
+        case .setupSettings:
+            StepRow(
+                words("setup", "write", "--route") + [.argument(.choice(setupRoutes))]
+                    + words("--zone") + [.argument(.zone)], .short(seconds: 10))
+        case .secretPut:
+            StepRow(
+                words("secrets", "put") + [.argument(.name)], .short(seconds: 10),
+                takesSecret: true)
+        case .secretRemove:
+            StepRow(words("secrets", "remove") + [.argument(.name)], .short(seconds: 10))
+        case .connectorSignIn:
+            StepRow(words("connectors", "sign-in") + [.argument(.name)], .long(seconds: tenMinutes))
+        case .siteSignIn:
+            StepRow(words("browser", "sign-in") + [.argument(.host)], .long(seconds: tenMinutes))
+        case .modelStart:
+            StepRow(
+                words("kickstart") + [.argument(.launchdTarget)], .short(seconds: 30),
+                program: .launchctl)
+        case .modelDownload:
+            StepRow(words("models", "fetch") + [.argument(.name)], .long(seconds: 6 * 3600))
+        case .readerStart:
+            StepRow(words("reader", "--socket") + [.argument(.appPath)], .long(seconds: nil))
+        case .trialStart:
+            StepRow(
+                words("--config") + [trialSettings] + words("service", "start"), .short(seconds: 30)
+            )
+        case .trialStop:
+            StepRow(
+                words("--config") + [trialSettings] + words("service", "stop"), .short(seconds: 30))
+        }
+    }
+
+    /// The step's form and time limit.
+    public var form: StepForm { row.form }
+
+    /// The kinds of the arguments the step takes, in order.
+    public var argumentKinds: [ArgumentKind] { row.kinds }
+}
+
+private func words(_ fixed: String...) -> [StepWord] {
+    fixed.map { .fixed($0) }
+}
