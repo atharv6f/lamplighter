@@ -696,7 +696,11 @@ def test_the_one_message_comes_from_the_bench(tmp_path: Path) -> None:
     trial.run(playing(DONE))
     started = saved_events(trial)[0]
     assert started.type == "session_started"
-    assert started.payload == {"channel": "bench", "conversation": SESSION}
+    assert started.payload == {
+        "channel": "bench",
+        "conversation": SESSION,
+        "mode": None,
+    }
 
 
 # Each ending of a run.

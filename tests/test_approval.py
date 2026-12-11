@@ -150,6 +150,9 @@ def test_a_yes_runs_the_call_once_with_the_question_on_its_intent() -> None:
         "approval_id": request.payload["approval_id"],
         "answer": "yes",
         "answered_by": "you",
+        "channel": None,
+        "unexpected": False,
+        "proof": None,
     }
     assert answered.event_id == inbound_event_id("terminal", "m2")
     assert answered.cause == event_id_for(SESSION, request.seq)

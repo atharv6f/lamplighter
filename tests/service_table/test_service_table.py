@@ -350,7 +350,7 @@ def test_a_run_past_a_spend_cap_ends_before_its_next_model_call(
 ) -> None:
     world = calm(scenario)
     (ended,) = [e for e in world.saved().every_event() if e.type == "run_end"]
-    assert ended.payload == {"reason": "limit", "detail": detail}
+    assert ended.payload == {"reason": "limit", "detail": detail, "second_look": []}
     assert len(world.requests) == 1
 
 

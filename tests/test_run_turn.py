@@ -84,6 +84,8 @@ SAID = {
     "received_at": FIRST_AT,
     "job_id": None,
     "repair": None,
+    "channel": None,
+    "skill": None,
 }
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
 
@@ -184,7 +186,8 @@ CHOSEN = {
     "health": {MODEL_NAME: "not_asked"},
 }
 EXPECTED: list[tuple[object, ...]] = [
-    (1, "session_started", {"channel": "terminal", "conversation": SESSION},
+    (1, "session_started", {"channel": "terminal", "conversation": SESSION,
+                         "mode": None},
      None, None, None, None, FIRST_AT),
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,
@@ -237,7 +240,7 @@ EXPECTED: list[tuple[object, ...]] = [
       "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
       "repair": False, "own_text": None},
      RUN, 3, None, None, AFTER_WAIT),
-    (18, "run_end", {"reason": "done", "detail": ""},
+    (18, "run_end", {"reason": "done", "detail": "", "second_look": []},
      RUN, 3, None, None, AFTER_WAIT),
 ]  # fmt: skip
 

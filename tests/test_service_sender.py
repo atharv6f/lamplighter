@@ -13,7 +13,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryOutbox,
 )
-from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.sender import HELD_PRIVATE, Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
@@ -106,7 +106,11 @@ class World:
 
     def started(self, session_id: str, channel: str, private: bool = False) -> None:
         at = utc_text(self.clock.now())
-        batch = [NewEvent(SESSION_STARTED, 1, {"channel": channel}, at)]
+        batch = [
+            NewEvent(
+                SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": channel}, at
+            )
+        ]
         if private:
             batch.append(NewEvent(RUN_STARTED, 2, {"private": True}, at, run_id="r1"))
         assert run(self.log.append(session_id, batch, 0)) is not None

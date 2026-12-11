@@ -448,7 +448,9 @@ def test_a_run_open_at_the_start_holds_its_copy(tmp_path: Path) -> None:
 
     async def scenario() -> None:
         at = utc_text(made.loop.clock.now())
-        started = NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at)
+        started = NewEvent(
+            SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": "telegram"}, at
+        )
         cut_off = NewEvent(
             RUN_STARTED, READ_VERSION[RUN_STARTED], STARTED, at, run_id="r1"
         )
@@ -1228,7 +1230,12 @@ def test_a_message_saved_by_a_cut_off_run_is_routed_to_its_own_place(
         )
         payload = STARTED
         batch = (
-            NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at),
+            NewEvent(
+                SESSION_STARTED,
+                READ_VERSION[SESSION_STARTED],
+                {"channel": "telegram"},
+                at,
+            ),
             NewEvent(
                 RUN_STARTED, READ_VERSION.get(RUN_STARTED, 1), payload, at, run_id="r1"
             ),
@@ -1383,7 +1390,9 @@ def test_a_turn_that_found_nothing_to_run_frees_its_copy(tmp_path: Path) -> None
     starts = CodingStarts(parts_of(workspace), ReadySessions())
     at = utc_text(loop.clock.now())
     saved = (
-        NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at),
+        NewEvent(
+            SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": "telegram"}, at
+        ),
         NewEvent(RUN_STARTED, READ_VERSION[RUN_STARTED], STARTED, at, run_id="r1"),
     )
     assert not isinstance(asyncio.run(loop.log.append("sess-a", saved, 0)), Failure)

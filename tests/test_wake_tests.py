@@ -8,6 +8,7 @@ import pytest
 from lamplighter.adapters import FakeCheck, HeldCheck
 from lamplighter.core import TurnEnd, run_turn
 from lamplighter.core.day_tally import CapsReached
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_runs import Settled, settle
 from lamplighter.core.next_move import FinishRouting, StartRun, WakeTest, next_move
 from lamplighter.core.run_view import view_of
@@ -182,8 +183,8 @@ def test_a_session_that_has_started_is_not_started_again() -> None:
     check = found("nothing_new")
     loop = loop_with(job_brief())
     first = NewEvent(
-        type="session_started",
-        v=1,
+        type=SESSION_STARTED,
+        v=READ_VERSION[SESSION_STARTED],
         payload={"channel": "jobs", "conversation": SESSION},
         at=AT,
     )

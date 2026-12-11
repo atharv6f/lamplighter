@@ -119,7 +119,7 @@ def run(
 def ends(ran: Ran, reason: str, detail: str, text: str) -> None:
     assert (ran.ended.reason, ran.of_type("run_end")[0].payload) == (
         reason,
-        {"reason": reason, "detail": detail},
+        {"reason": reason, "detail": detail, "second_look": []},
     )
     (verdict,) = ran.of_type("check_verdict")
     shown = ran.ready["text"]
@@ -502,7 +502,11 @@ def test_a_call_interrupted_again_and_again_is_warned_before_it_is_stopped() -> 
         assert len(tools.started) == 6
         assert losing.lost == 6
         assert ended.reason == "failed"
-        assert events[-1].payload == {"reason": "failed", "detail": "repeated_call"}
+        assert events[-1].payload == {
+            "reason": "failed",
+            "detail": "repeated_call",
+            "second_look": [],
+        }
 
     asyncio.run(scenario())
 
