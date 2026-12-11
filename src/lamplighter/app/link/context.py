@@ -1,0 +1,28 @@
+"""What a handler of the owner link is given, and the shape of a read's handler."""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from lamplighter.ports import EventLog, Failure
+from lamplighter.ports.owner_records import Status
+
+
+@dataclass(frozen=True)
+class LinkContext:
+    """The service's parts the link's handlers read.
+
+    `log` gives the newest place in the log, which every answer carries.
+    `status` gathers the service's status as it is now, or gives the
+    failure of the store it read.
+    """
+
+    log: EventLog
+    status: Callable[[], Awaitable[Status | Failure]]
+
+
+# A read's handler: the context and the call's params, already read into
+# the call's record by the gates, give the call's result record, a refusal
+# the handler chose, or a store's failure. A failure is a fault: the link
+# never lets its detail reach a client.
+type ReadHandler = Callable[[LinkContext, Any], Awaitable[object]]

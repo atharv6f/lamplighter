@@ -22,7 +22,9 @@ from lamplighter.core import (
     status_text,
     working_of,
 )
+from lamplighter.core.link import status_record
 from lamplighter.ports import Clock, EventLog, Failure, Inbox
+from lamplighter.ports.owner_records import Status
 
 NOT_READ = "The status could not be read: {message}"
 
@@ -65,6 +67,21 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
     if isinstance(facts, Failure):
         return NOT_READ.format(message=facts.message)
     return status_text(facts)
+
+
+async def link_status(
+    parts: StatusParts, safe_mode: bool, reading: bool
+) -> Status | Failure:
+    """Give the status as the owner link's record, or the store's failure.
+
+    `reading` says the lanes are still noting the runs a kill left open.
+    """
+    facts = await facts_of(parts, safe_mode, leaves_mac=False)
+    if isinstance(facts, Failure):
+        return facts
+    # No message goes to the Mac before a session can live there, and there
+    # is no setting yet that keeps all work here.
+    return status_record(facts, reading, results_waiting=0, keep_here=False)
 
 
 async def facts_of(

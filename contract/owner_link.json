@@ -593,7 +593,7 @@
  },
  "record": {
   "Unseen": {
-   "doc": "One run of characters a reader cannot see, or that would mislead: a zero-width space, a direction mark, a look-alike. Worked out by the core's own rule, so that every client spells them out the same way.",
+   "doc": "One run of characters a reader cannot see, such as a zero-width space or a direction mark. Worked out by the core's own rule, so that every client spells them out the same way. The rule names a default-ignorable code point, a character of the categories Cc, Cf, Cs, Co or Cn, and any white space but the plain space. A record's plain strings, such as a name, a path, a host or a title, are given exactly as saved: the service never cleans them, because a cleaned path would not be the path a yes acts on, and it gives them no marks. A client spells out every character of that rule in them, as it does in a `MarkedText`.",
    "fields": [
     [
      "start",
@@ -5353,6 +5353,11 @@
   "work_going_on": {
    "kind": "unavailable",
    "doc": "This needs both workers idle, and a run is working. The service waited a few seconds and then refused, so that the owner's next act, a stop above all, is not held up behind this one. Nothing changed. `message` names the chats that are working. The owner stops the run or tries again; a client can tell the moment from the stream, when no session is `working`. The service gives no `retry_after_ms`, because it does not know when a turn ends.",
+   "any_call": true
+  },
+  "service_fault": {
+   "kind": "fatal",
+   "doc": "Something failed inside the service, not in the request: a store that failed, or a fault in its code. The detail goes to the service's log and never into the message. The service then stops, and launchd starts it again. An act's `effect` is `unknown`: the client opens a new connection and sends the act again with the same `request_id`, which gives the first result if it was saved.",
    "any_call": true
   },
   "no_such": {

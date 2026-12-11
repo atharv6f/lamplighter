@@ -46,6 +46,7 @@ from lamplighter.ports import (
     ModelRequest,
     Secret,
 )
+from lamplighter.ports.owner_link import NewConnection
 from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
@@ -164,7 +165,9 @@ def service_parts(
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
         return Tooling(tools, CountedExecutor(executor, counter), check=check)
 
-    def terminals(at: Path) -> MemoryTerminals:
+    def terminals(at: Path, owner_link: NewConnection) -> MemoryTerminals:
+        # The simulation's terminal is its only client; no app connects.
+        del owner_link
         built = _YouInMemory(outside)
         held.append(built)
         return built

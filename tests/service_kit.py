@@ -50,6 +50,7 @@ from lamplighter.ports import (
     Usage,
     config_record_id,
 )
+from lamplighter.ports.owner_link import NewConnection
 from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
@@ -245,8 +246,10 @@ def served(
 
     ids = CountingIds()
 
-    def terminals(at: Path) -> SocketTerminals:
-        return SocketTerminals(at / SOCKET_FILE, clock, ids, os.getuid())
+    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
+        return SocketTerminals(
+            at / SOCKET_FILE, clock, ids, os.getuid(), owner_link=owner_link
+        )
 
     rollout = in_use(config)
     configs = InMemoryConfigStore(refused_config)

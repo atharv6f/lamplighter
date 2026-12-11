@@ -1,0 +1,241 @@
+"""The link service: its answer to `link.hello`, its gates, and how a fault ends it."""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+
+import pytest
+
+from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.app.link import (
+    HelloFacts,
+    LinkContext,
+    LinkService,
+    built_capabilities,
+    listed_capabilities,
+)
+from lamplighter.core.link import status_record
+from lamplighter.ports import Failure, NewEvent, owner_records, owner_wire
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import OwnerLink, Refusal, connection_ended
+from lamplighter.ports.owner_records import (
+    ClientInfo,
+    LinkHelloParams,
+    LinkHelloReturns,
+    OwnerFacts,
+    Status,
+)
+from tests.link.test_status_record import FACTS
+
+HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="0.1"))
+FACTS_AT_START = HelloFacts(
+    role="trial",
+    code_revision="0a1b2c3",
+    owner=OwnerFacts(zone="Europe/Lisbon", phone_paired=True),
+    other_version="The service runs a different version of this program.",
+)
+STATUS = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
+# A fault is handed on at once; the bound turns a lost one into a failure, not a hang.
+_BOUND_S = 5.0
+MADE_UP_FAILURE = Failure(
+    kind="unavailable", effect="none", message="made-up disk error", source="test"
+)
+
+type StatusSource = Callable[[], Awaitable[Status | Failure]]
+
+
+async def _status() -> Status | Failure:
+    return STATUS
+
+
+def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
+    log = InMemoryEventLog({}, 200_000)
+    context = LinkContext(log=log, status=status)
+    return LinkService(context, FACTS_AT_START, listed_capabilities()), log
+
+
+async def _greeted(service: LinkService) -> tuple[OwnerLink, LinkHelloReturns]:
+    connection = service.connect()
+    hello = await connection.hello(HELLO)
+    assert isinstance(hello, LinkHelloReturns), hello
+    return connection, hello
+
+
+def _refused(found: object, reason: str) -> Refusal:
+    assert isinstance(found, Refusal), found
+    assert (found.reason, found.message.source) == (reason, "harness"), found
+    return found
+
+
+def test_hello_says_what_this_service_is_and_lists_only_the_link() -> None:
+    service, _ = _service()
+    _, hello = asyncio.run(_greeted(service))
+    assert hello == LinkHelloReturns(
+        protocol=1,
+        minor=owner_records.MINOR,
+        role="trial",
+        capabilities=("link",),
+        limits=owner_records.LinkLimits(
+            frame_bytes=1_048_576, page=200, text_chars=16_000
+        ),
+        owner=OwnerFacts(zone="Europe/Lisbon", phone_paired=True),
+        proofs=("presence", "code"),
+        code_revision="0a1b2c3",
+    )
+
+
+def test_built_and_listed_are_the_link_alone_while_it_has_no_other_handler() -> None:
+    assert built_capabilities() == ("link",)
+    assert listed_capabilities() == ("link",)
+
+
+def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:
+    async def scene() -> tuple[object, object]:
+        connection = _service()[0].connect()
+        refused = await connection.hello(
+            LinkHelloParams(protocols=(2,), client=HELLO.client)
+        )
+        return refused, await connection.hello(HELLO)
+
+    refused, then = asyncio.run(scene())
+    assert _refused(refused, "version_not_spoken").message.text == (
+        "The service runs a different version of this program."
+    )
+    # The connection goes on: the client may say hello again.
+    assert isinstance(then, LinkHelloReturns)
+
+
+def test_the_status_carries_the_log_s_place_from_before_it_was_read() -> None:
+    log_of: list[InMemoryEventLog] = []
+
+    async def status() -> Status | Failure:
+        # An event saved while the status is read: at_pos must not cover it.
+        appended = await log_of[0].append(
+            "sess-a", [NewEvent(type="note", v=1, payload={}, at=STATUS.now)], 0
+        )
+        assert not isinstance(appended, Failure), appended
+        return STATUS
+
+    service, log = _service(status)
+    log_of.append(log)
+
+    async def scene() -> object:
+        connection, _ = await _greeted(service)
+        return await connection.read("status.get", {})
+
+    found = asyncio.run(scene())
+    assert isinstance(found, dict)
+    assert found["at_pos"] == 0
+    assert found["revs"] == {}
+    assert found["status"] == owner_wire.to_wire(STATUS)
+
+
+@pytest.mark.parametrize(
+    ("kind", "call", "params", "reason"),
+    [
+        ("read", "made_up.call", {}, "not_offered"),
+        # A read sent as an act, and an act sent as a read.
+        ("act", "status.get", {"request_id": "q1"}, "not_offered"),
+        ("read", "session.send", {}, "not_offered"),
+        # Known, but its capability is not listed.
+        ("read", "session.list", {}, "not_offered"),
+        ("act", "session.rename", {"request_id": "q1"}, "not_offered"),
+        # Listed, with params that do not fit.
+        ("read", "status.get", {"made_up": 1}, "bad_request"),
+    ],
+)
+def test_each_gate_refuses_and_the_connection_goes_on(
+    kind: str, call: str, params: JsonObject, reason: str
+) -> None:
+    service, _ = _service()
+
+    async def scene() -> tuple[object, object, bool]:
+        connection, _ = await _greeted(service)
+        method = connection.read if kind == "read" else connection.act
+        refused = await method(call, params)
+        after = await connection.read("status.get", {})
+        failed = asyncio.ensure_future(service.until_failed())
+        await asyncio.sleep(0)
+        failed.cancel()
+        return refused, after, failed.done() and not failed.cancelled()
+
+    refused, after, failed = asyncio.run(scene())
+    assert _refused(refused, reason).effect == "none"
+    assert isinstance(after, dict), after
+    # A client's mistake never ends the service.
+    assert not failed
+
+
+def test_a_call_before_hello_ends_the_connection() -> None:
+    async def scene() -> list[object]:
+        connection = _service()[0].connect()
+        return [
+            await connection.read("status.get", {}),
+            await connection.hello(HELLO),
+            await connection.watch(None),
+        ]
+
+    first, *after = asyncio.run(scene())
+    _refused(first, "bad_request")
+    assert after == [connection_ended(), connection_ended()]
+
+
+def test_the_watch_is_not_offered_yet() -> None:
+    async def scene() -> object:
+        connection, _ = await _greeted(_service()[0])
+        return await connection.watch(None)
+
+    _refused(asyncio.run(scene()), "not_offered")
+
+
+def test_a_failed_store_is_a_fault_with_no_detail_and_ends_the_service() -> None:
+    async def failing() -> Status | Failure:
+        return MADE_UP_FAILURE
+
+    service, _ = _service(failing)
+
+    async def scene() -> tuple[object, Failure]:
+        connection, _ = await _greeted(service)
+        refused = await connection.read("status.get", {})
+        return refused, await asyncio.wait_for(service.until_failed(), _BOUND_S)
+
+    refused, failure = asyncio.run(scene())
+    found = _refused(refused, "service_fault")
+    assert (found.kind, found.effect) == ("fatal", "none")
+    assert "disk" not in found.message.text
+    assert failure == MADE_UP_FAILURE
+
+
+def test_an_exception_in_a_handler_is_raised_for_the_service_to_end_on() -> None:
+    async def broken() -> Status | Failure:
+        raise ValueError("a made-up bug")
+
+    service, _ = _service(broken)
+
+    async def scene() -> object:
+        connection, _ = await _greeted(service)
+        refused = await connection.read("status.get", {})
+        _refused(refused, "service_fault")
+        return await asyncio.wait_for(service.until_failed(), _BOUND_S)
+
+    with pytest.raises(ValueError, match="a made-up bug"):
+        asyncio.run(scene())
+
+
+def test_the_first_fault_is_the_one_the_service_ends_on() -> None:
+    faults: list[Failure | Exception] = [MADE_UP_FAILURE, ValueError("a later bug")]
+
+    async def failing() -> Status | Failure:
+        fault = faults.pop(0)
+        if isinstance(fault, Exception):
+            raise fault
+        return fault
+
+    service, _ = _service(failing)
+
+    async def scene() -> Failure:
+        connection, _ = await _greeted(service)
+        for _ in range(2):
+            _refused(await connection.read("status.get", {}), "service_fault")
+        return await asyncio.wait_for(service.until_failed(), _BOUND_S)
+
+    assert asyncio.run(scene()) == MADE_UP_FAILURE

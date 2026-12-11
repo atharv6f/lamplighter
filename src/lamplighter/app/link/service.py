@@ -1,0 +1,126 @@
+"""The owner link's service side: one for the running service, a connection per client.
+
+A client's mistake is a refusal, and its connection goes on. A fault, which
+is a store's failure or an exception in a handler, is different: the client
+gets `service_fault` with no detail, the detail goes to the service's log,
+and `until_failed` gives it to the service, which ends on it as it does on
+a failed store anywhere else.
+"""
+
+import asyncio
+import logging
+from collections.abc import Collection
+from dataclasses import dataclass
+
+from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
+from lamplighter.ports import Failure, owner_records
+from lamplighter.ports.owner_link import (
+    FRAME_BYTES,
+    PAGE,
+    TEXT_CHARS,
+    OwnerLink,
+    Refusal,
+)
+from lamplighter.ports.owner_records import (
+    FailureEffect,
+    LinkHelloReturns,
+    LinkLimits,
+    LinkRole,
+    MarkedText,
+    OwnerFacts,
+)
+
+# The proofs a yes may carry while no signing key is enrolled.
+_PROOFS = ("presence", "code")
+FAULT_TEXT = (
+    "Something failed inside the service. It is stopping, and will start again."
+)
+_log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class HelloFacts:
+    """What `link.hello` says that the service knows at its start.
+
+    `other_version` is the sentence a client of another version is
+    refused with, which says what to run.
+    """
+
+    role: LinkRole
+    code_revision: str
+    owner: OwnerFacts
+    other_version: str
+
+
+class LinkService:
+    """The link the running service serves, which makes each client's connection."""
+
+    def __init__(
+        self,
+        context: LinkContext,
+        facts: HelloFacts,
+        offered: Collection[str],
+    ) -> None:
+        """Serve the capabilities in `offered`.
+
+        The service offers the listed capabilities. A test may offer every
+        built one, so a handler whose need is not built yet can be called.
+        """
+        self.context = context
+        self.facts = facts
+        self.offered = tuple(offered)
+        self._failed: asyncio.Future[Failure] | None = None
+
+    def connect(self) -> OwnerLink:
+        """Give a new client's connection."""
+        return LinkConnection(self)
+
+    def hello(self) -> LinkHelloReturns:
+        """Give the answer to `link.hello` once the version is settled."""
+        return LinkHelloReturns(
+            protocol=PROTOCOL,
+            minor=owner_records.MINOR,
+            role=self.facts.role,
+            capabilities=self.offered,
+            limits=LinkLimits(
+                frame_bytes=FRAME_BYTES, page=PAGE, text_chars=TEXT_CHARS
+            ),
+            owner=self.facts.owner,
+            proofs=_PROOFS,
+            code_revision=self.facts.code_revision,
+        )
+
+    async def until_failed(self) -> Failure:
+        """Wait until a handler meets a failed store, and give its failure.
+
+        An exception in a handler is raised here instead, so the service
+        ends on it as a crash.
+        """
+        return await self._failure()
+
+    def fault(self, cause: Failure | Exception, effect: FailureEffect) -> Refusal:
+        """Note a fault for the service to end on, and give the client's refusal.
+
+        The first fault is kept, so a second does not hide it.
+        """
+        failed = self._failure()
+        if isinstance(cause, Failure):
+            _log.error("The owner link met a failed store: %s", cause.message)
+            if not failed.done():
+                failed.set_result(cause)
+        else:
+            _log.error("The owner link met a fault.", exc_info=cause)
+            if not failed.done():
+                failed.set_exception(cause)
+        return Refusal(
+            kind="fatal",
+            effect=effect,
+            reason="service_fault",
+            message=MarkedText(text=FAULT_TEXT, source="harness", unseen=(), cut=False),
+        )
+
+    def _failure(self) -> asyncio.Future[Failure]:
+        if self._failed is None:
+            self._failed = asyncio.get_running_loop().create_future()
+        return self._failed

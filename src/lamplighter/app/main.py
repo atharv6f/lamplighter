@@ -352,6 +352,7 @@ from lamplighter.ports import (
     config_record_id,
     utc_text,
 )
+from lamplighter.ports.owner_link import NewConnection
 
 BENCH = REPO_ROOT / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
@@ -1300,8 +1301,10 @@ def service_parts(
     # handle, so a new config adds none.
     work = SharedWorkFolder(config.tools.work_dir)
 
-    def terminals(folder: Path) -> SocketTerminals:
-        return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
+    def terminals(folder: Path, owner_link: NewConnection) -> SocketTerminals:
+        return SocketTerminals(
+            folder / SOCKET_FILE, clock, ids, os.getuid(), owner_link=owner_link
+        )
 
     rollout = rollout_ledger(config.store.dir)
     configs = config_store(config.store.dir)
