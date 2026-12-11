@@ -38,6 +38,7 @@ extension Store {
                 noteWritten(.run(told.run.id), at: place)
             }
         case .item(let told):
+            applyItem(told.item, of: told.session, at: place)
             if case .question(let question) = told.item {
                 applyQuestionItem(question, at: place)
             }
@@ -96,6 +97,7 @@ extension Store {
         sessions[id] = nil
         noteWritten(.session(id), at: place)
         runs = runs.filter { $0.value.session != id }
+        dropTimeline(of: id)
         for question in openQuestions.values where question.session == id {
             closeQuestion(question.id, at: place)
         }

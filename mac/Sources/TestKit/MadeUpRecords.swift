@@ -54,6 +54,26 @@ public enum MadeUp {
         record(keyBase, ["id": .string(id)])
     }
 
+    /// A message item, saved the seconds given after a made-up start.
+    public static func messageItem(_ id: String, second: Int) -> Item {
+        record(messageBase, ["id": .string(id), "at": .string(madeUpSecond(second))])
+    }
+
+    /// A reply item, perhaps with the `out_id` of its row in the outbox.
+    public static func replyItem(_ id: String, second: Int, outId: String? = nil) -> Item {
+        record(
+            replyBase,
+            ["id": .string(id), "at": .string(madeUpSecond(second)), "out_id": text(outId)])
+    }
+
+    /// A page of a timeline, oldest first.
+    public static func timelinePage(
+        _ items: [Item], runs: [Run] = [], earlier: String? = nil, at place: Pos
+    ) -> SessionTimelineReturns {
+        SessionTimelineReturns(
+            items: items, runs: runs, earlier: earlier.map { Cursor(rawValue: $0) }, atPos: place)
+    }
+
     /// The service's status, in the state given.
     public static func status(_ state: String = "running") -> Status {
         record(statusBase, ["state": .string(state)])
@@ -112,6 +132,19 @@ private let keyBase = #"""
     {"public_key": "bWFkZS11cA==", "algorithm": "p256_sha256", "anchor": "store",
      "enrolled_at": "2026-12-09T22:15:04Z", "uses": 0}
     """#
+
+private let replyBase = """
+    {"kind": "reply", "reply_kind": "reply", "text": \(markedText), "held": false,
+     "maybe_repeat": false}
+    """
+
+/// A time the seconds given after 2026-12-09 22:00:00, the made-up start.
+private func madeUpSecond(_ second: Int) -> String {
+    let minutes = String(second / 60)
+    let seconds = String(second % 60)
+    let pad = { (text: String) in text.count == 1 ? "0" + text : text }
+    return "2026-12-09T22:\(pad(minutes)):\(pad(seconds))Z"
+}
 
 private let attentionBase = """
     {"kind": "question", "since": "2026-12-09T22:15:04Z", "line": \(markedText)}

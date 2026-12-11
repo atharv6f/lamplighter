@@ -28,6 +28,9 @@ import Observation
     /// For each session in the line for a worker, how many sessions are ahead
     /// of it. Zero means a worker has it.
     public internal(set) var placesInLine: [SessionId: Int] = [:]
+    /// The timelines held, by session: the open chat's and those of the chats
+    /// opened just before it.
+    public internal(set) var timelines: [SessionId: Timeline] = [:]
     /// The notices read or told so far.
     public internal(set) var notices: [ItemId: Notice] = [:]
     /// The operations read or told so far.
@@ -50,6 +53,8 @@ import Observation
     /// The `head_pos` of the last snapshot. A question item at or before it is
     /// a replay, and does not open or close a question.
     var snapshotHead: Pos?
+    /// The sessions whose timelines are held, the one opened last at the end.
+    var timelineOrder: [SessionId] = []
 
     /// Makes an empty store.
     public init() {}
@@ -72,6 +77,8 @@ import Observation
         sessions = [:]
         folders = [:]
         runs = [:]
+        timelines = [:]
+        timelineOrder = []
         openQuestions = [:]
         attention = []
         waiting = []
