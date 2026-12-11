@@ -30,6 +30,7 @@ private let allowedImports: [String: Set<String>] = [
 /// that adapter may import beyond `Ports` and Foundation. A file with no row
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
+    "DefaultsSettings.swift": ("DefaultsSettings", []),
     "MacAdapters.swift": ("", []),
     "SystemClock.swift": ("SystemClock", []),
     "SystemIds.swift": ("SystemIds", []),
