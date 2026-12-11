@@ -103,6 +103,8 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
     )
     on_time = job_inbound(dataclasses.replace(row, mode="on_time"), None)
     assert "run at 22:50 on time." in on_time.text
+    by_hand = job_inbound(dataclasses.replace(row, mode="by_hand"), None)
+    assert "run at 22:50 because you started it." in by_hand.text
     one_hour = job_inbound(row_of("wait_hours = 1"), None)
     assert one_hour.text.endswith(" waits up to 1 hour.]\nRead my made-up notes.")
 

@@ -50,7 +50,7 @@ from lamplighter.app.terminal_link import (
     other_version,
 )
 from lamplighter.core import OpenQuestions, RunningSessions, SessionChannels
-from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.ports import (
     RUN_STARTED,
@@ -214,7 +214,14 @@ class Served:
 
     async def started(self, session_id: str, channel: str, private: bool) -> None:
         at = utc_text(self.clock.now())
-        batch = [NewEvent(SESSION_STARTED, 1, {"channel": channel}, at)]
+        batch = [
+            NewEvent(
+                SESSION_STARTED,
+                READ_VERSION[SESSION_STARTED],
+                {"channel": channel, "mode": None},
+                at,
+            )
+        ]
         if private:
             batch.append(NewEvent(RUN_STARTED, 2, {"private": True}, at, run_id="r1"))
         assert not isinstance(await self.log.append(session_id, batch, 0), Failure)
@@ -460,8 +467,12 @@ def test_a_terminal_cannot_attach_to_a_sub_runs_child(short_tmp: Path) -> None:
     async def play() -> None:
         await served.started(TERM, "terminal", private=False)
         at = utc_text(served.clock.now())
-        payload: dict[str, JsonValue] = {"channel": SUB_RUN_CHANNEL, "parent": parent}
-        started = NewEvent(SESSION_STARTED, 1, payload, at)
+        payload: dict[str, JsonValue] = {
+            "channel": SUB_RUN_CHANNEL,
+            "mode": None,
+            "parent": parent,
+        }
+        started = NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], payload, at)
         assert not isinstance(await served.log.append(child, [started], 0), Failure)
         chat = await connect(served)
         assert await chat.hello(child) == {

@@ -83,14 +83,14 @@ def test_it_asks_for_the_item_of_the_service_by_name_with_no_shell(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     said = tmp_path / "said"
+    names = tmp_path / "names"
     body = f'printf "%s|" "$@" > {said}; printf "%s|" "$PATH" "$LC_ALL" >> {said}'
-    body += f"; env | wc -l >> {said}; printf '%s\\n' '{VALUE}'"
+    body += f"; env | cut -d= -f1 > {names}; printf '%s\\n' '{VALUE}'"
     with caplog.at_level(logging.DEBUG):
         program(monkeypatch, tmp_path, body)
         made = KeychainSecrets(keychain="made.db")
         assert isinstance(made.get("anthropic"), Secret)
-    words, count = said.read_text().rsplit("|", 1)
-    assert words.split("|") == [
+    assert said.read_text().split("|") == [
         "find-generic-password",
         "-s",
         "lamplighter",
@@ -100,9 +100,13 @@ def test_it_asks_for_the_item_of_the_service_by_name_with_no_shell(
         "made.db",
         "/usr/bin:/bin",
         "C",
+        "",
     ]
-    # HOME, USER, PATH and LC_ALL, and the PWD the shell itself sets.
-    assert int(count) <= 5
+    # The shell sets PWD, and on a Mac, where it is bash, SHLVL and the
+    # path of `env` in `_` too.
+    shell_own = {"PWD", "SHLVL", "_"}
+    given = set(names.read_text().split()) - shell_own
+    assert given == {"HOME", "USER", "PATH", "LC_ALL"}
 
 
 @pytest.mark.parametrize(

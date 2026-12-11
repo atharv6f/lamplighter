@@ -41,6 +41,7 @@ from lamplighter.ports import (
     InboxEntry,
     JobLedger,
     JobResult,
+    JobSkip,
     JsonObject,
     ModelClient,
     ModelEvent,
@@ -170,6 +171,9 @@ class CountedLog:
             "log.tail", lambda: self.inner.tail(after_pos, limit)
         )
 
+    async def head(self) -> int | Failure:
+        return await self.counter.around("log.head", self.inner.head)
+
 
 class CountedInbox:
     def __init__(self, inner: Inbox, counter: Counter) -> None:
@@ -263,6 +267,9 @@ class CountedOutbox:
         return await self.counter.around(
             "outbox.rows_of", lambda: self.inner.rows_of(session_id)
         )
+
+    async def row(self, out_id: str) -> OutboxRow | None | Failure:
+        return await self.counter.around("outbox.row", lambda: self.inner.row(out_id))
 
 
 class CountedModel:
@@ -553,6 +560,9 @@ class CountedJobs:
         return await self.counter.around(
             "jobs.newest_ok", lambda: self.inner.newest_ok(job_id)
         )
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        return await self.counter.around("jobs.skips", self.inner.skips)
 
 
 class CountedCheck:

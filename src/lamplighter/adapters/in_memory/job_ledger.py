@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from lamplighter.ports import (
     END_STATES,
     Failure,
+    JobSkip,
     OccurrenceRow,
     OccurrenceState,
     check_move,
@@ -150,6 +151,17 @@ class InMemoryJobLedger:
             if row.job_id == job_id and row.state == "ok"
         ]
         return max(ok, key=lambda row: row.due_at, default=None)
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        """Give every due time you asked to skip: none, in memory.
+
+        Skips are saved with the act that asks for them, which this store
+        cannot take, so it never holds one.
+        """
+        failed = self._failed()
+        if failed is not None:
+            return failed
+        return ()
 
     def _failed(self) -> Failure | None:
         failed, self.fail_next = self.fail_next, None

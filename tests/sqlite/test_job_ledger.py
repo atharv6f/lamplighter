@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 
 from lamplighter.adapters.sqlite import SqliteJobLedger
-from lamplighter.ports import Failure, OccurrenceRow
+from lamplighter.ports import Failure, JobSkip, OccurrenceRow
 from tests.contract.test_job_ledger import AT, row, skipped
 from tests.sqlite.helpers import opened
 
@@ -89,3 +89,22 @@ def test_a_tick_that_fails_at_its_horizons_leaves_its_rows_unwritten_too(
     assert found is None or isinstance(found, Failure)
     connection.execute("DROP TRIGGER no_horizon")
     assert asyncio.run(ledger.rows("", 100)) == ()
+
+
+def test_skips_are_read_from_their_table_by_job_then_due_time(tmp_path: Path) -> None:
+    # Nothing in this file writes a skip yet, so the rows go in by hand,
+    # out of order, to show the read sorts them.
+    connection = opened(tmp_path / "state.db")
+    connection.executemany(
+        "INSERT INTO job_skips (job_id, due_at, saved_at, v) VALUES (?, ?, ?, 1)",
+        [
+            ("water", "2026-12-02T07:00:00Z", AT),
+            ("bins", "2026-12-03T07:00:00Z", AT),
+            ("water", "2026-12-01T07:00:00Z", AT),
+        ],
+    )
+    assert asyncio.run(SqliteJobLedger(connection).skips()) == (
+        JobSkip(job_id="bins", due_at="2026-12-03T07:00:00Z"),
+        JobSkip(job_id="water", due_at="2026-12-01T07:00:00Z"),
+        JobSkip(job_id="water", due_at="2026-12-02T07:00:00Z"),
+    )
