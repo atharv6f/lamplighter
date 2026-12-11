@@ -22,7 +22,10 @@ public struct When: View {
             .textStyle(.ui(.size13, line: .line21))
             .monospacedDigit()
             .foregroundStyle(Palette.ink3)
-            .lineLimit(1)
+            // Kept on one line at its own width: in a narrow column a long
+            // date runs into the gap after it, as the canvas's does, rather
+            // than losing its end.
+            .fixedSize()
             .padding(.top, 2)
             .frame(width: width, alignment: .leading)
     }

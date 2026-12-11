@@ -21,8 +21,8 @@ import Testing
             ListRow { Phrase("Release watch", .itemTitle) }
         }
     }
-    .frame(width: 1100, height: 640)
-    expectPicture(of: view, named: "Place page", in: "blocks")
+    .frame(height: 640)
+    expectPicture(of: view, width: 1100, named: "Place page", in: "blocks")
 }
 
 @Test @MainActor func thePlainPage() {
@@ -30,18 +30,18 @@ import Testing
         Phrase("A plain page holds only its parts.", .lead)
         Phrase("Each part stands 44 points under the one before.", .note)
     }
-    .frame(width: 900, height: 360)
-    expectPicture(of: view, named: "Plain page", in: "blocks")
+    .frame(height: 360)
+    expectPicture(of: view, width: 900, named: "Plain page", in: "blocks")
 }
 
 @Test @MainActor func theChatPage() {
-    let view = chatPage.frame(width: 1000, height: 640)
-    expectPicture(of: view, named: "Chat page", in: "blocks")
+    let view = chatPage.frame(height: 640)
+    expectPicture(of: view, width: 1000, named: "Chat page", in: "blocks")
 }
 
 @Test @MainActor func theChatPageAtNight() {
-    let view = chatPage.environment(\.ground, .night).frame(width: 1000, height: 640)
-    expectPicture(of: view, named: "Chat page at night", in: "blocks")
+    let view = chatPage.environment(\.ground, .night).frame(height: 640)
+    expectPicture(of: view, width: 1000, named: "Chat page at night", in: "blocks")
 }
 
 @Test @MainActor func theHomePage() {
@@ -63,8 +63,8 @@ import Testing
             Button("Work on a repository") {}.buttonStyle(.pill)
         }
     }
-    .frame(width: 1000, height: 640)
-    expectPicture(of: view, named: "Home page", in: "blocks")
+    .frame(height: 640)
+    expectPicture(of: view, width: 1000, named: "Home page", in: "blocks")
 }
 
 @MainActor private var chatPage: some View {

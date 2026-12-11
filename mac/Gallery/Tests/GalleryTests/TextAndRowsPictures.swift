@@ -35,7 +35,7 @@ import Testing
             When("07:30")
             Phrase("The run started.", .note)
         }
-        HStack(spacing: 0) {
+        HStack(spacing: 14) {
             When("Mon 9 Dec", width: 52)
             Phrase("A narrow column cuts nothing off.", .note)
         }

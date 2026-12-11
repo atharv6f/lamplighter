@@ -62,12 +62,15 @@ import Testing
 }
 
 @Test @MainActor func theComposer() {
-    let view = whitePage { composers }
+    let view = whitePage {
+        composers(chips: Button("site-tools") {}.buttonStyle(.chip))
+    }
     expectPicture(of: view, named: "Composer", in: "blocks")
 }
 
 @Test @MainActor func theComposerAtNight() {
-    let view = VStack(spacing: 20) { composers }
+    // The canvas draws a chip on the day's ground only.
+    let view = VStack(spacing: 20) { composers(chips: EmptyView()) }
         .padding(24)
         .background(Palette.night)
         .environment(\.ground, .night)
@@ -86,7 +89,8 @@ import Testing
     }
 }
 
-@MainActor @ViewBuilder private var composers: some View {
+/// The composers, with the chips given in the one that adds to a run.
+@MainActor @ViewBuilder private func composers(chips: some View) -> some View {
     Composer("Message", prompt: "Reply to Lamplighter", text: .constant(""), onReturn: {}) {
         Button("Auto") {}.buttonStyle(.modeControl)
     } send: {
@@ -94,7 +98,7 @@ import Testing
     }
     Composer("Message", prompt: "Add to this while it works", text: .constant(""), onReturn: {}) {
         Button("Auto") {}.buttonStyle(.modeControl)
-        Button("site-tools") {}.buttonStyle(.chip)
+        chips
     } send: {
         SendButton(.stop, "Stop") {}
     }

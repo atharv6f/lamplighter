@@ -27,7 +27,8 @@ public struct PickButtonStyle: ButtonStyle {
 }
 
 /// A small choice inside the box the owner types in. With a list behind it,
-/// it carries the mark that a list opens.
+/// it carries the mark that a list opens. The canvas draws it on the day's
+/// ground only, so it has no night colours.
 public struct ChipStyle: ButtonStyle {
     let opensList: Bool
 
