@@ -25,9 +25,9 @@ Each point is looked at again just after its kill. A point the work passed
 before it was seen, or had left by the time of the kill, fails the
 measurement, which is then run again: the small steps, the create and the
 save, may need more than one try. A question stops it, since no one is
-here to answer. It takes some twenty to forty minutes: the review's
-preparation runs lamplighter's whole suite on the pull request's head, and
-the local model's turns are slow.
+here to answer. It may take an hour or more: the review's preparation
+runs lamplighter's whole suite on the pull request's head, and the local
+model's turns are slow.
 
 Rule: every point was killed inside its step, and after the restarts each
 session's runs ended; two sessions, each with one copy, and one reviewer
