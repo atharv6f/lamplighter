@@ -37,13 +37,7 @@ import Words
 /// The initializers and functions declared in the file of `AppWords` that code
 /// outside it may call, as written.
 private func callableDeclarations() throws -> [String] {
-    let file = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .appendingPathComponent("Sources/Words/AppWords.swift")
-    let source = try String(contentsOf: file, encoding: .utf8)
-    return source.split(whereSeparator: \.isNewline)
+    return try source(of: "Words/AppWords.swift").split(whereSeparator: \.isNewline)
         .map { $0.trimmingCharacters(in: .whitespaces) }
         .filter {
             $0.hasPrefix("public init(") || $0.contains("public static func")

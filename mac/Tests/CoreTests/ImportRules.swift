@@ -56,31 +56,6 @@ func importedModule(_ line: Substring) -> String? {
     return String(module)
 }
 
-/// The package's folder, found from this file's own place in it.
-private let packageFolder = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent()  // CoreTests
-    .deletingLastPathComponent()  // Tests
-    .deletingLastPathComponent()
-
-private let sourcesFolder = packageFolder.appendingPathComponent("Sources")
-
-/// The names of the folders under `Sources`, one for each target.
-private func targetFolders() throws -> [String] {
-    try FileManager.default.contentsOfDirectory(atPath: sourcesFolder.path)
-        .filter { !$0.hasPrefix(".") }
-        .sorted()
-}
-
-/// Every Swift file of one target, as paths inside `Sources`.
-private func swiftFiles(of target: String) -> [String] {
-    let folder = sourcesFolder.appendingPathComponent(target)
-    let found = FileManager.default.enumerator(atPath: folder.path)?.allObjects ?? []
-    return found.compactMap { $0 as? String }
-        .filter { $0.hasSuffix(".swift") }
-        .map { "\(target)/\($0)" }
-        .sorted()
-}
-
 @Test func theImportReaderReadsEveryFormSwiftAllows() {
     let lines: [Substring: String?] = [
         "import Foundation": "Foundation",
@@ -108,9 +83,8 @@ private func swiftFiles(of target: String) -> [String] {
     for target in try targetFolders() {
         let allowed = allowedImports[target] ?? []
         for file in swiftFiles(of: target) {
-            let source = try String(
-                contentsOf: sourcesFolder.appendingPathComponent(file), encoding: .utf8)
-            let modules = source.split(whereSeparator: \.isNewline).compactMap(importedModule)
+            let modules = try source(of: file).split(whereSeparator: \.isNewline).compactMap(
+                importedModule)
             wrong += modules.filter { !allowed.contains($0) }.map { "\(file) imports \($0)" }
         }
     }
