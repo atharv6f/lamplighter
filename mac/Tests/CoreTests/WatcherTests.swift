@@ -460,3 +460,48 @@ private func message(_ method: String, _ params: some Encodable) -> [UInt8] {
     await rig.until { rig.reader.state == .off }
     await rig.stop()
 }
+
+/// The next call sent with the method named, past any base reads before it.
+private func sentCall(named method: String, from farEnd: PipeFarEnd) async -> [String: Json] {
+    while true {
+        let call = await sentCall(farEnd)
+        if call.isEmpty || call["method"] == .string(method) { return call }
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func sleepClosesTheStreamAndWakingConnectsFromThePlace()
+    async
+{
+    let rig = WatcherRig()
+    await rig.transport.listen(on: socket)
+    rig.start()
+    let first = await rig.linkUp(["link", "watch"])
+    await first.write(message("watch.caught_up", WatchCaughtUpParams(pos: 4)))
+    await rig.until { rig.watcher.state == .serving }
+    // Waking with no sleep before it, and the other events, leave the link.
+    for event in MacEvent.allCases where event != .willSleep {
+        rig.watcher.macEvent(event)
+    }
+    rig.watcher.macEvent(.willSleep)
+    let close = await sentCall(named: "watch.close", from: first)
+    #expect(close["method"] == .string("watch.close"))
+    await first.write(resultLine(callNumber(close), WatchCloseReturns()))
+    #expect(await rig.transport.tries == 1)
+    #expect(rig.source.client.isConnected)
+    #expect(rig.watcher.state == .serving)
+    // The connection that slept is closed, and a new one opens the stream
+    // from the place the store holds.
+    rig.watcher.macEvent(.woke)
+    #expect(await sentCall(named: "never sent", from: first).isEmpty)
+    let second = await rig.transport.nextFarEnd()
+    let greeting = await sentCall(second)
+    await second.write(resultLine(callNumber(greeting), hello(["link", "watch"])))
+    let open = await sentCall(second)
+    #expect(open["method"] == .string("watch.open"))
+    #expect(open["params"] == .object(["after_pos": .int(4)]))
+    // A second waking with no sleep in between leaves the new link.
+    rig.watcher.macEvent(.woke)
+    await rig.until { rig.source.client.isConnected }
+    #expect(await rig.transport.tries == 2)
+    await rig.stop()
+}
