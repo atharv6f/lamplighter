@@ -1,0 +1,78 @@
+// The gate and the checks on the lines: needs met and not met, a part left
+// out, a route with no view, and each way a set of lines can be wrong.
+
+import Core
+import Testing
+import TestKit
+
+private let jobsLine = RouteLine(route: .jobs, screens: ["Jobs"], needs: ["jobs"])
+private let homeLine = RouteLine(route: .home, screens: ["Main"], needs: ["watch"])
+private let foldersPart = PartLine(into: .home, kind: .homeFolders, screens: [], needs: "folders")
+private let quietPart = PartLine(into: .home, kind: .homeQuiet, screens: [], needs: "jobs")
+private let lines = RouteLines(routes: [jobsLine, homeLine], parts: [foldersPart, quietPart])
+private let everyRoute = Set(RouteName.allCases)
+
+@Test func aRouteOpensWhenTheServiceListsEveryNeed() {
+    #expect(
+        gate(.jobs, lines: lines, offered: ["link", "watch", "jobs"], built: everyRoute)
+            == .opens(parts: []))
+}
+
+@Test func aRouteWhoseNeedIsNotListedNeedsANewerLamplighter() {
+    #expect(
+        gate(.jobs, lines: lines, offered: ["link", "watch"], built: everyRoute) == .needsNewer)
+    #expect(gate(.home, lines: lines, offered: ["link"], built: everyRoute) == .needsNewer)
+}
+
+@Test func aPartWhoseNeedIsNotListedIsLeftOutAndTheRouteOpens() {
+    #expect(
+        gate(.home, lines: lines, offered: ["link", "watch", "folders"], built: everyRoute)
+            == .opens(parts: [foldersPart]))
+    #expect(
+        gate(.home, lines: lines, offered: ["link", "watch", "folders", "jobs"], built: everyRoute)
+            == .opens(parts: [foldersPart, quietPart]))
+}
+
+@Test func aRouteWithNoViewOrNoLineNeedsANewerLamplighter() {
+    let offered: Set<String> = ["link", "watch", "jobs"]
+    #expect(gate(.jobs, lines: lines, offered: offered, built: [.home]) == .needsNewer)
+    #expect(gate(.notices, lines: lines, offered: offered, built: everyRoute) == .needsNewer)
+}
+
+@Test func linesThatCoverTheirScreensHaveNoProblem() {
+    let main = RouteLine(route: .home, screens: ["Main"], needs: ["watch", "sessions"])
+    let board = PartLine(into: .home, kind: .homeQuiet, screens: [], needs: "jobs")
+    #expect(routeLineProblems(RouteLines(routes: [main], parts: [foldersPart, board])).isEmpty)
+}
+
+@Test func eachWayLinesCanBeWrongIsSaid() {
+    let twice = RouteLines(
+        routes: [jobsLine, RouteLine(route: .jobsDay, screens: ["Jobs"], needs: ["jobs"])],
+        parts: [])
+    #expect(routeLineProblems(twice) == ["Jobs is named by 2 lines"])
+    let unknown = RouteLines(
+        routes: [
+            RouteLine(route: .jobs, screens: ["Jobs", "MadeUp"], needs: ["jobs", "made_up"])
+        ],
+        parts: [])
+    #expect(
+        routeLineProblems(unknown) == ["MadeUp is not a screen", "made_up is not a capability"])
+    // "Main" reads the folders, and no line of the home route needs them.
+    let uncovered = RouteLines(
+        routes: [RouteLine(route: .home, screens: ["Main"], needs: ["watch", "sessions"])],
+        parts: [quietPart])
+    #expect(
+        routeLineProblems(uncovered) == ["Main calls into folders, which no line of home needs"])
+}
+
+@Test func aScreenNamedByAPartIsCoveredByItsRoutesLines() {
+    let chat = RouteLine(route: .chat, screens: ["Chat"], needs: ["sessions"])
+    let code = PartLine(into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "coding")
+    #expect(routeLineProblems(RouteLines(routes: [chat], parts: [code])).isEmpty)
+    let bare = PartLine(into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "made_up")
+    #expect(
+        routeLineProblems(RouteLines(routes: [chat], parts: [bare])) == [
+            "ChatCode calls into coding, which no line of chat needs",
+            "made_up is not a capability",
+        ])
+}
