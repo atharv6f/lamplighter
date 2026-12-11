@@ -84,11 +84,10 @@ extension ShellBand {
         case .reader(let lastAlive):
             "Lamplighter is not running. It was last alive at "
                 + clockTime(lastAlive.date, in: zone) + ". You are reading saved history."
-        case .reconnecting:
-            "Reconnecting to Lamplighter. What you see is what it showed before the link dropped."
-        case .catchingUp: "Catching up with Lamplighter."
+        case .reconnecting: "Reconnecting"
+        case .catchingUp: "Catching up"
         case .readAgain:
-            "A change from Lamplighter could not be read, so everything was read again."
+            "A change could not be read. What this app shows was read again from Lamplighter."
         case .trial(let cap, let capRuns):
             "Trial copy. Its own data, chats and caps: " + moneyWords(cap) + " and "
                 + countWords(capRuns) + " runs a day. Nothing here touches your real Lamplighter."
