@@ -258,7 +258,9 @@ def served(
             signals,
         )
 
-    def telegram(secret: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+    def telegram(
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+    ) -> TelegramChannel:
         return TelegramChannel(secret, user_id, zone, clock, api.transport)
 
     ids = CountingIds()

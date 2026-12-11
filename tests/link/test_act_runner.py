@@ -698,7 +698,7 @@ def _params(call: str, **params: JsonValue) -> object:
 FACTS = HelloFacts(
     role="service",
     code_revision="rev-1",
-    owner=OwnerFacts(zone=None, phone_paired=False),
+    owner=lambda: OwnerFacts(zone=None, phone_paired=False),
     other_version="Another version.",
 )
 

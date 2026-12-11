@@ -53,7 +53,7 @@ def run[T](
         api = FakeBotApi(FakeClock())
         plan(api)
         channel = TelegramChannel(
-            MadeUpToken(), OWNER_ID, ZONE, api.clock, api.transport
+            MadeUpToken(), OWNER_ID, lambda: ZONE, api.clock, api.transport
         )
         try:
             # A channel broken so that it never moves on fails here, not hangs.
@@ -483,6 +483,35 @@ def test_a_reply_ends_with_its_stamp_and_a_repeat_says_so_first() -> None:
     ]
 
 
+def test_each_message_shows_its_times_in_your_zone_as_it_is_then() -> None:
+    stamp = Stamp(
+        sent_at="2026-11-26T07:30:00.000Z",
+        seen_at="2026-11-26T07:31:00.000Z",
+        job_id=None,
+        catch_up=False,
+    )
+    zones = [ZONE]
+
+    async def whole() -> list[str]:
+        api = FakeBotApi(FakeClock())
+        channel = TelegramChannel(
+            MadeUpToken(), OWNER_ID, lambda: zones[0], api.clock, api.transport
+        )
+        try:
+            await channel.send(reply("First.", stamp=stamp))
+            # You change your zone while the channel runs.
+            zones[0] = ZoneInfo("Europe/Lisbon")
+            await channel.send(reply("Second.", stamp=stamp))
+            return api.sent_texts()
+        finally:
+            await channel.close()
+
+    assert asyncio.run(whole()) == [
+        "First.\n\n(seen 21:16)",
+        "Second.\n\n(seen 07:31)",
+    ]
+
+
 def test_a_long_reply_is_a_first_part_and_then_the_whole_text_in_a_file() -> None:
     text = "a" * 3000 + "\n\n" + "b😀" * 2000
 
@@ -688,7 +717,7 @@ def test_sends_made_at_once_from_two_tasks_still_go_a_second_apart() -> None:
     async def scenario() -> list[float]:
         api = FakeBotApi(SharedClock())
         channel = TelegramChannel(
-            MadeUpToken(), OWNER_ID, ZONE, api.clock, api.transport
+            MadeUpToken(), OWNER_ID, lambda: ZONE, api.clock, api.transport
         )
         try:
             await channel.tell("One.")
@@ -800,7 +829,9 @@ def test_the_token_is_in_no_log_line_no_failure_and_no_message(
 
     async def scenario(channel: TelegramChannel, api: FakeBotApi) -> Any:
         token = MadeUpToken()
-        planted = TelegramChannel(token, OWNER_ID, ZONE, api.clock, api.transport)
+        planted = TelegramChannel(
+            token, OWNER_ID, lambda: ZONE, api.clock, api.transport
+        )
         api.message("Hello.")
         api.press(f"y:{APPROVAL}")
         got = await until_drained(planted)

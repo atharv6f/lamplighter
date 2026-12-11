@@ -1310,7 +1310,9 @@ def service_parts(
             signals,
         )
 
-    def telegram(token: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+    def telegram(
+        token: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+    ) -> TelegramChannel:
         return TelegramChannel(token, user_id, zone, clock)
 
     ids = SystemIds()

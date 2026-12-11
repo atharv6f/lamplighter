@@ -817,7 +817,9 @@ def _parts(
         )
         return ServiceStores(told, conversations, jobs, acts, flag, signals)
 
-    def telegram(secret: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+    def telegram(
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+    ) -> TelegramChannel:
         transport = world.api.transport(clock, alive)
         return CountedTelegram(secret, user_id, zone, clock, transport, counter)
 

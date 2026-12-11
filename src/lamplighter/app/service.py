@@ -96,6 +96,7 @@ from lamplighter.core import (
     CopyParts,
     DailyCaps,
     Deps,
+    Held,
     JobSessions,
     Lane,
     NoCoding,
@@ -219,13 +220,15 @@ class ServiceParts:
     config's models and tools, once for each config a run takes. `configs`
     holds the stored configs, each built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and your zone, or None when none is set. `skill_tools`
+    store's ledger and a reader of your zone, which gives None when none
+    is set. `skill_tools`
     is the tool that proposes a skill. `open_stores`
     opens the stores once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
     `telegram(token, user_id, zone)` makes the Telegram channel to that
-    account. `terminals(folder, owner_link)` makes the socket in the store
-    that a chat attaches to, which also serves the owner link's connections.
+    account, which reads your zone from `zone` at each message.
+    `terminals(folder, owner_link)` makes the socket in the store that a
+    chat attaches to, which also serves the owner link's connections.
     `ping` is the heartbeat ping, or None with no ping URL, and `phoenix` the health
     check of the trace store, or None when traces go nowhere. `pid` is this
     process's id, for the count of starts. `rollout` is the rollout ledger,
@@ -245,13 +248,13 @@ class ServiceParts:
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
     private_tooling: Callable[[Config, BlobStore], Tooling]
-    job_tools: Callable[[JobLedger, str | None], ToolProvider]
+    job_tools: Callable[[JobLedger, Callable[[], str | None]], ToolProvider]
     skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
     telegram_token: Secret | None
-    telegram: Callable[[Secret, int, ZoneInfo], TelegramChannel]
+    telegram: Callable[[Secret, int, Callable[[], ZoneInfo]], TelegramChannel]
     terminals: Callable[[Path, NewConnection], SocketTerminals]
     ping: HeartbeatPing | None
     phoenix: HealthCheck | None
@@ -336,13 +339,13 @@ async def _with_telegram(
     stopping: asyncio.Event,
     parts: ServiceParts,
 ) -> int:
-    owner = _owner(folder)
-    telegram = _telegram(owner, parts)
+    settings = Held(_owner(folder))
+    telegram = _telegram(settings, parts)
     # Measured before the first tick writes the heartbeat again, and told
     # once the parts that save a notice exist.
     off_since = _off_since(folder, parts.clock) if telegram is not None else None
     try:
-        service = _Service(config, folder, opened, parts, telegram, owner, stopping)
+        service = _Service(config, folder, opened, parts, telegram, settings, stopping)
         return await service.run(safe, off_since)
     finally:
         if telegram is not None:
@@ -363,7 +366,11 @@ def _owner(folder: Path) -> Owner:
     return owner
 
 
-def _telegram(owner: Owner, parts: ServiceParts) -> TelegramChannel | None:
+def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | None:
+    # Pairing a phone is a command run while the service is stopped, so
+    # the account is the one the service started with. The zone is read
+    # at each message, as you change it.
+    owner = settings.get()
     if owner.telegram_user_id is None:
         return None
     token = parts.telegram_token
@@ -373,7 +380,9 @@ def _telegram(owner: Owner, parts: ServiceParts) -> TelegramChannel | None:
     if not has_token_form(token):
         _log.warning("Telegram is off: its token in the Keychain has the wrong form.")
         return None
-    return parts.telegram(token, owner.telegram_user_id, _zone(owner))
+    return parts.telegram(
+        token, owner.telegram_user_id, lambda: _zone_of(settings.get())
+    )
 
 
 def session_toolings(
@@ -396,7 +405,7 @@ def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
     return replace(tooling, tools=JoinedTools(tooling.tools, tools))
 
 
-def _zone(owner: Owner) -> ZoneInfo:
+def _zone_of(owner: Owner) -> ZoneInfo:
     if owner.zone is None:
         return _UTC
     zone = zone_of(owner.zone)
@@ -429,7 +438,7 @@ class _Service:
         opened: ServiceStores,
         parts: ServiceParts,
         telegram: TelegramChannel | None,
-        owner: Owner,
+        settings: Held[Owner],
         stopping: asyncio.Event,
     ) -> None:
         self._config = config
@@ -437,11 +446,9 @@ class _Service:
         self._opened = opened
         self._parts = parts
         self._telegram = telegram
-        self._owner = owner
-        self._zone = _zone(owner)
-        # A proposed job's first file needs a zone you set, never a guess.
-        self._owner_zone = owner.zone
-        self._phone_paired = owner.telegram_user_id is not None
+        # Your settings, which a change through the link replaces while
+        # the service runs: each part reads them at each use.
+        self._settings = settings
         self._stopping = stopping
         # The models of the config the service started on, whose servers
         # on this Mac are watched. Another config builds its own.
@@ -536,7 +543,7 @@ class _Service:
                 code_revision=parts.code_revision,
                 rule=parts.rollout_rule,
                 tell=self._told_taken,
-                zone=self._zone,
+                zone=self._zone_now,
                 instance=self._config.service.instance,
             )
         )
@@ -615,7 +622,7 @@ class _Service:
         facts = HelloFacts(
             role="service" if instance == "main" else "trial",
             code_revision=self._parts.code_revision,
-            owner=OwnerFacts(zone=self._owner_zone, phone_paired=self._phone_paired),
+            owner=self._owner_facts,
             other_version=other_version(instance),
         )
         context = LinkContext(
@@ -701,7 +708,7 @@ class _Service:
             status=lambda: self._status(safe, leaves_mac=False),
             refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
-            zone=self._zone,
+            zone=self._zone_now,
             undo=self._answer_undo,
             holders=self._holders,
             discard=self._answer_discard,
@@ -972,7 +979,7 @@ class _Service:
                     channels=self._channels,
                     sender=self._sender,
                     pick=self._pick,
-                    zone=self._zone,
+                    zone=self._zone_now,
                     coding=_shared(coding),
                     lane=lane,
                     lanes=lanes,
@@ -999,7 +1006,7 @@ class _Service:
         # a copy can call each tool its spec lists: both may propose a job,
         # and only the shown one a skill.
         blobs = self._opened.stores.blobs
-        jobs = self._parts.job_tools(self._opened.jobs, self._owner_zone)
+        jobs = self._parts.job_tools(self._opened.jobs, self._zone_named)
         skills = self._parts.skill_tools
 
         def with_store(
@@ -1085,7 +1092,7 @@ class _Service:
         # be checked, as a chat does at its start.
         parts = self._parts
         stores = self._opened.stores
-        jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
+        jobs = parts.job_tools(self._opened.jobs, self._zone_named)
         tooling, private = session_toolings(parts, config, stores.blobs, jobs)
         self._toolings.extend((tooling, private))
         for each in (tooling, private):
@@ -1260,15 +1267,28 @@ class _Service:
 
     def _default_mode(self) -> PermissionMode:
         # Read when a chat starts. The service reads the owner file at its
-        # start, as it does every other setting of yours; a change made
-        # while it runs is taken up through the link's settings, not a
-        # hand edit of the file.
-        return self._owner.default_mode
+        # start; a change made while it runs is taken up through the link's
+        # settings, not a hand edit of the file.
+        return self._settings.get().default_mode
 
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while
         # the owner file asks for copies.
-        return self._telegram is not None and self._owner.notices_to_phone
+        return self._telegram is not None and self._settings.get().notices_to_phone
+
+    def _zone_now(self) -> ZoneInfo:
+        # The zone your times are shown in: yours, or UTC when you set none.
+        return _zone_of(self._settings.get())
+
+    def _zone_named(self) -> str | None:
+        # A proposed job's first file needs a zone you set, never a guess.
+        return self._settings.get().zone
+
+    def _owner_facts(self) -> OwnerFacts:
+        owner = self._settings.get()
+        return OwnerFacts(
+            zone=owner.zone, phone_paired=owner.telegram_user_id is not None
+        )
 
     def _unwell(self) -> bool:
         # The fail URL is pinged in safe mode, and while another program
@@ -1325,7 +1345,7 @@ class _Service:
             outbox=self._opened.stores.outbox,
             places=self._channels,
             clock=self._parts.clock,
-            zone=self._zone,
+            zone=self._zone_now,
             caps=self._caps,
             readies=self._readies,
             questions=self._questions,

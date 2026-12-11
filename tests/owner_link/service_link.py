@@ -113,7 +113,7 @@ def service_link(world: ServiceWorld) -> LinkService:
         outbox=loop.outbox,
         places=channels,
         clock=loop.clock,
-        zone=ZoneInfo("UTC"),
+        zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(loop.log, loop.clock, 3.0, 100),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
@@ -135,7 +135,7 @@ def service_link(world: ServiceWorld) -> LinkService:
     facts = HelloFacts(
         role="service",
         code_revision=CODE_REVISION,
-        owner=OwnerFacts(zone=None, phone_paired=False),
+        owner=lambda: OwnerFacts(zone=None, phone_paired=False),
         other_version="The service runs a different version of this program.",
     )
     context = LinkContext(

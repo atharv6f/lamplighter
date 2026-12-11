@@ -94,7 +94,7 @@ class Bench:
         facts = HelloFacts(
             role="service",
             code_revision="0a1b2c3",
-            owner=OwnerFacts(zone=None, phone_paired=False),
+            owner=lambda: OwnerFacts(zone=None, phone_paired=False),
             other_version="The service runs a different version of this program.",
         )
         self.service = LinkService(

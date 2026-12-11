@@ -176,7 +176,7 @@ async def _tell_the_wait(
     # fails, or a kill before the row, sends it again at the next tick:
     # you may get it twice, and never a promotion you were not told of.
     promote_after = _wait_ends(parts.clock.now(), rule)
-    promote_at = promote_after.astimezone(parts.zone)
+    promote_at = promote_after.astimezone(parts.zone())
     notice = wait_notice(rollout.candidate, promote_at, parts.instance)
     if await parts.tell(notice) is not None:
         return None

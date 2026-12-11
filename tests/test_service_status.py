@@ -1,6 +1,7 @@
 """The service's status, gathered from the store and from both lanes."""
 
 import asyncio
+import dataclasses
 from datetime import UTC, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -51,7 +52,7 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         outbox=loop.outbox,
         places=channels,
         clock=loop.clock,
-        zone=ZoneInfo("UTC"),
+        zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(loop.log, loop.clock, 3.0, 100),
         readies=(chat_ready, code_ready),
         questions=OpenQuestions(),
@@ -89,7 +90,7 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         outbox=loop.outbox,
         places=channels,
         clock=loop.clock,
-        zone=ZoneInfo("UTC"),
+        zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(caps_log or loop.log, loop.clock, 3.0, 100),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
@@ -122,6 +123,15 @@ def test_safe_mode_counts_the_messages_it_keeps_for_later() -> None:
     assert safe.kept_messages == 2
     # Out of safe mode a lane takes them, so none is kept.
     assert serving.kept_messages == 0
+
+
+def test_the_status_reads_your_zone_each_time_it_is_given() -> None:
+    zones = [ZoneInfo("UTC")]
+    parts = dataclasses.replace(_parts(), zone=lambda: zones[0])
+    first = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    zones[0] = ZoneInfo("Asia/Tokyo")
+    second = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    assert "2026-11-26 07:00" in first and "2026-11-26 16:00" in second
 
 
 def test_a_failed_read_is_given_back_and_the_text_says_so() -> None:

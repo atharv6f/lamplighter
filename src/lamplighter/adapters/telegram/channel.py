@@ -3,9 +3,8 @@
 import asyncio
 import dataclasses
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
-from datetime import date
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -106,7 +105,7 @@ class TelegramChannel:
         self,
         token: Secret,
         owner_id: int,
-        zone: ZoneInfo,
+        zone: Callable[[], ZoneInfo],
         clock: Clock,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
@@ -190,16 +189,18 @@ class TelegramChannel:
 
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
         """Show one message to you, with a file after it when it is too long."""
-        today = self._today()
+        # One zone for the whole message: you may change yours meanwhile.
+        zone = self._zone()
+        today = self._clock.now().astimezone(zone).date()
         if out.approval is not None:
-            question = question_of(out.approval, out.maybe_duplicate, self._zone, today)
+            question = question_of(out.approval, out.maybe_duplicate, zone, today)
             body: dict[str, JsonValue] = {
                 "text": question.text,
                 "entities": list(question.entities),
                 "reply_markup": question.buttons,
             }
             return await self._send_parts(body, None)
-        stamp = None if out.stamp is None else stamp_line(out.stamp, self._zone, today)
+        stamp = None if out.stamp is None else stamp_line(out.stamp, zone, today)
         parts = parts_of(with_repeat_line(out.text, out.maybe_duplicate), stamp)
         return await self._send_parts({"text": parts.message}, parts.file_text)
 
@@ -426,9 +427,6 @@ class TelegramChannel:
         until = self._clock.monotonic() + seconds
         while (left := until - self._clock.monotonic()) > 0:
             await self._clock.sleep(min(STEP_S, left))
-
-    def _today(self) -> date:
-        return self._clock.now().astimezone(self._zone).date()
 
 
 def _pressed(inbound: Inbound) -> tuple[int, int] | None:

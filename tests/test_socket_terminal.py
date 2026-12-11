@@ -175,7 +175,7 @@ class Served:
                 status=self._status,
                 refusing=self.refusing,
                 jobs=JobSessions(self.jobs),
-                zone=ZoneInfo("Pacific/Chatham"),
+                zone=lambda: ZoneInfo("Pacific/Chatham"),
                 undo=self._undo,
                 holders=lambda: self.holders,
                 discard=self._discard,

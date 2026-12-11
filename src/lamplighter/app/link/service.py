@@ -9,7 +9,7 @@ a failed store anywhere else.
 
 import asyncio
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 from lamplighter.app.link.act_runner import ActRunner
@@ -47,13 +47,14 @@ _log = logging.getLogger(__name__)
 class HelloFacts:
     """What `link.hello` says that the service knows at its start.
 
-    `other_version` is the sentence a client of another version is
-    refused with, which says what to run.
+    `owner` gives your facts as they are now, which you may change while
+    the service runs. `other_version` is the sentence a client of another
+    version is refused with, which says what to run.
     """
 
     role: LinkRole
     code_revision: str
-    owner: OwnerFacts
+    owner: Callable[[], OwnerFacts]
     other_version: str
 
 
@@ -92,7 +93,7 @@ class LinkService:
             limits=LinkLimits(
                 frame_bytes=FRAME_BYTES, page=PAGE, text_chars=TEXT_CHARS
             ),
-            owner=self.facts.owner,
+            owner=self.facts.owner(),
             proofs=PROOFS,
             code_revision=self.facts.code_revision,
         )

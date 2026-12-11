@@ -1,6 +1,7 @@
 """The link service: its answer to `link.hello`, its gates, and how a fault ends it."""
 
 import asyncio
+import dataclasses
 from collections.abc import Awaitable, Callable
 
 import pytest
@@ -44,7 +45,7 @@ HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="
 FACTS_AT_START = HelloFacts(
     role="trial",
     code_revision="0a1b2c3",
-    owner=OwnerFacts(zone="Europe/Lisbon", phone_paired=True),
+    owner=lambda: OwnerFacts(zone="Europe/Lisbon", phone_paired=True),
     other_version="The service runs a different version of this program.",
 )
 STATUS = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
@@ -104,6 +105,16 @@ def test_hello_says_what_this_service_is_and_lists_only_the_link() -> None:
         proofs=("presence", "code"),
         code_revision="0a1b2c3",
     )
+
+
+def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
+    service, _ = _service()
+    facts = [OwnerFacts(zone=None, phone_paired=False)]
+    service.facts = dataclasses.replace(service.facts, owner=lambda: facts[0])
+    _, before = asyncio.run(_greeted(service))
+    facts[0] = OwnerFacts(zone="Asia/Tokyo", phone_paired=False)
+    _, after = asyncio.run(_greeted(service))
+    assert (before.owner.zone, after.owner.zone) == (None, "Asia/Tokyo")
 
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:

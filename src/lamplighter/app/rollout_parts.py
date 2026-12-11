@@ -39,8 +39,8 @@ class RolloutParts:
     `rule` is the rollout's rule from the checkout, or why it could not be
     read, in which case no rollout moves. `code_revision` is the service's
     own. `tell` sends a service notice to Telegram, and gives the failure
-    when Telegram did not take it. `zone` is yours, for the times a
-    notice names. `instance` is the service's, for the commands a notice
+    when Telegram did not take it. `zone` gives yours now, for the
+    times a notice names. `instance` is the service's, for the commands a notice
     tells you to type: a notice the trial sends names the trial's.
     """
 
@@ -53,7 +53,7 @@ class RolloutParts:
     code_revision: str
     rule: RolloutRule | Failure
     tell: Callable[[str], Awaitable[Failure | None]]
-    zone: ZoneInfo
+    zone: Callable[[], ZoneInfo]
     instance: Instance
 
 

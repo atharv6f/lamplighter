@@ -98,7 +98,7 @@ class LinkParts:
     `refusing`, when set, is the text every hello, undo, code, review,
     holders and discard ask is refused with, as in safe mode. `jobs` tells
     a job's session, whose result waiting for a terminal is named to any
-    chat that attaches, with its time in `zone`.
+    chat that attaches, with its time in the zone `zone` gives now.
     `undo` answers a connection that asks for an undo, from its plan to its
     end. `holders()` gives each copy an open run holds, by its id, with that
     run's session, or None while that is not known. `discard` answers a
@@ -124,7 +124,7 @@ class LinkParts:
     status: Callable[[], Awaitable[str]]
     refusing: str | None
     jobs: JobSessions
-    zone: ZoneInfo
+    zone: Callable[[], ZoneInfo]
     undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
     holders: Callable[[], dict[str, str] | None]
     discard: Callable[[TerminalConnection, DiscardAsk], Awaitable[None]]
@@ -382,7 +382,7 @@ class TerminalLink:
             if isinstance(row, Failure):
                 return row
             if row is not None and row.deliver_to == "terminal":
-                lines.append(result_waiting_line(row, self._parts.zone))
+                lines.append(result_waiting_line(row, self._parts.zone()))
         return tuple(lines)
 
     async def _known(self, session_id: str, private: bool) -> str | bool | Failure:

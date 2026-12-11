@@ -159,7 +159,9 @@ def service_parts(
         held.append(built)
         return built
 
-    def telegram(secret: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+    def telegram(
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+    ) -> TelegramChannel:
         transport = outside.api.transport(outside.true_clock, alive)
         channel = CountedTelegram(secret, user_id, zone, clock, transport, counter)
         held.append(channel)
