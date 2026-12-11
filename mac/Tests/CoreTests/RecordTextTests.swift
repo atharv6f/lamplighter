@@ -53,12 +53,17 @@ import Testing
     #expect(RecordText("made-up-id") != RecordText("made-up-ID"))
 }
 
+/// Only the core's text code, the line of reason in the Mac's prompt and
+/// the two views of text take a text's characters out as pieces, and only
+/// the view of a marked text hands pieces to the selectable text.
 @Test func onlyTheTextFilesTakeTheCharactersOut() throws {
     let readers: [String: Set<String>] = [
-        #"\.drawnPieces\b"#: [],
+        #"\.drawnPieces\b"#: ["Screens/Text/RecordTextView.swift"],
         #"\bpieces\((of|ofPlain):"#: [
             "Core/Text/RecordText.swift", "Core/Text/Formatting.swift", "Core/Ask/ReasonLine.swift",
+            "Screens/Text/MarkedTextView.swift",
         ],
+        #"\b(ShownText|SelectableText)\("#: ["Screens/Text/MarkedTextView.swift"],
     ]
     for (pattern, allowed) in readers {
         let regex = try Regex(pattern)

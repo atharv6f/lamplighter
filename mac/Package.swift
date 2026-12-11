@@ -69,6 +69,11 @@ var targets: [Target] = [
         ),
         .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),
         .testTarget(
+            name: "ScreensTests",
+            dependencies: ["Core", "Design", "LinkRecords", "Screens"],
+            swiftSettings: strict
+        ),
+        .testTarget(
             name: "MacAdaptersTests",
             dependencies: ["MacAdapters", "PortChecks", "Ports"],
             swiftSettings: strict
