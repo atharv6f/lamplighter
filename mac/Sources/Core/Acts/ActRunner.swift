@@ -16,6 +16,8 @@ import Ports
     /// Whether an act may be sent now. The app reads it from the source's
     /// state, so with no link nothing is sent and nothing is kept to send.
     let maySend: @MainActor (CallRow) -> Bool
+    /// The controls with an act, told when the Mac goes to sleep.
+    private var controls: [WeakControl] = []
 
     /// Makes the runner of the source whose client this is.
     public init(
@@ -33,7 +35,17 @@ import Ports
     public func control<Params, Returns>(for act: Call<Params, Returns>)
         -> ActControl<Params, Returns>
     {
-        ActControl(act: act, runner: self)
+        let control = ActControl(act: act, runner: self)
+        controls = controls.filter { $0.control != nil } + [WeakControl(control: control)]
+        return control
+    }
+
+    /// The Mac is going to sleep. No act whose last press came before it is
+    /// sent again by itself.
+    public func macWillSleep() {
+        for weak in controls {
+            weak.control?.macWillSleep()
+        }
     }
 
     /// A new request id, made at the press.
@@ -51,14 +63,25 @@ import Ports
     }
 }
 
+/// A control the runner tells of the Mac's sleep.
+@MainActor protocol SleepingMac: AnyObject {
+    func macWillSleep()
+}
+
+/// A control, held so that the runner does not keep it.
+private struct WeakControl {
+    weak var control: (any SleepingMac)?
+}
+
 /// One control's act: what the owner pressed, and where it is.
 ///
 /// While its act is not at an end, the control takes no second press. A new
-/// press is a new act with a new request id.
+/// press is a new act with a new request id. "Try again" after no answer is
+/// not a new press: it sends the same act with the same id.
 @MainActor @Observable
 public final class ActControl<
     Params: Codable & Sendable, Returns: Codable & Sendable
-> {
+>: SleepingMac {
     /// Where the act is.
     public private(set) var state: ActState = .ready
     /// The service's result, once the act is done.
@@ -74,6 +97,17 @@ public final class ActControl<
     @ObservationIgnored private var sends = 0
     /// The wait that belongs to the state, such as a challenge running out.
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// Whether the record the press was made on still has the mark of what
+    /// was shown, as the page that drew it says.
+    @ObservationIgnored private var stillAsShown: @MainActor () -> Bool = { true }
+    /// When the act was first sent, and when the owner last pressed for it,
+    /// on the clock that keeps running in sleep.
+    @ObservationIgnored private var firstSentAt = 0.0
+    @ObservationIgnored private var lastPressAt = 0.0
+    /// Whether the Mac slept since the owner last pressed for the act.
+    @ObservationIgnored private var sleptSincePress = false
+    /// Whether the act was sent again by itself since the owner last pressed.
+    @ObservationIgnored private var repeatedSincePress = false
 
     init(act: Call<Params, Returns>, runner: ActRunner) {
         self.act = act
@@ -81,9 +115,12 @@ public final class ActControl<
     }
 
     /// The owner pressed, with the params as the page drew them, its marks
-    /// of what was shown among them. It returns once the act has an answer,
-    /// or none.
-    public func press(_ params: Params) async {
+    /// of what was shown among them. `stillAsShown` says whether the record
+    /// the press was made on still has those marks. It returns once the act
+    /// has an answer, or none.
+    public func press(
+        _ params: Params, stillAsShown: @escaping @MainActor () -> Bool = { true }
+    ) async {
         guard state.isAtAnEnd else { return }
         result = nil
         guard runner.maySend(act.row) else {
@@ -91,6 +128,9 @@ public final class ActControl<
             return
         }
         pressed = PressedAct(params: params, request: runner.newRequest(), confirm: nil)
+        self.stillAsShown = stillAsShown
+        ownerPressed()
+        firstSentAt = lastPressAt
         await sendOnItsOwn()
     }
 
@@ -103,7 +143,24 @@ public final class ActControl<
         pressed = PressedAct(
             params: held.params, request: held.request,
             confirm: Confirm(challenge: challenge.id))
+        ownerPressed()
         await sendOnItsOwn()
+    }
+
+    /// The owner pressed "Try again" on an act with no answer. The same act
+    /// goes again with the same request id: if the first send was saved, the
+    /// service gives its result.
+    public func tryAgain() async {
+        guard state == .notConfirmed, runner.maySend(act.row) else { return }
+        ownerPressed()
+        await sendOnItsOwn()
+    }
+
+    /// The owner pressed "See what was saved": the act is forgotten, and the
+    /// screen reads its reads again.
+    public func seeWhatWasSaved() {
+        guard state == .notConfirmed else { return }
+        enter(.ended(.forgotten))
     }
 
     /// The owner cancelled the challenge.
@@ -119,6 +176,16 @@ public final class ActControl<
         enter(.ended(.left))
     }
 
+    func macWillSleep() {
+        sleptSincePress = true
+    }
+
+    private func ownerPressed() {
+        lastPressAt = runner.clock.elapsed()
+        sleptSincePress = false
+        repeatedSincePress = false
+    }
+
     /// Sends, and waits for the answer. A caller whose task is cancelled
     /// stops waiting, and the send goes on: an answer on its way never turns
     /// into no answer because a view went away.
@@ -130,7 +197,7 @@ public final class ActControl<
 
     /// Moves to sending in the same turn as the press, so a second press in
     /// that turn finds the act on its way, and sends in a task of its own.
-    private func startSending(then: @escaping @MainActor () -> Void) {
+    private func startSending(then: @escaping @MainActor () -> Void = {}) {
         let before = state
         enter(.sending)
         sends += 1
@@ -191,9 +258,44 @@ public final class ActControl<
         waiting?.cancel()
         waiting = nil
         state = next
-        if case .confirming(let challenge) = next {
+        switch next {
+        case .confirming(let challenge):
             waiting = Task { [weak self] in await self?.runOut(challenge) }
+        case .notConfirmed:
+            waiting = Task { [weak self] in await self?.waitWithNoAnswer() }
+        default:
+            break
         }
+    }
+
+    /// Sends the act once more by itself if the link comes back in time,
+    /// and forgets it once "Try again" has been offered for its whole time.
+    private func waitWithNoAnswer() async {
+        if await mayRepeat() {
+            repeatedSincePress = true
+            // Sending ends this task, which is the wait of the state it leaves.
+            startSending()
+            return
+        }
+        let left = firstSentAt + Limits.tryAgainSeconds - runner.clock.elapsed()
+        guard await runner.clock.wait(seconds: left), state == .notConfirmed else { return }
+        enter(.ended(.forgotten))
+    }
+
+    /// Whether the one repeat by itself may go: within 10 seconds of the
+    /// owner's last press, with no sleep in between, the link back and the
+    /// act allowed, and the record still as the owner saw it.
+    private func mayRepeat() async -> Bool {
+        guard !repeatedSincePress, !sleptSincePress else { return false }
+        let left = lastPressAt + Limits.actRepeatSeconds - runner.clock.elapsed()
+        let row = act.row
+        let back = await holds(within: left, clock: runner.clock) { [runner] in
+            // Whether the act may be sent is read first and always: it is the
+            // observed part, whose change wakes the wait.
+            let allowed = runner.maySend(row)
+            return allowed && runner.client.isConnected
+        }
+        return back && !sleptSincePress && state == .notConfirmed && stillAsShown()
     }
 
     /// Ends the act when the challenge runs out by the app's clock.
