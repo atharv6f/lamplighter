@@ -30,6 +30,9 @@ public enum Limits {
     public static let cannotTalkRetrySeconds = 60.0
     /// The longest socket path macOS takes, from the link's own page.
     public static let socketPathBytes = 103
+    /// How long a reader or a trial copy may take to open its socket after
+    /// it was started.
+    public static let socketOpensSeconds = 10.0
 
     // Acts.
 

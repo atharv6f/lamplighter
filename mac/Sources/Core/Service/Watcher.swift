@@ -75,7 +75,20 @@ private enum Phase: Equatable {
     private let files: any FileFacts
     private let clock: any Clock
     private let socketPath: String
-    private var phase = Phase.connecting
+    private let reader: ReaderKeeper
+    /// The reader runs while the state is "Not running", and only then.
+    private var phase = Phase.connecting {
+        didSet {
+            switch (oldValue, phase) {
+            case (.notRunning, .notRunning): break
+            case (_, .notRunning): changeReader { $0.start() }
+            case (.notRunning, _): changeReader { await $0.stop() }
+            default: break
+            }
+        }
+    }
+    /// The last change to the reader, so each waits for the one before.
+    private var readerChange: Task<Void, Never>?
     /// How a failed `service_state` ended, shown under the band while the
     /// watcher cannot tell starting from not running. Nil once it worked.
     public private(set) var stateStepFailure: StepOutcome?
@@ -88,12 +101,14 @@ private enum Phase: Equatable {
     private var wakeUp: CheckedContinuation<Void, Never>?
     private var timer: Task<Void, Never>?
 
-    /// Makes the watcher of the main source, with the socket's path.
+    /// Makes the watcher of the main source, with the socket's path and the
+    /// keeper of the reader it starts while the service is not running.
     public init(
         source: Source, steps: StepRunner, files: any FileFacts, clock: any Clock,
-        socketPath: String
+        socketPath: String, reader: ReaderKeeper
     ) {
         self.source = source
+        self.reader = reader
         self.steps = steps
         self.files = files
         self.clock = clock
@@ -147,6 +162,15 @@ private enum Phase: Equatable {
     public func setUpDone() {
         guard case .notSetUp = phase else { return }
         tryAgain()
+    }
+
+    private func changeReader(_ change: @escaping @MainActor (ReaderKeeper) async -> Void) {
+        let previous = readerChange
+        let reader = reader
+        readerChange = Task {
+            await previous?.value
+            await change(reader)
+        }
     }
 
     private func startingPhase() -> Phase {

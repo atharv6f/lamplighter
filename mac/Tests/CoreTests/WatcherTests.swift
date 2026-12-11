@@ -66,6 +66,7 @@ private func message(_ method: String, _ params: some Encodable) -> [UInt8] {
     let transport = PipeTransport(listeningOn: [])
     let script = ServiceStateScript()
     let source: Source
+    let reader: ReaderKeeper
     let watcher: Watcher
     private var running: Task<Void, Never>?
 
@@ -76,8 +77,18 @@ private func message(_ method: String, _ params: some Encodable) -> [UInt8] {
         let steps = StepRunner(
             commandPath: commandPath, checkoutFolder: checkout, commands: script, files: tree,
             log: LogList(), notSetUp: { false })
+        let transport = transport
+        let linkClock = linkClock
+        reader = ReaderKeeper(
+            steps: steps, files: tree, ids: CountingIds(), clock: watcherClock,
+            makeSource: {
+                Source(
+                    role: .reader, transport: transport, clock: linkClock, log: LogList(),
+                    appVersion: "0.0.1")
+            })
         watcher = Watcher(
-            source: source, steps: steps, files: tree, clock: watcherClock, socketPath: socket)
+            source: source, steps: steps, files: tree, clock: watcherClock, socketPath: socket,
+            reader: reader)
         tree.add(folder(checkout))
         tree.add(folder(checkout + "/bin"))
         if commandThere {
@@ -431,4 +442,21 @@ private func message(_ method: String, _ params: some Encodable) -> [UInt8] {
     for fields in bad {
         #expect(ServiceStateResult(fields) == nil, "\(fields)")
     }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theReaderRunsWhileTheServiceIsNotRunning() async {
+    let rig = WatcherRig()
+    await rig.script.set(#"{"ok": true, "running": false, "heartbeat_at": "2026-12-11T14:16:00Z"}"#)
+    rig.start()
+    await rig.until { if case .notRunning = rig.watcher.state { true } else { false } }
+    // Nothing in this made-up Mac lets a reader start, so it cannot read.
+    await rig.until { rig.reader.state == .couldNotRead }
+    await rig.script.set(#"{"ok": true, "running": true, "heartbeat_at": null}"#)
+    // Past the two seconds, launchd is asked again and says the process runs.
+    while rig.watcher.state != .starting, !Task.isCancelled {
+        await rig.watcherWaits()
+        rig.watcherClock.advance(by: 5)
+    }
+    await rig.until { rig.reader.state == .off }
+    await rig.stop()
 }
