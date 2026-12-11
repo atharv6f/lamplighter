@@ -6,6 +6,7 @@ import logging
 import os
 from datetime import timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -20,7 +21,6 @@ from lamplighter.app.child_tools import OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
 from lamplighter.app.main import builtin_tooling
-from lamplighter.app.owner import Owner
 from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.app.service import (
     CANCEL_BOUND_S,
@@ -186,7 +186,7 @@ def test_a_store_that_does_not_open_exits_74_and_counts_as_a_crash(
 def test_an_exception_exits_70_and_the_next_start_carries_on(short_tmp: Path) -> None:
     made = served(short_tmp)
 
-    def broken(token: Secret, owner: Owner) -> TelegramChannel:
+    def broken(token: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
         raise RuntimeError("a bug")
 
     assert serve(made.config, dataclasses.replace(made.parts, telegram=broken)) == (

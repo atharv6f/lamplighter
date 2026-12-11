@@ -1,4 +1,11 @@
-"""The file that names you to the service: your Telegram account and your zone."""
+"""The file of your own settings, and of the phone you paired with the service.
+
+Version 2 holds your settings apart from the phone, so the service runs
+with your zone and your settings when no phone is paired. A version 1
+file, which named a Telegram account and a zone and nothing else, is read
+as its zone, its account under `[phone]`, and every other setting at its
+default. The next write saves it as version 2.
+"""
 
 import tomllib
 from dataclasses import dataclass
@@ -7,19 +14,28 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.ports import Failure, is_zone
+from lamplighter.ports.json_value import JsonValue
 
 OWNER_FILE = "owner.toml"
 # Telegram's docs say an id fits in 52 bits.
 MOST_USER_ID = 2**52
 _SOURCE = "Owner"
+_KEYS = frozenset({"v", "zone", "notices_to_phone", "phone"})
+_PHONE_KEYS = frozenset({"telegram_user_id"})
 
 
 @dataclass(frozen=True, slots=True)
 class Owner:
-    """Your Telegram account's numeric id, and the zone your times are shown in."""
+    """Your paired Telegram account, your zone, and whether notices go to the phone.
 
-    telegram_user_id: int
-    zone: str
+    `telegram_user_id` is None when no phone is paired. `zone` is None when
+    you have not set one, and times are then UTC. `notices_to_phone` says
+    a notice that needs you is copied to the paired phone.
+    """
+
+    telegram_user_id: int | None = None
+    zone: str | None = None
+    notices_to_phone: bool = True
 
 
 def zone_of(name: str) -> ZoneInfo | Failure:
@@ -34,24 +50,87 @@ def zone_of(name: str) -> ZoneInfo | Failure:
     return ZoneInfo(name)
 
 
-def read_owner(folder: Path) -> Owner | None | Failure:
-    """Give the owner saved in the store's folder, or None when there is no file."""
+def read_owner(folder: Path) -> Owner | Failure:
+    """Give the owner saved in the store's folder, all defaults with no file."""
     path = folder / OWNER_FILE
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return None
+        return Owner()
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return _invalid(f"{path} cannot be read as TOML.")
-    user_id = data.get("telegram_user_id")
-    zone = data.get("zone")
-    if data.get("v") != 1:
-        return _invalid(f"{path} must have v = 1.")
-    if type(user_id) is not int or not 1 <= user_id <= MOST_USER_ID:
-        return _invalid(f"{path} must have telegram_user_id, from 1 to 2^52.")
-    if not isinstance(zone, str) or isinstance(zone_of(zone), Failure):
-        return _invalid(f"{path} must have zone, a time zone name.")
+    version = data.get("v")
+    if version == 1:
+        return _first_version(path, data)
+    if version == 2:
+        return _second_version(path, data)
+    return _invalid(f"{path} must have v = 2.")
+
+
+def _first_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
+    # The first version needed both, and had nothing else.
+    user_id = _user_id(path, data.get("telegram_user_id"))
+    zone = _zone(path, data.get("zone"))
+    if isinstance(user_id, Failure):
+        return user_id
+    if isinstance(zone, Failure):
+        return zone
+    if user_id is None or zone is None:
+        return _invalid(f"{path} must have telegram_user_id and zone.")
     return Owner(telegram_user_id=user_id, zone=zone)
+
+
+def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
+    # A key the service does not know is refused rather than ignored, so a
+    # misspelt setting is not silently left at its default.
+    unknown = sorted(data.keys() - _KEYS)
+    if unknown:
+        return _invalid(f"{path} has a key the service does not know: {unknown[0]}.")
+    phone = data.get("phone", {})
+    if not isinstance(phone, dict) or phone.keys() - _PHONE_KEYS:
+        return _invalid(f"{path} must have only telegram_user_id under [phone].")
+    notices_to_phone = data.get("notices_to_phone", True)
+    if not isinstance(notices_to_phone, bool):
+        return _invalid(f"{path} must have notices_to_phone true or false.")
+    user_id = _user_id(path, phone.get("telegram_user_id"))
+    zone = _zone(path, data.get("zone"))
+    if isinstance(user_id, Failure):
+        return user_id
+    if isinstance(zone, Failure):
+        return zone
+    return Owner(telegram_user_id=user_id, zone=zone, notices_to_phone=notices_to_phone)
+
+
+def _user_id(path: Path, found: JsonValue | None) -> int | None | Failure:
+    if found is None:
+        return None
+    if type(found) is not int or not 1 <= found <= MOST_USER_ID:
+        return _invalid(f"{path} must have telegram_user_id, from 1 to 2^52.")
+    return found
+
+
+def _zone(path: Path, found: JsonValue | None) -> str | None | Failure:
+    if found is None:
+        return None
+    if not isinstance(found, str) or isinstance(zone_of(found), Failure):
+        return _invalid(f"{path} must have zone, a time zone name.")
+    return found
+
+
+def owner_text(owner: Owner) -> str:
+    """Give the file's text for these settings, at version 2.
+
+    A key whose value is not set is left out. The zone was checked as a
+    zone name, which has no quote or backslash in it, so it needs no
+    escaping.
+    """
+    lines = ["v = 2"]
+    if owner.zone is not None:
+        lines.append(f'zone = "{owner.zone}"')
+    lines.append(f"notices_to_phone = {'true' if owner.notices_to_phone else 'false'}")
+    if owner.telegram_user_id is not None:
+        lines += ["", "[phone]", f"telegram_user_id = {owner.telegram_user_id}"]
+    return "\n".join(lines) + "\n"
 
 
 def write_owner(folder: Path, owner: Owner) -> None | Failure:
@@ -61,11 +140,8 @@ def write_owner(folder: Path, owner: Owner) -> None | Failure:
     one, so a kill leaves either the old file or the new one whole. A drive
     that refuses the write is `unavailable`, and the old file, if any, stays.
     """
-    text = (
-        f'v = 1\ntelegram_user_id = {owner.telegram_user_id}\nzone = "{owner.zone}"\n'
-    )
     try:
-        replace_flushed(folder / OWNER_FILE, text.encode("utf-8"))
+        replace_flushed(folder / OWNER_FILE, owner_text(owner).encode("utf-8"))
     except OSError as error:
         return Failure(
             kind="unavailable",
