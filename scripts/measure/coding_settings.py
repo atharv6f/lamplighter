@@ -66,8 +66,8 @@ def code_table(copies: Path, author: str | None) -> str:
 
 
 @contextmanager
-def coding_settings(name: str, author: str | None) -> Generator[tuple[Own, Config]]:
-    """Make the folder, write the settings with `[code]`, and give them read.
+def measure_folder(name: str) -> Generator[Own]:
+    """Make the measurement's folder, its settings and copies' folder; remove it after.
 
     The folder is made first and alone, so a name already taken stops the
     measurement before anything of another's could be removed.
@@ -78,11 +78,18 @@ def coding_settings(name: str, author: str | None) -> Generator[tuple[Own, Confi
     try:
         own = own_settings(root)
         (root / "copies").mkdir(mode=0o700)
-        with own.settings.open("a") as settings:
-            settings.write(code_table(root / "copies", author))
-        yield own, load_config(own.settings)
+        yield own
     finally:
         shutil.rmtree(root)
+
+
+@contextmanager
+def coding_settings(name: str, author: str | None) -> Generator[tuple[Own, Config]]:
+    """Make the folder, write the settings with `[code]`, and give them read."""
+    with measure_folder(name) as own:
+        with own.settings.open("a") as settings:
+            settings.write(code_table(own.root / "copies", author))
+        yield own, load_config(own.settings)
 
 
 def checkout_problem() -> str | None:
