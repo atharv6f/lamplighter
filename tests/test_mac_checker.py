@@ -49,14 +49,15 @@ def _clean() -> tuple[Saved, list[Outbound]]:
 
 
 def _reply_row_as(saved: Saved, state: str | None) -> Saved:
-    # The reply's row in `state`, or no row for None.
-    question, reply = saved.outbox
+    # The reply's row in `state`, or no row for None; the service's own
+    # rows after them stay as they are.
+    question, reply, *service_rows = saved.outbox
     rows = (
         (question,)
         if state is None
         else (question, dataclasses.replace(reply, state=state))
     )
-    return dataclasses.replace(saved, outbox=rows)
+    return dataclasses.replace(saved, outbox=(*rows, *service_rows))
 
 
 def _reply_held(saved: Saved) -> Saved:
@@ -246,10 +247,10 @@ def test_a_child_s_row_shown_in_its_root_s_chat_breaks_no_rule() -> None:
     saved, frames = _clean()
     child = "sess-child"
     saved = _child(saved, child, {"parent": {"session_id": SESSION}})
-    question, reply = saved.outbox
+    question = saved.outbox[0]
     asked = dataclasses.replace(question.out, out_id="child-q", session_id=child)
     saved = dataclasses.replace(
-        saved, outbox=(question, reply, dataclasses.replace(question, out=asked))
+        saved, outbox=(*saved.outbox, dataclasses.replace(question, out=asked))
     )
     shown = dataclasses.replace(frames[0], text=asked.text)
     assert asked.text == question.out.text

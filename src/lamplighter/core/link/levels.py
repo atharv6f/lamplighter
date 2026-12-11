@@ -7,5 +7,6 @@ one line when that capability's handlers are built.
 from collections.abc import Mapping
 
 from lamplighter.core.link.confirm_level import LevelRow
+from lamplighter.core.link.levels_modes import MODE_LEVELS
 
-LEVELS: Mapping[str, LevelRow] = {}
+LEVELS: Mapping[str, LevelRow] = {**MODE_LEVELS}
