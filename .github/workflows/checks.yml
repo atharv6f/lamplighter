@@ -254,7 +254,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
       - run: make mac-check
-      - run: make mac-ui-test
+      # The runner's screen is small, and its Dock would sit over the
+      # bottom of the trial app's window, where a click meant for the app
+      # opens another one.
+      - run: defaults write com.apple.dock autohide -bool true && killall Dock
+      - id: ui-test
+        run: make mac-ui-test
+      # The UI test keeps a picture of each state it drives the trial app
+      # to, which a picture from a store alone cannot show.
+      - if: always() && steps.ui-test.outcome != 'skipped'
+        run: >-
+          xcrun xcresulttool export attachments --path mac/build/ui-test.xcresult
+          --output-path "$RUNNER_TEMP/ui-test-pictures"
+      - if: always() && steps.ui-test.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-test-pictures
+          path: ${{ runner.temp }}/ui-test-pictures
+          if-no-files-found: ignore
       # The gallery draws each part and compares it with its saved picture.
       # The picture library writes a missing picture in its place and a
       # differing one under SNAPSHOT_ARTIFACTS; both are uploaded, so a
