@@ -1,0 +1,49 @@
+// A picture of each screen and each state that has a fixture: the whole
+// window drawn from the fixture's records put straight into a store, at the
+// size of the canvas's picture. A new fixture gets its picture here with no
+// new code.
+
+import Core
+import Foundation
+import Screens
+import SwiftUI
+import TestKit
+import Testing
+
+/// The fixtures' folder, beside the gallery's.
+private let fixturesFolder = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()  // GalleryTests
+    .deletingLastPathComponent()  // Tests
+    .deletingLastPathComponent()  // Gallery
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures")
+
+/// The fixtures in one of the folders, by name.
+private func fixtures(in folder: String) -> [String] {
+    let names = try? FileManager.default.contentsOfDirectory(
+        atPath: fixturesFolder.appendingPathComponent(folder).path)
+    return (names ?? []).filter { $0.hasSuffix(".json") }.sorted()
+}
+
+@MainActor private func expectWindow(_ file: String, in folder: String) throws {
+    let fixture = try Fixture(
+        contentsOf: fixturesFolder.appendingPathComponent(folder).appendingPathComponent(file))
+    let window = ShellWindow(
+        frame: fixture.pictureFrame(), showsDeveloper: false, startService: {}, backToMine: {}
+    )
+    .frame(height: CGFloat(fixture.app.height))
+    expectPicture(
+        of: window, width: CGFloat(fixture.app.width), named: fixture.screen, in: folder)
+}
+
+@MainActor @Test(arguments: fixtures(in: "screens")) func aPictureOfEachScreen(_ file: String)
+    throws
+{
+    try expectWindow(file, in: "screens")
+}
+
+@MainActor @Test(arguments: fixtures(in: "states")) func aPictureOfEachState(_ file: String)
+    throws
+{
+    try expectWindow(file, in: "states")
+}
