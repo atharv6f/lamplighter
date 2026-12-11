@@ -3,7 +3,9 @@
 // shown, and the shell's place. The owner's app and the trial app each make
 // one; the window draws from it alone.
 
+import Foundation
 import LinkRecords
+import Ports
 
 /// The facts the window's shell is drawn from.
 @MainActor public struct ShellFrame {
@@ -19,11 +21,13 @@ import LinkRecords
     public let acts: ActRunner?
     /// Where the shell is in the window.
     public let navigation: Navigation
+    /// The app's clock, for what a page says about the time of day.
+    private let clock: any Clock
 
     /// Gathers the facts.
     public init(
         source: Source, shell: ShellSource, state: WatcherState, main: Source, acts: ActRunner?,
-        navigation: Navigation
+        navigation: Navigation, clock: any Clock
     ) {
         self.source = source
         self.shell = shell
@@ -31,6 +35,7 @@ import LinkRecords
         self.main = main
         self.acts = acts
         self.navigation = navigation
+        self.clock = clock
     }
 
     /// Whether the counts and dots are current: while the service shown is
@@ -42,6 +47,11 @@ import LinkRecords
         case .main: isUp(state)
         case .trial: isUp(.linkedState(of: source.store))
         }
+    }
+
+    /// The time now, on the app's clock.
+    public func now() -> Date {
+        clock.now()
     }
 
     /// The zone every time on the page is drawn in, from the source shown.
@@ -67,7 +77,7 @@ extension OwnersApp {
         let (source, shell) = drawn
         return ShellFrame(
             source: source, shell: shell, state: watcher.state, main: main,
-            acts: acts(for: source), navigation: navigation)
+            acts: acts(for: source), navigation: navigation, clock: ports.clock)
     }
 }
 
