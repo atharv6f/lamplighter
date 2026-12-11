@@ -69,3 +69,15 @@ def test_the_service_starts_on_a_store_with_the_settings_in_use(
     monkeypatch.setattr(own_service, "subprocess", SimpleNamespace(Popen=popen))
     own_service.start_service(own)
     assert active == [_draft_id(own)]
+
+
+def test_a_store_with_another_config_in_use_stops_the_measurement(
+    tmp_path: Path,
+) -> None:
+    own = own_settings(tmp_path)
+    put_in_use(own)
+    text = own.settings.read_text()
+    own.settings.write_text(text.replace("max_steps = 40", "max_steps = 41", 1))
+    with pytest.raises(SystemExit, match="has config .* in use"):
+        put_in_use(own)
+    assert len(_rows(own)) == 1
