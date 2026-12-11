@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"open": "home"},
+    {"start_chat": "Plan a made-up weekend trip to the coast"}
+  ]
+}
