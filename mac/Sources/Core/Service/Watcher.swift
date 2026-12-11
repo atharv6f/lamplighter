@@ -57,6 +57,21 @@ public enum CannotTalk: Sendable, Equatable {
     case socketFolder(SocketFolderProblem)
 }
 
+extension WatcherState {
+    /// The state of a source that is linked, from its store: catching up
+    /// until the stream has caught up, then what the status says. A lost
+    /// connection clears the store's mark, so it reads as catching up again.
+    @MainActor public static func linkedState(of store: Store) -> WatcherState {
+        guard store.caughtUp, let status = store.status else { return .catchingUp }
+        switch status.state {
+        case .reading: return .reading
+        case .serving: return .serving
+        case .safeMode: return .safeMode
+        default: return .notKnown(status.state)
+        }
+    }
+}
+
 /// Where the watcher is, with the link's own state left to the store.
 private enum Phase: Equatable {
     case notSetUp(NotSetUp)
@@ -130,13 +145,7 @@ private enum Phase: Equatable {
     }
 
     private var linkedState: WatcherState {
-        guard source.store.caughtUp, let status = source.store.status else { return .catchingUp }
-        switch status.state {
-        case .reading: return .reading
-        case .serving: return .serving
-        case .safeMode: return .safeMode
-        default: return .notKnown(status.state)
-        }
+        .linkedState(of: source.store)
     }
 
     /// Runs until its task is cancelled. "Not set up" is never remembered:
