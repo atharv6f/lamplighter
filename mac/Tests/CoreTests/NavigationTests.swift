@@ -1,0 +1,63 @@
+// A shell's place in the window: the top route, the pages opened from it,
+// "Back", and leaving a chat the service deleted.
+
+import LinkRecords
+import Testing
+
+@testable import Core
+
+private let chat = SessionId(rawValue: "made-up-session")
+private let other = SessionId(rawValue: "another-made-up-session")
+private let run = RunId(rawValue: "made-up-run")
+
+@MainActor @Test func backWalksThePagesOpenedFromTheTopRoute() {
+    let navigation = Navigation()
+    #expect(navigation.current == .home)
+    #expect(!navigation.canGoBack)
+    navigation.openTop(.settings(.general))
+    navigation.open(.settings(.protections))
+    navigation.open(.settings(.signedConfirmation))
+    #expect(navigation.current == .settings(.signedConfirmation))
+    navigation.back()
+    #expect(navigation.current == .settings(.protections))
+    navigation.back()
+    #expect(navigation.current == .settings(.general))
+    #expect(!navigation.canGoBack)
+    navigation.back()
+    #expect(navigation.current == .settings(.general))
+}
+
+@MainActor @Test func aTopRouteForgetsThePagesOpenedBefore() {
+    let navigation = Navigation()
+    navigation.open(.chat(chat))
+    navigation.openTop(.jobs)
+    #expect(navigation.trail == [.jobs])
+}
+
+@MainActor @Test func aDeletedChatAnywhereInTheTrailSendsTheShellHome() {
+    let navigation = Navigation(top: .chat(chat))
+    navigation.open(.runChanges(chat, run))
+    navigation.open(.settings(.general))
+    navigation.sessionDeleted(chat)
+    #expect(navigation.trail == [.home])
+    #expect(navigation.leftADeletedChat)
+    navigation.open(.jobs)
+    #expect(!navigation.leftADeletedChat)
+}
+
+@MainActor @Test func anotherChatsDeletionLeavesTheShellWhereItIs() {
+    let navigation = Navigation(top: .chat(chat))
+    navigation.sessionDeleted(other)
+    #expect(navigation.trail == [.chat(chat)])
+    #expect(!navigation.leftADeletedChat)
+}
+
+@Test func eachRouteThatShowsASessionNamesIt() {
+    let item = ItemId(rawValue: "made-up-item")
+    for route: Route in [
+        .chat(chat), .runStep(chat, run, item), .runChanges(chat, run), .undoPlan(chat, run),
+    ] {
+        #expect(route.session == chat, "\(route)")
+    }
+    #expect(Route.home.session == nil)
+}
