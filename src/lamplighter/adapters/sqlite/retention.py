@@ -1,7 +1,8 @@
 """Exports, deletes and measures whole sessions in the store's SQLite file.
 
-These sit outside the ports: deleting a session touches four tables in one
-transaction, and only the owner of the file can do that.
+These sit outside the ports: deleting a session touches every table that
+holds a row of it in one transaction, and only the owner of the file can
+do that.
 """
 
 import hashlib
@@ -9,7 +10,7 @@ import os
 import re
 import shutil
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -17,6 +18,8 @@ from typing import Any, cast
 from lamplighter.adapters.drive import flush_folder, is_full, write_flushed
 from lamplighter.adapters.sqlite.copied_blobs import listed_blobs
 from lamplighter.adapters.sqlite.errors import damaged
+from lamplighter.adapters.sqlite.event_log import insert_events, last_seq
+from lamplighter.adapters.sqlite.outbox import insert_outbound
 from lamplighter.adapters.sqlite.saved_handle import handle_of
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
@@ -26,27 +29,52 @@ from lamplighter.ports import (
     BlobStore,
     Clock,
     Failure,
+    NewEvent,
+    Outbound,
+    check_append,
+    check_enqueue,
     is_blob_damage,
     is_id,
     read_saved_json,
     saved_json,
+    service_session_id,
+    side_log_id,
     utc_text,
 )
 
 _SOURCE = "retention/sqlite"
 
-# Format 3 added the outbox columns `reason` and `approval_id`, and format 4
-# the inbox column `taken_back`.
-EXPORT_FORMAT = 4
+# Format 3 added the outbox columns `reason` and `approval_id`, format 4
+# the inbox column `taken_back`, and format 5 the side log's events.
+EXPORT_FORMAT = 5
+
+MANIFEST = "manifest.json"
+
+# An inbox row not yet routed that is for a session: its conversation is the
+# session, as a terminal's message names it, or a chat whose current session
+# it is. Both "?" stand for the session's id.
+_UNROUTED_FOR = (
+    "routed_session_id IS NULL AND (json_extract(inbound, '$.conversation') = ?"
+    " OR EXISTS (SELECT 1 FROM conversations AS c WHERE c.session_id = ?"
+    " AND c.channel = inbox.channel"
+    " AND c.conversation = json_extract(inbox.inbound, '$.conversation')))"
+)
+
+# How many of the session's messages wait to be read, not taken back.
+_WAITING = f"SELECT count(*) FROM inbox WHERE taken_back = 0 AND {_UNROUTED_FOR}"
+
+# The session's inbox rows: those routed to it, and those taken back that
+# no run has used up yet, which hold its words too.
+_INBOX_OF = f"routed_session_id = ? OR (taken_back = 1 AND {_UNROUTED_FOR})"
 
 # Each table's rows of one session, and the columns that hold saved JSON.
 # An export writes those columns as nested values, not as text inside text.
+# The side log's rows are read by its own id, which `_id_of` gives.
 _SESSION_ROWS = {
     "events.jsonl": "SELECT * FROM events WHERE session_id = ? ORDER BY seq",
+    "side_log.jsonl": "SELECT * FROM events WHERE session_id = ? ORDER BY seq",
     "effects.jsonl": "SELECT * FROM effects WHERE session_id = ? ORDER BY effect_id",
-    "inbox.jsonl": (
-        "SELECT * FROM inbox WHERE routed_session_id = ? ORDER BY inbox_id"
-    ),
+    "inbox.jsonl": f"SELECT * FROM inbox WHERE {_INBOX_OF} ORDER BY inbox_id",
     "outbox.jsonl": "SELECT * FROM outbox WHERE session_id = ? ORDER BY outbox_id",
 }
 _JSON_COLUMNS = frozenset(
@@ -96,6 +124,7 @@ class ExportReport:
     effects: int
     inbox: int
     outbox: int
+    side_log: int
     blobs: tuple[str, ...]
     files_sha256: Mapping[str, str]
     blobs_gone: tuple[str, ...] = ()
@@ -115,6 +144,20 @@ class DeleteReport:
     log_cleared: bool
     packets: Path
     packets_removed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DeletedNotice:
+    """What a delete saves in the service's own session, built by its caller.
+
+    `started` is that session's first event, written only when the session
+    has none yet. `deleted` is the `session_deleted` event and `notice` the
+    Mac's outbox row it names.
+    """
+
+    started: NewEvent
+    deleted: NewEvent
+    notice: Outbound
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,7 +193,7 @@ class SizeReport:
 
 @dataclass(frozen=True, slots=True)
 class _SessionTexts:
-    """The four export files of one session, as text, and what they hold."""
+    """The export files of one session, as text, and what they hold."""
 
     texts: dict[str, str]
     counts: dict[str, int]
@@ -215,25 +258,77 @@ async def export_session(
         "effects": rows.counts["effects.jsonl"],
         "inbox": rows.counts["inbox.jsonl"],
         "outbox": rows.counts["outbox.jsonl"],
+        "side_log": rows.counts["side_log.jsonl"],
         "blobs": list(copied),
         "blobs_gone": list(gone),
         "sha256": files_sha256,
     }
     try:
-        write_flushed(folder / "manifest.json", (saved_json(manifest) + "\n").encode())
+        write_flushed(folder / MANIFEST, (saved_json(manifest) + "\n").encode())
         flush_folder(folder)
     except OSError as error:
         return _os_failure(error)
+    return _report_of(folder, manifest)
+
+
+def export_folder_name(session_id: str, request_id: str) -> str:
+    """Name the folder of an export a request asked for.
+
+    The first 8 characters of the session's id and of the request's, so a
+    request tried again names the same folder.
+    """
+    return f"{session_id[:8]}-{request_id[:8]}"
+
+
+async def export_for_request(
+    connection: sqlite3.Connection,
+    blobs: BlobStore,
+    session_id: str,
+    folder: Path,
+    clock: Clock,
+) -> ExportReport | Failure:
+    """Export one session into a folder named from a request, once.
+
+    A folder with a manifest holds a whole export, the first try's, and it
+    is used as it is. A folder without one was left by a try cut off part
+    way, so it is removed and the export written again. Whether the rows
+    still match a whole export is for the delete to check, as it does for
+    any export.
+    """
+    if (folder / MANIFEST).is_file():
+        return _found_export(folder, session_id)
+    if folder.exists():
+        try:
+            shutil.rmtree(folder)
+        except OSError as error:
+            return _os_failure(error)
+    return await export_session(connection, blobs, session_id, folder, clock)
+
+
+def _found_export(folder: Path, session_id: str) -> ExportReport | Failure:
+    try:
+        manifest = read_saved_json((folder / MANIFEST).read_text("utf-8"))
+    except (OSError, ValueError):
+        return _invalid(f"The manifest in {folder} does not read.")
+    if not isinstance(manifest, dict) or manifest.get("session_id") != session_id:
+        return _invalid(f"The export in {folder} is not of session {session_id}.")
+    if manifest.get("format") != EXPORT_FORMAT:
+        return _invalid(f"The export in {folder} was written by other code.")
+    return _report_of(folder, cast(dict[str, Any], manifest))
+
+
+def _report_of(folder: Path, manifest: Mapping[str, Any]) -> ExportReport:
     return ExportReport(
         folder=str(folder),
-        last_seq=rows.last_seq,
-        events=rows.counts["events.jsonl"],
-        effects=rows.counts["effects.jsonl"],
-        inbox=rows.counts["inbox.jsonl"],
-        outbox=rows.counts["outbox.jsonl"],
-        blobs=copied,
-        files_sha256=files_sha256,
-        blobs_gone=gone,
+        last_seq=manifest["last_seq"],
+        events=manifest["events"],
+        effects=manifest["effects"],
+        inbox=manifest["inbox"],
+        outbox=manifest["outbox"],
+        side_log=manifest["side_log"],
+        blobs=tuple(manifest["blobs"]),
+        files_sha256=dict(manifest["sha256"]),
+        blobs_gone=tuple(manifest["blobs_gone"]),
     )
 
 
@@ -244,24 +339,23 @@ async def delete_session(
     export_to: Path,
     clock: Clock,
     audit_dir: Path,
+    told: Callable[[ExportReport], DeletedNotice],
+    max_record_bytes: int,
 ) -> DeleteReport | Failure:
-    """Export one session, then delete its events, effects, inbox and outbox rows.
+    """Export one session, then delete it by `delete_rows` in one transaction.
 
-    The outbox rows take their native ids with them, and a conversation
-    whose current session it was has none.
+    `told` gives what the service's own session saves about the delete,
+    from the export, and `max_record_bytes` bounds it as the log and the
+    outbox bound any row.
 
     After the delete commits, the session's audit packets go too: its
     folder in `audit_dir`. Its labels stay in the ledger without their
     text. The audit writes a packet before it reads the session again, so
     either this removes the packet or the audit sees the session gone.
 
-    A session that is unfinished, has an effect not yet settled, has a
-    message to you still waiting to be sent, or is a job's run whose
-    occurrence is not settled, is refused, because an open question about
-    the world must be settled before its record goes. Inside its transaction
-    the delete builds the export's texts again from the rows as they now
-    are. If anything was added or changed since the export, it deletes
-    nothing and gives `conflict`. Blobs are not touched here: the sweep removes them.
+    The refusals of `delete_rows` are checked before the export too, so a
+    session that cannot be deleted is not exported. Blobs are not touched
+    here: the sweep removes them.
     """
     refused = read(connection, _SOURCE, lambda c: _refusal(c, session_id))
     if refused is not None:
@@ -269,34 +363,12 @@ async def delete_session(
     exported = await export_session(connection, blobs, session_id, export_to, clock)
     if isinstance(exported, Failure):
         return exported
-
-    def body(c: sqlite3.Connection) -> int | Failure:
-        # The refusal ran before the export. Anything that could change its
-        # answer since, a run mark, an effect or an outbox row, changes the
-        # texts too.
-        now = _session_texts(c, session_id)
-        if isinstance(now, Failure):
-            return now
-        hashes_now = {name: _sha256(text) for name, text in now.texts.items()}
-        if hashes_now != exported.files_sha256:
-            return Failure(
-                kind="conflict",
-                effect="none",
-                message="The session changed after it was exported. Nothing was"
-                " deleted. Export it again.",
-                source=_SOURCE,
-            )
-        c.execute("DELETE FROM events WHERE session_id = ?", (session_id,))
-        c.execute("DELETE FROM effects WHERE session_id = ?", (session_id,))
-        c.execute("DELETE FROM inbox WHERE routed_session_id = ?", (session_id,))
-        c.execute("DELETE FROM outbox WHERE session_id = ?", (session_id,))
-        # The native ids are a copy of what the outbox's receipts hold.
-        c.execute("DELETE FROM sent_native_ids WHERE session_id = ?", (session_id,))
-        # A conversation whose current session goes starts a new one.
-        c.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,))
-        return now.last_seq
-
-    deleted = write(connection, _SOURCE, body)
+    notice = told(exported)
+    deleted = write(
+        connection,
+        _SOURCE,
+        lambda c: delete_rows(c, session_id, exported, notice, max_record_bytes),
+    )
     if isinstance(deleted, Failure):
         return deleted
     packets = audit_dir / session_id
@@ -306,6 +378,104 @@ async def delete_session(
         packets=packets,
         packets_removed=_remove_folder(packets),
     )
+
+
+def delete_rows(
+    c: sqlite3.Connection,
+    session_id: str,
+    exported: ExportReport,
+    told: DeletedNotice,
+    max_record_bytes: int,
+) -> int | Failure:
+    """Delete every row of one session, and save that it went, inside one transaction.
+
+    It runs inside a write transaction its caller opened. When it gives a
+    Failure the caller rolls back, as `write` does, since it may have
+    written part of the change by then. It removes the
+    session's events, effects, inbox and outbox rows, the native ids its
+    outbox rows took, the conversations whose current session it was, its
+    side log's events, and its rows of `act_requests` and `operations`,
+    which can hold its words. In the same transaction it saves
+    `told.deleted` in the service's own session, after `told.started` when
+    that session has no event yet, and enqueues `told.notice`. So the record
+    that a session was deleted is never in the store without the delete.
+
+    It gives `conflict`, naming the check in `detail["check"]`, for a
+    session with a run that did not end (`open_run`), an effect not yet
+    settled (`effects`), a message to you not yet sent (`unsent`), a job's
+    run not yet settled (`occurrences`), or a message of it still waiting
+    in the inbox (`waiting_message`): an open question about the world must
+    be settled before its record goes. It also gives `conflict` when the
+    session's rows no longer match `exported`, because something was added
+    or changed since the export. It gives the session's last seq.
+
+    It removes the session's rows of `act_requests`, so a caller that saves
+    its own request with the session's id saves it after this returns.
+    """
+    saved = _save_told(c, told, max_record_bytes)
+    if saved is not None:
+        return saved
+    return remove_session(c, session_id, exported.files_sha256)
+
+
+def remove_session(
+    c: sqlite3.Connection, session_id: str, export_sha256: Mapping[str, str]
+) -> int | Failure:
+    """Remove every row of one session inside the caller's transaction.
+
+    The checks and the rows are those `delete_rows` gives; this saves no
+    record of the delete, which its caller writes in the same transaction.
+    `export_sha256` is the export's list of each file and its hash. It
+    gives the session's last seq.
+    """
+    refused = _refusal(c, session_id)
+    if refused is not None:
+        return refused
+    now = _session_texts(c, session_id)
+    if isinstance(now, Failure):
+        return now
+    hashes_now = {name: _sha256(text) for name, text in now.texts.items()}
+    if hashes_now != dict(export_sha256):
+        return Failure(
+            kind="conflict",
+            effect="none",
+            message="The session changed after it was exported. Nothing was"
+            " deleted. Export it again.",
+            source=_SOURCE,
+            detail={"check": "changed_since_export"},
+        )
+    side_log = side_log_id(session_id)
+    c.execute("DELETE FROM events WHERE session_id IN (?, ?)", (session_id, side_log))
+    c.execute("DELETE FROM effects WHERE session_id = ?", (session_id,))
+    # Before the conversations go, since a taken-back row is found by them.
+    c.execute(f"DELETE FROM inbox WHERE {_INBOX_OF}", (session_id,) * 3)
+    c.execute("DELETE FROM outbox WHERE session_id = ?", (session_id,))
+    # The native ids are a copy of what the outbox's receipts hold.
+    c.execute("DELETE FROM sent_native_ids WHERE session_id = ?", (session_id,))
+    # A conversation whose current session goes starts a new one. The
+    # phone's current session is one of these rows.
+    c.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,))
+    c.execute("DELETE FROM act_requests WHERE session_id = ?", (session_id,))
+    c.execute("DELETE FROM operations WHERE session_id = ?", (session_id,))
+    return now.last_seq
+
+
+def _save_told(
+    c: sqlite3.Connection, told: DeletedNotice, max_record_bytes: int
+) -> Failure | None:
+    # The same checks and statements the log and the outbox use. The seq is
+    # read here, inside the transaction, because a running service can
+    # write the service's session from its own process.
+    service = service_session_id()
+    newest = last_seq(c, service)
+    events = (told.deleted,) if newest else (told.started, told.deleted)
+    refused = check_append(service, events, newest, max_record_bytes, _SOURCE)
+    if refused is None:
+        refused = check_enqueue(told.notice, max_record_bytes, _SOURCE)
+    if refused is not None:
+        return refused
+    insert_events(c, service, newest, events)
+    return insert_outbound(c, told.notice, told.deleted.at)
 
 
 def _remove_folder(folder: Path) -> bool:
@@ -408,37 +578,68 @@ _LARGEST_SESSIONS = (
 def _refusal(c: sqlite3.Connection, session_id: str) -> Failure | None:
     if not is_id(session_id):
         return _invalid("The session id breaks the id rule.")
+    if session_id == service_session_id():
+        return _invalid("The service's own session holds its notices to you.")
     mark = c.execute(
         "SELECT type FROM events WHERE session_id = ? AND type IN (?, ?)"
         " ORDER BY seq DESC LIMIT 1",
         (session_id, RUN_STARTED, RUN_END),
     ).fetchone()
     if mark is not None and mark[0] == RUN_STARTED:
-        return _refused(f"The session {session_id} has a run that did not end.")
-    (open_effects,) = c.execute(
+        return _refused(
+            "open_run", f"The session {session_id} has a run that did not end."
+        )
+    for check, sql, message in _OPEN_WORK:
+        # Each "?" of a check stands for the session's id.
+        (count,) = c.execute(sql, (session_id,) * sql.count("?")).fetchone()
+        if count:
+            return _refused(check, message.format(session_id))
+    return None
+
+
+# Each check after the run's: its name, a count of the session's rows that
+# hold it open, and what the refusal says.
+_OPEN_WORK = (
+    (
+        "effects",
         "SELECT count(*) FROM effects WHERE session_id = ?"
         " AND state IN ('intended', 'unknown')",
-        (session_id,),
-    ).fetchone()
-    if open_effects:
-        return _refused(f"The session {session_id} has effects not yet settled.")
-    (unsent,) = c.execute(
+        "The session {} has effects not yet settled.",
+    ),
+    (
+        "unsent",
         "SELECT count(*) FROM outbox WHERE session_id = ?"
         " AND state IN ('pending', 'sending')",
-        (session_id,),
-    ).fetchone()
-    if unsent:
-        return _refused(f"The session {session_id} has a message not yet sent.")
-    (unsettled,) = c.execute(
+        "The session {} has a message not yet sent.",
+    ),
+    # The ticker puts a job's brief in again for a session with no events,
+    # so deleting it before its row settles would run it twice.
+    (
+        "occurrences",
         "SELECT count(*) FROM occurrences WHERE session_id = ?"
         " AND state IN ('running', 'waiting')",
-        (session_id,),
-    ).fetchone()
-    if unsettled:
-        # The ticker puts a job's brief in again for a session with no
-        # events, so deleting it before its row settles would run it twice.
-        return _refused(f"The session {session_id} is a job run not yet settled.")
-    return None
+        "The session {} is a job run not yet settled.",
+    ),
+    # A message not yet routed names its session as its conversation, or
+    # names a chat whose current session it is. Routed after the delete, it
+    # would bring the session back with its first message missing. A
+    # message taken back is used up with no run, so it holds nothing open.
+    (
+        "waiting_message",
+        _WAITING,
+        "The session {} has a message still waiting to be read.",
+    ),
+)
+
+
+def has_waiting_message(c: sqlite3.Connection, session_id: str) -> bool:
+    """Say whether a message of the session waits in the inbox, not taken back.
+
+    It is the delete's own `waiting_message` check, for a caller that must
+    know it inside its transaction.
+    """
+    (count,) = c.execute(_WAITING, (session_id,) * _WAITING.count("?")).fetchone()
+    return count > 0
 
 
 def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Failure:
@@ -448,7 +649,8 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
     recipes: list[object] = []
     last_seq = 0
     for name, sql in _SESSION_ROWS.items():
-        cursor = c.execute(sql, (session_id,))
+        # Each "?" of a query stands for the stream's id.
+        cursor = c.execute(sql, (_id_of(name, session_id),) * sql.count("?"))
         columns = [description[0] for description in cursor.description]
         try:
             rows = [_plain_row(columns, row) for row in cursor.fetchall()]
@@ -470,6 +672,12 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
         named=frozenset(_HEX_RUN.findall("".join(texts.values()))),
         recipes=tuple(recipes),
     )
+
+
+def _id_of(name: str, session_id: str) -> str:
+    # The side log is a stream of its own, kept under an id worked out from
+    # the session's.
+    return side_log_id(session_id) if name == "side_log.jsonl" else session_id
 
 
 def _plain_row(columns: list[str], row: tuple[Any, ...]) -> dict[str, Any]:
@@ -539,6 +747,9 @@ async def _write_export(
     """
     try:
         folder.mkdir(mode=0o700, parents=True)
+        # The folder's own entry must outlast a power cut too, since the
+        # rows go once the export is written.
+        flush_folder(folder.parent)
         (folder / "blobs").mkdir(mode=0o700)
         for name, text in rows.texts.items():
             write_flushed(folder / name, text.encode("utf-8"))
@@ -580,8 +791,14 @@ def _invalid(message: str) -> Failure:
     return Failure(kind="invalid_input", effect="none", message=message, source=_SOURCE)
 
 
-def _refused(message: str) -> Failure:
-    return Failure(kind="conflict", effect="none", message=message, source=_SOURCE)
+def _refused(check: str, message: str) -> Failure:
+    return Failure(
+        kind="conflict",
+        effect="none",
+        message=message,
+        source=_SOURCE,
+        detail={"check": check},
+    )
 
 
 def _os_failure(error: OSError) -> Failure:

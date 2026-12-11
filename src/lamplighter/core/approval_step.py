@@ -486,6 +486,22 @@ def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
     return kind is not None and kind.name == READ_PAGES
 
 
+def answered_payload(approval_id: str, answer: str, by: str) -> JsonObject:
+    """Give the payload of the event that answers a question.
+
+    No answer yet comes from a channel that saves its own name, says it was
+    unexpected, or brings a proof, so those are written empty.
+    """
+    return {
+        "approval_id": approval_id,
+        "answer": answer,
+        "answered_by": by,
+        "channel": None,
+        "unexpected": False,
+        "proof": None,
+    }
+
+
 def _answered_at_once(
     approval_id: str,
     action: Action,
@@ -511,7 +527,7 @@ def _answered_at_once(
             if _starts_reader_on_fixtures(action, spec):
                 refused = False
             answer, by = ("no" if refused else "yes"), "bench"
-    return {"approval_id": approval_id, "answer": answer, "answered_by": by}
+    return answered_payload(approval_id, answer, by)
 
 
 async def enqueue_question(
@@ -557,11 +573,7 @@ async def save_answer(
     """
     request = _request_of(move.call)
     inbound = move.row.inbound
-    answered: JsonObject = {
-        "approval_id": request.approval_id,
-        "answer": move.answer,
-        "answered_by": "you",
-    }
+    answered = answered_payload(request.approval_id, move.answer, "you")
     event = in_run(
         view,
         utc_text(deps.clock.now()),

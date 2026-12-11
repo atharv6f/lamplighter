@@ -451,3 +451,21 @@ def test_a_session_is_unfinished_while_its_last_undo_has_not_ended(
 
 def test_an_empty_log_has_no_sessions(log: EventLog) -> None:
     assert run(log.sessions(None)) == ()
+
+
+def test_the_head_is_zero_before_any_event(log: EventLog) -> None:
+    assert run(log.head()) == 0
+
+
+def test_the_head_is_the_newest_position_and_nothing_is_tailed_after_it(
+    log: EventLog,
+) -> None:
+    run(log.append("sess-a", [note("one"), note("two")], 0))
+    run(log.append("sess-b", [note("three")], 0))
+    newest = events_of(run(log.tail(0, 10)))[-1].pos
+    head = run(log.head())
+    assert isinstance(head, int)
+    assert head == newest
+    assert events_of(run(log.tail(newest, 10))) == ()
+    run(log.append("sess-a", [note("four")], 2))
+    assert texts(events_of(run(log.tail(head, 10)))) == ["four"]

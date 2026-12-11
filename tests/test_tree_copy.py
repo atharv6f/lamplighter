@@ -1,10 +1,12 @@
 """The copy of the work folder before a command, and the manifests of its undo."""
 
 import asyncio
+import errno
 import hashlib
 import json
 import os
 import stat
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -485,6 +487,24 @@ def test_an_after_manifest_the_store_fails_keeps_the_result_with_no_undo(
     assert (result.text, result.undo) == ("[exit code 0]\nMade-up output.\n", None)
 
 
+def _holds_any_name() -> bool:
+    # A Mac's disk refuses a name that is not UTF-8, so no work folder
+    # there can hold one. The tests' folders are made under the system's
+    # temporary folder.
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            fd = os.open(os.fsencode(folder) + b"/\xe9", os.O_WRONLY | os.O_CREAT)
+        except OSError as error:
+            if error.errno == errno.EILSEQ:
+                return False
+            raise
+        os.close(fd)
+        return True
+
+
+@pytest.mark.skipif(
+    not _holds_any_name(), reason="this disk refuses a name that is not UTF-8"
+)
 def test_a_name_that_is_not_utf_8_is_kept_exactly(work: Path) -> None:
     name = b"caf\xe9.txt"
     fd = os.open(os.fsencode(work) + b"/" + name, os.O_WRONLY | os.O_CREAT, 0o600)

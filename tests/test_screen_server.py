@@ -209,9 +209,15 @@ def test_a_leftover_that_holds_on_through_sigterm_is_killed(tmp_path: Path) -> N
     port = Glance()
     program = tmp_path / "env" / "bin" / "python"
     program.parent.mkdir(parents=True)
-    program.write_text("#!/bin/sh\ntrap '' TERM\nwhile :; do sleep 0.1; done\n")
+    program.write_text(
+        "#!/bin/sh\ntrap '' TERM\necho ready\nwhile :; do sleep 0.1; done\n"
+    )
     program.chmod(0o755)
-    port.holder = subprocess.Popen([str(program)], stdout=subprocess.DEVNULL)
+    port.holder = subprocess.Popen([str(program)], stdout=subprocess.PIPE)
+    # A SIGTERM sent before the shell has read its trap would end it. A
+    # Mac starts the shell slowly enough for that to happen.
+    assert port.holder.stdout is not None
+    assert port.holder.stdout.readline() == b"ready\n"
     port.line = f"{program} -m mlx_lm.server --port 9945"
     child = started(made_up_parts(tmp_path, port, Tries(failures=0)))
     assert isinstance(child, subprocess.Popen)

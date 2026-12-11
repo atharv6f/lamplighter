@@ -8,12 +8,25 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request stops the run of the push before it. A run
-# on main has a group of its own, so it is never stopped: it is the run
-# that leaves no job out.
+# A new push to a pull request stops the run of the push before it.
+#
+# Runs on main share one group and are never stopped once they start: each
+# is the run that leaves no job out. While one runs, GitHub keeps only the
+# newest push waiting and cancels any older waiting run. The newest commit
+# holds every older one, so its run checks them all, and a burst of merges
+# costs two runs instead of one each. Re-run jobs only on main's newest
+# run: a re-run of an older one joins the group and takes the newest one's
+# place in the wait.
+#
+# Every job below has a time limit, at least twice the longest a passing
+# run of it took in the week before 2026-12-11, so a hung job stops within
+# the hour and holds neither a machine nor main's group. Without one, GitHub
+# stops a job after six hours. The limit counts only time on a machine, not
+# the wait for one. GitHub shows a job stopped by its limit as cancelled,
+# with its steps started; a job that never got a machine has none.
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Says which of the jobs below this run needs. A push to main needs them
@@ -21,7 +34,9 @@ jobs:
   # A job is skipped only on a `no`, so it runs if this one gave no answer.
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
+      python: ${{ steps.needed.outputs.python }}
       containers: ${{ steps.needed.outputs.containers }}
       simulation: ${{ steps.needed.outputs.simulation }}
       bench: ${{ steps.needed.outputs.bench }}
@@ -45,7 +60,10 @@ jobs:
   # The account runs about 20 jobs at once and the rest wait their turn,
   # so the splits are kept few.
   lint:
+    needs: changes
+    if: needs.changes.outputs.python != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -53,7 +71,10 @@ jobs:
       - run: make lint
 
   tests:
+    needs: changes
+    if: needs.changes.outputs.python != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -64,12 +85,14 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest -q --split "${{ matrix.split }}/3"
 
-  # The wall needs macOS's sandbox-exec, so its tests run on a Mac. It asks
-  # for its Mac at once and on every run: GitHub's Macs are few, a job can
-  # wait a long time for one, and only a pull request of docs alone could
-  # go without it.
+  # The wall needs macOS's sandbox-exec, so its tests run on a Mac. A pull
+  # request that changes only the Mac app's own files skips it, and frees
+  # one of the account's five Macs for the app's own jobs.
   wall:
+    needs: changes
+    if: needs.changes.outputs.python != 'no'
     runs-on: macos-latest
+    timeout-minutes: 30
     # The Python that uv downloads for macOS links an SQLite older than the
     # store's floor. Homebrew's links Homebrew's SQLite, as on the Mac the
     # harness is made for.
@@ -81,7 +104,13 @@ jobs:
       - run: brew install python@3.13 sqlite
       - run: $UV_PYTHON -c "import sqlite3; print(sqlite3.sqlite_version)"
       - run: uv sync --locked
-      - run: uv run pytest -q -m "sandbox and not crash"
+      # A test that hangs is stopped after five minutes, with the stack of
+      # every thread printed, and fails the job. All the tests together take
+      # two to four minutes. Twice on 2026-12-10 a hung test held a Mac for
+      # five hours or more.
+      - run: >-
+          uv run pytest -q -m "sandbox and not crash"
+          -o faulthandler_timeout=300 -o faulthandler_exit_on_timeout=true
 
   # The tests that run commands in the task's container and whole trials in
   # Harbor, with Docker and no model, split over two machines. Linux,
@@ -90,6 +119,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.containers != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -116,6 +146,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.containers != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -130,6 +161,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.bench != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -150,6 +182,7 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.simulation != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -193,6 +226,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container: swift:6.3@sha256:e8632d8862bd2a9d81c71a1a64f573debfafd2648054ff2c5eceb42a938ab10e
     defaults:
       run:
@@ -211,6 +245,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac != 'no'
     runs-on: macos-26
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -224,6 +259,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac-app-next != 'no'
     runs-on: xcode-27
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version

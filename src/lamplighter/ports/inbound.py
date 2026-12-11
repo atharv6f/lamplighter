@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.ports.blob_store import BlobHandle
+from lamplighter.ports.owner_records import ProofKind
 from lamplighter.ports.workspace import WorkspaceRequest
 
 # The channel of the rows a parent run puts in its child's inbox: the
@@ -84,6 +85,25 @@ class WorkspaceAsk:
 
 
 @dataclass(frozen=True, slots=True)
+class SavedProof:
+    """What a yes was confirmed with, as it is saved with the answer.
+
+    A `presence` proof names what macOS asked for, in `by`: `touch_id` or
+    `mac_password`. A `signature` proof names the enrolled key, the
+    signature and the text that was signed, so the check can be made again
+    later. A `code` proof is the question's code, typed or pressed; the
+    code is worked out from the question, so nothing more is kept. Fields
+    that do not belong to its kind are None.
+    """
+
+    kind: ProofKind
+    by: str | None = None
+    key: str | None = None
+    signature: str | None = None
+    signed_text: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -100,9 +120,14 @@ class Inbound:
     run puts for its child: the call that started the child. `workspace`
     is set on the first row of a coding session, and on the row a review's
     start puts: the copy it works in. `repair` is set only on a job's brief
-    that repairs an attempt whose check failed. A row saved before these
-    existed reads as your own words, answering nothing, not private, no
-    child's, no coding session's and no repair.
+    that repairs an attempt whose check failed. `proof` is what a yes was
+    confirmed with, and `unexpected` marks a no that says the question was
+    not expected; both come only with an approval answer. `skill` is the
+    skill you picked for a message. `on_this_mac` asks for the run a
+    message starts to use only the model on this Mac. A row saved before
+    these existed reads as your own words, answering nothing, not private,
+    no child's, no coding session's, no repair, no proof, no skill and not
+    kept on this Mac.
     """
 
     channel: str
@@ -123,4 +148,8 @@ class Inbound:
     sub_run: SubRunOrigin | None = None
     workspace: WorkspaceAsk | None = None
     repair: RepairOf | None = None
+    proof: SavedProof | None = None
+    unexpected: bool = False
+    skill: str | None = None
+    on_this_mac: bool = False
     v: int = 1

@@ -21,7 +21,10 @@ made on lines of work built side by side, so each is read back row for row
 and read up through the upcasters. The eighteenth has all of them but
 whether others can see a call, and reads as this code would write it with
 that left out. The nineteenth was made after all of them, at layout
-version 6, and is compared with what this code writes today.
+version 6, and reads up as this code would write it. The twentieth was made
+at layout version 7, once sessions, messages, answers and run ends saved
+what the owner link needs, and is compared with what this code writes
+today.
 """
 
 import dataclasses
@@ -47,10 +50,17 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
 )
 from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
-from lamplighter.core.event_types import CHECK_VERDICT, READ_VERSION, REPLY_READY
+from lamplighter.core.event_types import (
+    CHECK_VERDICT,
+    READ_VERSION,
+    REPLY_READY,
+    SESSION_STARTED,
+)
 from lamplighter.ports import (
+    APPROVAL_ANSWERED,
     CLAIMS,
     CLAIMS_CHECK_HASH,
+    RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
     Action,
@@ -88,6 +98,7 @@ WITH_VERDICTS_STAMPS_AND_HASH = STORES / "version_6_verdicts_stamps_and_built_un
 WITH_SEEN = STORES / "version_5_seen_by_others.sql"
 WITH_ALL = STORES / "version_6_first_text_verdicts_stamps_and_built_under.sql"
 WITH_ALL_AND_SEEN = STORES / "version_6_seen_by_others.sql"
+WITH_OWNER_LINK = STORES / "version_7_owner_link.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -100,6 +111,10 @@ ADDED: dict[tuple[str, int], dict[str, object]] = {
     (USER_MESSAGE, 2): {"repair": None},
     (REPLY_READY, 1): {"held": False, "repair": False, "own_text": None},
     (CHECK_VERDICT, 1): {"tests": None},
+    (SESSION_STARTED, 1): {"mode": None},
+    (USER_MESSAGE, 3): {"channel": None, "skill": None},
+    (APPROVAL_ANSWERED, 1): {"channel": None, "unexpected": False, "proof": None},
+    (RUN_END, 1): {"second_look": []},
 }
 # The fields an upcaster takes from the event's own time, by the same key.
 FROM_AT = {(USER_MESSAGE, 1): ("sent_at", "received_at")}
@@ -247,29 +262,32 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
 @pytest.mark.parametrize(
     ("text", "raised"),
     [
-        (FIRST, 5 + 8 + 5 + 4),
-        (WITH_MODEL, 5 + 8 + 5 + 4),
-        (WITH_REVISION, 5 + 8 + 5 + 4),
+        # Every store's three session_started are raised, since none holds
+        # a mode, and its four run_end, since none names a second look.
+        (FIRST, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_MODEL, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_REVISION, 5 + 8 + 5 + 4 + 3 + 4),
         # Every store's five run_started are raised, since none holds its
         # check, and its four reply_ready, since none says it was held.
-        (WITH_ROUTES, 5 + 8 + 5 + 4),
+        (WITH_ROUTES, 5 + 8 + 5 + 4 + 3 + 4),
         # Every store before the hash has its eight model_request raised.
-        (WITH_CONTEXT, 5 + 8 + 5 + 4),
-        (WITH_FLAGS, 5 + 8 + 5 + 4),
-        (WITH_DECISIONS, 5 + 8 + 5 + 4),
-        (WITH_HASH, 5 + 5 + 4),
-        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4),
+        (WITH_CONTEXT, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_FLAGS, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_DECISIONS, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_HASH, 5 + 5 + 4 + 3 + 4),
+        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4 + 3 + 4),
         # A store with verdicts has its four check_verdict raised too.
-        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4),
-        (WITH_STAMPS, 5 + 8 + 5 + 4),
-        (WITH_STAMPS_AND_HASH, 5 + 5 + 4),
-        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4),
-        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4),
-        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4),
-        (WITH_SEEN, 5 + 8 + 5 + 4 + 4),
-        # Its events are at today's versions but for its four verdicts,
-        # saved before a verdict said what a repository's tests found.
-        (WITH_VERDICTS_STAMPS_AND_HASH, 4),
+        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
+        (WITH_STAMPS, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_STAMPS_AND_HASH, 5 + 5 + 4 + 3 + 4),
+        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
+        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
+        (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4),
+        # Its four verdicts were saved before a verdict said what a
+        # repository's tests found, and its five messages before a message
+        # saved its channel and skill.
+        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5),
     ],
     ids=[
         "first",
@@ -543,7 +561,7 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     assert saved and all("seen_by_others" not in action for action in saved)
 
 
-def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_writes_it(
+def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_write_it(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
@@ -551,8 +569,22 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_writes_it(
     assert read_through_this_code(connection, actions) == expected
 
 
+def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_OWNER_LINK)
+    expected, actions = fakes()
+    assert read_through_this_code(connection, actions) == expected
+    # Every event was saved at the version read today, so no upcaster runs.
+    for session in SESSIONS:
+        for event in rows_as_events(connection, session):
+            assert event.v == READ_VERSION[event.type], (event.type, event.v)
+
+
 @pytest.mark.parametrize(
-    "text", [WITH_SEEN, WITH_ALL_AND_SEEN], ids=["seen", "all_and_seen"]
+    "text",
+    [WITH_SEEN, WITH_ALL_AND_SEEN, WITH_OWNER_LINK],
+    ids=["seen", "all_and_seen", "owner_link"],
 )
 def test_a_store_with_seen_by_others_saves_it_on_each_intent_and_action(
     tmp_path: Path, text: Path
@@ -628,6 +660,7 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         WITH_SEEN,
         WITH_ALL,
         WITH_ALL_AND_SEEN,
+        WITH_OWNER_LINK,
     ],
     ids=[
         "first",
@@ -649,6 +682,7 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_seen",
         "with_all",
         "with_all_and_seen",
+        "with_owner_link",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -715,6 +749,7 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
         WITH_SEEN,
         WITH_ALL,
         WITH_ALL_AND_SEEN,
+        WITH_OWNER_LINK,
     ],
     ids=[
         "verdicts",
@@ -724,6 +759,7 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
         "seen",
         "all",
         "all_and_seen",
+        "owner_link",
     ],
 )
 def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
@@ -753,6 +789,7 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
         WITH_SEEN,
         WITH_ALL,
         WITH_ALL_AND_SEEN,
+        WITH_OWNER_LINK,
     ],
     ids=[
         "stamps",
@@ -763,6 +800,7 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
         "seen",
         "all",
         "all_and_seen",
+        "owner_link",
     ],
 )
 def test_a_store_with_stamps_stamps_each_reply_and_no_notice(
@@ -794,8 +832,20 @@ def test_the_ninth_store_saves_the_decision_and_the_hash(tmp_path: Path) -> None
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_STAMPS_AND_HASH, WITH_VERDICTS_STAMPS_AND_HASH, WITH_ALL, WITH_ALL_AND_SEEN],
-    ids=["stamps_and_hash", "verdicts_stamps_and_hash", "all", "all_and_seen"],
+    [
+        WITH_STAMPS_AND_HASH,
+        WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_ALL,
+        WITH_ALL_AND_SEEN,
+        WITH_OWNER_LINK,
+    ],
+    ids=[
+        "stamps_and_hash",
+        "verdicts_stamps_and_hash",
+        "all",
+        "all_and_seen",
+        "owner_link",
+    ],
 )
 def test_a_store_with_the_hash_saves_it_on_each_request(
     tmp_path: Path, text: Path
@@ -813,8 +863,20 @@ def test_a_store_with_the_hash_saves_it_on_each_request(
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_FIRST_TEXT, WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, WITH_ALL, WITH_ALL_AND_SEEN],
-    ids=["first_text", "first_text_verdicts_and_stamps", "all", "all_and_seen"],
+    [
+        WITH_FIRST_TEXT,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_ALL,
+        WITH_ALL_AND_SEEN,
+        WITH_OWNER_LINK,
+    ],
+    ids=[
+        "first_text",
+        "first_text_verdicts_and_stamps",
+        "all",
+        "all_and_seen",
+        "owner_link",
+    ],
 )
 def test_a_store_with_first_text_saves_it_on_each_text_reply(
     tmp_path: Path, text: Path
