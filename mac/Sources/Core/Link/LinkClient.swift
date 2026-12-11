@@ -11,13 +11,13 @@ import Ports
 /// It lives on the main actor with its store, so a line is applied in one step
 /// and a caller never sees a store older than its own answer.
 @MainActor public final class LinkClient {
-    private let store: Store
+    let store: Store
     private let transport: any LineTransport
     private let clock: any Clock
     private let log: any EventLog
-    private let role: LinkRole
+    let role: LinkRole
     private let appVersion: String
-    private var connection: (any LineConnection)?
+    var connection: (any LineConnection)?
     /// Counts connections, so lines from one that ended are never taken.
     private var connectionCount = 0
     private var framer = LineFramer()
@@ -26,6 +26,19 @@ import Ports
     /// What to do with an answer that comes after its call's time ran out.
     private var late: [Int: (Data) -> Void] = [:]
     private var timing: Task<Void, Never>?
+    /// How many connections in a row ended in a breach. A change applied
+    /// starts the count again.
+    public internal(set) var breachesInARow = 0
+    /// Whether the open connection's stream is open.
+    var watching = false
+    /// Where the store's follow-ups that concern the screens go: every screen
+    /// reading again, and a deleted session.
+    public var screensMustKnow: @MainActor (StoreFollowUp) -> Void = { _ in }
+    /// Told after each line from the service is applied, with what in it
+    /// may change a read's answer, so the source's read loader can send the
+    /// reads it feeds again. A line that only moved told marks gives an
+    /// empty list: the loader sees the marks in the store.
+    public var arrived: @MainActor ([ReadArrival]) -> Void = { _ in }
     private var endWaiters: [EndWaiter] = []
     /// Why the last connection ended, for a waiter that comes after.
     private var lastEnding: LinkEnding?
@@ -62,7 +75,9 @@ import Ports
         let hello = LinkHelloParams(
             protocols: [1], client: ClientInfo(name: "app", version: appVersion))
         let answer = await call(Calls.linkHello, hello) { _ in }
-        return await greeted(answer)
+        let greeting = await greeted(answer)
+        guard greeting == .linked else { return greeting }
+        return await startStream()
     }
 
     /// Sends a read and gives its answer. `apply` puts the answer into the
@@ -75,8 +90,17 @@ import Ports
         await call(read, params, apply: apply)
     }
 
-    /// Ends the connection.
+    /// Ends the connection, closing its stream first so the service lets go
+    /// of it at once.
     public func close() async {
+        if watching, let connection,
+            let line = wireLine(
+                WireCall(
+                    id: book.begin(Calls.watchClose.row.name, at: clock.elapsed()),
+                    method: Calls.watchClose.row.name, params: WatchCloseParams()))
+        {
+            _ = await connection.send(line)
+        }
         await end(.closedByApp)
     }
 
@@ -110,12 +134,20 @@ import Ports
         }
     }
 
-    private func call<Params, Returns>(
+    func call<Params, Returns>(
         _ call: Call<Params, Returns>, _ params: Params,
         apply: @escaping @MainActor (Returns) -> Void
     ) async -> CallAnswer<Returns> {
+        await send(call.row.name, params, apply: apply)
+    }
+
+    /// Sends a call by its name with params of any shape. The act runner
+    /// adds the fields every act carries this way.
+    func send<Params: Encodable, Returns: Decodable & Sendable>(
+        _ method: String, _ params: Params,
+        apply: @escaping @MainActor (Returns) -> Void
+    ) async -> CallAnswer<Returns> {
         guard let connection else { return .notLinked }
-        let method = call.row.name
         let number = book.begin(method, at: clock.elapsed())
         guard let line = wireLine(WireCall(id: number, method: method, params: params)) else {
             return .notLinked
@@ -169,9 +201,7 @@ import Ports
             return false
         }
         guard let number = head.id else {
-            // A message from the service. The stream's three come with the
-            // stream; any other is ignored.
-            return true
+            return takeMessage(head.method, data)
         }
         switch book.answer(number) {
         case .waited:
@@ -205,10 +235,15 @@ import Ports
         }
     }
 
-    private func end(_ why: LinkEnding) async {
+    func end(_ why: LinkEnding) async {
         guard let ended = connection else { return }
         connection = nil
+        watching = false
+        if why == .breach {
+            breachesInARow += 1
+        }
         lastEnding = why
+        store.applyConnectionLost()
         timing?.cancel()
         timing = nil
         let unanswered = waiting.values
@@ -240,6 +275,9 @@ public enum Connecting: Sendable, Equatable {
     /// The service has another role than this source expects. The
     /// connection was closed.
     case wrongRole(LinkRole)
+    /// The stream was refused or its snapshot did not read: a breach. The
+    /// connection was closed.
+    case breach
     /// A connection is open already.
     case alreadyConnected
 }

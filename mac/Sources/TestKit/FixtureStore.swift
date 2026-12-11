@@ -1,0 +1,58 @@
+// A fixture's records put straight into a store, with no link: what the
+// gallery and the screens' state tests draw from. Each table goes in through
+// the store's own functions for an arrival, so a store filled from a fixture
+// is one the link could have filled.
+
+import Core
+import Foundation
+import LinkRecords
+
+extension FixtureRecords {
+    /// Puts the records into an empty store, with the hello they came under.
+    /// The store counts as caught up when `caughtUp` says so.
+    @MainActor public func fill(_ store: Store, hello: LinkHelloReturns, caughtUp: Bool) {
+        // Every table is written at one place, the snapshot's, so no change
+        // counts as newer than another and nothing closes a question.
+        let place: Pos = 1
+        store.applyHello(hello)
+        if let status {
+            store.applySnapshot(
+                WatchOpenReturns(
+                    headPos: place, startOver: false, status: status, questions: questions,
+                    attention: attention, waiting: waiting, revs: [:]))
+        }
+        let changes: [Change] =
+            sessions.map { .session(SessionChange(session: $0)) }
+            + runs.map { .run(RunChange(run: $0)) }
+            + notices.map { .notice(NoticeChange(notice: $0)) }
+        store.applyChanges(
+            WatchChangesParams(
+                pos: place, at: Time(Date(timeIntervalSince1970: 0)), changes: changes))
+        store.applyRead(
+            FolderListReturns(folders: folders, rev: Rev(rawValue: "fixture"), atPos: place))
+        store.applyRead(
+            OperationListReturns(
+                operations: operations, rev: Rev(rawValue: "fixture"), atPos: place))
+        if let keys {
+            store.applyRead(KeyListReturns(keys: keys, anchors: [], proofs: [], atPos: place))
+        }
+        for (session, items) in timelines.sorted(by: { $0.key < $1.key }) {
+            let id = SessionId(rawValue: session)
+            _ = store.openTimeline(of: id)
+            store.applyNewestPage(
+                SessionTimelineReturns(items: items, runs: [], earlier: nil, atPos: place), of: id)
+        }
+        if caughtUp {
+            store.applyCaughtUp(WatchCaughtUpParams(pos: place))
+        }
+    }
+}
+
+extension Fixture {
+    /// The source's store, filled from the fixture as its watcher says.
+    @MainActor public func filledStore() -> Store {
+        let store = Store()
+        records.fill(store, hello: hello, caughtUp: watcher.caughtUp)
+        return store
+    }
+}

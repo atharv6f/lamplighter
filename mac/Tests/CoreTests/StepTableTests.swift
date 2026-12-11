@@ -1,0 +1,176 @@
+// The step table: its names against the contract's, the argument list each
+// step builds against one written out by hand, its forms and time limits,
+// and each kind of argument with a value that fits and three that do not.
+
+@testable import Core
+import Testing
+
+private let checkout = "/Users/made-up/Lamplighter"
+private let context = ArgumentContext(userNumber: 501)
+private let secretNames = ["anthropic_key", "telegram_token", "made_up_secret", "phone_code"]
+
+/// The contract's twenty steps, written out from its list of Mac steps,
+/// which the public schema does not carry.
+private let contractSteps = [
+    "service_state", "service_install", "service_uninstall", "service_start", "service_stop",
+    "service_restart", "service_update", "setup_settings", "secret_put", "secret_remove",
+    "connector_sign_in", "site_sign_in", "model_start", "model_download", "reader_start",
+    "trial_start", "trial_stop", "app_update", "key_make", "key_anchor",
+]
+
+@Test func theStepsAreTheContractsButTheThreeThatAreNoCommand() {
+    let commands = Step.allCases.map(\.rawValue)
+    #expect(Set(commands).union(["app_update", "key_make", "key_anchor"]) == Set(contractSteps))
+    #expect(commands.count == 17)
+}
+
+@Test func eachStepBuildsTheArgumentListWrittenOutByHand() {
+    let made = AppMadePath("/Users/made-up/Library/Lamplighter/reader.sock")
+    let cases: [(Step, [StepArgument], [String])] = [
+        (.serviceState, [], ["service", "status", "--json"]),
+        (.serviceInstall, [], ["service", "install"]),
+        (.serviceUninstall, [], ["service", "uninstall"]),
+        (.serviceStart, [], ["service", "start"]),
+        (.serviceStop, [], ["service", "stop"]),
+        (.serviceRestart, [], ["service", "restart"]),
+        (.serviceUpdate, [], ["service", "update"]),
+        (
+            .setupSettings, [.choice("this_mac_first"), .zone("Europe/London")],
+            ["setup", "write", "--route", "this_mac_first", "--zone", "Europe/London"]
+        ),
+        (
+            .secretPut, [.name("made_up_secret", from: secretNames)],
+            ["secrets", "put", "made_up_secret"]
+        ),
+        (
+            .secretRemove, [.name("made_up_secret", from: secretNames)],
+            ["secrets", "remove", "made_up_secret"]
+        ),
+        (
+            .connectorSignIn, [.name("made-up-mail", from: ["made-up-mail"])],
+            ["connectors", "sign-in", "made-up-mail"]
+        ),
+        (
+            .siteSignIn, [.host("news.example.org", from: ["news.example.org"])],
+            ["browser", "sign-in", "news.example.org"]
+        ),
+        (
+            .modelStart, [.launchdLabel("org.made-up.model")],
+            ["kickstart", "gui/501/org.made-up.model"]
+        ),
+        (
+            .modelDownload, [.name("made-up-model", from: ["made-up-model"])],
+            ["models", "fetch", "made-up-model"]
+        ),
+        (.readerStart, [.appPath(made)], ["reader", "--socket", made.path]),
+        (
+            .trialStart, [],
+            ["--config", "/Users/made-up/Lamplighter/trial.toml", "service", "start"]
+        ),
+        (
+            .trialStop, [],
+            ["--config", "/Users/made-up/Lamplighter/trial.toml", "service", "stop"]
+        ),
+    ]
+    #expect(Set(cases.map(\.0)) == Set(Step.allCases))
+    for (step, arguments, expected) in cases {
+        #expect(
+            step.argumentList(arguments, checkoutFolder: checkout, context: context) == expected,
+            "\(step)")
+    }
+}
+
+@Test func theProgramIsLaunchctlOnlyForStartingTheModel() {
+    for step in Step.allCases {
+        #expect((step.row.program == .launchctl) == (step == .modelStart), "\(step)")
+    }
+}
+
+@Test func eachStepHasTheFormAndTimeLimitOfTheTable() {
+    let short5: Set<Step> = [.serviceState]
+    let short30: Set<Step> = [
+        .serviceInstall, .serviceUninstall, .serviceStart, .serviceStop, .serviceRestart,
+        .modelStart, .trialStart, .trialStop,
+    ]
+    let short10: Set<Step> = [.setupSettings, .secretPut, .secretRemove]
+    let long600: Set<Step> = [.serviceUpdate, .connectorSignIn, .siteSignIn]
+    for step in Step.allCases {
+        let expected: StepForm =
+            short5.contains(step)
+            ? .short(seconds: 5)
+            : short30.contains(step)
+                ? .short(seconds: 30)
+                : short10.contains(step)
+                    ? .short(seconds: 10)
+                    : long600.contains(step)
+                        ? .long(seconds: 600)
+                        : step == .modelDownload ? .long(seconds: 21_600) : .long(seconds: nil)
+        #expect(step.form == expected, "\(step)")
+    }
+    #expect(Step.readerStart.form == .long(seconds: nil))
+}
+
+@Test func onlyPuttingASecretReadsOne() {
+    #expect(Step.allCases.filter(\.row.takesSecret) == [.secretPut])
+}
+
+/// Whether a value fits a kind of slot.
+private func fits(_ argument: StepArgument, _ kind: ArgumentKind) -> Bool {
+    argument.word(as: kind, in: context) != nil
+}
+
+@Test func aNameMustBeOnTheListAndPlain() {
+    #expect(fits(.name("made_up:key.1-a", from: ["made_up:key.1-a"]), .name))
+    #expect(!fits(.name("made_up_secret", from: ["other"]), .name))
+    #expect(!fits(.name("-rf", from: ["-rf"]), .name))
+    #expect(!fits(.name("two words", from: ["two words"]), .name))
+    let long = String(repeating: "a", count: 65)
+    #expect(!fits(.name(long, from: [long]), .name))
+    #expect(!fits(.name("", from: [""]), .name))
+}
+
+@Test func aHostMustBeOnTheListAndPlain() {
+    #expect(fits(.host("news.example.org", from: ["news.example.org"]), .host))
+    #expect(!fits(.host("news.example.org", from: []), .host))
+    #expect(!fits(.host("News.Example.org", from: ["News.Example.org"]), .host))
+    #expect(!fits(.host(".example.org", from: [".example.org"]), .host))
+    #expect(!fits(.host("-x.org", from: ["-x.org"]), .host))
+    let long = String(repeating: "a", count: 254)
+    #expect(!fits(.host(long, from: [long]), .host))
+}
+
+@Test func aZoneMustBeTheMacs() {
+    #expect(fits(.zone("America/New_York"), .zone))
+    #expect(!fits(.zone("Mars/Olympus"), .zone))
+    #expect(!fits(.zone("--zone"), .zone))
+    #expect(!fits(.zone(""), .zone))
+}
+
+@Test func aChoiceMustBeOneOfTheWordsListed() {
+    #expect(fits(.choice("paid_only"), .choice(setupRoutes)))
+    #expect(!fits(.choice("cheapest"), .choice(setupRoutes)))
+    #expect(!fits(.choice("Paid_only"), .choice(setupRoutes)))
+    #expect(!fits(.choice(""), .choice(setupRoutes)))
+}
+
+@Test func aLaunchdLabelIsMadeIntoThisUsersTarget() {
+    #expect(
+        StepArgument.launchdLabel("org.made-up.model").word(as: .launchdTarget, in: context)
+            == "gui/501/org.made-up.model")
+    #expect(!fits(.launchdLabel("../other"), .launchdTarget))
+    #expect(!fits(.launchdLabel("-x"), .launchdTarget))
+    #expect(!fits(.launchdLabel(""), .launchdTarget))
+}
+
+@Test func aValueOfAnotherKindOrTheWrongCountRunsNothing() {
+    // Each kind of value in a slot of another kind.
+    #expect(!fits(.zone("made_up_secret"), .name))
+    #expect(!fits(.name("Europe/London", from: ["Europe/London"]), .zone))
+    #expect(!fits(.choice("org.made-up.model"), .launchdTarget))
+    #expect(!fits(.launchdLabel("x"), .appPath))
+    #expect(
+        Step.secretPut.argumentList([], checkoutFolder: checkout, context: context) == nil)
+    #expect(
+        Step.serviceStart.argumentList(
+            [.choice("paid_only")], checkoutFolder: checkout, context: context) == nil)
+}

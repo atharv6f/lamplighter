@@ -36,6 +36,11 @@ var targets: [Target] = [
         swiftSettings: strict
     ),
     .testTarget(
+        name: "FixtureTests",
+        dependencies: ["Core", "TestKit"],
+        swiftSettings: strict
+    ),
+    .testTarget(
         name: "CoreTests",
         dependencies: ["Core", "TestKit", "Words", "PortChecks", "Ports"],
         swiftSettings: strict

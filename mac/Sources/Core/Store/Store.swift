@@ -47,6 +47,9 @@ import Observation
     /// Whether the stream has reached the newest saved event since the last
     /// connection began.
     public internal(set) var caughtUp = false
+    /// Whether this store was dropped and read again from now, because one
+    /// change could not be read. A band says so.
+    public internal(set) var readAgainAfterBreaches = false
 
     /// The newest place that wrote each row, from a change's `pos` or a read's
     /// `at_pos`. A row is replaced only from a place at or after it, so an old

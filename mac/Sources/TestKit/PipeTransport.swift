@@ -3,19 +3,32 @@
 
 import Ports
 
-/// A fake `LineTransport`. Only the paths it was told to listen on open. Each
+/// A fake `LineTransport`. Only the paths it listens on open. Each
 /// connection opened gives the test a `PipeFarEnd` to play the service with.
 public actor PipeTransport: LineTransport {
-    private let listening: Set<String>
+    private var listening: Set<String>
     private let accepted = Mailbox<PipeFarEnd>()
+    /// How many times a connection was asked for, opened or not.
+    public private(set) var tries = 0
 
     /// Makes a transport on which only these paths open.
     public init(listeningOn paths: Set<String>) {
         listening = paths
     }
 
+    /// Starts listening on a path, as a service that came up would.
+    public func listen(on path: String) {
+        listening.insert(path)
+    }
+
+    /// Stops listening on a path, as a service that went away would.
+    public func stopListening(on path: String) {
+        listening.remove(path)
+    }
+
     /// Opens a connection to one of the paths it listens on.
     public func open(path: String) async -> TransportOpening {
+        tries += 1
         guard listening.contains(path) else { return .notOpened }
         let toApp = Mailbox<[UInt8]>()
         let toService = Mailbox<[UInt8]>()
