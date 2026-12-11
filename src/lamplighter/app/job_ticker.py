@@ -19,6 +19,7 @@ from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.link.tell import BEGAN, Telling, Told
 from lamplighter.core import (
     CLAIMS_REF,
     MAX_REPAIRS,
@@ -69,6 +70,7 @@ PROBLEM_NOTICE = (
     "jobs.toml has a problem, so the last good version stays in force."
     " lamplighter jobs check on the Mac shows it."
 )
+LOADS_NOTICE = "jobs.toml loads again, and its jobs are in force."
 # The words of each refusal's notice, after "not run, because".
 LOCAL_MODEL_DOWN = "the local model is not answering"
 NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
@@ -114,7 +116,7 @@ class JobParts:
     clock: Clock
     limits: JobLimits
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | Failure]]
-    tell: Callable[[str], Awaitable[None]]
+    tell: Telling
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     connectors: Callable[[], Connectors] = Connectors
@@ -130,8 +132,9 @@ class JobTicker:
 
     - `begin` reads the file once at start, falling back to its last good
       copy when it fails, before the first `tick`.
-    - Each failing version of the file is told once, in the log and on
-      Telegram, and leaves the jobs in force as they were.
+    - Each failing version of the file is told once, in the log and as a
+      notice, and leaves the jobs in force as they were. Once a version
+      loads again, that is told once too.
     - A `Failure` from a store is returned, and nothing after it in the
       tick is done.
     """
@@ -140,6 +143,7 @@ class JobTicker:
         """Start with no jobs in force, until `begin`."""
         self._parts = parts
         self.reading: JobsReading = NO_JOBS
+        self._took_once = False
         # Why each file that cannot be read could not be, until it can.
         self._unreadable: dict[Path, str | None] = {}
 
@@ -155,11 +159,9 @@ class JobTicker:
             # last good copy is in force until it can be, and is not saved
             # again from itself.
             outcome = first_reading(kept, None, limits)
-            await self._took(outcome.reading, outcome.tell, None)
-        else:
-            outcome = first_reading(data, kept, limits)
-            await self._took(outcome.reading, outcome.tell, outcome.last_good)
-        return None
+            return await self._took(outcome.reading, outcome.tell, None)
+        outcome = first_reading(data, kept, limits)
+        return await self._took(outcome.reading, outcome.tell, outcome.last_good)
 
     async def tick(self) -> Failure | None:
         """Read the file, write the tick's rows, then start and settle each open row."""
@@ -167,7 +169,9 @@ class JobTicker:
         data = self._read(parts.folder / JOBS_FILE)
         if not isinstance(data, OSError):
             outcome = next_reading(self.reading, data, parts.limits)
-            await self._took(outcome.reading, outcome.tell, outcome.last_good)
+            failed = await self._took(outcome.reading, outcome.tell, outcome.last_good)
+            if failed is not None:
+                return failed
         failed = await self._record()
         if failed is None:
             failed = await self._start_and_settle()
@@ -187,7 +191,10 @@ class JobTicker:
 
     async def _took(
         self, reading: JobsReading, tell: bool, last_good: bytes | None
-    ) -> None:
+    ) -> Failure | None:
+        # The first reading since the start, or the one in force before.
+        was = None if not self._took_once else self.reading
+        self._took_once = True
         self.reading = reading
         if last_good is not None:
             try:
@@ -198,9 +205,24 @@ class JobTicker:
                 _log.warning(
                     "The last good jobs file could not be saved: %s.", error.strerror
                 )
+        return await self._told(was, reading, tell)
+
+    async def _told(
+        self, was: JobsReading | None, reading: JobsReading, tell: bool
+    ) -> Failure | None:
+        # A failing version is a stretch of its own, named by its hash, so a
+        # restart that reads it again tells nothing new. The end of the
+        # stretch is looked for when a version loads after one that failed,
+        # and at the start, which cannot know how the last process left it.
         if tell and reading.problem is not None:
             _log.warning("%s", reading.problem)
-            await self._parts.tell(PROBLEM_NOTICE)
+            episode = f"{reading.failing_hash}{BEGAN}"
+            told = Told("jobs_file", PROBLEM_NOTICE, needs_you=True, episode=episode)
+            return await self._parts.tell.tell(told)
+        if reading.problem is None and (was is None or was.problem is not None):
+            told = Told("jobs_file", LOADS_NOTICE, needs_you=False)
+            return await self._parts.tell.ended(told)
+        return None
 
     async def _record(self) -> Failure | None:
         ledger = self._parts.ledger

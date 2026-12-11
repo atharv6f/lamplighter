@@ -29,8 +29,9 @@ class TickerParts:
     called after a gap, so the workers and the sender look again at once.
     Each of `watchers` is called at every tick, last, with the tick's
     `monotonic` reading, and keeps its own pace: the heartbeat ping and the
-    health watch. `jobs` is the jobs part of the tick, skipped for a
-    minute after each wake, and None in safe mode, where nothing runs.
+    health watch. A store's failure from one ends the ticks. `jobs` is the
+    jobs part of the tick, skipped for a minute after each wake, and None
+    in safe mode, where nothing runs.
     """
 
     folder: Path
@@ -38,7 +39,7 @@ class TickerParts:
     up_at: float
     safe_mode: bool
     woken: Callable[[], None]
-    watchers: tuple[Callable[[float], Awaitable[None]], ...] = ()
+    watchers: tuple[Callable[[float], Awaitable[Failure | None]], ...] = ()
     jobs: Callable[[], Awaitable[Failure | None]] | None = None
 
 
@@ -69,7 +70,9 @@ async def run_ticker(parts: TickerParts) -> Failure:
                 return cleared
             counted = True
         for watch in parts.watchers:
-            await watch(at)
+            failed = await watch(at)
+            if failed is not None:
+                return failed
         if parts.jobs is not None and at >= jobs_from:
             failed = await parts.jobs()
             if failed is not None:

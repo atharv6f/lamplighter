@@ -1,9 +1,11 @@
 """Telling a notice: the event and its rows saved together, each episode once."""
 
 import asyncio
+import dataclasses
 import sqlite3
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +65,7 @@ class Bench:
     log: SqliteEventLog
     outbox: SqliteOutbox
     lock: asyncio.Lock
+    clock: FakeClock
     copies: list[bool] = field(default_factory=lambda: [True])
     saves: list[None] = field(default_factory=lambda: [])
     teller: Teller | None = None
@@ -70,6 +73,17 @@ class Bench:
     def tell(self, told: Told) -> Failure | None:
         assert self.teller is not None
         return run(self.teller.tell(told))
+
+    def began(self, told: Told) -> Failure | None:
+        assert self.teller is not None
+        return run(self.teller.began(told))
+
+    def ended(self, told: Told) -> Failure | None:
+        assert self.teller is not None
+        return run(self.teller.ended(told))
+
+    def episodes(self) -> list[object]:
+        return [event.payload["episode"] for event in self.notices()]
 
     def notices(self) -> list[Event]:
         events = run(self.log.read(service_session_id(), 0))
@@ -91,7 +105,7 @@ def made_bench(path: Path, acts: ActStore | None = None) -> Bench:
     clock = FakeClock()
     log = SqliteEventLog(connection, {}, LIMIT)
     outbox = SqliteOutbox(connection, clock, LIMIT)
-    bench = Bench(connection, log, outbox, asyncio.Lock())
+    bench = Bench(connection, log, outbox, asyncio.Lock(), clock)
     bench.teller = Teller(
         TellParts(
             acts=acts or SqliteActStore(connection, clock, LIMIT),
@@ -225,6 +239,81 @@ def test_a_notice_waits_for_the_act_lock(bench: Bench) -> None:
         return during, len(await _notices(bench))
 
     assert asyncio.run(scene()) == (0, 1)
+
+
+STATE = Told(
+    kind="program_down",
+    text="The local model is not answering.",
+    needs_you=True,
+    about={"program": "local model"},
+)
+BACK = Told(
+    kind="program_down",
+    text="The local model is answering again.",
+    needs_you=False,
+    about={"program": "local model"},
+)
+
+
+def test_a_state_begins_at_the_time_it_is_told_and_ends_as_that_stretch(
+    bench: Bench,
+) -> None:
+    assert bench.began(STATE) is None
+    bench.clock.wall += timedelta(minutes=5)
+    assert bench.ended(BACK) is None
+    assert bench.episodes() == [
+        "2026-11-26T07:35:12.345Z began",
+        "2026-11-26T07:35:12.345Z ended",
+    ]
+    assert bench.saves == [None, None]
+
+
+def test_a_stretch_is_told_to_begin_once_and_to_end_once(bench: Bench) -> None:
+    assert bench.began(STATE) is None
+    bench.clock.wall += timedelta(minutes=1)
+    # A restart, cutting through the stretch, tells it again.
+    assert bench.began(STATE) is None
+    assert bench.ended(BACK) is None
+    assert bench.ended(BACK) is None
+    assert bench.episodes() == [
+        "2026-11-26T07:35:12.345Z began",
+        "2026-11-26T07:35:12.345Z ended",
+    ]
+
+
+def test_a_state_that_never_began_is_not_told_to_end(bench: Bench) -> None:
+    assert bench.ended(BACK) is None
+    assert bench.notices() == []
+    assert bench.saves == []
+
+
+def test_a_state_that_begins_again_is_a_new_stretch(bench: Bench) -> None:
+    assert bench.began(STATE) is None
+    assert bench.ended(BACK) is None
+    bench.clock.wall += timedelta(hours=1)
+    assert bench.began(STATE) is None
+    assert bench.episodes()[-1] == "2026-11-26T08:35:12.345Z began"
+    assert len(bench.notices()) == 3
+
+
+def test_a_stretch_of_another_subject_is_its_own(bench: Bench) -> None:
+    heartbeat = dataclasses.replace(STATE, about={"program": "heartbeat"})
+    assert bench.began(STATE) is None
+    assert bench.began(heartbeat) is None
+    back = dataclasses.replace(BACK, about={"program": "heartbeat"})
+    assert bench.ended(back) is None
+    # The local model's stretch goes on, so its begin is not told again.
+    assert bench.began(STATE) is None
+    assert len(bench.notices()) == 3
+
+
+def test_a_failed_save_of_a_state_is_given(tmp_path: Path) -> None:
+    failing = made_bench(tmp_path / "state.db", FailingActs())
+    assert failing.began(STATE) == MADE_UP_FAILURE
+    # The stretch begins on the working stores, then its end fails to save.
+    assert made_bench(tmp_path / "state.db").began(STATE) is None
+    assert failing.ended(BACK) == MADE_UP_FAILURE
+    assert failing.saves == []
 
 
 async def _notices(bench: Bench) -> list[Event]:

@@ -55,6 +55,9 @@ from lamplighter.app.link import (
     LinkService,
     RunnerParts,
     SignalHub,
+    Teller,
+    TellParts,
+    Told,
     listed_capabilities,
 )
 from lamplighter.app.model_set import ModelSet
@@ -485,8 +488,22 @@ class _Service:
             if parts.ping is None
             else HeartbeatWatch(parts.ping, parts.clock, self._unwell)
         )
+        # The act lock: the link's acts and the service's notices write the
+        # store through it one at a time.
+        self._act_lock = asyncio.Lock()
+        self._teller = Teller(
+            TellParts(
+                acts=opened.acts,
+                log=stores.log,
+                clock=parts.clock,
+                ids=parts.ids,
+                lock=self._act_lock,
+                copies=lambda: self._telegram is not None,
+                saved=self._notice_saved,
+            )
+        )
         self._health = HealthWatch(
-            _watched(parts, self._models), parts.clock, self._told
+            _watched(parts, self._models), parts.clock, self._teller
         )
         self._sender = Sender(
             SenderParts(
@@ -509,10 +526,9 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
-        self._notices: set[asyncio.Future[None]] = set()
-        # The act lock: the link's acts and the service's notices write the
-        # store through it one at a time.
-        self._act_lock = asyncio.Lock()
+        # Notices said from inside a call, which cannot wait for the store:
+        # a task of their own saves them in order.
+        self._said: asyncio.Queue[Told] = asyncio.Queue()
         # The chats' connectors, once the tools are built. A job's start
         # checks its connector tools against them.
         self._connectors = Connectors()
@@ -531,7 +547,7 @@ class _Service:
             # limits, which `job_spec` takes.
             limits=run_limits(self._config),
             local_models=self._active_local_models,
-            tell=self._told,
+            tell=self._teller,
             wake=self._woken,
             connectors=self._chat_connectors,
             rehearse=self._rollout.rehearse,
@@ -1094,6 +1110,7 @@ class _Service:
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
             "owner link": link_failed,
+            "notices": asyncio.ensure_future(self._saying()),
         }
         if self._telegram is not None:
             intake = self._intake(self._telegram, False)
@@ -1166,6 +1183,11 @@ class _Service:
             return moved
         return await self._jobs.tick()
 
+    def _notice_saved(self) -> None:
+        # The watches show it, and the sender pushes its phone copy.
+        self._opened.feed_flag.wake()
+        self._sender.wake.wake()
+
     def _unwell(self) -> bool:
         # The fail URL is pinged in safe mode, and while another program
         # reads the bot's messages, so Healthchecks.io alerts you.
@@ -1176,16 +1198,19 @@ class _Service:
         return self._connectors
 
     def _held_back(self, text: str) -> None:
-        # A link says it from inside a call, which cannot wait for Telegram,
-        # so the notice is sent beside it and kept until it is sent.
+        # A connector says it from inside a call, which cannot wait for the
+        # store, so the notice is saved by a task of its own.
         _log.warning("%s", text)
-        sending = asyncio.ensure_future(self._told(text))
-        self._notices.add(sending)
-        sending.add_done_callback(self._notices.discard)
+        self._said.put_nowait(Told("connector", text, needs_you=True))
 
-    async def _told(self, text: str) -> None:
-        if self._telegram is not None:
-            await _notice(self._telegram, text)
+    async def _saying(self) -> Failure:
+        # Saves each notice said from inside a call, in order, until the
+        # store fails.
+        while True:
+            told = await self._said.get()
+            failed = await self._teller.tell(told)
+            if failed is not None:
+                return failed
 
     async def _told_taken(self, text: str) -> Failure | None:
         # The rollout's notices, which must know if Telegram took one: the

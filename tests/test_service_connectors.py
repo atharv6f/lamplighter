@@ -40,6 +40,7 @@ from tests.service_kit import (
 from tests.test_chat_connectors import closed, with_folders
 from tests.test_connector_approval import copy_text
 from tests.test_service_jobs import JOBS, ledger_rows
+from tests.test_service_watches import notices_in
 
 NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
 SCHEMA: JsonObject = {"type": "object", "properties": {}}
@@ -107,6 +108,10 @@ def test_a_server_held_back_is_a_notice_and_the_servers_close_at_the_stop(
     with_notes(made, notices, closed, "Find a made-up note.")
     assert asyncio.run(answered_then_stopped(made)) == 0
     assert sent_starting(made.api, HELD_BACK) == [f"{HELD_BACK}."]
+    # Saved first, as a notice that needs you.
+    (notice,) = asyncio.run(notices_in(made))
+    assert (notice.notice_kind, notice.needs_you) == ("connector", True)
+    assert notice.text.text == f"{HELD_BACK}."
     assert closed == ["closed"]
 
 
