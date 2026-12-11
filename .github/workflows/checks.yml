@@ -220,6 +220,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac != 'no'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container: swift:6.3@sha256:e8632d8862bd2a9d81c71a1a64f573debfafd2648054ff2c5eceb42a938ab10e
     defaults:
       run:
@@ -238,6 +239,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac != 'no'
     runs-on: macos-26
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -251,6 +253,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac-app-next != 'no'
     runs-on: xcode-27
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
