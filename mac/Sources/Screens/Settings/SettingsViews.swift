@@ -1,4 +1,5 @@
-// The settings area's view lines: the view of each of its route lines.
+// The settings area's view lines: the view of each of its route lines, and of
+// each of its part lines.
 // Until the settings' own pages land, each settings page is an empty page
 // in the settings' frame, under its entry's name, with the "Back" link of a
 // page reached from another one.
@@ -16,6 +17,8 @@ enum SettingsViews {
             return AnyView(SettingsEmptyPage(page: page, navigation: context.navigation))
         }
     ]
+    /// The views of its part lines.
+    @MainActor static let parts: [PartViewLine] = []
 }
 
 /// A settings page with nothing on it yet.
