@@ -388,6 +388,9 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
     [
         'v = 2\ntelegram_user_id = 5\nzone = "UTC"\n',
         "v = 3\n",
+        'v = true\ntelegram_user_id = 5\nzone = "UTC"\n',
+        'v = 1.0\ntelegram_user_id = 5\nzone = "UTC"\n',
+        "v = 2.0\n",
         "v = 2\nnotices_to_phone = 1\n",
         "v = 2\nnotice_to_phone = false\n",
         "v = 2\nphone = 5\n",

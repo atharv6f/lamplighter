@@ -59,16 +59,18 @@ def read_owner(folder: Path) -> Owner | Failure:
         return Owner()
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return _invalid(f"{path} cannot be read as TOML.")
+    # `type` and not `==`, since `true == 1` and `2.0 == 2` in Python.
     version = data.get("v")
-    if version == 1:
+    if type(version) is int and version == 1:
         return _first_version(path, data)
-    if version == 2:
+    if type(version) is int and version == 2:
         return _second_version(path, data)
     return _invalid(f"{path} must have v = 2.")
 
 
 def _first_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
-    # The first version needed both, and had nothing else.
+    # The first version needed both. Other keys are let be, as its reader
+    # always let them be, so a file that was read before is read now.
     user_id = _user_id(path, data.get("telegram_user_id"))
     zone = _zone(path, data.get("zone"))
     if isinstance(user_id, Failure):
@@ -135,6 +137,8 @@ def owner_text(owner: Owner) -> str:
 
 def write_owner(folder: Path, owner: Owner) -> None | Failure:
     """Save the owner, readable by you alone, replacing any file before.
+
+    The caller has checked the zone with `zone_of`, as `read_owner` does.
 
     A new copy is written and forced to the drive, then renamed over the old
     one, so a kill leaves either the old file or the new one whole. A drive
