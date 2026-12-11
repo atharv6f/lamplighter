@@ -112,6 +112,8 @@ from lamplighter.adapters.socket_terminal import (
     SocketTerminals,
 )
 from lamplighter.adapters.sqlite import (
+    DeletedNotice,
+    ExportReport,
     SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
@@ -299,12 +301,15 @@ from lamplighter.core import (
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
+    deleted_event,
+    deleted_notice,
     described,
     front_texts,
     granted_sets,
     review_tools,
     run_tools,
     secret_shape,
+    service_session_started,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -336,6 +341,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
     canonical_json,
     config_record_id,
+    utc_text,
 )
 
 BENCH = REPO_ROOT / "bench"
@@ -3140,7 +3146,12 @@ async def _store_command(
             return 0
         case _:
             deleted = await _delete(
-                connection, Path(config.store.dir), blobs, args.session, args.export_to
+                connection,
+                Path(config.store.dir),
+                blobs,
+                args.session,
+                args.export_to,
+                config.store.max_record_bytes,
             )
             # Swept whatever the delete gave: a step after its commit can
             # fail with the session gone already.
@@ -3196,9 +3207,18 @@ async def _delete(
     blobs: FileBlobStore,
     session_id: str,
     export_to: Path,
+    max_record_bytes: int,
 ) -> int:
+    clock = SystemClock()
     report = await delete_session(
-        connection, blobs, session_id, export_to, SystemClock(), folder / "audit"
+        connection,
+        blobs,
+        session_id,
+        export_to,
+        clock,
+        folder / "audit",
+        lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
+        max_record_bytes,
     )
     if isinstance(report, Failure):
         return _failed(report)
@@ -3233,6 +3253,15 @@ async def _delete(
         print(f"The session's audit packets in {report.packets} could not be removed.")
         print("Remove that folder yourself.")
     return 0
+
+
+def told_deleted(session_id: str, exported: ExportReport, at: str) -> DeletedNotice:
+    """Give what the service's own session saves when a session is deleted."""
+    return DeletedNotice(
+        started=service_session_started(at),
+        deleted=deleted_event(session_id, exported.events, exported.folder, at),
+        notice=deleted_notice(session_id, exported.folder),
+    )
 
 
 def _kept() -> None:

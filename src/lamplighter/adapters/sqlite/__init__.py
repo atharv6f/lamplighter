@@ -1,7 +1,7 @@
 """The stores that live in one SQLite file: the log, ledgers, inbox and outbox.
 
 The retention functions sit here too, because only the owner of the file can
-delete a session from four tables in one transaction.
+delete a session from every table in one transaction.
 """
 
 from lamplighter.adapters.sqlite.conversations import SqliteConversations
@@ -13,12 +13,16 @@ from lamplighter.adapters.sqlite.inbox import SqliteInbox
 from lamplighter.adapters.sqlite.job_ledger import SqliteJobLedger
 from lamplighter.adapters.sqlite.outbox import SqliteOutbox
 from lamplighter.adapters.sqlite.retention import (
+    DeletedNotice,
     DeleteReport,
     ExportReport,
     SessionSize,
     SizeReport,
     TableSize,
+    delete_rows,
     delete_session,
+    export_folder_name,
+    export_for_request,
     export_session,
     hashes_in_use,
     store_sizes,
@@ -26,6 +30,7 @@ from lamplighter.adapters.sqlite.retention import (
 
 __all__ = [
     "SqliteConversations",
+    "DeletedNotice",
     "DeleteReport",
     "ExportReport",
     "SessionSize",
@@ -36,7 +41,10 @@ __all__ = [
     "SqliteJobLedger",
     "SqliteOutbox",
     "TableSize",
+    "delete_rows",
     "delete_session",
+    "export_for_request",
+    "export_folder_name",
     "export_session",
     "hashes_in_copies",
     "hashes_in_use",

@@ -22,19 +22,27 @@ from lamplighter.adapters.sqlite import (
     SqliteJobLedger,
     SqliteOutbox,
     delete_session,
+    export_folder_name,
+    export_for_request,
     export_session,
     hashes_in_use,
     store_sizes,
 )
+from lamplighter.app.main import told_deleted
 from lamplighter.ports import (
     Begun,
     BlobHandle,
     DeliveryReceipt,
     Failure,
+    Inbound,
     NewEvent,
     Outbound,
+    deleted_notice_id,
     event_id_for,
+    notice_out_id,
     out_id_for,
+    service_session_id,
+    side_log_id,
     to_plain,
 )
 from tests.fake_clock import FakeClock
@@ -83,6 +91,8 @@ class Store:
                 folder,
                 self.clock,
                 self.audit_dir,
+                lambda exported: told_deleted(session_id, exported, AT),
+                LIMIT,
             )
         )
 
@@ -156,7 +166,7 @@ def test_an_export_writes_the_rows_the_blobs_and_a_manifest(
     assert sent["outbound"] == to_plain(to_you("sess-a", 3))
     assert sent["receipt"] == {"at": AT, "channel": None, "native_ids": []}
     manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["format"] == 4
+    assert manifest["format"] == 5
     assert manifest["session_id"] == "sess-a"
     assert manifest["exported_at"] == AT
     assert (manifest["last_seq"], manifest["events"]) == (3, 3)
@@ -476,8 +486,11 @@ def test_a_delete_removes_the_sessions_outbox_rows_and_keeps_the_others(
     store: Store, tmp_path: Path
 ) -> None:
     assert isinstance(store.delete("sess-a", tmp_path / "out"), DeleteReport)
-    rows = store.connection.execute("SELECT session_id FROM outbox").fetchall()
-    assert rows == [("sess-d",)]
+    rows = store.connection.execute(
+        "SELECT session_id FROM outbox ORDER BY session_id"
+    ).fetchall()
+    # The other row is the notice that the session was deleted.
+    assert sorted(rows) == sorted([("sess-d",), (service_session_id(),)])
 
 
 def test_a_session_with_a_message_not_yet_sent_is_not_deleted(
@@ -556,3 +569,298 @@ def test_a_delete_leaves_no_conversation_on_the_deleted_session(
     assert isinstance(store.delete("sess-a", tmp_path / "out"), DeleteReport)
     assert run(conversations.current("telegram", "c:1")) is None
     assert run(conversations.current("telegram", "c:2")) == "sess-b"
+
+
+def side_note(session_id: str, text: str) -> NewEvent:
+    return NewEvent(
+        type="session_named", v=1, payload={"session": session_id, "name": text}, at=AT
+    )
+
+
+def test_an_export_writes_the_side_log_and_counts_it(
+    store: Store, tmp_path: Path
+) -> None:
+    store.append(side_log_id("sess-a"), side_note("sess-a", "Shopping"))
+    report = store.export("sess-a", tmp_path / "out")
+    assert isinstance(report, ExportReport), report
+    (named,) = lines(tmp_path / "out" / "side_log.jsonl")
+    assert named["payload"] == {"session": "sess-a", "name": "Shopping"}
+    manifest = json.loads((tmp_path / "out" / "manifest.json").read_text())
+    assert (manifest["side_log"], report.side_log) == (1, 1)
+    digest = hashlib.sha256((tmp_path / "out" / "side_log.jsonl").read_bytes())
+    assert manifest["sha256"]["side_log.jsonl"] == digest.hexdigest()
+
+
+def test_a_delete_removes_the_side_log_and_the_link_s_rows_of_the_session(
+    store: Store, tmp_path: Path
+) -> None:
+    store.append(side_log_id("sess-a"), side_note("sess-a", "Shopping"))
+    store.append(side_log_id("sess-b"), side_note("sess-b", "Garden"))
+    for session_id in ("sess-a", "sess-b"):
+        store.connection.execute(
+            "INSERT INTO act_requests (request_id, call, args_hash, result,"
+            " session_id, saved_at, v) VALUES (?, 'session.name', ?, '{}', ?, ?, 1)",
+            (f"req-{session_id}", "a" * 64, session_id, AT),
+        )
+        store.connection.execute(
+            "INSERT INTO operations (operation_id, started_by, state, started_at,"
+            " params, session_id, v) VALUES (?, 'req', 'done', ?, '{}', ?, 1)",
+            (f"op-{session_id}", AT, session_id),
+        )
+    assert isinstance(store.delete("sess-a", tmp_path / "out"), DeleteReport)
+    for table in ("act_requests", "operations"):
+        rows = store.connection.execute(f"SELECT session_id FROM {table}").fetchall()
+        assert rows == [("sess-b",)], table
+    logs = store.connection.execute(
+        "SELECT DISTINCT session_id FROM events WHERE session_id IN (?, ?)",
+        (side_log_id("sess-a"), side_log_id("sess-b")),
+    ).fetchall()
+    assert logs == [(side_log_id("sess-b"),)]
+
+
+def service_events(store: Store) -> list[tuple[int, str, dict[str, object]]]:
+    rows = store.connection.execute(
+        "SELECT seq, type, payload FROM events WHERE session_id = ? ORDER BY seq",
+        (service_session_id(),),
+    ).fetchall()
+    return [(seq, kind, json.loads(payload)) for seq, kind, payload in rows]
+
+
+def test_a_delete_saves_that_the_session_went_with_its_notice_row(
+    store: Store, tmp_path: Path
+) -> None:
+    report = store.delete("sess-a", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    out_id = notice_out_id(deleted_notice_id("sess-a"))
+    started = {"channel": "service", "conversation": service_session_id(), "mode": None}
+    gone = {
+        "session": "sess-a",
+        "events": 3,
+        "exported_to": str(tmp_path / "out"),
+        "out_id": out_id,
+    }
+    assert service_events(store) == [
+        (1, "session_started", started),
+        (2, "session_deleted", gone),
+    ]
+    (row,) = store.connection.execute(
+        "SELECT session_id, state, outbound FROM outbox WHERE out_id = ?", (out_id,)
+    ).fetchall()
+    assert row[:2] == (service_session_id(), "pending")
+    notice = json.loads(row[2])
+    assert (notice["kind"], notice["text"]) == (
+        "notice",
+        f"A session was deleted. Its export is in {tmp_path / 'out'}.",
+    )
+
+
+def test_a_second_delete_adds_to_the_service_s_session_without_starting_it_again(
+    store: Store, tmp_path: Path
+) -> None:
+    assert isinstance(store.delete("sess-a", tmp_path / "a"), DeleteReport)
+    assert isinstance(store.delete("sess-b", tmp_path / "b"), DeleteReport)
+    kinds = [(seq, kind) for seq, kind, _ in service_events(store)]
+    assert kinds == [
+        (1, "session_started"),
+        (2, "session_deleted"),
+        (3, "session_deleted"),
+    ]
+
+
+def test_a_refused_delete_saves_nothing_in_the_service_s_session(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import lamplighter.adapters.sqlite.retention as retention
+
+    real_export = retention.export_session
+
+    async def export_then_write(
+        connection: sqlite3.Connection,
+        blobs: FileBlobStore,
+        session_id: str,
+        folder: Path,
+        clock: FakeClock,
+    ) -> ExportReport | Failure:
+        report = await real_export(connection, blobs, session_id, folder, clock)
+        assert await store.log.append("sess-a", [note("late")], 3) == 4
+        return report
+
+    monkeypatch.setattr(retention, "export_session", export_then_write)
+    assert failure_of(store.delete("sess-a", tmp_path / "out")).kind == "conflict"
+    assert service_events(store) == []
+    assert count(store.connection, "SELECT count(*) FROM outbox") == 2
+
+
+def test_a_notice_row_that_cannot_be_saved_leaves_the_session_whole(
+    store: Store, tmp_path: Path
+) -> None:
+    # A row of another message under the notice's out id stops the delete
+    # after its event is written, and the transaction takes the event back.
+    taken = Outbound(
+        out_id=notice_out_id(deleted_notice_id("sess-b")),
+        session_id=service_session_id(),
+        kind="notice",
+        text="Another notice.",
+    )
+    assert run(store.outbox.enqueue(taken)) is None
+    assert run(store.outbox.start_send(taken.out_id)) is None
+    assert run(store.outbox.mark_sent(taken.out_id, RECEIPT)) is None
+    assert failure_of(store.delete("sess-b", tmp_path / "out")).kind == "conflict"
+    assert service_events(store) == []
+    assert (
+        count(
+            store.connection, "SELECT count(*) FROM events WHERE session_id = 'sess-b'"
+        )
+        == 1
+    )
+
+
+def test_the_service_s_own_session_is_never_deleted(
+    store: Store, tmp_path: Path
+) -> None:
+    assert isinstance(store.delete("sess-a", tmp_path / "a"), DeleteReport)
+    refused = failure_of(store.delete(service_session_id(), tmp_path / "b"))
+    assert refused.kind == "invalid_input"
+    assert len(service_events(store)) == 2
+
+
+def test_each_refusal_names_its_check(store: Store, tmp_path: Path) -> None:
+    store.append("sess-r", mark("run_started"))
+    begun = run(store.ledger.begin(action("sess-e"), None, None))
+    assert isinstance(begun, Begun)
+    store.append("sess-e", note("acted"))
+    store.append("sess-d", note("waiting"))
+    ledger = SqliteJobLedger(store.connection)
+    row = dataclasses.replace(job_row(), session_id="sess-b")
+    assert run(ledger.record_tick((row,), {}, ())) is None
+    checks = {
+        session_id: failure_of(store.delete(session_id, tmp_path / session_id)).detail
+        for session_id in ("sess-r", "sess-e", "sess-d", "sess-b")
+    }
+    assert checks == {
+        "sess-r": {"check": "open_run"},
+        "sess-e": {"check": "effects"},
+        "sess-d": {"check": "unsent"},
+        "sess-b": {"check": "occurrences"},
+    }
+
+
+def for_session(native_id: str, session_id: str) -> Inbound:
+    # A message of the terminal names its session as its conversation.
+    made = inbound(native_id, "terminal")
+    return dataclasses.replace(made, conversation=session_id, attachments=())
+
+
+def accept_for(store: Store, native_id: str, session_id: str) -> int:
+    accepted = run(store.inbox.accept(for_session(native_id, session_id)))
+    assert not isinstance(accepted, Failure), accepted
+    return accepted.inbox_id
+
+
+def test_a_message_waiting_for_the_session_stops_its_delete(
+    store: Store, tmp_path: Path
+) -> None:
+    inbox_id = accept_for(store, "w1", "sess-b")
+    refused = failure_of(store.delete("sess-b", tmp_path / "out"))
+    assert (refused.kind, refused.detail) == ("conflict", {"check": "waiting_message"})
+    assert not (tmp_path / "out").exists()
+    assert run(store.inbox.mark_routed(inbox_id, "sess-b", 1)) is None
+    assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
+
+
+def test_a_message_waiting_in_a_chat_whose_session_it_is_stops_its_delete(
+    store: Store, tmp_path: Path
+) -> None:
+    # Message "2" of the fixture waits in the phone's chat "chat-1".
+    conversations = SqliteConversations(store.connection)
+    assert run(conversations.set_current("telegram", "chat-1", "sess-b")) is None
+    refused = failure_of(store.delete("sess-b", tmp_path / "out"))
+    assert refused.detail == {"check": "waiting_message"}
+    assert run(conversations.set_current("telegram", "chat-1", "sess-a")) is None
+    assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
+
+
+def test_a_message_taken_back_does_not_stop_the_delete(
+    store: Store, tmp_path: Path
+) -> None:
+    inbox_id = accept_for(store, "w1", "sess-b")
+    store.connection.execute(
+        "UPDATE inbox SET taken_back = 1 WHERE inbox_id = ?", (inbox_id,)
+    )
+    assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
+
+
+def test_a_message_that_arrives_after_the_export_stops_the_delete(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The phone's intake does not wait for the delete, so the transaction
+    # checks the inbox again.
+    import lamplighter.adapters.sqlite.retention as retention
+
+    real_export = retention.export_session
+
+    async def export_then_accept(
+        connection: sqlite3.Connection,
+        blobs: FileBlobStore,
+        session_id: str,
+        folder: Path,
+        clock: FakeClock,
+    ) -> ExportReport | Failure:
+        report = await real_export(connection, blobs, session_id, folder, clock)
+        accepted = await store.inbox.accept(for_session("w2", "sess-b"))
+        assert not isinstance(accepted, Failure), accepted
+        return report
+
+    monkeypatch.setattr(retention, "export_session", export_then_accept)
+    refused = failure_of(store.delete("sess-b", tmp_path / "out"))
+    assert refused.detail == {"check": "waiting_message"}
+    assert (
+        count(
+            store.connection, "SELECT count(*) FROM events WHERE session_id = 'sess-b'"
+        )
+        == 1
+    )
+
+
+def export_by_request(store: Store, folder: Path) -> ExportReport | Failure:
+    return run(
+        export_for_request(store.connection, store.blobs, "sess-a", folder, store.clock)
+    )
+
+
+def test_an_export_folder_is_named_from_the_session_and_the_request() -> None:
+    assert export_folder_name("a" * 64, "0123456789abcdef") == "aaaaaaaa-01234567"
+
+
+def test_an_export_asked_again_finds_the_first_whole_and_uses_it(
+    store: Store, tmp_path: Path
+) -> None:
+    folder = tmp_path / export_folder_name("sess-a", "req-0001")
+    first = export_by_request(store, folder)
+    assert isinstance(first, ExportReport), first
+    written = (folder / "manifest.json").stat().st_mtime_ns
+    run(store.clock.sleep(60))
+    again = export_by_request(store, folder)
+    assert again == first
+    assert (folder / "manifest.json").stat().st_mtime_ns == written
+
+
+def test_an_export_cut_off_before_its_manifest_is_written_again(
+    store: Store, tmp_path: Path
+) -> None:
+    folder = tmp_path / export_folder_name("sess-a", "req-0001")
+    (folder / "blobs").mkdir(parents=True)
+    (folder / "events.jsonl").write_text("half a line")
+    report = export_by_request(store, folder)
+    assert isinstance(report, ExportReport), report
+    assert [e["seq"] for e in lines(folder / "events.jsonl")] == [1, 2, 3]
+    assert json.loads((folder / "manifest.json").read_text())["events"] == 3
+
+
+def test_an_export_folder_of_another_session_is_not_used(
+    store: Store, tmp_path: Path
+) -> None:
+    folder = tmp_path / "shared"
+    assert isinstance(store.export("sess-b", folder), ExportReport)
+    refused = failure_of(export_by_request(store, folder))
+    assert refused.kind == "invalid_input"

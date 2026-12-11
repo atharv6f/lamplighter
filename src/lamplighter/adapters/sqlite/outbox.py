@@ -50,26 +50,8 @@ class SqliteOutbox:
         refused = check_enqueue(out, self._max_record_bytes, _SOURCE)
         if refused is not None:
             return refused
-        text = saved_json(out)
         at = utc_text(self._clock.now())
-
-        def body(connection: sqlite3.Connection) -> None | Failure:
-            row = connection.execute(
-                "SELECT outbound FROM outbox WHERE out_id = ?", (out.out_id,)
-            ).fetchone()
-            if row is None:
-                approval_id = None if out.approval is None else out.approval.approval_id
-                connection.execute(
-                    "INSERT INTO outbox (out_id, session_id, v, state, outbound,"
-                    " enqueued_at, approval_id) VALUES (?, ?, ?, 'pending', ?, ?, ?)",
-                    (out.out_id, out.session_id, out.v, text, at, approval_id),
-                )
-                return None
-            if _read_outbound(row[0]) == as_saved(Outbound, out):
-                return None
-            return _conflict("Another message is saved under this out_id.")
-
-        return write(self._connection, _SOURCE, body)
+        return write(self._connection, _SOURCE, lambda c: insert_outbound(c, out, at))
 
     async def due(self) -> tuple[Outbound, ...] | Failure:
         """Give every message still waiting to be sent, oldest first."""
@@ -250,6 +232,31 @@ class SqliteOutbox:
 
 
 _END_STATES = ("sent", "given_up")
+
+
+def insert_outbound(
+    connection: sqlite3.Connection, out: Outbound, at: str
+) -> None | Failure:
+    """Save a checked message to send, or find the same one already saved.
+
+    It runs inside a transaction the caller holds. Another message under
+    the same out id is `conflict`. Every writer of outbox rows in this
+    package uses it, so each row is made one way.
+    """
+    row = connection.execute(
+        "SELECT outbound FROM outbox WHERE out_id = ?", (out.out_id,)
+    ).fetchone()
+    if row is None:
+        approval_id = None if out.approval is None else out.approval.approval_id
+        connection.execute(
+            "INSERT INTO outbox (out_id, session_id, v, state, outbound,"
+            " enqueued_at, approval_id) VALUES (?, ?, ?, 'pending', ?, ?, ?)",
+            (out.out_id, out.session_id, out.v, saved_json(out), at, approval_id),
+        )
+        return None
+    if _read_outbound(row[0]) == as_saved(Outbound, out):
+        return None
+    return _conflict("Another message is saved under this out_id.")
 
 
 def _one(
