@@ -8,6 +8,7 @@ from lamplighter.ports import (
     ActStore,
     Failure,
     NewEvent,
+    OperationStart,
     SavedAct,
     SideLogEvents,
 )
@@ -20,8 +21,9 @@ class RedactingActStore:
 
     The act store writes events and inbox rows without the log's and the
     inbox's own scrubbing stores, so it scrubs them here the same way: each
-    event's payload and each message's text. The outbox rows are the
-    harness's own words, which the outbox does not scrub either.
+    event's payload and each message's text. It scrubs a folder's name and
+    long work's arguments too, which no other store holds. The outbox rows
+    are the harness's own words, which the outbox does not scrub either.
     """
 
     def __init__(self, inner: ActStore, redaction: Redaction) -> None:
@@ -82,8 +84,23 @@ class RedactingActStore:
             )
             for inbound in change.accept
         )
+        folders = tuple(
+            dataclasses.replace(f, name=self._redaction.text(_STORE, f.name))
+            for f in change.folders
+        )
+        operations: list[OperationStart] = []
+        for start in change.operations:
+            params = self._redaction.json(_STORE, start.params)
+            if isinstance(params, Failure):
+                return params
+            operations.append(dataclasses.replace(start, params=params))
         return dataclasses.replace(
-            change, side_logs=tuple(side_logs), service=service, accept=accept
+            change,
+            side_logs=tuple(side_logs),
+            service=service,
+            accept=accept,
+            folders=folders,
+            operations=tuple(operations),
         )
 
     def _events(self, events: tuple[NewEvent, ...]) -> tuple[NewEvent, ...] | Failure:

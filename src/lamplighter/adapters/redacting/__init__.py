@@ -11,6 +11,7 @@ from lamplighter.adapters.redacting.forms import (
 )
 from lamplighter.adapters.redacting.inbox import RedactingInbox
 from lamplighter.adapters.redacting.memory_store import RedactingMemoryStore
+from lamplighter.adapters.redacting.operation_store import RedactingOperationStore
 
 __all__ = [
     "RedactingActStore",
@@ -19,6 +20,7 @@ __all__ = [
     "RedactingEventLog",
     "RedactingInbox",
     "RedactingMemoryStore",
+    "RedactingOperationStore",
     "Redaction",
     "ScrubbingFormatter",
     "scrubbing_excepthook",

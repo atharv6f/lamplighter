@@ -16,7 +16,9 @@ from lamplighter.ports.conversations import check_conversation
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.inbox_check import check_accept, proof_problem
+from lamplighter.ports.job_ledger import OccurrenceRow, check_tick_rows
 from lamplighter.ports.json_text import saved_size
+from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbox_check import check_enqueue, check_receipt
 from lamplighter.ports.value_rules import (
     is_hash,
@@ -74,6 +76,11 @@ def check_change(
         refused = check_enqueue(out, max_record_bytes, source)
         if refused is not None:
             return refused
+    refused = _check_ledger_row(change.ledger_row, source) or _check_sizes(
+        change, max_record_bytes, source
+    )
+    if refused is not None:
+        return refused
     if change.mark_sent is not None:
         refused = check_receipt(change.mark_sent.receipt, source)
         if refused is not None:
@@ -84,6 +91,38 @@ def check_change(
     return check_conversation(
         current.channel, current.conversation, current.session_id, source
     )
+
+
+def _check_ledger_row(row: OccurrenceRow | None, source: str) -> Failure | None:
+    if row is None:
+        return None
+    # The tick's own rule allows a row with a mode only while it is running.
+    if row.mode != "by_hand":
+        return invalid("The ledger's row must be a run started by hand.", source)
+    return check_tick_rows([row], {}, source)
+
+
+def _check_sizes(
+    change: ActChange, max_record_bytes: int, source: str
+) -> Failure | None:
+    # Each row is measured as JSON, so text that cannot be written as UTF-8
+    # is refused here and never reaches the file.
+    rows: list[object] = [*change.folders, *change.operations]
+    if change.ledger_row is not None:
+        rows.append(change.ledger_row)
+    for row in rows:
+        try:
+            size = saved_size(row)
+        except ValueError:
+            return invalid("A row of the change cannot be saved as JSON.", source)
+        if size > max_record_bytes:
+            return Failure(
+                kind="too_large",
+                effect="none",
+                message=f"A row of the change is over {max_record_bytes} bytes.",
+                source=source,
+            )
+    return None
 
 
 def _act_problem(act: SavedAct) -> str | None:
@@ -122,6 +161,30 @@ def _change_problem(change: ActChange) -> str | None:
         problem = _hold_problem(hold)
         if problem is not None:
             return problem
+    return _rows_problem(change)
+
+
+def _rows_problem(change: ActChange) -> str | None:
+    for folder in change.folders:
+        if not (is_id(folder.folder_id) and is_native_text(folder.name)):
+            return "A folder needs an id by the id rule and a name 1 to 256 long."
+        if not is_time_text(folder.created_at) or folder.v < 1:
+            return "A folder's time must be in the saved form, and v 1 or more."
+    if not all(map(is_id, (*change.remove_folders, *change.cancel_asked))):
+        return "A folder or long work to change must be named by the id rule."
+    for skip in change.skips:
+        if not (is_job_id(skip.job_id) and is_time_text(skip.due_at)):
+            return "A skip names a job id and a due time in the saved form."
+    return next(filter(None, map(_start_problem, change.operations)), None)
+
+
+def _start_problem(start: OperationStart) -> str | None:
+    if not (is_id(start.operation_id) and is_native_text(start.started_by)):
+        return "Long work needs an id by the id rule and the call that started it."
+    if not is_time_text(start.started_at):
+        return "Long work's start must be in the saved time form."
+    if start.session_id is not None and not is_id(start.session_id):
+        return "Long work's session id breaks the id rule."
     return None
 
 

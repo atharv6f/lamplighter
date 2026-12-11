@@ -6,8 +6,11 @@ from typing import Protocol
 
 from lamplighter.ports.event_log import NewEvent
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.folder_store import FolderRow
 from lamplighter.ports.inbound import Inbound, SavedProof
+from lamplighter.ports.job_ledger import JobSkip, OccurrenceRow
 from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.operation_store import OperationStart
 from lamplighter.ports.outbound import DeliveryReceipt, Outbound
 
 
@@ -120,8 +123,14 @@ class ActChange:
 
     The parts are written in this order: the delete, the side logs' and the
     service's events, the inbox rows to accept, the rows to take back, the
-    outbox rows to enqueue, the row to mark sent, then the conversation's
-    current session. `holds` are checked before any of it.
+    outbox rows to enqueue, the row to mark sent, the conversation's
+    current session, the folders to save and to remove, the due times to
+    skip, the job ledger's row, the long work to start, then the long work
+    to cancel. `holds` are checked before any of it.
+
+    A folder saved under an id it already has is renamed and keeps its
+    time. `ledger_row` is a job's run you started by hand: `running`, with
+    the mode `by_hand`. `cancel_asked` names long work you asked to cancel.
     """
 
     side_logs: tuple[SideLogEvents, ...] = ()
@@ -132,6 +141,12 @@ class ActChange:
     mark_sent: SentMark | None = None
     current: CurrentSession | None = None
     delete: SessionDelete | None = None
+    folders: tuple[FolderRow, ...] = ()
+    remove_folders: tuple[str, ...] = ()
+    skips: tuple[JobSkip, ...] = ()
+    ledger_row: OccurrenceRow | None = None
+    operations: tuple[OperationStart, ...] = ()
+    cancel_asked: tuple[str, ...] = ()
     holds: tuple[Hold, ...] = ()
 
 
@@ -170,9 +185,13 @@ class ActStore(Protocol):
       many. A time not in the saved form is `invalid_input`.
     - A value that breaks a rule of its kind is `invalid_input`, and one over
       the size limit is `too_large`; nothing is written.
+    - A folder to remove, or long work to cancel, that was never saved is
+      `invalid_input`. Asking to cancel work that has ended changes nothing.
+      A due time already skipped stays skipped.
     - A part that its own table refuses fails the whole save as that table
-      would: an out id already saved with another message, or a row to mark
-      sent that has ended, is `conflict`, and one never enqueued is
+      would: an out id already saved with another message, a row to mark
+      sent that has ended, a ledger row or an operation under a key already
+      saved, is `conflict`; a row to mark sent that was never enqueued is
       `invalid_input`. These carry no `detail["check"]`.
     - An expected failure is returned, never raised.
     """

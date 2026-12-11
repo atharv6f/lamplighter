@@ -6,7 +6,10 @@ from collections.abc import Sequence
 from lamplighter.adapters.sqlite.conversations import put_current
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.event_log import head_pos, insert_events, last_seq
+from lamplighter.adapters.sqlite.folder_store import save_folders
 from lamplighter.adapters.sqlite.inbox import insert_inbound
+from lamplighter.adapters.sqlite.job_ledger import insert_occurrences
+from lamplighter.adapters.sqlite.operation_store import ask_cancel, start_operations
 from lamplighter.adapters.sqlite.outbox import insert_outbound, mark_row_sent
 from lamplighter.adapters.sqlite.retention import has_waiting_message, remove_session
 from lamplighter.adapters.sqlite.transaction import read, write
@@ -185,7 +188,29 @@ class SqliteActStore:
         current = change.current
         if current is not None:
             put_current(c, current.channel, current.conversation, current.session_id)
-        return None
+        return _write_rows(c, change, at)
+
+
+def _write_rows(c: sqlite3.Connection, change: ActChange, at: str) -> Failure | None:
+    save_folders(c, change.folders)
+    for folder_id in change.remove_folders:
+        gone = c.execute("DELETE FROM folders WHERE folder_id = ?", (folder_id,))
+        if gone.rowcount == 0:
+            return _unknown(f"No folder has the id {folder_id}.")
+    # A due time skipped twice is skipped once.
+    c.executemany(
+        "INSERT INTO job_skips (job_id, due_at, saved_at, v) VALUES (?, ?, ?, 1)"
+        " ON CONFLICT (job_id, due_at) DO NOTHING",
+        [(skip.job_id, skip.due_at, at) for skip in change.skips],
+    )
+    if change.ledger_row is not None:
+        insert_occurrences(c, (change.ledger_row,))
+    start_operations(c, change.operations)
+    for operation_id in change.cancel_asked:
+        refused = ask_cancel(c, operation_id)
+        if refused is not None:
+            return refused
+    return None
 
 
 def _seen_before(c: sqlite3.Connection, act: SavedAct) -> int | Failure | None:
@@ -251,12 +276,7 @@ def _take_back(c: sqlite3.Connection, inbox_id: int) -> Failure | None:
         (inbox_id,),
     ).fetchone()
     if row is None:
-        return Failure(
-            kind="invalid_input",
-            effect="none",
-            message=f"No inbox row has the id {inbox_id}.",
-            source=_SOURCE,
-        )
+        return _unknown(f"No inbox row has the id {inbox_id}.")
     if not row[0]:
         return _conflict(
             "inbox_row_waiting", f"The inbox row {inbox_id} no longer waits."
@@ -299,6 +319,10 @@ def _act_of(row: tuple[object, ...]) -> SavedAct | Failure:
         )
     except ValueError:
         return damaged(f"The act {request_id} does not fit.", _SOURCE)
+
+
+def _unknown(message: str) -> Failure:
+    return Failure(kind="invalid_input", effect="none", message=message, source=_SOURCE)
 
 
 def _conflict(check: str, message: str) -> Failure:

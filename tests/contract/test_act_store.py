@@ -21,6 +21,7 @@ from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobLedger,
     SqliteOutbox,
     export_session,
 )
@@ -32,11 +33,14 @@ from lamplighter.ports import (
     DeliveryReceipt,
     Event,
     Failure,
+    FolderRow,
     InboxEntry,
     JobNotRunning,
+    JobSkip,
     NewEvent,
     NoEventWithId,
     NoMessageWaiting,
+    OperationStart,
     Outbound,
     OutboxRow,
     OutboxRowOpen,
@@ -52,6 +56,7 @@ from lamplighter.ports import (
     service_session_id,
     side_log_id,
 )
+from tests.contract.test_job_ledger import row as ledger_row
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import AT, failure_of, opened, run
 from tests.store_samples import inbound
@@ -268,6 +273,23 @@ def test_a_conversation_s_current_session_is_set_then_cleared(world: World) -> N
     assert run(world.conversations.current("telegram", "chat-1")) is None
 
 
+def test_skips_are_saved_once_and_read_back_by_the_ledger(world: World) -> None:
+    ledger = SqliteJobLedger(world.connection)
+    skip = JobSkip(job_id="water", due_at="2026-12-12T07:00:00.000Z")
+    saved(world, act("req-1"), ActChange(skips=(skip,)))
+    saved(world, act("req-2", HASH_B), ActChange(skips=(skip,)))
+    assert run(ledger.skips()) == (skip,)
+
+
+def test_a_run_started_by_hand_is_a_running_row_of_the_ledger(world: World) -> None:
+    ledger = SqliteJobLedger(world.connection)
+    by_hand = dataclasses.replace(ledger_row(), mode="by_hand")
+    saved(world, act(), ActChange(ledger_row=by_hand))
+    assert run(ledger.unsettled()) == (by_hand,)
+    again = run(world.acts.save(act("req-2", HASH_B), ActChange(ledger_row=by_hand)))
+    assert failure_of(again).kind == "conflict"
+
+
 # --- repeats
 
 
@@ -461,6 +483,31 @@ BROKEN_CHANGES = {
     "an outbox row that breaks the outbox's rules": ActChange(
         enqueue=(dataclasses.replace(notice(1), out_id="x"),)
     ),
+    "a ledger row not started by hand": ActChange(ledger_row=ledger_row()),
+    "a ledger row by hand that is not UTF-8": ActChange(
+        ledger_row=dataclasses.replace(ledger_row(), mode="by_hand", job_json="\ud800")
+    ),
+    "a folder name that is not UTF-8": ActChange(
+        folders=(FolderRow("fold-a", "\ud800", AT),)
+    ),
+    "a folder with no name": ActChange(folders=(FolderRow("fold-a", "", AT),)),
+    "a folder whose time is not saved form": ActChange(
+        folders=(FolderRow("fold-a", "Plans", "today"),)
+    ),
+    "a folder to remove with a bad id": ActChange(remove_folders=("has space",)),
+    "work to cancel with a bad id": ActChange(cancel_asked=("has space",)),
+    "a skip of a bad job id": ActChange(skips=(JobSkip("Not A Job", AT),)),
+    "a skip whose time is not saved form": ActChange(skips=(JobSkip("water", "x"),)),
+    "work with a bad id": ActChange(
+        operations=(OperationStart("has space", "memory.test", AT, {}),)
+    ),
+    "work with no call": ActChange(operations=(OperationStart("op-1", "", AT, {}),)),
+    "work whose start is not saved form": ActChange(
+        operations=(OperationStart("op-1", "memory.test", "now", {}),)
+    ),
+    "work about a bad session id": ActChange(
+        operations=(OperationStart("op-1", "memory.test", AT, {}, "has space"),)
+    ),
     "a conversation that breaks its rule": ActChange(
         current=CurrentSession("telegram", "", SESSION)
     ),
@@ -493,6 +540,12 @@ def test_a_time_not_in_the_saved_form_drops_nothing(world: World) -> None:
     run(world.acts.note(act()))
     assert failure_of(run(world.acts.drop_before("today"))).kind == "invalid_input"
     assert run(world.acts.find("req-1")) is not None
+
+
+def test_work_s_arguments_over_the_size_limit_are_too_large(world: World) -> None:
+    big = OperationStart("op-1", "memory.test", AT, {"text": "x" * LIMIT})
+    refused = failure_of(run(world.acts.save(act(), ActChange(operations=(big,)))))
+    assert refused.kind == "too_large"
 
 
 def test_an_event_over_the_size_limit_is_too_large(world: World) -> None:

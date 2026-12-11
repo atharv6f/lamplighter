@@ -124,6 +124,11 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "save", "acts"),
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
+    # Long work saves how far it has come and how it ended; a new process
+    # fails the work its last one left running.
+    Write("OperationStore", "progress", "operations"),
+    Write("OperationStore", "end", "operations"),
+    Write("OperationStore", "fail_running", "operations"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -135,6 +140,8 @@ READS: Mapping[str, frozenset[str]] = {
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
     "ActStore": frozenset({"find"}),
+    "FolderStore": frozenset({"all"}),
+    "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
     "ToolProvider": frozenset({"list_tools", "plan", "check", "target"}),

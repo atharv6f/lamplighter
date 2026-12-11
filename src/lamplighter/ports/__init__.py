@@ -174,6 +174,7 @@ from lamplighter.ports.experiment_ledger import (
     Verdict,
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
+from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
@@ -281,6 +282,15 @@ from lamplighter.ports.model import (
     ToolSpec,
     Usage,
     UsageEvent,
+)
+from lamplighter.ports.operation_check import check_ending, check_progress
+from lamplighter.ports.operation_store import (
+    OperationEnd,
+    OperationEndState,
+    OperationRow,
+    OperationStart,
+    OperationState,
+    OperationStore,
 )
 from lamplighter.ports.outbound import (
     ApprovalAsk,
@@ -495,6 +505,16 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "FolderRow",
+    "FolderStore",
+    "OperationEnd",
+    "OperationEndState",
+    "OperationRow",
+    "OperationStart",
+    "OperationState",
+    "OperationStore",
+    "check_ending",
+    "check_progress",
     "ActChange",
     "ActStore",
     "CurrentSession",
