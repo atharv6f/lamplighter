@@ -11,18 +11,27 @@ import pytest
 from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.link import status_record
-from lamplighter.ports import Failure, HealthCheck, TraceSink, owner_wire
+from lamplighter.ports import (
+    ActChange,
+    Failure,
+    HealthCheck,
+    OperationStart,
+    TraceSink,
+    owner_wire,
+)
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, Watch
 from lamplighter.ports.owner_records import (
     CollectionSignal,
     LinkHelloReturns,
+    OperationGetReturns,
     OwnerFacts,
     QueueSignal,
     Signal,
@@ -31,6 +40,7 @@ from lamplighter.ports.owner_records import (
     WaitingSignal,
     WatchSignalParams,
 )
+from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.greeted import HELLO
@@ -110,10 +120,53 @@ def test_the_service_says_hello_serves_its_status_and_a_bad_call_ends_nothing(
     hello, states, code = asyncio.run(scene(served(short_tmp)))
     assert code == 0
     assert hello.role == "service"
-    assert hello.capabilities == ("link", "watch", "notices")
+    assert hello.capabilities == ("link", "watch", "notices", "operations")
     assert hello.owner == OwnerFacts(zone=ZONE, phone_paired=True)
     assert hello.code_revision == REVISION
     assert set(states) <= {"reading", "serving"}
+
+
+def _left_running(store: Path, operation_id: str) -> None:
+    # A piece of work saved `running` by a process that was then killed.
+    connection = open_database(store, 5.0)
+    assert not isinstance(connection, Failure), connection
+    try:
+        start = OperationStart(
+            operation_id=operation_id,
+            started_by="memory.test",
+            started_at="2026-12-01T09:00:00.000Z",
+            params={},
+        )
+        acts = SqliteActStore(connection, FakeClock(), 20_000)
+        saved = asyncio.run(acts.save(None, ActChange(operations=(start,))))
+        assert not isinstance(saved, Failure), saved
+    finally:
+        connection.close()
+
+
+def test_work_the_last_process_left_running_is_failed_at_start(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    _left_running(made.folder / "state.db", "op-left")
+
+    async def scene(made: Served) -> tuple[JsonObject | Refusal, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        found = await client.read("operation.get", {"operation": "op-left"})
+        await client.close()
+        stop_politely()
+        return found, await ended(running)
+
+    found, code = asyncio.run(scene(made))
+    assert code == 0
+    assert not isinstance(found, Refusal), found
+    read = owner_wire.read_result(OperationGetReturns, found)
+    assert isinstance(read, OperationGetReturns), read
+    failure = read.operation.failure
+    assert read.operation.state == "failed"
+    assert failure is not None
+    assert (failure.kind, failure.reason) == ("cancelled", "service_fault")
 
 
 def test_with_no_owner_file_no_zone_and_no_phone_are_named(short_tmp: Path) -> None:

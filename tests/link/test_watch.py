@@ -43,6 +43,7 @@ from lamplighter.ports.owner_link import OwnerLink, Refusal, StreamMessage, Watc
 from lamplighter.ports.owner_records import ClientInfo, LinkHelloParams, OwnerFacts
 from tests.link.feeds import StillClock, save_made
 from tests.link.made_events import SESSION, Log, at
+from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
@@ -100,6 +101,7 @@ class Bench:
             default_mode=lambda: self.default_mode,
             marks=MARKS,
             attention=ATTENTION,
+            operations=no_long_work(self.signals),
         )
         facts = HelloFacts(
             role="service",
@@ -227,7 +229,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert snapshot.status.state == "serving"
     assert (snapshot.questions, snapshot.attention) == ((), ())
     # Only the collections whose capability is built have a mark.
-    assert set(snapshot.revs) == {"attention", "settings"}
+    assert set(snapshot.revs) == {"attention", "operations", "settings"}
     # A typed answer is not a waiting message.
     [waiting] = snapshot.waiting
     assert waiting.message.text.text == "Plan my week."

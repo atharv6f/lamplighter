@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from lamplighter.app.link.feed import Feed
+from lamplighter.app.link.long_work import LongWork
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.core import ReplyPlaces, auto_mode
@@ -38,7 +39,7 @@ class LinkContext:
     out each collection's mark, by the collection, for each capability
     that registered one: a collection with none is named nowhere.
     `attention` holds the source of each kind of attention entry built so
-    far.
+    far. `operations` runs the long work acts start, and holds its rows.
     """
 
     log: EventLog
@@ -51,6 +52,7 @@ class LinkContext:
     places: ReplyPlaces
     clock: Clock
     settings: SettingsParts
+    operations: LongWork
     default_mode: Callable[[], PermissionMode] = auto_mode
     marks: Mapping[CollectionName, "MarkOf"] = field(
         default_factory=dict[CollectionName, "MarkOf"]

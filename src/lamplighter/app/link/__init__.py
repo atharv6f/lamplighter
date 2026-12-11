@@ -7,6 +7,7 @@ from lamplighter.app.link.act_runner import (
     RunnerParts,
     Saved,
     SavedRefusal,
+    Started,
     Written,
 )
 from lamplighter.app.link.context import LinkContext
@@ -18,6 +19,7 @@ from lamplighter.app.link.handlers import (
     built_capabilities,
     listed_capabilities,
 )
+from lamplighter.app.link.long_work import PROGRESS_EVERY_S, LongWork, Progress, Work
 from lamplighter.app.link.marks import MOVED_BY_EVENTS
 from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
 from lamplighter.app.link.signals import SignalHub
@@ -36,6 +38,7 @@ __all__ = [
     "BEGAN",
     "MARKS",
     "MOVED_BY_EVENTS",
+    "PROGRESS_EVERY_S",
     "PROOFS",
     "ActRow",
     "ActRunner",
@@ -44,15 +47,19 @@ __all__ = [
     "HelloFacts",
     "LinkContext",
     "LinkService",
+    "LongWork",
     "Plan",
+    "Progress",
     "RunnerParts",
     "Saved",
     "SavedRefusal",
     "SignalHub",
+    "Started",
     "TellParts",
     "Teller",
     "Telling",
     "Told",
+    "Work",
     "Written",
     "built_capabilities",
     "listed_capabilities",

@@ -56,6 +56,7 @@ from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
     LinkService,
+    LongWork,
     RunnerParts,
     SignalHub,
     Teller,
@@ -151,6 +152,7 @@ from lamplighter.ports import (
     IdSource,
     JobLedger,
     OccurrenceRow,
+    OperationStore,
     RolloutLedger,
     Secret,
     ToolProvider,
@@ -202,6 +204,7 @@ class ServiceStores:
     """The chat's stores, the conversations of chats that are not sessions, the jobs.
 
     `acts` saves the owner link's acts, each with the change it makes.
+    `operations` holds the rows of long work the link's acts start.
     `feed_flag` is the owner link's feed's flag. `stores.log` raises it
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
@@ -212,6 +215,7 @@ class ServiceStores:
     conversations: Conversations
     jobs: JobLedger
     acts: ActStore
+    operations: OperationStore
     feed_flag: Wake
     signals: SignalHub
 
@@ -615,6 +619,12 @@ class _Service:
         if isinstance(place, Failure):
             return place
         clock = self._parts.clock
+        # No long work outlives the process that ran it: what the last one
+        # left running is failed before any client can read it.
+        operations = self._opened.operations
+        cut_off = await operations.fail_running(utc_text(clock.now()))
+        if isinstance(cut_off, Failure):
+            return cut_off
         feed_parts = FeedParts(
             log=log,
             wake=self._opened.feed_flag,
@@ -647,6 +657,7 @@ class _Service:
                 viewer_up=self._viewer_up,
                 restart_viewer=self._parts.restart_viewer,
             ),
+            operations=LongWork(operations, clock, self._opened.signals),
             default_mode=self._default_mode,
             marks=MARKS,
             attention=ATTENTION,
@@ -659,6 +670,7 @@ class _Service:
             reading=lambda: not self._open_runs_noted,
             saved=self._opened.feed_flag.wake,
             lock=self._act_lock,
+            ids=self._parts.ids,
         )
         runner = ActRunner(context, runner_parts, ACTS, LEVELS)
         return LinkService(context, facts, listed_capabilities(), runner)

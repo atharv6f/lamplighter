@@ -37,7 +37,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.link import SignalHub
-from lamplighter.app.main import act_store_on, stores_on
+from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
@@ -69,6 +69,7 @@ from tests.port_counter import (
     CountedLedger,
     CountedLog,
     CountedModel,
+    CountedOperations,
     CountedOutbox,
     CountedSink,
     CountedTools,
@@ -155,7 +156,12 @@ def service_parts(
             inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
         )
         jobs = CountedJobs(ticks, counter)
-        built = ServiceStores(told, conversations, jobs, acts, flag, signals)
+        operations = CountedOperations(
+            operation_store_on(connection, config, NO_SECRETS), counter
+        )
+        built = ServiceStores(
+            told, conversations, jobs, acts, operations, flag, signals
+        )
         held.append(built)
         return built
 

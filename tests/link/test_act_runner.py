@@ -60,6 +60,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.owner_link.greeted import HELLO
@@ -277,15 +278,17 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
     reading = [False]
     saves: list[None] = []
     log = SqliteEventLog(connection, {}, LIMIT)
+    hub = CountingHub()
     context = LinkContext(
         log=log,
         status=_no_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log),
-        signals=CountingHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
     parts = RunnerParts(
@@ -296,6 +299,7 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         reading=lambda: reading[0],
         saved=lambda: saves.append(None),
         lock=asyncio.Lock(),
+        ids=CountingIds("op"),
     )
     rows = {
         "folder.create": _row(_folder, world),

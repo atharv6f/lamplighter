@@ -1,12 +1,12 @@
 """The signal hub: tells every watch of a change of state that no saved event carries.
 
 The status, each waiting session's place in line, the set of waiting
-messages and each collection's mark change with no event in the log that
-says so. The parts of the service that change them call the hub's method
-for that kind, which only notes it and raises a flag, since a caller may
-be a lane in the middle of a turn. The hub's own task then gathers that
-kind as it now is and gives each listener what differs from what it last
-sent.
+messages, each collection's mark and each piece of long work change with
+no event in the log that says so. The parts of the service that change
+them call the hub's method for that kind, which only notes it and raises
+a flag, since a caller may be a lane in the middle of a turn. The hub's
+own task then gathers that kind as it now is and gives each listener
+what differs from what it last sent.
 
 Every change calls its method after it happened, so a gathering begun
 after the call sees it. A gathering that raced a change is followed by
@@ -35,7 +35,9 @@ class SignalParts:
     that waits for a worker now. `ahead` gives, for each session in a
     lane's line, how many sessions are ahead of it. `collections` names
     every collection that has a mark, and `marks` gives the marks of the
-    ones it is asked for, as they are now.
+    ones it is asked for, as they are now. `running` gives the id of each
+    piece of long work running now, and `operation` gives one as it is
+    now, or None once its row is gone.
     """
 
     status: Callable[[], Awaitable[records.Status | Failure]]
@@ -46,6 +48,8 @@ class SignalParts:
         [Collection[records.CollectionName]],
         Awaitable[Mapping[str, records.Rev] | Failure],
     ]
+    running: Callable[[], Collection[str]]
+    operation: Callable[[str], Awaitable[records.Operation | None | Failure]]
 
 
 @dataclass
@@ -55,6 +59,10 @@ class _Held:
     waiting: tuple[records.WaitingMessage, ...]
     revs: dict[str, records.Rev]
     ahead: dict[str, int] = field(default_factory=dict[str, int])
+    # Only running work: an ended piece changes no more, so it is let go.
+    operations: dict[str, records.Operation] = field(
+        default_factory=dict[str, records.Operation]
+    )
 
 
 class SignalHub:
@@ -70,6 +78,10 @@ class SignalHub:
         # The collections whose marks may have moved, or every one.
         self._collections: set[records.CollectionName] = set()
         self._every_collection = False
+        # The pieces of long work that moved, and whether every running one
+        # is to be gathered.
+        self._operations: set[str] = set()
+        self._every_operation = False
 
     @property
     def listeners(self) -> int:
@@ -88,7 +100,8 @@ class SignalHub:
         `status`, `waiting` and `revs` are what the listener holds now,
         from its snapshot. It may have missed signals since, so each kind
         is gathered again, and the listener is given what differs. It
-        holds no place in line yet, so it is given every one.
+        holds no place in line and no running work yet, so it is given
+        every one.
         """
         self._held[listener] = _Held(status, waiting, dict(revs))
         self.gather_all()
@@ -103,6 +116,7 @@ class SignalHub:
         self.queue_changed()
         self.waiting_changed()
         self.every_collection_changed()
+        self._every_operation = True
 
     def leave(self, listener: SignalListener) -> None:
         """Stop giving `listener` signals. Leaving twice does nothing."""
@@ -133,6 +147,11 @@ class SignalHub:
         self._every_collection = True
         self._flag.wake()
 
+    def operation_moved(self, operation_id: str) -> None:
+        """Note that a piece of long work started, moved on or ended."""
+        self._operations.add(operation_id)
+        self._flag.wake()
+
     async def run(self, parts: SignalParts) -> Failure:
         """Tell listeners of each change until a store fails, and give its failure."""
         while True:
@@ -150,7 +169,9 @@ class SignalHub:
         if not self._held:
             self._queue_changed = self._status_changed = False
             self._waiting_changed = self._every_collection = False
+            self._every_operation = False
             self._collections.clear()
+            self._operations.clear()
             return None
         if self._queue_changed:
             self._queue_changed = False
@@ -167,7 +188,10 @@ class SignalHub:
             if isinstance(waiting, Failure):
                 return waiting
             self._tell_waiting(waiting)
-        return await self._tell_collections(parts)
+        failed = await self._tell_collections(parts)
+        if failed is not None:
+            return failed
+        return await self._tell_operations(parts)
 
     async def _tell_collections(self, parts: SignalParts) -> Failure | None:
         # Only collections with a mark are gathered: one whose capability is
@@ -193,6 +217,31 @@ class SignalHub:
                 if _given(listener, signal):
                     held.revs[name] = rev
         return None
+
+    async def _tell_operations(self, parts: SignalParts) -> Failure | None:
+        moved = set(self._operations)
+        if self._every_operation:
+            moved.update(parts.running())
+        self._operations.clear()
+        self._every_operation = False
+        for operation_id in sorted(moved):
+            operation = await parts.operation(operation_id)
+            if isinstance(operation, Failure):
+                return operation
+            if operation is not None:
+                self._tell_operation(operation)
+        return None
+
+    def _tell_operation(self, operation: records.Operation) -> None:
+        for listener, held in tuple(self._held.items()):
+            if held.operations.get(operation.id) == operation:
+                continue
+            if not _given(listener, records.OperationSignal(operation=operation)):
+                continue
+            if operation.state == "running":
+                held.operations[operation.id] = operation
+            else:
+                held.operations.pop(operation.id, None)
 
     def _tell_ahead(self, ahead: Mapping[str, int]) -> None:
         # A session that left the line is not told: the stream carries its

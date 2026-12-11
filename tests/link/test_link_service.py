@@ -36,6 +36,7 @@ from lamplighter.ports.owner_records import (
     Status,
 )
 from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.link.signal_samples import hearing
@@ -65,15 +66,17 @@ async def _status() -> Status | Failure:
 
 def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
+    hub = SignalHub()
     context = LinkContext(
         log=log,
         status=status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log)),
         settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     runner = runner_without_acts(context)
     return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
@@ -99,7 +102,7 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=("link", "watch", "notices"),
+        capabilities=("link", "watch", "notices", "operations"),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -121,8 +124,15 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
     # The modes and the settings need the sessions, which are not built.
-    assert built_capabilities() == ("link", "watch", "notices", "modes", "settings")
-    assert listed_capabilities() == ("link", "watch", "notices")
+    assert built_capabilities() == (
+        "link",
+        "watch",
+        "notices",
+        "operations",
+        "modes",
+        "settings",
+    )
+    assert listed_capabilities() == ("link", "watch", "notices", "operations")
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:
@@ -300,15 +310,17 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
             return MADE_UP_FAILURE
 
     log = FailingTail({}, 200_000)
+    hub = SignalHub()
     context = LinkContext(
         log=log,
         status=_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log)),
         settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
@@ -323,15 +335,17 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
 def test_the_feed_runs_while_the_link_does_and_stops_with_it() -> None:
     wake = Wake()
     log = NotifyingLog(InMemoryEventLog({}, 200_000), wake.wake)
+    hub = SignalHub()
     context = LinkContext(
         log=log,
         status=_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log, wake=wake),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log)),
         settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)

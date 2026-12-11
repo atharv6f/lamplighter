@@ -390,9 +390,8 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 NOT_YET: dict[str, str] = {
     "acts.note": "the service has no owner link yet",
     "acts.drop_before": "the service has no owner link yet",
-    "operations.progress": "the service has no owner link yet",
-    "operations.end": "the service has no owner link yet",
-    "operations.fail_running": "the service has no owner link yet",
+    "operations.progress": "no act of the service starts long work yet",
+    "operations.end": "no act of the service starts long work yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",

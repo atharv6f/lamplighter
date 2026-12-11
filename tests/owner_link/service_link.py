@@ -40,6 +40,7 @@ from lamplighter.ports import ActChange, Channel, Failure, SavedAct
 from lamplighter.ports.owner_records import OwnerFacts, Status
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -95,6 +96,7 @@ def runner_without_acts(context: LinkContext) -> ActRunner:
         reading=lambda: False,
         saved=lambda: None,
         lock=asyncio.Lock(),
+        ids=CountingIds("op"),
     )
     return ActRunner(context, parts, ACTS, LEVELS)
 
@@ -139,17 +141,19 @@ def service_link(world: ServiceWorld) -> LinkService:
         owner=lambda: OwnerFacts(zone=None, phone_paired=False),
         other_version="The service runs a different version of this program.",
     )
+    hub = SignalHub()
     context = LinkContext(
         log=loop.log,
         status=status,
         inbox=loop.inbox,
         feed=quiet_feed(loop.log),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         outbox=loop.outbox,
         places=channels,
         clock=loop.clock,
         settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     runner = runner_without_acts(context)
     return LinkService(context, facts, built_capabilities(), runner)

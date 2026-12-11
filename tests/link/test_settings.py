@@ -39,6 +39,7 @@ from lamplighter.ports.owner_records import (
 )
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import KeptSettings, settings_parts
 from tests.sqlite.helpers import opened
@@ -132,15 +133,17 @@ def settings_bench(
     clock = FakeClock()
     log = InMemoryEventLog({}, LIMIT)
     kept = KeptSettings()
+    hub = SignalHub()
     context = LinkContext(
         log=log,
         status=_no_status,
         inbox=InMemoryInbox(LIMIT),
         feed=quiet_feed(log),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(kept, owner, trace_setting, shares_viewer),
+        operations=no_long_work(hub),
     )
     acts = NoteFails(opened(store), clock, LIMIT)
     lock = asyncio.Lock()
@@ -152,6 +155,7 @@ def settings_bench(
         reading=lambda: False,
         saved=lambda: None,
         lock=lock,
+        ids=CountingIds("op"),
     )
     runner = ActRunner(context, parts, ACTS, LEVELS)
     return Bench(context, runner, kept, acts, lock, [0])

@@ -39,3 +39,14 @@ async def no_marks(names: Collection[records.CollectionName]) -> dict[str, str]:
     """Give the marks of a world where no collection has one."""
     assert not names, names
     return {}
+
+
+def no_running_work() -> tuple[str, ...]:
+    """Give the ids of running work in a world where none runs."""
+    return ()
+
+
+async def no_operation(operation_id: str) -> None:
+    """Give the row of work in a world that saved none."""
+    del operation_id
+    return None

@@ -47,6 +47,7 @@ from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import DeliveryShownParams, Place, Status
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.sqlite.helpers import opened
 
@@ -171,6 +172,7 @@ def made_bench(path: Path, outbox_type: type[SqliteOutbox] = SqliteOutbox) -> Be
         places=places,
         clock=clock,
         settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     acts = SqliteActStore(connection, clock, LIMIT)
     parts = RunnerParts(
@@ -181,6 +183,7 @@ def made_bench(path: Path, outbox_type: type[SqliteOutbox] = SqliteOutbox) -> Be
         reading=lambda: False,
         saved=lambda: None,
         lock=asyncio.Lock(),
+        ids=CountingIds("op"),
     )
     runner = ActRunner(context, parts, ACTS, LEVELS)
     return Bench(connection, clock, log, outbox, places, hub, runner, acts)

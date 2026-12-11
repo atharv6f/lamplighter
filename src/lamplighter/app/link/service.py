@@ -16,6 +16,7 @@ from lamplighter.app.link.act_runner import ActRunner
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
 from lamplighter.app.link.marks import marks_of
+from lamplighter.app.link.operations import operation_now
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.link.watch import waiting_now
 from lamplighter.ports import Failure, owner_records
@@ -100,12 +101,14 @@ class LinkService:
         )
 
     async def until_failed(self) -> Failure:
-        """Run the feed and the signal hub until the link fails, and give the failure.
+        """Run the feed, the hub and long work until the link fails; give the failure.
 
-        The link fails when a handler meets a failed store, or when a read
-        of the feed or the hub fails. An exception in a handler, the feed
-        or the hub is raised here instead, so the service ends on it as a
-        crash. The feed and the hub stop when this ends or is cancelled.
+        The link fails when a handler meets a failed store, when a read of
+        the feed or the hub fails, or when long work's save does. An
+        exception in a handler, the feed, the hub or a piece of long work
+        is raised here instead, so the service ends on it as a crash. The
+        feed, the hub and every piece of long work stop when this ends or
+        is cancelled.
         """
         context = self.context
         signal_parts = SignalParts(
@@ -114,10 +117,13 @@ class LinkService:
             ahead=context.ahead,
             collections=tuple(context.marks),
             marks=lambda names: marks_of(context, names),
+            running=context.operations.running,
+            operation=lambda operation_id: operation_now(context, operation_id),
         )
         tasks = (
             asyncio.ensure_future(context.feed.run()),
             asyncio.ensure_future(context.signals.run(signal_parts)),
+            asyncio.ensure_future(context.operations.until_failed()),
         )
         failed = self._failure()
         try:

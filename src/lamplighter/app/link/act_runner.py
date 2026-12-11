@@ -12,7 +12,8 @@ For every act, in this order, all but the last under one lock:
 4. Check the mark the client passed back against that state.
 5. Work out how much a yes takes. Make a challenge, or check the one the
    client confirmed and use it.
-6. Make the change, saved with the request id and its result.
+6. Make the change, saved with the request id and its result. An act
+   that starts long work starts its task here, once its row is saved.
 7. Outside the lock: the act's own last step, if it has one, then answer.
 
 A refusal before the change saves nothing and is not remembered, so the
@@ -27,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, cast
 
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.long_work import Work
 from lamplighter.core.link import (
     ChallengeAsk,
     Challenges,
@@ -35,7 +37,15 @@ from lamplighter.core.link import (
     level_of,
     request_hash,
 )
-from lamplighter.ports import ActChange, ActStore, Failure, SavedAct, owner_wire
+from lamplighter.ports import (
+    ActChange,
+    ActStore,
+    Failure,
+    IdSource,
+    OperationStart,
+    SavedAct,
+    owner_wire,
+)
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.inbound import SavedProof
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -46,6 +56,7 @@ from lamplighter.ports.owner_records import (
     Confirm,
     ConfirmLevel,
     MarkedText,
+    Operation,
     PresenceProof,
     StrongReason,
 )
@@ -105,7 +116,21 @@ class SavedRefusal:
     refusal: Refusal
 
 
-type Way = Saved | Written | SavedRefusal
+@dataclass(frozen=True)
+class Started:
+    """Long work: its row saved `running` with the act, then its task started.
+
+    The runner makes the work's id, and saves its row with `change`, the
+    rest of what the act saves. The act's result is the work as it starts,
+    which every call that starts long work gives as `operation`. `work`
+    runs in its own task once the save is made.
+    """
+
+    work: Work
+    change: ActChange = field(default_factory=ActChange)
+
+
+type Way = Saved | Written | SavedRefusal | Started
 
 
 @dataclass(frozen=True)
@@ -176,6 +201,7 @@ class RunnerParts:
     log that raises the feed's flag. `lock` is the act lock, which the
     service's own notices take too, since they write the same store. It is
     never held while waiting for a lane, a model, the network or a client.
+    `ids` makes the id of each piece of long work.
     """
 
     acts: ActStore
@@ -185,6 +211,7 @@ class RunnerParts:
     reading: Callable[[], bool]
     saved: Callable[[], None]
     lock: asyncio.Lock
+    ids: IdSource
 
 
 class ActRunner:
@@ -253,7 +280,14 @@ class ActRunner:
         proof = self._confirmed(call, asked.confirm, plan, args_hash)
         if isinstance(proof, Refusal):
             return proof
-        act = _Unsaved(asked.request_id, call, args_hash, proof, plan.session_id)
+        act = _Unsaved(
+            asked.request_id,
+            call,
+            args_hash,
+            proof,
+            plan.session_id,
+            _asked_with(asked),
+        )
         return await self._change(plan.way, act)
 
     def _state_refusal(self, call: str) -> Refusal | None:
@@ -339,6 +373,8 @@ class ActRunner:
                     # changed". Its repeat writes the same end state again.
                     return dataclasses.replace(pos, effect="done")
                 return _Answered({**saved, "at_pos": pos})
+            case Started(work=work, change=change):
+                return await self._started(work, change, act)
             case SavedRefusal(change=change, refusal=told):
                 told = dataclasses.replace(told, effect="done")
                 wire = owner_wire.to_wire(told)
@@ -347,6 +383,34 @@ class ActRunner:
                     return pos
                 self._changed()
                 return told
+
+    async def _started(
+        self, work: Work, change: ActChange, act: "_Unsaved"
+    ) -> "_Answered | Failure":
+        now = self._now()
+        start = OperationStart(
+            operation_id=self._parts.ids.new_id(),
+            started_by=act.call,
+            started_at=now,
+            params=act.params,
+            session_id=act.session_id,
+        )
+        operation = Operation(
+            id=start.operation_id,
+            started_by=start.started_by,
+            state="running",
+            started_at=start.started_at,
+        )
+        saved = {"operation": owner_wire.to_wire(operation)}
+        with_row = dataclasses.replace(change, operations=(*change.operations, start))
+        pos = await self._parts.acts.save(act.saved({"result": saved}, now), with_row)
+        if isinstance(pos, Failure):
+            return pos
+        # Started before the lock is let go, so a cancel that follows this
+        # act always finds the task.
+        self._context.operations.start(start.operation_id, work)
+        self._changed()
+        return _Answered({**saved, "at_pos": pos})
 
     def _changed(self) -> None:
         # The store saved the change: the feed reads its events, and any
@@ -391,6 +455,7 @@ class _Unsaved:
     args_hash: str
     proof: SavedProof | None
     session_id: str | None
+    params: JsonObject
 
     def saved(self, result: JsonValue, at: str) -> SavedAct:
         return SavedAct(
@@ -417,6 +482,16 @@ def _proof_of(challenge: Challenge, confirm: Confirm) -> SavedProof | None | Ref
     if not isinstance(proof, PresenceProof) or proof.kind not in challenge.accepts:
         return refusal("proof_refused", "That proof is not one this service takes.")
     return SavedProof(kind="presence", by=proof.by)
+
+
+def _asked_with(asked: _ActParams) -> JsonObject:
+    # What the act was asked to do, as long work's row keeps it: without
+    # the request id, which the act's own row keeps, and without the
+    # confirmation, whose proof is the act's.
+    wire = owner_wire.to_wire(asked)
+    wire.pop("request_id", None)
+    wire.pop("confirm", None)
+    return wire
 
 
 def _without_pos(result: object) -> dict[str, JsonValue]:

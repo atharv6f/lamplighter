@@ -40,6 +40,11 @@ class World:
     )
     failing: bool = False
     marks_failing: bool = False
+    # Each piece of long work's row now, by its id.
+    operations: dict[str, records.Operation] = field(
+        default_factory=dict[str, records.Operation]
+    )
+    operations_failing: bool = False
 
     def parts(self) -> SignalParts:
         return SignalParts(
@@ -49,6 +54,8 @@ class World:
             # A live view: the collections with a mark are the world's own.
             collections=self.revs.keys(),
             marks=self._marks,
+            running=self._running,
+            operation=self._operation,
         )
 
     def set_marks(self, revs: dict[records.CollectionName, str]) -> None:
@@ -79,6 +86,19 @@ class World:
 
     def _ahead(self) -> dict[str, int]:
         return dict(self.ahead)
+
+    def _running(self) -> tuple[str, ...]:
+        return tuple(
+            operation.id
+            for operation in self.operations.values()
+            if operation.state == "running"
+        )
+
+    async def _operation(self, operation_id: str) -> records.Operation | None | Failure:
+        await asyncio.sleep(0)
+        if self.operations_failing:
+            return MADE_UP_FAILURE
+        return self.operations.get(operation_id)
 
 
 def hubbed(
@@ -371,3 +391,134 @@ async def test_a_session_back_in_line_is_told_its_place_again(
         hub.queue_changed()
         await settled()
     assert found == [records.QueueSignal(session="sess-b", ahead=1)]
+
+
+def made_operation(
+    operation_id: str, state: records.OperationState = "running", done: int = 0
+) -> records.Operation:
+    """Give a made-up piece of long work as its row now shows it."""
+    return records.Operation(
+        id=operation_id,
+        started_by="memory.test",
+        state=state,
+        started_at="2026-12-01T09:00:00.000Z",
+        ended_at=None if state == "running" else "2026-12-01T09:05:00.000Z",
+        done=done,
+        of=4,
+    )
+
+
+def told_operations(found: list[records.Signal]) -> list[records.Operation]:
+    return [
+        signal.operation
+        for signal in found
+        if isinstance(signal, records.OperationSignal)
+    ]
+
+
+@hubbed
+async def test_work_that_moved_is_told_once_to_every_listener(
+    hub: SignalHub, world: World
+) -> None:
+    first: list[records.Signal] = []
+    second: list[records.Signal] = []
+    hub.join(hearing(first), STATUS, (), {})
+    hub.join(hearing(second), STATUS, (), {})
+    await settled()
+    world.operations["op-1"] = made_operation("op-1", done=1)
+    hub.operation_moved("op-1")
+    await settled()
+    # Told again with no change since: nothing.
+    hub.operation_moved("op-1")
+    await settled()
+    assert (
+        told_operations(first) == told_operations(second) == [world.operations["op-1"]]
+    )
+
+
+@hubbed
+async def test_a_listener_that_joins_hears_every_running_piece_of_work(
+    hub: SignalHub, world: World
+) -> None:
+    world.operations["op-1"] = made_operation("op-1", done=2)
+    world.operations["op-2"] = made_operation("op-2", state="done")
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    await settled()
+    # Ended work is in the list, which its collection's mark covers.
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+@hubbed
+async def test_work_that_ended_is_told_and_then_let_go(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    world.operations["op-1"] = made_operation("op-1")
+    hub.operation_moved("op-1")
+    await settled()
+    world.operations["op-1"] = made_operation("op-1", state="done", done=4)
+    hub.operation_moved("op-1")
+    await settled()
+    assert [op.state for op in told_operations(found)] == ["running", "done"]
+    # A gathering of everything, as for a dropped signal, leaves it out.
+    found.clear()
+    hub.gather_all()
+    await settled()
+    assert told_operations(found) == []
+    # The hub keeps nothing of it: told of it again, it gives it again.
+    hub.operation_moved("op-1")
+    await settled()
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+@hubbed
+async def test_progress_a_listener_dropped_is_given_at_the_next_gathering(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    taking = [False]
+
+    def listener(message: records.WatchSignalParams) -> bool:
+        if taking[0]:
+            found.append(message.signal)
+        return taking[0]
+
+    hub.join(listener, STATUS, (), {})
+    world.operations["op-1"] = made_operation("op-1", done=3)
+    hub.operation_moved("op-1")
+    await settled()
+    taking[0] = True
+    hub.gather_all()
+    await settled()
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+@hubbed
+async def test_work_whose_row_is_gone_is_told_nothing(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    hub.operation_moved("op-gone")
+    await settled()
+    assert told_operations(found) == []
+    # The hub goes on: the next piece that moves is told.
+    world.operations["op-1"] = made_operation("op-1")
+    hub.operation_moved("op-1")
+    await settled()
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+def test_the_hub_ends_on_a_failed_read_of_work() -> None:
+    world = World(operations_failing=True)
+    hub = SignalHub()
+
+    async def scene() -> Failure:
+        running = asyncio.ensure_future(hub.run(world.parts()))
+        hub.join(hearing([]), STATUS, (), {})
+        hub.operation_moved("op-1")
+        return await asyncio.wait_for(running, WAIT_S)
+
+    assert asyncio.run(scene()) == MADE_UP_FAILURE

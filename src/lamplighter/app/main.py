@@ -108,6 +108,7 @@ from lamplighter.adapters.redacting import (
     RedactingEventLog,
     RedactingInbox,
     RedactingMemoryStore,
+    RedactingOperationStore,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
@@ -133,6 +134,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteOperationStore,
     SqliteOutbox,
     delete_session,
     export_session,
@@ -354,6 +356,7 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     ModelClient,
+    OperationStore,
     Screen,
     Secret,
     SecretStore,
@@ -1339,6 +1342,7 @@ def service_parts(
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             act_store_on(connection, config, clock, redaction),
+            operation_store_on(connection, config, redaction),
             feed_flag,
             signals,
         )
@@ -2405,6 +2409,14 @@ def act_store_on(
     """Build the store of the owner link's acts, which scrubs out `redaction`."""
     acts = SqliteActStore(connection, clock, config.store.max_record_bytes)
     return RedactingActStore(acts, redaction)
+
+
+def operation_store_on(
+    connection: sqlite3.Connection, config: Config, redaction: Redaction
+) -> OperationStore:
+    """Build the store of long work's rows, which scrubs out `redaction`."""
+    operations = SqliteOperationStore(connection, config.store.max_record_bytes)
+    return RedactingOperationStore(operations, redaction)
 
 
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
