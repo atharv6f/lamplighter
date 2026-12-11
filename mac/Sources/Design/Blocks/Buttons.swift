@@ -58,8 +58,9 @@ public struct CanvasButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
     }
 
-    /// The words', the ground's and the border's colours of each kind.
-    private var kindColours: (words: Color, ground: Color, border: Color) {
+    /// The words', the ground's and the border's colours of each kind. Not
+    /// private, so the contrast test reads the colours the button draws.
+    var kindColours: (words: Color, ground: Color, border: Color) {
         switch kind {
         case .ink: (Palette.white, Palette.ink, Palette.ink)
         case .line: (Palette.ink, Palette.bg, Palette.line)
