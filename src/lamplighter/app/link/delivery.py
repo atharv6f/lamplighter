@@ -18,7 +18,7 @@ from lamplighter.ports.owner_records import DeliveryShownParams, DeliveryShownRe
 
 
 async def delivery_shown(
-    context: LinkContext, params: DeliveryShownParams
+    context: LinkContext, params: DeliveryShownParams, client: str
 ) -> Plan | Refusal | Failure:
     """Mark the row sent when the link's clients show it.
 
@@ -28,6 +28,7 @@ async def delivery_shown(
     a second client's receipt, or one after the sender marked the row,
     changes nothing.
     """
+    del client
     row = await context.outbox.row(params.out_id)
     if isinstance(row, Failure):
         return row

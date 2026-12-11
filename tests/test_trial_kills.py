@@ -406,10 +406,10 @@ def test_a_status_with_a_working_line_shows_a_run_open() -> None:
 
 def test_quiet_needs_no_row_left_to_send(short_tmp: Path) -> None:
     saved, _ = clean()
-    question, reply = saved.outbox
+    question, reply, *service_rows = saved.outbox
     assert is_quiet(saved)
     waiting = dataclasses.replace(
-        saved, outbox=(question, OutboxRow(reply.out, "sending"))
+        saved, outbox=(question, OutboxRow(reply.out, "sending"), *service_rows)
     )
     assert not is_quiet(waiting)
 
