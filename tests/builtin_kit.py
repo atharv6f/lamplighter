@@ -26,6 +26,7 @@ from lamplighter.ports import (
     Plan,
     ToolResult,
 )
+from tests.closed_at_end import close_at_end
 from tests.direct_executor import DirectExecutor
 
 CAP = 30_000
@@ -116,18 +117,23 @@ def tools_on(
 
     Commands run on the direct executor and time is the system's, unless
     others are given. With `copies`, the folder is copied before each
-    command, as a chat's is.
+    command, as a chat's is. Their handles on `work` close as the test ends.
     """
     settings = settings_for(work, cap)
     kept = blobs or InMemoryBlobStore(16_000_000)
-    return BuiltinTools(
+    folder_copies = FolderCopies(settings.work_dir, kept) if copies else None
+    if folder_copies is not None:
+        close_at_end(folder_copies.close)
+    made = BuiltinTools(
         settings,
         kept,
         executor or DirectExecutor(work, SystemClock()),
         clock or SystemClock(),
         web,
-        copies=FolderCopies(settings.work_dir, kept) if copies else None,
+        copies=folder_copies,
     )
+    close_at_end(made.close)
+    return made
 
 
 def planned(tools: BuiltinTools, name: str, **arguments: Any) -> Plan:

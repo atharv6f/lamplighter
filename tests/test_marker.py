@@ -99,7 +99,12 @@ def built_in(settings: ToolSettings) -> Callable[[BlobStore], Tooling]:
         tools = BuiltinTools(
             settings, blobs, executor, SystemClock(), closed_web(), (), copies=copies
         )
-        return Tooling(tools, executor)
+
+        def close() -> None:
+            tools.close()
+            copies.close()
+
+        return Tooling(tools, executor, close=close)
 
     return build
 
