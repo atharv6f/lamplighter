@@ -17,7 +17,7 @@ class HealthWatch:
     """Asks each program at every tick, and tells you once when it goes and comes back.
 
     `checks` holds each program's check by the name you are told. Once a
-    program has failed three ticks in a row, `states` is told that it began
+    program has failed three ticks in a row, `teller` is told that it began
     to be down, `<name> is not answering.`, and once it answers again, that
     it ended, `<name> is answering again.` Each stretch is told once, a
     restart included: a program down before one is not told down again,
@@ -26,12 +26,12 @@ class HealthWatch:
     """
 
     def __init__(
-        self, checks: Mapping[str, HealthCheck], clock: Clock, states: Telling
+        self, checks: Mapping[str, HealthCheck], clock: Clock, teller: Telling
     ) -> None:
-        """Watch `checks`, telling `states`, with the times of `clock`."""
+        """Watch `checks`, telling `teller`, with the times of `clock`."""
         self._checks = checks
         self._clock = clock
-        self._states = states
+        self._teller = teller
         self._failed: dict[str, int] = dict.fromkeys(checks, 0)
         self._first_failed: dict[str, datetime] = {}
         self._down_since: dict[str, datetime] = {}
@@ -71,7 +71,7 @@ class HealthWatch:
             needs_you=False,
             about={"program": name},
         )
-        return await self._states.ended(told)
+        return await self._teller.ended(told)
 
     async def _did_not_answer(self, name: str, kind: str) -> Failure | None:
         self._failed[name] += 1
@@ -86,4 +86,4 @@ class HealthWatch:
             needs_you=True,
             about={"program": name},
         )
-        return await self._states.began(told)
+        return await self._teller.began(told)

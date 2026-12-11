@@ -739,6 +739,47 @@ def test_a_failed_save_of_the_jobs_notice_ends_the_tick(tmp_path: Path) -> None:
     assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
 
 
+def test_a_failing_file_deleted_is_no_end_of_its_stretch(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.write("not toml [")
+    jobs.at(5)
+    jobs.tick()
+    (tmp_path / JOBS_FILE).unlink()
+    jobs.at(10)
+    jobs.tick()
+    # No version is in force, so nothing loads again.
+    assert [call for call, _ in jobs.telling.asked] == ["ended", "tell"]
+    jobs.write(HEAD + EVERY)
+    jobs.at(15)
+    jobs.tick()
+    assert jobs.telling.texts()[2:] == [("ended", LOADS_NOTICE)]
+
+
+def test_a_start_on_the_last_good_copy_tells_no_end(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    (tmp_path / LAST_GOOD_FILE).write_text(HEAD + EVERY)
+    # A folder where the file was cannot be read as one.
+    (tmp_path / JOBS_FILE).mkdir()
+    assert run(jobs.ticker.begin()) is None
+    assert jobs.telling.asked == []
+    assert jobs.ticker.reading.in_force is not None
+    # Once the file can be read and loads, its end is looked for.
+    (tmp_path / JOBS_FILE).rmdir()
+    jobs.write(HEAD + EVERY)
+    jobs.at(5)
+    jobs.tick()
+    assert jobs.telling.texts() == [("ended", LOADS_NOTICE)]
+
+
+def test_a_failed_save_of_the_jobs_notice_at_start_is_given(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    jobs.telling.failure = MADE_UP_FAILURE
+    assert run(jobs.ticker.begin()) == MADE_UP_FAILURE
+
+
 def test_a_file_that_cannot_be_read_keeps_the_jobs_in_force(tmp_path: Path) -> None:
     jobs = Jobs(tmp_path)
     jobs.write(HEAD + EVERY)

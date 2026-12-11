@@ -88,6 +88,7 @@ from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.jobs_reading import (
     NO_JOBS,
     JobsReading,
+    ReadOutcome,
     first_reading,
     next_reading,
 )
@@ -537,6 +538,7 @@ __all__ = [
     "settle",
     "NO_JOBS",
     "JobsReading",
+    "ReadOutcome",
     "first_reading",
     "jobs_lines",
     "loop_lines",

@@ -43,8 +43,8 @@ class Told:
 
     `about` names what the notice is about by ids, such as a job or a
     connector, and never holds a session's words. `episode` names one
-    stretch of a lasting state, such as the time a program was first seen
-    down joined with `began`. A state told again with the same episode is
+    stretch of a lasting state, such as the time its beginning was told
+    joined with `began`. A state told again with the same episode is
     not saved twice. A notice of a thing that happened once has none.
     """
 
