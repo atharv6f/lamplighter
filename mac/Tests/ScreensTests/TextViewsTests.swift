@@ -44,3 +44,14 @@ private typealias BackgroundColour = AttributeScopes.SwiftUIAttributes.Backgroun
     }
     #expect(!accepted)
 }
+
+@MainActor @Test func aMarkedTextInARowIsLedByWhereItCameFromWhenFromOutside() {
+    let own = MarkedText(text: "Plan the trip", source: .you, unseen: [], cut: false)
+    let outside = MarkedText(text: "Plan the trip", source: .outside, unseen: [], cut: false)
+    #expect(
+        String(MarkedTextView.rowLine(own, outsideLabel: "From a web page").characters)
+            == "Plan the trip")
+    #expect(
+        String(MarkedTextView.rowLine(outside, outsideLabel: "From a web page").characters)
+            == "From a web page: Plan the trip")
+}
