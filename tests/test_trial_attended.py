@@ -11,7 +11,7 @@ import asyncio
 import dataclasses
 import json
 import os
-import select
+import selectors
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -1177,14 +1177,17 @@ def test_the_once_job_is_one_the_service_reads() -> None:
 
 def test_what_was_typed_before_a_prompt_is_dropped() -> None:
     lead, follow = os.openpty()
-    with open(follow, encoding="utf-8") as terminal:
+    # A selector, not `select.select`, which refuses a descriptor past 1023.
+    with (
+        open(follow, encoding="utf-8") as terminal,
+        selectors.DefaultSelector() as ready,
+    ):
+        ready.register(terminal, selectors.EVENT_READ)
         os.write(lead, b"\n\n")
         drop_typed_ahead(terminal)
-        waiting, _, _ = select.select([terminal], [], [], 0.2)
-        assert waiting == []
+        assert ready.select(0.2) == []
         os.write(lead, b"\n")
-        waiting, _, _ = select.select([terminal], [], [], 2.0)
-        assert waiting == [terminal]
+        assert len(ready.select(2.0)) == 1
     os.close(lead)
 
 
