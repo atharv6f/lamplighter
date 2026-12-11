@@ -9,6 +9,10 @@ from lamplighter.ports import Failure, service_session_id
 from lamplighter.ports.owner_link import PAGE, Refusal, refusal
 from lamplighter.ports.owner_records import Notice, NoticeListParams, NoticeListReturns
 
+# A seq this service gave has at most this many digits: a store's seq fits
+# in 64 bits.
+_MOST_DIGITS = 19
+
 
 async def notice_list(
     context: LinkContext, params: NoticeListParams
@@ -41,6 +45,9 @@ async def notice_list(
         notice = notice_of(event)
         if notice is not None:
             found.append((event.seq, notice))
+        # One past the page says whether there is more.
+        if len(found) > limit:
+            break
     page = found[:limit]
     more = len(found) > limit
     return NoticeListReturns(
@@ -54,7 +61,7 @@ def _before(cursor: str | None) -> int | None | Refusal:
     # The seq a page starts before, from a cursor this service gave.
     if cursor is None:
         return None
-    if not cursor.isdecimal() or not cursor.isascii():
+    if not cursor.isdecimal() or not cursor.isascii() or len(cursor) > _MOST_DIGITS:
         return refusal("bad_request", "cursor: not one this service gave.")
     return int(cursor)
 

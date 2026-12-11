@@ -184,7 +184,8 @@ def test_a_limit_past_the_page_is_cut(bench: Bench) -> None:
 
 
 @pytest.mark.parametrize(
-    ("cursor", "limit"), [("-1", None), ("abc", None), ("١", None), (None, 0)]
+    ("cursor", "limit"),
+    [("-1", None), ("abc", None), ("١", None), ("9" * 5_000, None), (None, 0)],
 )
 def test_a_cursor_not_given_or_a_limit_under_one_is_refused(
     bench: Bench, cursor: str | None, limit: int | None
