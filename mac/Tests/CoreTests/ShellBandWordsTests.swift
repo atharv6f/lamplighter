@@ -39,3 +39,11 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
         ShellBand.safeMode(nil).words(in: london).text
             == "Safe mode. Lamplighter takes your messages but does no work.")
 }
+
+@Test func theBandsNobodyDrewSayTheAppsOwnWords() {
+    #expect(ShellBand.reconnecting.words(in: london) == "Reconnecting")
+    #expect(ShellBand.catchingUp.words(in: london) == "Catching up")
+    #expect(
+        ShellBand.readAgain.words(in: london)
+            == "A change could not be read. What this app shows was read again from Lamplighter.")
+}
