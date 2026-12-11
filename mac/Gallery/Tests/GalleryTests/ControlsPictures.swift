@@ -89,7 +89,7 @@ import Testing
     let view = whitePage {
         TextField("Name", text: .constant("Trips")).fieldLook()
         TextField("Branch", text: .constant("lamplighter/7c2e")).monoFieldLook()
-        TextField("Folder", text: .constant("")).fieldLook()
+        TextField("Folder", text: .constant(""), onReturn: {}).fieldLook()
         TextEditor(text: .constant("Each morning, file the invoices under their year."))
             .textAreaLook()
     }
