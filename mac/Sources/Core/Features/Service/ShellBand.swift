@@ -23,6 +23,9 @@ public enum ShellBand: Sendable, Equatable {
     case reconnecting
     /// Linked, and the stream has not caught up. Not drawn.
     case catchingUp
+    /// The status holds a state this app does not know, which the band
+    /// shows as it is. Not drawn.
+    case notKnown(ServiceState)
     /// A change could not be read, so the store was read again from now.
     /// Not drawn.
     case readAgain
@@ -63,6 +66,7 @@ private func mainBands(_ state: WatcherState, status: Status?) -> [ShellBand] {
     case .catchingUp: return [.catchingUp]
     case .reading: return [.reading(runs: status?.working.count ?? 0)]
     case .safeMode: return [.safeMode(status?.safeMode)]
+    case .notKnown(let value): return [.notKnown(value)]
     default: return []
     }
 }
@@ -86,6 +90,8 @@ extension ShellBand {
                 + clockTime(lastAlive.date, in: zone) + ". You are reading saved history."
         case .reconnecting: "Reconnecting"
         case .catchingUp: "Catching up"
+        // The state's own text follows, as the service wrote it.
+        case .notKnown: "Lamplighter is in a state this app does not know:"
         case .readAgain:
             "A change could not be read. What this app shows was read again from Lamplighter."
         case .trial(let cap, let capRuns):

@@ -18,7 +18,8 @@ struct TrialApp: App {
     var body: some Scene {
         Window("Lamplighter Trial", id: "main") {
             ShellWindow(
-                frame: shell.frame, showsDeveloper: true, startService: {}, backToMine: {}
+                frame: shell.frame, showsDeveloper: true, startService: {}, backToMine: {},
+                tryAgain: {}
             )
             .task { await shell.open(socket: trialCopySocket(files: DiskFacts())) }
         }
