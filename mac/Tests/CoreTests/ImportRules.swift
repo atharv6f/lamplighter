@@ -36,6 +36,9 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     "SystemIds.swift": ("SystemIds", []),
     // The Mac's own log, the unified log, is written through the `os` module.
     "SystemLog.swift": ("SystemLog", ["os"]),
+    // The workspace, which opens an address in the browser and shows a file
+    // in Finder, is AppKit's.
+    "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),
 ]
 
 /// Words that may stand before `import`, and between it and the module.
