@@ -31,7 +31,9 @@ from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
 from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
+    MODE_READ_ONLY,
     POLICY_ERROR,
+    READ_ONLY_REASON,
     STANDING_RULES,
     TOO_LONG_TO_SHOW,
     Decision,
@@ -77,6 +79,7 @@ from lamplighter.ports import (
     out_id_for,
     utc_text,
 )
+from lamplighter.ports.owner_records import PermissionMode
 
 _log = logging.getLogger(__name__)
 # The fields of a decision that a read run once more after a kill copies
@@ -105,13 +108,17 @@ async def decide_and_run(
     entry: ToolEntry,
     spec: RunSpec,
     deps: Deps,
+    mode: PermissionMode,
 ) -> Failure | None:
     """Run an approved call, or decide a new one: run it, refuse it, or ask.
 
-    A read run once more after a kill keeps the decision its first intent
-    saved. An approved call runs only when its action is the one the
-    question was put for, byte for byte, and with your yes to the server's
-    question the question showed, if it showed one. A call whose server
+    `mode` is the session's permission mode in force. A read run once more
+    after a kill keeps the decision its first intent saved. An approved
+    call runs only when its action is the one the question was put for,
+    byte for byte, and with your yes to the server's question the question
+    showed, if it showed one. An approved change is refused while the mode
+    is read only, so a mode tightened while its question was open still
+    holds; your yes stays in the record as given. A call whose server
     asked you a question that no yes has answered asks, where the policy
     would run it or ask: only a refusal stands.
     """
@@ -123,11 +130,9 @@ async def decide_and_run(
     action = _action(session_id, call, entry, spec, deps)
     request = move.approved
     if request is not None:
-        if _asked_hash(action, entry, view, spec) != request.action_hash:
-            changed = Decision(
-                "deny", APPROVAL_MISMATCH, harness_texts.CHANGED_AFTER_YES
-            )
-            return await deny(session_id, view, call, changed, deps)
+        refused = _refused_after_yes(action, (entry, view, spec), request, mode)
+        if refused is not None:
+            return await deny(session_id, view, call, refused, deps)
         fields: JsonObject = {
             "decision": "allow",
             "rule_id": request.rule_id,
@@ -142,7 +147,7 @@ async def decide_and_run(
             }
             fields = {**fields, **answered}
         return await _run(session_id, view, call, entry, spec, deps, fields)
-    decision = _decided(action, entry, view, spec)
+    decision = _decided(action, entry, view, spec, mode)
     if decision.decision in ("allow", "ask") and action.action_hash in (
         view.server_questions
     ):
@@ -159,6 +164,21 @@ async def decide_and_run(
             return await _asked(
                 session_id, view, move, action, entry, decision, spec, deps
             )
+
+
+def _refused_after_yes(
+    action: Action,
+    found: tuple[ToolEntry, RunView, RunSpec],
+    request: Request,
+    mode: PermissionMode,
+) -> Decision | None:
+    # Your yes holds only for the action it was given for, and never past a
+    # mode that has since become read only.
+    if _asked_hash(action, *found) != request.action_hash:
+        return Decision("deny", APPROVAL_MISMATCH, harness_texts.CHANGED_AFTER_YES)
+    if mode == "read_only" and action.action_class != "read":
+        return Decision("deny", MODE_READ_ONLY, READ_ONLY_REASON)
+    return None
 
 
 async def _asked(
@@ -263,7 +283,7 @@ def _saved_for(entry: ToolEntry, view: RunView, spec: RunSpec) -> SavedCopy | No
 
 
 def _decided(
-    action: Action, entry: ToolEntry, view: RunView, spec: RunSpec
+    action: Action, entry: ToolEntry, view: RunView, spec: RunSpec, mode: PermissionMode
 ) -> Decision:
     context = PolicyContext(
         tainted=view.tainted,
@@ -274,6 +294,7 @@ def _decided(
         frozen=spec.frozen,
         sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
+        mode=mode,
     )
     try:
         return decide(action, context, spec.rules)

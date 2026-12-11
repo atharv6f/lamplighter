@@ -11,7 +11,7 @@ from tests.faults.plan import Fault, FaultPlan, Side
 from tests.sim import simulate
 from tests.sim.made_up_stretches import HOUR_S, asking
 from tests.sim.outside import Ending, Outside, deadline, new_outside
-from tests.sim.simulate import RESTART_S, run_calm, stretch_problems
+from tests.sim.simulate import LOOK_S, RESTART_S, run_calm, stretch_problems
 from tests.sim.stretch import Stretch
 
 # A kill's wait before the next start: a minute, so the starts of a test
@@ -152,6 +152,41 @@ def test_starts_close_together_are_resumed_from_safe_mode(
     # The service stays up in safe mode until you resume it.
     assert lasted[-2] >= wait
     assert outside.down_s == 4 * DELAY_S + RESTART_S
+
+
+def test_a_safe_start_again_is_resumed_as_soon_as_the_first(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Safe mode is stopped two minutes in, and the start after it is safe
+    # mode again. It tells nothing new, as the notice of its stretch is
+    # already saved, and you still resume it after your usual wait.
+    wait = 5 * 60.0
+    monkeypatch.setattr(simulate, "RESUME_S", (wait, wait))
+    began: list[float] = []
+    lasted: list[float] = []
+    real = simulate.run_process
+
+    def timed(outside: Outside, kill: Fault | None, stop: Fault | None) -> Ending:
+        began.append(outside.clock.monotonic())
+        ending = real(outside, kill, stop)
+        lasted.append(outside.clock.monotonic() - began[-1])
+        return ending
+
+    monkeypatch.setattr(simulate, "run_process", timed)
+    calls = _calls(root)
+    kills = tuple(
+        Fault("kill", number, "after", calls[number - 1], DELAY_S)
+        for number in (1, 2, 3, 4)
+    )
+    _run(root / "first", kills)
+    safe_at = began[4]
+    began.clear()
+    lasted.clear()
+    stop = Fault("stop", safe_at + 2 * 60.0)
+    outside = _run(root / "second", (*kills, stop))
+    assert outside.endings == ["killed"] * 4 + ["stopped", "resumed", "quiet"]
+    # The second safe process waits for your resume, not past it.
+    assert wait <= lasted[5] < wait + 2 * LOOK_S
 
 
 def test_safe_mode_seen_by_an_earlier_process_does_not_end_the_next(

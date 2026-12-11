@@ -43,7 +43,11 @@ class SenderParts:
 
     `pick(channel, session_id)` gives the channel to send a session's
     message through now, or None when nothing would show it, such as a
-    terminal session with no terminal attached.
+    terminal session with no terminal attached. `takes_session(session_id)`
+    says whether the sender looks at a session's rows now at all: safe mode
+    takes only the service's own session, and a chat's replies wait. It is
+    asked by session, so a session's rows are all taken or all left, and
+    none overtakes another.
     """
 
     outbox: Outbox
@@ -51,6 +55,7 @@ class SenderParts:
     clock: Clock
     channels: ReplyPlaces
     pick: Callable[[str, str], Channel | None]
+    takes_session: Callable[[str], bool] = lambda session_id: True
 
 
 class Sender:
@@ -71,6 +76,7 @@ class Sender:
       leaves the Mac. It stays in the outbox, and the log says so.
     - A sub-run's child's message goes where its root's would, to the
       chat its root is shown in.
+    - The rows of a session `takes_session` refuses are left as they are.
     - A row's own place, when it names one, comes before its session's.
     - A row for the Mac is never pushed. A reply, or a row of the service's
       own session, stays pending until a client's receipt marks it. Any
@@ -155,7 +161,8 @@ class Sender:
         if isinstance(due, Failure):
             return due
         failed_sessions: set[str] = set()
-        for out in due:
+        takes = self._parts.takes_session
+        for out in (out for out in due if takes(out.session_id)):
             if self._stopping:
                 break
             if out.session_id in failed_sessions:

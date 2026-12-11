@@ -6,6 +6,7 @@ import logging
 import os
 from datetime import timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -20,7 +21,7 @@ from lamplighter.app.child_tools import OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
 from lamplighter.app.main import builtin_tooling
-from lamplighter.app.owner import Owner
+from lamplighter.app.owner import OWNER_FILE
 from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.app.service import (
     CANCEL_BOUND_S,
@@ -52,10 +53,11 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
 )
-from tests.fake_bot_api import MadeUpToken
+from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.model_by_request import assistant_turns
 from tests.no_reader import only_reader
 from tests.open_handles import handles_on
+from tests.saved_notices import notices_in
 from tests.service_kit import (
     PID,
     Served,
@@ -84,6 +86,13 @@ async def answered_then_stopped(made: Served) -> int:
     running = asyncio.ensure_future(run_service(made.config, made.parts))
     made.api.message("Hello.")
     await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+    stop_politely()
+    return await ended(running)
+
+
+async def ticked_then_stopped(made: Served) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    await made.clock.advance(TICK_S)
     stop_politely()
     return await ended(running)
 
@@ -178,7 +187,7 @@ def test_a_store_that_does_not_open_exits_74_and_counts_as_a_crash(
 def test_an_exception_exits_70_and_the_next_start_carries_on(short_tmp: Path) -> None:
     made = served(short_tmp)
 
-    def broken(token: Secret, owner: Owner) -> TelegramChannel:
+    def broken(token: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
         raise RuntimeError("a bug")
 
     assert serve(made.config, dataclasses.replace(made.parts, telegram=broken)) == (
@@ -276,27 +285,41 @@ def test_a_store_that_fails_while_up_exits_74(short_tmp: Path) -> None:
     assert made.model.begun == 0
 
 
-def test_a_heartbeat_more_than_a_day_old_brings_a_notice(short_tmp: Path) -> None:
-    async def scene(made: Served) -> int:
-        running = asyncio.ensure_future(run_service(made.config, made.parts))
-        made.api.message("Hello.")
-        await until_in_time(
-            lambda: bool(sent_starting(made.api, "Answer 1.")), made.clock, "answer"
-        )
-        stop_politely()
-        return await ended(running)
+def test_a_heartbeat_more_than_a_day_old_is_told_once_on_the_mac(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> tuple[int, int]:
+        first = await answered_then_stopped(made)
+        # A start again that measures the same time off, as after a kill
+        # before the first heartbeat, tells nothing new.
+        assert write_heartbeat(made.folder, off) is None
+        return first, await ticked_then_stopped(made)
 
     made = served(short_tmp)
+    off = made.clock.now() - timedelta(hours=25)
+    assert write_heartbeat(made.folder, off) is None
+    assert asyncio.run(scene(made)) == (0, 0)
+    (notice,) = asyncio.run(notices_in(made))
+    assert (notice.notice_kind, notice.text.text) == ("was_off", OFF_A_DAY)
+    # It is no news to act on, so the phone gets no copy.
+    assert (notice.needs_you, notice.to_phone) == (False, False)
+    assert OFF_A_DAY not in made.api.sent_texts()
+
+
+def test_a_long_time_off_is_not_told_with_no_phone_paired(short_tmp: Path) -> None:
+    # The notice is of Telegram's messages lost, so with no Telegram it is
+    # not told.
+    made = served(short_tmp, paired=False)
     assert write_heartbeat(made.folder, made.clock.now() - timedelta(hours=25)) is None
-    assert asyncio.run(scene(made)) == 0
-    assert made.api.sent_texts()[0] == OFF_A_DAY
+    assert asyncio.run(ticked_then_stopped(made)) == 0
+    assert asyncio.run(notices_in(made)) == []
 
 
 def test_a_heartbeat_of_less_than_a_day_brings_none(short_tmp: Path) -> None:
     made = served(short_tmp)
     assert write_heartbeat(made.folder, made.clock.now() - timedelta(hours=23)) is None
     assert asyncio.run(answered_then_stopped(made)) == 0
-    assert OFF_A_DAY not in made.api.sent_texts()
+    assert asyncio.run(notices_in(made)) == []
 
 
 def test_with_no_owner_file_the_service_runs_without_telegram(short_tmp: Path) -> None:
@@ -333,6 +356,31 @@ def test_with_no_usable_token_the_service_runs_without_telegram_and_says_why(
         assert asyncio.run(scene(made)) == 0
     assert made.api.calls == []
     assert f"Telegram is off: {why}" in caplog.messages
+
+
+def test_an_owner_file_that_does_not_read_runs_without_telegram_and_says_why(
+    short_tmp: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: (made.folder / HEARTBEAT_FILE).exists(), "tick")
+        stop_politely()
+        return await ended(running)
+
+    made = served(short_tmp)
+    # A paired phone, and one setting of the wrong kind.
+    owner = made.folder / OWNER_FILE
+    owner.write_text(
+        f"v = 2\nnotices_to_phone = 1\n\n[phone]\ntelegram_user_id = {OWNER_ID}\n"
+    )
+    with caplog.at_level(logging.WARNING, logger="lamplighter.app.service"):
+        assert asyncio.run(scene(made)) == 0
+    assert made.api.calls == []
+    assert any(
+        line.startswith("The owner file is not used, so Telegram is off:")
+        and "notices_to_phone" in line
+        for line in caplog.messages
+    )
 
 
 def test_ten_minutes_up_empties_the_count_of_starts(short_tmp: Path) -> None:

@@ -27,6 +27,7 @@ from tests.fake_clock import FakeClock
 from tests.model_by_request import assistant_turns
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
+from tests.saved_notices import notices_in
 from tests.service_kit import (
     Served,
     answers,
@@ -107,6 +108,10 @@ def test_a_server_held_back_is_a_notice_and_the_servers_close_at_the_stop(
     with_notes(made, notices, closed, "Find a made-up note.")
     assert asyncio.run(answered_then_stopped(made)) == 0
     assert sent_starting(made.api, HELD_BACK) == [f"{HELD_BACK}."]
+    # Saved first, as a notice that needs you.
+    (notice,) = asyncio.run(notices_in(made))
+    assert (notice.notice_kind, notice.needs_you) == ("connector", True)
+    assert notice.text.text == f"{HELD_BACK}."
     assert closed == ["closed"]
 
 

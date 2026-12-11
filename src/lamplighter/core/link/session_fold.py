@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from lamplighter.core.mode_in_force import in_force
 from lamplighter.ports import Event, ToolCallPart, side_log_id
 from lamplighter.ports import owner_records as records
 
@@ -95,4 +96,4 @@ def session_mode(fold: SessionFold) -> records.PermissionMode:
     A session that began before modes existed names none, and runs as the
     owner's rules decide, which is `auto`.
     """
-    return fold.changed_mode or fold.started_mode or "auto"
+    return in_force(fold.changed_mode, fold.started_mode)

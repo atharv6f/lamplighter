@@ -2,17 +2,25 @@
 
 import asyncio
 import dataclasses
+import hashlib
 import json
 import stat
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import SystemClock
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, VERSION
-from lamplighter.adapters.sqlite import SqliteInbox, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteEventLog,
+    SqliteInbox,
+    SqliteOutbox,
+    open_database,
+)
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, last_alive, write_heartbeat
+from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import (
     SAFE_NOTICE,
     STARTS_FILE,
@@ -23,13 +31,23 @@ from lamplighter.app.safe_mode import (
     kept_starts,
     safe_notice,
 )
-from lamplighter.app.service import run_service
+from lamplighter.app.service import (
+    LEFT_SAFE_MODE,
+    SAFE_SENDER_WAIT_S,
+    ServiceStores,
+    run_service,
+)
 from lamplighter.app.terminal_link import other_version
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core import SAFE_LINE
-from lamplighter.ports import Failure, InboxEntry, utc_text
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.ports import Failure, InboxEntry, NewEvent, Outbound, utc_text
+from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import START
+from tests.link.test_tell import MADE_UP_FAILURE, FailingActs
+from tests.saved_notices import notices_in
 from tests.service_kit import (
+    ZONE,
     Served,
     ended,
     sent_starting,
@@ -281,3 +299,204 @@ async def _answer(path: Path, frame: Mapping[str, object]) -> object:
     finally:
         writer.close()
         await writer.wait_closed()
+
+
+def test_safe_mode_is_told_once_a_stretch_and_its_end_on_the_mac(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> tuple[int, int, int]:
+        first = await _safe_until_told(made)
+        # A start again in safe mode is the same stretch.
+        again = await _ticked_then_stopped(made)
+        assert clear_starts(made.folder) is None
+        return first, again, await _until_sent(made, LEFT_SAFE_MODE)
+
+    made = safe_start(short_tmp)
+    assert asyncio.run(scene(made)) == (0, 0, 0)
+    left, found = asyncio.run(notices_in(made))
+    assert (found.notice_kind, found.text.text) == ("safe_mode", SAFE_NOTICE)
+    assert (found.needs_you, found.to_phone) == (True, True)
+    assert (left.notice_kind, left.text.text) == ("safe_mode", LEFT_SAFE_MODE)
+    # The end follows its beginning to the phone, so no stale word of safe
+    # mode is left there.
+    assert (left.needs_you, left.to_phone) == (False, True)
+    assert made.api.sent_texts() == [SAFE_NOTICE, LEFT_SAFE_MODE]
+
+
+def test_with_copies_to_the_phone_off_safe_mode_is_told_on_the_mac_alone(
+    short_tmp: Path,
+) -> None:
+    made = safe_start(short_tmp)
+    quiet = Owner(OWNER_ID, ZONE, notices_to_phone=False)
+    assert write_owner(made.folder, quiet) is None
+    assert asyncio.run(_ticked_then_stopped(made)) == 0
+    (found,) = asyncio.run(notices_in(made))
+    assert (found.notice_kind, found.needs_you, found.to_phone) == (
+        "safe_mode",
+        True,
+        False,
+    )
+    assert made.api.sent_texts() == []
+
+
+def test_safe_mode_sends_its_notice_and_leaves_a_chat_s_reply_waiting(
+    short_tmp: Path,
+) -> None:
+    made = safe_start(short_tmp)
+    waiting = asyncio.run(_reply_waiting(made))
+    assert asyncio.run(_safe_until_told(made)) == 0
+    assert made.api.sent_texts() == [SAFE_NOTICE]
+    assert asyncio.run(_state_of(made, waiting)) == "pending"
+
+
+def test_safe_mode_sends_its_notice_straight_when_it_cannot_be_saved(
+    short_tmp: Path,
+) -> None:
+    made = safe_start(short_tmp)
+    made.parts = dataclasses.replace(
+        made.parts, open_stores=_failing(made.parts.open_stores, _no_acts)
+    )
+    assert asyncio.run(_answered_in_safe_mode(made)) == 0
+    # Sent straight at the start, then as the answer to your message.
+    assert made.api.sent_texts() == [SAFE_NOTICE, SAFE_NOTICE]
+    assert [row.inbound.text for row in asyncio.run(pending(made))] == ["Hello."]
+    assert asyncio.run(notices_in(made)) == []
+
+
+def test_safe_mode_takes_messages_while_its_sender_meets_a_failing_store(
+    short_tmp: Path,
+) -> None:
+    made = safe_start(short_tmp)
+    made.parts = dataclasses.replace(
+        made.parts, open_stores=_failing(made.parts.open_stores, _no_due_rows)
+    )
+    assert asyncio.run(_answered_in_safe_mode(made)) == 0
+    # The notice is saved, but its phone copy waits for an outbox that
+    # answers: only the safe intake's answer reached you.
+    assert made.api.sent_texts() == [SAFE_NOTICE]
+    assert [row.inbound.text for row in asyncio.run(pending(made))] == ["Hello."]
+    assert [n.notice_kind for n in asyncio.run(notices_in(made))] == ["safe_mode"]
+
+
+def test_safe_mode_s_sender_tries_again_after_a_store_failed_it(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await made.clock.advance(TICK_S)
+        assert made.api.sent_texts() == []
+        down[0] = False
+        # Past the sender's rest, the phone copy goes.
+        await until_in_time(
+            lambda: SAFE_NOTICE in made.api.sent_texts(), made.clock, "tell"
+        )
+        stop_politely()
+        return await ended(running)
+
+    down = [True]
+    made = safe_start(short_tmp)
+    made.parts = dataclasses.replace(
+        made.parts, open_stores=_failing(made.parts.open_stores, _due_while(down))
+    )
+    assert asyncio.run(scene(made)) == 0
+    assert made.api.sent_texts() == [SAFE_NOTICE]
+
+
+def _due_while(down: list[bool]) -> Callable[[ServiceStores], ServiceStores]:
+    def broken(stores: ServiceStores) -> ServiceStores:
+        outbox = stores.stores.outbox
+        real = outbox.due
+
+        async def due() -> tuple[Outbound, ...] | Failure:
+            return MADE_UP_FAILURE if down[0] else await real()
+
+        setattr(outbox, "due", due)  # noqa: B010
+        return stores
+
+    return broken
+
+
+async def _answered_in_safe_mode(made: Served) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    # A minute passes, so a sender that rests after a failure is run again.
+    await made.clock.advance(SAFE_SENDER_WAIT_S + TICK_S)
+    made.api.message("Hello.")
+    await until_in_time(
+        lambda: SAFE_NOTICE in made.api.sent_texts()[-1:], made.clock, "answer"
+    )
+    stop_politely()
+    return await ended(running)
+
+
+def _failing(
+    open_stores: Callable[[Path], ServiceStores | Failure],
+    broken: Callable[[ServiceStores], ServiceStores],
+) -> Callable[[Path], ServiceStores | Failure]:
+    def opened(at: Path) -> ServiceStores | Failure:
+        stores = open_stores(at)
+        if isinstance(stores, Failure):
+            return stores
+        return broken(stores)
+
+    return opened
+
+
+def _no_acts(stores: ServiceStores) -> ServiceStores:
+    return dataclasses.replace(stores, acts=FailingActs())
+
+
+def _no_due_rows(stores: ServiceStores) -> ServiceStores:
+    async def due() -> Failure:
+        return MADE_UP_FAILURE
+
+    # The one call the sender reads its rows with.
+    setattr(stores.stores.outbox, "due", due)  # noqa: B010
+    return stores
+
+
+async def _safe_until_told(made: Served) -> int:
+    return await _until_sent(made, SAFE_NOTICE)
+
+
+async def _until_sent(made: Served, text: str) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    await until_in_time(lambda: text in made.api.sent_texts(), made.clock, "tell")
+    stop_politely()
+    return await ended(running)
+
+
+async def _ticked_then_stopped(made: Served) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    await made.clock.advance(TICK_S)
+    stop_politely()
+    return await ended(running)
+
+
+async def _reply_waiting(made: Served) -> Outbound:
+    # A chat's reply that a kill left unsent, before safe mode began.
+    connection = open_database(made.folder / "state.db", 5.0)
+    assert not isinstance(connection, Failure), connection
+    clock = SystemClock()
+    log = SqliteEventLog(connection, {}, 200_000)
+    started = NewEvent(
+        SESSION_STARTED,
+        READ_VERSION[SESSION_STARTED],
+        {"channel": "telegram", "mode": None},
+        utc_text(NOW),
+    )
+    assert not isinstance(await log.append("sess-chat", [started], 0), Failure)
+    out_id = hashlib.sha256(b"a reply that waits").hexdigest()
+    reply = Outbound(out_id, "sess-chat", "reply", "A reply that waits.")
+    assert await SqliteOutbox(connection, clock, 200_000).enqueue(reply) is None
+    connection.close()
+    return reply
+
+
+async def _state_of(made: Served, out: Outbound) -> str:
+    connection = open_database(made.folder / "state.db", 5.0)
+    assert not isinstance(connection, Failure), connection
+    outbox = SqliteOutbox(connection, SystemClock(), 200_000)
+    row = await outbox.row(out.out_id)
+    connection.close()
+    assert row is not None and not isinstance(row, Failure), row
+    return row.state

@@ -25,6 +25,8 @@ from lamplighter.app.ticker import TICK_S
 from lamplighter.core import Health
 from lamplighter.ports import Failure
 from tests.fake_clock import START, FakeClock
+from tests.fake_telling import FakeTelling
+from tests.saved_notices import notices_in
 from tests.service_kit import (
     Served,
     ended,
@@ -121,13 +123,9 @@ class Program:
 
 def test_a_program_down_three_ticks_in_a_row_is_told_once_and_again_when_back() -> None:
     clock = FakeClock()
-    told: list[str] = []
-
-    async def notice(text: str) -> None:
-        told.append(text)
-
+    telling = FakeTelling()
     phoenix, model = Program(), Program()
-    health = HealthWatch({"Phoenix": phoenix, "Local model": model}, clock, notice)
+    health = HealthWatch({"Phoenix": phoenix, "Local model": model}, clock, telling)
     model.up = False
     for tick in range(DOWN_AFTER_TICKS + 2):
         clock.wall = START + timedelta(seconds=15 * tick)
@@ -137,28 +135,47 @@ def test_a_program_down_three_ticks_in_a_row_is_told_once_and_again_when_back() 
                 Health("Phoenix", None),
                 Health("Local model", None),
             )
-    assert told == ["Local model is not answering."]
+    # Phoenix answered at the first tick, so a stretch the last process
+    # left open is looked for and ended.
+    assert telling.texts() == [
+        ("ended", "Phoenix is answering again."),
+        ("began", "Local model is not answering."),
+    ]
+    assert [told.about for _, told in telling.asked] == [
+        {"program": "Phoenix"},
+        {"program": "Local model"},
+    ]
     # Down since its first tick that failed.
     assert health.states() == (Health("Phoenix", None), Health("Local model", START))
     model.up = True
     run(health(100.0))
     run(health(115.0))
-    assert told == ["Local model is not answering.", "Local model is answering again."]
+    assert telling.texts()[2:] == [("ended", "Local model is answering again.")]
+    assert [told.needs_you for _, told in telling.asked] == [False, True, False]
     assert health.states()[1] == Health("Local model", None)
 
 
-def test_a_program_that_answers_between_failures_is_never_told() -> None:
-    told: list[str] = []
-
-    async def notice(text: str) -> None:
-        told.append(text)
-
+def test_a_program_that_answers_between_failures_is_never_told_down() -> None:
+    telling = FakeTelling()
     model = Program()
-    health = HealthWatch({"Local model": model}, FakeClock(), notice)
+    health = HealthWatch({"Local model": model}, FakeClock(), telling)
     for up in (False, False, True, False, False, True):
         model.up = up
-        run(health(0.0))
-    assert told == []
+        assert run(health(0.0)) is None
+    # Only its first answer looks for a stretch left open.
+    assert telling.texts() == [("ended", "Local model is answering again.")]
+
+
+MADE_UP = Failure(kind="unavailable", effect="none", message="made up", source="t")
+
+
+def test_a_failed_save_of_a_notice_is_given_to_the_ticker() -> None:
+    telling = FakeTelling(failure=MADE_UP)
+    model = Program()
+    model.up = False
+    health = HealthWatch({"Local model": model}, FakeClock(), telling)
+    found = [run(health(0.0)) for _ in range(DOWN_AFTER_TICKS)]
+    assert found == [None, None, MADE_UP]
 
 
 def watched(made: Served, web: Web, phoenix: Program) -> Served:
@@ -267,3 +284,36 @@ def test_the_running_service_tells_of_the_screen_down(short_tmp: Path) -> None:
         made, parts=dataclasses.replace(made.parts, models=with_screen)
     )
     assert asyncio.run(scene(made)) == 0
+
+
+@pytest.mark.parametrize("paired", [True, False])
+def test_a_program_down_is_saved_as_a_notice_and_copied_to_a_paired_phone(
+    short_tmp: Path, paired: bool
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        for _ in range(DOWN_AFTER_TICKS + 1):
+            await made.clock.advance(TICK_S)
+        if paired:
+            await until_in_time(
+                lambda: told(made, "Phoenix is not answering."), made.clock, "tell"
+            )
+        else:
+            for _ in range(50):
+                if await notices_in(made):
+                    break
+                await asyncio.sleep(0.05)
+        stop_politely()
+        return await ended(running)
+
+    phoenix = Program()
+    phoenix.up = False
+    made = watched(served(short_tmp, paired=paired), Web(), phoenix)
+    assert asyncio.run(scene(made)) == 0
+    # Read after the service ended: it is there after a restart.
+    (notice,) = asyncio.run(notices_in(made))
+    assert (notice.notice_kind, notice.text.text) == (
+        "program_down",
+        "Phoenix is not answering.",
+    )
+    assert (notice.needs_you, notice.to_phone) == (True, paired)

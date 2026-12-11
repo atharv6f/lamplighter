@@ -16,9 +16,11 @@ import signal
 from collections import deque
 
 from lamplighter.app.launchd import THROTTLE_S
+from lamplighter.app.link import BEGAN
 from lamplighter.app.safe_mode import clear_starts
 from lamplighter.app.service import EXIT_STORE, ServiceParts, run_service
 from lamplighter.app.ticker import TICK_S, WAKE_SETTLE_S
+from lamplighter.core.event_types import NOTICE_SAVED
 from tests.faults.hook import FaultHook, Point
 from tests.faults.plan import Fault, FaultKind, FaultPlan
 from tests.invariants import problems
@@ -44,6 +46,7 @@ from tests.sim.outside import (
 )
 from tests.sim.service_parts import Opened, service_parts
 from tests.sim.time_faults import TimeFaults, last_wake
+from tests.store_reading import read_notices
 
 # The kinds of fault that end a process at their time, as a polite stop.
 _STOPS: tuple[FaultKind, ...] = ("stop", "long_outage")
@@ -61,7 +64,7 @@ RESUME_S = (10 * 60.0, 2 * 3600.0)
 # More processes than a plan's kills, stops and store failures could start,
 # with a resume after each: a run that gets here is stuck. A store failure
 # ends at most a few starts in exits, as safe mode, which follows starts
-# close together, calls no store that can fail.
+# close together, is not ended by a store that fails.
 MOST_PROCESSES = 30
 
 
@@ -160,6 +163,16 @@ def _down(outside: Outside, seconds: float) -> None:
         outside.time_faults.play_due(clock)
     outside.time.advance(max(0.0, end - clock.monotonic()))
     outside.down_s += clock.monotonic() - started
+
+
+def _safe_mode_shown(outside: Outside) -> bool:
+    # The Mac app shows safe mode's notice until one says it was left. A
+    # start again in safe mode tells it no more, and you still know.
+    for event in reversed(read_notices(outside.store)):
+        if event.type == NOTICE_SAVED and event.payload["notice_kind"] == "safe_mode":
+            episode = event.payload["episode"]
+            return isinstance(episode, str) and episode.endswith(BEGAN)
+    return False
 
 
 def _resume_wait(outside: Outside) -> float:
@@ -286,7 +299,7 @@ async def _until_an_end(outside: Outside, stop_at: float | None) -> Ending:
             return "stopped"
         if resume_at is not None and clock.monotonic() >= resume_at:
             return "resumed"
-        if outside.safe:
+        if outside.safe or _safe_mode_shown(outside):
             resume_at = resume_at or clock.monotonic() + _resume_wait(outside)
             continue
         if is_quiet(outside):

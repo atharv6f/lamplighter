@@ -25,9 +25,9 @@ Each point is looked at again just after its kill. A point the work passed
 before it was seen, or had left by the time of the kill, fails the
 measurement, which is then run again: the small steps, the create and the
 save, may need more than one try. A question stops it, since no one is
-here to answer. It takes some twenty to forty minutes: the review's
-preparation runs lamplighter's whole suite on the pull request's head, and
-the local model's turns are slow.
+here to answer. It may take an hour or more: the review's preparation
+runs lamplighter's whole suite on the pull request's head, and the local
+model's turns are slow.
 
 Rule: every point was killed inside its step, and after the restarts each
 session's runs ended; two sessions, each with one copy, and one reviewer
@@ -97,6 +97,9 @@ SHOP = "shop"
 SAVES_FIRST = ("run_tests", "review_change")
 # The settings' one route for every session but a private one.
 LOCAL_ROUTE = ('models = ["frontier"]', 'models = ["local"]')
+# The frontier model's table starts so; the settings refuse a model no
+# route names, so it goes with its route.
+FRONTIER_TABLE = '[[models]]\nname = "frontier"\n'
 LOCAL = "local"
 # The wait between looks for a point. The create and the save last about a
 # second, so each look reads the store once and the wait is short.
@@ -637,6 +640,23 @@ def local_problem(settings: Path) -> str | None:
         return f"the local model's server at {local.base_url} does not answer: {error}"
 
 
+def local_only(text: str) -> str:
+    """Give the settings `text` with every route on the local model, and no other.
+
+    The frontier model's table is cut up to the next model's, so its prices
+    and the comment above the next table go with it; the comment above the
+    frontier's own table stays, a line of a file that is removed after.
+    """
+    text = replaced_once(text, *LOCAL_ROUTE)
+    if text.count(FRONTIER_TABLE) != 1:
+        raise SystemExit("lamplighter.toml no longer holds one frontier model table")
+    start = text.index(FRONTIER_TABLE)
+    end = text.find("[[models]]", start + len(FRONTIER_TABLE))
+    if end == -1:
+        raise SystemExit("lamplighter.toml has no model table after the frontier's")
+    return text[:start] + text[end:]
+
+
 def shop_print(shop: Path) -> dict[str, str]:
     """Give the made-up repository's print, as the checkouts' are given."""
     return {str(shop): checkout_print(shop)}
@@ -652,7 +672,7 @@ def main() -> int:
     author = f"{git('config', 'user.name')} <{git('config', 'user.email')}>"
     with coding_settings("kills", author) as (own, _):
         shop = scratch_repository(own.root / SHOP, shop_files(own.root))
-        text = replaced_once(own.settings.read_text(), *LOCAL_ROUTE)
+        text = local_only(own.settings.read_text())
         own.settings.write_text(text + shop_entry(shop))
         problem = local_problem(own.settings)
         if problem is not None:

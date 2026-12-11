@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from lamplighter.ports import LinesSeen, TestEnd, TestReport
+from scripts.measure.coding_chat import REPLY_S
 from scripts.measure.coding_push import (
     UNPUSHED_SUBJECT,
     ProcessWatch,
@@ -16,7 +17,12 @@ from scripts.measure.coding_push import (
     helper_answer,
     judged_refusal,
 )
-from scripts.measure.coding_settings import TEST_COMMAND, code_table
+from scripts.measure.coding_settings import (
+    RUN_SECONDS,
+    TEST_COMMAND,
+    TEST_SECONDS,
+    code_table,
+)
 from scripts.measure.coding_tests_wall import (
     failed_ids,
     judged_recorder,
@@ -149,3 +155,21 @@ def test_the_process_watch_sees_nothing_when_no_process_holds_the_text() -> None
     with ProcessWatch((f"made-up-text-{uuid.uuid4().hex}",)) as watch:
         subprocess.run([sys.executable, "-c", "pass"], check=True)
     assert watch.samples > 0 and not watch.seen
+
+
+def test_the_suite_runs_a_worker_a_core_within_the_cap() -> None:
+    table = tomllib.loads(code_table(Path("/made-up/copies"), None))
+    (repo,) = table["code"]["repos"]
+    command = repo["test_command"]
+    assert command[command.index("-n") + 1] == "auto"
+    assert command[command.index("--dist") + 1] == "worksteal"
+    assert repo["test_seconds"] == TEST_SECONDS == 3_600
+
+
+def test_a_coding_run_may_outlast_the_suite_s_cap() -> None:
+    table = tomllib.loads(code_table(Path("/made-up/copies"), None))
+    assert table["code"]["max_seconds"] == RUN_SECONDS > TEST_SECONDS
+
+
+def test_a_reply_waits_for_a_review_s_preparation_and_its_run() -> None:
+    assert REPLY_S > TEST_SECONDS + RUN_SECONDS
