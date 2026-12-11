@@ -87,8 +87,16 @@ var targets: [Target] = [
             swiftSettings: strict
         ),
     ]
-    // The gallery's package, in `Gallery/`, draws the design's parts.
-    products += [.library(name: "Design", targets: ["Design"])]
+    // The gallery's package, in `Gallery/`, draws the design's parts. The
+    // two apps in `project.yml` link the core, the screens and the adapters,
+    // and only the trial app links the test kit.
+    products += [
+        .library(name: "Design", targets: ["Design"]),
+        .library(name: "Core", targets: ["Core"]),
+        .library(name: "Screens", targets: ["Screens"]),
+        .library(name: "MacAdapters", targets: ["MacAdapters"]),
+        .library(name: "TestKit", targets: ["TestKit"]),
+    ]
 #endif
 
 let package = Package(
