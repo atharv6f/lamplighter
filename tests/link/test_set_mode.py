@@ -7,7 +7,7 @@ helper's change with it.
 
 import asyncio
 import sqlite3
-from collections.abc import Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -17,7 +17,15 @@ import pytest
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteOutbox
-from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
+from lamplighter.app.link import (
+    ACTS,
+    ActRunner,
+    HelloFacts,
+    LinkContext,
+    LinkService,
+    RunnerParts,
+    SignalHub,
+)
 from lamplighter.core import JobSessions, ReplyPlaces
 from lamplighter.core.event_types import (
     MODE_CHANGED,
@@ -29,9 +37,11 @@ from lamplighter.core.event_types import (
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
     USER_MESSAGE,
+    ActChange,
     Failure,
     Inbound,
     NewEvent,
+    SavedAct,
     Sender,
     inbound_event_id,
     side_log_id,
@@ -40,7 +50,10 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    ClientInfo,
     Confirm,
+    LinkHelloParams,
+    OwnerFacts,
     PermissionMode,
     PresenceProof,
     SessionSetModeParams,
@@ -61,6 +74,25 @@ async def _no_status() -> Status | Failure:
     raise AssertionError("a change of mode reads no status")
 
 
+class MeanwhileActs(SqliteActStore):
+    """An act store that lets a run save its events just before an act's save."""
+
+    meanwhile: list[Callable[[], Awaitable[None]]]
+
+    def __init__(
+        self, connection: sqlite3.Connection, clock: FakeClock, max_record_bytes: int
+    ) -> None:
+        """Start with nothing to do before a save."""
+        super().__init__(connection, clock, max_record_bytes)
+        self.meanwhile = []
+
+    async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
+        """Do each thing a run does meanwhile, once, then save."""
+        while self.meanwhile:
+            await self.meanwhile.pop(0)()
+        return await super().save(act, change)
+
+
 @dataclass
 class Bench:
     """The log, the inbox, and the runner with the link's own acts."""
@@ -69,15 +101,24 @@ class Bench:
     log: SqliteEventLog
     inbox: InMemoryInbox
     runner: ActRunner
+    acts: MeanwhileActs
+    context: LinkContext
     asked: list[int]
 
     def save(self, stream: str, kind: str, payload: JsonObject, **more: Any) -> None:
         """Save one made-up event at the end of a stream."""
-        held = run(self.log.read(stream, 0))
+        run(self.saved(stream, kind, payload, **more))
+
+    async def saved(
+        self, stream: str, kind: str, payload: JsonObject, **more: Any
+    ) -> None:
+        """Save one made-up event at the end of a stream, from a running loop."""
+        held = await self.log.read(stream, 0)
         assert not isinstance(held, Failure), held
         at = utc_text(self.clock.now())
         event = NewEvent(kind, READ_VERSION.get(kind, 1), payload, at, **more)
-        assert not isinstance(run(self.log.append(stream, [event], len(held))), Failure)
+        appended = await self.log.append(stream, [event], len(held))
+        assert not isinstance(appended, Failure), appended
 
     def started(
         self, session_id: str, mode: str | None, parent: str | None = None
@@ -110,9 +151,30 @@ class Bench:
 
     def read_outside(self, session_id: str) -> None:
         """Save a message whose words are not yours: the session read outside text."""
+        run(self.outside_text(session_id))
+
+    async def outside_text(self, session_id: str) -> None:
+        """Save the message with outside text, from a running loop."""
         payload: JsonObject = {"text": "A forwarded note.", "outside": True}
         own_id = inbound_event_id("mac", f"{session_id}-forwarded")
-        self.save(session_id, USER_MESSAGE, payload, run_id="run-1", event_id=own_id)
+        await self.saved(
+            session_id, USER_MESSAGE, payload, run_id="run-1", event_id=own_id
+        )
+
+    def waiting(self, session_id: str) -> None:
+        """Put a first message in the inbox, which no run has taken yet."""
+        now = utc_text(self.clock.now())
+        row = Inbound(
+            channel="mac",
+            native_id="n-1",
+            conversation=session_id,
+            sender=Sender(id="owner", verified=True),
+            kind="message",
+            text="Tidy the notes.",
+            sent_at=now,
+            received_at=now,
+        )
+        assert not isinstance(run(self.inbox.accept(row)), Failure)
 
     def changes(self, session_id: str) -> list[JsonObject]:
         """Give the payload of each `mode_changed` in the session's side log."""
@@ -156,8 +218,9 @@ def bench(tmp_path: Path) -> Bench:
         places=ReplyPlaces(log, JobSessions(InMemoryJobLedger())),
         clock=clock,
     )
+    acts = MeanwhileActs(connection, clock, LIMIT)
     parts = RunnerParts(
-        acts=SqliteActStore(connection, clock, LIMIT),
+        acts=acts,
         challenges=Challenges(clock, CountingIds("ch")),
         clock=clock,
         safe=False,
@@ -165,7 +228,8 @@ def bench(tmp_path: Path) -> Bench:
         saved=lambda: None,
         lock=asyncio.Lock(),
     )
-    return Bench(clock, log, inbox, ActRunner(context, parts, ACTS, LEVELS), [0])
+    runner = ActRunner(context, parts, ACTS, LEVELS)
+    return Bench(clock, log, inbox, runner, acts, context, [0])
 
 
 def _answer(found: object) -> JsonObject:
@@ -259,6 +323,61 @@ def test_a_challenge_for_a_mode_that_moved_since_is_gone(bench: Bench) -> None:
     assert [change["to"] for change in bench.changes(CHAT)] == ["read_only"]
 
 
+def test_outside_text_saved_during_a_looser_move_stops_it(bench: Bench) -> None:
+    # The run's save lands after the handler read the helper, before the
+    # act's save: the press it was asked with no longer fits.
+    bench.started(CHAT, "ask")
+    bench.helper_call(CHAT, HELPER)
+    bench.started(HELPER, "ask", parent=CHAT)
+    refused = _refused(bench.set_mode(CHAT, "auto"), "confirmation_needed")
+    assert refused.challenge is not None and refused.challenge.level == "press"
+    bench.acts.meanwhile.append(lambda: bench.outside_text(HELPER))
+    pressed = Confirm(challenge=refused.challenge.id)
+    bench.asked[0] -= 1
+    _refused(bench.set_mode(CHAT, "auto", pressed), "challenge_gone")
+    assert bench.changes(CHAT) == [] and bench.changes(HELPER) == []
+    again = _refused(bench.set_mode(CHAT, "auto"), "confirmation_needed")
+    assert again.challenge is not None and again.challenge.level == "strong"
+
+
+def test_a_tighter_move_is_saved_while_its_run_saves_meanwhile(bench: Bench) -> None:
+    bench.started(CHAT, "auto")
+    bench.acts.meanwhile.append(lambda: bench.outside_text(CHAT))
+    assert _session(bench.set_mode(CHAT, "ask"))["mode"] == "ask"
+    assert [change["to"] for change in bench.changes(CHAT)] == ["ask"]
+
+
+def test_a_second_change_of_a_waiting_session_starts_from_the_first(
+    bench: Bench,
+) -> None:
+    bench.waiting(CHAT)
+    bench.set_mode(CHAT, "read_only")
+    refused = _refused(bench.set_mode(CHAT, "ask"), "confirmation_needed")
+    assert _lines(refused) == ["Change this session's mode from read only to ask."]
+
+
+def test_the_change_names_the_client_that_greeted_the_link(bench: Bench) -> None:
+    # The link offers the modes here though it does not list them yet.
+    facts = HelloFacts(
+        role="trial",
+        code_revision="0a1b2c3",
+        owner=OwnerFacts(zone=None, phone_paired=False),
+        other_version="The service runs a different version of this program.",
+    )
+    service = LinkService(bench.context, facts, ("link", "modes"), bench.runner)
+    hello = LinkHelloParams(protocols=(1,), client=ClientInfo(name=CLIENT, version="1"))
+    bench.started(CHAT, "auto")
+
+    async def scene() -> object:
+        connection = service.connect()
+        assert not isinstance(await connection.hello(hello), Refusal)
+        asked = {"session": CHAT, "mode": "ask", "request_id": "req-link"}
+        return await connection.act("session.set_mode", asked)
+
+    _answer(run(scene()))
+    assert [change["client"] for change in bench.changes(CHAT)] == [CLIENT]
+
+
 # Which sessions it reaches.
 
 
@@ -306,7 +425,7 @@ def test_a_helper_that_read_outside_text_makes_auto_strong(bench: Bench) -> None
     assert refused.challenge is not None and refused.challenge.level == "strong"
     assert _lines(refused) == [
         "Change this session's mode from ask to auto.",
-        "1 helper at work changes with it.",
+        "1 helper at work changes to auto too.",
     ]
 
 
@@ -338,17 +457,6 @@ def test_a_session_that_is_not_there_is_no_such(bench: Bench) -> None:
 def test_a_session_whose_message_waits_keeps_the_change_for_its_start(
     bench: Bench,
 ) -> None:
-    now = utc_text(bench.clock.now())
-    row = Inbound(
-        channel="mac",
-        native_id="n-1",
-        conversation=CHAT,
-        sender=Sender(id="owner", verified=True),
-        kind="message",
-        text="Tidy the notes.",
-        sent_at=now,
-        received_at=now,
-    )
-    assert not isinstance(run(bench.inbox.accept(row)), Failure)
+    bench.waiting(CHAT)
     assert _session(bench.set_mode(CHAT, "read_only"))["mode"] == "read_only"
     assert [change["was"] for change in bench.changes(CHAT)] == ["auto"]

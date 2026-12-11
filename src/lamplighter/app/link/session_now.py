@@ -19,13 +19,12 @@ from lamplighter.ports import owner_records as records
 
 @dataclass(frozen=True)
 class SessionNow:
-    """A session's fold as of a place in the log, and its record as sent now.
+    """A session's record as sent now, as of a place in the log.
 
     `mode` is the mode in force: for a session whose message still waits,
     the one the lane will save when it routes the message.
     """
 
-    fold: SessionFold
     session: records.Session
     mode: records.PermissionMode
 
@@ -84,4 +83,4 @@ async def _as_sent(
     if isinstance(service, Failure):
         return service
     shown = session_as_sent(session, now_of(service, (fold,)))
-    return SessionNow(fold, shown, mode)
+    return SessionNow(shown, mode)

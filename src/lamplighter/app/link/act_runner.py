@@ -57,7 +57,13 @@ _STRONG_ACCEPTS = ("presence",)
 # The checks of `ActStore.save` for things that must hold. A plan that
 # names a clash refuses with it when one of these fails.
 _HOLD_CHECKS = frozenset(
-    {"no_event_with_id", "no_message_waiting", "outbox_row_open", "job_not_running"}
+    {
+        "no_event_with_id",
+        "no_message_waiting",
+        "outbox_row_open",
+        "job_not_running",
+        "log_unchanged",
+    }
 )
 
 
@@ -209,7 +215,7 @@ class ActRunner:
         asked = cast(_ActParams, params)
         args_hash = request_hash(call, owner_wire.to_wire(params))
         async with self._parts.lock:
-            outcome = await self._under_lock(call, row, (asked, client), args_hash)
+            outcome = await self._under_lock(call, row, asked, client, args_hash)
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
         if not isinstance(outcome, _Answered):
@@ -223,21 +229,20 @@ class ActRunner:
         return after
 
     async def _under_lock(
-        self, call: str, row: ActRow, asked: tuple[_ActParams, str], args_hash: str
+        self, call: str, row: ActRow, asked: _ActParams, client: str, args_hash: str
     ) -> "SavedAct | _Answered | Refusal | Failure":
         # The act saved under this request id before, or this act done now.
-        found = await self._parts.acts.find(asked[0].request_id)
+        found = await self._parts.acts.find(asked.request_id)
         if found is not None:
             return found
-        return await self._first_time(call, row, asked, args_hash)
+        return await self._first_time(call, row, asked, client, args_hash)
 
     async def _first_time(
-        self, call: str, row: ActRow, by: tuple[_ActParams, str], args_hash: str
+        self, call: str, row: ActRow, asked: _ActParams, client: str, args_hash: str
     ) -> "_Answered | Refusal | Failure":
         refused = self._state_refusal(call)
         if refused is not None:
             return refused
-        asked, client = by
         plan = await row.handler(self._context, asked, client)
         if not isinstance(plan, Plan):
             return plan

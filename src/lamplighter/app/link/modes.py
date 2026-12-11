@@ -8,17 +8,26 @@ takes its parent's.
 """
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
 from lamplighter.app.link.session_now import session_now
-from lamplighter.core import harness_texts, open_helpers
+from lamplighter.core import harness_texts, looser, open_helpers
 from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION
 from lamplighter.core.link import Difference, marked, session_mode
-from lamplighter.ports import ActChange, Failure, NewEvent, SideLogEvents, utc_text
+from lamplighter.ports import (
+    ActChange,
+    Event,
+    Failure,
+    Hold,
+    LogUnchanged,
+    NewEvent,
+    SideLogEvents,
+    utc_text,
+)
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -31,10 +40,12 @@ from lamplighter.ports.owner_records import (
 
 @dataclass(frozen=True)
 class _Moved:
-    # One session whose mode the act changes, as it is before.
+    # One session whose mode the act may change, as it was read: its mode,
+    # whether it read outside text, and the seq its own stream ended at.
     session_id: str
     was: PermissionMode
     read_outside: bool
+    seq: int
 
 
 async def session_set_mode(
@@ -58,16 +69,23 @@ async def session_set_mode(
         return refusal(
             "bad_request", "A helper takes the mode of the session that started it."
         )
-    helpers = await _helpers_at_work(context, params.session, head)
+    events = await _read_to(context, params.session, head)
+    if isinstance(events, Failure):
+        return events
+    helpers = await _helpers_at_work(context, events, head)
     if isinstance(helpers, Failure):
         return helpers
-    own = _Moved(params.session, found.mode, found.session.read_outside)
+    own = _Moved(params.session, found.mode, found.session.read_outside, _end(events))
     moved = tuple(one for one in (own, *helpers) if one.was != params.mode)
     session = dataclasses.replace(found.session, mode=params.mode)
     return Plan(
         Saved(
             _change(moved, params, client, context),
             SessionSetModeReturns(session=session, at_pos=0),
+            clash=refusal(
+                "challenge_gone",
+                "The session changed while the change was saved. Ask again.",
+            ),
         ),
         state=f"{found.mode}/{found.session.read_outside}",
         differences=tuple(Difference("mode", one.was, params.mode) for one in moved),
@@ -78,30 +96,45 @@ async def session_set_mode(
 
 
 async def _helpers_at_work(
-    context: LinkContext, session_id: str, head: int
+    context: LinkContext, events: Sequence[Event], head: int
 ) -> list[_Moved] | Failure:
-    # Each helper whose call in this session has not ended, and the
+    # Each helper whose call among these events has not ended, and the
     # helpers they have at work in turn. A helper whose first event is not
     # saved yet is passed over: the lane gives it its parent's mode when
     # it starts, and the decision of each call takes the strictest of the
     # helper's and its parents' modes, whichever saved first.
-    events = await context.log.read(session_id, 0)
-    if isinstance(events, Failure):
-        return events
     parts = context.feed.parts
     found: list[_Moved] = []
-    for child in open_helpers(tuple(e for e in events if e.pos <= head)):
+    for child in open_helpers(events):
         fold = await built_fold(parts.log, parts.outside, child, head + 1)
         if isinstance(fold, Failure):
             return fold
         if fold.session is None:
             continue
-        found.append(_Moved(child, session_mode(fold), fold.session.read_outside))
-        below = await _helpers_at_work(context, child, head)
+        own = await _read_to(context, child, head)
+        if isinstance(own, Failure):
+            return own
+        mode, outside = session_mode(fold), fold.session.read_outside
+        found.append(_Moved(child, mode, outside, _end(own)))
+        below = await _helpers_at_work(context, own, head)
         if isinstance(below, Failure):
             return below
         found.extend(below)
     return found
+
+
+async def _read_to(
+    context: LinkContext, session_id: str, head: int
+) -> tuple[Event, ...] | Failure:
+    # The session's own events up to `head`, the place its fold was read at.
+    events = await context.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    return tuple(event for event in events if event.pos <= head)
+
+
+def _end(events: Sequence[Event]) -> int:
+    return events[-1].seq if events else 0
 
 
 def _change(
@@ -118,7 +151,19 @@ def _change(
         )
         for one in moved
     )
-    return ActChange(side_logs=logs)
+    return ActChange(side_logs=logs, holds=_holds(moved, params.mode))
+
+
+def _holds(moved: tuple[_Moved, ...], to: PermissionMode) -> tuple[Hold, ...]:
+    # A looser move's level rests on what each session had read when the
+    # handler read it, and a run may save outside text before the change
+    # is saved. Each changed session's own stream must still end where it
+    # was read, or the act is refused and asked again. A tighter move
+    # holds nothing: taking power away is safe whatever the run saved,
+    # and a busy run must not keep you from it.
+    if not any(looser(to, one.was) for one in moved):
+        return ()
+    return tuple(LogUnchanged(one.session_id, one.seq) for one in moved)
 
 
 def _mode_changed(
@@ -144,7 +189,7 @@ def _statement(
         lines.append(marked(harness_texts.mode_change_asked(own.was, to), "harness"))
     helpers = len(moved) - (own in moved)
     if helpers:
-        lines.append(marked(harness_texts.helpers_follow(helpers), "harness"))
+        lines.append(marked(harness_texts.helpers_follow(helpers, to), "harness"))
     return tuple(lines)
 
 

@@ -23,7 +23,9 @@ async def decision_mode(
     """Give the strictest of the session's mode in force and each parent's.
 
     `events` are the session's own, as the run read them this pass. A
-    session with no parent gives its own mode.
+    session with no parent gives its own mode. Each parent's whole log is
+    read at each call of a helper, which the log's one read allows: its
+    first event and its side log are all the mode needs.
     """
     side = await log.read(side_log_id(session_id), 0)
     if isinstance(side, Failure):

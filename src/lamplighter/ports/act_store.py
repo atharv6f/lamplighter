@@ -118,7 +118,22 @@ class JobNotRunning:
     job_id: str
 
 
-type Hold = NoEventWithId | NoMessageWaiting | OutboxRowOpen | JobNotRunning
+@dataclass(frozen=True, slots=True)
+class LogUnchanged:
+    """A thing that must hold: the session's own stream still ends at `seq`.
+
+    0 is a session with no event yet. An act that read the session to
+    decide how much a yes it takes holds it, so nothing the session saved
+    after that read, such as outside text, is passed over.
+    """
+
+    session_id: str
+    seq: int
+
+
+type Hold = (
+    NoEventWithId | NoMessageWaiting | OutboxRowOpen | JobNotRunning | LogUnchanged
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,7 +177,8 @@ class ActStore(Protocol):
       the newest position of the event log after it. When a thing that must
       hold does not, it gives `conflict` and writes nothing. Its
       `detail["check"]` names which: `no_event_with_id`,
-      `no_message_waiting`, `outbox_row_open` or `job_not_running`.
+      `no_message_waiting`, `outbox_row_open`, `job_not_running` or
+      `log_unchanged`.
     - `save` gives each event its seq, read inside the transaction, so a
       command in another process that writes the same stream never makes it
       stale. A caller gives no seq.
