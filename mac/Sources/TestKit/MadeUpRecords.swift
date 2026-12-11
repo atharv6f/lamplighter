@@ -16,6 +16,31 @@ public enum MadeUp {
             ["id": .string(id), "session_kind": .string(kind), "question": text(question)])
     }
 
+    /// A session with fields set beyond the made-up ones, as the contract
+    /// writes them.
+    public static func session(_ id: String, with fields: [String: Json]) -> Session {
+        record(
+            sessionBase,
+            fields.merging(["id": .string(id)]) { given, _ in given }
+                .merging(["session_kind": .string("chat")]) { given, _ in given })
+    }
+
+    /// The answer to `link.hello` of a service of the role given, listing
+    /// the capabilities given.
+    public static func hello(_ capabilities: [String], role: String = "service")
+        -> LinkHelloReturns
+    {
+        LinkHelloReturns(
+            protocol: 1, minor: 0, role: LinkRole(rawValue: role), capabilities: capabilities,
+            limits: LinkLimits(frameBytes: 1_048_576, page: 200, textChars: 16_000),
+            owner: OwnerFacts(phonePaired: false), proofs: [], codeRevision: "made-up")
+    }
+
+    /// A folder of the side menu.
+    public static func folder(_ id: String, name: String) -> Folder {
+        Folder(id: FolderId(rawValue: id), name: name, sessions: 0)
+    }
+
     /// A question in a session, open unless it has an ending.
     public static func question(_ id: String, session: String, ending: String? = nil) -> Question {
         record(
@@ -39,9 +64,9 @@ public enum MadeUp {
         return record("{}", ["message": encoded(item), "session": encoded(session)])
     }
 
-    /// An entry of what needs the owner.
-    public static func attention(_ id: String) -> AttentionEntry {
-        record(attentionBase, ["id": .string(id)])
+    /// An entry of what needs the owner, of the kind given.
+    public static func attention(_ id: String, kind: String = "question") -> AttentionEntry {
+        record(attentionBase, ["id": .string(id), "kind": .string(kind)])
     }
 
     /// A run of a session, in the state given.
