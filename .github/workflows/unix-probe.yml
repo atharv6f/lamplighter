@@ -21,21 +21,22 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: brew install python@3.13 sqlite
       - run: uv sync --locked
+      - run: uv run python probe_hardlink.py
       - name: as they are, with every coding-wall sandbox test
         run: uv run pytest -q -p no:cacheprovider -m sandbox -k "coding_wall" tests/test_wall.py
       - name: break A, no socket rule
         run: |
           sed -i '' 's/    lines.extend(_socket_rules(roots))/    pass/' src/lamplighter/adapters/seatbelt/coding_wall.py
-          uv run pytest -q -p no:cacheprovider -m sandbox -k "unix_socket" tests/test_wall.py || echo "=== BREAK A CAUGHT"
+          uv run pytest -q -p no:cacheprovider -m sandbox -k "unix_socket or hard_link_it_made" tests/test_wall.py || echo "=== BREAK A CAUGHT"
           git checkout src
       - name: break B, sockets opened everywhere
         run: |
           sed -i '' 's/    for root in roots:/    for root in ("\/",):/' src/lamplighter/adapters/seatbelt/coding_wall.py
           git diff --stat
-          uv run pytest -q -p no:cacheprovider -m sandbox -k "unix_socket" tests/test_wall.py || echo "=== BREAK B CAUGHT"
+          uv run pytest -q -p no:cacheprovider -m sandbox -k "unix_socket or hard_link_it_made" tests/test_wall.py || echo "=== BREAK B CAUGHT"
           git checkout src
       - name: break C, only the first folder opened
         run: |
           sed -i '' 's/    for root in roots:/    for root in roots[:1]:/' src/lamplighter/adapters/seatbelt/coding_wall.py
           git diff --stat
-          uv run pytest -q -p no:cacheprovider -m sandbox -k "unix_socket" tests/test_wall.py || echo "=== BREAK C CAUGHT"
+          uv run pytest -q -p no:cacheprovider -m sandbox -k "unix_socket or hard_link_it_made" tests/test_wall.py || echo "=== BREAK C CAUGHT"
