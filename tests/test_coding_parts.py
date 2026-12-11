@@ -194,6 +194,22 @@ def test_a_copy_s_busy_tools_are_kept_and_closed_once_idle(tmp_path: Path) -> No
     assert builds.closed == [other, first]
 
 
+def test_every_kept_copy_s_tools_are_closed_at_the_stop_busy_ones_too(
+    tmp_path: Path,
+) -> None:
+    builds = Builds(FakeClock())
+    copies = CopyToolings(builds)
+    config = loaded(tmp_path / "config")
+    one, two = handles(tmp_path)
+    first = copies.of(CONFIG_ID, config, one)
+    builds.busy.add(ONE)
+    other = copies.of(CONFIG_ID, config, two)
+    copies.close_all()
+    assert builds.closed == [first, other]
+    # Nothing is kept, so a later ask makes the copy's tools again.
+    assert copies.of(CONFIG_ID, config, one) is not first
+
+
 class AskingInbox:
     """An inbox that puts the copy's ask on every message, as `code` will."""
 
@@ -319,9 +335,11 @@ def test_the_service_runs_a_coding_session_on_its_copy_s_tools(
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
-    # Both runs were in the one copy, on the tools made for it at the first.
+    # Both runs were in the one copy, on the tools made for it at the first,
+    # which were kept between them and closed as the service stopped.
     (tooling,) = coded.shown.made
-    assert coded.shown.closed == coded.private.made == []
+    assert coded.shown.closed == [tooling]
+    assert coded.private.made == []
     # Each run's wall is the copy's, as its executor records it.
     walls = [event.payload["wall"] for event in runs_started(made.folder)]
     assert walls == [tooling.executor.wall()] * 2
@@ -440,8 +458,10 @@ def test_runs_on_two_configs_in_one_copy_get_each_config_s_tools_and_models(
     # One set of tools in the copy for each config, each built on its own.
     built_on = [config_record_id(config_record(c)) for c in coded.shown.configs]
     assert built_on == [own_id(made), variant]
-    first, _ = coded.shown.made
-    assert coded.shown.closed == [first]
+    # The first config's were closed as the variant's were made, and the
+    # variant's as the service stopped.
+    first, second = coded.shown.made
+    assert coded.shown.closed == [first, second]
 
 
 def proposes_a_job(request: ModelRequest) -> ScriptedReply:

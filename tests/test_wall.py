@@ -30,6 +30,7 @@ from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.ports import Command, ExecResult, FrozenPath, Profile, ToolResult
 from tests.builtin_kit import made
+from tests.closed_at_end import close_at_end
 from tests.test_example_checks import (
     EXAMPLES,
     NOT_PLAIN,
@@ -88,7 +89,7 @@ class Place:
 
     def tools(self) -> BuiltinTools:
         """The built-in tools on the work folder, their commands behind the wall."""
-        return BuiltinTools(
+        made = BuiltinTools(
             self.settings(),
             InMemoryBlobStore(16_000_000),
             self.wall(),
@@ -97,6 +98,8 @@ class Place:
             (),
             copies=None,
         )
+        close_at_end(made.close)
+        return made
 
     def both_shells(self, line: str) -> list[str]:
         """Run `line` through `read_only_shell` and `shell`, and give each text."""

@@ -329,7 +329,6 @@ from lamplighter.ports import (
     TestRules,
     TestRunner,
     ToolEntry,
-    ToolProvider,
     TraceCursor,
     TraceSink,
     Undoer,
@@ -1568,7 +1567,10 @@ def builtin_tooling(
 
     `web` is how `web_fetch` reaches the web, or the closed access that
     reaches nothing. A job's check runs on the same work folder, behind
-    the check's own wall.
+    the check's own wall. The tooling's `close` closes the three handles
+    the copies, the tools and the undoer hold on the work folder. When one
+    of them cannot be opened, the OSError is raised with those opened
+    before it already closed.
     """
     checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
     wall = check_wall(config, clock)
@@ -1579,12 +1581,19 @@ def builtin_tooling(
             tools.work_dir, tools.scratch_dir, config.store.dir, config.protected, clock
         )
         skills = config.own.loadable()
-        copies = FolderCopies(tools.work_dir, blobs)
-        built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
-        undoer = BuiltinUndoer(tools.work_dir, blobs)
+        with contextlib.ExitStack() as opened:
+            copies = FolderCopies(tools.work_dir, blobs)
+            opened.callback(copies.close)
+            built = BuiltinTools(
+                tools, blobs, executor, clock, web, skills, copies=copies
+            )
+            opened.callback(built.close)
+            undoer = BuiltinUndoer(tools.work_dir, blobs)
+            opened.callback(undoer.close)
+            close = opened.pop_all().close
         scratch = config.checks.scratch_dir
         check = ScriptCheck(checks_dir, tools.work_dir, scratch, wall, SystemIds())
-        return Tooling(built, executor, undoer, check)
+        return Tooling(built, executor, undoer, check, close=close)
 
     return build
 
@@ -1986,9 +1995,9 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         # The undo makes no tool call, so the provider is left unused.
         return _connectors_of(config, secrets, redaction.add, ready)[1]
 
-    def undoer(blobs: BlobStore) -> Undoer | Failure:
+    def undoer(blobs: BlobStore) -> contextlib.AbstractContextManager[Undoer] | Failure:
         try:
-            return BuiltinUndoer(work_dir, blobs)
+            return contextlib.closing(BuiltinUndoer(work_dir, blobs))
         except OSError as error:
             message = (
                 f"The work folder {work_dir} could not be opened: {error.strerror}."
@@ -2373,12 +2382,13 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         blobs: BlobStore,
         wall: Executor,
         skills: tuple[LoadableSkill, ...],
-    ) -> ToolProvider:
+    ) -> Tooling:
         # No copy: a command's writes outside the work folder land in its
         # container, so a copy of the folder would not be whole.
-        return BuiltinTools(
+        built = BuiltinTools(
             settings, blobs, wall, clock, closed_web(), skills, copies=None
         )
+        return Tooling(built, wall, close=built.close)
 
     def models(config: Config) -> ModelSet:
         return build_models(config, key, clock)
@@ -2850,8 +2860,8 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     found: set[str] = set()
     for web, private in ((system_web(), False), (closed_web(), True)):
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
-        tooling = builtin_tooling(config, clock, web)(blobs)
-        found.add(run_spec(config, tooling, "", private).config_id)
+        with contextlib.closing(builtin_tooling(config, clock, web)(blobs)) as tooling:
+            found.add(run_spec(config, tooling, "", private).config_id)
     return frozenset(found)
 
 
