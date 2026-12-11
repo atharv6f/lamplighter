@@ -23,7 +23,8 @@ async def starting_mode(
     """Give the mode for the session this first row starts, or None to save none.
 
     A helper takes the mode in force in its parent at its start, so a
-    session you made read only cannot act through a helper. A chat takes
+    session you made read only cannot act through a helper. A parent from
+    before modes runs as `auto`, and so does its helper. A chat takes
     your default mode at the moment it starts. A rehearsal saves none: it
     runs as `auto` and changes nothing whatever the mode. Neither does a
     job's session, which runs as `auto` until a job can name its own mode.

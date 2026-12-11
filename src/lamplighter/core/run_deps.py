@@ -66,8 +66,9 @@ class Deps:
     `screen` scores tainting results for text aimed at an agent. A caller
     whose settings keep the screen off leaves it out, and with the screen
     on and none given, each result is saved as not screened.
-    `default_mode` gives your default permission mode as it is now, which
-    a new chat saves as its own; a caller with no owner file leaves it out.
+    `default_mode` gives your default permission mode as the caller holds
+    it now, which a new chat saves as its own; a caller with no owner file
+    leaves it out.
     """
 
     log: EventLog

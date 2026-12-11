@@ -106,8 +106,7 @@ async def _starting_mode(
     context: LinkContext, entry: InboxEntry, head: int
 ) -> records.PermissionMode | Failure:
     # The mode a waiting message's new session shows: the one the lane
-    # saves when it routes the message, as `starting_mode` gives it. A
-    # session that exists shows its own, so this is not used for it.
+    # saves when it routes the message, as `starting_mode` gives it.
     inbound = entry.inbound
     if saves_no_mode(inbound):
         return "auto"
@@ -142,9 +141,13 @@ async def _waiting(
         if isinstance(found, Failure):
             return found
         built[session_id] = found
-        mode = await _starting_mode(context, entry, head)
-        if isinstance(mode, Failure):
-            return mode
+        if found.session is None:
+            mode = await _starting_mode(context, entry, head)
+            if isinstance(mode, Failure):
+                return mode
+        else:
+            # Its own mode is shown; this one is not read.
+            mode = session_mode(found)
         made = waiting_message(entry.inbound, found, mode)
         session = made.session if found.session is None else found.session
         folds.append(found)

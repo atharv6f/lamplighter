@@ -495,7 +495,8 @@ class ChatConfigs:
         self._built = BuiltConfigs(self._build, parts.configs, parts.place)
 
     def _default_mode(self) -> PermissionMode:
-        # Read when a session starts, so it is your default at that moment.
+        # Read once for each session the chat starts, before its first
+        # event is saved, so it is your default at that moment.
         # A file that does not read starts the chat as the service does
         # with one: on the defaults, and it says so.
         owner = read_owner(Path(self._parts.place.store.dir))

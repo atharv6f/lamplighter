@@ -1259,7 +1259,10 @@ class _Service:
         self._sender.wake.wake()
 
     def _default_mode(self) -> PermissionMode:
-        # Read when a chat starts, from the owner file as the service read it.
+        # Read when a chat starts. The service reads the owner file at its
+        # start, as it does every other setting of yours; a change made
+        # while it runs is taken up through the link's settings, not a
+        # hand edit of the file.
         return self._owner.default_mode
 
     def _copies_to_phone(self) -> bool:

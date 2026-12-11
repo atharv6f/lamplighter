@@ -2,16 +2,21 @@
 
 import asyncio
 import dataclasses
+from typing import cast
 
 from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
+from lamplighter.core.next_move import STOP_COMMAND
 from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.starting_mode import starting_mode
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
+    Event,
+    EventLog,
     Failure,
     Inbound,
     JsonObject,
+    JsonValue,
     NewEvent,
     SubRunOrigin,
     side_log_id,
@@ -90,6 +95,64 @@ def test_a_job_and_a_rehearsal_save_no_mode_of_their_own() -> None:
     for channel in (JOBS_CHANNEL, SHADOW_CHANNEL):
         row = dataclasses.replace(inbound("j1", "Do the job."), channel=channel)
         assert mode_for(row, [], [], default="read_only") is None
+
+
+class ParentUnread:
+    """The loop's log, whose read of the parent's own stream fails."""
+
+    def __init__(self, log: EventLog) -> None:
+        self._log = log
+
+    async def read(
+        self, session_id: str, after_seq: int
+    ) -> tuple[Event, ...] | Failure:
+        if session_id == PARENT:
+            return Failure(
+                kind="unavailable", effect="none", message="made up", source="Test"
+            )
+        return await self._log.read(session_id, after_seq)
+
+
+def test_a_helper_whose_parent_cannot_be_read_is_not_started() -> None:
+    scene = scene_of()
+
+    async def run() -> PermissionMode | None | Failure:
+        deps = dataclasses.replace(
+            scene.loop.deps,
+            log=cast(EventLog, ParentUnread(scene.loop.log)),
+        )
+        return await starting_mode(helper_row(), deps)
+
+    try:
+        found = asyncio.run(run())
+    finally:
+        scene.close()
+    assert isinstance(found, Failure) and found.message == "made up"
+
+
+def first_mode(row: Inbound, default: PermissionMode) -> JsonValue:
+    """Give the mode the session `row` starts saves, through a turn of the loop."""
+    scene = scene_of()
+    scene.loop.default_mode = lambda: default
+
+    async def body(scene: Scene) -> None:
+        await scene.say(row)
+        await scene.turn()
+
+    (first,) = of_type(acted(scene, body), SESSION_STARTED)
+    return first.payload["mode"]
+
+
+def test_a_session_whose_first_row_is_a_stop_saves_your_default_too() -> None:
+    stop = dataclasses.replace(
+        inbound("s1", "/stop"), kind="command", command=STOP_COMMAND
+    )
+    assert first_mode(stop, "ask") == "ask"
+
+
+def test_a_job_s_session_started_by_the_loop_saves_no_mode() -> None:
+    job = dataclasses.replace(inbound("j1", "Do the job."), channel=JOBS_CHANNEL)
+    assert first_mode(job, "read_only") is None
 
 
 def test_a_chat_started_read_only_refuses_a_change_and_saves_its_mode() -> None:
