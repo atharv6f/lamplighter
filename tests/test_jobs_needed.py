@@ -12,15 +12,17 @@ from tests.bench_kit import git
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "jobs_needed.py"
-ALL = {"containers", "simulation", "bench"}
+ALL = {"python", "containers", "simulation", "bench", "mac", "mac-app-next"}
+APP = {"mac", "mac-app-next"}
 
 
 def needed(*names: str) -> set[str]:
     return {job for job, run in jobs_needed(names).items() if run}
 
 
-def test_docs_alone_need_no_job() -> None:
-    assert needed("README.md", "docs/threat_model.md", "CONTRIBUTING.md") == set()
+def test_docs_alone_need_only_the_python_checks() -> None:
+    # A test may read a doc, so `make check` and the wall still run.
+    assert needed("README.md", "docs/threat_model.md", "CONTRIBUTING.md") == {"python"}
 
 
 @pytest.mark.parametrize(
@@ -31,11 +33,18 @@ def test_docs_alone_need_no_job() -> None:
         "src/lamplighter/app/main.py",
         "tests/crash_table/scenarios.py",
         "tests/harbor_tasks/change-one-port/instruction.md",
-        "pyproject.toml",
     ],
 )
-def test_the_product_and_its_tests_need_every_job_but_the_task_check(name: str) -> None:
-    assert needed(name) == ALL - {"bench"}
+def test_the_product_and_its_tests_need_every_job_but_the_task_check_and_the_app(
+    name: str,
+) -> None:
+    assert needed(name) == ALL - {"bench"} - APP
+
+
+def test_the_python_pins_need_every_job_but_the_task_check_and_the_newest_xcode() -> (
+    None
+):
+    assert needed("pyproject.toml") == ALL - {"bench", "mac-app-next"}
 
 
 @pytest.mark.parametrize(
@@ -46,8 +55,8 @@ def test_the_product_and_its_tests_need_every_job_but_the_task_check(name: str) 
         "bench/tiers/hard/Café menu – draft.txt",
     ],
 )
-def test_a_task_needs_every_job_but_the_simulation(name: str) -> None:
-    assert needed(name) == ALL - {"simulation"}
+def test_a_task_needs_every_job_but_the_simulation_and_the_app(name: str) -> None:
+    assert needed(name) == ALL - {"simulation"} - APP
 
 
 @pytest.mark.parametrize(
@@ -60,24 +69,99 @@ def test_a_task_needs_every_job_but_the_simulation(name: str) -> None:
         "bench/harbor/uv.lock",
         "bench/bench.toml",
         "bench/rollout_rule.toml",
+    ],
+)
+def test_the_bench_needs_every_job_but_the_app(name: str) -> None:
+    assert needed(name) == ALL - APP
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
         "uv.lock",
         ".python-version",
         ".gitignore",
         "lamplighter.toml",
-        "Makefile",
-        ".github/workflows/checks.yml",
-        "scripts/jobs_needed.py",
         "a_new_folder/file.txt",
     ],
 )
-def test_the_bench_the_pins_and_a_file_no_rule_knows_need_every_job(
+def test_the_pins_and_a_file_no_rule_knows_need_every_job_but_the_newest_xcode(
     name: str,
 ) -> None:
+    assert needed(name) == ALL - {"mac-app-next"}
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Makefile", ".github/workflows/checks.yml", "scripts/jobs_needed.py"],
+)
+def test_how_ci_builds_needs_every_job(name: str) -> None:
     assert needed(name) == ALL
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "mac/Sources/Core/Core.swift",
+        "mac/Sources/Screens/Screens.swift",
+        "mac/Tests/CoreTests/ImportRules.swift",
+    ],
+)
+def test_the_mac_apps_portable_code_and_views_need_only_its_own_check(
+    name: str,
+) -> None:
+    assert needed(name) == {"mac"}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "mac/Sources/MacAdapters/SocketTransport.swift",
+        "mac/App/LamplighterApp.swift",
+        "mac/TrialApp/Info.plist",
+        "mac/Package.swift",
+        "mac/Gallery/Package.swift",
+        "mac/project.yml",
+        "mac/scripts/build_app.sh",
+    ],
+)
+def test_what_a_new_xcode_can_break_needs_the_newest_xcode_too(name: str) -> None:
+    assert needed(name) == APP
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "mac/Sources/LinkRecords/Records.swift",
+        "mac/Tests/LinkRecordsTests/samples.json",
+        "mac/scripts/made_up.py",
+    ],
+)
+def test_the_app_files_python_reads_or_lints_need_the_python_checks(
+    name: str,
+) -> None:
+    assert "python" in needed(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "contract/owner_link.json",
+        "tests/owner_link/fake.py",
+        "tests/owner_link/conversations/first_call.jsonl",
+    ],
+)
+def test_what_the_app_is_built_and_tested_from_needs_its_check(name: str) -> None:
+    assert "mac" in needed(name)
+
+
 def test_one_file_that_needs_a_job_is_enough_among_many_that_do_not() -> None:
-    names = ("README.md", "tests/test_gate.py", "bench/tasks/off-by-one/task.toml")
+    names = (
+        "README.md",
+        "tests/test_gate.py",
+        "bench/tasks/off-by-one/task.toml",
+        "mac/Package.swift",
+    )
     assert needed(*names) == ALL
 
 
@@ -180,7 +264,7 @@ def test_a_pull_request_is_judged_by_all_it_changes_since_it_left_main(
     # what main changed since does not.
     checkout = stack_on_main(tmp_path)
     assert printed(checkout, "pull_request") == (
-        "containers=yes\nsimulation=no\nbench=yes\n"
+        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\n"
     )
 
 
@@ -202,7 +286,7 @@ def test_a_file_moved_out_of_a_task_still_counts_as_a_change_to_the_task(
     git(checkout, "mv", "bench/tasks/made-up/check.sh", "docs/check.md")
     git(checkout, "commit", "-q", "-m", "moved")
     assert printed(checkout, "pull_request") == (
-        "containers=yes\nsimulation=no\nbench=yes\n"
+        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\n"
     )
 
 
@@ -212,10 +296,12 @@ def test_a_pull_request_of_docs_alone_needs_no_job(tmp_path: Path) -> None:
     (checkout / "README.md").write_text("Made up, once more.\n")
     git(checkout, "commit", "-q", "-am", "docs")
     assert printed(checkout, "pull_request") == (
-        "containers=no\nsimulation=no\nbench=no\n"
+        "python=yes\ncontainers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\n"
     )
 
 
 def test_any_other_event_needs_every_job(tmp_path: Path) -> None:
     # A push to main is not judged by its files: the folder is no checkout.
-    assert printed(tmp_path, "push") == ("containers=yes\nsimulation=yes\nbench=yes\n")
+    assert printed(tmp_path, "push") == (
+        "python=yes\ncontainers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\n"
+    )

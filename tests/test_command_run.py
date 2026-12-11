@@ -8,6 +8,8 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.command_run import run_command
 from lamplighter.ports import ExecResult, Failure
@@ -93,6 +95,7 @@ class DeathAtTheLimit:
 
     def __init__(self, pid_file: Path) -> None:
         self.pid_file = pid_file
+        self.passed = False
 
     def monotonic(self) -> float:
         return 0.0
@@ -101,6 +104,12 @@ class DeathAtTheLimit:
         return START
 
     async def sleep(self, seconds: float) -> None:
+        # Only the limit is the special instant. The runner's later waits,
+        # such as the one before it sends a kill again, pass as time does.
+        if self.passed:
+            await asyncio.sleep(seconds)
+            return
+        self.passed = True
         while not self.pid_file.exists() or not self.pid_file.read_text():
             await asyncio.sleep(0.01)
         pid = int(self.pid_file.read_text())
@@ -176,3 +185,92 @@ def test_a_loop_that_shuts_down_during_a_command_kills_it_and_ends(
     assert ended == ["ended"]
     assert not is_alive(int(pid.read_text()))
     assert not is_alive(int(child.read_text()))
+
+
+class FirstKillDropped:
+    """A stand-in for `os.killpg` that drops the first SIGKILL and sends the rest.
+
+    macOS can drop a SIGKILL and still report it sent, after the SIGSTOP
+    before it has landed. The command is then left stopped, unless the kill
+    is sent again.
+    """
+
+    def __init__(self) -> None:
+        self.real = os.killpg
+        self.dropped: list[int] = []
+
+    def __call__(self, group: int, sent: int) -> None:
+        if sent == signal.SIGKILL and not self.dropped:
+            self.dropped.append(group)
+            return
+        self.real(group, sent)
+
+    def clean_up(self) -> None:
+        """Kill a group left stopped by a runner that did not kill it again."""
+        for group in self.dropped:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                self.real(group, signal.SIGKILL)
+
+
+def test_a_kill_that_the_system_drops_is_sent_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    killpg = FirstKillDropped()
+    monkeypatch.setattr(os, "killpg", killpg)
+    results: list[ExecResult | Failure] = []
+
+    def run_to_the_limit() -> None:
+        call = run_command(
+            ("/bin/sleep", "30"),
+            str(tmp_path),
+            PATH,
+            100,
+            1_000,
+            SystemClock(),
+            nothing_to_check,
+        )
+        results.append(asyncio.run(call))
+
+    # A thread, because a runner that waits for ever cannot be cancelled.
+    runner = threading.Thread(target=run_to_the_limit, daemon=True)
+    runner.start()
+    runner.join(timeout=10)
+    killpg.clean_up()
+    assert killpg.dropped, "the stand-in saw no SIGKILL"
+    assert results, "the runner still waits on a stopped command"
+    (result,) = results
+    assert isinstance(result, ExecResult)
+    assert result.timed_out and result.signal == signal.SIGKILL
+
+
+def test_a_loop_that_shuts_down_after_a_dropped_kill_still_kills(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The shutdown lands while the runner waits to send the kill again, so
+    # the kill on the way out is the only one left to end the command.
+    killpg = FirstKillDropped()
+    monkeypatch.setattr(os, "killpg", killpg)
+    pid = tmp_path / "pid"
+
+    async def scene() -> None:
+        asyncio.ensure_future(
+            run_command(
+                ("/bin/sh", "-c", f"echo $$ > {pid}; exec /bin/sleep 30"),
+                str(tmp_path),
+                PATH,
+                100,
+                1_000,
+                SystemClock(),
+                nothing_to_check,
+            )
+        )
+        while not killpg.dropped:
+            await asyncio.sleep(0.01)
+        raise _LoopEnds
+
+    with contextlib.suppress(_LoopEnds):
+        asyncio.run(scene())
+    try:
+        assert not is_alive(int(pid.read_text()))
+    finally:
+        killpg.clean_up()

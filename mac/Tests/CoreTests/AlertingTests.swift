@@ -1,0 +1,229 @@
+// The main source's notifications through the notifier: nothing before the
+// stream has caught up, the owner's switch, clicks, and taking back.
+
+import Core
+import Foundation
+import LinkRecords
+import Ports
+import TestKit
+import Testing
+
+private let socket = "/made-up/service.sock"
+
+private func json(_ value: some Encodable) -> String {
+    String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self)
+}
+
+private func answer(_ id: Int, _ result: some Encodable) -> [UInt8] {
+    Array(#"{"jsonrpc":"2.0","id":\#(id),"result":\#(json(result))}"#.utf8) + [10]
+}
+
+private func message(_ method: String, _ params: some Encodable) -> [UInt8] {
+    Array(#"{"jsonrpc":"2.0","method":"\#(method)","params":\#(json(params))}"#.utf8) + [10]
+}
+
+private func asked(_ pos: Pos, _ id: String, ending: String? = nil) -> WatchChangesParams {
+    WatchChangesParams(
+        pos: pos, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
+        changes: [
+            .item(
+                ItemChange(
+                    session: SessionId(rawValue: "s1"),
+                    item: .question(MadeUp.question(id, session: "s1", ending: ending))))
+        ])
+}
+
+private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
+    guard let line = await farEnd.readLine(),
+        let object = try? JSONDecoder().decode([String: Json].self, from: Data(line)),
+        case .int(let id) = object["id"]
+    else { return nil }
+    return id
+}
+
+/// Waits until the condition holds, for five seconds at most.
+@MainActor private func waitUntil(_ condition: @MainActor () async -> Bool) async {
+    for _ in 0..<1000 where await !condition() {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+/// The places the window was opened at, in order.
+@MainActor private final class OpenedPlaces {
+    var routes: [Route] = []
+}
+
+/// The main source's client on a pipe, with the alerts of its store running.
+@MainActor private final class AlertRig {
+    let store = Store()
+    let transport = PipeTransport(listeningOn: [socket])
+    let client: LinkClient
+    let notifier = NotificationList()
+    let settings = SettingsTable()
+    let alerting: Alerting
+    let openedPlaces: OpenedPlaces
+    var opened: [Route] { openedPlaces.routes }
+    private var running: Task<Void, Never>?
+
+    init(switchedOn: Bool = true) {
+        client = LinkClient(
+            store: store, transport: transport,
+            clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+            log: LogList(), role: .service, appVersion: "0.0.1")
+        settings.set(.notifyMe, to: switchedOn)
+        let opened = OpenedPlaces()
+        self.openedPlaces = opened
+        alerting = Alerting(
+            store: store, notifier: notifier, settings: settings, ids: CountingIds(),
+            open: { opened.routes.append($0) })
+        let alerting = alerting
+        running = Task { await alerting.run() }
+    }
+
+    func stop() {
+        running?.cancel()
+    }
+
+    /// Connects, answering the hello and `watch.open` with an empty snapshot.
+    func connect() async -> PipeFarEnd {
+        async let connecting = client.connect(path: socket)
+        let farEnd = await transport.nextFarEnd()
+        if let id = await sentId(farEnd) {
+            await farEnd.write(
+                answer(
+                    id,
+                    LinkHelloReturns(
+                        protocol: 1, minor: 0, role: .service, capabilities: ["link", "watch"],
+                        limits: LinkLimits(frameBytes: 1_048_576, page: 200, textChars: 16_000),
+                        owner: OwnerFacts(phonePaired: false), proofs: [],
+                        codeRevision: "made-up")))
+        }
+        if let id = await sentId(farEnd) {
+            await farEnd.write(answer(id, MadeUp.snapshot(head: 10)))
+        }
+        _ = await connecting
+        return farEnd
+    }
+
+    /// Writes a line, then waits until the client has taken every line before
+    /// it, by a read whose answer comes after.
+    func write(_ line: [UInt8], to farEnd: PipeFarEnd) async {
+        await farEnd.write(line)
+        async let read = client.read(Calls.statusGet, StatusGetParams()) { _ in }
+        if let id = await sentId(farEnd) {
+            await farEnd.write(
+                answer(id, StatusGetReturns(status: MadeUp.status(), revs: [:], atPos: 0)))
+        }
+        _ = await read
+    }
+
+    /// The titles shown, after a short time for one that should not be there
+    /// to come.
+    func shownNow() async -> [String] {
+        try? await Task.sleep(for: .milliseconds(100))
+        return await notifier.shown.map(\.title)
+    }
+
+    /// The titles shown, once at least `count` are, or what is shown when the
+    /// wait runs out.
+    func shown(atLeast count: Int) async -> [String] {
+        await waitUntil { await self.notifier.shown.count >= count }
+        // A notification that should not be there would come in this time.
+        try? await Task.sleep(for: .milliseconds(50))
+        return await notifier.shown.map(\.title)
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aQuestionInTheCatchUpRaisesNothing() async {
+    let rig = AlertRig()
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 11)), to: farEnd)
+    await rig.write(message("watch.changes", asked(12, "q2")), to: farEnd)
+    // Only the question after the catch-up is raised.
+    #expect(await rig.shown(atLeast: 1) == ["A question is waiting"])
+    #expect(await rig.notifier.shown.map(\.token) == ["made-up-id-1"])
+    rig.stop()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theSameQuestionAfterTheCatchUpRaisesOne() async {
+    let rig = AlertRig()
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    #expect(await rig.shown(atLeast: 1) == ["A question is waiting"])
+    await rig.write(message("watch.changes", asked(12, "q1", ending: "answered")), to: farEnd)
+    await waitUntil { await rig.notifier.shown.isEmpty }
+    #expect(await rig.notifier.shown.isEmpty)
+    rig.stop()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func nothingIsShownWhileTheSwitchIsOff() async {
+    let rig = AlertRig(switchedOn: false)
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    #expect(await rig.shownNow().isEmpty)
+    #expect(await rig.alerting.turnOn() == .allowed)
+    #expect(rig.settings.value(of: .notifyMe))
+    // What came while it was off raises nothing once it is on.
+    await rig.write(message("watch.changes", asked(12, "q2")), to: farEnd)
+    #expect(await rig.shown(atLeast: 1).count == 1)
+    #expect(await rig.notifier.shown.map(\.token) == ["made-up-id-2"])
+    rig.alerting.turnOff()
+    #expect(rig.settings.value(of: .notifyMe) == false)
+    await rig.write(message("watch.changes", asked(13, "q3")), to: farEnd)
+    #expect(await rig.shownNow().count == 1)
+    rig.stop()
+}
+
+@MainActor @Test func theSwitchStaysOffWhenTheOwnerDoesNotAllowThem() async {
+    let notifier = NotificationList(ownerAnswers: .refused)
+    let settings = SettingsTable()
+    let alerting = Alerting(
+        store: Store(), notifier: notifier, settings: settings, ids: CountingIds(),
+        open: { _ in })
+    #expect(await alerting.turnOn() == .refused)
+    #expect(settings.value(of: .notifyMe) == false)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aClickOpensTheWindowWhereItPoints() async {
+    let rig = AlertRig()
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    _ = await rig.shown(atLeast: 1)
+    await rig.notifier.click("made-up-id-1")
+    await rig.notifier.click("a-token-of-an-earlier-run")
+    await waitUntil { rig.opened.count >= 2 }
+    #expect(rig.opened == [.chat(SessionId(rawValue: "s1")), .home])
+    rig.stop()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSeenKeyNoticeTakesItsNotificationBack() async {
+    let rig = AlertRig()
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    let notice = WatchChangesParams(
+        pos: 11, at: Time(Date(timeIntervalSince1970: 1_796_854_504)),
+        changes: [.notice(NoticeChange(notice: MadeUp.notice("n1", kind: "key_enrolled")))])
+    await rig.write(message("watch.changes", notice), to: farEnd)
+    #expect(await rig.shown(atLeast: 1) == ["A confirmation key was set up or removed"])
+    rig.alerting.noticeSeen(ItemId(rawValue: "n1"))
+    await waitUntil { await rig.notifier.shown.isEmpty }
+    #expect(await rig.notifier.shown.isEmpty)
+    rig.stop()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func nothingIsRaisedForTheChatInFront() async {
+    let rig = AlertRig()
+    rig.alerting.front = .chat(SessionId(rawValue: "s1"))
+    let farEnd = await rig.connect()
+    await rig.write(message("watch.caught_up", WatchCaughtUpParams(pos: 10)), to: farEnd)
+    await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
+    #expect(await rig.shownNow().isEmpty)
+    rig.alerting.front = nil
+    await rig.write(message("watch.changes", asked(12, "q2")), to: farEnd)
+    #expect(await rig.shown(atLeast: 1) == ["A question is waiting"])
+    rig.stop()
+}

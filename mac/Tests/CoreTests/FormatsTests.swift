@@ -1,0 +1,80 @@
+// Times in the owner's zone or in UTC that says so, money with "no price"
+// never shown as zero, and counts and sizes written one way.
+
+import Core
+import Foundation
+import LinkRecords
+import Testing
+import Words
+
+/// 2026-12-09 22:15:04 UTC, a made-up moment.
+private let moment = Date(timeIntervalSince1970: 1_796_854_504)
+
+@Test func aTimeIsDrawnInTheOwnersZone() {
+    let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
+    #expect(clockTime(moment, in: kolkata) == "03:45")
+    #expect(dayAndTime(moment, in: kolkata) == "10 Dec, 03:45")
+    let newYork = DrawingZone(ownerZone: "America/New_York")
+    #expect(clockTime(moment, in: newYork) == "17:15")
+    // In July New York is four hours behind, not five.
+    #expect(clockTime(moment.addingTimeInterval(-150 * 86_400), in: newYork) == "18:15")
+}
+
+@Test func withNoZoneOrAnUnknownOneATimeIsInUTCAndSaysSo() {
+    for zone in [nil, "Mars/Olympus_Mons", ""] {
+        let drawing = DrawingZone(ownerZone: zone)
+        #expect(drawing.saysUTC)
+        #expect(clockTime(moment, in: drawing) == "22:15 UTC", "\(zone ?? "nil")")
+        #expect(dayAndTime(moment, in: drawing) == "9 Dec, 22:15 UTC")
+    }
+}
+
+@Test func theOwnersDayIsTakenInTheirZone() {
+    #expect(
+        ownerDay(moment, in: DrawingZone(ownerZone: "Asia/Kolkata")) == Day(rawValue: "2026-12-10"))
+    #expect(ownerDay(moment, in: DrawingZone(ownerZone: nil)) == Day(rawValue: "2026-12-09"))
+}
+
+@Test func timeLeftIsInMinutesThenSecondsInTheLastMinute() {
+    #expect(timeLeft(until: moment.addingTimeInterval(150), now: moment) == "3 min")
+    #expect(timeLeft(until: moment.addingTimeInterval(61), now: moment) == "2 min")
+    #expect(timeLeft(until: moment.addingTimeInterval(60), now: moment) == "60 s")
+    #expect(timeLeft(until: moment.addingTimeInterval(41.2), now: moment) == "42 s")
+    #expect(timeLeft(until: moment.addingTimeInterval(-5), now: moment) == "0 s")
+}
+
+@Test func moneyIsDollarsAndCentsAndNullIsNoPrice() {
+    #expect(moneyWords(nil) == "no price")
+    #expect(moneyWords(0) == "$0.00")
+    #expect(moneyWords(400_000) == "$0.40")
+    #expect(moneyWords(404_999) == "$0.40")
+    #expect(moneyWords(405_000) == "$0.41")
+    #expect(moneyWords(12_345_678_901) == "$12345.68")
+    #expect(moneyWords(4_999) == "under $0.01")
+    #expect(moneyWords(5_000) == "$0.01")
+    #expect(moneyWords(-1_500_000) == "-$1.50")
+}
+
+@Test func aSumSaysHowManyCallsHadNoPrice() {
+    #expect(sumWords(1_200_000, unpriced: 0) == "$1.20")
+    #expect(sumWords(1_200_000, unpriced: 3) == "$1.20, and 3 with no price")
+    #expect(sumWords(0, unpriced: 1_204) == "$0.00, and 1,204 with no price")
+}
+
+@Test func countsHaveACommaBetweenThousands() {
+    #expect(countWords(0) == "0")
+    #expect(countWords(999) == "999")
+    #expect(countWords(1_204) == "1,204")
+    #expect(countWords(1_000_007) == "1,000,007")
+    #expect(countWords(-12_345) == "-12,345")
+}
+
+@Test func sizesGoByThousandsToOneDecimal() {
+    #expect(sizeWords(bytes: 0) == "0 B")
+    #expect(sizeWords(bytes: 999) == "999 B")
+    #expect(sizeWords(bytes: 1_000) == "1.0 KB")
+    #expect(sizeWords(bytes: 3_249_999) == "3.2 MB")
+    #expect(sizeWords(bytes: 3_250_000) == "3.3 MB")
+    #expect(sizeWords(bytes: 999_950) == "1.0 MB")
+    #expect(sizeWords(bytes: 12_000_000_000_000) == "12.0 TB")
+}
