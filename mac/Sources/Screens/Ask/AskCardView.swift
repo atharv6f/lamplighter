@@ -1,0 +1,214 @@
+// A question from the agent, drawn as the canvas's ask card from the core's
+// card: the summary, the tool and every argument whole, the app's sentence,
+// the two answers in the order of the level, and the rule with "I did not
+// expect this". The answers take a press only as the core's card allows, and
+// the card tells it when it appears, moves or comes to the front.
+
+import AppKit
+import Core
+import Design
+import Foundation
+import LinkRecords
+import SwiftUI
+import Words
+
+/// What the card needs from the page that draws it.
+struct AskFacts {
+    /// Whether the act of answering may be sent in the source's state.
+    let maySend: MaySend
+    /// The proof the table picked for a strong question, if any.
+    let pick: ProofPick?
+    /// The zone times are drawn in.
+    let zone: DrawingZone
+    /// The source the card is drawn from, for the line the Mac's prompt shows.
+    let source: LinkRole
+}
+
+/// A question, in its card, or in one line once it ended.
+struct AskCardView: View {
+    let card: QuestionCard
+    let facts: AskFacts
+    /// Which answer was pressed last, so only its button shows the act on
+    /// its way.
+    @State private var pressedYes: Bool?
+
+    var body: some View {
+        if let ending = card.question.ending {
+            AskedLine {
+                MarkedTextView(
+                    inRow: card.question.summary, role: .askedTitle,
+                    outsideLabel: ShellWords.fromOutside)
+            } how: {
+                ShownValueView(QuestionWords.ending.shown(ending), role: .askedHow)
+            }
+        } else {
+            openCard
+                .onAppear { card.armed.appeared() }
+                .onDisappear { card.armed.gone() }
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .global)
+                } action: { _ in
+                    card.armed.moved()
+                }
+                .onReceive(
+                    NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
+                ) {
+                    _ in card.armed.windowCameToFront()
+                }
+                .task(id: card.question.id) { await card.waitForItsTime() }
+        }
+    }
+
+    private var question: Question { card.question }
+
+    private var openCard: some View {
+        let controls = card.controls(facts.maySend, pick: facts.pick)
+        let words = askWords(for: question, in: facts.zone)
+        let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)
+        return AskCard {
+            MarkedTextView(question.summary, role: .askTitle, outsideLabel: ShellWords.fromOutside)
+        } exact: {
+            exactBox
+        } why: {
+            Phrase(words.sentence, .askWhy)
+        } actions: {
+            actions(controls, words: words)
+        } foot: {
+            if offersAnswers {
+                AskFoot(control: QuestionWords.notExpected) {
+                    ruleLine
+                } notExpected: {
+                    guard controls.no == .enabled else { return }
+                    pressedYes = false
+                    Task { await card.pressUnexpected() }
+                }
+            } else {
+                ruleLine
+            }
+        }
+    }
+
+    /// The tool, then each argument's name and its value whole or to its cut.
+    private var exactBox: some View {
+        ExactBox {
+            RecordTextView(RecordText(question.tool, look: .mono), role: .exactName)
+            ForEach(Array(card.arguments.enumerated()), id: \.offset) { index, argument in
+                RecordTextView(RecordText(argument.name, look: .mono), role: .exactName)
+                MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
+                if argument.value.cut {
+                    FlowRow(spacing: 16) {
+                        Phrase(QuestionWords.restNotShown, .note)
+                        TextLink(QuestionWords.showAll) {
+                            Task { await card.showWhole(argument: index) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var ruleLine: some View {
+        MarkedTextView(question.ruleReason, role: .askRule, outsideLabel: ShellWords.fromOutside)
+    }
+
+    @ViewBuilder
+    private func actions(_ controls: AnswerControls, words: AskWords) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let waiting = question.answerWaiting {
+                FlowRow(spacing: 6) {
+                    Phrase(QuestionWords.answerWaits, .note)
+                    ShownValueView(QuestionWords.answer.shown(waiting.answer), role: .note)
+                    Phrase(clockTime(waiting.at.date, in: facts.zone), .note)
+                }
+            } else if drawsAnswers(controls.no) {
+                if card.answerNotTaken {
+                    Phrase(QuestionWords.answerNotTaken, .note)
+                }
+                FlowRow(spacing: 10) {
+                    if words.yesFirst {
+                        yesButton(words.yes, control: controls.yes)
+                        noButton(words.no, control: controls.no)
+                    } else {
+                        noButton(words.no, control: controls.no)
+                        yesButton(words.yes, control: controls.yes)
+                    }
+                }
+                if let why = QuestionWords.why(
+                    controls.yes == controls.no ? controls.no : controls.yes)
+                {
+                    Phrase(why, .note)
+                }
+            }
+            if let after = actAfter(
+                card.answer.state, canTryAgain: card.answer.canTryAgain,
+                proofNotPossible: card.answer.proofNotPossible)
+            {
+                // A refusal's "Try again" is a new press of an answer, and the
+                // answers stand above it. The chat at work is the question's own.
+                ActAfterLines(after, drawing: [.tryAgain, .seeWhatWasSaved]) { offer in
+                    switch offer {
+                    case .tryAgain: Task { await card.answer.tryAgain() }
+                    case .seeWhatWasSaved: card.answer.seeWhatWasSaved()
+                    case .pressAgain, .openWorkingChat: break
+                    }
+                }
+            }
+        }
+    }
+
+    private func yesButton(_ words: AppWords, control: AnswerControl) -> some View {
+        ActButton(words, kind: .ink, height: .small, state: buttonState(yes: true)) {
+            guard control == .enabled else { return }
+            pressedYes = true
+            if question.level == .strong, let pick = facts.pick {
+                let ask = ProofAsk(
+                    pick: pick, signing: question.sign,
+                    reason: reasonLine(
+                        question.summary, otherwise: QuestionWords.promptReason,
+                        source: facts.source))
+                Task { await card.pressYes(proving: ask) }
+            } else {
+                Task { await card.pressYes() }
+            }
+        }
+        .disabled(control != .enabled || !card.answer.state.isAtAnEnd)
+    }
+
+    private func noButton(_ words: AppWords, control: AnswerControl) -> some View {
+        ActButton(words, kind: .line, height: .small, state: buttonState(yes: false)) {
+            guard control == .enabled else { return }
+            pressedYes = false
+            Task { await card.pressNo() }
+        }
+        .disabled(control != .enabled || !card.answer.state.isAtAnEnd)
+    }
+
+    private func buttonState(yes: Bool) -> ActButtonState {
+        card.answer.state.isAtAnEnd || pressedYes != yes ? .ready : .sending
+    }
+}
+
+/// Whether the answers are drawn at all: not for a question that is not open
+/// or was refused as not open, and not on the reader.
+private func drawsAnswers(_ control: AnswerControl) -> Bool {
+    control != .notOpen && control != .leftOut
+}
+
+/// A value of a list as the core's table shows it: the app's words, or a
+/// value this app does not know as its own text.
+private struct ShownValueView: View {
+    let value: ShownValue
+    let role: TextRole
+
+    init(_ value: ShownValue, role: TextRole) {
+        self.value = value
+        self.role = role
+    }
+
+    var body: some View {
+        switch value {
+        case .words(let words): Phrase(words, role)
+        case .notKnown(let text): RecordTextView(text, role: role)
+        }
+    }
+}
