@@ -64,6 +64,20 @@ def read_unsettled(folder: Path) -> Saved:
         connection.close()
 
 
+def read_notices(folder: Path) -> tuple[Event, ...]:
+    """Give the service's own session's events: its notices, oldest first.
+
+    It reads one session, so a simulation can look at it every minute.
+    """
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
+        return tuple(_found(_at_once(log.read(service_session_id(), 0))))
+    finally:
+        connection.close()
+
+
 async def _read_unsettled(connection: sqlite3.Connection) -> Saved:
     log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
     rows = _found(await SqliteJobLedger(connection).unsettled())

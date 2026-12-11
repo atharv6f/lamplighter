@@ -1,6 +1,7 @@
 """The service's sender: each session's messages to its own channel, in order."""
 
 import asyncio
+import dataclasses
 import hashlib
 import logging
 from collections.abc import AsyncGenerator, Coroutine
@@ -92,15 +93,14 @@ class World:
     def __post_init__(self) -> None:
         self.log: EventLog = InMemoryEventLog({}, MAX_RECORD_BYTES)
         self.outbox = InMemoryOutbox(self.clock, MAX_RECORD_BYTES)
-        self.sender = Sender(
-            SenderParts(
-                outbox=self.outbox,
-                log=self.log,
-                clock=self.clock,
-                channels=ReplyPlaces(self.log, JobSessions(InMemoryJobLedger())),
-                pick=self.pick,
-            )
+        self.parts = SenderParts(
+            outbox=self.outbox,
+            log=self.log,
+            clock=self.clock,
+            channels=ReplyPlaces(self.log, JobSessions(InMemoryJobLedger())),
+            pick=self.pick,
         )
+        self.sender = Sender(self.parts)
 
     def pick(self, channel: str, session_id: str) -> Channel | None:
         del session_id
@@ -639,3 +639,17 @@ def test_a_private_session_s_row_that_names_the_phone_still_never_leaves_the_mac
     world.round()
     assert world.phone.sent == []
     assert row_of(world, out).state == "pending"
+
+
+def test_the_rows_of_a_session_the_sender_does_not_take_wait(world: World) -> None:
+    def takes(session_id: str) -> bool:
+        return session_id == "sess-other"
+
+    world.sender = Sender(dataclasses.replace(world.parts, takes_session=takes))
+    world.started("sess-other", "telegram")
+    waiting = world.enqueue(TG, "Held.")
+    went = world.enqueue("sess-other", "Sent.")
+    world.round()
+    assert world.phone.texts() == ["Sent."]
+    assert world.rows(TG)[waiting].state == "pending"
+    assert world.rows("sess-other")[went].state == "sent"

@@ -9,7 +9,8 @@ import pytest
 
 from lamplighter.app.job_ticker import LOCAL_MODEL_DOWN
 from lamplighter.app.service import OFF_A_DAY
-from lamplighter.ports import Event, Failure, ModelRequest
+from lamplighter.core.event_types import NOTICE_SAVED
+from lamplighter.ports import Event, Failure, ModelRequest, service_session_id
 from tests.faults.plan import LONG_OUTAGE_S, Fault, FaultKind, FaultPlan
 from tests.invariants import of
 from tests.sim import simulate
@@ -287,7 +288,11 @@ def test_a_long_outage_loses_what_telegram_drops(root: Path) -> None:
     # and the service, back after more than a day, says so.
     (lost,) = [u for u in outside.api.updates if "[m1]" in str(u.body)]
     assert outside.api.dropped == {lost.update_id}
-    assert sent.count(OFF_A_DAY) == 1
+    # It is told once, on the Mac: it needs nothing of you.
+    notices = outside.saved().events[service_session_id()]
+    told = [e.payload["text"] for e in notices if e.type == NOTICE_SAVED]
+    assert told.count(OFF_A_DAY) == 1
+    assert OFF_A_DAY not in sent
     # Your last word came once the outage was past.
     assert all(m.at_s >= HOUR_S + LONG_OUTAGE_S for m in outside.stretch.barrier)
 

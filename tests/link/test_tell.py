@@ -281,6 +281,28 @@ def test_a_stretch_is_told_to_begin_once_and_to_end_once(bench: Bench) -> None:
     ]
 
 
+@pytest.mark.parametrize("copied", [True, False])
+def test_an_end_goes_to_the_phone_when_its_beginning_did(
+    bench: Bench, copied: bool
+) -> None:
+    bench.copies[0] = copied
+    assert bench.began(STATE) is None
+    bench.copies[0] = True
+    assert bench.ended(BACK) is None
+    began, ended = bench.notices()
+    assert began.payload["to_phone"] is copied
+    # The end needs nothing of you, and still follows its beginning.
+    assert ended.payload["needs_you"] is False
+    assert ended.payload["to_phone"] is copied
+
+
+def test_an_end_goes_to_no_phone_once_copies_stop(bench: Bench) -> None:
+    assert bench.began(STATE) is None
+    bench.copies[0] = False
+    assert bench.ended(BACK) is None
+    assert bench.notices()[-1].payload["to_phone"] is False
+
+
 def test_a_state_that_never_began_is_not_told_to_end(bench: Bench) -> None:
     assert bench.ended(BACK) is None
     assert bench.notices() == []

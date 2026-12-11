@@ -18,7 +18,13 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteOutbox
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
-from lamplighter.core import JobSessions, ReplyPlaces, Sender, results_waiting
+from lamplighter.core import (
+    JobSessions,
+    ReplyPlaces,
+    Sender,
+    deleted_notice,
+    results_waiting,
+)
 from lamplighter.core.event_types import READ_VERSION, SESSION_MOVED, SESSION_STARTED
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.core.sender import SenderParts
@@ -261,6 +267,12 @@ def test_a_notice_on_the_mac_is_marked_sent(bench: Bench) -> None:
             place="mac",
         )
     )
+    assert isinstance(run(bench.shown(out.out_id)), dict)
+    assert bench.row(out).state == "sent"
+
+
+def test_the_notice_of_a_deleted_session_is_marked_sent(bench: Bench) -> None:
+    out = bench.put(deleted_notice("sess-gone", "/made/up/export"))
     assert isinstance(run(bench.shown(out.out_id)), dict)
     assert bench.row(out).state == "sent"
 
