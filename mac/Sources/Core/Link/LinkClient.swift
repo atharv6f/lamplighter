@@ -34,6 +34,11 @@ import Ports
     /// Where the store's follow-ups that concern the screens go: every screen
     /// reading again, and a deleted session.
     public var screensMustKnow: @MainActor (StoreFollowUp) -> Void = { _ in }
+    /// Told after each line from the service is applied, with what in it
+    /// may change a read's answer, so the source's read loader can send the
+    /// reads it feeds again. A line that only moved told marks gives an
+    /// empty list: the loader sees the marks in the store.
+    public var arrived: @MainActor ([ReadArrival]) -> Void = { _ in }
     private var endWaiters: [EndWaiter] = []
     /// Why the last connection ended, for a waiter that comes after.
     private var lastEnding: LinkEnding?

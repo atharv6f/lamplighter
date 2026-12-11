@@ -23,6 +23,7 @@ extension LinkClient {
         let answer = await call(Calls.watchOpen, WatchOpenParams(afterPos: after)) {
             [weak self] snapshot in
             self?.follow(self?.store.applySnapshot(snapshot) ?? [])
+            self?.arrived([])
         }
         switch answer {
         case .answered:
@@ -50,12 +51,18 @@ extension LinkClient {
             if !event.changes.isEmpty {
                 breachesInARow = 0
             }
+            arrived(event.changes.compactMap(\.arrival))
         case "watch.caught_up":
             guard let caughtUp = params(WatchCaughtUpParams.self, data) else { return false }
             store.applyCaughtUp(caughtUp)
         case "watch.signal":
             guard let signal = params(WatchSignalParams.self, data) else { return false }
             follow(store.applySignal(signal.signal))
+            if case .status = signal.signal {
+                arrived([.statusSignal])
+            } else {
+                arrived([])
+            }
         default:
             break
         }
@@ -77,7 +84,11 @@ extension LinkClient {
     private func readAgain(_ row: CallRow) async {
         switch row.name {
         case Calls.statusGet.row.name:
-            _ = await call(Calls.statusGet, StatusGetParams()) { [store] in store.applyRead($0) }
+            _ = await call(Calls.statusGet, StatusGetParams()) { [weak self] in
+                self?.store.applyRead($0)
+                // The answer tells every collection's mark.
+                self?.arrived([])
+            }
         case Calls.operationList.row.name:
             _ = await call(Calls.operationList, OperationListParams()) { [store] in
                 store.applyRead($0)
@@ -103,4 +114,16 @@ private func params<Params: Decodable>(_: Params.Type, _ data: Data) -> Params? 
 /// A message from the service, read once its method is known.
 private struct WireMessage<Params: Decodable>: Decodable {
     let params: Params
+}
+
+extension Change {
+    /// What the change may move in a read's answer, or nil.
+    fileprivate var arrival: ReadArrival? {
+        switch self {
+        case .run(let change): .run(change.run)
+        case .item(let change): .item(change.item, in: change.session)
+        case .notice(let change): .notice(change.notice)
+        case .session, .sessionDeleted, .unknown: nil
+        }
+    }
 }

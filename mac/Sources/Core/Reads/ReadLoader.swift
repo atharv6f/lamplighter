@@ -54,6 +54,8 @@ public struct InTheStore: Sendable, Equatable {
     let store: Store
     let clock: any Clock
     var entries: [ReadKey: ReadEntry] = [:]
+    /// The told marks as the last arrival left them, to see which moved.
+    private var marksSeen: [String: Rev] = [:]
 
     /// Makes the loader of one source, with that source's client and store.
     public init(client: LinkClient, store: Store, clock: any Clock) {
@@ -139,15 +141,34 @@ public struct InTheStore: Sendable, Equatable {
         await sendAgain(entries.values.filter { $0.screens > 0 && $0.waitsForServing })
     }
 
-    /// Told marks arrived. Every open screen's collection whose mark moved
-    /// away from the rows held is read again.
-    public func marksChanged() async {
-        let behind = entries.values.filter { $0.screens > 0 && $0.markIsBehind(in: store) }
+    /// Lines from the service were applied. Every open screen's read that
+    /// one of them feeds goes again, and so does every collection's read
+    /// whose rows are behind the mark told.
+    public func arrived(_ arrivals: [ReadArrival]) async {
+        let moved = movedMarks()
+        let all = moved.isEmpty ? arrivals : arrivals + [.marksMoved(moved)]
+        let open = entries.values.filter { $0.screens > 0 }
+        let behind = open.filter { $0.markIsBehind(in: store) }
+        let fed = open.filter { entry in
+            guard let row = entry.feeds else { return false }
+            return all.contains { row.feeds($0, entry.params, store) }
+        }
         await withTaskGroup(of: Void.self) { group in
             for entry in behind {
-                group.addTask { await self.sendSoon(entry) }
+                group.addTask { await self.sendSoon(entry) { $0.markIsBehind(in: self.store) } }
+            }
+            for entry in fed {
+                group.addTask { await self.sendSoon(entry) { _ in true } }
             }
         }
+    }
+
+    /// The collections whose told mark moved since the last look.
+    private func movedMarks() -> Set<String> {
+        let told = store.toldMarks
+        let before = marksSeen
+        marksSeen = told
+        return Set(told.keys).union(before.keys).filter { told[$0] != before[$0] }
     }
 
     private func sendAgain(_ chosen: [ReadEntry]) async {
@@ -158,10 +179,10 @@ public struct InTheStore: Sendable, Equatable {
         }
     }
 
-    /// Sends a collection's read again whose mark is behind, but no sooner
-    /// than a second after its last send: a collection that moves on every
-    /// change would otherwise be read on every change.
-    func sendSoon(_ entry: ReadEntry) async {
+    /// Sends a read again while it is still needed, but no sooner than a
+    /// second after its last send: a read fed by a collection that moves on
+    /// every change would otherwise be sent on every change.
+    func sendSoon(_ entry: ReadEntry, while needed: @MainActor (ReadEntry) -> Bool) async {
         guard !entry.waitsToSendAgain else { return }
         let wait = (entry.lastSent ?? -1) + 1 - clock.elapsed()
         if wait > 0 {
@@ -170,7 +191,7 @@ public struct InTheStore: Sendable, Equatable {
             entry.waitsToSendAgain = false
             guard waited else { return }
         }
-        guard entry.screens > 0, entry.markIsBehind(in: store) else { return }
+        guard entry.screens > 0, needed(entry) else { return }
         await entry.send(entry)
     }
 
@@ -178,7 +199,7 @@ public struct InTheStore: Sendable, Equatable {
     /// read goes again.
     func followMark(of entry: ReadEntry) {
         guard entry.screens > 0, entry.markIsBehind(in: store) else { return }
-        Task { await sendSoon(entry) }
+        Task { await sendSoon(entry) { $0.markIsBehind(in: self.store) } }
     }
 
     private func send<Params, Returns>(
@@ -285,6 +306,10 @@ struct ReadKey: Hashable {
     /// to pass.
     let collection: String?
     var heldMark: Rev?
+    /// What feeds the read, when it is not a collection's own, and the
+    /// params it was named with, which a row may look at.
+    let feeds: ReadFeedRow?
+    let params: Json
     var lastSent: Double?
     var waitsToSendAgain = false
     var waitsForServing = false
@@ -301,6 +326,8 @@ struct ReadKey: Hashable {
 
     init(_ key: ReadKey, send: @escaping @MainActor (ReadEntry) async -> Void) {
         collection = collectionRows.first { $0.read == key.call }?.name
+        feeds = readFeedRows.first { $0.read == key.call }
+        params = (try? JSONDecoder().decode(Json.self, from: Data(key.params.utf8))) ?? .null
         self.send = send
     }
 

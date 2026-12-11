@@ -64,7 +64,7 @@ private func runsPage(_ id: Int, _ mark: String, next: String?) -> [UInt8] {
     await openSkills(rig, farEnd, answering: "r1")
     rig.loader.close(Calls.skillList, skills)
     tell(rig, ["skills": "r2"])
-    await rig.loader.marksChanged()
+    await rig.loader.arrived([])
     // Closed, it reads nothing when the mark moves; it reads when it opens.
     #expect(await rig.nextIsOnlyARead(farEnd))
     await openSkills(rig, farEnd, answering: "r2")
@@ -89,7 +89,7 @@ private func runsPage(_ id: Int, _ mark: String, next: String?) -> [UInt8] {
     tell(rig, ["skills": "r1"])
     await openSkills(rig, farEnd, answering: "r1")
     tell(rig, ["skills": "r2"])
-    async let changed: Void = rig.loader.marksChanged()
+    async let changed: Void = rig.loader.arrived([])
     await rig.loaderWaits()
     rig.loaderClock.advance(by: 0.9)
     #expect(await rig.nextIsOnlyARead(farEnd))
@@ -100,7 +100,7 @@ private func runsPage(_ id: Int, _ mark: String, next: String?) -> [UInt8] {
     await changed
     // The same mark told again moves nothing.
     tell(rig, ["skills": "r2"])
-    await rig.loader.marksChanged()
+    await rig.loader.arrived([])
     #expect(await rig.nextIsOnlyARead(farEnd))
 }
 
@@ -215,7 +215,7 @@ private func runsPage(_ id: Int, _ mark: String, next: String?) -> [UInt8] {
     tell(rig, ["skills": "r1"])
     await openSkills(rig, farEnd, answering: "r1")
     tell(rig, ["skills": "r2"])
-    async let changed: Void = rig.loader.marksChanged()
+    async let changed: Void = rig.loader.arrived([])
     await rig.loaderWaits()
     rig.loader.close(Calls.skillList, skills)
     rig.loaderClock.advance(by: 1)

@@ -54,6 +54,8 @@ private func sent(_ farEnd: PipeFarEnd) async -> [String: Json] {
     let client: LinkClient
     let role: LinkRole
     var toldScreens: [StoreFollowUp] = []
+    /// What the client said arrived, line by line, as plain words.
+    var arrivals: [[String]] = []
 
     init(role: String = "service") {
         self.role = LinkRole(rawValue: role)
@@ -63,6 +65,7 @@ private func sent(_ farEnd: PipeFarEnd) async -> [String: Json] {
             log: LogList(),
             role: self.role, appVersion: "0.0.1")
         client.screensMustKnow = { [weak self] in self?.toldScreens.append($0) }
+        client.arrived = { [weak self] in self?.arrivals.append($0.map(words)) }
     }
 
     /// Connects, answering the hello and then `watch.open` with the snapshot
@@ -297,4 +300,67 @@ func aMessageThatDoesNotReadIsABreachAndNoneOfItIsApplied()
     let rig = StreamRig()
     _ = await rig.connect(MadeUp.snapshot(head: 10, startOver: true))
     #expect(rig.toldScreens == [.everyScreenReadsAgain])
+}
+
+/// An arrival as plain words, to compare.
+private func words(_ arrival: ReadArrival) -> String {
+    switch arrival {
+    case .marksMoved(let names): "marks \(names.sorted())"
+    case .statusSignal: "status"
+    case .run(let run): "run \(run.id.rawValue)"
+    case .item(_, let session): "item \(session.rawValue)"
+    case .notice(let notice): "notice \(notice.id.rawValue)"
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func eachLineAppliedSaysWhatArrived() async {
+    let rig = StreamRig()
+    let (_, farEnd, _) = await rig.connect(MadeUp.snapshot(head: 10))
+    await rig.write(
+        message(
+            "watch.changes",
+            changes(
+                11, .session(SessionChange(session: MadeUp.session("s1"))),
+                .run(RunChange(run: MadeUp.run("r1", session: "s1"))),
+                .item(
+                    ItemChange(
+                        session: SessionId(rawValue: "s1"),
+                        item: MadeUp.messageItem("i1", second: 1))),
+                .notice(NoticeChange(notice: MadeUp.notice("n1"))))),
+        to: farEnd)
+    await rig.write(
+        message(
+            "watch.signal",
+            WatchSignalParams(signal: .status(StatusSignal(status: MadeUp.status())))),
+        to: farEnd)
+    await rig.write(
+        message(
+            "watch.signal",
+            #"{"signal":{"kind":"collection","name":"skills","rev":"s2"}}"#),
+        to: farEnd)
+    #expect(
+        rig.arrivals == [
+            [], ["run r1", "item s1", "notice n1"], ["status"], [],
+        ])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aStatusReadAfterADroppedSignalSaysMarksMayHaveMoved()
+    async
+{
+    let rig = StreamRig()
+    let (_, farEnd, _) = await rig.connect(
+        MadeUp.snapshot(head: 10), capabilities: ["link", "watch"])
+    await farEnd.write(
+        message("watch.signal", WatchSignalParams(signal: .dropped(DroppedSignal()))))
+    let call = await sent(farEnd)
+    #expect(call["method"] == .string("status.get"))
+    guard case .int(let id) = call["id"] else { return }
+    await rig.write(
+        answer(
+            id,
+            StatusGetReturns(
+                status: MadeUp.status(), revs: ["skills": Rev(rawValue: "s1")], atPos: 11)),
+        to: farEnd)
+    // The snapshot, the signal, and the status read's answer.
+    #expect(rig.arrivals == [[], [], []])
 }
