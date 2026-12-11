@@ -162,13 +162,20 @@ public enum Typefaces {
     static let files = ["Figtree", "Newsreader", "IBMPlexMono-Regular", "IBMPlexMono-Medium"]
 
     /// Makes the carried typefaces usable by this run of the app. It may be
-    /// called again: a typeface loaded already counts as loaded.
+    /// called again, from any thread: the files load once, and a call made
+    /// while they load waits for them.
     ///
     /// - Returns: The files that did not load. The caller says so in its log.
     ///   Text set in one of them is drawn in the system's typeface instead.
     public static func load() -> [String] {
-        files.filter { !register($0) }
+        notLoaded
     }
+
+    /// The files that did not load, found the first time it is read. Swift
+    /// makes a static constant once, and any other thread reading it
+    /// meanwhile waits. When two tests each registered the files at once, a
+    /// Mac sometimes could not find a typeface by name just after.
+    private static let notLoaded = files.filter { !register($0) }
 
     private static func register(_ file: String) -> Bool {
         guard
