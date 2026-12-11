@@ -1,7 +1,8 @@
 // The owner's app put together: the main socket in the home folder, the
 // command where the build says, the steps asking the watcher whether the app
 // is set up, and an act runner for the main source and the trial copy only,
-// each sending only while its own source may.
+// each sending only while its own source may, and the Mac's sleep reaching
+// the watcher and both runners.
 
 @testable import Core
 import Foundation
@@ -38,6 +39,7 @@ private struct NoHomeFolder: FileFacts {
     let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
     let tree: MadeUpTree
     let transport = PipeTransport(listeningOn: [trialSocket])
+    let events = HandFiredEvents()
     let app: OwnersApp
 
     init(commandThere: Bool = true) {
@@ -61,7 +63,7 @@ private struct NoHomeFolder: FileFacts {
             ports: AppPorts(
                 transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
                 commands: commands, files: tree, presence: ScriptedPresence(),
-                signer: KeysInMemory()),
+                signer: KeysInMemory(), events: events),
             built: built)
     }
 }
@@ -163,4 +165,38 @@ private struct NoHomeFolder: FileFacts {
     let serving = OwnersApp.drawn(
         main: main, trial: (.off, nil), watcher: .serving, reader: (.linked, reader))
     #expect(serving.source === main && serving.shell == .main)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theMacsSleepReachesTheWatcherAndBothRunners() async {
+    let rig = AppRig()
+    async let opened: Void = rig.app.trial.open()
+    let trialEnd = await rig.transport.nextFarEnd()
+    let trialHello = await sentCall(trialEnd)
+    await trialEnd.write(resultLine(callNumber(trialHello), MadeUp.hello(["link"], role: "trial")))
+    await opened
+    guard let trial = rig.app.trial.source, let trialRunner = rig.app.acts(for: trial) else {
+        Issue.record("The trial copy did not open: \(rig.app.trial.state)")
+        return
+    }
+    let mainControl = rig.app.acts.control(for: Calls.sessionRename)
+    let trialControl = trialRunner.control(for: Calls.sessionRename)
+    await rig.transport.listen(on: OwnersApp.mainSocket(files: rig.tree))
+    let running = Task { await rig.app.watcher.run() }
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
+    let open = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
+    await Task.yield()
+    let following = Task { await rig.app.followMacEvents() }
+    await rig.events.fire(.willSleep)
+    var close = await sentCall(farEnd)
+    while !close.isEmpty, close["method"] != .string("watch.close") {
+        close = await sentCall(farEnd)
+    }
+    #expect(close["method"] == .string("watch.close"))
+    #expect(mainControl.sleptSincePress)
+    #expect(trialControl.sleptSincePress)
+    running.cancel()
+    following.cancel()
 }
