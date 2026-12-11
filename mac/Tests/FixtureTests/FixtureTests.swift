@@ -1,6 +1,6 @@
 // Every fixture reads into the contract's records and names a screen the app
 // knows, under a file of the same name; and a screen a line names with no
-// fixture is found.
+// fixture is found, as is none among every area's lines.
 
 import Core
 import Foundation
@@ -49,4 +49,12 @@ private func fixtureFiles() -> [String] {
         ])
     #expect(screensWithoutFixtures(lines, fixtures: ["Notices"]) == ["MainAttention"])
     #expect(screensWithoutFixtures(lines, fixtures: ["Notices", "MainAttention"]).isEmpty)
+}
+
+@Test func everyScreenTheAreasLinesNameHasAFixture() {
+    let screens = Set(
+        fixtureFiles().filter { $0.hasPrefix("screens/") }.map {
+            URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
+        })
+    #expect(screensWithoutFixtures(areaLines, fixtures: screens).isEmpty)
 }
