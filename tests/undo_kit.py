@@ -14,7 +14,11 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from lamplighter.adapters.builtin_tools import BuiltinUndoer, FolderCopies
+from lamplighter.adapters.builtin_tools import (
+    BuiltinUndoer,
+    FolderCopies,
+    open_work_folder,
+)
 from lamplighter.core import Deps
 from lamplighter.core.run_view import view_of
 from lamplighter.core.undo_pending import PendingUndo
@@ -42,7 +46,7 @@ from lamplighter.ports import (
     Undoer,
     effect_key,
 )
-from tests.closed_at_end import close_at_end
+from tests.builtin_kit import work_folder
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, History
@@ -87,9 +91,8 @@ class Undoing:
         Its row is of the reply at `reply_seq`, or of a made-up one after
         every seeded event.
         """
-        with contextlib.closing(
-            FolderCopies(str(self.work), self.loop.blobs)
-        ) as copies:
+        with contextlib.closing(open_work_folder(str(self.work))) as folder:
+            copies = FolderCopies(folder, self.loop.blobs)
             before = run(copies.before())
             assert isinstance(before, BlobHandle), before
             change(self.work)
@@ -178,8 +181,7 @@ def undoing(
     work = tmp_path / "work"
     work.mkdir()
     loop = in_memory(model or ModelByRequest(in_order()))
-    builtin = BuiltinUndoer(str(work.resolve()), loop.blobs)
-    close_at_end(builtin.close)
+    builtin = BuiltinUndoer(work_folder(work.resolve()), loop.blobs)
     made = Undoing(loop, work.resolve(), undoer(builtin) if undoer else builtin)
     made.history.start().answered()
     seed(loop, made.history.events)

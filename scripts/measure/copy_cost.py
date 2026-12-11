@@ -18,6 +18,7 @@ folder no copy has seen, which the median leaves out.
 """
 
 import asyncio
+import contextlib
 import os
 import shutil
 import statistics
@@ -26,7 +27,7 @@ import time
 from pathlib import Path
 
 from lamplighter.adapters import FileBlobStore, SystemClock
-from lamplighter.adapters.builtin_tools import FolderCopies
+from lamplighter.adapters.builtin_tools import FolderCopies, open_work_folder
 from lamplighter.app.config import load_config
 from lamplighter.ports import Failure
 from scripts.measure.own_settings import SETTINGS
@@ -67,13 +68,14 @@ async def measure(work: Path, blobs_folder: Path) -> list[float] | str:
     """Time both walks `TIMES` times, keeping the copies in `blobs_folder`."""
     config = load_config(SETTINGS)
     blobs = FileBlobStore(blobs_folder, SystemClock(), config.store.max_blob_bytes)
-    copies = FolderCopies(str(work), blobs)
     times: list[float] = []
-    for _ in range(TIMES):
-        took = await one_copy(copies)
-        if isinstance(took, str):
-            return took
-        times.append(took)
+    with contextlib.closing(open_work_folder(str(work))) as folder:
+        copies = FolderCopies(folder, blobs)
+        for _ in range(TIMES):
+            took = await one_copy(copies)
+            if isinstance(took, str):
+                return took
+            times.append(took)
     return times
 
 

@@ -20,6 +20,7 @@ from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import build_models, builtin_tooling, guarded, sqlite_stores
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     Deps,
@@ -110,7 +111,8 @@ class LiveChat:
         opened = sqlite_stores(real / "store", self.config, self.clock, guarded(key))
         assert not isinstance(opened, Failure), opened
         self.stores: Stores = opened
-        self.tooling = builtin_tooling(self.config, self.clock, closed_web())(
+        work = SharedWorkFolder(self.config.tools.work_dir)
+        self.tooling = builtin_tooling(self.config, self.clock, closed_web(), work)(
             opened.blobs
         )
         close_at_end(self.tooling.close)
