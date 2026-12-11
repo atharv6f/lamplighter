@@ -316,6 +316,25 @@ def test_a_failed_save_of_a_state_is_given(tmp_path: Path) -> None:
     assert failing.saves == []
 
 
+@pytest.mark.parametrize("call", ["began", "ended"])
+def test_a_failed_read_of_the_notices_is_given_and_nothing_is_saved(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, call: str
+) -> None:
+    assert bench.began(STATE) is None
+
+    async def failing_read(session_id: str, after: int) -> Failure:
+        del session_id, after
+        return MADE_UP_FAILURE
+
+    monkeypatch.setattr(bench.log, "read", failing_read)
+    told = STATE if call == "began" else BACK
+    bench.clock.wall += timedelta(hours=1)
+    assert getattr(bench, call)(told) == MADE_UP_FAILURE
+    monkeypatch.undo()
+    assert len(bench.notices()) == 1
+    assert bench.saves == [None]
+
+
 async def _notices(bench: Bench) -> list[Event]:
     events = await bench.log.read(service_session_id(), 0)
     assert not isinstance(events, Failure), events
