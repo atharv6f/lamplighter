@@ -23,8 +23,9 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     DEVELOPMENT_TEAM: ""
-    # The app is not sandboxed: it must run the `lamplighter` command.
-    ENABLE_APP_SANDBOX: NO
+    # The app is not sandboxed: it must run the `lamplighter` command. The
+    # sandbox's setting is left unset, which is off, so nothing about the
+    # sandbox can reach the owner's app's entitlements, which must be empty.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
 # The apps' code is the Swift package beside this file.
@@ -43,6 +44,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Lamplighter.entitlements
+        # Signed for this Mac only, Xcode would add the entitlement that lets
+        # a debugger attach to the running app. The owner's app has none.
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         # The checkout's folder, written into the app's Info.plist when it is
         # built: the folder above this file. The app takes the ".." out.
         LAMPLIGHTER_CHECKOUT: $(SRCROOT)/..
