@@ -45,12 +45,12 @@ private let shadows: [(String, Shadow)] = [
 ]
 
 /// The label under or beside a sample.
-private func label(_ text: String) -> some View {
+@MainActor private func label(_ text: String) -> some View {
     Text(text).textStyle(.mono(.size12, line: .line18)).foregroundStyle(Palette.ink3)
 }
 
 /// Samples in rows of four, each in a column 160 points wide.
-private func fourAcross<Sample: View>(
+@MainActor private func fourAcross<Sample: View>(
     _ count: Int, @ViewBuilder _ sample: @escaping (Int) -> Sample
 ) -> some View {
     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 16) {
