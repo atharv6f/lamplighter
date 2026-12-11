@@ -36,10 +36,10 @@ private let partDown: Json = .array([
         (.connecting, ("Connecting", .quiet)),
         (.reconnecting, ("Reconnecting", .quiet)),
         (.catchingUp, ("Catching up", .quiet)),
-        (.cannotTalk(.noAnswers), ("Cannot talk to this Lamplighter", .quiet)),
+        (.cannotTalk(.noAnswers), ("This app cannot talk to this Lamplighter", .quiet)),
         (
             .notKnown(ServiceState(rawValue: "a-state-not-known")),
-            ("In a state this app does not know", .quiet)
+            ("Lamplighter is in a state this app does not know", .quiet)
         ),
     ]
     for (state, (line, tone)) in rows {

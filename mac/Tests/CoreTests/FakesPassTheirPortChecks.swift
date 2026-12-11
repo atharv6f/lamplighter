@@ -29,6 +29,30 @@ extension PipeFarEnd: FarEnd {}
     }
 }
 
+@Test(.timeLimit(.minutes(1))) func theFixtureClockPassesTheClockChecks() async {
+    let counting = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let clock = FixtureClock(
+        startingAt: Date(timeIntervalSince1970: 1_796_000_000), counting: counting)
+    await checkClock(clock) { seconds in
+        while counting.waitCount == 0 && seconds >= 0.05 {
+            await Task.yield()
+        }
+        counting.advance(by: seconds)
+    }
+}
+
+@Test func theFixtureClockStartsAtTheFixturesTimeAndRuns() {
+    let counting = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    counting.advance(by: 300)
+    let start = Date(timeIntervalSince1970: 1_796_000_000)
+    let clock = FixtureClock(startingAt: start, counting: counting)
+    #expect(clock.now() == start)
+    #expect(clock.elapsed() == 0)
+    counting.advance(by: 2)
+    #expect(clock.now() == start.addingTimeInterval(2))
+    #expect(clock.elapsed() == 2)
+}
+
 @Test func theCountingIdsPassTheIdChecks() {
     checkIdSource(CountingIds())
 }

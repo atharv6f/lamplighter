@@ -8,7 +8,7 @@ import SwiftUI
 /// The handler for opening an address inside the window.
 enum DeadLinks {
     /// Throws every address away.
-    static let handler = OpenURLAction { _ in .discarded }
+    @MainActor static let handler = OpenURLAction { _ in .discarded }
 }
 
 extension View {

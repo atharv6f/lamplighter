@@ -42,10 +42,9 @@ public func trialCopySocket(files: any FileFacts) -> String {
     public let fixture: Fixture?
     private let clock: any Clock
 
-    /// The trial app on a fixture. Its clock stands at the fixture's time,
-    /// and every port that would reach the Mac is a fake.
-    public convenience init(fixture: Fixture) {
-        let clock = HandClock(startingAt: fixture.now.date)
+    /// The trial app on a fixture, on a clock that starts at the fixture's
+    /// time. Every port that would reach the Mac is a fake.
+    public convenience init(fixture: Fixture, clock: any Clock) {
         self.init(
             transport: ScriptedLink(fixture: fixture), clock: clock, ids: CountingIds(),
             log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory(),
@@ -67,6 +66,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         presence: any PresenceCheck, signer: any KeySigner, fixture: Fixture?
     ) {
+        log.record(LogEvent(testKitMarker))
         let source = Source(
             role: .trial, transport: transport, clock: clock, log: log, appVersion: "trial")
         self.source = source
@@ -100,18 +100,23 @@ public func trialCopySocket(files: any FileFacts) -> String {
                 source: source, shell: .trial, state: state, main: source, acts: acts,
                 navigation: navigation, clock: clock)
         }
-        let shell = Self.shell(of: fixture)
+        let shell = fixture.shellSource
         return ShellFrame(
             source: source, shell: shell, state: fixture.watcher.state, main: source,
             acts: fixture.source == .reader ? nil : acts, navigation: navigation, clock: clock)
     }
 
-    private static func shell(of fixture: Fixture) -> ShellSource {
-        switch fixture.source {
+}
+
+extension Fixture {
+    /// Which source the fixture's shell is drawn as. A reader is drawn only
+    /// while the service is not running, since a time.
+    var shellSource: ShellSource {
+        switch source {
         case .main: return .main
         case .trial: return .trial
         case .reader:
-            guard case .notRunning(let since) = fixture.watcher.state else { return .main }
+            guard case .notRunning(let since) = watcher.state else { return .main }
             return .reader(lastAlive: since)
         }
     }

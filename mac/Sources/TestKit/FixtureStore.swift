@@ -56,3 +56,19 @@ extension Fixture {
         return store
     }
 }
+
+extension Fixture {
+    /// The shell's frame for a picture: the fixture's records straight in the
+    /// store of a source with no link, its route open, and the clock at its
+    /// time. Nothing answers and no act can be sent.
+    @MainActor public func pictureFrame() -> ShellFrame {
+        let clock = HandClock(startingAt: now.date)
+        let source = Source(
+            role: hello.role, transport: PipeTransport(listeningOn: []), clock: clock,
+            log: LogList(), appVersion: "fixture")
+        records.fill(source.store, hello: hello, caughtUp: watcher.caughtUp)
+        return ShellFrame(
+            source: source, shell: shellSource, state: watcher.state, main: source, acts: nil,
+            navigation: Navigation(top: route.route), clock: clock)
+    }
+}

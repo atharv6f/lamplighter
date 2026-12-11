@@ -1,4 +1,4 @@
-.PHONY: check lint records mac-core-check mac-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-ui-test mac-link-check mac-project mac-app mac-trial
 check: lint
 	uv run pytest -q
 
@@ -20,19 +20,33 @@ records:
 # The Mac app's portable code, as the `mac-core` job checks it on Linux.
 # On a Mac it builds and tests every target.
 mac-core-check:
-	cd mac && swift format lint --strict --recursive Package.swift Sources Tests App TrialApp
+	cd mac && swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests
 	cd mac && swift build --explicit-target-dependency-import-check error
 	cd mac && swift test --explicit-target-dependency-import-check error
 
 # What the `mac-app` job checks, on a Mac: the package's own build and tests,
 # with the views compiled first so an error there stops it early, then both
-# apps through the Xcode project.
+# apps through the Xcode project, and the checks on what the built apps hold.
 mac-check: mac-project
 	cd mac && swift build --explicit-target-dependency-import-check error --target Screens
 	cd mac && swift build --explicit-target-dependency-import-check error
-	cd mac && swift test --explicit-target-dependency-import-check error
+	cd mac && swift test --explicit-target-dependency-import-check error --skip TwoSidedTests
 	mac/scripts/build_app.sh Lamplighter
 	mac/scripts/build_app.sh LamplighterTrial
+	mac/scripts/check_built_apps.sh
+
+# What the `mac-link` job checks, on a Mac: the app's link against the
+# service's Python fake, served on a real socket.
+mac-link-check:
+	uv sync --locked
+	cd mac && swift test --explicit-target-dependency-import-check error --filter TwoSidedTests
+
+# The UI test: XCTest starts the trial app on a fixture and drives it. It
+# moves the pointer and types, so the `mac-app` job runs it on GitHub and
+# `make mac-check` leaves it out.
+mac-ui-test: mac-project
+	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
+		-destination platform=macOS -derivedDataPath mac/build/derived -quiet
 
 # The Xcode project, made from mac/project.yml by a pinned XcodeGen.
 mac-project:

@@ -18,7 +18,8 @@ struct TrialApp: App {
     var body: some Scene {
         Window("Lamplighter Trial", id: "main") {
             ShellWindow(
-                frame: shell.frame, showsDeveloper: true, startService: {}, backToMine: {}
+                frame: shell.frame, showsDeveloper: true, startService: {}, backToMine: {},
+                tryAgain: {}
             )
             .task { await shell.open(socket: trialCopySocket(files: DiskFacts())) }
         }
@@ -33,7 +34,9 @@ struct TrialApp: App {
             guard let fixture = try? Fixture(contentsOf: URL(fileURLWithPath: path)) else {
                 fatalError("The fixture at \(path) could not be read")
             }
-            return TrialShell(fixture: fixture)
+            return TrialShell(
+                fixture: fixture,
+                clock: FixtureClock(startingAt: fixture.now.date, counting: SystemClock()))
         case .trialCopy:
             return TrialShell(
                 transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
