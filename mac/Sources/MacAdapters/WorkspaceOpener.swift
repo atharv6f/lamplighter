@@ -57,7 +57,7 @@ public struct WorkspaceOpener: Opener {
                 return false
             }
         case .finder(let path):
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             return true
         }
     }
