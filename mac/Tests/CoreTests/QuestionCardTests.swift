@@ -1,0 +1,267 @@
+// A question's card: each answer sends the drawn mark, only once armed;
+// the yes waits for every text whole and every field shown; and the answers
+// follow whether the question is open, its time, and the source's state.
+
+import Core
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+private let beforeItCloses = Date(timeIntervalSince1970: 1_796_854_504)
+private let afterItCloses = Date(timeIntervalSince1970: 1_796_854_600)
+
+private let cutArgument: Json = .object([
+    "name": .string("url"),
+    "value": .object([
+        "text": .string("https://example.invalid/a"), "source": .string("model"),
+        "unseen": .array([]), "cut": .bool(true),
+        "whole": .object(["id": .string("made-up-blob"), "bytes": .int(60)]),
+    ]),
+])
+
+/// A part a test plugs in, whole or not.
+@MainActor private final class MadeUpPart: CardPart {
+    var isWhole: Bool
+    init(isWhole: Bool) { self.isWhole = isWhole }
+}
+
+extension ActRig {
+    /// A card for the question, held open in the store.
+    func card(_ question: Question, parts: [CardField: any CardPart] = [:]) -> QuestionCard {
+        _ = link.store.applySnapshot(MadeUp.snapshot(head: 1, questions: [question]))
+        return QuestionCard(question: question, runner: runner, clock: clock, parts: parts)
+    }
+
+    func arm(_ card: QuestionCard) async {
+        card.armed.appeared()
+        while clock.waitCount == 0, !Task.isCancelled {
+            await Task.yield()
+        }
+        clock.advance(by: Limits.armedAfterSeconds)
+        while !card.armed.isArmed, !Task.isCancelled {
+            await Task.yield()
+        }
+    }
+}
+
+private func question(_ fields: [String: Json] = [:]) -> Question {
+    // A minute after the rig's clock starts.
+    let closing: [String: Json] = ["expires_at": .string("2026-12-09T22:16:04Z")]
+    return MadeUp.question(
+        "made-up-question", session: "made-up-session",
+        with: fields.merging(closing) { given, _ in given })
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func eachAnswerSendsTheDrawnMarkOnceArmed() async {
+    for (answer, word) in [(0, "no"), (1, "unexpected"), (2, "yes")] {
+        let rig = ActRig()
+        let farEnd = await rig.link.connect()
+        let card = rig.card(question())
+        await card.pressNo()
+        #expect(await rig.link.nextIsOnlyARead(farEnd), "\(word) before armed")
+        await rig.arm(card)
+        async let pressed: Void = {
+            switch answer {
+            case 0: await card.pressNo()
+            case 1: await card.pressUnexpected()
+            default: await card.pressYes()
+            }
+        }()
+        let sent = await sentCall(farEnd)
+        await farEnd.write(
+            resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
+        await pressed
+        #expect(sent["method"] == .string("question.answer"))
+        guard case .object(let params) = sent["params"] else {
+            Issue.record("no params")
+            return
+        }
+        #expect(params["answer"] == .string(word))
+        #expect(params["shown"] == .string("made-up-hash"))
+        #expect(params["question"] == .string("made-up-question"))
+        #expect(params["proof"] == nil)
+    }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aStrongYesSendsItsProofInTheAnswer() async {
+    let rig = ActRig(presence: ScriptedPresence(answers: [.confirmedByTouchID]))
+    let farEnd = await rig.link.connect()
+    let card = rig.card(question(["level": .string("strong")]))
+    await rig.arm(card)
+    await card.pressYes()
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+    async let pressed: Void = card.pressYes(
+        proving: ProofAsk(pick: .presence, signing: nil, reason: "Push"))
+    let sent = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(sent), QuestionAnswerReturns(question: question(), atPos: 2)))
+    await pressed
+    guard case .object(let params) = sent["params"] else {
+        Issue.record("no params")
+        return
+    }
+    #expect(params["answer"] == .string("yes"))
+    #expect(params["proof"] == .object(["kind": .string("presence"), "by": .string("touch_id")]))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theYesWaitsForEveryCutTextReadWhole() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let card = rig.card(question(["arguments": .array([cutArgument])]))
+    await rig.arm(card)
+    #expect(
+        card.controls(.yes, pick: nil, now: beforeItCloses)
+            == AnswerControls(no: .enabled, yes: .notWhole))
+    async let shown: Void = card.showWhole(argument: 0)
+    let read = await sentCall(farEnd)
+    let whole = MarkedText(
+        text: "https://example.invalid/a/whole", source: .model, unseen: [], cut: false)
+    await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
+    await shown
+    #expect(card.arguments[0].value == whole)
+    #expect(!card.armed.isArmed, "the card grew, so it is armed again from zero")
+    await rig.arm(card)
+    #expect(
+        card.controls(.yes, pick: nil, now: beforeItCloses)
+            == AnswerControls(no: .enabled, yes: .enabled))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFieldWithNoPartOrAPartNotWholeDisablesTheYes() async
+{
+    let skill: [String: Json] = [
+        "proposes_skill": .object([
+            "text": .string("made-up skill"), "source": .string("model"), "unseen": .array([]),
+            "cut": .bool(false),
+        ])
+    ]
+    let rig = ActRig()
+    let bare = rig.card(question(skill))
+    await rig.arm(bare)
+    #expect(bare.fieldsNotShown == [.skill])
+    #expect(bare.controls(.yes, pick: nil, now: beforeItCloses).yes == .fieldNotShown)
+    let part = MadeUpPart(isWhole: false)
+    let plugged = rig.card(question(skill), parts: [.skill: part])
+    await rig.arm(plugged)
+    #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .notWhole)
+    part.isWhole = true
+    #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func answersAreOfferedOnlyForAnOpenQuestionInTime() async
+{
+    let rig = ActRig()
+    let card = rig.card(question())
+    await rig.arm(card)
+    let closed = AnswerControls(no: .closed, yes: .closed)
+    #expect(card.controls(.yes, pick: nil, now: afterItCloses) == closed)
+    let waiting = question([
+        "answer_waiting": .object(["answer": .string("yes"), "at": .string("2026-12-09T22:14:04Z")])
+    ])
+    card.update(waiting)
+    #expect(
+        card.controls(.yes, pick: nil, now: beforeItCloses)
+            == AnswerControls(no: .notOpen, yes: .notOpen))
+    let notHeld = QuestionCard(
+        question: question(["id": .string("made-up-other")]), runner: rig.runner, clock: rig.clock)
+    #expect(notHeld.controls(.yes, pick: nil, now: beforeItCloses).no == .notOpen)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theAnswersFollowTheSourcesState() async {
+    let rig = ActRig()
+    let card = rig.card(question())
+    await rig.arm(card)
+    let safeMode = MaySend.disabled(.safeMode)
+    #expect(
+        card.controls(safeMode, pick: nil, now: beforeItCloses)
+            == AnswerControls(no: .disabled(safeMode), yes: .disabled(safeMode)))
+    #expect(
+        card.controls(.leftOut, pick: nil, now: beforeItCloses)
+            == AnswerControls(no: .leftOut, yes: .leftOut))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theYesFollowsTheLevelAndTheProof() async {
+    let rig = ActRig()
+    let strong = rig.card(question(["level": .string("strong")]))
+    await rig.arm(strong)
+    #expect(strong.controls(.yes, pick: .presence, now: beforeItCloses).yes == .enabled)
+    #expect(
+        strong.controls(.yes, pick: .needsThisMacsKey, now: beforeItCloses).yes == .needsThisMacsKey
+    )
+    #expect(strong.controls(.yes, pick: nil, now: beforeItCloses).yes == .cannotConfirmHere)
+    let unknown = rig.card(question(["level": .string("made_up")]))
+    await rig.arm(unknown)
+    #expect(
+        unknown.controls(.yes, pick: .presence, now: beforeItCloses)
+            == AnswerControls(no: .enabled, yes: .needsNewerApp))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aQuestionWhoseMarkChangedIsDrawnAnewAndArmedAgain()
+    async
+{
+    let rig = ActRig()
+    let card = rig.card(question())
+    await rig.arm(card)
+    card.update(question(["rule": .string("made-up other rule")]))
+    #expect(card.armed.isArmed)
+    card.update(
+        question(["shown": .string("made-up-new-hash"), "arguments": .array([cutArgument])]))
+    #expect(!card.armed.isArmed)
+    #expect(card.question.shown == Hash(rawValue: "made-up-new-hash"))
+    #expect(card.arguments.count == 1)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anArgumentThatCannotBeReadWholeTakesNoYes() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let card = rig.card(question(["arguments": .array([cutArgument])]))
+    async let shown: Void = card.showWhole(argument: 0)
+    let read = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(read), kind: "invalid_input", reason: "no_such"))
+    await shown
+    await rig.arm(card)
+    #expect(card.cannotReadWhole)
+    #expect(
+        card.controls(.yes, pick: nil, now: beforeItCloses)
+            == AnswerControls(no: .enabled, yes: .cannotReadWhole))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aQuestionThatEndedTakesNoAnswer() async {
+    let rig = ActRig()
+    let card = rig.card(question())
+    await rig.arm(card)
+    // The stream brought its ending before the store let it go.
+    card.update(question(["ending": .string("yes")]))
+    #expect(
+        card.controls(.yes, pick: nil, now: beforeItCloses)
+            == AnswerControls(no: .notOpen, yes: .notOpen))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aYesWithAProofIsOnlyForAStrongQuestion() async {
+    let rig = ActRig(presence: ScriptedPresence(answers: [.confirmedByTouchID]))
+    let farEnd = await rig.link.connect()
+    let card = rig.card(question())
+    await rig.arm(card)
+    await card.pressYes(proving: ProofAsk(pick: .presence, signing: nil, reason: "Push"))
+    #expect(await rig.presence.reasons.isEmpty)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aMarkThatChangesWhileProvingTakesThePromptBack()
+    async
+{
+    let rig = ActRig()
+    _ = await rig.link.connect()
+    let strong = question(["level": .string("strong")])
+    let card = rig.card(strong)
+    await rig.arm(card)
+    Task { await card.pressYes(proving: ProofAsk(pick: .presence, signing: nil, reason: "Push")) }
+    while !(await rig.presence.isAsking), !Task.isCancelled {
+        await Task.yield()
+    }
+    card.update(question(["level": .string("strong"), "shown": .string("made-up-new-hash")]))
+    #expect(card.answer.state == .ended(.recordChanged))
+    while await rig.presence.isAsking, !Task.isCancelled {
+        await Task.yield()
+    }
+}
