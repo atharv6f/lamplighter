@@ -7,9 +7,9 @@ import Design
 import LinkRecords
 import SwiftUI
 
-/// Every area's route lines and view lines, gathered. Each area adds its own
-/// lines to its own files, and a route with none says it needs a newer
-/// Lamplighter.
+/// Every area's route lines, view lines and part views, gathered. Each area
+/// adds its own lines to its own files, and a route with none says it needs
+/// a newer Lamplighter.
 enum ShellLines {
     /// The route lines and part lines the gate reads.
     static let routes = areaLines
@@ -19,6 +19,12 @@ enum ShellLines {
         + ActivityViews.lines + JobsViews.lines + MemoryViews.lines + ConnectionsViews.lines
         + SkillsViews.lines + SettingsViews.lines + StatusViews.lines + SetUpViews.lines
         + MenuBarViews.lines + DeveloperViews.lines + SignedConfirmationViews.lines
+    /// The view of each part this build draws.
+    @MainActor static let partViews: [PartViewLine] =
+        ChatViews.parts + QuestionsViews.parts + ChatsInOrderViews.parts + ActivityViews.parts
+        + JobsViews.parts + MemoryViews.parts + ConnectionsViews.parts + SkillsViews.parts
+        + SettingsViews.parts + StatusViews.parts + SetUpViews.parts + MenuBarViews.parts
+        + DeveloperViews.parts + SignedConfirmationViews.parts
 }
 
 /// The main window's shell.
@@ -26,6 +32,10 @@ public struct ShellWindow: View {
     let frame: ShellFrame
     let showsDeveloper: Bool
     let actions: BandActions
+    /// The lines the gate reads, and the views of routes and of parts.
+    let lines: RouteLines
+    let views: [ViewLine]
+    let partViews: [PartViewLine]
     /// The routes that count as built: those this build has a view line
     /// for, or, in a picture, every route.
     let built: Set<RouteName>
@@ -44,21 +54,33 @@ public struct ShellWindow: View {
         self.showsDeveloper = showsDeveloper
         actions = BandActions(
             startService: startService, backToMine: backToMine, tryAgain: tryAgain)
+        lines = ShellLines.routes
+        views = ShellLines.views
+        partViews = ShellLines.partViews
         built = Set(ShellLines.views.map(\.route))
     }
 
-    private init(picturing frame: ShellFrame) {
+    /// The shell as a saved picture draws it, with the lines and views
+    /// given: every route counts as built, so the picture does not change
+    /// on the day another area's views merge, and its controls do nothing.
+    init(
+        picturing frame: ShellFrame, lines: RouteLines, views: [ViewLine],
+        partViews: [PartViewLine]
+    ) {
         self.frame = frame
         showsDeveloper = false
         actions = BandActions(startService: {}, backToMine: {}, tryAgain: {})
+        self.lines = lines
+        self.views = views
+        self.partViews = partViews
         built = Set(RouteName.allCases)
     }
 
-    /// The shell as a saved picture draws it: every route counts as built,
-    /// so the picture does not change on the day another area's views
-    /// merge, and its controls do nothing.
+    /// The shell as a saved picture draws it, with this build's lines.
     public static func picture(of frame: ShellFrame) -> ShellWindow {
-        ShellWindow(picturing: frame)
+        ShellWindow(
+            picturing: frame, lines: ShellLines.routes, views: ShellLines.views,
+            partViews: ShellLines.partViews)
     }
 
     /// The side menu, then the bands over the routed page.
@@ -81,7 +103,7 @@ public struct ShellWindow: View {
     /// main one otherwise.
     @ViewBuilder private func sideMenu(offered: Set<String>) -> some View {
         let opens = { (route: Route) in
-            gate(route.name, lines: ShellLines.routes, offered: offered, built: built)
+            gate(route.name, lines: lines, offered: offered, built: built)
                 != .needsNewer
         }
         if case .settings(let page) = frame.navigation.current {
@@ -98,7 +120,8 @@ public struct ShellWindow: View {
                     lamp: frame.lamp, live: frame.live,
                     route: frame.navigation.current, showsDeveloper: showsDeveloper,
                     opens: opens),
-                navigation: frame.navigation,
+                navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
+                context: context,
                 readChatsAgain: { [source = frame.source] in
                     Task { await source.loader.tryAgain(Calls.sessionList, SessionListParams()) }
                 })
@@ -113,11 +136,15 @@ public struct ShellWindow: View {
                 why: why, lamp: frame.lamp, revision: frame.main.store.facts?.hello.codeRevision,
                 tryAgain: actions.tryAgain)
         } else {
-            Router(
-                context: ScreenContext(
-                    source: frame.source, acts: frame.acts, navigation: frame.navigation,
-                    state: frame.state, lamp: frame.lamp, zone: frame.zone, now: frame.now),
-                lines: ShellLines.routes, views: ShellLines.views, built: built)
+            Router(context: context, lines: lines, views: views, built: built)
         }
+    }
+
+    /// What every view of the window is handed.
+    private var context: ScreenContext {
+        ScreenContext(
+            source: frame.source, acts: frame.acts, navigation: frame.navigation,
+            state: frame.state, lamp: frame.lamp, zone: frame.zone, now: frame.now,
+            partViews: partViews)
     }
 }
