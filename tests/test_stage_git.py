@@ -223,8 +223,12 @@ def alive(pid: int, within: float = 2) -> bool:
         except ProcessLookupError:
             return False
         # A killed child of a dead parent is a zombie until init reaps it.
-        status = Path(f"/proc/{pid}/status")
-        if status.exists() and "zombie" in status.read_text():
+        # Its status file can go between the check above and this read,
+        # once it is reaped: then it is gone too.
+        try:
+            if "zombie" in Path(f"/proc/{pid}/status").read_text():
+                return False
+        except (FileNotFoundError, ProcessLookupError):
             return False
         time.sleep(0.05)
     return True
