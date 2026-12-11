@@ -1,15 +1,17 @@
 """The `attended` session: a sleep asked of macOS, two lid closes and a Wi-Fi drop.
 
-You are at the Mac with your phone, and the script tells you each step.
+You are at the Mac with your phone, and the script tells you each step,
+after you press Enter to say you are watching for it.
 First it asks macOS for a sleep, with no `sudo`, which settles whether that
-needs root. Then you close the lid while a job's run is in its first model
-call, and again while a chat run from the socket is, sending two messages
-from your phone while the lid is shut. Then you switch Wi-Fi off while a
-chat run is in a hosted model call and Telegram's poll is open. Each fault
-is read back: the sleep and wake from `pmset -g log`, the drop from Wi-Fi's
-power and the service log. Last, one more line, the barrier, shows the
-trial still takes and answers a line after every fault. The caller does the
-install, the stop and the report.
+needs root. It asks only once your keyboard and trackpad have been still a
+while, as a key or a touch wakes the Mac at once. Then you close the lid
+while a job's run is in its first model call, and again while a chat run
+from the socket is, sending two messages from your phone while the lid is
+shut. Then you switch Wi-Fi off while a chat run is in a hosted model call
+and Telegram's poll is open. Each fault is read back: the sleep and wake
+from `pmset -g log`, the drop from Wi-Fi's power and the service log. Last,
+one more line, the barrier, shows the trial still takes and answers a line
+after every fault. The caller does the install, the stop and the report.
 
 Waits that a sleep may cross are on the wall clock, which counts a sleep.
 """
@@ -43,8 +45,11 @@ JOB_ID = "attended-lid"
 TIMER_S = 60.0
 POLL_S = 1.0
 POWER_POLL_S = 10.0
+# How long your keyboard and trackpad stay still before the sleep is asked.
+STILL_S = 10.0
 # How long the script waits for each thing, on the wall clock.
 SLEEP_WAIT = timedelta(minutes=15)
+HANDS_OFF_WAIT = timedelta(minutes=2)
 MODEL_WAIT = timedelta(minutes=5)
 PHONE_WAIT = timedelta(minutes=10)
 WIFI_OFF_WAIT = timedelta(minutes=3)
@@ -68,7 +73,30 @@ READY = (
     "You: be at the Mac with your phone, the trial bot open in Telegram."
     " Press Enter to start."
 )
-ASK_SLEEP = "You: the Mac will sleep now. Wake it with a key after a minute."
+# Each step that needs you is told a few seconds after its model call
+# starts, and the call may end within half a minute, so you press Enter
+# first to say you are watching.
+BEFORE_JOB_LID = (
+    "You: next, you close the lid while a job runs. Stay at the Mac and"
+    " watch this window: the step comes within 3 minutes, and the lid must"
+    " close within 20 seconds of it. Press Enter when ready."
+)
+BEFORE_CHAT_LID = (
+    "You: next, you close the lid while a chat runs, then send two messages"
+    " from your phone. Stay at the Mac and watch this window: the step comes"
+    " within a minute, and the lid must close within 20 seconds of it."
+    " Press Enter when ready."
+)
+BEFORE_WIFI = (
+    "You: next, you switch Wi-Fi off while a chat runs. Stay at the Mac and"
+    " watch this window: the step comes within a minute, and Wi-Fi must go"
+    " off within 20 seconds of it. Press Enter when ready."
+)
+ASK_SLEEP = (
+    "You: take your hands off the keyboard and trackpad. The Mac will sleep"
+    f" once they have been still for {STILL_S:.0f} seconds. Wake it with a"
+    " key after a minute."
+)
 CLOSE_LID = (
     "You: close the lid now, and open it when your phone's clock shows 5"
     " minutes have passed."
@@ -86,6 +114,8 @@ class Attended:
     """What the session does to the Mac and the trial, and reads from them.
 
     `ready` shows a line and waits for Enter. `tell` only shows it.
+    `idle_s` gives the seconds since your last key or touch, or None when
+    they cannot be read.
     `sleep_now` runs `pmset sleepnow`, `power_log` gives `pmset -g log`'s
     text, `wifi_on` Wi-Fi's power, or None when it cannot be read, and
     `service_log` the trial's service log, whose times are in `zone`.
@@ -97,6 +127,7 @@ class Attended:
     read: ReadStore
     ready: Callable[[str], Awaitable[None]]
     tell: Callable[[str], None]
+    idle_s: Callable[[], float | None]
     sleep_now: Callable[[], Ran]
     power_log: Callable[[], str]
     wifi_on: Callable[[], bool | None]
@@ -109,8 +140,14 @@ class Attended:
 
 @dataclass(frozen=True, slots=True)
 class SleepAsked:
-    """`pmset sleepnow` run as you: how it ended, and the sleep read back."""
+    """`pmset sleepnow` run as you: how it ended, and the sleep read back.
 
+    `still_s` is how long your keyboard and trackpad had been still as it
+    ran. It is None when they were never still long enough, and then
+    `pmset sleepnow` was never run.
+    """
+
+    still_s: float | None
     status: int | None
     slept: Slept | None
 
@@ -200,10 +237,13 @@ async def play_attended(
 
     await att.ready(READY)
     done(await _ask_sleep(att))
+    await att.ready(BEFORE_JOB_LID)
     for step in await _lid_on_job(att):
         done(step)
+    await att.ready(BEFORE_CHAT_LID)
     for step in await _lid_on_chat(att, talk, Line(f"attended-{stamp}-lid", LID_ASK)):
         done(step)
+    await att.ready(BEFORE_WIFI)
     done(await _drop_wifi(att, talk, Line(f"attended-{stamp}-wifi", LONG_ASK)))
     quiet = await _quiet(att)
     barrier_ended = await say(att.connect, att.clock, att.read, talk, barrier)
@@ -212,12 +252,27 @@ async def play_attended(
 
 async def _ask_sleep(att: Attended) -> SleepAsked:
     att.tell(ASK_SLEEP)
-    # Time to read the line before the screen goes.
-    await att.clock.sleep(5.0)
+    still_s = await _hands_off(att)
+    if still_s is None:
+        return SleepAsked(None, None, None)
     since = _second(att.clock.now())
     ran = await asyncio.to_thread(att.sleep_now)
     slept = await _slept_since(att, since) if ran.status == 0 else None
-    return SleepAsked(ran.status, slept)
+    return SleepAsked(still_s, ran.status, slept)
+
+
+async def _hands_off(att: Attended) -> float | None:
+    # The seconds since your last key or touch, once they reach STILL_S.
+    # An idle time that cannot be read counts as not still: a sleep asked
+    # under your hands ends as soon as it starts, and reads as no sleep.
+    end = att.clock.now() + HANDS_OFF_WAIT
+    while True:
+        idle = await asyncio.to_thread(att.idle_s)
+        if idle is not None and idle >= STILL_S:
+            return idle
+        if att.clock.now() >= end:
+            return None
+        await att.clock.sleep(POLL_S)
 
 
 async def _lid_on_job(att: Attended) -> list[Step]:
