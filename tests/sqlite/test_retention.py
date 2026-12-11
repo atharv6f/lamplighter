@@ -156,7 +156,7 @@ def test_an_export_writes_the_rows_the_blobs_and_a_manifest(
     assert sent["outbound"] == to_plain(to_you("sess-a", 3))
     assert sent["receipt"] == {"at": AT, "channel": None, "native_ids": []}
     manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["format"] == 3
+    assert manifest["format"] == 4
     assert manifest["session_id"] == "sess-a"
     assert manifest["exported_at"] == AT
     assert (manifest["last_seq"], manifest["events"]) == (3, 3)

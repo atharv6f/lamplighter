@@ -33,6 +33,18 @@ CHECK_VERDICT = "check_verdict"
 SCREEN_RESULT = "screen_result"
 WORKSPACE_SAVED = "workspace_saved"
 WORKSPACE_MARKED = "workspace_marked"
+# What the owner link saves in a session's side log, a stream of its own
+# beside the session, so an owner's act never takes the run's place in it.
+SESSION_NAMED = "session_named"
+SESSION_MOVED = "session_moved"
+MODE_CHANGED = "mode_changed"
+RUN_SEEN = "run_seen"
+MESSAGE_TAKEN_BACK = "message_taken_back"
+ANSWER_SAVED = "answer_saved"
+# What the service saves in its own session: its notices, and the record
+# of a session deleted, which is its own notice.
+NOTICE_SAVED = "notice_saved"
+SESSION_DELETED = "session_deleted"
 
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
@@ -67,4 +79,12 @@ READ_VERSION = {
     WORKSPACE_SAVED: 1,
     WORKSPACE_MARKED: 1,
     WAKE_CHECKED: 1,
+    SESSION_NAMED: 1,
+    SESSION_MOVED: 1,
+    MODE_CHANGED: 1,
+    RUN_SEEN: 1,
+    MESSAGE_TAKEN_BACK: 1,
+    ANSWER_SAVED: 1,
+    NOTICE_SAVED: 1,
+    SESSION_DELETED: 1,
 }

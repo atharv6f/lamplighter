@@ -470,3 +470,69 @@ def test_a_version_5_store_gains_the_check_hashes_and_its_rows_still_read(
         tuple[OccurrenceRow, ...], asyncio.run(SqliteJobLedger(moved).unsettled())
     )
     assert (old.v, old.check_hash, old.wake_hash) == (1, None, None)
+
+
+LINK_TABLES = {"act_requests", "operations", "folders", "job_skips"}
+
+
+def table_names(connection: sqlite3.Connection) -> set[str]:
+    return {
+        name
+        for (name,) in connection.execute(
+            "SELECT name FROM sqlite_schema WHERE type = 'table'"
+        )
+    }
+
+
+def columns_of(connection: sqlite3.Connection, table: str) -> dict[str, int]:
+    """Give each column's name and its place in the primary key, 0 if none."""
+    rows = connection.execute(f"PRAGMA table_info({table})").fetchall()
+    return {row[1]: row[5] for row in rows}
+
+
+def test_a_new_store_has_the_owner_link_s_tables(tmp_path: Path) -> None:
+    connection = opened(tmp_path / "state.db")
+    assert table_names(connection) >= LINK_TABLES
+    assert "taken_back" in columns_of(connection, "inbox")
+    # A delete of a session finds its acts and operations by these.
+    assert columns_of(connection, "act_requests")["session_id"] == 0
+    assert columns_of(connection, "operations")["session_id"] == 0
+    indexes = {
+        name
+        for (name,) in connection.execute(
+            "SELECT name FROM sqlite_schema WHERE type = 'index'"
+        )
+    }
+    assert {"act_requests_session", "operations_session"} <= indexes
+    assert columns_of(connection, "act_requests")["request_id"] == 1
+    skips = columns_of(connection, "job_skips")
+    assert (skips["job_id"], skips["due_at"]) == (1, 2)
+
+
+def test_a_version_6_store_gains_the_link_s_tables_and_its_inbox_rows_stay(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    connection = sqlite3.connect(path)
+    steps = (
+        *database.OUTBOX_LAYOUT,
+        *database.JOBS_LAYOUT,
+        *database.LOOKUPS_LAYOUT,
+        *database.UNDONE_LAYOUT,
+        *database.CHECKED_JOBS_LAYOUT,
+    )
+    for statement in steps:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO inbox (channel, native_id, inbound) VALUES ('mac', 'm1', '{}')"
+    )
+    connection.execute("PRAGMA user_version = 6")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    assert table_names(moved) >= LINK_TABLES
+    assert moved.execute("SELECT native_id, taken_back FROM inbox").fetchall() == [
+        ("m1", 0)
+    ]
