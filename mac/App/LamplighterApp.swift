@@ -1,9 +1,10 @@
 // The app "Lamplighter": the owner's own. It builds the adapters, hands them
-// to the core and opens the window. It is the only place, with the trial
+// to the core, opens the window and puts the lamp in the menu bar. It is the only place, with the trial
 // app, where an adapter is built. It reads no launch argument and nothing
 // from the environment: the checkout's folder is written into it when it is
 // built.
 
+import AppKit
 import Core
 import Foundation
 import MacAdapters
@@ -13,33 +14,16 @@ import SwiftUI
 /// The owner's app.
 @main
 struct LamplighterApp: App {
+    @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
     @State private var app = Self.makeApp()
     private let settings = DefaultsSettings(.standard)
 
     var body: some Scene {
         Window("Lamplighter", id: "main") {
-            ShellWindow(
-                frame: app.frame, showsDeveloper: settings.value(of: .showDeveloper),
-                startService: startService, backToMine: backToMine
-            )
-            .task { await app.watcher.run() }
+            MainWindow(app: app, settings: settings, dockAndMenuBar: dockAndMenuBar)
         }
         // The window's place is not saved between runs.
         .restorationBehavior(.disabled)
-    }
-
-    /// The reader's "Start Lamplighter": the step, then the watcher looks
-    /// again at once.
-    private func startService() {
-        Task {
-            _ = await app.steps.run(.serviceStart, from: .reader)
-            app.watcher.tryAgain()
-        }
-    }
-
-    /// Leaves the trial copy for the owner's own shell.
-    private func backToMine() {
-        Task { _ = await app.trial.backToMine() }
     }
 
     @MainActor private static func makeApp() -> OwnersApp {
@@ -57,5 +41,46 @@ struct LamplighterApp: App {
             commands: ProcessRunner(), files: DiskFacts(), presence: TouchPresence(),
             signer: EnclaveKey())
         return OwnersApp(ports: ports, built: built)
+    }
+}
+
+/// The main window's content. It tells the Dock and the menu bar when the
+/// window opens and closes, and hands them the way to open it again.
+private struct MainWindow: View {
+    let app: OwnersApp
+    let settings: DefaultsSettings
+    let dockAndMenuBar: DockAndMenuBar
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        ShellWindow(
+            frame: app.frame, showsDeveloper: settings.value(of: .showDeveloper),
+            startService: startService, backToMine: backToMine
+        )
+        .onAppear {
+            dockAndMenuBar.windowOpened(
+                app: app, showsLamp: settings.value(of: .showInMenuBar), openWindow: open)
+        }
+        .onDisappear { dockAndMenuBar.windowClosed() }
+    }
+
+    /// Brings the window to the front, opening it if it is closed.
+    private func open() {
+        openWindow(id: "main")
+        NSApp.activate()
+    }
+
+    /// The reader's "Start Lamplighter": the step, then the watcher looks
+    /// again at once.
+    private func startService() {
+        Task {
+            _ = await app.steps.run(.serviceStart, from: .reader)
+            app.watcher.tryAgain()
+        }
+    }
+
+    /// Leaves the trial copy for the owner's own shell.
+    private func backToMine() {
+        Task { _ = await app.trial.backToMine() }
     }
 }
