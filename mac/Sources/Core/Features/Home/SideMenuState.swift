@@ -74,7 +74,7 @@ public struct SideMenuState: Sendable, Equatable {
     public let here: SideRow?
     /// The places listed, in order.
     public let places: [SidePlace]
-    /// How many things need the owner, on "Activity".
+    /// How many things in "Activity" need the owner: its count.
     public let needsYou: Int
     /// The places where something waits for the owner, which carry a dot.
     public let waitingAt: Set<SidePlace>
@@ -130,7 +130,7 @@ public struct SideMenuSources {
     return SideMenuState(
         lamp: lamp, live: live, here: here,
         places: places,
-        needsYou: sources.main.attention.count,
+        needsYou: sources.main.attention.filter { place(of: $0.kind) == .activity }.count,
         waitingAt: Set(
             sources.main.attention.map { place(of: $0.kind) }.filter { $0 != .activity }),
         folders: folders,
