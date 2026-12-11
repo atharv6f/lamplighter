@@ -15,7 +15,11 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import CountingIds, FakeExecutor, ScriptedReply, SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinTools, closed_web
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    closed_web,
+    open_work_folder,
+)
 from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.app.chat import Stores, Tooling
 from lamplighter.app.config import Config, load_config
@@ -167,13 +171,21 @@ class Probing:
         def tooling(config: Config):  # noqa: ANN202 - the builder's own type
             def build(blobs: BlobStore) -> Tooling:
                 wall = FakeExecutor(Path(config.tools.work_dir), lambda c: ENDED_WELL)
+                folder = open_work_folder(config.tools.work_dir)
                 tools = BuiltinTools(
-                    config.tools, blobs, wall, clock, closed_web(), (), copies=None
+                    config.tools,
+                    blobs,
+                    wall,
+                    clock,
+                    closed_web(),
+                    (),
+                    work=folder,
+                    copies=None,
                 )
                 self.tools_open += 1
 
                 def close() -> None:
-                    tools.close()
+                    folder.close()
                     self.tools_open -= 1
 
                 return Tooling(tools, wall, close=close)

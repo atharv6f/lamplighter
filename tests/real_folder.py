@@ -16,7 +16,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinTools, FolderCopies
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    FolderCopies,
+    open_work_folder,
+)
 from lamplighter.ports import (
     BlobStore,
     Command,
@@ -178,13 +182,16 @@ class FolderTools:
             DirectExecutor(folder.work, SystemClock()), self, arrival
         )
         settings = settings_for(folder.work)
+        # Never closed here: a gone process's handle is closed by `release`.
+        work = open_work_folder(settings.work_dir)
         self._inner = BuiltinTools(
             settings,
             blobs,
             executor,
             SystemClock(),
             served_page(),
-            copies=FolderCopies(settings.work_dir, blobs),
+            work=work,
+            copies=FolderCopies(work, blobs),
         )
 
     def list_tools(self) -> tuple[ToolEntry, ...]:

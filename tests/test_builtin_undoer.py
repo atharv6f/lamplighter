@@ -27,8 +27,7 @@ from lamplighter.ports import (
     ToolResult,
     to_plain,
 )
-from tests.builtin_kit import Counted, planned, tools_on
-from tests.closed_at_end import close_at_end
+from tests.builtin_kit import Counted, planned, tools_on, work_folder
 from tests.store_samples import action
 from tests.test_tree_copy import RefusesSecrets
 
@@ -47,9 +46,7 @@ def work(tmp_path: Path) -> Path:
 
 def undoer_on(work: Path, blobs: BlobStore) -> BuiltinUndoer:
     """The undoer on `work`, whose handle on it closes as the test ends."""
-    undoer = BuiltinUndoer(str(work), blobs)
-    close_at_end(undoer.close)
-    return undoer
+    return BuiltinUndoer(work_folder(work), blobs)
 
 
 def row(undo: JsonObject | None, probe: JsonObject | None = None) -> Effect:
