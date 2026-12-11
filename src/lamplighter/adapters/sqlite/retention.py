@@ -35,8 +35,9 @@ from lamplighter.ports import (
 
 _SOURCE = "retention/sqlite"
 
-# Format 3 added the outbox columns `reason` and `approval_id`.
-EXPORT_FORMAT = 3
+# Format 3 added the outbox columns `reason` and `approval_id`, and format 4
+# the inbox column `taken_back`.
+EXPORT_FORMAT = 4
 
 # Each table's rows of one session, and the columns that hold saved JSON.
 # An export writes those columns as nested values, not as text inside text.

@@ -365,6 +365,19 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
+    **{
+        f"log.append:{kind}": "nothing writes it yet"
+        for kind in (
+            "session_named",
+            "session_moved",
+            "mode_changed",
+            "run_seen",
+            "message_taken_back",
+            "answer_saved",
+            "notice_saved",
+            "session_deleted",
+        )
+    },
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",

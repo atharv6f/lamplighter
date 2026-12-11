@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 6
+LAYOUT_VERSION = 7
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -165,6 +165,61 @@ UNDONE_LAYOUT = (
 CHECKED_JOBS_LAYOUT = (
     "ALTER TABLE occurrences ADD COLUMN check_hash TEXT",
     "ALTER TABLE occurrences ADD COLUMN wake_hash TEXT",
+)
+
+# What layout version 7 added to version 6, for the owner link: each act a
+# client made, by its request id, so a repeat gives the first result; each
+# long piece of work; the owner's folders of chats; the due times of a job
+# the owner skipped; and whether the owner took a waiting message back.
+# The states of an operation are not in a CHECK, as for effects.
+LINK_LAYOUT = (
+    """CREATE TABLE act_requests (
+  request_id  TEXT    PRIMARY KEY,
+  call        TEXT    NOT NULL,
+  args_hash   TEXT    NOT NULL,
+  result      TEXT    NOT NULL,
+  proof       TEXT,
+  session_id  TEXT,
+  saved_at    TEXT    NOT NULL,
+  v           INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    "CREATE INDEX act_requests_age ON act_requests (saved_at)",
+    """CREATE INDEX act_requests_session ON act_requests (session_id)
+  WHERE session_id IS NOT NULL""",
+    """CREATE TABLE operations (
+  operation_id  TEXT    PRIMARY KEY,
+  started_by    TEXT    NOT NULL,
+  state         TEXT    NOT NULL,
+  started_at    TEXT    NOT NULL,
+  ended_at      TEXT,
+  done          INTEGER,
+  of            INTEGER,
+  line          TEXT,
+  failure       TEXT,
+  result        TEXT,
+  params        TEXT    NOT NULL,
+  session_id    TEXT,
+  cancel_asked  INTEGER NOT NULL DEFAULT 0,
+  v             INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    """CREATE INDEX operations_running ON operations (operation_id)
+  WHERE state = 'running'""",
+    """CREATE INDEX operations_session ON operations (session_id)
+  WHERE session_id IS NOT NULL""",
+    """CREATE TABLE folders (
+  folder_id   TEXT    PRIMARY KEY,
+  name        TEXT    NOT NULL,
+  created_at  TEXT    NOT NULL,
+  v           INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    """CREATE TABLE job_skips (
+  job_id    TEXT    NOT NULL,
+  due_at    TEXT    NOT NULL,
+  saved_at  TEXT    NOT NULL,
+  v         INTEGER NOT NULL CHECK (v >= 1),
+  PRIMARY KEY (job_id, due_at)
+) STRICT""",
+    "ALTER TABLE inbox ADD COLUMN taken_back INTEGER NOT NULL DEFAULT 0",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -409,6 +464,7 @@ _STEPS = (
     LOOKUPS_LAYOUT,
     UNDONE_LAYOUT,
     CHECKED_JOBS_LAYOUT,
+    LINK_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

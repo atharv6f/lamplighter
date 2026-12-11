@@ -9,14 +9,19 @@ from lamplighter.ports import (
     canonical_json,
     closed_answer_out_id,
     closed_out_id,
+    deleted_notice_id,
     effect_key,
     event_id_for,
     inbound_event_id,
     job_notice_out_id,
     not_taken_out_id,
+    notice_out_id,
     out_id_for,
+    phone_copy_out_id,
     saved_json,
+    service_session_id,
     session_workspace_id,
+    side_log_id,
     span_id_for,
     trace_id_for,
     turned_away_out_id,
@@ -207,3 +212,35 @@ def test_a_turned_away_notice_is_named_from_its_session_and_message() -> None:
     assert turned_away_out_id("sess_a", "telegram", "m:1:3") != (
         turned_away_out_id("sess_a", "telegram", "m:1:2")
     )
+
+
+def test_a_side_log_is_worked_out_from_its_session() -> None:
+    assert side_log_id("sess_a") == (
+        "39f3e0977f1b177574673d2f0ab78845071d6f133cfbf6fbd3060f6ef187ed6f"
+    )
+    # A plain SHA-256 of the kind and the session, so any reader can find it.
+    assert side_log_id("sess_a") == hashlib.sha256(b'["side_log","sess_a"]').hexdigest()
+    assert side_log_id("sess_b") != side_log_id("sess_a")
+
+
+def test_the_service_s_own_session_is_one_fixed_id() -> None:
+    assert service_session_id() == (
+        "bafa0b320717eebfee82f1b17997a996d57d9eb187a31b6bb87991e32fa9c27b"
+    )
+
+
+def test_a_deleted_session_s_notice_is_worked_out_from_the_session() -> None:
+    assert deleted_notice_id("sess_a") == (
+        "fdd52b37b3d4ffdade78fd015e502d362ad1e8bb9f321cac2e47fbe0fda01328"
+    )
+    assert deleted_notice_id("sess_a") != side_log_id("sess_a")
+
+
+def test_a_notice_s_rows_are_worked_out_from_the_notice() -> None:
+    assert notice_out_id("n1") == (
+        "6ab7aeaefb270da7f173751ad22a4b392362d31735292ce6fb2cd7be76042d93"
+    )
+    assert phone_copy_out_id("o" * 64) == (
+        "3490d358fd25caef152c89b1df92350815d946ae0afc48fcab4d48f53d91914b"
+    )
+    assert phone_copy_out_id(notice_out_id("n1")) != notice_out_id("n1")

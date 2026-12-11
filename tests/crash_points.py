@@ -204,6 +204,14 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "workspace_saved",
         "workspace_marked",
         "wake_checked",
+        "session_named",
+        "session_moved",
+        "mode_changed",
+        "run_seen",
+        "message_taken_back",
+        "answer_saved",
+        "notice_saved",
+        "session_deleted",
     }
 )
 

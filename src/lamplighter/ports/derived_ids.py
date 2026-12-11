@@ -108,6 +108,51 @@ def workspace_notice_out_id(session_id: str) -> str:
     return _hash(["workspace_notice", session_id])
 
 
+def side_log_id(session_id: str) -> str:
+    """Give the stream that holds the owner's own acts on a session.
+
+    A name, a move, a mode or an answer saved from the Mac goes here and not
+    in the session's own stream, so it never takes the place a run holds
+    there. It is worked out from the session, so any reader can find it.
+    """
+    return _hash(["side_log", session_id])
+
+
+def service_session_id() -> str:
+    """Give the service's own session, which holds its notices.
+
+    There is one for each store, so every writer, the service and a
+    command at the Mac alike, names the same stream.
+    """
+    return _hash(["service_session"])
+
+
+def deleted_notice_id(session_id: str) -> str:
+    """Give the id of the notice that a session was deleted.
+
+    It is worked out from the session, so a delete done again after a kill
+    names the same notice.
+    """
+    return _hash(["deleted", session_id])
+
+
+def notice_out_id(notice_id: str) -> str:
+    """Give the id of a notice's row for the Mac.
+
+    It is worked out from the notice and not from the seq of the event that
+    saves it, because the store gives that seq inside the same transaction.
+    """
+    return _hash(["notice", notice_id])
+
+
+def phone_copy_out_id(out_id: str) -> str:
+    """Give the id of the phone's copy of a row whose first place is the Mac.
+
+    It is worked out from the Mac's row, so the two are always a pair.
+    """
+    return _hash(["phone", out_id])
+
+
 def session_id_for(channel: str, native_id: str) -> str:
     """Give the session a chat's message starts when it has no current session.
 
