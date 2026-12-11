@@ -5,7 +5,7 @@ import dataclasses
 import hashlib
 import json
 import stat
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -30,13 +30,14 @@ from lamplighter.app.safe_mode import (
     kept_starts,
     safe_notice,
 )
-from lamplighter.app.service import LEFT_SAFE_MODE, run_service
+from lamplighter.app.service import LEFT_SAFE_MODE, ServiceStores, run_service
 from lamplighter.app.terminal_link import other_version
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core import SAFE_LINE
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.ports import Failure, InboxEntry, NewEvent, Outbound, utc_text
 from tests.fake_clock import START
+from tests.link.test_tell import FailingActs
 from tests.saved_notices import notices_in
 from tests.service_kit import (
     Served,
@@ -320,6 +321,40 @@ def test_safe_mode_sends_its_notice_and_leaves_a_chat_s_reply_waiting(
     assert asyncio.run(_safe_until_told(made)) == 0
     assert made.api.sent_texts() == [SAFE_NOTICE]
     assert asyncio.run(_state_of(made, waiting)) == "pending"
+
+
+def test_safe_mode_takes_messages_when_its_notice_cannot_be_saved(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until_in_time(
+            lambda: SAFE_NOTICE in made.api.sent_texts(), made.clock, "answer"
+        )
+        stop_politely()
+        return await ended(running)
+
+    made = safe_start(short_tmp)
+    made.parts = dataclasses.replace(
+        made.parts, open_stores=_failing_acts(made.parts.open_stores)
+    )
+    assert asyncio.run(scene(made)) == 0
+    # The safe intake answered with the notice, and kept the message.
+    assert [row.inbound.text for row in asyncio.run(pending(made))] == ["Hello."]
+    assert asyncio.run(notices_in(made)) == []
+
+
+def _failing_acts(
+    open_stores: Callable[[Path], ServiceStores | Failure],
+) -> Callable[[Path], ServiceStores | Failure]:
+    def opened(at: Path) -> ServiceStores | Failure:
+        stores = open_stores(at)
+        if isinstance(stores, Failure):
+            return stores
+        return dataclasses.replace(stores, acts=FailingActs())
+
+    return opened
 
 
 async def _safe_until_told(made: Served) -> int:
