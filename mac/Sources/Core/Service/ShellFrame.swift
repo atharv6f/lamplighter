@@ -57,8 +57,20 @@ import Ports
     /// The zone every time on the page is drawn in, from the source shown.
     public var zone: DrawingZone { source.loader.ownerZone }
 
-    /// What the lamp reads besides the state, from the main source.
-    public var lampFacts: LampFacts { LampFacts(of: main) }
+    /// The lamp the window draws. On the trial copy it is the trial copy's
+    /// own, from its store; the lamp in the menu bar stays the owner's.
+    /// Otherwise it is the main source's, the reader's shell included,
+    /// since the reader is drawn while the owner's service is not running.
+    public var lamp: Lamp {
+        switch shell {
+        case .trial:
+            let trialState: WatcherState =
+                source.store.facts == nil ? .connecting : .linkedState(of: source.store)
+            return Core.lamp(trialState, LampFacts(of: source))
+        case .main, .reader:
+            return Core.lamp(state, LampFacts(of: main))
+        }
+    }
 }
 
 extension LampFacts {
