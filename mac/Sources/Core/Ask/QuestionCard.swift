@@ -35,12 +35,25 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     /// Whether a cut argument could not be read whole, so the question cannot
     /// be answered yes in the app. No and "I did not expect this" still work.
     public private(set) var cannotReadWhole = false
+    /// Whether a saved answer was turned down by a worker: the stream brought
+    /// the question open again with no answer waiting. The answers are
+    /// offered again, with a line that says so.
+    public private(set) var answerNotTaken = false
+    /// Whether the service refused the last answer as `not_open`. No answer
+    /// is offered until the stream brings the question's next state: no call
+    /// reads one question, and it may still be open with an answer waiting.
+    public private(set) var refusedAsNotOpen = false
     /// Whether the card's answers take a press now.
     public let armed: Armed
     /// The act that sends the answer.
     public let answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>
 
+    /// Whether the question's time passed by the card's clock. A view that
+    /// asks for the controls is drawn again when it turns.
+    public private(set) var timeIsUp = false
+
     @ObservationIgnored private let client: LinkClient
+    @ObservationIgnored private let clock: any Clock
     @ObservationIgnored private let parts: [CardField: any CardPart]
 
     /// Makes the card for the question, with the parts the threads plugged in.
@@ -53,6 +66,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         armed = Armed(clock: clock)
         answer = runner.control(for: Calls.questionAnswer)
         client = runner.client
+        self.clock = clock
         self.parts = parts
     }
 
@@ -74,6 +88,12 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     /// prompt for its proof is taken back.
     public func update(_ newer: Question) {
         guard newer.id == question.id else { return }
+        refusedAsNotOpen = false
+        if newer.answerWaiting != nil || newer.ending != nil {
+            answerNotTaken = false
+        } else if question.answerWaiting != nil {
+            answerNotTaken = true
+        }
         if newer.shown != question.shown {
             arguments = newer.arguments
             cannotReadWhole = false
@@ -107,6 +127,22 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         return AnswerControls(no: no, yes: yesControl(pick) ?? no)
     }
 
+    /// What the answers do now by the card's clock.
+    public func controls(_ maySend: MaySend, pick: ProofPick?) -> AnswerControls {
+        controls(maySend, pick: pick, now: timeIsUp ? question.expiresAt.date : clock.now())
+    }
+
+    /// Waits on the card's clock until the question's time passes, then
+    /// says so, so the answers close while the card is drawn. The view runs
+    /// it while the card is on screen.
+    public func waitForItsTime() async {
+        let left = question.expiresAt.date.timeIntervalSince(clock.now())
+        if left > 0 {
+            guard await clock.wait(seconds: left), !Task.isCancelled else { return }
+        }
+        timeIsUp = true
+    }
+
     /// The owner pressed no.
     public func pressNo() async {
         await press(.no)
@@ -133,6 +169,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         }
         await answer.press(
             proving: ask, until: drawn.expiresAt, withProof, stillAsShown: stillAsShown)
+        noteNotOpen()
     }
 
     private func press(_ given: Answer) async {
@@ -140,6 +177,13 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         let params = QuestionAnswerParams(
             question: question.id, answer: given, shown: question.shown)
         await answer.press(params, stillAsShown: stillAsShown)
+        noteNotOpen()
+    }
+
+    private func noteNotOpen() {
+        if case .refused(let refusal) = answer.state, refusal.refusal?.reason == "not_open" {
+            refusedAsNotOpen = true
+        }
     }
 
     /// Whether the open question still has the mark the press was made on.
@@ -159,7 +203,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     /// Why no answer may be pressed, if none may.
     private func closedReason(_ maySend: MaySend, now: Date) -> AnswerControl? {
         if maySend == .leftOut { return .leftOut }
-        guard isOpen else { return .notOpen }
+        guard isOpen, !refusedAsNotOpen else { return .notOpen }
         if now >= question.expiresAt.date { return .closed }
         if !maySend.sends { return .disabled(maySend) }
         return nil
