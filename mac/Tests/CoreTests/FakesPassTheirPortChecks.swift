@@ -144,3 +144,88 @@ extension PipeFarEnd: FarEnd {}
 @Test func aTraceAddressNamesOnlyThisMac() {
     #expect(TraceAddress(port: 6006, path: "/").text == "http://127.0.0.1:6006/")
 }
+
+@Test(.timeLimit(.minutes(1))) func theScriptedPresencePassesThePresenceChecks() async {
+    let presence = ScriptedPresence()
+    await checkPresenceCheck(presence) {
+        while await !presence.isAsking {
+            await Task.yield()
+        }
+    }
+    #expect(await presence.reasons == ["Made-up first reason", "Made-up second reason"])
+}
+
+@Test(.timeLimit(.minutes(1))) func theKeysInMemoryPassTheKeyChecks() async {
+    let keys = KeysInMemory(waitForOwner: true)
+    await checkKeySigner(keys) {
+        while await !keys.isAsking {
+            await Task.yield()
+        }
+    }
+    await checkKeySigner(KeysInMemory(possible: false)) {}
+}
+
+@Test(.timeLimit(.minutes(1))) func theNotificationListPassesTheNotifierChecks() async {
+    let allowed = NotificationList()
+    await checkNotifier(allowed)
+    #expect(await allowed.shown.isEmpty)
+    await checkNotifier(NotificationList(ownerAnswers: .refused))
+    await checkNotifier(NotificationList(ownerAnswers: .notPossible))
+}
+
+@Test(.timeLimit(.minutes(1))) func theHandFiredEventsPassTheEventChecks() async {
+    let events = HandFiredEvents()
+    await checkMacEvents(events) { await events.fire($0) }
+}
+
+@Test func theScriptedPresenceGivesItsScriptThenTheTestsAnswer() async {
+    let presence = ScriptedPresence(answers: [.confirmedByTouchID, .cancelled])
+    #expect(await presence.ask(reason: "one") == .confirmedByTouchID)
+    #expect(await presence.ask(reason: "two") == .cancelled)
+    let waiting = Task { await presence.ask(reason: "three") }
+    while await !presence.isAsking {
+        await Task.yield()
+    }
+    await presence.answer(.confirmedByPassword)
+    #expect(await waiting.value == .confirmedByPassword)
+}
+
+@Test func theKeysInMemorySignWhatTheyAreGiven() async {
+    let keys = KeysInMemory()
+    guard case .made(let key) = await keys.makeKey() else {
+        Issue.record("No key was made")
+        return
+    }
+    #expect(key.id == String(repeating: "0", count: 63) + "1")
+    #expect(
+        await keys.sign(Array("text".utf8), withKey: key.id, reason: "Made-up reason")
+            == .signed(Array("\(key.id):text".utf8)))
+}
+
+@Test func aKeyForgottenWhileTheOwnerIsAskedIsNotUsed() async {
+    let keys = KeysInMemory(waitForOwner: true)
+    guard case .made(let key) = await keys.makeKey() else {
+        Issue.record("No key was made")
+        return
+    }
+    let waiting = Task { await keys.sign([1], withKey: key.id, reason: "Made-up reason") }
+    while await !keys.isAsking {
+        await Task.yield()
+    }
+    await keys.forget(key: key.id)
+    await keys.confirm()
+    #expect(await waiting.value == .keyNotHeld)
+}
+
+@Test func theNotificationListKeepsWhatIsShownAndGivesClicks() async {
+    let list = NotificationList()
+    #expect(await list.show(title: "A question is waiting", token: "t1") == .notAllowed)
+    #expect(await list.askPermission() == .allowed)
+    #expect(await list.show(title: "A question is waiting", token: "t1") == .shown)
+    #expect(await list.show(title: "A job's run failed", token: "t2") == .shown)
+    await list.takeBack(token: "t1")
+    #expect(await list.shown.map(\.token) == ["t2"])
+    await list.click("t2")
+    #expect(await list.nextClick() == "t2")
+    #expect(await list.permissionAsks == 1)
+}
