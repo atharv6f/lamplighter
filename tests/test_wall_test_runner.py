@@ -375,6 +375,25 @@ def test_processes_left_running_keep_the_folder_and_say_so(tmp_path: Path) -> No
     )
     assert report.seen is None
     assert shop.place.exists()
+    assert shop.scratch.exists()
+
+
+def test_the_scratch_is_removed_before_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # So a kill between the two leaves the folder, by which a start finds
+    # the run, and never a scratch alone.
+    shop = bench(tmp_path)
+    remove = runner_module.remove_tree
+
+    def keep_the_folder(path: str) -> bool:
+        return False if path == str(shop.place) else remove(path)
+
+    monkeypatch.setattr(runner_module, "remove_tree", keep_the_folder)
+    report = shop.run(rules("print('the tests ran')"))
+    assert report.output_tail == f"The tests' folder {shop.place} could not be removed."
+    assert not shop.scratch.exists()
+    assert shop.place.exists()
 
 
 def test_the_processes_are_ended_after_the_tests_and_again_at_the_clearing(

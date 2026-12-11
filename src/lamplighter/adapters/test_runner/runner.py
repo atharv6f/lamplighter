@@ -52,6 +52,8 @@ _SOURCE = "TestRunner"
 RECORDER = str(Path(__file__).with_name("sitecustomize.py"))
 # The most of the tests' output kept, and the most of it a report holds.
 _CAPTURE_BYTES = 4 * 1024 * 1024
+# A run's scratch is this and the run's id, in the folder of scratches.
+SCRATCH_PREFIX = "lamplighter-tests-"
 TAIL_CHARS = 16_000
 
 
@@ -175,7 +177,7 @@ class WallTestRunner:
     def _place(self, name: str) -> _Place:
         return _Place(
             os.path.join(self._root, "checks", name),
-            os.path.join(self._scratches, f"lamplighter-tests-{name}"),
+            os.path.join(self._scratches, f"{SCRATCH_PREFIX}{name}"),
             os.path.join(self._root, "walls", name),
         )
 
@@ -290,18 +292,18 @@ class WallTestRunner:
         }
 
     async def _clear(self, place: _Place) -> str | None:
-        """End what the run left, then remove its wall files and folder.
+        """End what the run left, then remove its wall files, scratch and folder.
 
-        Gives what could not be cleared. With processes still running, the
-        folder is kept, since they could write in it while it is removed;
+        Gives what could not be cleared. With processes still running, all
+        is kept, since they could write in it while it is removed;
         `clear_left` tries again at the service's next start.
         """
         left = await self._processes.end(place.marker)
         if left is not None:
             return _left_message(left)
-        # The wall files go first: `clear_left` finds a run by its folder,
-        # so a kill between the two leaves a folder it clears at the next
-        # start, and never wall files no start would find.
+        # The folder goes last: `clear_left` finds a run by its folder, so a
+        # kill between any two removals leaves a folder it clears at the
+        # next start, and never wall files or a scratch no start would find.
         walls = Path(place.marker).parent
         # The profiles a wall wrote beside the marker, then the marker.
         for path in [*walls.glob(f"{Path(place.marker).name}.*"), Path(place.marker)]:
@@ -333,7 +335,7 @@ def _remove_scratch(path: str) -> str | None:
     """Remove a run's scratch folder, if it is a folder of this user's.
 
     The scratch may lie in a folder every user can write, such as
-    `/private/tmp`. There another user may put a link or a folder of their
+    `/Users/Shared`. There another user may put a link or a folder of their
     own at a scratch's name once the scratch is gone, and the removal must
     follow neither. A folder of this user's, in a folder whose sticky bit
     lets no other user rename or remove what is in it, cannot be swapped
