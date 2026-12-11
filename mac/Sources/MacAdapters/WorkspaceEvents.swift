@@ -114,8 +114,11 @@ public final class WorkspaceEvents: NSObject, MacEvents, @unchecked Sendable {
         for (name, event) in notices {
             let token = centre.addObserver(forName: name, object: nil, queue: nil) {
                 [weak self] notice in
+                // Posted on the main thread, so its window is only touched
+                // there.
+                nonisolated(unsafe) let object = notice.object
                 MainActor.assumeIsolated {
-                    guard let window = notice.object as? NSWindow, !(window is NSPanel) else {
+                    guard let window = object as? NSWindow, !(window is NSPanel) else {
                         return
                     }
                     self?.heard(event(window))

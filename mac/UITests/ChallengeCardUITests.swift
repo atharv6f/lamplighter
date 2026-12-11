@@ -1,6 +1,7 @@
 // The UI test: the trial app started on a fixture through the scripted link,
 // driven as the owner would drive it. Starting a chat is answered with a
-// challenge; a key pressed on the new card sends nothing, before the card's
+// challenge, whose card is kept as a picture; a key pressed on the new card
+// sends nothing, before the card's
 // second and after; Apple's accessibility audit finds nothing on the card's
 // page; and a click on "Confirm" starts the chat.
 
@@ -31,6 +32,10 @@ final class ChallengeCardUITests: XCTestCase {
 
         let confirm = app.buttons["Confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: drawn))
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = "challenge_card"
+        picture.lifetime = .keepAlways
+        add(picture)
         pressReturnAndSpace(in: app)
         XCTAssertTrue(confirm.exists, "A key confirmed the challenge before its second")
 
