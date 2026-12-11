@@ -1,0 +1,41 @@
+// The bands' words: the canvas's, with the counts, times and caps of the
+// store, and one run said as one.
+
+import Core
+import Foundation
+import LinkRecords
+import Testing
+
+private let london = DrawingZone(ownerZone: "Europe/London")
+private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
+
+@Test func theBandsSayTheCanvasWordsWithTheStoresFacts() {
+    let alive = Time(Date(timeIntervalSince1970: 1_796_825_760))
+    #expect(
+        ShellBand.reader(lastAlive: alive).words(in: kolkata).text
+            == "Lamplighter is not running. It was last alive at 19:46. You are reading saved history."
+    )
+    #expect(
+        ShellBand.reading(runs: 2).words(in: london).text
+            == "Lamplighter is back. It is checking 2 runs that were cut off, so that nothing is done twice. Your messages are kept and answered after that."
+    )
+    #expect(
+        ShellBand.trial(cap: 1_000_000, capRuns: 400).words(in: london).text
+            == "Trial copy. Its own data, chats and caps: $1.00 and 400 runs a day. Nothing here touches your real Lamplighter."
+    )
+}
+
+@Test func oneRunAndOneMessageAreSaidAsOne() {
+    #expect(
+        ShellBand.reading(runs: 1).words(in: london).text.contains(
+            "checking 1 run that was cut off"))
+    let facts = SafeModeFacts(
+        since: Time(Date(timeIntervalSince1970: 1_796_825_520)), keptMessages: 1)
+    #expect(
+        ShellBand.safeMode(facts).words(in: london).text
+            == "Safe mode. Lamplighter takes your messages but does no work. Since 14:12 it has kept 1 message."
+    )
+    #expect(
+        ShellBand.safeMode(nil).words(in: london).text
+            == "Safe mode. Lamplighter takes your messages but does no work.")
+}
