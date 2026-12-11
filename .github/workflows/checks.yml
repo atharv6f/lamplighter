@@ -234,12 +234,13 @@ jobs:
         working-directory: mac
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp
+      - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests
       - run: swift build --explicit-target-dependency-import-check error
       - run: swift test --explicit-target-dependency-import-check error
 
   # The whole Mac app on the Xcode the owner's Mac has: the package's build
-  # and tests, then both apps through the Xcode project that XcodeGen makes.
+  # and tests, then both apps through the Xcode project that XcodeGen makes,
+  # the checks on the built apps, and the UI test on the trial app.
   # Five macOS jobs run at once for the account, shared by every pull
   # request, so `make mac-check` stops at the first error.
   mac-app:
@@ -253,6 +254,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
       - run: make mac-check
+      - run: make mac-ui-test
       # The gallery draws each part and compares it with its saved picture.
       # The picture library writes a missing picture in its place and a
       # differing one under SNAPSHOT_ARTIFACTS; both are uploaded, so a
