@@ -23,6 +23,16 @@ public enum MadeUp {
             ["id": .string(id), "session": .string(session), "ending": text(ending)])
     }
 
+    /// A question with fields set beyond the made-up ones, as the contract
+    /// writes them.
+    public static func question(_ id: String, session: String, with fields: [String: Json])
+        -> Question
+    {
+        record(
+            questionBase,
+            fields.merging(["id": .string(id), "session": .string(session)]) { given, _ in given })
+    }
+
     /// A message that waits in a session.
     public static func waiting(_ message: String, session: Session) -> WaitingMessage {
         let item: MessageItem = record(messageBase, ["id": .string(message)])
