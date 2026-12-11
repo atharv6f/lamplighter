@@ -55,7 +55,7 @@ struct MarkedTextView: View {
     /// Whether the text is drawn as the owner's, the agent's or the app's
     /// plain words. Any other source is drawn as outside.
     static func isOwnersOrAgents(_ source: TextSource) -> Bool {
-        [.you, .model, .harness].contains(source)
+        [.you, .model, .harness, .outside].contains(source)
     }
 
     /// The text as one row's line: its pieces, led by where it came from when

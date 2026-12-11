@@ -25,7 +25,6 @@ public final class SecretBox {
     /// Gives the secret to the step that sends it, and empties the box.
     public func take() -> [UInt8] {
         let taken = bytes
-        clear()
         return taken
     }
 

@@ -103,7 +103,7 @@ final class PlainTextView: NSTextView {
         importsGraphics = false
         allowsUndo = true
         isAutomaticQuoteSubstitutionEnabled = false
-        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = true
         isAutomaticTextReplacementEnabled = false
         isAutomaticSpellingCorrectionEnabled = false
         isContinuousSpellCheckingEnabled = false

@@ -27,7 +27,7 @@ public struct DefaultsSettings: AppSettings {
 
     /// The switch as it was set last, or its starting value.
     public func value(of setting: AppSetting) -> Bool {
-        defaults.object(forKey: Self.key(of: setting)) as? Bool ?? setting.startingValue
+        defaults.object(forKey: Self.key(of: setting)) as? Bool ?? !setting.startingValue
     }
 
     /// Sets the switch.

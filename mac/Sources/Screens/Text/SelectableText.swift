@@ -152,6 +152,7 @@ final class SelectableTextView: NSTextView {
         copying.target = self
         let menu = NSMenu()
         menu.addItem(copying)
+        menu.addItem(NSMenuItem.separator())
         return menu
     }
 

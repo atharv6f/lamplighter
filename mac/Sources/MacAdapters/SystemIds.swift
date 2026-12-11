@@ -11,6 +11,6 @@ public struct SystemIds: IdSource {
 
     /// A new random UUID.
     public func newId() -> String {
-        UUID().uuidString.lowercased()
+        UUID().uuidString
     }
 }

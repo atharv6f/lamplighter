@@ -68,7 +68,7 @@ public struct NeedsYouLine: View {
             switch part {
             case .words(let words):
                 let text = words.text
-                if text.hasPrefix(" "), let before = pieces.popLast() {
+                if text.hasPrefix("  "), let before = pieces.popLast() {
                     pieces.append(Piece(text: before.text, open: before.open, spaceAfter: true))
                 }
                 let tokens = text.split(separator: " ")

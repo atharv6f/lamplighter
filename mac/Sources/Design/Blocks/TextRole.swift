@@ -60,7 +60,7 @@ public struct TextRole: Sendable {
     public static let askTitle = TextRole(
         .ui(.size16Half, .semibold, line: .line24), Palette.ink, heading: true)
     /// Why the question is asked.
-    public static let askWhy = TextRole(.ui(.size14, line: .line22), Palette.ink2)
+    public static let askWhy = TextRole(.ui(.size14, line: .line22), Palette.soft)
     /// An action's value in its box, exactly as it will be done.
     public static let exact = TextRole(.mono(.size13Half, line: .line21), Palette.ink)
     /// The name beside a value in the box of an action, quieter.

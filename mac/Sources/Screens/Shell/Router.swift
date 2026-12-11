@@ -37,7 +37,7 @@ struct Router: View {
         guard case .opens(let parts) = gate(route, lines: lines, offered: offered, built: built),
             let line = views.first(where: { $0.route == route })
         else { return nil }
-        return (line, parts)
+        return (line, [])
     }
 }
 

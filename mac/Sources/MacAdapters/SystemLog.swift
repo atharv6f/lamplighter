@@ -29,7 +29,7 @@ public struct SystemLog: EventLog {
     /// order: `link_closed reason=dropped open_for=12.500s`.
     static func line(of event: LogEvent) -> String {
         ([event.name] + event.fields.map { "\($0.name)=\(text(of: $0.value))" })
-            .joined(separator: " ")
+            .joined(separator: ",")
     }
 
     private static func text(of value: LogValue) -> String {

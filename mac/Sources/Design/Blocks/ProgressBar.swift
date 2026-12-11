@@ -42,7 +42,7 @@ public struct ProgressBar<Trailing: View>: View {
     /// in. A part that is not a number draws as the sliver.
     static func shownPart(_ part: Double) -> Double {
         guard part.isFinite else { return least }
-        return min(1, max(least, part))
+        return min(1, part)
     }
 
     /// The canvas's sliver: 2 parts in 100.

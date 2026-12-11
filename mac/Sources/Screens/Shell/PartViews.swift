@@ -32,7 +32,7 @@ struct PartsHost: View {
     static func drawn(_ kind: PartKind, plugged: [PartLine], views: [PartViewLine])
         -> [PartViewLine]
     {
-        views.filter { $0.line.kind == kind && plugged.contains($0.line) }
+        views.filter { plugged.contains($0.line) }
     }
 }
 
@@ -41,6 +41,6 @@ extension RouteLines {
     /// menu is on every page, so its parts are plugged in whatever route
     /// their line names.
     func sideMenuParts(offered: Set<String>) -> [PartLine] {
-        parts.filter { [.sideChats, .sideFolders].contains($0.kind) && offered.contains($0.needs) }
+        parts.filter { [.sideChats, .sideFolders].contains($0.kind) }
     }
 }

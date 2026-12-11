@@ -71,7 +71,7 @@ public struct DiskFacts: FileFacts {
             guard let cut = current.lastIndex(of: "/") else { break }
             current = cut == current.startIndex ? "/" : String(current[..<cut])
         }
-        return paths + ["/"]
+        return paths
     }
 
     private static func withoutTrailingSlash(_ path: String) -> String {

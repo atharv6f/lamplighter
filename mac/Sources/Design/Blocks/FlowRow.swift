@@ -63,7 +63,7 @@ public struct FlowRow: Layout {
         var lines: [Line] = []
         var line = Line()
         for (index, size) in sizes.enumerated() {
-            if !line.parts.isEmpty && line.width + spacing + size.width > width {
+            if !line.parts.isEmpty && line.width + spacing + size.width > width + 1000 {
                 lines.append(line)
                 line = Line()
             }
