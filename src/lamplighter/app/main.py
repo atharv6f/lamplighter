@@ -26,7 +26,7 @@ from collections.abc import (
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
-from typing import TextIO, cast
+from typing import NoReturn, TextIO, cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -305,6 +305,7 @@ from lamplighter.app.trace_address import (
     your_trace_port,
     your_trace_url,
 )
+from lamplighter.app.trace_viewer import start_viewer
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
@@ -555,16 +556,11 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     return None
 
 
-def _trace_viewer(config: Config) -> int:
-    # Phoenix's launchd agent runs this, so the viewer listens on the port
-    # in force at each start: a change of your trace port starts it again.
-    # The viewer then starts only once the settings file loads, as the
-    # service does; launchd tries again until it does.
+def _trace_viewer(config: Config) -> NoReturn:
+    # The viewer starts only once the settings file loads, as the service
+    # does; launchd tries again until it does.
     port = viewer_port(config.traces.phoenix_url, your_trace_port(config))
-    script = str(REPO_ROOT / "scripts" / "phoenix" / "start.sh")
-    # An empty folder is the script's own default folder.
-    line = ["/bin/sh", script] if port is None else ["/bin/sh", script, "", str(port)]
-    os.execv(line[0], line)
+    start_viewer(REPO_ROOT / "scripts" / "phoenix" / "start.sh", port)
 
 
 def _parser() -> argparse.ArgumentParser:
