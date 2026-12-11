@@ -10,7 +10,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters import ScriptedReply, SystemClock
+from lamplighter.adapters.builtin_tools import closed_web
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.adapters.telegram.text import REPEAT_LINE
 from lamplighter.app import service as service_module
@@ -18,6 +19,7 @@ from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.child_tools import OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
+from lamplighter.app.main import builtin_tooling
 from lamplighter.app.owner import Owner
 from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.app.service import (
@@ -52,6 +54,7 @@ from lamplighter.ports import (
 from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import assistant_turns
 from tests.no_reader import only_reader
+from tests.open_handles import handles_on
 from tests.service_kit import (
     PID,
     Served,
@@ -94,6 +97,33 @@ def test_a_message_on_telegram_is_answered_and_a_polite_stop_exits_0(
     assert starts_in(made.folder) == []
     # The revision it ran is left for `loop try` to read.
     assert service_revision(made.folder) == made.parts.code_revision
+
+
+def test_a_stop_closes_every_handle_the_tools_held_on_the_work_folder(
+    short_tmp: Path,
+) -> None:
+    # The real tools of each config, as `main` builds them, which hold the
+    # work folder open from the moment they are made.
+    made = served(short_tmp)
+
+    def tooling(config: Config, blobs: BlobStore) -> Tooling:
+        return builtin_tooling(config, SystemClock(), closed_web())(blobs)
+
+    parts = dataclasses.replace(made.parts, tooling=tooling, private_tooling=tooling)
+    work = Path(made.config.tools.work_dir)
+    held: list[int] = []
+
+    async def answered_then_stopped() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        held.append(handles_on(work))
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(answered_then_stopped()) == 0
+    assert held[0] > 0
+    assert handles_on(work) == 0
 
 
 def test_a_revision_that_cannot_be_saved_exits_74_before_the_stores_open(

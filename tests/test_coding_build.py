@@ -1,6 +1,7 @@
 """Main builds coding sessions' parts from `[code]`, or says why there are none."""
 
 import asyncio
+import contextlib
 import dataclasses
 import errno
 import os
@@ -44,6 +45,7 @@ from lamplighter.ports import (
     ToolResult,
     WorkspaceHandle,
 )
+from tests.closed_at_end import close_at_end
 from tests.stub_tools import StubTools
 from tests.test_connector_approval import copy_text
 from tests.test_connector_file import HTTP_FILE
@@ -109,9 +111,10 @@ def made_in(
     blobs: BlobStore,
     handle: WorkspaceHandle,
 ) -> CopyTooling:
-    """The tools `build` makes in a copy whose folder is there."""
+    """The tools `build` makes in a copy whose folder is there, closed at the end."""
     made = build(config, blobs, handle)
     assert not isinstance(made, Failure), made
+    close_at_end(made.close)
     return made
 
 
@@ -263,7 +266,8 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
     # The copy's wall is not the work folder's: it has its own profiles,
     # and it takes a command in the copy and refuses one in the work folder.
     plain = main.builtin_tooling(config, SystemClock(), lookups())
-    work_wall = plain(InMemoryBlobStore(1_000)).executor.wall()
+    with contextlib.closing(plain(InMemoryBlobStore(1_000))) as work_tools:
+        work_wall = work_tools.executor.wall()
     assert shown.executor.wall()["profile_sha256"] != work_wall["profile_sha256"]
     assert OUTSIDE not in ran_in(shown, handle.folder).message
     assert OUTSIDE in ran_in(shown, config.tools.work_dir).message

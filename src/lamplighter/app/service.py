@@ -662,7 +662,18 @@ class _Service:
             # and commands running, which must not outlive the stores.
             _kill_all(self._toolings)
             await _cancel(tasks.values(), self._parts.clock)
+            self._close_tools()
             await _close_connectors(self._toolings, self._parts.clock)
+
+    def _close_tools(self) -> None:
+        # Each config's tools, and each copy's kept tools, hold handles on
+        # their folders. A cut-off call whose thread still runs keeps the
+        # handles of its own walk, and a walk that starts after is refused.
+        for tooling in self._toolings:
+            tooling.close()
+        if self._copies is not None:
+            for copies in self._copies:
+                copies.close_all()
 
     def _built(
         self, link: TerminalLink, coding: CodingBuild | NoCoding

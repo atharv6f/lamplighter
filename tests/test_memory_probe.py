@@ -124,6 +124,8 @@ class Probing:
         self.seed = self.set_file.parent / "seed"
         self.seed.mkdir()
         self.model = ModelByRequest(oracle)
+        # The attempts' tools built and not yet closed.
+        self.tools_open = 0
         self.errors = io.StringIO()
         self.out = io.StringIO()
         # In a folder of its own, since a tool folder may not lie in the
@@ -168,7 +170,13 @@ class Probing:
                 tools = BuiltinTools(
                     config.tools, blobs, wall, clock, closed_web(), (), copies=None
                 )
-                return Tooling(tools, wall)
+                self.tools_open += 1
+
+                def close() -> None:
+                    tools.close()
+                    self.tools_open -= 1
+
+                return Tooling(tools, wall, close=close)
 
             return build
 
@@ -296,6 +304,8 @@ def test_every_attempt_has_a_store_of_its_own_and_none_is_kept(
     assert len(firsts) == 8
     assert list(probing.folder.iterdir()) == []
     assert not Path(probing.config.store.dir).exists()
+    # One process runs every attempt, so each closed its tools as it ended.
+    assert probing.tools_open == 0
 
 
 def test_a_private_seed_item_stops_the_run_before_any_model_call(

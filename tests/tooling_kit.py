@@ -57,13 +57,14 @@ def undoing_tooling_for(
     """Give the tools of `tooling_for`, and the built-in undoer on the work folder.
 
     It is for a chat or a service, which make the work folder before they
-    build their tools, as the undoer opens it then.
+    build their tools, as the undoer opens it then. Closing the tools closes
+    the undoer's handle on the folder.
     """
     given = tooling_for(config, tools, answer)
 
     def build(blobs: BlobStore) -> Tooling:
         undoer = BuiltinUndoer(config.tools.work_dir, blobs)
-        return dataclasses.replace(given(blobs), undoer=undoer)
+        return dataclasses.replace(given(blobs), undoer=undoer, close=undoer.close)
 
     return build
 

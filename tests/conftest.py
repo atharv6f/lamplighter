@@ -1,4 +1,4 @@
-"""What every test shares: no real own folder or screen, and settings put back.
+"""What every test shares: no real own folder or screen, settings put back, kits closed.
 
 A command run through `main` puts the scrubbing handler on the root logger,
 replaces `sys.excepthook` and sets the umask, once per process as a real
@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app import config, main
+from tests.closed_at_end import close_all
 from tests.own_folder_guard import guarded_own_context
 
 
@@ -127,6 +128,12 @@ def _logging_put_back() -> Iterator[None]:
     for name, was in quiet.items():
         logging.getLogger(name).setLevel(was)
     sys.excepthook = hook
+
+
+@pytest.fixture(autouse=True)
+def _kits_closed() -> Iterator[None]:
+    yield
+    close_all()
 
 
 @pytest.fixture
