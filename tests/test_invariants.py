@@ -256,7 +256,7 @@ def _service_log() -> tuple[Event, ...]:
 
 
 # The Mac's rows of the deleted session's notice and of a notice told,
-# and the phone's copy of that one.
+# and the phone's copy of that one, all sent as in a run that ended well.
 DELETED_NOTICE = deleted_notice(GONE, "/made/up/export")
 DOWN_NOTICE = Outbound(
     notice_out_id("made-up-notice"),
@@ -269,7 +269,7 @@ DOWN_COPY = dataclasses.replace(
     DOWN_NOTICE, out_id=phone_copy_out_id(DOWN_NOTICE.out_id), place="phone"
 )
 SERVICE_ROWS = tuple(
-    OutboxRow(out, "pending") for out in (DELETED_NOTICE, DOWN_NOTICE, DOWN_COPY)
+    OutboxRow(out, "sent") for out in (DELETED_NOTICE, DOWN_NOTICE, DOWN_COPY)
 )
 
 
