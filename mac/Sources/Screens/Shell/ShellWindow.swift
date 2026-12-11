@@ -8,13 +8,17 @@ import LinkRecords
 import SwiftUI
 
 /// Every area's route lines and view lines, gathered. Each area adds its own
-/// lines here when it lands, and a route with none says it needs a newer
+/// lines to its own files, and a route with none says it needs a newer
 /// Lamplighter.
 enum ShellLines {
     /// The route lines and part lines the gate reads.
-    static let routes = RouteLines(routes: HomeRoutes.lines, parts: [])
+    static let routes = areaLines
     /// The view of each route this build draws.
-    @MainActor static let views: [ViewLine] = [HomeView.line]
+    @MainActor static let views: [ViewLine] =
+        [HomeView.line] + ChatViews.lines + QuestionsViews.lines + ChatsInOrderViews.lines
+        + ActivityViews.lines + JobsViews.lines + MemoryViews.lines + ConnectionsViews.lines
+        + SkillsViews.lines + SettingsViews.lines + StatusViews.lines + SetUpViews.lines
+        + MenuBarViews.lines + DeveloperViews.lines + SignedConfirmationViews.lines
 }
 
 /// The main window's shell.
