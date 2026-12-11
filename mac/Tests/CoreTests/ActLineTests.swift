@@ -51,7 +51,9 @@ import Testing
 @Test func onlyTheActRunnersFilesNameTheFunctionForActs() throws {
     var senders: Set<String> = []
     for target in try targetFolders() {
-        for file in swiftFiles(of: target) where try source(of: file).contains("sendAct") {
+        // The whole word, since AppKit's `sendAction(on:)` holds the name.
+        for file in swiftFiles(of: target)
+        where try source(of: file).range(of: #"\bsendAct\b"#, options: .regularExpression) != nil {
             senders.insert(file)
         }
     }
