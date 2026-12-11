@@ -28,5 +28,9 @@ CLAUDE.local.md
 # The sign-in window's Playwright, which npm ci installs
 browser/sign_in/node_modules/
 
+# The Mac app's build folders
+mac/.build/
+mac/.swiftpm/
+
 # macOS
 .DS_Store

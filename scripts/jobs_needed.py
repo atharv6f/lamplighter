@@ -35,6 +35,12 @@ BENCH_CODE = (
     "src/lamplighter/app/bench_",
     "src/lamplighter/app/task_",
 )
+# The Mac app's own folder. Nothing of the service, its tasks or its
+# simulation reads it.
+MAC = "mac/"
+# The only tests the Mac app reads: the Python fake it is tested against and
+# the conversations recorded with it.
+APP_TESTS = "tests/owner_link/"
 
 
 def is_doc(name: str) -> bool:
@@ -54,21 +60,36 @@ def leaves_tasks_alone(name: str) -> bool:
     """
     if name.startswith("src/"):
         return not name.startswith(BENCH_CODE)
-    return is_doc(name) or name.startswith("tests/") or name == "pyproject.toml"
+    return is_doc(name) or name.startswith(("tests/", MAC)) or name == "pyproject.toml"
+
+
+def leaves_mac_alone(name: str) -> bool:
+    """Say whether a change to the file cannot change what the Mac app's checks find.
+
+    The app is built from its own folder and the contract's schema, and its
+    tests read the Python fake and its recorded conversations. The service's
+    code, the tasks and the service's other tests it never reads.
+    """
+    if name.startswith("tests/"):
+        return not name.startswith(APP_TESTS)
+    return is_doc(name) or name.startswith(("src/", "bench/"))
 
 
 def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     """Give, for each job a pull request can skip, whether these changes need it.
 
-    `containers` runs the product, so any file but a doc needs it.
-    `simulation` runs it too, and reads no task. `bench` checks every
-    task, which only a change to a task or to the bench can break.
+    `containers` runs the product, so any file but a doc or the Mac app
+    needs it. `simulation` runs it too, and reads no task. `bench` checks
+    every task, which only a change to a task or to the bench can break.
+    `mac-core` builds and tests the Mac app's portable code on Linux.
     """
-    changed = [name for name in names if not is_doc(name)]
+    names = list(names)
+    service = [name for name in names if not is_doc(name) and not name.startswith(MAC)]
     return {
-        "containers": bool(changed),
-        "simulation": any(not name.startswith(TASKS) for name in changed),
-        "bench": any(not leaves_tasks_alone(name) for name in changed),
+        "containers": bool(service),
+        "simulation": any(not name.startswith(TASKS) for name in service),
+        "bench": any(not leaves_tasks_alone(name) for name in names),
+        "mac-core": any(not leaves_mac_alone(name) for name in names),
     }
 
 
