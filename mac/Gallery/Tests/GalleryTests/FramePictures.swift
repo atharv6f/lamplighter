@@ -18,8 +18,9 @@ private let mainFixture = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .appendingPathComponent("Fixtures/screens/Main.json")
 
-/// The window at the end of the trail of pages given.
-@MainActor private func window(after trail: [Route]) throws -> some View {
+/// The window's frame at the end of the trail of pages given, holding the
+/// main page's made-up records.
+@MainActor func mainFrame(after trail: [Route]) throws -> ShellFrame {
     let fixture = try Fixture(contentsOf: mainFixture)
     let clock = HandClock(startingAt: fixture.now.date)
     let source = Source(
@@ -32,10 +33,14 @@ private let mainFixture = URL(fileURLWithPath: #filePath)
     for route in trail.dropFirst() {
         navigation.open(route)
     }
-    let frame = ShellFrame(
+    return ShellFrame(
         source: source, shell: .main, state: .serving, main: source, acts: nil,
         navigation: navigation, clock: clock)
-    return ShellWindow.picture(of: frame).frame(height: 900)
+}
+
+/// The window at the end of the trail of pages given.
+@MainActor private func window(after trail: [Route]) throws -> some View {
+    ShellWindow.picture(of: try mainFrame(after: trail)).frame(height: 900)
 }
 
 @MainActor @Test func theSettingsFrameOnAnEntrysOwnPage() throws {
