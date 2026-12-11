@@ -25,6 +25,8 @@ jobs:
       containers: ${{ steps.needed.outputs.containers }}
       simulation: ${{ steps.needed.outputs.simulation }}
       bench: ${{ steps.needed.outputs.bench }}
+      mac: ${{ steps.needed.outputs.mac }}
+      mac-app-next: ${{ steps.needed.outputs.mac-app-next }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,3 +184,47 @@ jobs:
           path: tests/sim/found/new/
           if-no-files-found: ignore
           retention-days: 30
+
+  # The Mac app's portable targets, built and tested on Linux in the Swift
+  # image, named by its digest so it cannot change under the job. The build
+  # refuses an import of a target the manifest did not name. The image has
+  # no Python and no `make`, so the job calls `swift` itself.
+  mac-core:
+    needs: changes
+    if: needs.changes.outputs.mac != 'no'
+    runs-on: ubuntu-latest
+    container: swift:6.3@sha256:e8632d8862bd2a9d81c71a1a64f573debfafd2648054ff2c5eceb42a938ab10e
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp
+      - run: swift build --explicit-target-dependency-import-check error
+      - run: swift test --explicit-target-dependency-import-check error
+
+  # The whole Mac app on the Xcode the owner's Mac has: the package's build
+  # and tests, then both apps through the Xcode project that XcodeGen makes.
+  # Five macOS jobs run at once for the account, shared by every pull
+  # request, so `make mac-check` stops at the first error.
+  mac-app:
+    needs: changes
+    if: needs.changes.outputs.mac != 'no'
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: xcodebuild -version
+      - run: make mac-check
+
+  # The same on the newest Xcode 27, so the next macOS breaks a build here
+  # before it breaks the app. nightly.yml runs it too.
+  mac-app-next:
+    needs: changes
+    if: needs.changes.outputs.mac-app-next != 'no'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: xcodebuild -version
+      - run: make mac-check
