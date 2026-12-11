@@ -17,7 +17,6 @@ from lamplighter.ports import RUN_STARTED, Clock, Event, EventLog, Failure, utc_
 
 # How many events one read of the log gives while the tally catches up.
 _PAGE = 1_000
-_UTC = ZoneInfo("UTC")
 _ONE_DAY = timedelta(days=1)
 
 
@@ -53,7 +52,7 @@ class DayCount:
     micro_dollars: int
     runs: int
     unpriced: int
-    zone: str = "UTC"
+    zone: str
 
 
 NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
@@ -137,11 +136,6 @@ def next_midnight(day: str, zone: ZoneInfo) -> str:
     return utc_text(instant)
 
 
-def utc_day_zone() -> ZoneInfo:
-    """Give UTC, whose midnight starts the day unless you ask for your own."""
-    return _UTC
-
-
 class DailyCaps:
     """Today's caps, read from every session's events as they are saved.
 
@@ -167,7 +161,7 @@ class DailyCaps:
         clock: Clock,
         daily_dollars: float,
         daily_runs: int,
-        day_zone: Callable[[], ZoneInfo] = utc_day_zone,
+        day_zone: Callable[[], ZoneInfo],
     ) -> None:
         """Count from the start of the log, at the first call.
 

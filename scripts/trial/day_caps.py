@@ -1,26 +1,28 @@
-"""Whether this UTC day's caps let a run the trial starts now call a model.
+"""Whether this day's caps let a run the trial starts now call a model.
 
 A run past a daily cap ends at once with the cap's notice, before any
 model call. A session judged on what its runs do then shows nothing: its
 kills land with no run open, and each reply it times is the notice. The
 day's spend counts every run of the store, whichever settings file made
-it, so a day of hosted runs can leave a local session no room.
+it, so a day of hosted runs can leave a local session no room. The day
+is the one the trial's service counts: UTC's, or the one that turns at
+midnight in the zone its owner file asks for.
 """
 
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.sqlite import SqliteEventLog, open_read_only
 from lamplighter.app.config import Config
+from lamplighter.app.owner import Owner, day_zone, read_owner
 from lamplighter.core import UPCASTERS, DailyCaps, DayCount
 from lamplighter.ports import Clock, Failure
 
 # How long a read waits on a write of the running trial.
 READ_TIMEOUT_S = 5.0
 STATE_FILE = "state.db"
-# What waits out a cap: the day's count starts again at midnight UTC.
-AFTER_MIDNIGHT = "start the session after 00:00 UTC, when the day starts again."
 _AT_ONCE = "each run would end at once, with no model call."
 
 
@@ -56,7 +58,10 @@ def day_cap_reached(config: Config, clock: Clock) -> NoRoom | None:
     try:
         log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
         service = config.service
-        caps = DailyCaps(log, clock, service.daily_dollars, service.daily_runs)
+        zone = _day_zone(Path(config.store.dir))
+        caps = DailyCaps(
+            log, clock, service.daily_dollars, service.daily_runs, lambda: zone
+        )
         used = asyncio.run(caps.used())
     finally:
         connection.close()
@@ -67,19 +72,39 @@ def day_cap_reached(config: Config, clock: Clock) -> NoRoom | None:
     return _reached(used, caps.caps)
 
 
+def after_midnight(zone: str) -> str:
+    """Give what waits out a cap: the day's count starts again at its midnight."""
+    if zone == "UTC":
+        return "start the session after 00:00 UTC, when the day starts again."
+    return f"start the session after midnight, {zone} time, when the day starts again."
+
+
+def _day_zone(folder: Path) -> ZoneInfo:
+    # As the service does, a file that does not read counts the UTC day.
+    owner = read_owner(folder)
+    return day_zone(Owner() if isinstance(owner, Failure) else owner)
+
+
+def _day_named(zone: str) -> str:
+    return "this UTC day" if zone == "UTC" else f"this day in {zone}"
+
+
 def _reached(used: DayCount, caps: tuple[int, int]) -> NoRoom | None:
     spent, started = used.micro_dollars, used.runs
     most_spent, most_started = caps
     if spent >= most_spent:
         why = (
-            f"The trial has spent {_dollars(spent)} this UTC day,"
+            f"The trial has spent {_dollars(spent)} {_day_named(used.zone)},"
             f" and its cap is {_dollars(most_spent)}: {_AT_ONCE}"
         )
-        return NoRoom(why, AFTER_MIDNIGHT)
+        return NoRoom(why, after_midnight(used.zone))
     # The runs cap lets the run that reaches it start, and stops the next.
     if started >= most_started:
-        why = f"The trial has started {started} runs this UTC day, its cap: {_AT_ONCE}"
-        return NoRoom(why, AFTER_MIDNIGHT)
+        why = (
+            f"The trial has started {started} runs {_day_named(used.zone)},"
+            f" its cap: {_AT_ONCE}"
+        )
+        return NoRoom(why, after_midnight(used.zone))
     return None
 
 

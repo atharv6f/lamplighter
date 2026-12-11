@@ -94,7 +94,7 @@ def test_a_rehearsal_s_run_is_not_counted_but_its_spend_is() -> None:
     tally = DayTally(UTC_ZONE)
     shadow = event(RUN_STARTED, f"{DAY}T07:00:00.000Z", {"trigger": "shadow"})
     tally.add([started(DAY), started(DAY), shadow, shadow, reply(DAY, 7)])
-    assert tally.used(DAY) == DayCount(DAY, 7, RUNS, 0)
+    assert tally.used(DAY) == DayCount(DAY, 7, RUNS, 0, "UTC")
     assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
 
 
@@ -103,7 +103,7 @@ def test_a_compaction_summary_is_paid_for_like_a_reply() -> None:
     tally.add([reply(DAY, CAP - 1)])
     summary = event(COMPACTION, f"{DAY}T07:00:00.000Z", {"cost_micro_dollars": 1})
     tally.add([summary])
-    assert tally.used(DAY) == DayCount(DAY, CAP, 0, 0)
+    assert tally.used(DAY) == DayCount(DAY, CAP, 0, 0, "UTC")
     assert tally.reached(DAY, CAP, RUNS) == SPENT
 
 
@@ -165,19 +165,19 @@ def test_the_caps_count_every_event_saved_since_the_last_call() -> None:
     async def scene() -> None:
         clock = FakeClock()
         log = InMemoryEventLog({}, 200_000)
-        caps = DailyCaps(log, clock, daily_dollars=0.03, daily_runs=RUNS)
+        caps = DailyCaps(log, clock, 0.03, RUNS, lambda: UTC_ZONE)
         assert await caps() == NONE_REACHED
         # More than one page of the log's tail, so the tally reads on.
         await save(log, clock, 2_999, 10)
         assert await caps() == HALF
         await save(log, clock, 1, 10)
         assert await caps() == SPENT
-        assert await caps.used() == DayCount(DAY, CAP, 0, 0)
+        assert await caps.used() == DayCount(DAY, CAP, 0, 0, "UTC")
         assert caps.caps == (CAP, RUNS)
         # The UTC day turns over with nothing new saved.
         clock.wall += timedelta(days=1)
         assert await caps() == NONE_REACHED
-        assert await caps.used() == DayCount(DAY_AFTER, 0, 0, 0)
+        assert await caps.used() == DayCount(DAY_AFTER, 0, 0, 0, "UTC")
 
     asyncio.run(scene())
 
@@ -191,7 +191,9 @@ class FailingTail(InMemoryEventLog):
 
 def test_a_failure_of_the_log_is_returned() -> None:
     async def scene() -> None:
-        caps = DailyCaps(FailingTail({}, 200_000), FakeClock(), 0.03, RUNS)
+        caps = DailyCaps(
+            FailingTail({}, 200_000), FakeClock(), 0.03, RUNS, lambda: UTC_ZONE
+        )
         reached = await caps()
         assert isinstance(reached, Failure)
         assert reached.message == "made up"
@@ -205,11 +207,13 @@ def test_a_model_call_with_no_price_is_counted_apart_and_costs_nothing() -> None
     compaction = event(COMPACTION, f"{DAY}T07:00:00.000Z")
     tally.add([reply(DAY, 5), event(MODEL_RESPONSE, f"{DAY}T07:00:00.000Z")])
     tally.add([compaction, reply(DAY, 0)])
-    assert tally.used(DAY) == DayCount(DAY, micro_dollars=5, runs=0, unpriced=2)
+    assert tally.used(DAY) == DayCount(
+        DAY, micro_dollars=5, runs=0, unpriced=2, zone="UTC"
+    )
     # A new day counts again from none.
     tally.add([reply(DAY_AFTER, 1)])
     assert tally.used(DAY_AFTER) == DayCount(
-        DAY_AFTER, micro_dollars=1, runs=0, unpriced=0
+        DAY_AFTER, micro_dollars=1, runs=0, unpriced=0, zone="UTC"
     )
 
 

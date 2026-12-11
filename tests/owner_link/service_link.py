@@ -114,7 +114,7 @@ def service_link(world: ServiceWorld) -> LinkService:
         places=channels,
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
-        caps=DailyCaps(loop.log, loop.clock, 3.0, 100),
+        caps=DailyCaps(loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
         sender=Sender(
