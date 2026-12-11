@@ -57,7 +57,7 @@ private let galleryFolder = URL(fileURLWithPath: #filePath)
 
 /// A page of the gallery: the samples on the canvas's white, with room round
 /// them, one under another.
-func whitePage<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+@MainActor func whitePage<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: 20, content: content)
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
