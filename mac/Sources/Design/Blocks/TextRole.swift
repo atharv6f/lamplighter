@@ -53,6 +53,18 @@ public struct TextRole: Sendable {
         .ui(.size12Half, .medium, line: .line18), Palette.ink3)
     /// A quiet word at the right of a group's label.
     public static let groupNote = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+    /// The title of a question card.
+    public static let askTitle = TextRole(
+        .ui(.size16Half, .semibold, line: .line24), Palette.ink, heading: true)
+    /// Why the question is asked.
+    public static let askWhy = TextRole(.ui(.size14, line: .line22), Palette.ink2)
+    /// The rule that asked, in a question card's foot.
+    public static let askRule = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+    /// A step's words in the chat's list of steps.
+    public static let step = TextRole(.ui(.size13Half, line: .line21), Palette.ink)
+    /// A step's number or size, a step quieter.
+    public static let stepAside = TextRole(
+        .ui(.size13Half, line: .line21), Palette.ink3, oneLine: true)
     /// A link inside a page.
     public static let link = TextRole(
         .ui(.size13Half, .medium, line: .line22), Palette.ink2, oneLine: true)
