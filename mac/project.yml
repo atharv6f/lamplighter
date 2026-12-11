@@ -1,0 +1,52 @@
+# The Xcode project for the two apps, as text. XcodeGen turns it into
+# Lamplighter.xcodeproj, which is not checked in: `make mac-project` makes
+# it. The apps' code lives in the Swift package beside this file. Each app
+# target holds only its `main` file and its Info.plist.
+name: Lamplighter
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    # The hardened runtime stops other code from being put into the running
+    # app. It is on in every build, and no entitlement makes an exception.
+    ENABLE_HARDENED_RUNTIME: YES
+    # Signed for this Mac only ("-"). A build for the owner's Mac may name
+    # his own identity on the command line instead.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    # The app is not sandboxed: it must run the `lamplighter` command.
+    ENABLE_APP_SANDBOX: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  Lamplighter:
+    type: application
+    platform: macOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_NAME: Lamplighter
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Lamplighter.entitlements
+    scheme: {}
+
+  LamplighterTrial:
+    type: application
+    platform: macOS
+    sources: [TrialApp]
+    settings:
+      base:
+        PRODUCT_NAME: Lamplighter Trial
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.trial
+        INFOPLIST_FILE: TrialApp/Info.plist
+    scheme: {}

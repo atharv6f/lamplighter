@@ -1,0 +1,62 @@
+// The rule that keeps a press from landing by accident: a card's controls,
+// and a control in a row that sends an act, take a press only once a second
+// has passed since the card or row last appeared, moved or changed.
+
+import Observation
+import Ports
+
+/// Whether a card, or a control in a row, takes a press now.
+///
+/// The view reports the events; the count is kept here on the injected
+/// clock, so a test moves the time by hand. Each event starts the second
+/// again from zero, and a press before it has passed does nothing.
+@MainActor @Observable public final class Armed {
+    /// Whether a press is taken now.
+    public private(set) var isArmed = false
+
+    @ObservationIgnored private let clock: any Clock
+    @ObservationIgnored private var counting: Task<Void, Never>?
+
+    /// Makes the rule for one card or row, not armed until it appears.
+    public init(clock: any Clock) {
+        self.clock = clock
+    }
+
+    /// The card or row appeared.
+    public func appeared() {
+        startAgain()
+    }
+
+    /// The app's window became the front window. The click that brought it
+    /// there lands on a card that is not armed.
+    public func windowCameToFront() {
+        startAgain()
+    }
+
+    /// The card's or row's frame moved or changed size.
+    public func moved() {
+        startAgain()
+    }
+
+    /// The question, challenge or record under it changed.
+    public func recordChanged() {
+        startAgain()
+    }
+
+    /// The card or row is gone. Nothing counts until it appears again.
+    public func gone() {
+        counting?.cancel()
+        counting = nil
+        isArmed = false
+    }
+
+    private func startAgain() {
+        gone()
+        counting = Task { [weak self, clock] in
+            guard await clock.wait(seconds: Limits.armedAfterSeconds), !Task.isCancelled else {
+                return
+            }
+            self?.isArmed = true
+        }
+    }
+}

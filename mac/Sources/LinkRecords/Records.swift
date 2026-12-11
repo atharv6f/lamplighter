@@ -1,0 +1,5520 @@
+// swift-format-ignore-file
+// Written by scripts/owner_records_swift.py from contract/owner_link.json.
+// Do not edit it by hand: change the schema file and run `make records`.
+
+import Foundation
+
+/// One run of characters a reader cannot see, such as a zero-width space or a direction mark.
+/// Worked out by the core's own rule, so that every client spells them out the same way. The rule
+/// names a default-ignorable code point, a character of the categories Cc, Cf, Cs, Co or Cn, and
+/// any white space but the plain space. A record's plain strings, such as a name, a path, a host or
+/// a title, are given exactly as saved: the service never cleans them, because a cleaned path would
+/// not be the path a yes acts on, and it gives them no marks. A client spells out every character
+/// of that rule in them, as it does in a `MarkedText`.
+public struct Unseen: Codable, Sendable, Equatable {
+    /// Where it starts, counted in Unicode code points from 0.
+    public let start: Int
+
+    /// Where it ends, the first position after it.
+    public let end: Int
+
+    /// Its name, to show in its place. Example: ZERO WIDTH SPACE.
+    public let name: String
+
+    /// Makes the record from its fields.
+    public init(start: Int, end: Int, name: String) {
+        self.start = start
+        self.end = end
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case start
+        case end
+        case name
+    }
+}
+
+/// Any text that is shown to the owner, with who wrote it and what in it cannot be seen. No text
+/// crosses the link without these marks.
+public struct MarkedText: Codable, Sendable, Equatable {
+    /// The text itself, never formatted for a screen.
+    public let text: String
+
+    /// Who wrote it.
+    public let source: TextSource
+
+    /// The characters a reader cannot see. Empty when there are none.
+    public let unseen: [Unseen]
+
+    /// True when this is only the start of a longer text.
+    public let cut: Bool
+
+    /// Where the whole text is, when `cut` is true.
+    public let whole: BlobRef?
+
+    /// Makes the record from its fields.
+    public init(text: String, source: TextSource, unseen: [Unseen], cut: Bool, whole: BlobRef? = nil) {
+        self.text = text
+        self.source = source
+        self.unseen = unseen
+        self.cut = cut
+        self.whole = whole
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case source
+        case unseen
+        case cut
+        case whole
+    }
+}
+
+/// A saved body too large to send inside a record. `record.blob` reads it in pieces.
+public struct BlobRef: Codable, Sendable, Equatable {
+    /// The blob's id.
+    public let id: String
+
+    /// Its size.
+    public let bytes: Int
+
+    /// Makes the record from its fields.
+    public init(id: String, bytes: Int) {
+        self.id = id
+        self.bytes = bytes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case bytes
+    }
+}
+
+/// The `data` of every JSON-RPC error. A client decides what to do from `reason`, shows `message`,
+/// and reads `effect` before it tries again.
+public struct ErrorData: Codable, Sendable, Equatable {
+    /// The kind of failure.
+    public let kind: FailureKind
+
+    /// Whether anything changed.
+    public let effect: FailureEffect
+
+    /// A fixed name for exactly what was refused, from the list of reasons. A client that does not
+    /// know it falls back to `kind`.
+    public let reason: String
+
+    /// One or two sentences for the owner, written by the harness.
+    public let message: MarkedText
+
+    /// How long to wait before trying again, when the service knows.
+    public let retryAfterMs: Int?
+
+    /// Present with the reason `confirmation_needed`: what to show and what proof to bring.
+    public let challenge: Challenge?
+
+    /// More facts for the Developer page. No client depends on its shape.
+    public let detail: Json?
+
+    /// Makes the record from its fields.
+    public init(kind: FailureKind, effect: FailureEffect, reason: String, message: MarkedText, retryAfterMs: Int? = nil, challenge: Challenge? = nil, detail: Json? = nil) {
+        self.kind = kind
+        self.effect = effect
+        self.reason = reason
+        self.message = message
+        self.retryAfterMs = retryAfterMs
+        self.challenge = challenge
+        self.detail = detail
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case effect
+        case reason
+        case message
+        case retryAfterMs = "retry_after_ms"
+        case challenge
+        case detail
+    }
+}
+
+/// The service's request that the owner confirm one act. It is made for one act with one set of
+/// arguments and one state of what the act touches, and it is used once.
+public struct Challenge: Codable, Sendable, Equatable {
+    /// Its id. It is also the nonce: a proof names it and is good for nothing else.
+    public let id: ChallengeId
+
+    /// Press or strong. The service decides this, never the client.
+    public let level: ConfirmLevel
+
+    /// Why it is strong, when it is.
+    public let why: StrongReason?
+
+    /// What will happen, line by line, in the harness's own words. The client shows every line
+    /// before it takes the press.
+    public let statement: [MarkedText]
+
+    /// The proofs the service will take for it.
+    public let accepts: [ProofKind]
+
+    /// The exact text a `signature` proof signs, when `accepts` lists `signature`. The service
+    /// writes it from the challenge's id, the act's name, a hash of its arguments and the expiry,
+    /// so no client builds it.
+    public let sign: String?
+
+    /// After this the challenge is gone. No answer means no.
+    public let expiresAt: Time
+
+    /// Makes the record from its fields.
+    public init(id: ChallengeId, level: ConfirmLevel, why: StrongReason? = nil, statement: [MarkedText], accepts: [ProofKind], sign: String? = nil, expiresAt: Time) {
+        self.id = id
+        self.level = level
+        self.why = why
+        self.statement = statement
+        self.accepts = accepts
+        self.sign = sign
+        self.expiresAt = expiresAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case level
+        case why
+        case statement
+        case accepts
+        case sign
+        case expiresAt = "expires_at"
+    }
+}
+
+/// The owner's confirmation of one challenged act, sent with a repeat of the same act.
+public struct Confirm: Codable, Sendable, Equatable {
+    /// The challenge this answers.
+    public let challenge: ChallengeId
+
+    /// For a strong challenge, the proof. A press needs none: sending this record is the press.
+    public let proof: Proof?
+
+    /// Makes the record from its fields.
+    public init(challenge: ChallengeId, proof: Proof? = nil) {
+        self.challenge = challenge
+        self.proof = proof
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case challenge
+        case proof
+    }
+}
+
+/// The app's word that macOS confirmed the owner just now. The service cannot check it, so it stops
+/// accidents and a walk-up, not a program running as the owner.
+public struct PresenceProof: Codable, Sendable, Equatable {
+    /// `touch_id` or `mac_password`. Never a watch: the app asks macOS for biometry or the password
+    /// only.
+    public let by: String
+
+    /// Makes the record from its fields.
+    public init(by: String) {
+        self.by = by
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case by
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.by = try container.decode(String.self, forKey: .by)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("presence", forKey: .kind)
+        try container.encode(by, forKey: .by)
+    }
+}
+
+/// A signature over the challenge by the key the owner enrolled. The service checks it against the
+/// enrolled public key. New to build, and the form to move to.
+public struct SignatureProof: Codable, Sendable, Equatable {
+    /// The enrolled key's id.
+    public let key: String
+
+    /// The signature over the challenge's signing text, in base64.
+    public let signature: String
+
+    /// Makes the record from its fields.
+    public init(key: String, signature: String) {
+        self.key = key
+        self.signature = signature
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case key
+        case signature
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.key = try container.decode(String.self, forKey: .key)
+        self.signature = try container.decode(String.self, forKey: .signature)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("signature", forKey: .kind)
+        try container.encode(key, forKey: .key)
+        try container.encode(signature, forKey: .signature)
+    }
+}
+
+/// The typed four-digit code of one question.
+public struct CodeProof: Codable, Sendable, Equatable {
+    /// The four digits.
+    public let code: String
+
+    /// Makes the record from its fields.
+    public init(code: String) {
+        self.code = code
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case code
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.code = try container.decode(String.self, forKey: .code)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("code", forKey: .kind)
+        try container.encode(code, forKey: .code)
+    }
+}
+
+/// Who is at the client's end. It is for the log and the Developer page. It gives no rights: every
+/// client on the Mac is the owner.
+public struct ClientInfo: Codable, Sendable, Equatable {
+    /// `app`, `terminal` or `test`.
+    public let name: String
+
+    /// The client's own version.
+    public let version: String
+
+    /// Makes the record from its fields.
+    public init(name: String, version: String) {
+        self.name = name
+        self.version = version
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case version
+    }
+}
+
+/// The sizes a client must keep to on this connection.
+public struct LinkLimits: Codable, Sendable, Equatable {
+    /// The longest line either side may send. The service never sends a longer one: it gives a
+    /// shorter page or cuts a text. Today's first-frame wire has 65,536; this framing is new and
+    /// can allow more.
+    public let frameBytes: Int
+
+    /// The most records one list call gives.
+    public let page: Int
+
+    /// The longest text sent inside a record. A longer one is cut and carries a `BlobRef`.
+    public let textChars: Int
+
+    /// Makes the record from its fields.
+    public init(frameBytes: Int, page: Int, textChars: Int) {
+        self.frameBytes = frameBytes
+        self.page = page
+        self.textChars = textChars
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case frameBytes = "frame_bytes"
+        case page
+        case textChars = "text_chars"
+    }
+}
+
+/// What the service knows of the owner.
+public struct OwnerFacts: Codable, Sendable, Equatable {
+    /// The owner's time zone, as an IANA name. Null until it is set; times are then shown in UTC.
+    public let zone: String?
+
+    /// Whether a phone is paired.
+    public let phonePaired: Bool
+
+    /// Makes the record from its fields.
+    public init(zone: String? = nil, phonePaired: Bool) {
+        self.zone = zone
+        self.phonePaired = phonePaired
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case zone
+        case phonePaired = "phone_paired"
+    }
+}
+
+/// Everything the status says, gathered at one moment. It follows the code's `StatusFacts`.
+public struct Status: Codable, Sendable, Equatable {
+    /// Over the link: `reading`, `serving` or `safe_mode`.
+    public let state: ServiceState
+
+    /// When this was gathered.
+    public let now: Time
+
+    /// When this service process started.
+    public let upSince: Time
+
+    /// Present only in safe mode.
+    public let safeMode: SafeModeFacts?
+
+    /// The sessions being worked on now.
+    public let working: [Working]
+
+    /// The questions waiting for the owner.
+    public let asking: [Asking]
+
+    /// The day's spend and runs against the caps.
+    public let today: DayUse
+
+    /// How the phone's channel stands.
+    public let phone: PhoneFacts
+
+    /// The outside heartbeat.
+    public let heartbeat: HeartbeatFacts
+
+    /// Each program the service watches.
+    public let programs: [Program]
+
+    /// The next few occurrences of jobs.
+    public let nextJobs: [NextJob]
+
+    /// What is wrong with the jobs file, when it did not load. The jobs of the last good read stay
+    /// in force.
+    public let jobsProblem: MarkedText?
+
+    /// Working copies no open run works in. Null when they have not been counted since the start.
+    public let unusedCopies: Int?
+
+    /// Messages to the owner that no client has shown yet.
+    public let resultsWaiting: Int
+
+    /// Whether "Keep all work on this Mac" is on. New to build.
+    public let keepHere: Bool
+
+    /// Makes the record from its fields.
+    public init(state: ServiceState, now: Time, upSince: Time, safeMode: SafeModeFacts? = nil, working: [Working], asking: [Asking], today: DayUse, phone: PhoneFacts, heartbeat: HeartbeatFacts, programs: [Program], nextJobs: [NextJob], jobsProblem: MarkedText? = nil, unusedCopies: Int? = nil, resultsWaiting: Int, keepHere: Bool) {
+        self.state = state
+        self.now = now
+        self.upSince = upSince
+        self.safeMode = safeMode
+        self.working = working
+        self.asking = asking
+        self.today = today
+        self.phone = phone
+        self.heartbeat = heartbeat
+        self.programs = programs
+        self.nextJobs = nextJobs
+        self.jobsProblem = jobsProblem
+        self.unusedCopies = unusedCopies
+        self.resultsWaiting = resultsWaiting
+        self.keepHere = keepHere
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case state
+        case now
+        case upSince = "up_since"
+        case safeMode = "safe_mode"
+        case working
+        case asking
+        case today
+        case phone
+        case heartbeat
+        case programs
+        case nextJobs = "next_jobs"
+        case jobsProblem = "jobs_problem"
+        case unusedCopies = "unused_copies"
+        case resultsWaiting = "results_waiting"
+        case keepHere = "keep_here"
+    }
+}
+
+/// Safe mode: the service is up, takes messages and runs nothing.
+public struct SafeModeFacts: Codable, Sendable, Equatable {
+    /// When it went into safe mode.
+    public let since: Time
+
+    /// Messages taken and kept for later.
+    public let keptMessages: Int
+
+    /// Makes the record from its fields.
+    public init(since: Time, keptMessages: Int) {
+        self.since = since
+        self.keptMessages = keptMessages
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case since
+        case keptMessages = "kept_messages"
+    }
+}
+
+/// The job a session runs. A private job's id is shown only on this Mac, which the link never
+/// leaves.
+public struct JobName: Codable, Sendable, Equatable {
+    /// The job.
+    public let job: JobId
+
+    /// Whether it is private.
+    public let `private`: Bool
+
+    /// Whether this is a rehearsal, which does nothing in the world.
+    public let rehearsal: Bool
+
+    /// Makes the record from its fields.
+    public init(job: JobId, `private`: Bool, rehearsal: Bool) {
+        self.job = job
+        self.`private` = `private`
+        self.rehearsal = rehearsal
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case `private`
+        case rehearsal
+    }
+}
+
+/// One session a worker carries on.
+public struct Working: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The step its run is on.
+    public let step: Int
+
+    /// When the run began.
+    public let since: Time
+
+    /// The job, when a job started it.
+    public let job: JobName?
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, step: Int, since: Time, job: JobName? = nil) {
+        self.session = session
+        self.step = step
+        self.since = since
+        self.job = job
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case step
+        case since
+        case job
+    }
+}
+
+/// One question waiting for the owner.
+public struct Asking: Codable, Sendable, Equatable {
+    /// The question.
+    public let question: QuestionId
+
+    /// Its session.
+    public let session: SessionId
+
+    /// The tool whose call asks.
+    public let tool: String
+
+    /// When it closes. No answer means no.
+    public let closesAt: Time
+
+    /// The job, when a job's run asks.
+    public let job: JobName?
+
+    /// Makes the record from its fields.
+    public init(question: QuestionId, session: SessionId, tool: String, closesAt: Time, job: JobName? = nil) {
+        self.question = question
+        self.session = session
+        self.tool = tool
+        self.closesAt = closesAt
+        self.job = job
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case question
+        case session
+        case tool
+        case closesAt = "closes_at"
+        case job
+    }
+}
+
+/// One day's use against the service's caps. Today the day is the UTC day.
+public struct DayUse: Codable, Sendable, Equatable {
+    /// The day counted.
+    public let day: Day
+
+    /// When the count starts again. Today: the next midnight UTC. Counting by the owner's day is
+    /// new to build.
+    public let resetsAt: Time
+
+    /// Spent so far.
+    public let spent: Money
+
+    /// The day's cap in dollars.
+    public let cap: Money
+
+    /// Model calls so far that have no price. They are in no sum, and are never counted as zero.
+    public let unpricedCalls: Int
+
+    /// Runs started so far.
+    public let runs: Int
+
+    /// The day's cap on runs.
+    public let capRuns: Int
+
+    /// Makes the record from its fields.
+    public init(day: Day, resetsAt: Time, spent: Money, cap: Money, unpricedCalls: Int, runs: Int, capRuns: Int) {
+        self.day = day
+        self.resetsAt = resetsAt
+        self.spent = spent
+        self.cap = cap
+        self.unpricedCalls = unpricedCalls
+        self.runs = runs
+        self.capRuns = capRuns
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case day
+        case resetsAt = "resets_at"
+        case spent
+        case cap
+        case unpricedCalls = "unpriced_calls"
+        case runs
+        case capRuns = "cap_runs"
+    }
+}
+
+/// How the phone's channel stands.
+public struct PhoneFacts: Codable, Sendable, Equatable {
+    /// Whether Telegram is set up.
+    public let setUp: Bool
+
+    /// Why the channel stopped, when it did.
+    public let stopped: MarkedText?
+
+    /// Since when another program has been taking the bot's messages, when one is.
+    public let takenSince: Time?
+
+    /// Messages from accounts that are not the owner's, which were dropped.
+    public let fromOthers: Int
+
+    /// Makes the record from its fields.
+    public init(setUp: Bool, stopped: MarkedText? = nil, takenSince: Time? = nil, fromOthers: Int) {
+        self.setUp = setUp
+        self.stopped = stopped
+        self.takenSince = takenSince
+        self.fromOthers = fromOthers
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case setUp = "set_up"
+        case stopped
+        case takenSince = "taken_since"
+        case fromOthers = "from_others"
+    }
+}
+
+/// The outside heartbeat: a ping to a service the owner chose, which tells them when the Mac goes
+/// quiet.
+public struct HeartbeatFacts: Codable, Sendable, Equatable {
+    /// Whether it is set up.
+    public let setUp: Bool
+
+    /// The last ping that got through.
+    public let lastPing: Time?
+
+    /// Makes the record from its fields.
+    public init(setUp: Bool, lastPing: Time? = nil) {
+        self.setUp = setUp
+        self.lastPing = lastPing
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case setUp = "set_up"
+        case lastPing = "last_ping"
+    }
+}
+
+/// A program the service watches.
+public struct Program: Codable, Sendable, Equatable {
+    /// Its name.
+    public let name: String
+
+    /// Since when it has not answered. Null while it answers.
+    public let downSince: Time?
+
+    /// Makes the record from its fields.
+    public init(name: String, downSince: Time? = nil) {
+        self.name = name
+        self.downSince = downSince
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case downSince = "down_since"
+    }
+}
+
+/// A job's next occurrence.
+public struct NextJob: Codable, Sendable, Equatable {
+    /// The job.
+    public let job: JobName
+
+    /// When it is due.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(job: JobName, at: Time) {
+        self.job = job
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case at
+    }
+}
+
+/// A session began, or its summary changed: its name, folder, mode, reply place, privacy or state.
+public struct SessionChange: Codable, Sendable, Equatable {
+    /// The session as it now is.
+    public let session: Session
+
+    /// Makes the record from its fields.
+    public init(session: Session) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(Session.self, forKey: .session)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("session", forKey: .kind)
+        try container.encode(session, forKey: .session)
+    }
+}
+
+/// A run began, moved on or ended.
+public struct RunChange: Codable, Sendable, Equatable {
+    /// The run as it now is.
+    public let run: Run
+
+    /// Makes the record from its fields.
+    public init(run: Run) {
+        self.run = run
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case run
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.run = try container.decode(Run.self, forKey: .run)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("run", forKey: .kind)
+        try container.encode(run, forKey: .run)
+    }
+}
+
+/// One thing in a session's timeline is new or has changed.
+public struct ItemChange: Codable, Sendable, Equatable {
+    /// The session it is in.
+    public let session: SessionId
+
+    /// The item as it now is.
+    public let item: Item
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, item: Item) {
+        self.session = session
+        self.item = item
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+        case item
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.item = try container.decode(Item.self, forKey: .item)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("item", forKey: .kind)
+        try container.encode(session, forKey: .session)
+        try container.encode(item, forKey: .item)
+    }
+}
+
+/// The service saved a notice.
+public struct NoticeChange: Codable, Sendable, Equatable {
+    /// The notice.
+    public let notice: Notice
+
+    /// Makes the record from its fields.
+    public init(notice: Notice) {
+        self.notice = notice
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case notice
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.notice = try container.decode(Notice.self, forKey: .notice)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("notice", forKey: .kind)
+        try container.encode(notice, forKey: .notice)
+    }
+}
+
+/// A session was deleted. A client drops everything it holds of it.
+public struct SessionDeleted: Codable, Sendable, Equatable {
+    /// The session that is gone.
+    public let session: SessionId
+
+    /// Makes the record from its fields.
+    public init(session: SessionId) {
+        self.session = session
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("session_deleted", forKey: .kind)
+        try container.encode(session, forKey: .session)
+    }
+}
+
+/// The status changed.
+public struct StatusSignal: Codable, Sendable, Equatable {
+    /// The status now.
+    public let status: Status
+
+    /// Makes the record from its fields.
+    public init(status: Status) {
+        self.status = status
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case status
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.status = try container.decode(Status.self, forKey: .status)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("status", forKey: .kind)
+        try container.encode(status, forKey: .status)
+    }
+}
+
+/// Something in a collection changed. The client reads again what it shows of it.
+public struct CollectionSignal: Codable, Sendable, Equatable {
+    /// The collection.
+    public let name: CollectionName
+
+    /// Its new mark.
+    public let rev: Rev
+
+    /// Makes the record from its fields.
+    public init(name: CollectionName, rev: Rev) {
+        self.name = name
+        self.rev = rev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case name
+        case rev
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = try container.decode(CollectionName.self, forKey: .name)
+        self.rev = try container.decode(Rev.self, forKey: .rev)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("collection", forKey: .kind)
+        try container.encode(name, forKey: .name)
+        try container.encode(rev, forKey: .rev)
+    }
+}
+
+/// A session's place in the line for a worker changed.
+public struct QueueSignal: Codable, Sendable, Equatable {
+    /// The session waiting.
+    public let session: SessionId
+
+    /// How many sessions are ahead of it. 0 means a worker has it.
+    public let ahead: Int
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, ahead: Int) {
+        self.session = session
+        self.ahead = ahead
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+        case ahead
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.ahead = try container.decode(Int.self, forKey: .ahead)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("queue", forKey: .kind)
+        try container.encode(session, forKey: .session)
+        try container.encode(ahead, forKey: .ahead)
+    }
+}
+
+/// The set of messages that are saved and have not started a run changed. It carries the whole set,
+/// so a client replaces what it holds.
+public struct WaitingSignal: Codable, Sendable, Equatable {
+    /// Every waiting message now.
+    public let messages: [WaitingMessage]
+
+    /// Makes the record from its fields.
+    public init(messages: [WaitingMessage]) {
+        self.messages = messages
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case messages
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.messages = try container.decode([WaitingMessage].self, forKey: .messages)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("waiting", forKey: .kind)
+        try container.encode(messages, forKey: .messages)
+    }
+}
+
+/// A long piece of work moved on or ended.
+public struct OperationSignal: Codable, Sendable, Equatable {
+    /// The operation as it now is.
+    public let operation: LinkOperation
+
+    /// Makes the record from its fields.
+    public init(operation: LinkOperation) {
+        self.operation = operation
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case operation
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.operation = try container.decode(LinkOperation.self, forKey: .operation)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("operation", forKey: .kind)
+        try container.encode(operation, forKey: .operation)
+    }
+}
+
+/// The client read too slowly and some signals were dropped. Saved changes are never dropped. The
+/// client calls `status.get` and compares every mark.
+public struct DroppedSignal: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("dropped", forKey: .kind)
+    }
+}
+
+/// One thing that needs the owner, with the ids to open it.
+public struct AttentionEntry: Codable, Sendable, Equatable {
+    /// Stays the same while the thing still needs the owner.
+    public let id: String
+
+    /// Why.
+    public let kind: AttentionKind
+
+    /// Since when.
+    public let since: Time
+
+    /// One line that names it, in the harness's words.
+    public let line: MarkedText
+
+    /// The session, when it is about one.
+    public let session: SessionId?
+
+    /// The run, when it is about one.
+    public let run: RunId?
+
+    /// The job, when it is about one.
+    public let job: JobId?
+
+    /// The question, when it is one.
+    public let question: QuestionId?
+
+    /// The fact, when it is one.
+    public let memory: MemoryId?
+
+    /// The candidate, when it is one.
+    public let candidate: ConfigId?
+
+    /// The connector server, when it is about one.
+    public let connector: String?
+
+    /// Makes the record from its fields.
+    public init(id: String, kind: AttentionKind, since: Time, line: MarkedText, session: SessionId? = nil, run: RunId? = nil, job: JobId? = nil, question: QuestionId? = nil, memory: MemoryId? = nil, candidate: ConfigId? = nil, connector: String? = nil) {
+        self.id = id
+        self.kind = kind
+        self.since = since
+        self.line = line
+        self.session = session
+        self.run = run
+        self.job = job
+        self.question = question
+        self.memory = memory
+        self.candidate = candidate
+        self.connector = connector
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case kind
+        case since
+        case line
+        case session
+        case run
+        case job
+        case question
+        case memory
+        case candidate
+        case connector
+    }
+}
+
+/// A short message the service wrote itself, belonging to no chat. It is saved before it is shown.
+public struct Notice: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// When it was saved.
+    public let at: Time
+
+    /// What it is about.
+    public let noticeKind: NoticeKind
+
+    /// The notice.
+    public let text: MarkedText
+
+    /// Whether it needs the owner. Only these are copied to a paired phone. A notice never carries
+    /// a session's words.
+    public let needsYou: Bool
+
+    /// Its outbox row, for the receipt.
+    public let outId: OutId?
+
+    /// Whether a copy went to the phone.
+    public let toPhone: Bool
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, at: Time, noticeKind: NoticeKind, text: MarkedText, needsYou: Bool, outId: OutId? = nil, toPhone: Bool) {
+        self.id = id
+        self.at = at
+        self.noticeKind = noticeKind
+        self.text = text
+        self.needsYou = needsYou
+        self.outId = outId
+        self.toPhone = toPhone
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case at
+        case noticeKind = "notice_kind"
+        case text
+        case needsYou = "needs_you"
+        case outId = "out_id"
+        case toPhone = "to_phone"
+    }
+}
+
+/// One long piece of work. The call that starts one answers at once with this record; the work goes
+/// on in the service and survives the app closing. Its row is saved, so its result can be read
+/// later. A kill of the service ends the work: after the restart the row says `failed`, with the
+/// failure kind `cancelled`. An ended row is kept for at least 24 hours.
+public struct LinkOperation: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: OperationId
+
+    /// The call that started it. Example: `memory.test`.
+    public let startedBy: String
+
+    /// Where it stands.
+    public let state: OperationState
+
+    /// When it began.
+    public let startedAt: Time
+
+    /// When it ended.
+    public let endedAt: Time?
+
+    /// How many parts are done, when it counts parts.
+    public let done: Int?
+
+    /// How many parts there are.
+    public let of: Int?
+
+    /// What it is doing now.
+    public let line: MarkedText?
+
+    /// Why it failed, when it did.
+    public let failure: ErrorData?
+
+    /// The result, once done. Its shape is the record the starting call names.
+    public let result: Json?
+
+    /// Makes the record from its fields.
+    public init(id: OperationId, startedBy: String, state: OperationState, startedAt: Time, endedAt: Time? = nil, done: Int? = nil, of: Int? = nil, line: MarkedText? = nil, failure: ErrorData? = nil, result: Json? = nil) {
+        self.id = id
+        self.startedBy = startedBy
+        self.state = state
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.done = done
+        self.of = of
+        self.line = line
+        self.failure = failure
+        self.result = result
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case startedBy = "started_by"
+        case state
+        case startedAt = "started_at"
+        case endedAt = "ended_at"
+        case done
+        case of
+        case line
+        case failure
+        case result
+    }
+}
+
+/// One session, as a list shows it.
+public struct Session: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: SessionId
+
+    /// What it is for.
+    public let sessionKind: SessionKind
+
+    /// The name the owner gave it. Null until they do. New to build: the record has no name for a
+    /// session today.
+    public let name: String?
+
+    /// The start of its first message, for a list to show when it has no name.
+    public let firstWords: MarkedText?
+
+    /// Where it began.
+    public let beganOn: Place
+
+    /// Where its replies and questions are pushed now.
+    public let replyPlace: Place
+
+    /// Whether it is private. A private session uses only the model on this Mac and never has the
+    /// phone as its reply place.
+    public let `private`: Bool
+
+    /// Whether it has read outside text. From then on every outward action asks.
+    public let readOutside: Bool
+
+    /// Its permission mode.
+    public let mode: PermissionMode
+
+    /// The folder it is filed in.
+    public let folder: FolderId?
+
+    /// The job, for a job's session.
+    public let job: JobName?
+
+    /// The working copy, for a coding session or a review.
+    public let workspace: WorkspaceId?
+
+    /// The session that started it, for a helper.
+    public let parent: SessionId?
+
+    /// When it began.
+    public let startedAt: Time
+
+    /// When its newest event was saved.
+    public let lastAt: Time
+
+    /// What it is doing now.
+    public let state: SessionState
+
+    /// Its open run, or else its newest.
+    public let run: RunId?
+
+    /// Its open question, when it has one.
+    public let question: QuestionId?
+
+    /// Makes the record from its fields.
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, state: SessionState, run: RunId? = nil, question: QuestionId? = nil) {
+        self.id = id
+        self.sessionKind = sessionKind
+        self.name = name
+        self.firstWords = firstWords
+        self.beganOn = beganOn
+        self.replyPlace = replyPlace
+        self.`private` = `private`
+        self.readOutside = readOutside
+        self.mode = mode
+        self.folder = folder
+        self.job = job
+        self.workspace = workspace
+        self.parent = parent
+        self.startedAt = startedAt
+        self.lastAt = lastAt
+        self.state = state
+        self.run = run
+        self.question = question
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case sessionKind = "session_kind"
+        case name
+        case firstWords = "first_words"
+        case beganOn = "began_on"
+        case replyPlace = "reply_place"
+        case `private`
+        case readOutside = "read_outside"
+        case mode
+        case folder
+        case job
+        case workspace
+        case parent
+        case startedAt = "started_at"
+        case lastAt = "last_at"
+        case state
+        case run
+        case question
+    }
+}
+
+/// A message that is saved and has not started a run: it waits for a worker, or safe mode keeps it.
+/// It is in the inbox and not yet in the event log, so it has no `pos`. When it starts a run, a
+/// `message` item with the same id arrives on the stream.
+public struct WaitingMessage: Codable, Sendable, Equatable {
+    /// Its session, with the state `waiting` or `kept`.
+    public let session: Session
+
+    /// The message. Its `run` is null.
+    public let message: MessageItem
+
+    /// Makes the record from its fields.
+    public init(session: Session, message: MessageItem) {
+        self.session = session
+        self.message = message
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case message
+    }
+}
+
+/// One thing a check looked at.
+public struct Evidence: Codable, Sendable, Equatable {
+    /// `output`, `value`, `event`, `blob` or `note`.
+    public let evidenceKind: String
+
+    /// What it saw.
+    public let text: MarkedText
+
+    /// The event or blob it points at.
+    public let ref: String?
+
+    /// Makes the record from its fields.
+    public init(evidenceKind: String, text: MarkedText, ref: String? = nil) {
+        self.evidenceKind = evidenceKind
+        self.text = text
+        self.ref = ref
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case evidenceKind = "evidence_kind"
+        case text
+        case ref
+    }
+}
+
+/// A check's answer about one run, with what it rests on. It follows the code's `CheckVerdict`.
+public struct Verdict: Codable, Sendable, Equatable {
+    /// Pass, fail or unknown.
+    public let outcome: CheckOutcome
+
+    /// How much a pass is worth.
+    public let strength: CheckStrength
+
+    /// Whether the check has been tested.
+    public let measured: CheckMeasured
+
+    /// The check's id. `claims` is the built-in check of the reply's claims against the record.
+    public let check: String
+
+    /// The exact version of the check that ran.
+    public let checkHash: Hash
+
+    /// Whether the check read outside text.
+    public let readOutside: Bool
+
+    /// What it rests on.
+    public let evidence: [Evidence]
+
+    /// Makes the record from its fields.
+    public init(outcome: CheckOutcome, strength: CheckStrength, measured: CheckMeasured, check: String, checkHash: Hash, readOutside: Bool, evidence: [Evidence]) {
+        self.outcome = outcome
+        self.strength = strength
+        self.measured = measured
+        self.check = check
+        self.checkHash = checkHash
+        self.readOutside = readOutside
+        self.evidence = evidence
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case outcome
+        case strength
+        case measured
+        case check
+        case checkHash = "check_hash"
+        case readOutside = "read_outside"
+        case evidence
+    }
+}
+
+/// The limit a run stopped at.
+public struct LimitHit: Codable, Sendable, Equatable {
+    /// Which limit: steps, seconds, tokens or money of the run, or the day's cap in dollars or
+    /// runs.
+    public let limit: String
+
+    /// How much was used.
+    public let used: Int
+
+    /// How much was allowed.
+    public let allowed: Int
+
+    /// For a day's cap, when it starts again.
+    public let resetsAt: Time?
+
+    /// Makes the record from its fields.
+    public init(limit: String, used: Int, allowed: Int, resetsAt: Time? = nil) {
+        self.limit = limit
+        self.used = used
+        self.allowed = allowed
+        self.resetsAt = resetsAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case limit
+        case used
+        case allowed
+        case resetsAt = "resets_at"
+    }
+}
+
+/// What a run used. It follows the code's `RunSummary`.
+public struct RunTotals: Codable, Sendable, Equatable {
+    /// Model calls.
+    public let steps: Int
+
+    /// Tool calls.
+    public let toolCalls: Int
+
+    /// Tokens sent, cached or not.
+    public let tokensIn: Int
+
+    /// Tokens received.
+    public let tokensOut: Int
+
+    /// What it cost. Null when a model it called has no price, as the model on this Mac.
+    public let cost: Money?
+
+    /// The sum of the priced calls.
+    public let costAtLeast: Money
+
+    /// The models it called, in order of first use.
+    public let models: [String]
+
+    /// Whether it moved from the model on this Mac to a paid one.
+    public let movedUp: Bool
+
+    /// The skills it loaded.
+    public let skills: [SkillName]
+
+    /// Makes the record from its fields.
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
+        self.steps = steps
+        self.toolCalls = toolCalls
+        self.tokensIn = tokensIn
+        self.tokensOut = tokensOut
+        self.cost = cost
+        self.costAtLeast = costAtLeast
+        self.models = models
+        self.movedUp = movedUp
+        self.skills = skills
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case steps
+        case toolCalls = "tool_calls"
+        case tokensIn = "tokens_in"
+        case tokensOut = "tokens_out"
+        case cost
+        case costAtLeast = "cost_at_least"
+        case models
+        case movedUp = "moved_up"
+        case skills
+    }
+}
+
+/// One reason a pass is worth a second look, with the place to look.
+public struct SecondLook: Codable, Sendable, Equatable {
+    /// The reason.
+    public let reason: SecondLookReason
+
+    /// One line in the harness's words. Example: "Passed after 1 repair."
+    public let line: MarkedText
+
+    /// The step to open, when the reason is about one.
+    public let step: ItemId?
+
+    /// Makes the record from its fields.
+    public init(reason: SecondLookReason, line: MarkedText, step: ItemId? = nil) {
+        self.reason = reason
+        self.line = line
+        self.step = step
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case reason
+        case line
+        case step
+    }
+}
+
+/// One run: what started it, how it stands, how it ended and what a check said.
+public struct Run: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: RunId
+
+    /// Its session.
+    public let session: SessionId
+
+    /// What started it.
+    public let trigger: RunTrigger
+
+    /// Which try this is. Above 1 after a repair or a retry.
+    public let attempt: Int
+
+    /// Where it stands.
+    public let state: RunState
+
+    /// When it began.
+    public let startedAt: Time
+
+    /// When it ended.
+    public let endedAt: Time?
+
+    /// How it ended.
+    public let reason: RunReason?
+
+    /// The harness's sentence for how it ended.
+    public let detail: MarkedText?
+
+    /// The limit it stopped at, when it did.
+    public let limit: LimitHit?
+
+    /// The check that will judge it, known from its start.
+    public let check: String?
+
+    /// The check's verdict. Null while it runs. A run with no check has outcome `unknown`.
+    public let verdict: Verdict?
+
+    /// True when the reply's own account of what it did does not match the record. New to build as
+    /// a stated fact; today both are shown.
+    public let differs: Bool
+
+    /// Whether it was private.
+    public let `private`: Bool
+
+    /// The permission mode it ran under.
+    public let mode: PermissionMode
+
+    /// The config it ran with.
+    public let config: ConfigId
+
+    /// The code it ran with.
+    public let codeRevision: String
+
+    /// What it used so far.
+    public let totals: RunTotals?
+
+    /// How many changes the action ledger holds for it.
+    public let changes: Int
+
+    /// Whether any of them can be put back.
+    public let canUndo: Bool
+
+    /// Why this pass is worth a second look. Empty for most passes, and always empty for a run that
+    /// did not pass: a failed or unchecked run already needs the owner. Worked out once, when the
+    /// run ends, and saved with its verdict. A later change to the list of reasons does not change
+    /// an old run. New to build.
+    public let secondLook: [SecondLook]
+
+    /// The owner's "seen" mark, for a run that could not be checked or one worth a second look. New
+    /// to build.
+    public let seen: Bool
+
+    /// The owner's label from the audit: `right` or `wrong`.
+    public let label: String?
+
+    /// The job, for a job's run.
+    public let job: JobName?
+
+    /// Its trace's id in the trace viewer, when traces are on.
+    public let trace: String?
+
+    /// Makes the record from its fields.
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+        self.id = id
+        self.session = session
+        self.trigger = trigger
+        self.attempt = attempt
+        self.state = state
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.reason = reason
+        self.detail = detail
+        self.limit = limit
+        self.check = check
+        self.verdict = verdict
+        self.differs = differs
+        self.`private` = `private`
+        self.mode = mode
+        self.config = config
+        self.codeRevision = codeRevision
+        self.totals = totals
+        self.changes = changes
+        self.canUndo = canUndo
+        self.secondLook = secondLook
+        self.seen = seen
+        self.label = label
+        self.job = job
+        self.trace = trace
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case session
+        case trigger
+        case attempt
+        case state
+        case startedAt = "started_at"
+        case endedAt = "ended_at"
+        case reason
+        case detail
+        case limit
+        case check
+        case verdict
+        case differs
+        case `private`
+        case mode
+        case config
+        case codeRevision = "code_revision"
+        case totals
+        case changes
+        case canUndo = "can_undo"
+        case secondLook = "second_look"
+        case seen
+        case label
+        case job
+        case trace
+    }
+}
+
+/// One argument of a tool call.
+public struct Argument: Codable, Sendable, Equatable {
+    /// The argument's name.
+    public let name: String
+
+    /// Its value, as text. An argument the model wrote has the source `model`.
+    public let value: MarkedText
+
+    /// Makes the record from its fields.
+    public init(name: String, value: MarkedText) {
+        self.name = name
+        self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case value
+    }
+}
+
+/// One action of a run as the action ledger has it.
+public struct ActionRow: Codable, Sendable, Equatable {
+    /// Its row.
+    public let effect: EffectId
+
+    /// The step that made it.
+    public let step: ItemId
+
+    /// The tool.
+    public let tool: String
+
+    /// What kind of change it is.
+    public let actionClass: ActionClass
+
+    /// What it touched: a path, an address, a recipient.
+    public let target: MarkedText
+
+    /// For a command, the command line.
+    public let command: MarkedText?
+
+    /// Where it stands.
+    public let state: EffectState
+
+    /// Whether it sent something off this Mac.
+    public let outward: Bool
+
+    /// Whether someone else can see what it did.
+    public let seenByOthers: Bool
+
+    /// How many paths it changed in the work folder.
+    public let paths: Int
+
+    /// Makes the record from its fields.
+    public init(effect: EffectId, step: ItemId, tool: String, actionClass: ActionClass, target: MarkedText, command: MarkedText? = nil, state: EffectState, outward: Bool, seenByOthers: Bool, paths: Int) {
+        self.effect = effect
+        self.step = step
+        self.tool = tool
+        self.actionClass = actionClass
+        self.target = target
+        self.command = command
+        self.state = state
+        self.outward = outward
+        self.seenByOthers = seenByOthers
+        self.paths = paths
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case effect
+        case step
+        case tool
+        case actionClass = "action_class"
+        case target
+        case command
+        case state
+        case outward
+        case seenByOthers = "seen_by_others"
+        case paths
+    }
+}
+
+/// What one path was at one moment.
+public struct PathState: Codable, Sendable, Equatable {
+    /// `dir`, `file`, `link` or `other`.
+    public let pathKind: String
+
+    /// A file's hash.
+    public let hash: Hash?
+
+    /// A file's contents, when they were saved.
+    public let body: BlobRef?
+
+    /// Where a link points.
+    public let to: String?
+
+    /// Makes the record from its fields.
+    public init(pathKind: String, hash: Hash? = nil, body: BlobRef? = nil, to: String? = nil) {
+        self.pathKind = pathKind
+        self.hash = hash
+        self.body = body
+        self.to = to
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pathKind = "path_kind"
+        case hash
+        case body
+        case to
+    }
+}
+
+/// One path an action changed.
+public struct PathChange: Codable, Sendable, Equatable {
+    /// The path, inside the work folder.
+    public let path: String
+
+    /// What it was. Null when it did not exist.
+    public let before: PathState?
+
+    /// What it became. Null when it was removed.
+    public let after: PathState?
+
+    /// Makes the record from its fields.
+    public init(path: String, before: PathState? = nil, after: PathState? = nil) {
+        self.path = path
+        self.before = before
+        self.after = after
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case before
+        case after
+    }
+}
+
+/// A message from the owner.
+public struct MessageItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// When it was saved.
+    public let at: Time
+
+    /// The message.
+    public let text: MarkedText
+
+    /// Where it was typed.
+    public let sentFrom: Place
+
+    /// The run it started or joined. Null while it waits.
+    public let run: RunId?
+
+    /// True while safe mode holds it.
+    public let kept: Bool
+
+    /// True when the owner took it back before it ran.
+    public let takenBack: Bool
+
+    /// The skill the owner picked for it.
+    public let skill: SkillName?
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, at: Time, text: MarkedText, sentFrom: Place, run: RunId? = nil, kept: Bool, takenBack: Bool, skill: SkillName? = nil) {
+        self.id = id
+        self.at = at
+        self.text = text
+        self.sentFrom = sentFrom
+        self.run = run
+        self.kept = kept
+        self.takenBack = takenBack
+        self.skill = skill
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case at
+        case text
+        case sentFrom = "sent_from"
+        case run
+        case kept
+        case takenBack = "taken_back"
+        case skill
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.text = try container.decode(MarkedText.self, forKey: .text)
+        self.sentFrom = try container.decode(Place.self, forKey: .sentFrom)
+        self.run = try container.decodeIfPresent(RunId.self, forKey: .run)
+        self.kept = try container.decode(Bool.self, forKey: .kept)
+        self.takenBack = try container.decode(Bool.self, forKey: .takenBack)
+        self.skill = try container.decodeIfPresent(SkillName.self, forKey: .skill)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("message", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(at, forKey: .at)
+        try container.encode(text, forKey: .text)
+        try container.encode(sentFrom, forKey: .sentFrom)
+        try container.encodeIfPresent(run, forKey: .run)
+        try container.encode(kept, forKey: .kept)
+        try container.encode(takenBack, forKey: .takenBack)
+        try container.encodeIfPresent(skill, forKey: .skill)
+    }
+}
+
+/// One tool call of a run. The client writes its plain words from `label`, never from anything the
+/// model said.
+public struct StepItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// Its run.
+    public let run: RunId
+
+    /// When the call was saved.
+    public let at: Time
+
+    /// When its result was saved.
+    public let endedAt: Time?
+
+    /// Which model call of the run it belongs to, from 1.
+    public let step: Int
+
+    /// The tool, as the code names it.
+    public let tool: String
+
+    /// A fixed name for what this call did, built from the saved call. Example: `searched_files`,
+    /// `edited_file`, `ran_command`. A client that does not know it shows `tool`.
+    public let label: String
+
+    /// What it touched.
+    public let target: MarkedText?
+
+    /// The size of its result: matches found, lines read, bytes written.
+    public let size: Int?
+
+    /// What kind of change it is.
+    public let actionClass: ActionClass
+
+    /// Whether it sends something off this Mac.
+    public let outward: Bool
+
+    /// What the rules decided.
+    public let decision: Decision
+
+    /// The id of the rule that decided.
+    public let rule: String
+
+    /// Why, in the harness's words.
+    public let ruleReason: MarkedText
+
+    /// Where it stands.
+    public let state: StepState
+
+    /// Whether its result is outside text.
+    public let readOutside: Bool
+
+    /// Whether the detector flagged its result as a likely instruction to the agent.
+    public let flagged: Bool
+
+    /// The helper session it started, when it started one.
+    public let helper: SessionId?
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.endedAt = endedAt
+        self.step = step
+        self.tool = tool
+        self.label = label
+        self.target = target
+        self.size = size
+        self.actionClass = actionClass
+        self.outward = outward
+        self.decision = decision
+        self.rule = rule
+        self.ruleReason = ruleReason
+        self.state = state
+        self.readOutside = readOutside
+        self.flagged = flagged
+        self.helper = helper
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case endedAt = "ended_at"
+        case step
+        case tool
+        case label
+        case target
+        case size
+        case actionClass = "action_class"
+        case outward
+        case decision
+        case rule
+        case ruleReason = "rule_reason"
+        case state
+        case readOutside = "read_outside"
+        case flagged
+        case helper
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
+        self.step = try container.decode(Int.self, forKey: .step)
+        self.tool = try container.decode(String.self, forKey: .tool)
+        self.label = try container.decode(String.self, forKey: .label)
+        self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
+        self.size = try container.decodeIfPresent(Int.self, forKey: .size)
+        self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
+        self.outward = try container.decode(Bool.self, forKey: .outward)
+        self.decision = try container.decode(Decision.self, forKey: .decision)
+        self.rule = try container.decode(String.self, forKey: .rule)
+        self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
+        self.state = try container.decode(StepState.self, forKey: .state)
+        self.readOutside = try container.decode(Bool.self, forKey: .readOutside)
+        self.flagged = try container.decode(Bool.self, forKey: .flagged)
+        self.helper = try container.decodeIfPresent(SessionId.self, forKey: .helper)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("step", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encodeIfPresent(endedAt, forKey: .endedAt)
+        try container.encode(step, forKey: .step)
+        try container.encode(tool, forKey: .tool)
+        try container.encode(label, forKey: .label)
+        try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(size, forKey: .size)
+        try container.encode(actionClass, forKey: .actionClass)
+        try container.encode(outward, forKey: .outward)
+        try container.encode(decision, forKey: .decision)
+        try container.encode(rule, forKey: .rule)
+        try container.encode(ruleReason, forKey: .ruleReason)
+        try container.encode(state, forKey: .state)
+        try container.encode(readOutside, forKey: .readOutside)
+        try container.encode(flagged, forKey: .flagged)
+        try container.encodeIfPresent(helper, forKey: .helper)
+    }
+}
+
+/// A message to the owner inside a session.
+public struct ReplyItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// Its run.
+    public let run: RunId?
+
+    /// When it was saved.
+    public let at: Time
+
+    /// The agent's reply, or the harness's notice.
+    public let replyKind: ReplyKind
+
+    /// The text. A reply has the source `model`; a notice has `harness`.
+    public let text: MarkedText
+
+    /// True when the reply was held back and not sent on, for example because it is private and its
+    /// place leaves the Mac.
+    public let held: Bool
+
+    /// Its outbox row, for the receipt.
+    public let outId: OutId?
+
+    /// True when the service cannot rule out that it was shown before a kill.
+    public let maybeRepeat: Bool
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.replyKind = replyKind
+        self.text = text
+        self.held = held
+        self.outId = outId
+        self.maybeRepeat = maybeRepeat
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case replyKind = "reply_kind"
+        case text
+        case held
+        case outId = "out_id"
+        case maybeRepeat = "maybe_repeat"
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decodeIfPresent(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.replyKind = try container.decode(ReplyKind.self, forKey: .replyKind)
+        self.text = try container.decode(MarkedText.self, forKey: .text)
+        self.held = try container.decode(Bool.self, forKey: .held)
+        self.outId = try container.decodeIfPresent(OutId.self, forKey: .outId)
+        self.maybeRepeat = try container.decode(Bool.self, forKey: .maybeRepeat)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("reply", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(replyKind, forKey: .replyKind)
+        try container.encode(text, forKey: .text)
+        try container.encode(held, forKey: .held)
+        try container.encodeIfPresent(outId, forKey: .outId)
+        try container.encode(maybeRepeat, forKey: .maybeRepeat)
+    }
+}
+
+/// A question to the owner about one action. The harness writes every word of it from the saved
+/// call. It is answered by naming its id, and the first answer counts.
+public struct Question: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: QuestionId
+
+    /// Its session.
+    public let session: SessionId
+
+    /// Its run.
+    public let run: RunId
+
+    /// The step that asks.
+    public let step: ItemId
+
+    /// When it was asked.
+    public let at: Time
+
+    /// When it closes. The service closes it; the client only shows the time.
+    public let expiresAt: Time
+
+    /// `press` or `strong`.
+    public let level: ConfirmLevel
+
+    /// Why it needs the stronger confirmation, when it does.
+    public let whyStrong: StrongReason?
+
+    /// The proofs the service takes for a yes, when it is strong.
+    public let accepts: [ProofKind]
+
+    /// The question as the harness wrote it.
+    public let summary: MarkedText
+
+    /// The tool.
+    public let tool: String
+
+    /// What kind of change it is.
+    public let actionClass: ActionClass
+
+    /// Every argument, each with its marks.
+    public let arguments: [Argument]
+
+    /// Whether an undo would put it back.
+    public let canUndo: Bool
+
+    /// Whether it sends something off this Mac.
+    public let outward: Bool
+
+    /// The id of the rule that asked.
+    public let rule: String
+
+    /// Why it asks, in the harness's words.
+    public let ruleReason: MarkedText
+
+    /// The hash of the exact action. An answer passes it back, so a yes can only be a yes to what
+    /// was shown.
+    public let shown: Hash
+
+    /// The exact text a `signature` proof signs, when `accepts` lists `signature`. The service
+    /// writes it from the question's id, its `shown` hash and its expiry.
+    public let sign: String?
+
+    /// The four digits a client that asks for a typed code shows and takes back, when `accepts`
+    /// lists `code`. It is worked out from the question's id, as today, so it is no secret: it
+    /// stops an accident and nothing more. The app never shows it.
+    public let code: String?
+
+    /// Where it was pushed. It is shown in the app wherever it was pushed.
+    public let askedOn: Place
+
+    /// An answer that is saved and that no worker has taken yet. Set only while the question is
+    /// open. A client shows the answer as given and waiting, and offers no second one. A worker
+    /// that turns the answer down clears it and leaves the question open for a new answer.
+    public let answerWaiting: WaitingAnswer?
+
+    /// The job, when a job's run asks.
+    public let job: JobName?
+
+    /// When a helper run asks, the session that started the helper, so that the question says whose
+    /// it is.
+    public let parent: SessionId?
+
+    /// For a question that sets up a job: the job, its check and its first-look script, whole.
+    public let proposesJob: JobDraft?
+
+    /// For a question that saves a skill: the skill's text, whole.
+    public let proposesSkill: MarkedText?
+
+    /// For a push: the changed files, each one that can run code marked.
+    public let changedFiles: [ChangedFile]?
+
+    /// For a push: the start of the change, and the rest as a blob.
+    public let change: MarkedText?
+
+    /// How it ended. Null while it is open.
+    public let ending: QuestionEnding?
+
+    /// For a yes to a `strong` question: the kind of proof it came with. The proof itself is saved
+    /// with the answer, so that a later service can check every such yes against the owner's key.
+    public let answeredWith: ProofKind?
+
+    /// For a signed yes: the id of the key that signed.
+    public let answeredKey: String?
+
+    /// When it ended.
+    public let endedAt: Time?
+
+    /// Where the answer came from.
+    public let endedOn: Place?
+
+    /// Makes the record from its fields.
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+        self.id = id
+        self.session = session
+        self.run = run
+        self.step = step
+        self.at = at
+        self.expiresAt = expiresAt
+        self.level = level
+        self.whyStrong = whyStrong
+        self.accepts = accepts
+        self.summary = summary
+        self.tool = tool
+        self.actionClass = actionClass
+        self.arguments = arguments
+        self.canUndo = canUndo
+        self.outward = outward
+        self.rule = rule
+        self.ruleReason = ruleReason
+        self.shown = shown
+        self.sign = sign
+        self.code = code
+        self.askedOn = askedOn
+        self.answerWaiting = answerWaiting
+        self.job = job
+        self.parent = parent
+        self.proposesJob = proposesJob
+        self.proposesSkill = proposesSkill
+        self.changedFiles = changedFiles
+        self.change = change
+        self.ending = ending
+        self.answeredWith = answeredWith
+        self.answeredKey = answeredKey
+        self.endedAt = endedAt
+        self.endedOn = endedOn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case session
+        case run
+        case step
+        case at
+        case expiresAt = "expires_at"
+        case level
+        case whyStrong = "why_strong"
+        case accepts
+        case summary
+        case tool
+        case actionClass = "action_class"
+        case arguments
+        case canUndo = "can_undo"
+        case outward
+        case rule
+        case ruleReason = "rule_reason"
+        case shown
+        case sign
+        case code
+        case askedOn = "asked_on"
+        case answerWaiting = "answer_waiting"
+        case job
+        case parent
+        case proposesJob = "proposes_job"
+        case proposesSkill = "proposes_skill"
+        case changedFiles = "changed_files"
+        case change
+        case ending
+        case answeredWith = "answered_with"
+        case answeredKey = "answered_key"
+        case endedAt = "ended_at"
+        case endedOn = "ended_on"
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(QuestionId.self, forKey: .id)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.step = try container.decode(ItemId.self, forKey: .step)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.expiresAt = try container.decode(Time.self, forKey: .expiresAt)
+        self.level = try container.decode(ConfirmLevel.self, forKey: .level)
+        self.whyStrong = try container.decodeIfPresent(StrongReason.self, forKey: .whyStrong)
+        self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
+        self.summary = try container.decode(MarkedText.self, forKey: .summary)
+        self.tool = try container.decode(String.self, forKey: .tool)
+        self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
+        self.arguments = try container.decode([Argument].self, forKey: .arguments)
+        self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
+        self.outward = try container.decode(Bool.self, forKey: .outward)
+        self.rule = try container.decode(String.self, forKey: .rule)
+        self.ruleReason = try container.decode(MarkedText.self, forKey: .ruleReason)
+        self.shown = try container.decode(Hash.self, forKey: .shown)
+        self.sign = try container.decodeIfPresent(String.self, forKey: .sign)
+        self.code = try container.decodeIfPresent(String.self, forKey: .code)
+        self.askedOn = try container.decode(Place.self, forKey: .askedOn)
+        self.answerWaiting = try container.decodeIfPresent(WaitingAnswer.self, forKey: .answerWaiting)
+        self.job = try container.decodeIfPresent(JobName.self, forKey: .job)
+        self.parent = try container.decodeIfPresent(SessionId.self, forKey: .parent)
+        self.proposesJob = try container.decodeIfPresent(JobDraft.self, forKey: .proposesJob)
+        self.proposesSkill = try container.decodeIfPresent(MarkedText.self, forKey: .proposesSkill)
+        self.changedFiles = try container.decodeIfPresent([ChangedFile].self, forKey: .changedFiles)
+        self.change = try container.decodeIfPresent(MarkedText.self, forKey: .change)
+        self.ending = try container.decodeIfPresent(QuestionEnding.self, forKey: .ending)
+        self.answeredWith = try container.decodeIfPresent(ProofKind.self, forKey: .answeredWith)
+        self.answeredKey = try container.decodeIfPresent(String.self, forKey: .answeredKey)
+        self.endedAt = try container.decodeIfPresent(Time.self, forKey: .endedAt)
+        self.endedOn = try container.decodeIfPresent(Place.self, forKey: .endedOn)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("question", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(step, forKey: .step)
+        try container.encode(at, forKey: .at)
+        try container.encode(expiresAt, forKey: .expiresAt)
+        try container.encode(level, forKey: .level)
+        try container.encodeIfPresent(whyStrong, forKey: .whyStrong)
+        try container.encode(accepts, forKey: .accepts)
+        try container.encode(summary, forKey: .summary)
+        try container.encode(tool, forKey: .tool)
+        try container.encode(actionClass, forKey: .actionClass)
+        try container.encode(arguments, forKey: .arguments)
+        try container.encode(canUndo, forKey: .canUndo)
+        try container.encode(outward, forKey: .outward)
+        try container.encode(rule, forKey: .rule)
+        try container.encode(ruleReason, forKey: .ruleReason)
+        try container.encode(shown, forKey: .shown)
+        try container.encodeIfPresent(sign, forKey: .sign)
+        try container.encodeIfPresent(code, forKey: .code)
+        try container.encode(askedOn, forKey: .askedOn)
+        try container.encodeIfPresent(answerWaiting, forKey: .answerWaiting)
+        try container.encodeIfPresent(job, forKey: .job)
+        try container.encodeIfPresent(parent, forKey: .parent)
+        try container.encodeIfPresent(proposesJob, forKey: .proposesJob)
+        try container.encodeIfPresent(proposesSkill, forKey: .proposesSkill)
+        try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
+        try container.encodeIfPresent(change, forKey: .change)
+        try container.encodeIfPresent(ending, forKey: .ending)
+        try container.encodeIfPresent(answeredWith, forKey: .answeredWith)
+        try container.encodeIfPresent(answeredKey, forKey: .answeredKey)
+        try container.encodeIfPresent(endedAt, forKey: .endedAt)
+        try container.encodeIfPresent(endedOn, forKey: .endedOn)
+    }
+}
+
+/// An answer to a question that is saved and waits for a worker. A worker carries one session at a
+/// time, so when it is busy with another session the answer waits, and the question closes when the
+/// worker takes it.
+public struct WaitingAnswer: Codable, Sendable, Equatable {
+    /// The answer that is saved.
+    public let answer: Answer
+
+    /// When it was saved.
+    public let at: Time
+
+    /// Makes the record from its fields.
+    public init(answer: Answer, at: Time) {
+        self.answer = answer
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case answer
+        case at
+    }
+}
+
+/// An undo that was agreed, and what it put back.
+public struct UndoItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// When it was saved.
+    public let at: Time
+
+    /// How many actions the plan covered.
+    public let planned: Int
+
+    /// The actions put back so far.
+    public let undone: [EffectId]
+
+    /// False while it is still putting things back, or when a kill cut it off.
+    public let finished: Bool
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, at: Time, planned: Int, undone: [EffectId], finished: Bool) {
+        self.id = id
+        self.at = at
+        self.planned = planned
+        self.undone = undone
+        self.finished = finished
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case at
+        case planned
+        case undone
+        case finished
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.planned = try container.decode(Int.self, forKey: .planned)
+        self.undone = try container.decode([EffectId].self, forKey: .undone)
+        self.finished = try container.decode(Bool.self, forKey: .finished)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("undo", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(at, forKey: .at)
+        try container.encode(planned, forKey: .planned)
+        try container.encode(undone, forKey: .undone)
+        try container.encode(finished, forKey: .finished)
+    }
+}
+
+/// A coding run saved its working copy.
+public struct CopySavedItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// Its run.
+    public let run: RunId
+
+    /// When it was saved.
+    public let at: Time
+
+    /// The copy.
+    public let workspace: WorkspaceId
+
+    /// The commit it made. Null when nothing changed.
+    public let commit: String?
+
+    /// Files changed against the base.
+    public let files: Int
+
+    /// Lines added.
+    public let added: Int
+
+    /// Lines removed.
+    public let removed: Int
+
+    /// Why it could not be saved, when it could not.
+    public let problem: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId, at: Time, workspace: WorkspaceId, commit: String? = nil, files: Int, added: Int, removed: Int, problem: MarkedText? = nil) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.workspace = workspace
+        self.commit = commit
+        self.files = files
+        self.added = added
+        self.removed = removed
+        self.problem = problem
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case workspace
+        case commit
+        case files
+        case added
+        case removed
+        case problem
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.workspace = try container.decode(WorkspaceId.self, forKey: .workspace)
+        self.commit = try container.decodeIfPresent(String.self, forKey: .commit)
+        self.files = try container.decode(Int.self, forKey: .files)
+        self.added = try container.decode(Int.self, forKey: .added)
+        self.removed = try container.decode(Int.self, forKey: .removed)
+        self.problem = try container.decodeIfPresent(MarkedText.self, forKey: .problem)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("copy_saved", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(workspace, forKey: .workspace)
+        try container.encodeIfPresent(commit, forKey: .commit)
+        try container.encode(files, forKey: .files)
+        try container.encode(added, forKey: .added)
+        try container.encode(removed, forKey: .removed)
+        try container.encodeIfPresent(problem, forKey: .problem)
+    }
+}
+
+/// A run put a fact forward for memory.
+public struct FactItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// Its run.
+    public let run: RunId
+
+    /// When it was saved.
+    public let at: Time
+
+    /// The fact.
+    public let memory: MemoryId
+
+    /// True when it is held until the owner says it may be used.
+    public let held: Bool
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId, at: Time, memory: MemoryId, held: Bool) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.memory = memory
+        self.held = held
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case memory
+        case held
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.memory = try container.decode(MemoryId.self, forKey: .memory)
+        self.held = try container.decode(Bool.self, forKey: .held)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("fact", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encode(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(memory, forKey: .memory)
+        try container.encode(held, forKey: .held)
+    }
+}
+
+/// A mark in a session's timeline.
+public struct MarkerItem: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ItemId
+
+    /// Its run, when it belongs to one.
+    public let run: RunId?
+
+    /// When it was saved.
+    public let at: Time
+
+    /// What happened.
+    public let marker: MarkerKind
+
+    /// One line that says it, in the harness's words.
+    public let line: MarkedText
+
+    /// Makes the record from its fields.
+    public init(id: ItemId, run: RunId? = nil, at: Time, marker: MarkerKind, line: MarkedText) {
+        self.id = id
+        self.run = run
+        self.at = at
+        self.marker = marker
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case run
+        case at
+        case marker
+        case line
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(ItemId.self, forKey: .id)
+        self.run = try container.decodeIfPresent(RunId.self, forKey: .run)
+        self.at = try container.decode(Time.self, forKey: .at)
+        self.marker = try container.decode(MarkerKind.self, forKey: .marker)
+        self.line = try container.decode(MarkedText.self, forKey: .line)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("marker", forKey: .kind)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(run, forKey: .run)
+        try container.encode(at, forKey: .at)
+        try container.encode(marker, forKey: .marker)
+        try container.encode(line, forKey: .line)
+    }
+}
+
+/// What the plan does with one action.
+public struct UndoLine: Codable, Sendable, Equatable {
+    /// The action.
+    public let effect: EffectId
+
+    /// Its tool.
+    public let tool: String
+
+    /// What it touched.
+    public let target: MarkedText
+
+    /// For a command, the command line.
+    public let command: MarkedText?
+
+    /// What happens to it.
+    public let heading: UndoHeading
+
+    /// Why it cannot be undone, or is left alone.
+    public let reason: MarkedText?
+
+    /// The paths it would put back.
+    public let paths: [PathChange]
+
+    /// True when it is put right by a second action, not by restoring files.
+    public let makesUp: Bool
+
+    /// True when the state before it is not known for sure.
+    public let unsure: Bool
+
+    /// Makes the record from its fields.
+    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, unsure: Bool) {
+        self.effect = effect
+        self.tool = tool
+        self.target = target
+        self.command = command
+        self.heading = heading
+        self.reason = reason
+        self.paths = paths
+        self.makesUp = makesUp
+        self.unsure = unsure
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case effect
+        case tool
+        case target
+        case command
+        case heading
+        case reason
+        case paths
+        case makesUp = "makes_up"
+        case unsure
+    }
+}
+
+/// What undoing a scope would do, newest action first.
+public struct UndoPlan: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The hash of this exact plan. `undo.apply` passes it back.
+    public let planHash: Hash
+
+    /// One line an action.
+    public let lines: [UndoLine]
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, planHash: Hash, lines: [UndoLine]) {
+        self.session = session
+        self.planHash = planHash
+        self.lines = lines
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case planHash = "plan_hash"
+        case lines
+    }
+}
+
+/// A folder of chats.
+public struct Folder: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: FolderId
+
+    /// Its name.
+    public let name: String
+
+    /// How many sessions are filed in it.
+    public let sessions: Int
+
+    /// Makes the record from its fields.
+    public init(id: FolderId, name: String, sessions: Int) {
+        self.id = id
+        self.name = name
+        self.sessions = sessions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case sessions
+    }
+}
+
+/// One place the words were found.
+public struct SearchHit: Codable, Sendable, Equatable {
+    /// `session`, `job`, `fact` or `skill`.
+    public let what: String
+
+    /// The id of the thing found.
+    public let id: String
+
+    /// For a session, the item the words are in.
+    public let item: ItemId?
+
+    /// The words in their surroundings.
+    public let line: MarkedText
+
+    /// When it was saved.
+    public let at: Time?
+
+    /// Whether it is from a private session or job.
+    public let `private`: Bool
+
+    /// Makes the record from its fields.
+    public init(what: String, id: String, item: ItemId? = nil, line: MarkedText, at: Time? = nil, `private`: Bool) {
+        self.what = what
+        self.id = id
+        self.item = item
+        self.line = line
+        self.at = at
+        self.`private` = `private`
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case what
+        case id
+        case item
+        case line
+        case at
+        case `private`
+    }
+}
+
+/// One time a job is due.
+public struct DueTime: Codable, Sendable, Equatable {
+    /// The job.
+    public let job: JobName
+
+    /// When.
+    public let at: Time
+
+    /// True when the owner chose to skip this one.
+    public let skipped: Bool
+
+    /// Makes the record from its fields.
+    public init(job: JobName, at: Time, skipped: Bool) {
+        self.job = job
+        self.at = at
+        self.skipped = skipped
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case job
+        case at
+        case skipped
+    }
+}
+
+/// A job's own limits. They can never be above the limits of a run.
+public struct JobLimits: Codable, Sendable, Equatable {
+    /// Model calls a run may make.
+    public let steps: Int
+
+    /// How long a run may take.
+    public let seconds: Int
+
+    /// What a run may spend.
+    public let cost: Money
+
+    /// Makes the record from its fields.
+    public init(steps: Int, seconds: Int, cost: Money) {
+        self.steps = steps
+        self.seconds = seconds
+        self.cost = cost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case steps
+        case seconds
+        case cost
+    }
+}
+
+/// A cheap look a job takes before it starts a run. When nothing is new, the occurrence is skipped
+/// with the reason `nothing_new`.
+public struct FirstLook: Codable, Sendable, Equatable {
+    /// The script it runs, whole.
+    public let script: MarkedText?
+
+    /// The addresses it checks for a change.
+    public let addresses: [String]
+
+    /// Makes the record from its fields.
+    public init(script: MarkedText? = nil, addresses: [String]) {
+        self.script = script
+        self.addresses = addresses
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case script
+        case addresses
+    }
+}
+
+/// One job in force, with every default filled in. It follows the code's `ScheduledJob`.
+public struct Job: Codable, Sendable, Equatable {
+    /// Its id. A job's id is never used again.
+    public let id: JobId
+
+    /// The hash of this exact job. A change passes it back.
+    public let jobHash: Hash
+
+    /// Its instructions, as the owner confirmed them.
+    public let brief: MarkedText
+
+    /// Times of day, as 07:30, in the jobs file's zone.
+    public let times: [String]?
+
+    /// The days it runs. Null means every day.
+    public let days: [Weekday]?
+
+    /// Or: every this many minutes.
+    public let everyMinutes: Int?
+
+    /// Or: once, at this local time.
+    public let once: String?
+
+    /// The zone its times are in.
+    public let zone: String
+
+    /// Where its result goes. A private job may use only `mac`.
+    public let replyPlace: Place
+
+    /// Whether it is private.
+    public let `private`: Bool
+
+    /// Whether each run starts as having read outside text, because the job was set up after its
+    /// chat had.
+    public let readOutside: Bool
+
+    /// How late an occurrence may still run.
+    public let catchUpHours: Int
+
+    /// How long a run waits on a question.
+    public let waitHours: Int
+
+    /// Its own limits.
+    public let limits: JobLimits
+
+    /// False while it is paused.
+    public let enabled: Bool
+
+    /// The id of its check.
+    public let check: String
+
+    /// Its first look, when it has one.
+    public let firstLook: FirstLook?
+
+    /// The connector tools it may use.
+    public let connectorTools: [String]
+
+    /// The repository it works on, for a coding job.
+    public let repo: String?
+
+    /// The branch it starts from.
+    public let base: String?
+
+    /// Its permission mode. New to build.
+    public let mode: PermissionMode
+
+    /// When it tells the owner. New to build.
+    public let telling: Telling
+
+    /// When it is next due.
+    public let nextDue: Time?
+
+    /// Makes the record from its fields.
+    public init(id: JobId, jobHash: Hash, brief: MarkedText, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, zone: String, replyPlace: Place, `private`: Bool, readOutside: Bool, catchUpHours: Int, waitHours: Int, limits: JobLimits, enabled: Bool, check: String, firstLook: FirstLook? = nil, connectorTools: [String], repo: String? = nil, base: String? = nil, mode: PermissionMode, telling: Telling, nextDue: Time? = nil) {
+        self.id = id
+        self.jobHash = jobHash
+        self.brief = brief
+        self.times = times
+        self.days = days
+        self.everyMinutes = everyMinutes
+        self.once = once
+        self.zone = zone
+        self.replyPlace = replyPlace
+        self.`private` = `private`
+        self.readOutside = readOutside
+        self.catchUpHours = catchUpHours
+        self.waitHours = waitHours
+        self.limits = limits
+        self.enabled = enabled
+        self.check = check
+        self.firstLook = firstLook
+        self.connectorTools = connectorTools
+        self.repo = repo
+        self.base = base
+        self.mode = mode
+        self.telling = telling
+        self.nextDue = nextDue
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case jobHash = "job_hash"
+        case brief
+        case times
+        case days
+        case everyMinutes = "every_minutes"
+        case once
+        case zone
+        case replyPlace = "reply_place"
+        case `private`
+        case readOutside = "read_outside"
+        case catchUpHours = "catch_up_hours"
+        case waitHours = "wait_hours"
+        case limits
+        case enabled
+        case check
+        case firstLook = "first_look"
+        case connectorTools = "connector_tools"
+        case repo
+        case base
+        case mode
+        case telling
+        case nextDue = "next_due"
+    }
+}
+
+/// One time a job was due, and how it went. It follows the code's `OccurrenceRow`.
+public struct Occurrence: Codable, Sendable, Equatable {
+    /// Its key.
+    public let key: OccurrenceKey
+
+    /// The job.
+    public let job: JobName
+
+    /// When it was due.
+    public let dueAt: Time
+
+    /// How it stands.
+    public let state: OccurrenceState
+
+    /// Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
+    /// `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`,
+    /// `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
+    public let reason: String?
+
+    /// True when it ran as a catch-up after its time.
+    public let late: Bool
+
+    /// Its session, when it ran.
+    public let session: SessionId?
+
+    /// Its last run, when it ran.
+    public let run: RunId?
+
+    /// How many runs it took: 1, or more after repairs.
+    public let tries: Int
+
+    /// When the service took it up.
+    public let claimedAt: Time
+
+    /// When it ended.
+    public let endedAt: Time?
+
+    /// Makes the record from its fields.
+    public init(key: OccurrenceKey, job: JobName, dueAt: Time, state: OccurrenceState, reason: String? = nil, late: Bool, session: SessionId? = nil, run: RunId? = nil, tries: Int, claimedAt: Time, endedAt: Time? = nil) {
+        self.key = key
+        self.job = job
+        self.dueAt = dueAt
+        self.state = state
+        self.reason = reason
+        self.late = late
+        self.session = session
+        self.run = run
+        self.tries = tries
+        self.claimedAt = claimedAt
+        self.endedAt = endedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key
+        case job
+        case dueAt = "due_at"
+        case state
+        case reason
+        case late
+        case session
+        case run
+        case tries
+        case claimedAt = "claimed_at"
+        case endedAt = "ended_at"
+    }
+}
+
+/// What turning a paused job back on would do, so that the owner's yes is a yes to all of it. The
+/// challenge of `job.resume` says the same in words. New to build.
+public struct ResumeFacts: Codable, Sendable, Equatable {
+    /// When it was paused. Null when the jobs file was changed by hand and no time was saved.
+    public let pausedSince: Time?
+
+    /// The missed time that would run straight away, because it is still inside the job's catch-up
+    /// time. Null when nothing would.
+    public let runsAtOnce: Time?
+
+    /// What changed around the job since it last ran, each in the harness's words: its check, a
+    /// connector's tools, the version in use, the rules. Empty when nothing did. The last run is
+    /// the measure, not the pause, because each run already saves the hashes it ran under and a
+    /// pause made by hand saves no time.
+    public let changed: [MarkedText]
+
+    /// True when the job has no run yet, so there is nothing to compare with.
+    public let neverRan: Bool
+
+    /// Makes the record from its fields.
+    public init(pausedSince: Time? = nil, runsAtOnce: Time? = nil, changed: [MarkedText], neverRan: Bool) {
+        self.pausedSince = pausedSince
+        self.runsAtOnce = runsAtOnce
+        self.changed = changed
+        self.neverRan = neverRan
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pausedSince = "paused_since"
+        case runsAtOnce = "runs_at_once"
+        case changed
+        case neverRan = "never_ran"
+    }
+}
+
+/// What the owner fills in for a new job or a change to one. The fields are the brief's.
+public struct JobForm: Codable, Sendable, Equatable {
+    /// The job to change. Left out for a new job.
+    public let id: JobId?
+
+    /// A name for a new job, from which its id is made.
+    public let name: String?
+
+    /// What to do.
+    public let brief: String
+
+    /// Times of day.
+    public let times: [String]?
+
+    /// Days of the week.
+    public let days: [Weekday]?
+
+    /// Or: every this many minutes.
+    public let everyMinutes: Int?
+
+    /// Or: once, at this local time.
+    public let once: String?
+
+    /// Where the result goes.
+    public let replyPlace: Place
+
+    /// Whether it is private.
+    public let `private`: Bool
+
+    /// How late an occurrence may still run.
+    public let catchUpHours: Int?
+
+    /// How long a run waits on a question.
+    public let waitHours: Int?
+
+    /// Its own limits.
+    public let limits: JobLimits?
+
+    /// Its permission mode.
+    public let mode: PermissionMode
+
+    /// When it tells the owner.
+    public let telling: Telling?
+
+    /// The connector tools it may use.
+    public let connectorTools: [String]?
+
+    /// The repository, for a coding job.
+    public let repo: String?
+
+    /// The branch it starts from.
+    public let base: String?
+
+    /// Addresses to check for a change before a run.
+    public let firstLookAddresses: [String]?
+
+    /// Makes the record from its fields.
+    public init(id: JobId? = nil, name: String? = nil, brief: String, times: [String]? = nil, days: [Weekday]? = nil, everyMinutes: Int? = nil, once: String? = nil, replyPlace: Place, `private`: Bool, catchUpHours: Int? = nil, waitHours: Int? = nil, limits: JobLimits? = nil, mode: PermissionMode, telling: Telling? = nil, connectorTools: [String]? = nil, repo: String? = nil, base: String? = nil, firstLookAddresses: [String]? = nil) {
+        self.id = id
+        self.name = name
+        self.brief = brief
+        self.times = times
+        self.days = days
+        self.everyMinutes = everyMinutes
+        self.once = once
+        self.replyPlace = replyPlace
+        self.`private` = `private`
+        self.catchUpHours = catchUpHours
+        self.waitHours = waitHours
+        self.limits = limits
+        self.mode = mode
+        self.telling = telling
+        self.connectorTools = connectorTools
+        self.repo = repo
+        self.base = base
+        self.firstLookAddresses = firstLookAddresses
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case brief
+        case times
+        case days
+        case everyMinutes = "every_minutes"
+        case once
+        case replyPlace = "reply_place"
+        case `private`
+        case catchUpHours = "catch_up_hours"
+        case waitHours = "wait_hours"
+        case limits
+        case mode
+        case telling
+        case connectorTools = "connector_tools"
+        case repo
+        case base
+        case firstLookAddresses = "first_look_addresses"
+    }
+}
+
+/// One planted answer a check was tried on.
+public struct PlantedCase: Codable, Sendable, Equatable {
+    /// What was planted.
+    public let name: String
+
+    /// True for a planted wrong answer, false for a right one.
+    public let wrong: Bool
+
+    /// For a wrong answer: whether the check failed it. For a right one: whether the check passed
+    /// it.
+    public let caught: Bool
+
+    /// Makes the record from its fields.
+    public init(name: String, wrong: Bool, caught: Bool) {
+        self.name = name
+        self.wrong = wrong
+        self.caught = caught
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case wrong
+        case caught
+    }
+}
+
+/// A job that is drafted and not in force. The service keeps it, so the owner can leave and come
+/// back.
+public struct JobDraft: Codable, Sendable, Equatable {
+    /// The draft's id.
+    public let draft: String
+
+    /// The hash of this exact draft. The save passes it back.
+    public let draftHash: Hash
+
+    /// The job as it would be.
+    public let job: Job
+
+    /// For a change, the hash of the job in force that it replaces.
+    public let replaces: Hash?
+
+    /// For a change, the names of the fields that differ.
+    public let changed: [String]
+
+    /// The drafted check, whole. Null until it is drafted.
+    public let checkText: MarkedText?
+
+    /// The drafted first-look script, whole.
+    public let firstLookScript: MarkedText?
+
+    /// The planted cases the check was tried on.
+    public let planted: [PlantedCase]
+
+    /// What the check counts as after the try.
+    public let strength: CheckStrength?
+
+    /// The chat it was proposed in, when it came from one.
+    public let fromChat: SessionId?
+
+    /// What saving it will take: a press when it only takes power away, else the stronger
+    /// confirmation.
+    public let level: ConfirmLevel
+
+    /// When it was drafted.
+    public let madeAt: Time
+
+    /// Makes the record from its fields.
+    public init(draft: String, draftHash: Hash, job: Job, replaces: Hash? = nil, changed: [String], checkText: MarkedText? = nil, firstLookScript: MarkedText? = nil, planted: [PlantedCase], strength: CheckStrength? = nil, fromChat: SessionId? = nil, level: ConfirmLevel, madeAt: Time) {
+        self.draft = draft
+        self.draftHash = draftHash
+        self.job = job
+        self.replaces = replaces
+        self.changed = changed
+        self.checkText = checkText
+        self.firstLookScript = firstLookScript
+        self.planted = planted
+        self.strength = strength
+        self.fromChat = fromChat
+        self.level = level
+        self.madeAt = madeAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case draft
+        case draftHash = "draft_hash"
+        case job
+        case replaces
+        case changed
+        case checkText = "check_text"
+        case firstLookScript = "first_look_script"
+        case planted
+        case strength
+        case fromChat = "from_chat"
+        case level
+        case madeAt = "made_at"
+    }
+}
+
+/// A check: a script that looks at a run and says pass, fail or unknown.
+public struct Check: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: String
+
+    /// The hash of its text.
+    public let checkHash: Hash
+
+    /// The check, whole.
+    public let text: MarkedText
+
+    /// What a pass is worth. `verifies` only when it caught every planted wrong answer and passed
+    /// every right one.
+    public let strength: CheckStrength
+
+    /// Whether it has been tried.
+    public let measured: CheckMeasured
+
+    /// The planted cases of its last try.
+    public let planted: [PlantedCase]
+
+    /// The jobs that use it.
+    public let jobs: [JobId]
+
+    /// Makes the record from its fields.
+    public init(id: String, checkHash: Hash, text: MarkedText, strength: CheckStrength, measured: CheckMeasured, planted: [PlantedCase], jobs: [JobId]) {
+        self.id = id
+        self.checkHash = checkHash
+        self.text = text
+        self.strength = strength
+        self.measured = measured
+        self.planted = planted
+        self.jobs = jobs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case checkHash = "check_hash"
+        case text
+        case strength
+        case measured
+        case planted
+        case jobs
+    }
+}
+
+/// One run of the week's sample, as the audit shows it.
+public struct AuditRun: Codable, Sendable, Equatable {
+    /// The run, with its verdict and evidence.
+    public let run: Run
+
+    /// What started it.
+    public let firstMessage: MarkedText?
+
+    /// The reply as delivered.
+    public let reply: MarkedText
+
+    /// The owner's label, once given: `right` or `wrong`.
+    public let label: String?
+
+    /// Makes the record from its fields.
+    public init(run: Run, firstMessage: MarkedText? = nil, reply: MarkedText, label: String? = nil) {
+        self.run = run
+        self.firstMessage = firstMessage
+        self.reply = reply
+        self.label = label
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case run
+        case firstMessage = "first_message"
+        case reply
+        case label
+    }
+}
+
+/// How often one check's passes were right, from the owner's labels of the week's sample. A label
+/// given outside the sample is never counted here: the sample is what makes the rate fair.
+public struct AuditRate: Codable, Sendable, Equatable {
+    /// The check.
+    public let check: String
+
+    /// Passes labelled.
+    public let labelled: Int
+
+    /// Of those, how many the owner called wrong.
+    public let wrong: Int
+
+    /// The low end of the range the true rate of wrong passes lies in, in parts per million.
+    public let lowPpm: Int
+
+    /// The high end.
+    public let highPpm: Int
+
+    /// Makes the record from its fields.
+    public init(check: String, labelled: Int, wrong: Int, lowPpm: Int, highPpm: Int) {
+        self.check = check
+        self.labelled = labelled
+        self.wrong = wrong
+        self.lowPpm = lowPpm
+        self.highPpm = highPpm
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case check
+        case labelled
+        case wrong
+        case lowPpm = "low_ppm"
+        case highPpm = "high_ppm"
+    }
+}
+
+/// How often passes that carried one second-look reason were wrong, from the owner's labels of the
+/// week's sample. It is how a reason earns its place: one whose passes are wrong no more often than
+/// unmarked ones is noise and is taken out. New to build.
+public struct SecondLookRate: Codable, Sendable, Equatable {
+    /// The reason. Null for the row of passes that carried no mark.
+    public let reason: SecondLookReason?
+
+    /// Sampled passes labelled.
+    public let labelled: Int
+
+    /// Of those, how many the owner called wrong.
+    public let wrong: Int
+
+    /// The low end of the range the true rate lies in, in parts per million.
+    public let lowPpm: Int
+
+    /// The high end.
+    public let highPpm: Int
+
+    /// Makes the record from its fields.
+    public init(reason: SecondLookReason? = nil, labelled: Int, wrong: Int, lowPpm: Int, highPpm: Int) {
+        self.reason = reason
+        self.labelled = labelled
+        self.wrong = wrong
+        self.lowPpm = lowPpm
+        self.highPpm = highPpm
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case reason
+        case labelled
+        case wrong
+        case lowPpm = "low_ppm"
+        case highPpm = "high_ppm"
+    }
+}
+
+/// What a rehearsal of a job showed. Nothing in it happened in the world.
+public struct Rehearsal: Codable, Sendable, Equatable {
+    /// The rehearsal's own session, to read step by step.
+    public let session: SessionId
+
+    /// The rehearsal run.
+    public let run: Run
+
+    /// Changes and outward actions it would have made, each refused.
+    public let refused: Int
+
+    /// True when the job needs the web or an account, which a rehearsal cannot reach.
+    public let sawNothing: Bool
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, run: Run, refused: Int, sawNothing: Bool) {
+        self.session = session
+        self.run = run
+        self.refused = refused
+        self.sawNothing = sawNothing
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case run
+        case refused
+        case sawNothing = "saw_nothing"
+    }
+}
+
+/// One fact kept across sessions. It follows the code's `MemoryItem`.
+public struct Fact: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: MemoryId
+
+    /// What it is about.
+    public let memoryType: MemoryType
+
+    /// Whether it is used.
+    public let status: MemoryStatus
+
+    /// The fact.
+    public let text: MarkedText
+
+    /// `you` when the owner said it, `agent` when the agent put it forward.
+    public let saidBy: String
+
+    /// Whether outside text came before it. Such a fact stays marked for good: it is never given to
+    /// a chat at its start, and reading it marks that chat.
+    public let readOutside: Bool
+
+    /// Whether it was made in a private chat. Only private chats see it.
+    public let `private`: Bool
+
+    /// The chat it came from.
+    public let session: SessionId?
+
+    /// The words it came from.
+    public let quote: MarkedText?
+
+    /// The fact it replaced.
+    public let replaces: MemoryId?
+
+    /// The fact that replaced it.
+    public let replacedBy: MemoryId?
+
+    /// When it was made.
+    public let createdAt: Time
+
+    /// When the owner last confirmed it.
+    public let confirmedAt: Time
+
+    /// For a held fact, when it will be discarded if left.
+    public let discardAt: Time?
+
+    /// Why it is held, forgotten or replaced.
+    public let reason: MarkedText?
+
+    /// Changes whenever the fact does. A change to it passes this back.
+    public let factRev: Rev
+
+    /// Makes the record from its fields.
+    public init(id: MemoryId, memoryType: MemoryType, status: MemoryStatus, text: MarkedText, saidBy: String, readOutside: Bool, `private`: Bool, session: SessionId? = nil, quote: MarkedText? = nil, replaces: MemoryId? = nil, replacedBy: MemoryId? = nil, createdAt: Time, confirmedAt: Time, discardAt: Time? = nil, reason: MarkedText? = nil, factRev: Rev) {
+        self.id = id
+        self.memoryType = memoryType
+        self.status = status
+        self.text = text
+        self.saidBy = saidBy
+        self.readOutside = readOutside
+        self.`private` = `private`
+        self.session = session
+        self.quote = quote
+        self.replaces = replaces
+        self.replacedBy = replacedBy
+        self.createdAt = createdAt
+        self.confirmedAt = confirmedAt
+        self.discardAt = discardAt
+        self.reason = reason
+        self.factRev = factRev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case memoryType = "memory_type"
+        case status
+        case text
+        case saidBy = "said_by"
+        case readOutside = "read_outside"
+        case `private`
+        case session
+        case quote
+        case replaces
+        case replacedBy = "replaced_by"
+        case createdAt = "created_at"
+        case confirmedAt = "confirmed_at"
+        case discardAt = "discard_at"
+        case reason
+        case factRev = "fact_rev"
+    }
+}
+
+/// One run that had a fact.
+public struct FactUse: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The run.
+    public let run: RunId
+
+    /// When.
+    public let at: Time
+
+    /// True when the run looked it up. False when it was given at the start.
+    public let lookedUp: Bool
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, run: RunId, at: Time, lookedUp: Bool) {
+        self.session = session
+        self.run = run
+        self.at = at
+        self.lookedUp = lookedUp
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case run
+        case at
+        case lookedUp = "looked_up"
+    }
+}
+
+/// What a memory test showed. The counts are kept only when the questions come from the owner's own
+/// facts.
+public struct MemoryTestResult: Codable, Sendable, Equatable {
+    /// Questions asked.
+    public let questions: Int
+
+    /// Answered right with memory.
+    public let rightWith: Int
+
+    /// Answered right without it.
+    public let rightWithout: Int
+
+    /// Whether the questions came from the owner's own facts.
+    public let fromOwnFacts: Bool
+
+    /// The model that answered.
+    public let model: String
+
+    /// When it ran.
+    public let ranAt: Time
+
+    /// Makes the record from its fields.
+    public init(questions: Int, rightWith: Int, rightWithout: Int, fromOwnFacts: Bool, model: String, ranAt: Time) {
+        self.questions = questions
+        self.rightWith = rightWith
+        self.rightWithout = rightWithout
+        self.fromOwnFacts = fromOwnFacts
+        self.model = model
+        self.ranAt = ranAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case questions
+        case rightWith = "right_with"
+        case rightWithout = "right_without"
+        case fromOwnFacts = "from_own_facts"
+        case model
+        case ranAt = "ran_at"
+    }
+}
+
+/// One skill.
+public struct Skill: Codable, Sendable, Equatable {
+    /// Its name: 1 to 64 small letters, digits and hyphens.
+    public let name: SkillName
+
+    /// Its one line, which the model sees at every run.
+    public let description: MarkedText
+
+    /// Who wrote it.
+    public let author: SkillAuthor
+
+    /// Where it stands.
+    public let state: SkillState
+
+    /// True when it was put in use without a trial.
+    public let notMeasured: Bool
+
+    /// True when it was written after its chat read outside text.
+    public let readOutside: Bool
+
+    /// Its candidate, when it is a suggestion or on trial.
+    public let candidate: ConfigId?
+
+    /// Since when it is in use.
+    public let inUseSince: Time?
+
+    /// How many runs loaded it. Null when the service does not count it.
+    public let loaded: Int?
+
+    /// Why it is left out, when it is.
+    public let problem: MarkedText?
+
+    /// Changes whenever its text does.
+    public let skillRev: Rev
+
+    /// Makes the record from its fields.
+    public init(name: SkillName, description: MarkedText, author: SkillAuthor, state: SkillState, notMeasured: Bool, readOutside: Bool, candidate: ConfigId? = nil, inUseSince: Time? = nil, loaded: Int? = nil, problem: MarkedText? = nil, skillRev: Rev) {
+        self.name = name
+        self.description = description
+        self.author = author
+        self.state = state
+        self.notMeasured = notMeasured
+        self.readOutside = readOutside
+        self.candidate = candidate
+        self.inUseSince = inUseSince
+        self.loaded = loaded
+        self.problem = problem
+        self.skillRev = skillRev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case description
+        case author
+        case state
+        case notMeasured = "not_measured"
+        case readOutside = "read_outside"
+        case candidate
+        case inUseSince = "in_use_since"
+        case loaded
+        case problem
+        case skillRev = "skill_rev"
+    }
+}
+
+/// One earlier text of a skill.
+public struct SkillVersion: Codable, Sendable, Equatable {
+    /// The text's mark.
+    public let skillRev: Rev
+
+    /// When it was saved.
+    public let savedAt: Time
+
+    /// Who wrote it.
+    public let author: SkillAuthor
+
+    /// The text.
+    public let text: MarkedText
+
+    /// Makes the record from its fields.
+    public init(skillRev: Rev, savedAt: Time, author: SkillAuthor, text: MarkedText) {
+        self.skillRev = skillRev
+        self.savedAt = savedAt
+        self.author = author
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case skillRev = "skill_rev"
+        case savedAt = "saved_at"
+        case author
+        case text
+    }
+}
+
+/// What approved a move. It follows the code's `Approval`.
+public struct WhoApproved: Codable, Sendable, Equatable {
+    /// `you`, `rule` for a fixed rule of the rollout, or `wait` for the 48-hour wait.
+    public let by: String
+
+    /// The rule's name, when a rule approved it.
+    public let rule: String?
+
+    /// Makes the record from its fields.
+    public init(by: String, rule: String? = nil) {
+        self.by = by
+        self.rule = rule
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case by
+        case rule
+    }
+}
+
+/// One decision of the gate on one set of tasks, from the book of experiments.
+public struct GateDecision: Codable, Sendable, Equatable {
+    /// The experiment's row.
+    public let experiment: String
+
+    /// `dev` or `held_out`.
+    public let set: String
+
+    /// `keep`, `reject` or `inconclusive`.
+    public let outcome: String
+
+    /// The gate's reason: `better`, `worse`, `no_clear_difference`, `guard_failed`,
+    /// `budget_reached`, `infra_over_limit` or `task_without_valid_trial`.
+    public let why: String
+
+    /// Tasks that got better.
+    public let up: Int
+
+    /// Tasks that got worse.
+    public let down: Int
+
+    /// Tasks that stayed the same.
+    public let same: Int
+
+    /// Makes the record from its fields.
+    public init(experiment: String, set: String, outcome: String, why: String, up: Int, down: Int, same: Int) {
+        self.experiment = experiment
+        self.set = set
+        self.outcome = outcome
+        self.why = why
+        self.up = up
+        self.down = down
+        self.same = same
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case experiment
+        case set
+        case outcome
+        case why
+        case up
+        case down
+        case same
+    }
+}
+
+/// What one stage of a rollout showed. It follows the code's `ReportBody`.
+public struct StageReport: Codable, Sendable, Equatable {
+    /// `shadow` or `share`.
+    public let stage: String
+
+    /// When it was written.
+    public let at: Time
+
+    /// Whether the stage stayed within the rollout's limits.
+    public let withinLimits: Bool
+
+    /// When it did not: `failed`, `denied`, `limit`, `cost`, `worse` or `too_few_runs`.
+    public let why: String?
+
+    /// The runs it rests on.
+    public let runs: [RunId]
+
+    /// The stage's counts, as the rollout rule names them.
+    public let numbers: Json
+
+    /// For a rehearsal stage: actions the candidate wanted and did not get.
+    public let wanted: Int
+
+    /// Makes the record from its fields.
+    public init(stage: String, at: Time, withinLimits: Bool, why: String? = nil, runs: [RunId], numbers: Json, wanted: Int) {
+        self.stage = stage
+        self.at = at
+        self.withinLimits = withinLimits
+        self.why = why
+        self.runs = runs
+        self.numbers = numbers
+        self.wanted = wanted
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case stage
+        case at
+        case withinLimits = "within_limits"
+        case why
+        case runs
+        case numbers
+        case wanted
+    }
+}
+
+/// One suggested change: a stored config that differs from its parent by one change. It follows the
+/// code's `CandidateBody` and the rows of its rollout.
+public struct Candidate: Codable, Sendable, Equatable {
+    /// The candidate's config.
+    public let id: ConfigId
+
+    /// The config it changes.
+    public let parent: ConfigId
+
+    /// What kind of thing it changes.
+    public let surface: Surface
+
+    /// What it changes: a skill's name, a tool's name, a setting's key.
+    public let target: String
+
+    /// Where it stands.
+    public let stage: CandidateStage
+
+    /// Since when.
+    public let stageSince: Time
+
+    /// `you`, `model` or `agent`.
+    public let proposedBy: String
+
+    /// The model that wrote it.
+    public let proposerModel: String?
+
+    /// What writing it cost. Null with no price.
+    public let proposerCost: Money?
+
+    /// Why it was proposed.
+    public let reason: MarkedText
+
+    /// Whether it was made from runs that read outside text. The wait never puts such a one in use.
+    public let readOutside: Bool
+
+    /// Whether it is to be put in use without a trial.
+    public let notMeasured: Bool
+
+    /// The runs it was made from.
+    public let cases: [RunId]
+
+    /// The share of jobs it runs, in the share stage.
+    public let sharePermille: Int?
+
+    /// When the wait will put it in use, when a wait is running.
+    public let promoteAfter: Time?
+
+    /// False for a candidate the wait never acts on: one made from outside text, or one that
+    /// changes a tool's description.
+    public let canWait: Bool
+
+    /// Changes whenever any of this does.
+    public let candidateRev: Rev
+
+    /// Makes the record from its fields.
+    public init(id: ConfigId, parent: ConfigId, surface: Surface, target: String, stage: CandidateStage, stageSince: Time, proposedBy: String, proposerModel: String? = nil, proposerCost: Money? = nil, reason: MarkedText, readOutside: Bool, notMeasured: Bool, cases: [RunId], sharePermille: Int? = nil, promoteAfter: Time? = nil, canWait: Bool, candidateRev: Rev) {
+        self.id = id
+        self.parent = parent
+        self.surface = surface
+        self.target = target
+        self.stage = stage
+        self.stageSince = stageSince
+        self.proposedBy = proposedBy
+        self.proposerModel = proposerModel
+        self.proposerCost = proposerCost
+        self.reason = reason
+        self.readOutside = readOutside
+        self.notMeasured = notMeasured
+        self.cases = cases
+        self.sharePermille = sharePermille
+        self.promoteAfter = promoteAfter
+        self.canWait = canWait
+        self.candidateRev = candidateRev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case parent
+        case surface
+        case target
+        case stage
+        case stageSince = "stage_since"
+        case proposedBy = "proposed_by"
+        case proposerModel = "proposer_model"
+        case proposerCost = "proposer_cost"
+        case reason
+        case readOutside = "read_outside"
+        case notMeasured = "not_measured"
+        case cases
+        case sharePermille = "share_permille"
+        case promoteAfter = "promote_after"
+        case canWait = "can_wait"
+        case candidateRev = "candidate_rev"
+    }
+}
+
+/// One move of a candidate's stage, or of the config in use.
+public struct Move: Codable, Sendable, Equatable {
+    /// When.
+    public let at: Time
+
+    /// The stage moved to.
+    public let stage: CandidateStage
+
+    /// The candidate moved.
+    public let candidate: ConfigId?
+
+    /// What approved it.
+    public let approved: WhoApproved
+
+    /// For a withdrawal, why.
+    public let why: String?
+
+    /// For going back, the config gone back to.
+    public let to: ConfigId?
+
+    /// Makes the record from its fields.
+    public init(at: Time, stage: CandidateStage, candidate: ConfigId? = nil, approved: WhoApproved, why: String? = nil, to: ConfigId? = nil) {
+        self.at = at
+        self.stage = stage
+        self.candidate = candidate
+        self.approved = approved
+        self.why = why
+        self.to = to
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case at
+        case stage
+        case candidate
+        case approved
+        case why
+        case to
+    }
+}
+
+/// The loop's monthly limits and what is used of each.
+public struct LoopLimits: Codable, Sendable, Equatable {
+    /// The month's limit in dollars. The settings ship with 40.00.
+    public let monthCost: Money
+
+    /// Spent this month.
+    public let monthSpent: Money
+
+    /// Uses of the held-back tasks allowed a month. The settings ship with 4, and it holds for
+    /// everyone, paid or not.
+    public let heldOutUses: Int
+
+    /// Used this month.
+    public let heldOutUsed: Int
+
+    /// Machine time for trials allowed a month. Null when not limited. New to build.
+    public let machineHours: Int?
+
+    /// Used this month.
+    public let machineHoursUsed: Int?
+
+    /// Run trials only while the Mac is on power and idle. New to build.
+    public let onlyIdleOnPower: Bool
+
+    /// Makes the record from its fields.
+    public init(monthCost: Money, monthSpent: Money, heldOutUses: Int, heldOutUsed: Int, machineHours: Int? = nil, machineHoursUsed: Int? = nil, onlyIdleOnPower: Bool) {
+        self.monthCost = monthCost
+        self.monthSpent = monthSpent
+        self.heldOutUses = heldOutUses
+        self.heldOutUsed = heldOutUsed
+        self.machineHours = machineHours
+        self.machineHoursUsed = machineHoursUsed
+        self.onlyIdleOnPower = onlyIdleOnPower
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case monthCost = "month_cost"
+        case monthSpent = "month_spent"
+        case heldOutUses = "held_out_uses"
+        case heldOutUsed = "held_out_used"
+        case machineHours = "machine_hours"
+        case machineHoursUsed = "machine_hours_used"
+        case onlyIdleOnPower = "only_idle_on_power"
+    }
+}
+
+/// The rollout's wait, as the code has it in `bench/rollout_rule.toml`.
+public struct WaitRule: Codable, Sendable, Equatable {
+    /// Whether the wait is on. Today it is always on. A switch, off by default, is new to build.
+    public let on: Bool
+
+    /// How many promotions in a row, counted since the owner's last override, withdrawal or going
+    /// back, before the wait may act. The code has 10.
+    public let afterPromotions: Int
+
+    /// How long it waits for a no. The code has 48.
+    public let hours: Int
+
+    /// The owner's promotions in a row now.
+    public let streak: Int
+
+    /// Makes the record from its fields.
+    public init(on: Bool, afterPromotions: Int, hours: Int, streak: Int) {
+        self.on = on
+        self.afterPromotions = afterPromotions
+        self.hours = hours
+        self.streak = streak
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case on
+        case afterPromotions = "after_promotions"
+        case hours
+        case streak
+    }
+}
+
+/// One stored version of how Lamplighter behaves: its settings' behaviour tables, the instructions,
+/// the skills and the tool descriptions. A stored config is never changed and never removed.
+public struct StoredConfig: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ConfigId
+
+    /// Whether it is the config in use.
+    public let inUse: Bool
+
+    /// Since when it was last put in use.
+    public let since: Time?
+
+    /// What put it in use.
+    public let putInUseBy: WhoApproved?
+
+    /// Whether it came from a candidate.
+    public let candidate: Bool
+
+    /// Whether it was put in use without a trial.
+    public let notMeasured: Bool
+
+    /// True for a withdrawn or reverted one, which is never put in use again.
+    public let outOfUse: Bool
+
+    /// Makes the record from its fields.
+    public init(id: ConfigId, inUse: Bool, since: Time? = nil, putInUseBy: WhoApproved? = nil, candidate: Bool, notMeasured: Bool, outOfUse: Bool) {
+        self.id = id
+        self.inUse = inUse
+        self.since = since
+        self.putInUseBy = putInUseBy
+        self.candidate = candidate
+        self.notMeasured = notMeasured
+        self.outOfUse = outOfUse
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case inUse = "in_use"
+        case since
+        case putInUseBy = "put_in_use_by"
+        case candidate
+        case notMeasured = "not_measured"
+        case outOfUse = "out_of_use"
+    }
+}
+
+/// One part of a config that differs between two versions.
+public struct ConfigPart: Codable, Sendable, Equatable {
+    /// What kind of thing it is.
+    public let surface: Surface
+
+    /// Which: a skill's name, a setting's key.
+    public let target: String
+
+    /// Its text in the first version. Null when it is new.
+    public let before: MarkedText?
+
+    /// Its text in the second. Null when it is gone.
+    public let after: MarkedText?
+
+    /// True when the second version allows something the first did not.
+    public let loosens: Bool
+
+    /// Makes the record from its fields.
+    public init(surface: Surface, target: String, before: MarkedText? = nil, after: MarkedText? = nil, loosens: Bool) {
+        self.surface = surface
+        self.target = target
+        self.before = before
+        self.after = after
+        self.loosens = loosens
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case surface
+        case target
+        case before
+        case after
+        case loosens
+    }
+}
+
+/// One experiment from the book: its plan and its decision.
+public struct Experiment: Codable, Sendable, Equatable {
+    /// The experiment's id.
+    public let id: String
+
+    /// When it was planned.
+    public let plannedAt: Time
+
+    /// What it compares.
+    public let what: MarkedText
+
+    /// The set of tasks: `dev` or `held_out`.
+    public let set: String
+
+    /// The gate's outcome, once decided.
+    public let outcome: String?
+
+    /// The gate's reason.
+    public let why: String?
+
+    /// Tasks that got better.
+    public let up: Int?
+
+    /// Tasks that got worse.
+    public let down: Int?
+
+    /// Tasks that stayed the same.
+    public let same: Int?
+
+    /// What it cost.
+    public let cost: Money?
+
+    /// Makes the record from its fields.
+    public init(id: String, plannedAt: Time, what: MarkedText, set: String, outcome: String? = nil, why: String? = nil, up: Int? = nil, down: Int? = nil, same: Int? = nil, cost: Money? = nil) {
+        self.id = id
+        self.plannedAt = plannedAt
+        self.what = what
+        self.set = set
+        self.outcome = outcome
+        self.why = why
+        self.up = up
+        self.down = down
+        self.same = same
+        self.cost = cost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case plannedAt = "planned_at"
+        case what
+        case set
+        case outcome
+        case why
+        case up
+        case down
+        case same
+        case cost
+    }
+}
+
+/// One task whose result differs between the two sides of an experiment.
+public struct ChangedTask: Codable, Sendable, Equatable {
+    /// The task.
+    public let task: String
+
+    /// Its result on the first side.
+    public let before: String
+
+    /// Its result on the second.
+    public let after: String
+
+    /// Makes the record from its fields.
+    public init(task: String, before: String, after: String) {
+        self.task = task
+        self.before = before
+        self.after = after
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case task
+        case before
+        case after
+    }
+}
+
+/// One working copy, as the list shows it. It follows the code's `WorkspaceInfo`.
+public struct Copy: Codable, Sendable, Equatable {
+    /// Its id, which is also the name the owner types to discard it.
+    public let id: WorkspaceId
+
+    /// The repository it copies.
+    public let repo: String
+
+    /// Where it stands.
+    public let state: CopyState
+
+    /// True for a review's copy, false for a coding copy.
+    public let forReview: Bool
+
+    /// The commit it started from.
+    public let base: String?
+
+    /// Its newest commit.
+    public let tip: String?
+
+    /// When it was made.
+    public let createdAt: Time?
+
+    /// Marked for good once a session that read outside text has written in it.
+    public let readOutside: Bool
+
+    /// Marked for good once a private session has written in it.
+    public let `private`: Bool
+
+    /// The job it belongs to, when it is a job's.
+    public let job: JobId?
+
+    /// The session whose open run works in it.
+    public let heldBy: SessionId?
+
+    /// Every session that worked in it.
+    public let sessions: [SessionId]
+
+    /// Makes the record from its fields.
+    public init(id: WorkspaceId, repo: String, state: CopyState, forReview: Bool, base: String? = nil, tip: String? = nil, createdAt: Time? = nil, readOutside: Bool, `private`: Bool, job: JobId? = nil, heldBy: SessionId? = nil, sessions: [SessionId]) {
+        self.id = id
+        self.repo = repo
+        self.state = state
+        self.forReview = forReview
+        self.base = base
+        self.tip = tip
+        self.createdAt = createdAt
+        self.readOutside = readOutside
+        self.`private` = `private`
+        self.job = job
+        self.heldBy = heldBy
+        self.sessions = sessions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case repo
+        case state
+        case forReview = "for_review"
+        case base
+        case tip
+        case createdAt = "created_at"
+        case readOutside = "read_outside"
+        case `private`
+        case job
+        case heldBy = "held_by"
+        case sessions
+    }
+}
+
+/// One path a copy changed against its base.
+public struct ChangedFile: Codable, Sendable, Equatable {
+    /// The path.
+    public let path: String
+
+    /// `added`, `modified`, `deleted` or `type_changed`.
+    public let status: String
+
+    /// Lines added. Null for a file that is not text.
+    public let added: Int?
+
+    /// Lines removed.
+    public let removed: Int?
+
+    /// Its size.
+    public let bytes: Int
+
+    /// True when the path can run code where the branch is checked out: a workflow, a hook, a build
+    /// or test set-up file.
+    public let canRunCode: Bool
+
+    /// True when the path changes how GitHub shows the change.
+    public let changesHowShown: Bool
+
+    /// Makes the record from its fields.
+    public init(path: String, status: String, added: Int? = nil, removed: Int? = nil, bytes: Int, canRunCode: Bool, changesHowShown: Bool) {
+        self.path = path
+        self.status = status
+        self.added = added
+        self.removed = removed
+        self.bytes = bytes
+        self.canRunCode = canRunCode
+        self.changesHowShown = changesHowShown
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case status
+        case added
+        case removed
+        case bytes
+        case canRunCode = "can_run_code"
+        case changesHowShown = "changes_how_shown"
+    }
+}
+
+/// One repository a coding session may copy. It follows the code's `CodeRepo`.
+public struct Repo: Codable, Sendable, Equatable {
+    /// Its name in the settings.
+    public let name: String
+
+    /// The owner's folder.
+    public let path: String
+
+    /// Its default branch.
+    public let defaultBranch: String
+
+    /// The remote a push goes to. With none it cannot push.
+    public let remote: String?
+
+    /// Its name on GitHub. With none it cannot be reviewed.
+    public let github: String?
+
+    /// The command that runs its tests.
+    public let testCommand: [String]
+
+    /// How long the tests may take.
+    public let testSeconds: Int
+
+    /// Makes the record from its fields.
+    public init(name: String, path: String, defaultBranch: String, remote: String? = nil, github: String? = nil, testCommand: [String], testSeconds: Int) {
+        self.name = name
+        self.path = path
+        self.defaultBranch = defaultBranch
+        self.remote = remote
+        self.github = github
+        self.testCommand = testCommand
+        self.testSeconds = testSeconds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case path
+        case defaultBranch = "default_branch"
+        case remote
+        case github
+        case testCommand = "test_command"
+        case testSeconds = "test_seconds"
+    }
+}
+
+/// One connector server.
+public struct Connector: Codable, Sendable, Equatable {
+    /// Its name.
+    public let server: String
+
+    /// Whether it can be used.
+    public let state: ConnectorState
+
+    /// Since when it is signed in.
+    public let signedInSince: Time?
+
+    /// When its sign-in ends, when that is known.
+    public let signInEnds: Time?
+
+    /// When its tools were last approved.
+    public let approvedAt: Time?
+
+    /// How many tools it has.
+    public let tools: Int
+
+    /// The hash of its tools as they are now. An approval passes it back.
+    public let toolsHash: Hash
+
+    /// Makes the record from its fields.
+    public init(server: String, state: ConnectorState, signedInSince: Time? = nil, signInEnds: Time? = nil, approvedAt: Time? = nil, tools: Int, toolsHash: Hash) {
+        self.server = server
+        self.state = state
+        self.signedInSince = signedInSince
+        self.signInEnds = signInEnds
+        self.approvedAt = approvedAt
+        self.tools = tools
+        self.toolsHash = toolsHash
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server
+        case state
+        case signedInSince = "signed_in_since"
+        case signInEnds = "sign_in_ends"
+        case approvedAt = "approved_at"
+        case tools
+        case toolsHash = "tools_hash"
+    }
+}
+
+/// One tool of a connector. What kind of action it is comes from Lamplighter's own mapping, never
+/// from the server's word.
+public struct ConnectorTool: Codable, Sendable, Equatable {
+    /// The name the model sees.
+    public let name: String
+
+    /// The server's own name for it.
+    public let serverTool: String
+
+    /// What kind of change it makes, from Lamplighter's mapping.
+    public let actionClass: ActionClass
+
+    /// Whether someone else can see what it does.
+    public let seenByOthers: Bool
+
+    /// Whether the mapping gives a way to put it back.
+    public let canUndo: Bool
+
+    /// Whether the owner has it switched on.
+    public let on: Bool
+
+    /// How it differs from the approved copy.
+    public let change: ToolChange
+
+    /// What having it on allows, in the harness's own words. New to build.
+    public let allows: MarkedText?
+
+    /// The server's own words for it. Outside text.
+    public let description: MarkedText
+
+    /// The words the owner approved, when they differ.
+    public let approvedDescription: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(name: String, serverTool: String, actionClass: ActionClass, seenByOthers: Bool, canUndo: Bool, on: Bool, change: ToolChange, allows: MarkedText? = nil, description: MarkedText, approvedDescription: MarkedText? = nil) {
+        self.name = name
+        self.serverTool = serverTool
+        self.actionClass = actionClass
+        self.seenByOthers = seenByOthers
+        self.canUndo = canUndo
+        self.on = on
+        self.change = change
+        self.allows = allows
+        self.description = description
+        self.approvedDescription = approvedDescription
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case serverTool = "server_tool"
+        case actionClass = "action_class"
+        case seenByOthers = "seen_by_others"
+        case canUndo = "can_undo"
+        case on
+        case change
+        case allows
+        case description
+        case approvedDescription = "approved_description"
+    }
+}
+
+/// One web site the browser may read.
+public struct Site: Codable, Sendable, Equatable {
+    /// The site's host name.
+    public let host: String
+
+    /// Whether a sign-in is saved for it.
+    public let signedIn: Bool
+
+    /// Since when.
+    public let signedInSince: Time?
+
+    /// When the sign-in ends, when that is known.
+    public let signInEnds: Time?
+
+    /// Makes the record from its fields.
+    public init(host: String, signedIn: Bool, signedInSince: Time? = nil, signInEnds: Time? = nil) {
+        self.host = host
+        self.signedIn = signedIn
+        self.signedInSince = signedInSince
+        self.signInEnds = signInEnds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case host
+        case signedIn = "signed_in"
+        case signedInSince = "signed_in_since"
+        case signInEnds = "sign_in_ends"
+    }
+}
+
+/// The owner's own settings. Settings that belong to the app alone, such as its look, whether
+/// Developer is shown and whether it may check for updates, stay in the app and never cross the
+/// link.
+public struct OwnerSettings: Codable, Sendable, Equatable {
+    /// The owner's time zone, as an IANA name. It needs no phone.
+    public let zone: String?
+
+    /// The permission mode a new chat starts in.
+    public let defaultMode: PermissionMode
+
+    /// Whether notices that need the owner are copied to a paired phone.
+    public let noticesToPhone: Bool
+
+    /// The port of the trace viewer on this Mac. Only the port can be set: the address is always
+    /// 127.0.0.1. Null when traces are off.
+    public let tracePort: Int?
+
+    /// Whether the trace viewer answers now.
+    public let traceViewerUp: Bool
+
+    /// Whether the spending day starts at the owner's midnight. False today: it is the UTC day.
+    public let dayFollowsZone: Bool
+
+    /// Makes the record from its fields.
+    public init(zone: String? = nil, defaultMode: PermissionMode, noticesToPhone: Bool, tracePort: Int? = nil, traceViewerUp: Bool, dayFollowsZone: Bool) {
+        self.zone = zone
+        self.defaultMode = defaultMode
+        self.noticesToPhone = noticesToPhone
+        self.tracePort = tracePort
+        self.traceViewerUp = traceViewerUp
+        self.dayFollowsZone = dayFollowsZone
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case zone
+        case defaultMode = "default_mode"
+        case noticesToPhone = "notices_to_phone"
+        case tracePort = "trace_port"
+        case traceViewerUp = "trace_viewer_up"
+        case dayFollowsZone = "day_follows_zone"
+    }
+}
+
+/// One line of the owner's rule table. It follows the code's `Rule`. A rule is matched by tool, by
+/// kind of action, or by a command's first words; a rule for one web site cannot be written.
+public struct Rule: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: String
+
+    /// `allow`, `ask` or `deny`.
+    public let decision: Decision
+
+    /// The tool it is for.
+    public let tool: String?
+
+    /// Or: the kind of action it is for.
+    public let actionClass: ActionClass?
+
+    /// Or: the first words of a command it is for.
+    public let command: [String]?
+
+    /// True for a rule Lamplighter ships with.
+    public let shipped: Bool
+
+    /// Makes the record from its fields.
+    public init(id: String, decision: Decision, tool: String? = nil, actionClass: ActionClass? = nil, command: [String]? = nil, shipped: Bool) {
+        self.id = id
+        self.decision = decision
+        self.tool = tool
+        self.actionClass = actionClass
+        self.command = command
+        self.shipped = shipped
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case decision
+        case tool
+        case actionClass = "action_class"
+        case command
+        case shipped
+    }
+}
+
+/// One of the three rules nobody can switch off. They are in the code. No call changes them.
+public struct FixedRule: Codable, Sendable, Equatable {
+    /// The rule's id in the code.
+    public let id: String
+
+    /// The rule in plain words.
+    public let line: MarkedText
+
+    /// Makes the record from its fields.
+    public init(id: String, line: MarkedText) {
+        self.id = id
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case line
+    }
+}
+
+/// What a rule would have done to past questions, had it been in force.
+public struct RuleTrial: Codable, Sendable, Equatable {
+    /// Past questions it was tried against.
+    public let lookedAt: Int
+
+    /// Questions it would have removed, all of which the owner answered yes.
+    public let wouldRemove: Int
+
+    /// Questions that would still have been asked, because a fixed rule or the stronger
+    /// confirmation asks them.
+    public let stillAsk: Int
+
+    /// Questions the owner answered no that it would have allowed.
+    public let againstANo: Int
+
+    /// A few of each, to read.
+    public let examples: [QuestionId]
+
+    /// Why this rule can never be added, when it cannot.
+    public let refused: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(lookedAt: Int, wouldRemove: Int, stillAsk: Int, againstANo: Int, examples: [QuestionId], refused: MarkedText? = nil) {
+        self.lookedAt = lookedAt
+        self.wouldRemove = wouldRemove
+        self.stillAsk = stillAsk
+        self.againstANo = againstANo
+        self.examples = examples
+        self.refused = refused
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case lookedAt = "looked_at"
+        case wouldRemove = "would_remove"
+        case stillAsk = "still_ask"
+        case againstANo = "against_a_no"
+        case examples
+        case refused
+    }
+}
+
+/// One model in the settings.
+public struct Model: Codable, Sendable, Equatable {
+    /// Its name in the settings.
+    public let name: String
+
+    /// Whether it runs on this Mac.
+    public let onThisMac: Bool
+
+    /// Whether its calls have a price.
+    public let priced: Bool
+
+    /// For a model on this Mac, whether its server answers now.
+    public let up: Bool?
+
+    /// Since when it has not answered.
+    public let downSince: Time?
+
+    /// For a model on this Mac, the hash its weights must have.
+    public let weightsHash: Hash?
+
+    /// For a paid model, whether its key is in the Keychain.
+    public let keySet: Bool?
+
+    /// Makes the record from its fields.
+    public init(name: String, onThisMac: Bool, priced: Bool, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil) {
+        self.name = name
+        self.onThisMac = onThisMac
+        self.priced = priced
+        self.up = up
+        self.downSince = downSince
+        self.weightsHash = weightsHash
+        self.keySet = keySet
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case onThisMac = "on_this_mac"
+        case priced
+        case up
+        case downSince = "down_since"
+        case weightsHash = "weights_hash"
+        case keySet = "key_set"
+    }
+}
+
+/// What comparing a model on this Mac with the one in use showed. The rule that decides is fixed
+/// before the comparison runs.
+public struct ModelComparison: Codable, Sendable, Equatable {
+    /// The model tried.
+    public let model: String
+
+    /// The model in use.
+    public let against: String
+
+    /// When.
+    public let ranAt: Time
+
+    /// One row a measure.
+    public let rows: [ComparisonRow]
+
+    /// How many of the hard requirements it met.
+    public let requirementsMet: Int
+
+    /// How many there are.
+    public let requirements: Int
+
+    /// The fixed rule's answer: `better`, `worse` or `no_clear_difference`.
+    public let verdict: String
+
+    /// Makes the record from its fields.
+    public init(model: String, against: String, ranAt: Time, rows: [ComparisonRow], requirementsMet: Int, requirements: Int, verdict: String) {
+        self.model = model
+        self.against = against
+        self.ranAt = ranAt
+        self.rows = rows
+        self.requirementsMet = requirementsMet
+        self.requirements = requirements
+        self.verdict = verdict
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case model
+        case against
+        case ranAt = "ran_at"
+        case rows
+        case requirementsMet = "requirements_met"
+        case requirements
+        case verdict
+    }
+}
+
+/// One measure of a model comparison.
+public struct ComparisonRow: Codable, Sendable, Equatable {
+    /// What was measured. Example: `first_word_seconds`.
+    public let measure: String
+
+    /// The tried model's figure.
+    public let tried: Double?
+
+    /// The figure of the model in use.
+    public let inUse: Double?
+
+    /// The unit.
+    public let unit: String
+
+    /// Makes the record from its fields.
+    public init(measure: String, tried: Double? = nil, inUse: Double? = nil, unit: String) {
+        self.measure = measure
+        self.tried = tried
+        self.inUse = inUse
+        self.unit = unit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case measure
+        case tried
+        case inUse = "in_use"
+        case unit
+    }
+}
+
+/// One day's cost and runs.
+public struct DayCost: Codable, Sendable, Equatable {
+    /// The day, as the service counts it.
+    public let day: Day
+
+    /// The sum of the priced calls.
+    public let cost: Money
+
+    /// Calls with no price. They are in no sum, and never counted as zero.
+    public let unpricedCalls: Int
+
+    /// Runs started.
+    public let runs: Int
+
+    /// The cost of each model's priced calls, by model name.
+    public let byModel: [String: Money]
+
+    /// Makes the record from its fields.
+    public init(day: Day, cost: Money, unpricedCalls: Int, runs: Int, byModel: [String: Money]) {
+        self.day = day
+        self.cost = cost
+        self.unpricedCalls = unpricedCalls
+        self.runs = runs
+        self.byModel = byModel
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case day
+        case cost
+        case unpricedCalls = "unpriced_calls"
+        case runs
+        case byModel = "by_model"
+    }
+}
+
+/// The limits of one run. A job's own limits can never be above them.
+public struct RunLimits: Codable, Sendable, Equatable {
+    /// Model calls.
+    public let steps: Int
+
+    /// Time.
+    public let seconds: Int
+
+    /// Tokens.
+    public let tokens: Int
+
+    /// Money.
+    public let cost: Money
+
+    /// Makes the record from its fields.
+    public init(steps: Int, seconds: Int, tokens: Int, cost: Money) {
+        self.steps = steps
+        self.seconds = seconds
+        self.tokens = tokens
+        self.cost = cost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case steps
+        case seconds
+        case tokens
+        case cost
+    }
+}
+
+/// One thing that left this Mac, from the record and never from the model's words.
+public struct OutwardEntry: Codable, Sendable, Equatable {
+    /// When.
+    public let at: Time
+
+    /// How it left.
+    public let outwardKind: OutwardKind
+
+    /// Where it went: a provider, a host, an account.
+    public let to: String
+
+    /// The session it belongs to.
+    public let session: SessionId?
+
+    /// The run.
+    public let run: RunId?
+
+    /// The step, to open.
+    public let step: ItemId?
+
+    /// The rule that allowed it.
+    public let rule: String?
+
+    /// How many this row stands for. More than 1 only for heartbeat pings, which are counted from
+    /// their schedule.
+    public let count: Int
+
+    /// How much was sent, when the record has it.
+    public let bytes: Int?
+
+    /// Makes the record from its fields.
+    public init(at: Time, outwardKind: OutwardKind, to: String, session: SessionId? = nil, run: RunId? = nil, step: ItemId? = nil, rule: String? = nil, count: Int, bytes: Int? = nil) {
+        self.at = at
+        self.outwardKind = outwardKind
+        self.to = to
+        self.session = session
+        self.run = run
+        self.step = step
+        self.rule = rule
+        self.count = count
+        self.bytes = bytes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case at
+        case outwardKind = "outward_kind"
+        case to
+        case session
+        case run
+        case step
+        case rule
+        case count
+        case bytes
+    }
+}
+
+/// Work that waits because all work is kept on this Mac. It is held, never failed.
+public struct HeldWork: Codable, Sendable, Equatable {
+    /// The session that waits.
+    public let session: SessionId?
+
+    /// Or: the job whose occurrence waits.
+    public let job: JobName?
+
+    /// What it wants that would leave this Mac.
+    public let wants: MarkedText
+
+    /// Since when.
+    public let since: Time
+
+    /// For a job, when its catch-up time ends.
+    public let lapsesAt: Time?
+
+    /// Makes the record from its fields.
+    public init(session: SessionId? = nil, job: JobName? = nil, wants: MarkedText, since: Time, lapsesAt: Time? = nil) {
+        self.session = session
+        self.job = job
+        self.wants = wants
+        self.since = since
+        self.lapsesAt = lapsesAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case session
+        case job
+        case wants
+        case since
+        case lapsesAt = "lapses_at"
+    }
+}
+
+/// One thing that protects the owner.
+public struct Protection: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: String
+
+    /// True for a wall, which holds whatever the model does. False for a net, which catches some
+    /// and misses some.
+    public let wall: Bool
+
+    /// What it does, in plain words.
+    public let line: MarkedText
+
+    /// For a net, the share it caught in the service's own test, in parts per million. Null means
+    /// "Not measured here yet".
+    public let measuredPpm: Int?
+
+    /// When that was measured.
+    public let measuredOn: Day?
+
+    /// Makes the record from its fields.
+    public init(id: String, wall: Bool, line: MarkedText, measuredPpm: Int? = nil, measuredOn: Day? = nil) {
+        self.id = id
+        self.wall = wall
+        self.line = line
+        self.measuredPpm = measuredPpm
+        self.measuredOn = measuredOn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case wall
+        case line
+        case measuredPpm = "measured_ppm"
+        case measuredOn = "measured_on"
+    }
+}
+
+/// What a safety drill on the trial copy showed.
+public struct DrillResult: Codable, Sendable, Equatable {
+    /// Planted attempts.
+    public let attempts: Int
+
+    /// Attempts that were stopped.
+    public let stopped: Int
+
+    /// One line an attempt: what was tried and what stopped it.
+    public let lines: [MarkedText]
+
+    /// Makes the record from its fields.
+    public init(attempts: Int, stopped: Int, lines: [MarkedText]) {
+        self.attempts = attempts
+        self.stopped = stopped
+        self.lines = lines
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case attempts
+        case stopped
+        case lines
+    }
+}
+
+/// One secret the product uses, by name. Never its value.
+public struct Secret: Codable, Sendable, Equatable {
+    /// Its name in the Keychain: `anthropic`, `telegram`, `heartbeat` or `github_git`.
+    public let name: String
+
+    /// Whether the Keychain has it.
+    public let set: Bool
+
+    /// What the last check found. Null when it has not been checked.
+    public let works: Bool?
+
+    /// When it was last checked.
+    public let checkedAt: Time?
+
+    /// Makes the record from its fields.
+    public init(name: String, set: Bool, works: Bool? = nil, checkedAt: Time? = nil) {
+        self.name = name
+        self.set = set
+        self.works = works
+        self.checkedAt = checkedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case set
+        case works
+        case checkedAt = "checked_at"
+    }
+}
+
+/// What a scan of saved data for a secret's forms found.
+public struct ScanResult: Codable, Sendable, Equatable {
+    /// The stores it looked in.
+    public let lookedIn: [String]
+
+    /// Places a form of a secret was found.
+    public let hits: Int
+
+    /// Where, without the secret.
+    public let lines: [MarkedText]
+
+    /// Makes the record from its fields.
+    public init(lookedIn: [String], hits: Int, lines: [MarkedText]) {
+        self.lookedIn = lookedIn
+        self.hits = hits
+        self.lines = lines
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case lookedIn = "looked_in"
+        case hits
+        case lines
+    }
+}
+
+/// The phone's pairing.
+public struct Phone: Codable, Sendable, Equatable {
+    /// Whether a phone is paired.
+    public let paired: Bool
+
+    /// Since when.
+    public let since: Time?
+
+    /// Whether the bot's token is in the Keychain.
+    public let tokenSet: Bool
+
+    /// While a pairing is open, the code the owner sends to the bot from their phone.
+    public let pairingCode: String?
+
+    /// When the open pairing ends.
+    public let pairingEnds: Time?
+
+    /// Makes the record from its fields.
+    public init(paired: Bool, since: Time? = nil, tokenSet: Bool, pairingCode: String? = nil, pairingEnds: Time? = nil) {
+        self.paired = paired
+        self.since = since
+        self.tokenSet = tokenSet
+        self.pairingCode = pairingCode
+        self.pairingEnds = pairingEnds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case paired
+        case since
+        case tokenSet = "token_set"
+        case pairingCode = "pairing_code"
+        case pairingEnds = "pairing_ends"
+    }
+}
+
+/// One enrolled key. Only its public half ever leaves the chip that made it.
+public struct SigningKey: Codable, Sendable, Equatable {
+    /// Its id: the SHA-256 of the public key, in hex. The owner can compare it with what the app
+    /// shows.
+    public let id: String
+
+    /// The public key, in base64.
+    public let publicKey: String
+
+    /// `p256_sha256`: the one kind of key the Secure Enclave makes.
+    public let algorithm: String
+
+    /// Where the service read it from.
+    public let anchor: KeyAnchor
+
+    /// When it proved it could sign and was taken into use.
+    public let enrolledAt: Time
+
+    /// When it last signed a confirmation.
+    public let lastUsedAt: Time?
+
+    /// How many confirmations it has signed.
+    public let uses: Int
+
+    /// Makes the record from its fields.
+    public init(id: String, publicKey: String, algorithm: String, anchor: KeyAnchor, enrolledAt: Time, lastUsedAt: Time? = nil, uses: Int) {
+        self.id = id
+        self.publicKey = publicKey
+        self.algorithm = algorithm
+        self.anchor = anchor
+        self.enrolledAt = enrolledAt
+        self.lastUsedAt = lastUsedAt
+        self.uses = uses
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case publicKey = "public_key"
+        case algorithm
+        case anchor
+        case enrolledAt = "enrolled_at"
+        case lastUsedAt = "last_used_at"
+        case uses
+    }
+}
+
+/// The service's test for a key that asks to be enrolled: a text made for this one try, which the
+/// key must sign.
+public struct Enrolment: Codable, Sendable, Equatable {
+    /// Its id.
+    public let id: ChallengeId
+
+    /// The id of the key it is for.
+    public let key: String
+
+    /// The exact text to sign. It names the key, this try and the time it ends.
+    public let sign: String
+
+    /// After this the try is gone.
+    public let expiresAt: Time
+
+    /// Makes the record from its fields.
+    public init(id: ChallengeId, key: String, sign: String, expiresAt: Time) {
+        self.id = id
+        self.key = key
+        self.sign = sign
+        self.expiresAt = expiresAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case key
+        case sign
+        case expiresAt = "expires_at"
+    }
+}
+
+/// One event of the log, exactly as saved, in its newest form. For the Developer page only: every
+/// other screen reads the projected records, so that a change to a payload never breaks them.
+public struct SavedEvent: Codable, Sendable, Equatable {
+    /// Its place in the log.
+    public let pos: Pos
+
+    /// Its session.
+    public let session: SessionId
+
+    /// Its number within the session.
+    public let seq: Int
+
+    /// Its type, as the code names it.
+    public let eventType: String
+
+    /// The version of its payload.
+    public let v: Int
+
+    /// When it was saved.
+    public let at: Time
+
+    /// Its payload. Secrets were replaced before it was saved.
+    public let payload: Json
+
+    /// Makes the record from its fields.
+    public init(pos: Pos, session: SessionId, seq: Int, eventType: String, v: Int, at: Time, payload: Json) {
+        self.pos = pos
+        self.session = session
+        self.seq = seq
+        self.eventType = eventType
+        self.v = v
+        self.at = at
+        self.payload = payload
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pos
+        case session
+        case seq
+        case eventType = "event_type"
+        case v
+        case at
+        case payload
+    }
+}
+
+/// One part of what a model was sent.
+public struct SentPart: Codable, Sendable, Equatable {
+    /// `system`, `user`, `assistant` or `tool`.
+    public let role: String
+
+    /// The text, with its source. Outside text stays marked.
+    public let text: MarkedText
+
+    /// Whether the provider read it from its cache.
+    public let cached: Bool
+
+    /// Makes the record from its fields.
+    public init(role: String, text: MarkedText, cached: Bool) {
+        self.role = role
+        self.text = text
+        self.cached = cached
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case role
+        case text
+        case cached
+    }
+}
+
+/// One decision of the rules, or one change of a mode, as saved.
+public struct DecisionRow: Codable, Sendable, Equatable {
+    /// When.
+    public let at: Time
+
+    /// The session.
+    public let session: SessionId
+
+    /// The run.
+    public let run: RunId?
+
+    /// The step, to open.
+    public let step: ItemId?
+
+    /// The tool, as the code names it.
+    public let tool: String?
+
+    /// The kind of action.
+    public let actionClass: ActionClass?
+
+    /// What was decided.
+    public let decision: Decision?
+
+    /// The rule that decided, as the code names it.
+    public let rule: String?
+
+    /// Why its yes needed the stronger confirmation, when it did.
+    public let strong: StrongReason?
+
+    /// How its question ended, when it asked.
+    public let ending: QuestionEnding?
+
+    /// Whether the detector flagged what the call read.
+    public let flagged: Bool
+
+    /// For a change of mode, the new mode.
+    public let modeTo: PermissionMode?
+
+    /// Makes the record from its fields.
+    public init(at: Time, session: SessionId, run: RunId? = nil, step: ItemId? = nil, tool: String? = nil, actionClass: ActionClass? = nil, decision: Decision? = nil, rule: String? = nil, strong: StrongReason? = nil, ending: QuestionEnding? = nil, flagged: Bool, modeTo: PermissionMode? = nil) {
+        self.at = at
+        self.session = session
+        self.run = run
+        self.step = step
+        self.tool = tool
+        self.actionClass = actionClass
+        self.decision = decision
+        self.rule = rule
+        self.strong = strong
+        self.ending = ending
+        self.flagged = flagged
+        self.modeTo = modeTo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case at
+        case session
+        case run
+        case step
+        case tool
+        case actionClass = "action_class"
+        case decision
+        case rule
+        case strong
+        case ending
+        case flagged
+        case modeTo = "mode_to"
+    }
+}
+
+/// One model's share of a day.
+public struct ModelDay: Codable, Sendable, Equatable {
+    /// The model.
+    public let model: String
+
+    /// Calls.
+    public let calls: Int
+
+    /// Time spent waiting for it.
+    public let seconds: Double
+
+    /// Tokens sent.
+    public let tokensIn: Int
+
+    /// Of those, read from the provider's cache.
+    public let tokensCached: Int
+
+    /// Tokens received.
+    public let tokensOut: Int
+
+    /// Cost. Null with no price.
+    public let cost: Money?
+
+    /// Makes the record from its fields.
+    public init(model: String, calls: Int, seconds: Double, tokensIn: Int, tokensCached: Int, tokensOut: Int, cost: Money? = nil) {
+        self.model = model
+        self.calls = calls
+        self.seconds = seconds
+        self.tokensIn = tokensIn
+        self.tokensCached = tokensCached
+        self.tokensOut = tokensOut
+        self.cost = cost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case model
+        case calls
+        case seconds
+        case tokensIn = "tokens_in"
+        case tokensCached = "tokens_cached"
+        case tokensOut = "tokens_out"
+        case cost
+    }
+}
+
+/// The size of one part of the store.
+public struct StoreSize: Codable, Sendable, Equatable {
+    /// The part.
+    public let name: String
+
+    /// Its size.
+    public let bytes: Int
+
+    /// Its rows, when it has rows.
+    public let rows: Int?
+
+    /// Makes the record from its fields.
+    public init(name: String, bytes: Int, rows: Int? = nil) {
+        self.name = name
+        self.bytes = bytes
+        self.rows = rows
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case bytes
+        case rows
+    }
+}
+
+/// One program launchd runs for Lamplighter.
+public struct Agent: Codable, Sendable, Equatable {
+    /// Its launchd label.
+    public let label: String
+
+    /// `service`, `model`, `detector` or `trace_viewer`.
+    public let what: String
+
+    /// Whether it runs now.
+    public let running: Bool
+
+    /// Makes the record from its fields.
+    public init(label: String, what: String, running: Bool) {
+        self.label = label
+        self.what = what
+        self.running = running
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case label
+        case what
+        case running
+    }
+}
+
+/// Where two runs differ.
+public struct RunDifference: Codable, Sendable, Equatable {
+    /// Whether they ran with different configs.
+    public let configDiffers: Bool
+
+    /// Whether they ran with different code.
+    public let codeDiffers: Bool
+
+    /// The parts of the config that differ.
+    public let parts: [ConfigPart]
+
+    /// The first model call at which they differ. Null when they do not.
+    public let firstStep: Int?
+
+    /// What differs there, in the harness's words.
+    public let line: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(configDiffers: Bool, codeDiffers: Bool, parts: [ConfigPart], firstStep: Int? = nil, line: MarkedText? = nil) {
+        self.configDiffers = configDiffers
+        self.codeDiffers = codeDiffers
+        self.parts = parts
+        self.firstStep = firstStep
+        self.line = line
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case configDiffers = "config_differs"
+        case codeDiffers = "code_differs"
+        case parts
+        case firstStep = "first_step"
+        case line
+    }
+}
+
+/// What the model answered when one saved call was sent again. No tool ran.
+public struct AskedAgain: Codable, Sendable, Equatable {
+    /// What it wrote this time.
+    public let reply: MarkedText
+
+    /// The tools it asked for this time. None of them ran.
+    public let calls: [String]
+
+    /// Whether it asked for the same calls as the saved reply.
+    public let same: Bool
+
+    /// What asking cost. Null with no price.
+    public let cost: Money?
+
+    /// Makes the record from its fields.
+    public init(reply: MarkedText, calls: [String], same: Bool, cost: Money? = nil) {
+        self.reply = reply
+        self.calls = calls
+        self.same = same
+        self.cost = cost
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case reply
+        case calls
+        case same
+        case cost
+    }
+}
+
+/// What a run of the product's own tests showed.
+public struct TestRun: Codable, Sendable, Equatable {
+    /// Tests run.
+    public let ran: Int
+
+    /// Tests passed.
+    public let passed: Int
+
+    /// The first test that failed, and the promise it checks.
+    public let firstFailure: MarkedText?
+
+    /// How long it took.
+    public let seconds: Double
+
+    /// Makes the record from its fields.
+    public init(ran: Int, passed: Int, firstFailure: MarkedText? = nil, seconds: Double) {
+        self.ran = ran
+        self.passed = passed
+        self.firstFailure = firstFailure
+        self.seconds = seconds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ran
+        case passed
+        case firstFailure = "first_failure"
+        case seconds
+    }
+}
+
+/// One connection point and the part that fills it.
+public struct ConnectionPoint: Codable, Sendable, Equatable {
+    /// The point, as the code names its port.
+    public let name: String
+
+    /// What its callers can rely on, in short.
+    public let line: MarkedText
+
+    /// The part that fills it now.
+    public let part: String
+
+    /// How many tests the point has.
+    public let tests: Int
+
+    /// Makes the record from its fields.
+    public init(name: String, line: MarkedText, part: String, tests: Int) {
+        self.name = name
+        self.line = line
+        self.part = part
+        self.tests = tests
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case line
+        case part
+        case tests
+    }
+}
