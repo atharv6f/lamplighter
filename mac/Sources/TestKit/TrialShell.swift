@@ -100,18 +100,23 @@ public func trialCopySocket(files: any FileFacts) -> String {
                 source: source, shell: .trial, state: state, main: source, acts: acts,
                 navigation: navigation, clock: clock)
         }
-        let shell = Self.shell(of: fixture)
+        let shell = fixture.shellSource
         return ShellFrame(
             source: source, shell: shell, state: fixture.watcher.state, main: source,
             acts: fixture.source == .reader ? nil : acts, navigation: navigation, clock: clock)
     }
 
-    private static func shell(of fixture: Fixture) -> ShellSource {
-        switch fixture.source {
+}
+
+extension Fixture {
+    /// Which source the fixture's shell is drawn as. A reader is drawn only
+    /// while the service is not running, since a time.
+    var shellSource: ShellSource {
+        switch source {
         case .main: return .main
         case .trial: return .trial
         case .reader:
-            guard case .notRunning(let since) = fixture.watcher.state else { return .main }
+            guard case .notRunning(let since) = watcher.state else { return .main }
             return .reader(lastAlive: since)
         }
     }

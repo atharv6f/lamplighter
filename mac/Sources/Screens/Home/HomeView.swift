@@ -12,11 +12,22 @@ import Words
 /// The home page.
 struct HomeView: View {
     let context: ScreenContext
-    @State private var start: HomeStart?
+    @State private var start: HomeStart
 
-    /// The route's view line.
+    /// The route's view line. A new source, such as the reader after the
+    /// service stopped, gets a page of its own, since its act runner is
+    /// another.
     static let line = ViewLine(route: .home) { _, _, context in
-        AnyView(HomeView(context: context))
+        AnyView(HomeView(context: context).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext) {
+        self.context = context
+        // Made here rather than when the page appears, so the first frame
+        // already has its composer. SwiftUI keeps the first one; a later one
+        // made by a redraw is dropped, and its control with it.
+        _start = State(
+            initialValue: HomeStart(acts: context.acts, navigation: context.navigation))
     }
 
     var body: some View {
@@ -29,14 +40,9 @@ struct HomeView: View {
                     NeedsYouLine(pieces.map(linePart))
                 }
             }
-            if home.composer != .leftOut, let start {
+            if home.composer != .leftOut {
                 HomeComposer(start: start, home: home)
             }
-        }
-        // A new source, such as the reader after the service stopped, gets
-        // a composer of its own, since its act runner is another.
-        .task(id: ObjectIdentifier(context.source)) {
-            start = HomeStart(acts: context.acts, navigation: context.navigation)
         }
     }
 
