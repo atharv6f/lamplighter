@@ -43,6 +43,9 @@ public struct TextRole: Sendable {
     public static let detailName = TextRole(.ui(.size13Half, line: .line21), Palette.ink3)
     /// The value in a pair of a chat's details.
     public static let detailValue = TextRole(.ui(.size13Half, line: .line21), Palette.ink)
+    /// The word beside an outcome's dot.
+    public static let result = TextRole(
+        .ui(.size13Half, line: .line21), Palette.ink2, oneLine: true)
     /// A link inside a page.
     public static let link = TextRole(
         .ui(.size13Half, .medium, line: .line22), Palette.ink2, oneLine: true)
