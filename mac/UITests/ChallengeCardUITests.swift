@@ -56,7 +56,7 @@ final class ChallengeCardUITests: XCTestCase {
         let cardTop = showing("Start a chat with this first message:", in: app).frame.minY
         try app.performAccessibilityAudit { issue in
             guard let element = issue.element else { return false }
-            return element.frame.minY < cardTop - cardPadding
+            return element.frame.minY < cardTop - self.cardPadding
         }
 
         confirm.click()
