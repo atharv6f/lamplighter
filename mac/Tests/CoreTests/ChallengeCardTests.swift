@@ -2,7 +2,7 @@
 // cut and unread, a cut line is read whole in pieces, and the control
 // follows the level, the proof, the arming and the challenge running out.
 
-import Core
+@testable import Core
 import Foundation
 import LinkRecords
 import TestKit
@@ -144,6 +144,18 @@ private func challenge(_ level: ConfirmLevel, _ statement: [MarkedText]) -> Chal
     #expect(card.confirming(state, pick: .needsThisMacsKey) == .needsThisMacsKey)
     #expect(card.confirming(state, pick: .cannotConfirmHere) == .cannotConfirmHere)
     #expect(card.confirming(state, pick: nil) == .cannotConfirmHere)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aStrongCardWaitsWhileItFindsItsProof() async {
+    let rig = CardRig()
+    let card = rig.card(.strong, [line("Raise the cap")])
+    await rig.arm(card)
+    let state = confirming(card)
+    #expect(card.confirming(state) == .notArmed)
+    card.picked(.cannotConfirmHere)
+    #expect(card.confirming(state) == .cannotConfirmHere)
+    card.picked(.presence)
+    #expect(card.confirming(state) == .enabled)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aLevelThisAppDoesNotKnowNeedsANewerApp() async {
