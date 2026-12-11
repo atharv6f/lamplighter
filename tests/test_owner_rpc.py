@@ -43,8 +43,21 @@ def test_a_request_with_no_params_has_empty_ones() -> None:
         b"[" * 100_000,
         b'{"jsonrpc":"2.0","id":1,"method":"status.get","params":{"a":NaN}}',
         b'{"jsonrpc":"2.0","id":1,"method":"status.get","params":{"a":-Infinity}}',
+        b'{"jsonrpc":"2.0","id":1,"method":"status.get","params":{"a":"s-\\ud800"}}',
+        b'{"jsonrpc":"2.0","id":1,"method":"status.get","params":{"\\udfff":1}}',
     ],
-    ids=["words", "list", "text", "not utf-8", "cut", "deep", "nan", "infinity"],
+    ids=[
+        "words",
+        "list",
+        "text",
+        "not utf-8",
+        "cut",
+        "deep",
+        "nan",
+        "infinity",
+        "lone surrogate",
+        "lone surrogate key",
+    ],
 )
 def test_a_line_that_is_not_a_json_object_is_unreadable(line: bytes) -> None:
     assert isinstance(parse(line), Unreadable)

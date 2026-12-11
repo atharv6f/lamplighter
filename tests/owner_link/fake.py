@@ -39,6 +39,7 @@ from lamplighter.ports.owner_records import (
     MarkedText,
     OwnerFacts,
     PhoneFacts,
+    SafeModeFacts,
     Status,
     StatusGetParams,
     StatusGetReturns,
@@ -68,12 +69,17 @@ class FakeWorld:
     zone: str | None = None
     phone_paired: bool = False
     jobs_problem: MarkedText | None = None
+    safe: bool = False
     # Every saved change, in `pos` order. Its length is the newest `pos`.
     changes: list[JsonObject] = field(default_factory=list[JsonObject])
 
     def jobs_file_broke(self, problem: str) -> None:
         """The world did this: the jobs file failed to load."""
         self.jobs_problem = harness_text(problem)
+
+    def safe_mode_began(self) -> None:
+        """The world did this: the service started in safe mode."""
+        self.safe = True
 
 
 class FakeService:
@@ -116,9 +122,10 @@ class FakeService:
         """Give the status at this moment, from the world."""
         now = self.world.clock.now()
         return Status(
-            state="serving",
+            state="safe_mode" if self.world.safe else "serving",
             now=utc_text(now),
             up_since=utc_text(self.started),
+            safe_mode=self._safe_mode(),
             working=(),
             asking=(),
             today=DayUse(
@@ -138,6 +145,12 @@ class FakeService:
             results_waiting=0,
             keep_here=False,
         )
+
+    def _safe_mode(self) -> SafeModeFacts | None:
+        if not self.world.safe:
+            return None
+        # Safe mode is chosen at the start, so it began when the service did.
+        return SafeModeFacts(since=utc_text(self.started), kept_messages=0)
 
     async def _status_get(self, params: StatusGetParams) -> StatusGetReturns:
         return StatusGetReturns(

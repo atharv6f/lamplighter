@@ -1,0 +1,110 @@
+"""Folding a run of saved events into their sessions' folds, for the feed and a watch.
+
+The feed folds each new event once for every watch. A watch that opens
+behind the feed folds the events it missed with folds of its own, built
+the same way, so the two never disagree about what an event changed.
+"""
+
+import heapq
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+
+from lamplighter.core.link import SIDE_LOG_TYPES, Outside, SessionFold, fold, new_fold
+from lamplighter.ports import Event, EventLog, Failure, side_log_id
+from lamplighter.ports import owner_records as records
+
+# Looks up what a session's own log does not say, given the session and
+# its own events.
+type OutsideLookup = Callable[[str, Sequence[Event]], Awaitable[Outside | Failure]]
+
+
+@dataclass(frozen=True)
+class FoldedBatch:
+    """A batch's folds after it, its messages in order, and what it could not place.
+
+    `folds` holds only the sessions the batch touched.
+    """
+
+    folds: dict[str, SessionFold]
+    messages: list[records.WatchChangesParams]
+    unplaced: list[Event]
+
+
+async def fold_batch(
+    events: Sequence[Event],
+    kept: Mapping[str, SessionFold],
+    log: EventLog,
+    outside: OutsideLookup,
+) -> FoldedBatch | Failure:
+    """Fold each event into its session's fold, from `kept` or built from the log.
+
+    `kept` is not changed: the caller decides when the batch's folds
+    take the place of its own.
+    """
+    batch = FoldedBatch({}, [], [])
+    for event in events:
+        session_id = _session_of(event)
+        if session_id is None:
+            batch.unplaced.append(event)
+            continue
+        state = batch.folds.get(session_id) or kept.get(session_id)
+        if state is None or _starts(state, event):
+            # A fold made before the session started, from its side log
+            # alone, is built again at the session's first own event, so
+            # the look outside sees what the session's own events say.
+            state = await built_fold(log, outside, session_id, event.pos)
+            if isinstance(state, Failure):
+                return state
+        after = fold(state, event)
+        if not after.placed:
+            batch.unplaced.append(event)
+        batch.folds[session_id] = after.fold
+        if after.changes:
+            batch.messages.append(
+                records.WatchChangesParams(
+                    pos=event.pos, at=event.at, changes=after.changes
+                )
+            )
+    return batch
+
+
+async def built_fold(
+    log: EventLog, outside: OutsideLookup, session_id: str, before: int
+) -> SessionFold | Failure:
+    """Give a session's fold from its own events and its side log's, up to `before`.
+
+    The two are read together in `pos` order, and the event at `before`
+    and every one after it are left out.
+    """
+    own = await log.read(session_id, 0)
+    if isinstance(own, Failure):
+        return own
+    side = await log.read(side_log_id(session_id), 0)
+    if isinstance(side, Failure):
+        return side
+    found = await outside(session_id, own)
+    if isinstance(found, Failure):
+        return found
+    state = new_fold(session_id, found)
+    for event in heapq.merge(own, side, key=lambda event: event.pos):
+        if event.pos >= before:
+            break
+        state = fold(state, event).fold
+    return state
+
+
+def _starts(state: SessionFold, event: Event) -> bool:
+    # The session's own first event, met by a fold that holds only what its
+    # side log said before it.
+    return state.session is None and event.session_id == state.session_id
+
+
+def _session_of(event: Event) -> str | None:
+    # An event of a side log names its session in its payload, and the
+    # side log must be that session's. Any other event is of its stream.
+    if event.type not in SIDE_LOG_TYPES:
+        return event.session_id
+    named = event.payload.get("session")
+    if isinstance(named, str) and side_log_id(named) == event.session_id:
+        return named
+    return None

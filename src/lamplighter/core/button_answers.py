@@ -29,7 +29,8 @@ TYPED_NOTICE = "Use the buttons. The question is still open."
 _NOTHING = "This press changed nothing."
 NOT_OPEN_NOTICE = f"That question is not open. {_NOTHING}"
 NOT_OPEN_ANSWER = "That question is not open. Your answer changed nothing."
-_CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
+# The kinds of change no undo puts back.
+CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
 
 # Why a message was used up without being taken as an answer.
 type NotTaken = Literal["closed", "typed", "needs_code", "late"]
@@ -50,7 +51,7 @@ def code_reason_of(
         return "outside_text"
     if rule_id == STANDING_CHANGE:
         return "standing_change"
-    if action_class in _CANNOT_UNDO:
+    if action_class in CANNOT_UNDO:
         return "cannot_undo"
     return None
 

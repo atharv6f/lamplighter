@@ -235,6 +235,7 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
             conversations=conversations,
             open_questions=lambda: [],
             working_for=lambda channel: (),
+            channel_of=_nowhere,
         ),
         running=RunningSessions(),
         wake=lambda: None,
@@ -244,3 +245,8 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
         roots=SessionRoots(loop.log),
         default_branches={},
     )
+
+
+async def _nowhere(session_id: str) -> str | None:
+    # No question is open, so no session's channel is asked for.
+    return None

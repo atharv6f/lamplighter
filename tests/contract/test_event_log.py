@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters import NotifyingLog
 from lamplighter.ports import (
     Event,
     EventLog,
@@ -68,9 +69,12 @@ def texts(events: tuple[Event, ...]) -> list[object]:
     return [event.payload.get("text") for event in events]
 
 
-@pytest.fixture
-def log(stores: Stores) -> EventLog:
-    return stores.log({})
+@pytest.fixture(params=["plain", "notifying"])
+def log(stores: Stores, request: pytest.FixtureRequest) -> EventLog:
+    # The log the owner link's feed waits on keeps every promise of the
+    # log it wraps.
+    plain = stores.log({})
+    return plain if request.param == "plain" else NotifyingLog(plain, lambda: None)
 
 
 def test_a_batch_reads_back_in_order_and_the_last_seq_is_returned(

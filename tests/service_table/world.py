@@ -45,6 +45,8 @@ from lamplighter.adapters import (
     HeldCheck,
     JobProposals,
     MadeUpWorld,
+    NotifyingInbox,
+    NotifyingLog,
     WorldTools,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
@@ -74,7 +76,8 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
-from lamplighter.app.main import stores_on
+from lamplighter.app.link import SignalHub
+from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
@@ -84,6 +87,7 @@ from lamplighter.core import (
     CodingLimits,
     NoCoding,
     ReviewStartParts,
+    Wake,
 )
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
@@ -115,6 +119,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
+from lamplighter.ports.owner_link import NewConnection
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
@@ -134,6 +139,7 @@ from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
 from tests.port_counter import (
+    CountedActs,
     CountedBlobs,
     CountedCheck,
     CountedConversations,
@@ -800,7 +806,15 @@ def _parts(
             clock,
         )
         jobs = CountedJobs(seen, counter)
-        return ServiceStores(counted, conversations, jobs)
+        acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
+        flag = Wake()
+        signals = SignalHub()
+        told = dataclasses.replace(
+            counted,
+            log=NotifyingLog(counted.log, flag.wake),
+            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+        )
+        return ServiceStores(told, conversations, jobs, acts, flag, signals)
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)
@@ -810,16 +824,19 @@ def _parts(
             secret, owner.telegram_user_id, zone, clock, transport, counter
         )
 
-    def terminals(at: Path) -> SocketTerminals:
+    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
         path, you = at / SOCKET_FILE, world.terminal
         if you is None:
-            return SocketTerminals(path, clock, world.ids, os.getuid())
+            return SocketTerminals(
+                path, clock, world.ids, os.getuid(), owner_link=owner_link
+            )
         return _YouAtTheSocket(
             path,
             clock,
             world.ids,
             lambda: use_terminal(at_socket(path), clock, you),
             _failure_kept(world),
+            owner_link,
         )
 
     model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
@@ -949,8 +966,9 @@ class _YouAtTheSocket(SocketTerminals):
         ids: HexIds,
         you: Callable[[], Coroutine[Any, Any, None]],
         ended: Callable[[asyncio.Task[None]], None],
+        owner_link: NewConnection,
     ) -> None:
-        super().__init__(path, clock, ids, os.getuid())
+        super().__init__(path, clock, ids, os.getuid(), owner_link=owner_link)
         self._you, self._ended = you, ended
         # Kept, since the loop holds only a weak reference to a task.
         self._using: asyncio.Task[None] | None = None

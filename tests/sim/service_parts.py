@@ -15,7 +15,13 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lamplighter.adapters import FakeExecutor, JobProposals, WorldTools
+from lamplighter.adapters import (
+    FakeExecutor,
+    JobProposals,
+    NotifyingInbox,
+    NotifyingLog,
+    WorldTools,
+)
 from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.adapters.socket_terminal import TerminalConnection
 from lamplighter.adapters.sqlite import (
@@ -29,12 +35,13 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import run_limits
-from lamplighter.app.main import stores_on
+from lamplighter.app.link import SignalHub
+from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
-from lamplighter.core import NO_CODE_SETTINGS, NoCoding
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding, Wake
 from lamplighter.ports import (
     BlobStore,
     ErrorEvent,
@@ -46,10 +53,12 @@ from lamplighter.ports import (
     ModelRequest,
     Secret,
 )
+from lamplighter.ports.owner_link import NewConnection
 from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import ModelByRequest
 from tests.no_reader import no_reader
 from tests.port_counter import (
+    CountedActs,
     CountedBlobs,
     CountedCheck,
     CountedConversations,
@@ -137,7 +146,16 @@ def service_parts(
             lambda: open_now(outside.store),
             clock,
         )
-        built = ServiceStores(counted, conversations, CountedJobs(ticks, counter))
+        acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
+        flag = Wake()
+        signals = SignalHub()
+        told = dataclasses.replace(
+            counted,
+            log=NotifyingLog(counted.log, flag.wake),
+            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+        )
+        jobs = CountedJobs(ticks, counter)
+        built = ServiceStores(told, conversations, jobs, acts, flag, signals)
         held.append(built)
         return built
 
@@ -164,7 +182,9 @@ def service_parts(
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
         return Tooling(tools, CountedExecutor(executor, counter), check=check)
 
-    def terminals(at: Path) -> MemoryTerminals:
+    def terminals(at: Path, owner_link: NewConnection) -> MemoryTerminals:
+        # The simulation's terminal is its only client; no app connects.
+        del owner_link
         built = _YouInMemory(outside)
         held.append(built)
         return built

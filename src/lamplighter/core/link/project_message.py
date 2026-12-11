@@ -1,0 +1,123 @@
+"""The fold's cases for what is said: the owner's messages and the replies.
+
+A message that still waits in the inbox is built here too, with the id
+its `user_message` will have, so a client that holds it finds it again.
+"""
+
+from dataclasses import replace
+
+from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.project_session import (
+    first_words,
+    place_of_channel,
+    waiting_session,
+)
+from lamplighter.core.link.session_fold import Folded, SessionFold
+from lamplighter.ports import (
+    Event,
+    Inbound,
+    InboxEntry,
+    inbound_event_id,
+    out_id_for,
+)
+from lamplighter.ports import owner_records as records
+
+
+def user_message(fold: SessionFold, event: Event) -> Folded | None:
+    """Make the message item, and the session's first words when it has none.
+
+    A message saved before messages named their channel came in where its
+    session began, since no session moved before then. The session's first
+    message also gives it the time it began: when that message arrived, as
+    a session that still waits shows it.
+    """
+    session = fold.session
+    text, outside = event.payload.get("text"), event.payload.get("outside")
+    channel, skill = event.payload.get("channel"), event.payload.get("skill")
+    if session is None or not isinstance(text, str) or not isinstance(outside, bool):
+        return None
+    if channel is not None and not isinstance(channel, str):
+        return None
+    if skill is not None and not isinstance(skill, str):
+        return None
+    sent_from = session.began_on if channel is None else place_of_channel(channel)
+    message = records.MessageItem(
+        id=event.event_id,
+        at=event.at,
+        text=marked(text, "outside" if outside else "you"),
+        sent_from=sent_from,
+        run=event.run_id,
+        kept=False,
+        taken_back=False,
+        skill=skill,
+    )
+    changes: list[records.Change] = [
+        records.ItemChange(session=session.id, item=message)
+    ]
+    if session.first_words is None:
+        received = event.payload.get("received_at")
+        began = received if isinstance(received, str) else session.started_at
+        words = first_words(text, outside)
+        session = replace(session, first_words=words, started_at=began)
+        changes.append(records.SessionChange(session=session))
+    return Folded(replace(fold, session=session), tuple(changes), True)
+
+
+def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
+    """Make the reply item, with the outbox row a receipt names when it has one.
+
+    A held reply, a helper's, whose reply is its parent's report, and a
+    rehearsal's go to no outbox, so they name no row.
+    """
+    session, run = fold.session, fold.run
+    text, kind, held = (event.payload.get(key) for key in ("text", "kind", "held"))
+    if session is None or not isinstance(text, str) or not isinstance(held, bool):
+        return None
+    if kind not in records.REPLY_KIND_VALUES:
+        return None
+    rehearsal = run is not None and run.trigger == "shadow"
+    unsent = held or session.parent is not None or rehearsal
+    reply = records.ReplyItem(
+        id=event.event_id,
+        run=event.run_id,
+        at=event.at,
+        reply_kind=kind,
+        text=marked(text, "model" if kind == "reply" else "harness"),
+        held=held,
+        out_id=None if unsent else out_id_for(session.id, event.seq),
+        maybe_repeat=False,
+    )
+    change = records.ItemChange(session=session.id, item=reply)
+    return Folded(fold, (change,), True)
+
+
+def is_waiting(entry: InboxEntry) -> bool:
+    """Say whether an inbox row is a message that waits for a run.
+
+    A row taken back waits for nothing, and a command or a typed answer
+    is not a message: an answer leaves its session asking.
+    """
+    return entry.inbound.kind == "message" and not entry.taken_back
+
+
+def waiting_message(
+    row: Inbound,
+    side: SessionFold,
+    default_mode: records.PermissionMode,
+) -> records.WaitingMessage:
+    """Give a message that waits in the inbox, with its session.
+
+    Its id is the event id its `user_message` will have, so the item a
+    run makes of it replaces this one.
+    """
+    session = waiting_session(row, side, default_mode)
+    message = records.MessageItem(
+        id=inbound_event_id(row.channel, row.native_id),
+        at=row.received_at,
+        text=marked(row.text, "outside" if row.outside else "you"),
+        sent_from=session.began_on,
+        kept=False,
+        taken_back=False,
+        skill=row.skill,
+    )
+    return records.WaitingMessage(session=session, message=message)

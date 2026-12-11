@@ -1,0 +1,239 @@
+"""The fold's cases for messages and replies, and a message that still waits."""
+
+from dataclasses import replace
+
+import pytest
+
+from lamplighter.core.event_types import REPLY_READY
+from lamplighter.core.link import (
+    Folded,
+    Outside,
+    SessionFold,
+    fold,
+    new_fold,
+    waiting_message,
+)
+from lamplighter.core.link.project_session import first_words
+from lamplighter.core.routing import session_started
+from lamplighter.core.user_message import user_message_payload
+from lamplighter.ports import (
+    USER_MESSAGE,
+    Event,
+    Inbound,
+    Sender,
+    inbound_event_id,
+    out_id_for,
+)
+from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.owner_records import (
+    ItemChange,
+    MessageItem,
+    ReplyItem,
+    Session,
+    SessionChange,
+)
+from tests.link.made_events import SESSION, Log, at
+
+
+def _started(log: Log, channel: str = "telegram") -> SessionFold:
+    return fold(new_fold(SESSION, Outside()), log.started(channel)).fold
+
+
+def _item[T](folded: Folded, kind: type[T]) -> T:
+    [item] = [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, kind)
+    ]
+    return item
+
+
+def _session(folded: Folded) -> Session:
+    assert folded.fold.session is not None
+    return folded.fold.session
+
+
+def _said(log: Log, **more: JsonValue) -> Event:
+    event = log.message("Find the made-up invoice")
+    return replace(event, payload={**event.payload, **more})
+
+
+def test_a_message_makes_its_item_with_its_events_id() -> None:
+    log = Log()
+    state = _started(log)
+    event = _said(log, skill="invoices")
+    folded = fold(state, event)
+    message = _item(folded, MessageItem)
+    assert (message.id, message.at, message.run, message.skill) == (
+        event.event_id,
+        at(2),
+        "run-1",
+        "invoices",
+    )
+    assert (message.text.text, message.text.source) == (
+        "Find the made-up invoice",
+        "you",
+    )
+    assert (message.kept, message.taken_back) == (False, False)
+
+
+def test_a_forwarded_message_is_marked_outside() -> None:
+    log = Log()
+    folded = fold(_started(log), log.message("Forwarded words", outside=True))
+    assert _item(folded, MessageItem).text.source == "outside"
+
+
+@pytest.mark.parametrize(
+    ("first", "channel", "place"),
+    [
+        ("telegram", None, "phone"),
+        ("terminal", None, "mac"),
+        ("terminal", "telegram", "phone"),
+        ("telegram", "mac", "mac"),
+    ],
+)
+def test_a_message_comes_from_its_channel_or_where_its_session_began(
+    first: str, channel: str | None, place: str
+) -> None:
+    log = Log()
+    folded = fold(_started(log, first), _said(log, channel=channel))
+    assert _item(folded, MessageItem).sent_from == place
+
+
+def test_the_first_message_gives_the_session_its_first_words_and_start() -> None:
+    log = Log()
+    first = _said(log, received_at=at(0))
+    folded = fold(_started(log), first)
+    session = _session(folded)
+    assert session.first_words == first_words("Find the made-up invoice", False)
+    assert session.started_at == at(0)
+    assert SessionChange(session=session) in folded.changes
+    later = fold(folded.fold, log.message("Another made-up ask"))
+    assert _session(later).first_words == session.first_words
+    assert not any(isinstance(change, SessionChange) for change in later.changes)
+
+
+@pytest.mark.parametrize(
+    "more",
+    [{"text": None}, {"outside": "no"}, {"channel": 3}, {"skill": 3}],
+)
+def test_a_message_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
+    log = Log()
+    state = _started(log)
+    assert fold(state, _said(log, **more)) == Folded(state, (), False)
+
+
+def _ready(log: Log, kind: str = "reply", held: bool = False) -> Event:
+    payload: dict[str, JsonValue] = {
+        "text": "Made-up answer.",
+        "kind": kind,
+        "run_reason": "done",
+        "run_detail": "",
+        "held": held,
+        "repair": False,
+        "own_text": None,
+    }
+    return log.in_run(REPLY_READY, payload)
+
+
+def test_a_reply_names_the_outbox_row_its_receipt_names() -> None:
+    log = Log()
+    state = _started(log)
+    event = _ready(log)
+    folded = fold(state, event)
+    reply = _item(folded, ReplyItem)
+    assert (reply.id, reply.run, reply.at, reply.reply_kind, reply.held) == (
+        event.event_id,
+        "run-1",
+        at(2),
+        "reply",
+        False,
+    )
+    assert reply.out_id == out_id_for(SESSION, event.seq)
+    assert (reply.text.text, reply.text.source) == ("Made-up answer.", "model")
+    assert not reply.maybe_repeat
+
+
+def test_a_notice_is_the_harnesss_words() -> None:
+    log = Log()
+    folded = fold(_started(log), _ready(log, kind="notice"))
+    reply = _item(folded, ReplyItem)
+    assert (reply.reply_kind, reply.text.source) == ("notice", "harness")
+
+
+@pytest.mark.parametrize("more", [{"kind": "made_up"}, {"held": None}, {"text": 3}])
+def test_a_reply_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
+    log = Log()
+    state = _started(log)
+    event = _ready(log)
+    event = replace(event, payload={**event.payload, **more})
+    assert fold(state, event) == Folded(state, (), False)
+
+
+def _row(**more: object) -> Inbound:
+    row = Inbound(
+        channel="telegram",
+        native_id="n1",
+        conversation=SESSION,
+        sender=Sender(id="owner", verified=True),
+        kind="message",
+        text="Find the made-up invoice",
+        sent_at=at(0),
+        received_at=at(0),
+    )
+    return replace(row, **more)  # type: ignore[arg-type]
+
+
+def test_a_waiting_message_has_the_id_its_saved_message_will_have() -> None:
+    row = _row(skill="invoices", outside=True)
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    message = waiting.message
+    assert message.id == inbound_event_id("telegram", "n1")
+    assert (message.at, message.sent_from, message.run, message.skill) == (
+        at(0),
+        "phone",
+        None,
+        "invoices",
+    )
+    assert message.text.source == "outside"
+    assert waiting.session.id == SESSION
+
+
+def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None:
+    row = _row(private=True)
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    log = Log()
+    started = replace(log.started(), payload=session_started(row, at(1)).payload)
+    said = replace(
+        log.own(USER_MESSAGE, user_message_payload(row), run_id="run-1"),
+        event_id=inbound_event_id(row.channel, row.native_id),
+    )
+    state = fold(new_fold(SESSION, Outside()), started).fold
+    state = fold(state, log.run(private=True)).fold
+    folded = fold(state, said)
+    session = _session(folded)
+    assert replace(session, run=None, last_at=at(0)) == waiting.session
+    message = _item(folded, MessageItem)
+    assert replace(message, run=None, at=at(0)) == waiting.message
+
+
+def test_a_held_reply_names_no_outbox_row() -> None:
+    log = Log()
+    state = _started(log)
+    reply = _item(fold(state, _ready(log, held=True)), ReplyItem)
+    assert (reply.held, reply.out_id) == (True, None)
+
+
+def test_a_helpers_reply_names_no_outbox_row() -> None:
+    log = Log()
+    parent: JsonValue = {"session_id": "p" * 64, "run_id": "r", "intent_seq": 3}
+    state = fold(
+        new_fold(SESSION, Outside(place="mac")), log.started("sub_run", parent=parent)
+    ).fold
+    assert _item(fold(state, _ready(log)), ReplyItem).out_id is None
+
+
+def test_a_rehearsals_reply_names_no_outbox_row() -> None:
+    log = Log()
+    state = fold(_started(log, "shadow"), log.run(trigger="shadow")).fold
+    assert _item(fold(state, _ready(log)), ReplyItem).out_id is None

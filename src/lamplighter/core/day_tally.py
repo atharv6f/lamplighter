@@ -28,24 +28,40 @@ class CapsReached:
     half_spent: bool
 
 
+@dataclass(frozen=True, slots=True)
+class DayCount:
+    """What one UTC day spent, in millionths of a dollar, and what it started.
+
+    `day` is the date counted, such as 2026-11-26. `unpriced` counts the
+    model calls that had no price. They are in no sum, and are never
+    counted as free.
+    """
+
+    day: str
+    micro_dollars: int
+    runs: int
+    unpriced: int
+
+
 NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
 
 
 class DayTally:
-    """A fold over events: the cost of model replies and the runs started, today.
+    """A fold over events: today's cost of model calls, those with no price, and runs.
 
     The day is the UTC date of each event's time. An event of a newer day
     starts the count again, and one of an older day is left out, so the
     tally is today's whatever order the sessions' events come in.
     """
 
-    __slots__ = ("_day", "_micro_dollars", "_runs")
+    __slots__ = ("_day", "_micro_dollars", "_runs", "_unpriced")
 
     def __init__(self) -> None:
         """Start with no day and nothing counted."""
         self._day = ""
         self._micro_dollars = 0
         self._runs = 0
+        self._unpriced = 0
 
     def add(self, events: Sequence[Event]) -> None:
         """Count the events of today, or of a newer day, which becomes today."""
@@ -55,20 +71,28 @@ class DayTally:
                 continue
             if day > self._day:
                 self._day, self._micro_dollars, self._runs = day, 0, 0
+                self._unpriced = 0
             # A compaction's summary is a model call, paid for like a reply.
+            # A call with no price saves no cost at all.
             if event.type in (MODEL_RESPONSE, COMPACTION):
                 cost = event.payload.get("cost_micro_dollars")
-                self._micro_dollars += cost if type(cost) is int else 0
+                if type(cost) is int:
+                    self._micro_dollars += cost
+                else:
+                    self._unpriced += 1
             elif event.type == RUN_STARTED and event.payload.get("trigger") != "shadow":
                 self._runs += 1
 
-    def used(self, day: str) -> tuple[int, int]:
+    def used(self, day: str) -> DayCount:
         """Give what `day`, a date such as 2026-11-26, has spent and started."""
-        return (self._micro_dollars, self._runs) if day == self._day else (0, 0)
+        if day != self._day:
+            return DayCount(day, 0, 0, 0)
+        return DayCount(day, self._micro_dollars, self._runs, self._unpriced)
 
     def reached(self, day: str, micro_dollars: int, runs: int) -> CapsReached:
         """Say which of the caps are reached on `day`."""
-        spent, started = self.used(day)
+        used = self.used(day)
+        spent, started = used.micro_dollars, used.runs
         return CapsReached(
             micro_dollars=micro_dollars if spent >= micro_dollars else None,
             runs=runs if started > runs else None,
@@ -111,8 +135,8 @@ class DailyCaps:
             return today
         return self._tally.reached(today, self._micro_dollars, self._runs)
 
-    async def used(self) -> tuple[int, int] | Failure:
-        """Give today's spend in millionths of a dollar and its count of runs."""
+    async def used(self) -> DayCount | Failure:
+        """Give today's spend, its count of runs and its calls with no price."""
         today = await self._caught_up()
         if isinstance(today, Failure):
             return today
