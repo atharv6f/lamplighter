@@ -24,6 +24,7 @@ from lamplighter.adapters.builtin_tools import (
     FolderCopies,
     ToolSettings,
     closed_web,
+    open_work_folder,
 )
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
 from lamplighter.adapters.redacting import Redaction
@@ -95,16 +96,19 @@ def built_in(settings: ToolSettings) -> Callable[[BlobStore], Tooling]:
         executor = FakeExecutor(Path(settings.work_dir), printed)
         # A log line from a child logger, as a library would write one.
         logging.getLogger("made_up.tools").warning("the key is %s", MARKER)
-        copies = FolderCopies(settings.work_dir, blobs)
+        folder = open_work_folder(settings.work_dir)
+        copies = FolderCopies(folder, blobs)
         tools = BuiltinTools(
-            settings, blobs, executor, SystemClock(), closed_web(), (), copies=copies
+            settings,
+            blobs,
+            executor,
+            SystemClock(),
+            closed_web(),
+            (),
+            work=folder,
+            copies=copies,
         )
-
-        def close() -> None:
-            tools.close()
-            copies.close()
-
-        return Tooling(tools, executor, close=close)
+        return Tooling(tools, executor, close=folder.close)
 
     return build
 

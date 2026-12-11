@@ -70,7 +70,7 @@ from lamplighter.ports import (
     canonical_json,
     utc_text,
 )
-from tests.closed_at_end import close_at_end
+from tests.builtin_kit import work_folder
 from tests.faults.hook import FaultHook, Passed, Point
 from tests.invariants import Saved, Seen, SeenRequest
 from tests.kill_kit import Killed, answers
@@ -428,8 +428,7 @@ def _undo_deps(
     blobs = CountedBlobs(
         FileBlobStore(world.folder / "blobs", world.clock, MOST_BLOB_BYTES), counter
     )
-    undoer = BuiltinUndoer(str((world.folder / "work").resolve()), blobs)
-    close_at_end(undoer.close)
+    undoer = BuiltinUndoer(work_folder((world.folder / "work").resolve()), blobs)
     return UndoDeps(
         log=CountedLog(
             SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES), counter

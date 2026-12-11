@@ -8,8 +8,7 @@ from lamplighter.adapters.builtin_tools import BuiltinTools, LoadableSkill
 from lamplighter.adapters.builtin_tools.load_skill import load_skill
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.ports import Failure, ToolResult
-from tests.builtin_kit import NO_WEB, settings_for
-from tests.closed_at_end import close_at_end
+from tests.builtin_kit import NO_WEB, settings_for, work_folder
 from tests.direct_executor import DirectExecutor
 
 FORMS = LoadableSkill(
@@ -71,17 +70,17 @@ def test_an_unknown_reference_is_an_error_that_lists_the_skills_references() -> 
 
 
 def provider(work: Path, skills: tuple[LoadableSkill, ...]) -> BuiltinTools:
-    made = BuiltinTools(
-        settings_for(work),
+    settings = settings_for(work)
+    return BuiltinTools(
+        settings,
         InMemoryBlobStore(1_000_000),
         DirectExecutor(work, SystemClock()),
         SystemClock(),
         NO_WEB,
         skills,
+        work=work_folder(settings.work_dir),
         copies=None,
     )
-    close_at_end(made.close)
-    return made
 
 
 def test_the_provider_lists_and_serves_load_skill_only_with_a_skill(

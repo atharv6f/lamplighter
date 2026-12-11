@@ -10,7 +10,11 @@ from collections.abc import Callable, Coroutine
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinUndoer, FolderCopies
+from lamplighter.adapters.builtin_tools import (
+    BuiltinUndoer,
+    FolderCopies,
+    open_work_folder,
+)
 from lamplighter.adapters.sqlite import open_database
 from lamplighter.app.chat import Stores
 from lamplighter.app.config import Config
@@ -81,7 +85,8 @@ async def _saved_run(session: str, stores: Stores, work: Path) -> None:
     history = History(session)
     history.start().answered()
     await _seeded(stores, session, history)
-    with contextlib.closing(FolderCopies(str(work), blobs)) as copies:
+    with contextlib.closing(open_work_folder(str(work))) as folder:
+        copies = FolderCopies(folder, blobs)
         before = await copies.before()
         assert isinstance(before, BlobHandle), before
         (work / "a.txt").write_bytes(NEW)
@@ -128,7 +133,8 @@ async def _saved_plan(session: str, stores: Stores, work: Path) -> None:
     log, ledger, blobs = stores.log, stores.ledger, stores.blobs
     rows = await ledger.effects_of(session)
     assert not isinstance(rows, Failure), rows
-    with contextlib.closing(BuiltinUndoer(str(work), blobs)) as undoer:
+    with contextlib.closing(open_work_folder(str(work))) as folder:
+        undoer = BuiltinUndoer(folder, blobs)
         effects = undo_scope(rows)
         changes: dict[int, ChangeSet] = {}
         for effect in effects:
