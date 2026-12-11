@@ -28,11 +28,8 @@ private func fixtures(in folder: String) -> [String] {
 @MainActor private func expectWindow(_ file: String, in folder: String) throws {
     let fixture = try Fixture(
         contentsOf: fixturesFolder.appendingPathComponent(folder).appendingPathComponent(file))
-    let window = ShellWindow(
-        frame: fixture.pictureFrame(), showsDeveloper: false, startService: {}, backToMine: {},
-        tryAgain: {}
-    )
-    .frame(height: CGFloat(fixture.app.height))
+    let window = ShellWindow.picture(of: fixture.pictureFrame())
+        .frame(height: CGFloat(fixture.app.height))
     expectPicture(
         of: window, width: CGFloat(fixture.app.width), named: fixture.screen, in: folder)
 }
