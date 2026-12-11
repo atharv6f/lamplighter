@@ -44,6 +44,12 @@ def rule(kind: str) -> str:
                 f"(allow network-bind network-inbound (local unix-socket (path-prefix {w}) (path-prefix {s})))\n"
                 f"(allow network-outbound (remote unix-socket (path-prefix {w}) (path-prefix {s})))"
             )
+        case "one-rule-each":
+            return "\n".join(
+                f"(allow network-bind (local unix-socket (subpath {f})))\n"
+                f"(allow network-outbound (remote unix-socket (subpath {f})))"
+                for f in (w, s)
+            )
         case "bind-outbound-only":
             return (
                 f"(allow network-bind (local unix-socket (subpath {w}) (subpath {s})))\n"
@@ -63,7 +69,7 @@ def run(text: str, root: str, code: str, path: str) -> str:
 
 
 def main() -> None:
-    for kind in ("none", "subpath", "path-prefix", "bind-outbound-only"):
+    for kind in ("none", "subpath", "one-rule-each"):
         root = os.path.realpath(tempfile.mkdtemp(prefix="u", dir="/tmp"))
         for name in ("work", "scratch", "state"):
             os.mkdir(f"{root}/{name}")
