@@ -12,6 +12,7 @@ from lamplighter.core.event_types import SESSION_MOVED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.session_roots import parent_of
 from lamplighter.ports import JOBS_CHANNEL, EventLog, Failure, side_log_id
+from lamplighter.ports.owner_records import Place
 
 # The phone's channel, and the channel of a message from the Mac's app.
 PHONE_CHANNEL = "telegram"
@@ -65,6 +66,21 @@ class ReplyPlaces:
         if isinstance(moved, Failure):
             return moved
         return _after_move(first.channel, moved)
+
+    async def on_the_link(self, session_id: str, own: Place | None) -> bool | Failure:
+        """Say whether the owner link's clients on the Mac show a message.
+
+        `own` is the place the message names itself, which comes first. A
+        message that names none goes where its session's messages go now:
+        the link shows those of a session on the Mac's app. A terminal's
+        are pushed to it, though it is read at the Mac too.
+        """
+        if own is not None:
+            return own == "mac"
+        channel = await self.channel_of(session_id)
+        if isinstance(channel, Failure):
+            return channel
+        return channel == MAC_CHANNEL
 
     async def of_first(self, session_id: str, channel: str) -> str | None | Failure:
         """Give the session's channel from the channel of its first message.
@@ -120,7 +136,7 @@ class ReplyPlaces:
         return to if isinstance(to, str) else None
 
 
-def place_of(channel: str) -> str:
+def place_of(channel: str) -> Place:
     """Give the place a channel's messages are read in: the phone or the Mac."""
     return "phone" if channel == PHONE_CHANNEL else "mac"
 

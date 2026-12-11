@@ -26,6 +26,7 @@ from lamplighter.core.event_types import (
     MODE_CHANGED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    NOTICE_SAVED,
     READ_VERSION,
     REPLY_READY,
     ROUTE_DECIDED,
@@ -37,6 +38,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.link import (
     project_message,
+    project_notice,
     project_question,
     project_run,
     project_session,
@@ -82,6 +84,7 @@ OWN_CASES: Mapping[str, Case] = {
     APPROVAL_ANSWERED: project_question.approval_answered,
     APPROVAL_EXPIRED: project_question.approval_expired,
     APPROVAL_SUPERSEDED: project_question.approval_superseded,
+    NOTICE_SAVED: project_notice.notice_saved,
 }
 
 # The types of a run's events that its totals are summed from, as the

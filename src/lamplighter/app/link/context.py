@@ -6,7 +6,8 @@ from typing import Any
 
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.signals import SignalHub
-from lamplighter.ports import EventLog, Failure, Inbox
+from lamplighter.core import ReplyPlaces
+from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
 from lamplighter.ports.owner_records import Status
 
 
@@ -22,6 +23,8 @@ class LinkContext:
     act waits for (`wait_for`). `signals` tells every caught-up watch
     of a change of state no event carries. `ahead` gives, for each
     session in a lane's line, how many sessions are ahead of it.
+    `outbox` holds every message to you, and `places` gives the place
+    each is shown in now. `clock` gives the time a change is saved at.
     """
 
     log: EventLog
@@ -30,6 +33,9 @@ class LinkContext:
     feed: Feed
     signals: SignalHub
     ahead: Callable[[], Mapping[str, int]]
+    outbox: Outbox
+    places: ReplyPlaces
+    clock: Clock
 
 
 # A read's handler: the context and the call's params, already read into

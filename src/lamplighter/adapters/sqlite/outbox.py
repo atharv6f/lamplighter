@@ -181,14 +181,20 @@ class SqliteOutbox:
             self._connection,
             _SOURCE,
             lambda connection: connection.execute(
-                "SELECT out_id, state, reason, enqueued_at, sent_at FROM outbox"
+                f"SELECT {_ROW_COLUMNS} FROM outbox"
                 " WHERE session_id = ? ORDER BY outbox_id",
                 (session_id,),
             ).fetchall(),
         )
         if isinstance(rows, Failure):
             return rows
-        return tuple(_outbox_row(row) for row in rows)
+        found: list[OutboxRow] = []
+        for row in rows:
+            read_row = _outbox_row(row)
+            if isinstance(read_row, Failure):
+                return read_row
+            found.append(read_row)
+        return tuple(found)
 
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         """Give where one message stands, or None when it was never enqueued."""
@@ -196,8 +202,7 @@ class SqliteOutbox:
             self._connection,
             _SOURCE,
             lambda connection: connection.execute(
-                "SELECT out_id, state, reason, enqueued_at, sent_at FROM outbox"
-                " WHERE out_id = ?",
+                f"SELECT {_ROW_COLUMNS} FROM outbox WHERE out_id = ?",
                 (out_id,),
             ).fetchone(),
         )
@@ -206,14 +211,25 @@ class SqliteOutbox:
         return _outbox_row(found)
 
 
-def _outbox_row(row: tuple[Any, ...]) -> OutboxRow:
-    out_id, state, reason, enqueued_at, sent_at = row
+# The columns `_outbox_row` reads, in its order.
+_ROW_COLUMNS = "out_id, session_id, state, reason, enqueued_at, sent_at, outbound"
+
+
+def _outbox_row(row: tuple[Any, ...]) -> OutboxRow | Failure:
+    out_id, session_id, state, reason, enqueued_at, sent_at, text = row
+    # The place is kept only inside the saved message.
+    try:
+        out = _read_outbound(text)
+    except ValueError:
+        return damaged(f"The outbox row {out_id} does not fit.", _SOURCE)
     return OutboxRow(
         out_id=out_id,
+        session_id=session_id,
         state=cast(OutboxState, state),
         reason=reason,
         enqueued_at=enqueued_at,
         sent_at=sent_at,
+        place=out.place,
     )
 
 
@@ -243,6 +259,24 @@ def insert_outbound(
     if _read_outbound(row[0]) == as_saved(Outbound, out):
         return None
     return _conflict("Another message is saved under this out_id.")
+
+
+def mark_open_row_sent(
+    connection: sqlite3.Connection, out_id: str, receipt: DeliveryReceipt, at: str
+) -> None | Failure:
+    """Mark a row sent if it is still pending or being sent, as of `at`.
+
+    It runs inside a transaction the caller holds. A row already sent or
+    given up is left as it is, since a client's receipt can come after
+    another client's, or after the sender's own. A row never enqueued is
+    `invalid_input`.
+    """
+    state = _state(connection, out_id)
+    if state is None:
+        return unknown_outbound(out_id, _SOURCE)
+    if state in _END_STATES:
+        return None
+    return mark_row_sent(connection, out_id, receipt, at)
 
 
 def mark_row_sent(

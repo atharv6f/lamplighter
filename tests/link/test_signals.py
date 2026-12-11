@@ -213,10 +213,27 @@ def test_the_hub_ends_on_a_failed_gathering() -> None:
 
     async def scene() -> Failure:
         running = asyncio.ensure_future(hub.run(world.parts()))
-        hub.status_changed()
+        hub.join(hearing([]), STATUS, ())
         return await asyncio.wait_for(running, WAIT_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE
+
+
+def test_nothing_is_gathered_while_no_one_listens() -> None:
+    world = World(failing=True)
+    hub = SignalHub()
+
+    async def scene() -> bool:
+        running = asyncio.ensure_future(hub.run(world.parts()))
+        hub.gather_all()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        ended = running.done()
+        running.cancel()
+        return ended
+
+    assert asyncio.run(scene()) is False
+    assert world.gathered == 0
 
 
 @hubbed

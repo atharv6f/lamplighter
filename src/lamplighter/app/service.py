@@ -510,6 +510,9 @@ class _Service:
         )
         self._jobs = JobTicker(self._job_parts())
         self._notices: set[asyncio.Future[None]] = set()
+        # The act lock: the link's acts and the service's notices write the
+        # store through it one at a time.
+        self._act_lock = asyncio.Lock()
         # The chats' connectors, once the tools are built. A job's start
         # checks its connector tools against them.
         self._connectors = Connectors()
@@ -585,6 +588,9 @@ class _Service:
             feed=Feed(feed_parts, place),
             signals=self._opened.signals,
             ahead=self._ahead,
+            outbox=self._opened.stores.outbox,
+            places=self._channels,
+            clock=clock,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -593,6 +599,7 @@ class _Service:
             safe=safe,
             reading=lambda: not self._open_runs_noted,
             saved=self._opened.feed_flag.wake,
+            lock=self._act_lock,
         )
         runner = ActRunner(context, runner_parts, ACTS, LEVELS)
         return LinkService(context, facts, listed_capabilities(), runner)
@@ -1208,6 +1215,8 @@ class _Service:
         return StatusParts(
             log=self._opened.stores.log,
             inbox=self._opened.stores.inbox,
+            outbox=self._opened.stores.outbox,
+            places=self._channels,
             clock=self._parts.clock,
             zone=self._zone,
             caps=self._caps,

@@ -185,6 +185,7 @@ from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinis
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.reply_places import MAC_CHANNEL, PHONE_CHANNEL, ReplyPlaces
+from lamplighter.core.results_waiting import results_waiting
 from lamplighter.core.review_start import (
     FORK_NOT_RUN,
     ReviewStartParts,
@@ -658,6 +659,7 @@ __all__ = [
     "Sender",
     "SenderParts",
     "ReplyPlaces",
+    "results_waiting",
     "CHAT_LANE",
     "CODE_LANE",
     "Lane",

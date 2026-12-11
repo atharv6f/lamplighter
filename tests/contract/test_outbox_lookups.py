@@ -225,10 +225,15 @@ def test_the_rows_of_a_session_say_where_each_stands_oldest_first(
     ok(run(outbox.start_send(out_id_for("sess-a", 7))))
     ok(run(outbox.mark_sent(out_id_for("sess-a", 7), RECEIPT)))
     assert run(outbox.rows_of("sess-a")) == (
-        OutboxRow(out_id_for("sess-a", 3), "pending", None, enqueued_at, None),
-        OutboxRow(out_id_for("sess-a", 5), "given_up", "Refused.", enqueued_at, None),
+        OutboxRow(
+            out_id_for("sess-a", 3), "sess-a", "pending", None, enqueued_at, None
+        ),
+        OutboxRow(
+            out_id_for("sess-a", 5), "sess-a", "given_up", "Refused.", enqueued_at, None
+        ),
         OutboxRow(
             out_id_for("sess-a", 7),
+            "sess-a",
             "sent",
             None,
             enqueued_at,
@@ -265,3 +270,14 @@ def test_a_row_keeps_the_place_it_names(outbox: Outbox, place: str) -> None:
     placed = dataclasses.replace(reply(1), kind="notice", place=place)
     ok(run(outbox.enqueue(placed)))
     assert [out.place for out in due(outbox)] == [place]
+    found = run(outbox.row(placed.out_id))
+    assert isinstance(found, OutboxRow), found
+    assert (found.session_id, found.place) == ("sess-a", place)
+    assert run(outbox.rows_of("sess-a")) == (found,)
+
+
+def test_a_row_that_names_no_place_says_so(outbox: Outbox) -> None:
+    ok(run(outbox.enqueue(reply(1, session="sess-b"))))
+    found = run(outbox.row(out_id_for("sess-b", 1)))
+    assert isinstance(found, OutboxRow), found
+    assert (found.session_id, found.place) == ("sess-b", None)

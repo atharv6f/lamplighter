@@ -6,6 +6,7 @@ handler whose need is not built yet. Its world moves the service's own
 parts: the jobs file's reading, and safe mode.
 """
 
+import asyncio
 import dataclasses
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -92,6 +93,7 @@ def runner_without_acts(context: LinkContext) -> ActRunner:
         safe=False,
         reading=lambda: False,
         saved=lambda: None,
+        lock=asyncio.Lock(),
     )
     return ActRunner(context, parts, ACTS, LEVELS)
 
@@ -108,6 +110,8 @@ def service_link(world: ServiceWorld) -> LinkService:
     parts = StatusParts(
         log=loop.log,
         inbox=loop.inbox,
+        outbox=loop.outbox,
+        places=channels,
         clock=loop.clock,
         zone=ZoneInfo("UTC"),
         caps=DailyCaps(loop.log, loop.clock, 3.0, 100),
@@ -141,6 +145,9 @@ def service_link(world: ServiceWorld) -> LinkService:
         feed=quiet_feed(loop.log),
         signals=SignalHub(),
         ahead=lambda: {},
+        outbox=loop.outbox,
+        places=channels,
+        clock=loop.clock,
     )
     runner = runner_without_acts(context)
     return LinkService(context, facts, built_capabilities(), runner)

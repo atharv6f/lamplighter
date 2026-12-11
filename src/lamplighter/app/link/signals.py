@@ -121,6 +121,12 @@ class SignalHub:
     async def _tell(self, parts: SignalParts) -> Failure | None:
         # Each mark goes down before its gathering, so a change during the
         # gathering raises it again, and the next turn gathers once more.
+        # With no listener nothing is gathered: one that joins is given
+        # everything as it is then.
+        if not self._held:
+            self._queue_changed = self._status_changed = False
+            self._waiting_changed = False
+            return None
         if self._queue_changed:
             self._queue_changed = False
             self._tell_ahead(parts.ahead())

@@ -164,10 +164,12 @@ class InMemoryOutbox:
 def _outbox_row(out_id: str, row: _Row) -> OutboxRow:
     return OutboxRow(
         out_id=out_id,
+        session_id=row.outbound.session_id,
         state=row.state,
         reason=row.reason,
         enqueued_at=row.enqueued_at,
         sent_at=row.sent_at,
+        place=row.outbound.place,
     )
 
 
