@@ -46,6 +46,7 @@ from scripts.trial.runs_seen import (
 )
 from scripts.trial.service_lines import PollAgain, PollFailed, poll_lines
 from scripts.trial.sessions.attended import (
+    ALL_DONE,
     ASK_SLEEP,
     BEFORE_CHAT_LID,
     BEFORE_JOB_LID,
@@ -719,6 +720,7 @@ def test_each_prompt_comes_in_order_and_the_lid_only_once_a_run_asks(
         CLOSE_LID_AND_SEND,
         BEFORE_WIFI,
         WIFI_OFF,
+        ALL_DONE,
     ]
     # Each step's warning waits for your Enter.
     assert mac.readied == [READY, BEFORE_JOB_LID, BEFORE_CHAT_LID, BEFORE_WIFI]
@@ -814,6 +816,8 @@ def test_chat_runs_that_never_ask_their_model_are_named_and_nothing_is_asked_of_
     assert _step(played, LidClosed, 1) == LidClosed("chat", False, None, False)
     assert not any(isinstance(step, FromPhone) for step in played.steps)
     assert CLOSE_LID_AND_SEND not in mac.told and WIFI_OFF not in mac.told
+    # You still hear that nothing more needs you.
+    assert mac.told[-1] == ALL_DONE
     dropped = _step(played, WifiDropped)
     assert (dropped.off_at, dropped.call_open, dropped.line_ended) == (
         None,
