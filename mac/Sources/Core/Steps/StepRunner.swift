@@ -73,6 +73,12 @@ private enum Prepared {
         self.notSetUp = notSetUp
     }
 
+    /// What is wrong with the checkout's command now, or nil when it passes
+    /// the check. The watcher asks at start: a failed check is "Not set up".
+    public func commandProblem() -> PathProblem? {
+        problem(withCommandAt: commandPath, files: files)
+    }
+
     /// Runs a step that ends with one result. The secret, when one is given,
     /// goes to the program's standard input only, and the holder is cleared
     /// whether the step ran or not.
