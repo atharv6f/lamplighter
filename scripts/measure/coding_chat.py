@@ -26,7 +26,7 @@ import hashlib
 import os
 import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
@@ -164,24 +164,37 @@ def checkout_prints() -> dict[str, str]:
     }
 
 
-def reply_end(terminal: Terminal, at: int, seconds: float) -> tuple[int, int]:
-    """Read one reply to the prompt after its footer, answering each question no.
+def reply_end(
+    terminal: Terminal, at: int, seconds: float, answer: Callable[[str], str]
+) -> tuple[int, list[str]]:
+    """Read one reply to the prompt after its footer, typing an answer to each question.
 
-    Give where the reply ends and how many questions were answered. Stops
-    the measurement when no footer shows within `seconds`.
+    `answer` is given the screen from the last question, or from `at`, to
+    the end of the new question's line, and gives what to type. Give where
+    the reply ends and each answer typed. Stops the measurement when no
+    footer shows within `seconds`.
     """
-    asked = 0
+    answers: list[str] = []
     looked = at
     for _ in range(max(1, int(seconds / LOOK_S))):
         footer = terminal.find(FOOTER, at, LOOK_S)
         if footer is not None:
-            return terminal.wait_for(f"\n{PROMPT}", footer), asked
+            return terminal.wait_for(f"\n{PROMPT}", footer), answers
         question = terminal.seen.find(QUESTION, looked)
         if question >= 0:
-            terminal.type(b"no\n")
-            asked += 1
+            line_end = terminal.seen.find("\n", question)
+            end = len(terminal.seen) if line_end < 0 else line_end
+            typed = answer(terminal.seen[looked:end])
+            terminal.type(typed.encode() + b"\n")
+            answers.append(typed)
             looked = question + len(QUESTION)
     raise SystemExit(f"No reply came. The screen:\n{terminal.seen}")
+
+
+def answer_no(question: str) -> str:
+    """Answer a question no: a coding chat measured alone says yes to nothing."""
+    del question
+    return "no"
 
 
 def talk(settings: Path) -> tuple[list[str], int, int]:
@@ -197,8 +210,8 @@ def talk(settings: Path) -> tuple[list[str], int, int]:
         at = terminal.wait_for(PROMPT)
         for text in MESSAGES:
             terminal.type(text.encode() + b"\n")
-            end, questions = reply_end(terminal, at, REPLY_S)
-            asked += questions
+            end, answers = reply_end(terminal, at, REPLY_S, answer_no)
+            asked += len(answers)
             replies.append(terminal.seen[at:end])
             print(terminal.seen[at:end], flush=True)
             at = end

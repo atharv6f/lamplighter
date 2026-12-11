@@ -12,6 +12,7 @@ from scripts.measure.coding_chat import (
     PROMPT,
     QUESTION,
     TOOL_INTENT,
+    answer_no,
     checkout_print,
     diff_counts,
     footer_counts,
@@ -232,8 +233,8 @@ sys.stdin.readline()
 def test_a_question_is_answered_no_and_the_reply_is_read_to_the_prompt() -> None:
     terminal = Terminal.running([sys.executable, "-c", ASKING])
     try:
-        end, asked = reply_end(terminal, 0, 30.0)
-        assert asked == 1
+        end, answers = reply_end(terminal, 0, 30.0, answer_no)
+        assert answers == ["no"]
         assert "You typed no." in terminal.seen[:end]
         # Only one answer was typed, so only one shows on the screen.
         assert terminal.seen[:end].count("\nno\n") == 1
