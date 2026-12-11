@@ -3,7 +3,9 @@
 // shown, and the shell's place. The owner's app and the trial app each make
 // one; the window draws from it alone.
 
+import Foundation
 import LinkRecords
+import Ports
 
 /// The facts the window's shell is drawn from.
 @MainActor public struct ShellFrame {
@@ -19,11 +21,13 @@ import LinkRecords
     public let acts: ActRunner?
     /// Where the shell is in the window.
     public let navigation: Navigation
+    /// The app's clock, for what a page says about the time of day.
+    private let clock: any Clock
 
     /// Gathers the facts.
     public init(
         source: Source, shell: ShellSource, state: WatcherState, main: Source, acts: ActRunner?,
-        navigation: Navigation
+        navigation: Navigation, clock: any Clock
     ) {
         self.source = source
         self.shell = shell
@@ -31,6 +35,7 @@ import LinkRecords
         self.main = main
         self.acts = acts
         self.navigation = navigation
+        self.clock = clock
     }
 
     /// Whether the counts and dots are current: while the service shown is
@@ -44,11 +49,28 @@ import LinkRecords
         }
     }
 
+    /// The time now, on the app's clock.
+    public func now() -> Date {
+        clock.now()
+    }
+
     /// The zone every time on the page is drawn in, from the source shown.
     public var zone: DrawingZone { source.loader.ownerZone }
 
-    /// What the lamp reads besides the state, from the main source.
-    public var lampFacts: LampFacts { LampFacts(of: main) }
+    /// The lamp the window draws. On the trial copy it is the trial copy's
+    /// own, from its store; the lamp in the menu bar stays the owner's.
+    /// Otherwise it is the main source's, the reader's shell included,
+    /// since the reader is drawn while the owner's service is not running.
+    public var lamp: Lamp {
+        switch shell {
+        case .trial:
+            let trialState: WatcherState =
+                source.store.facts == nil ? .connecting : .linkedState(of: source.store)
+            return Core.lamp(trialState, LampFacts(of: source))
+        case .main, .reader:
+            return Core.lamp(state, LampFacts(of: main))
+        }
+    }
 }
 
 extension LampFacts {
@@ -67,7 +89,7 @@ extension OwnersApp {
         let (source, shell) = drawn
         return ShellFrame(
             source: source, shell: shell, state: watcher.state, main: main,
-            acts: acts(for: source), navigation: navigation)
+            acts: acts(for: source), navigation: navigation, clock: ports.clock)
     }
 }
 
