@@ -22,12 +22,20 @@ KICKSTARTS_AT_S = (4500.0, 5400.0)
 LINE_EVERY_S = 180.0
 SESSION_S = 6000.0
 # The jobs file: one job every 5 minutes that writes a line, as the soak's
-# does, with its reply on Telegram.
-JOBS_FILE = """v = 1
+# does, with its reply on Telegram. The brief names the file tools: a job
+# that reaches for the shell waits hours for your yes, and the trial is never
+# quiet. Asked for "the current time", the local model ran `date` and then
+# the shell to add the line.
+_BRIEF = (
+    "Add one line to kills/log.txt in the work folder: the word kills, a"
+    " space, then the due time as the line above gives it. Use only the file"
+    " tools read_file, write_file and edit_file, never a shell command."
+)
+JOBS_FILE = f"""v = 1
 zone = "UTC"
 [[jobs]]
 id = "kills-line"
-brief = "Add one line with the current time to kills/log.txt in the work folder."
+brief = "{_BRIEF}"
 every_minutes = 5
 catch_up_hours = 1
 channel = "telegram"
