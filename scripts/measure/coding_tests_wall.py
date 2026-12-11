@@ -5,11 +5,12 @@
 It calls no model and changes nothing of yours: the copy and every other
 folder it uses lie in a new folder of your home folder, removed after.
 The repository is this checkout, which must be clean and at `main`. The
-suite runs three times, each with a worker a core and under an hour: here,
-outside any wall, as you would run it; then in the tests wall on a copy of
-`main` with loopback, with no recorder; then again with the recorder
-watching every Python file under `src`, many more than a change may hold
-under `[code]`'s cap on files, so its time is an upper bound.
+suite runs three times, each with a worker a core, so a run in the wall can
+end within `[code]`'s hour for the tests, and the whole may take up to three
+hours: here, outside any wall, as you would run it; then in the tests wall
+on a copy of `main` with loopback, with no recorder; then again with the
+recorder watching every Python file under `src`, many more than a change
+may hold under `[code]`'s cap on files, so its time is an upper bound.
 
 Rule: each run in the wall ends with an exit code and pytest's counts,
 passes as many tests as the run outside, and fails no test that passed
