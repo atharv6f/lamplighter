@@ -18,10 +18,10 @@ from lamplighter.core.connector_grant import (
 )
 from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
+from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.load_tools import WithLoadTools, run_entries
-from lamplighter.core.mode_in_force import mode_in_force
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
     AnswerCall,
@@ -81,7 +81,6 @@ from lamplighter.ports import (
     InboxEntry,
     ToolEntry,
     ToolSpec,
-    side_log_id,
     utc_text,
     visible_within,
 )
@@ -464,10 +463,9 @@ async def _tool_move(
         deps = replace(deps, tools=WithLoadTools(deps.tools, spec, events, listed))
     # Read at the decision, so a mode you changed while the run worked is
     # the one its next call is decided under.
-    side = await deps.log.read(side_log_id(session_id), 0)
-    if isinstance(side, Failure):
-        return side
-    mode = mode_in_force(session_id, events, side)
+    mode = await decision_mode(session_id, events, deps.log)
+    if isinstance(mode, Failure):
+        return mode
     return await decide_and_run(session_id, view, move, shown[name], spec, deps, mode)
 
 

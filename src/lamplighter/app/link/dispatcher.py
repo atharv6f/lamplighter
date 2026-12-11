@@ -41,6 +41,8 @@ class LinkConnection:
         """Start before `link.hello`, which must be the first call."""
         self._service = service
         self._greeted = False
+        # The name the client gave in `link.hello`, which a saved act names.
+        self._client = ""
         # A call before `link.hello` ends the connection, as the socket does.
         self._ended = False
         # The connection's one watch, once opened.
@@ -54,6 +56,7 @@ class LinkConnection:
         if PROTOCOL not in params.protocols:
             return refusal("version_not_spoken", service.facts.other_version)
         self._greeted = True
+        self._client = params.client.name
         return service.hello()
 
     async def read(self, call: str, params: JsonObject) -> JsonObject | Refusal:
@@ -86,7 +89,7 @@ class LinkConnection:
             return gated
         service = self._service
         try:
-            result = await service.runner.run(call, gated)
+            result = await service.runner.run(call, gated, self._client)
         except Exception as fault:
             # The act may have been saved before the bug: the client repeats
             # it with the same request id once the service is back.

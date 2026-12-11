@@ -37,6 +37,7 @@ from lamplighter.ports import (
     InboxEntry,
     JobNotRunning,
     JobSkip,
+    LogUnchanged,
     NewEvent,
     NoEventWithId,
     NoMessageWaiting,
@@ -377,6 +378,7 @@ def test_each_hold_that_no_longer_holds_stops_the_whole_save(world: World) -> No
         "no_message_waiting": NoMessageWaiting(SESSION),
         "outbox_row_open": OutboxRowOpen(notice(1).out_id),
         "job_not_running": JobNotRunning("water"),
+        "log_unchanged": LogUnchanged(SESSION, 0),
     }
     for name, hold in broken.items():
         change = dataclasses.replace(side("Plans"), holds=(hold,))
@@ -393,6 +395,8 @@ def test_holds_that_hold_let_the_save_through(world: World) -> None:
         NoMessageWaiting(SESSION),
         OutboxRowOpen(notice(1).out_id),
         JobNotRunning("water"),
+        LogUnchanged(SESSION, 0),
+        LogUnchanged("sess-none-yet", 0),
     )
     saved(world, act(), dataclasses.replace(side("Plans"), holds=holds))
     assert side_names(world) == ["Plans"]
@@ -499,6 +503,10 @@ BROKEN_CHANGES = {
     "a hold on a bad job id": ActChange(holds=(JobNotRunning("Not A Job"),)),
     "a hold on a bad event id": ActChange(holds=(NoEventWithId(SESSION, "x"),)),
     "a hold on a bad session id": ActChange(holds=(NoMessageWaiting("has space"),)),
+    "a hold on a log before its start": ActChange(holds=(LogUnchanged(SESSION, -1),)),
+    "a hold on a log of a bad session": ActChange(
+        holds=(LogUnchanged("has space", 0),)
+    ),
     "a hold on a bad out id": ActChange(holds=(OutboxRowOpen("x"),)),
     "service events with none but the start": ActChange(
         service=ServiceEvents(started=started(), events=())

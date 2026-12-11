@@ -157,7 +157,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
-from lamplighter.ports.owner_records import OwnerFacts, Status
+from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
 EXIT_CRASH = 70
 EXIT_STORE = 74
@@ -628,6 +628,7 @@ class _Service:
             outbox=self._opened.stores.outbox,
             places=self._channels,
             clock=clock,
+            default_mode=self._default_mode,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -1150,6 +1151,7 @@ class _Service:
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
+            default_mode=self._default_mode,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1255,6 +1257,13 @@ class _Service:
         # The watches show it, and the sender pushes its phone copy.
         self._opened.feed_flag.wake()
         self._sender.wake.wake()
+
+    def _default_mode(self) -> PermissionMode:
+        # Read when a chat starts. The service reads the owner file at its
+        # start, as it does every other setting of yours; a change made
+        # while it runs is taken up through the link's settings, not a
+        # hand edit of the file.
+        return self._owner.default_mode
 
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while

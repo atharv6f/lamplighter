@@ -417,6 +417,25 @@ def before_seen_by_others(expected: Sequence[object]) -> list[object]:
     return [*events, *expected[4:]]
 
 
+def before_modes_saved(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a chat saved its first mode.
+
+    The first four parts are the sessions' events and the tail. A first
+    event of that time names no mode, which reads as `auto`, the mode
+    these chats start in today.
+    """
+    events = [
+        tuple(
+            dataclasses.replace(event, payload={**event.payload, "mode": None})
+            if event.type == "session_started"
+            else event
+            for event in cast(tuple[Event, ...], part)
+        )
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
 def test_the_frozen_tool_store_with_the_hash_reads_back_what_its_rows_hold(
     tmp_path: Path,
 ) -> None:
@@ -552,7 +571,7 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     connection = frozen(tmp_path, WITH_ALL)
     written, actions = fakes()
     # Its intents were saved before they said who sees a call.
-    expected = before_seen_by_others(written)
+    expected = before_seen_by_others(before_modes_saved(written))
     assert list(read_through_this_code(connection, actions)) == expected
     saved = [
         json.loads(action)
@@ -565,16 +584,18 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_writ
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
-    expected, actions = fakes()
-    assert read_through_this_code(connection, actions) == expected
+    written, actions = fakes()
+    expected = before_modes_saved(written)
+    assert list(read_through_this_code(connection, actions)) == expected
 
 
 def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_OWNER_LINK)
-    expected, actions = fakes()
-    assert read_through_this_code(connection, actions) == expected
+    written, actions = fakes()
+    expected = before_modes_saved(written)
+    assert list(read_through_this_code(connection, actions)) == expected
     # Every event was saved at the version read today, so no upcaster runs.
     for session in SESSIONS:
         for event in rows_as_events(connection, session):

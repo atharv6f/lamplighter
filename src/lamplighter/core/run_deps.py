@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.core.day_tally import CapsReached, never_reached
+from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
 from lamplighter.core.observers import Observers
 from lamplighter.core.out_of_use import none_out_of_use
@@ -30,6 +31,7 @@ from lamplighter.ports import (
     Undoer,
     Workspace,
 )
+from lamplighter.ports.owner_records import PermissionMode
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +66,9 @@ class Deps:
     `screen` scores tainting results for text aimed at an agent. A caller
     whose settings keep the screen off leaves it out, and with the screen
     on and none given, each result is saved as not screened.
+    `default_mode` gives your default permission mode as the caller holds
+    it now, which a new chat saves as its own; a caller with no owner file
+    leaves it out.
     """
 
     log: EventLog
@@ -90,3 +95,4 @@ class Deps:
     check: Check | None = None
     jobs: JobLedger | None = None
     screen: Screen | None = None
+    default_mode: Callable[[], PermissionMode] = auto_mode

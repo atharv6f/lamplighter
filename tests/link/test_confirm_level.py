@@ -93,5 +93,5 @@ def test_every_built_act_whose_level_the_service_decides_has_a_row() -> None:
 def test_the_walk_finds_a_built_act_with_no_row() -> None:
     calls = owner_records.CALLS
     assert calls["session.set_mode"].confirm == "service"
-    assert _missing_rows(calls, {"modes"}, LEVELS) == ["session.set_mode"]
+    assert _missing_rows(calls, {"modes"}, {}) == ["session.set_mode"]
     assert _missing_rows(calls, {"modes"}, {"session.set_mode": ROW}) == []

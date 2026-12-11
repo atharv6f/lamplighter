@@ -19,12 +19,19 @@ from lamplighter.core.link.confirm_level import (
 )
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
+from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_message import is_waiting, waiting_message
 from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
-from lamplighter.core.link.session_fold import Folded, Outside, SessionFold, new_fold
+from lamplighter.core.link.session_fold import (
+    Folded,
+    Outside,
+    SessionFold,
+    new_fold,
+    session_mode,
+)
 from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
 
@@ -48,8 +55,10 @@ __all__ = [
     "fold",
     "is_waiting",
     "notice_of",
+    "session_mode",
     "level_of",
     "listed",
+    "marked",
     "new_fold",
     "now_of",
     "outside_of",
