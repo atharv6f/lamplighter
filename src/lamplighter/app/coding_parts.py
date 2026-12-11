@@ -102,3 +102,14 @@ class CopyToolings:
                 return made
             self._kept[key] = made
         return made.tooling
+
+    def close_all(self) -> None:
+        """Close every kept set, busy or not, as the service stops.
+
+        Their commands are killed first. A change a cut-off call left
+        running in a thread keeps the handles of its own walk, and a walk
+        that starts after this is refused.
+        """
+        for kept in self._kept.values():
+            kept.close()
+        self._kept.clear()

@@ -5,6 +5,7 @@ asked for or carried on with the built-in undoer the tools give.
 """
 
 import asyncio
+import contextlib
 from collections.abc import Callable, Coroutine
 from pathlib import Path
 
@@ -80,11 +81,11 @@ async def _saved_run(session: str, stores: Stores, work: Path) -> None:
     history = History(session)
     history.start().answered()
     await _seeded(stores, session, history)
-    copies = FolderCopies(str(work), blobs)
-    before = await copies.before()
-    assert isinstance(before, BlobHandle), before
-    (work / "a.txt").write_bytes(NEW)
-    recipe = await copies.recipe(before)
+    with contextlib.closing(FolderCopies(str(work), blobs)) as copies:
+        before = await copies.before()
+        assert isinstance(before, BlobHandle), before
+        (work / "a.txt").write_bytes(NEW)
+        recipe = await copies.recipe(before)
     seq = len(history.events)
     action = Action(
         session_id=session,
@@ -127,20 +128,20 @@ async def _saved_plan(session: str, stores: Stores, work: Path) -> None:
     log, ledger, blobs = stores.log, stores.ledger, stores.blobs
     rows = await ledger.effects_of(session)
     assert not isinstance(rows, Failure), rows
-    undoer = BuiltinUndoer(str(work), blobs)
-    effects = undo_scope(rows)
-    changes: dict[int, ChangeSet] = {}
-    for effect in effects:
-        change_set = await undoer.changes(effect)
-        assert isinstance(change_set, ChangeSet), change_set
-        changes[effect.effect_id] = change_set
-    now = await undoer.now()
-    assert isinstance(now, dict), now
-    plan = undo_plan(session, RUN, effects, changes, now, frozenset())
-    events = await log.read(session, 0)
-    assert not isinstance(events, Failure), events
-    deps = UndoDeps(log, ledger, blobs, SystemClock(), undoer)
-    assert isinstance(await save_undo(events, plan, deps), int)
+    with contextlib.closing(BuiltinUndoer(str(work), blobs)) as undoer:
+        effects = undo_scope(rows)
+        changes: dict[int, ChangeSet] = {}
+        for effect in effects:
+            change_set = await undoer.changes(effect)
+            assert isinstance(change_set, ChangeSet), change_set
+            changes[effect.effect_id] = change_set
+        now = await undoer.now()
+        assert isinstance(now, dict), now
+        plan = undo_plan(session, RUN, effects, changes, now, frozenset())
+        events = await log.read(session, 0)
+        assert not isinstance(events, Failure), events
+        deps = UndoDeps(log, ledger, blobs, SystemClock(), undoer)
+        assert isinstance(await save_undo(events, plan, deps), int)
 
 
 # The recipe a made-up notes server's result gave for the note it added.

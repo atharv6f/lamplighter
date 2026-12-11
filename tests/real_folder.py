@@ -31,6 +31,7 @@ from lamplighter.ports import (
     canonical_json,
 )
 from tests.builtin_kit import served_page, settings_for
+from tests.closed_at_end import close_at_end
 from tests.direct_executor import DirectExecutor
 
 # What the work folder holds before the first process starts.
@@ -178,14 +179,12 @@ class FolderTools:
             DirectExecutor(folder.work, SystemClock()), self, arrival
         )
         settings = settings_for(folder.work)
+        copies = FolderCopies(settings.work_dir, blobs)
+        close_at_end(copies.close)
         self._inner = BuiltinTools(
-            settings,
-            blobs,
-            executor,
-            SystemClock(),
-            served_page(),
-            copies=FolderCopies(settings.work_dir, blobs),
+            settings, blobs, executor, SystemClock(), served_page(), copies=copies
         )
+        close_at_end(self._inner.close)
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return self._inner.list_tools()

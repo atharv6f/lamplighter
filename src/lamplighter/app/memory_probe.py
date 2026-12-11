@@ -8,6 +8,7 @@ none. The settings are the same in both arms, memory enabled in each, so
 the two differ only by what the store holds.
 """
 
+import contextlib
 import dataclasses
 import json
 import os
@@ -70,8 +71,8 @@ class ProbeParts:
 
     `open_store` opens the stores of one attempt in a folder, `tooling`
     builds an attempt's tools from its settings once its folders are made,
-    and `memory_at` gives the memory store kept in a folder, which reads
-    the seed before any run starts.
+    which the attempt closes at its end, and `memory_at` gives the memory
+    store kept in a folder, which reads the seed before any run starts.
     """
 
     clock: Clock
@@ -235,7 +236,12 @@ async def _attempt(
         if isinstance(stores, Failure):
             return stores
         try:
-            return await _session(parts, request, probe, attempt, config, stores)
+            # One process runs every attempt, so each attempt's tools are
+            # closed as it ends, a refused rule included.
+            with contextlib.closing(parts.tooling(config)(stores.blobs)) as tooling:
+                return await _session(
+                    parts, request, probe, attempt, config, stores, tooling
+                )
         finally:
             stores.close()
     finally:
@@ -270,8 +276,8 @@ async def _session(
     attempt: int,
     config: Config,
     stores: Stores,
+    tooling: Tooling,
 ) -> ProbeResult | Failure:
-    tooling = parts.tooling(config)(stores.blobs)
     check_schemas(tooling.tools)
     check_rules(config.policy.rules, listed(tooling.tools, config))
     models = parts.models(config)

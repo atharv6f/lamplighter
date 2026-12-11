@@ -43,6 +43,7 @@ from lamplighter.ports import (
     Sender,
     utc_text,
 )
+from tests.closed_at_end import close_at_end
 
 SETTINGS = REPO_ROOT / "lamplighter.toml"
 SESSION = "live-chat"
@@ -112,6 +113,7 @@ class LiveChat:
         self.tooling = builtin_tooling(self.config, self.clock, closed_web())(
             opened.blobs
         )
+        close_at_end(self.tooling.close)
         spec = run_spec(
             self.config, self.tooling, code_revision(REPO_ROOT), private=False
         )
