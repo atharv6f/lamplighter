@@ -81,7 +81,7 @@ private enum Prepared {
         from source: StepSource
     ) async -> StepOutcome {
         defer { secret?.clear() }
-        guard case .short(let seconds) = step.form else { return .notRun(.runsLong) }
+        guard case .short(let seconds) = step.form else { return .notRun(.otherForm) }
         let command: Command
         // A holder with nothing typed in it is no secret.
         let hasSecret = secret.map { !$0.isEmpty } ?? false
@@ -90,8 +90,27 @@ private enum Prepared {
         case .refused(let refusal): return .notRun(refusal)
         }
         let run = await run(command, secret: secret, timeLimit: seconds)
-        logEnding(of: step, run.ending, errorBytes: run.errorByteCount)
+        logEnding(of: step, run.ending, errorBytes: run.errorByteCount, in: log)
         return outcome(of: run)
+    }
+
+    /// Starts a step that runs long. Its standard input stays open until
+    /// `closeInput`, and no step that runs long takes a secret.
+    public func start(_ step: Step, _ arguments: [StepArgument] = [], from source: StepSource)
+        async -> LongStepStart
+    {
+        guard case .long(let seconds) = step.form else { return .notRun(.otherForm) }
+        let command: Command
+        switch makeCommand(for: step, arguments, hasSecret: false, from: source) {
+        case .ready(let made): command = made
+        case .refused(let refusal): return .notRun(refusal)
+        }
+        switch await commands.start(
+            command, input: [], timeLimit: seconds, lineCap: Limits.stepOutputBytes)
+        {
+        case .started(let run): return .running(LongStep(step, run: run, log: log))
+        case .couldNotStart: return .notRun(.couldNotStart)
+        }
     }
 
     /// The command for a press, or why nothing may run. The path is checked
@@ -140,20 +159,20 @@ private enum Prepared {
         guard let secret, !secret.isEmpty else { return await send([]) }
         return await secret.spend(send)
     }
+}
 
-    /// Logs how a run ended and how many bytes came on standard error, never
-    /// the bytes: a tool's error text can hold a path, a name or a piece of
-    /// what was typed.
-    private func logEnding(of step: Step, _ ending: RunEnding, errorBytes: Int) {
-        log.record(
-            LogEvent(
-                "step_ended",
-                [
-                    LogField("step", .word(step.rawValue)),
-                    LogField("ending", .word(ending.word)),
-                    LogField("error_bytes", .count(errorBytes)),
-                ]))
-    }
+/// Logs how a step's run ended and how many bytes came on standard error,
+/// never the bytes: a tool's error text can hold a path, a name or a piece of
+/// what was typed.
+func logEnding(of step: Step, _ ending: RunEnding, errorBytes: Int, in log: any EventLog) {
+    log.record(
+        LogEvent(
+            "step_ended",
+            [
+                LogField("step", .word(step.rawValue)),
+                LogField("ending", .word(ending.word)),
+                LogField("error_bytes", .count(errorBytes)),
+            ]))
 }
 
 extension RunEnding {

@@ -132,7 +132,7 @@ private let fixedEnvironment = [
 
 @MainActor @Test func aLongStepIsNotRunAsAShortOne() async {
     let rig = StepRig()
-    #expect(await rig.runner.run(.serviceUpdate, from: .main) == .notRun(.runsLong))
+    #expect(await rig.runner.run(.serviceUpdate, from: .main) == .notRun(.otherForm))
     #expect(await rig.starts.isEmpty)
 }
 

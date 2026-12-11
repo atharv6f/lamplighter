@@ -70,7 +70,8 @@ public enum Limits {
     public static let commandNameCharacters = 1...64
     /// The longest host passed to a command, in characters.
     public static let commandHostCharacters = 253
-    /// The most a step's output may be.
+    /// The most a step's output may be, and the longest line a long step's
+    /// output may have.
     public static let stepOutputBytes = 1_048_576
     /// How long a program has to end after it was asked to, before it is killed.
     public static let killAfterSeconds = 2.0

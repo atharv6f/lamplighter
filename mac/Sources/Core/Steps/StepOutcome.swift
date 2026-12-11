@@ -41,8 +41,10 @@ public enum StepRefusal: Sendable, Equatable {
     /// The control was drawn from a source that may not run this step, or
     /// the watcher's state does not allow it now. A fault of the app's own.
     case notFromThisSource
-    /// The step runs long, and was pressed as one that ends with one result.
-    case runsLong
+    /// The step was pressed in the other form: one that runs long as one
+    /// that ends with one result, or the other way round. A fault of the
+    /// app's own.
+    case otherForm
     /// A secret was given to a step that takes none, or none to the one that
     /// takes one. A fault of the app's own.
     case secretDoesNotFit
