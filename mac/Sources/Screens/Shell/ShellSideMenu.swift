@@ -15,6 +15,10 @@ import Words
 struct ShellSideMenu: View {
     let state: SideMenuState
     let navigation: Navigation
+    /// The side menu's parts the gate plugged in, and what their views are
+    /// handed.
+    let parts: [PartLine]
+    let context: ScreenContext
     let readChatsAgain: @MainActor () -> Void
 
     var body: some View {
@@ -36,7 +40,11 @@ struct ShellSideMenu: View {
         } chats: {
             if state.showsChats || state.showsFolders {
                 SideHeading(ShellWords.chats)
+                // Rows another area plugs in above the chats, such as the
+                // naming field of a new folder.
+                PartsHost(kind: .sideFolders, plugged: parts, context: context)
                 chatRows
+                PartsHost(kind: .sideChats, plugged: parts, context: context)
             }
         } foot: {
             fixedRow(ShellWords.settings, icon: .sliders, row: .settings, to: .settings(.general))
