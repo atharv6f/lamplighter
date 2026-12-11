@@ -102,3 +102,15 @@ private func servingLamp(_ facts: LampFacts) -> Lamp {
     return Lamp(
         light: .lit, line: "Running, " + moneyWords(status.today.spent) + " today", tone: .quiet)
 }
+
+/// The lamp in the menu bar: the table's lamp, which also needs the owner
+/// while something on the list of what needs the owner is open, as the
+/// canvas's note on the menu bar says. Only a lit lamp changes, held or not:
+/// an unlit ring says the app cannot tell, and a lamp that already needs the
+/// owner stays as it is. The line stays the table's; the panel says which
+/// reason holds.
+public func menuBarLamp(_ state: WatcherState, _ facts: LampFacts, needsYou: Int) -> Lamp {
+    let table = lamp(state, facts)
+    guard needsYou > 0, table.light == .lit || table.light == .held else { return table }
+    return Lamp(light: .needs, line: table.line, tone: table.tone)
+}
