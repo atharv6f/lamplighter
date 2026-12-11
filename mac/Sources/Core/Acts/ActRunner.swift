@@ -53,6 +53,16 @@ import Ports
         }
     }
 
+    /// The proof the table picks for what the service takes. Only the main
+    /// source asks this Mac which keys it holds, since only it signs.
+    func pick(accepts: [ProofKind]) async -> ProofPick {
+        let held =
+            accepts.contains(.signature) && client.role == .service ? await signer.heldKeys() : []
+        return pickProof(
+            accepts: accepts, source: client.role, enrolled: client.store.enrolledKeys,
+            heldByThisMac: held)
+    }
+
     /// A new request id, made at the press.
     func newRequest() -> RequestId {
         RequestId(rawValue: ids.newId())
@@ -97,6 +107,10 @@ public final class ActControl<
     /// Whether the last ask for a proof found this Mac cannot give it, so
     /// the card says so.
     public private(set) var proofNotPossible = false
+    /// The card of the challenge the act waits on. It is made when the
+    /// service asks, kept through the press that confirms and its answer,
+    /// and dropped once the act is at an end.
+    public private(set) var card: ChallengeCard?
 
     @ObservationIgnored private let act: Call<Params, Returns>
     @ObservationIgnored private let runner: ActRunner
@@ -209,6 +223,25 @@ public final class ActControl<
             confirm: Confirm(challenge: challenge.id, proof: proof))
         holdProof(in: .confirm)
         await sendOnItsOwn()
+    }
+
+    /// The owner pressed the card's confirming control. It goes only when
+    /// the card takes the press: a press-level challenge goes again with the
+    /// challenge, and a strong one asks for the proof the table picked first.
+    public func pressConfirming() async {
+        guard let card, card.confirming(state) == .enabled else { return }
+        switch (card.challenge.level, card.pick) {
+        case (.press, _):
+            await confirm()
+        case (.strong, let pick?):
+            let reason = reasonLine(
+                card.lines.first, otherwise: QuestionWords.promptReason,
+                source: runner.client.role)
+            await confirm(
+                proving: ProofAsk(pick: pick, signing: card.challenge.sign, reason: reason))
+        default:
+            return
+        }
     }
 
     /// The record under the card changed. A prompt that is up is taken
@@ -347,9 +380,15 @@ public final class ActControl<
         state = next
         if next.isAtAnEnd {
             dropProof()
+            card = nil
         }
         switch next {
         case .confirming(let challenge):
+            // Back from a proof that was not given, the card is the same one,
+            // with the lines the owner already read whole.
+            if card?.challenge.id != challenge.id {
+                card = newCard(challenge)
+            }
             waiting = Task { [weak self] in await self?.runOut(challenge) }
         case .proving:
             let until = provingUntil
@@ -359,6 +398,16 @@ public final class ActControl<
         default:
             break
         }
+    }
+
+    /// The card for a new challenge. A strong one finds its proof once, as
+    /// the card is made.
+    private func newCard(_ challenge: Challenge) -> ChallengeCard {
+        let card = ChallengeCard(challenge: challenge, client: runner.client, clock: runner.clock)
+        if challenge.level == .strong {
+            Task { [runner] in card.picked(await runner.pick(accepts: challenge.accepts)) }
+        }
+        return card
     }
 
     /// Sends the act once more by itself if the link comes back in time,
