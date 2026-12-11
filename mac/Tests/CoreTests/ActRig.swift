@@ -14,7 +14,7 @@ import TestKit
 }
 
 @MainActor final class ActRig {
-    let link = LoaderRig(capabilities: ["link", "sessions", "run_record"])
+    let link: LoaderRig
     /// The runner's own clock, so its waits are counted apart from the
     /// client's.
     let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
@@ -24,7 +24,11 @@ import TestKit
     let keys: KeysInMemory
     let runner: ActRunner
 
-    init(presence: ScriptedPresence = ScriptedPresence(), keys: KeysInMemory = KeysInMemory()) {
+    init(
+        capabilities: [String] = ["link", "sessions", "run_record"],
+        presence: ScriptedPresence = ScriptedPresence(), keys: KeysInMemory = KeysInMemory()
+    ) {
+        link = LoaderRig(capabilities: capabilities)
         let sendSwitch = sendSwitch
         self.presence = presence
         self.keys = keys
