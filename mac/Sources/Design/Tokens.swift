@@ -1,0 +1,162 @@
+// The canvas's colours, radii and shadows, each named once. A view names one
+// of these and never writes a colour, a radius or a shadow of its own. The
+// colours keep the names the canvas's generator gives them. The generator
+// names no radius and no shadow, so a radius is named by its size and a
+// shadow by where the canvas puts it.
+
+import SwiftUI
+
+/// The canvas's colours.
+///
+/// They sit in a namespace of their own rather than on `Color`, because
+/// SwiftUI already has a `Color.teal` and a `.fill` style, and a name here
+/// that met one of those would quietly draw SwiftUI's colour instead.
+public enum Palette {
+    // The 22 colours the generator names.
+
+    /// The page and most cards.
+    public static let bg = rgb(0xFFFFFF)
+    /// The side menu.
+    public static let side = rgb(0xF9F8F6)
+    /// A soft area inside a page: a code box, a quiet band.
+    public static let fill = rgb(0xF4F2EE)
+    /// A row under the pointer, and the row that is open.
+    public static let hover = rgb(0xEFECE7)
+    /// A card's border and a rule between rows.
+    public static let line = rgb(0xECE9E3)
+    /// A rule inside a soft card.
+    public static let line2 = rgb(0xE5E1DA)
+    /// A mark or a control that is at rest.
+    public static let soft = rgb(0xD6D2CB)
+    /// The main text.
+    public static let ink = rgb(0x211F1C)
+    /// Text one step quieter.
+    public static let ink2 = rgb(0x55514B)
+    /// Text two steps quieter.
+    public static let ink3 = rgb(0x76716A)
+    /// What needs the owner.
+    public static let amber = rgb(0xF5B544)
+    /// The ground of a band or a card that needs the owner.
+    public static let amberBg = rgb(0xFCF2DC)
+    /// Text on that ground.
+    public static let amberInk = rgb(0x6B4400)
+    /// Running well, and passed.
+    public static let teal = rgb(0x1D6B66)
+    /// A failure.
+    public static let fail = rgb(0xAD4827)
+    /// The ground of a band or a card about a failure.
+    public static let failBg = rgb(0xFBEAE4)
+    /// Text on that ground.
+    public static let failInk = rgb(0x7A2A10)
+    /// The dark ground of a shown secret or of the menu bar's panel.
+    public static let night = rgb(0x1B1917)
+    /// A raised part on the dark ground.
+    public static let night2 = rgb(0x272420)
+    /// A border on the dark ground.
+    public static let nline = rgb(0x3B3731)
+    /// Text on the dark ground.
+    public static let ntext = rgb(0xF3F0EA)
+    /// Quieter text on the dark ground.
+    public static let ntext2 = rgb(0xB8B2A8)
+
+    // The colours the generator writes inside single screens and pieces.
+
+    /// Text and the knob on an ink control.
+    public static let white = rgb(0xFFFFFF)
+    /// The border of a band about a failure, and of a control that throws
+    /// something away.
+    public static let failLine = rgb(0xE9C3B6)
+    /// The halo round the dot of a step that is working.
+    public static let workHalo = rgb(0x211F1C, opacity: 0.12)
+    /// The halo round the dot of what is happening now in a chat or a job.
+    public static let nowHalo = rgb(0x211F1C, opacity: 0.10)
+    /// The halo round the lamp while Lamplighter runs well.
+    public static let lampHalo = rgb(0x1D6B66, opacity: 0.16)
+    /// The halo round the lamp while the service itself needs the owner.
+    public static let lampNeedsHalo = rgb(0xF5B544, opacity: 0.22)
+
+    /// A colour from its sRGB value written as six hex digits, as the
+    /// canvas writes it.
+    static func rgb(_ hex: UInt32, opacity: Double = 1) -> Color {
+        Color(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: opacity
+        )
+    }
+}
+
+/// The canvas's corner radii, in points.
+///
+/// A round mark is a `Circle` and a pill is a `Capsule`, so neither has a
+/// radius here.
+public enum Radius {
+    /// The square mark of a failure, and the square in a stop control.
+    public static let r2: CGFloat = 2
+    /// A spelled-out unseen character, and a day's bar in a chart.
+    public static let r4: CGFloat = 4
+    /// A small control in the side menu.
+    public static let r6: CGFloat = 6
+    /// A small control with only an icon, and a row of a menu.
+    public static let r8: CGFloat = 8
+    /// A count beside a tab.
+    public static let r9: CGFloat = 9
+    /// A button and a field.
+    public static let r10: CGFloat = 10
+    /// The switch.
+    public static let r11: CGFloat = 11
+    /// A card in a list of cards.
+    public static let r12: CGFloat = 12
+    /// A menu.
+    public static let r14: CGFloat = 14
+    /// The composer's field, and a list of choices.
+    public static let r16: CGFloat = 16
+    /// A card that stands on the page.
+    public static let r18: CGFloat = 18
+    /// A message the owner wrote.
+    public static let r20: CGFloat = 20
+    /// The menu bar panel's field.
+    public static let r22: CGFloat = 22
+    /// The home page's composer.
+    public static let r24: CGFloat = 24
+}
+
+/// A shadow, in the canvas's own terms: its colour, its blur and how far it
+/// falls, in points.
+public struct Shadow: Sendable, Equatable {
+    /// The shadow's colour.
+    public let color: Color
+    /// The blur, as the canvas writes it.
+    public let blur: CGFloat
+    /// How far it falls to the right.
+    public let x: CGFloat
+    /// How far it falls down.
+    public let y: CGFloat
+
+    /// Under a card that stands on the page: an ask card, the composer, a
+    /// card of the settings.
+    public static let card = Shadow(
+        color: Palette.rgb(0x211F1C, opacity: 0.06), blur: 14, x: 0, y: 2)
+    /// Under the card that is picked in a list of cards.
+    public static let picked = Shadow(
+        color: Palette.rgb(0x211F1C, opacity: 0.08), blur: 10, x: 0, y: 2)
+    /// Under a menu, which stands over the page.
+    public static let menu = Shadow(
+        color: Palette.rgb(0x211F1C, opacity: 0.14), blur: 36, x: 0, y: 10)
+    /// At the left of a side panel that slides over the page.
+    public static let drawer = Shadow(
+        color: Palette.rgb(0x211F1C, opacity: 0.08), blur: 40, x: -18, y: 0)
+}
+
+extension View {
+    /// Draws the canvas's shadow under this view.
+    ///
+    /// The canvas's blur is the CSS one, whose blur is twice the spread of
+    /// the shadow's fall-off. SwiftUI's radius is that spread, so it is half
+    /// the canvas's number.
+    public func dropShadow(_ shadow: Shadow) -> some View {
+        self.shadow(color: shadow.color, radius: shadow.blur / 2, x: shadow.x, y: shadow.y)
+    }
+}

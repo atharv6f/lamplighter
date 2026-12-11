@@ -14,6 +14,8 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 // The portable targets use Foundation, Observation and the standard library
 // only, so they build and run their tests on Linux as well as on a Mac.
+var products: [Product] = []
+
 var targets: [Target] = [
     .target(name: "LinkRecords", swiftSettings: strict),
     .target(name: "Ports", swiftSettings: strict),
@@ -52,17 +54,28 @@ var targets: [Target] = [
 #if os(macOS)
     targets += [
         .target(name: "MacAdapters", dependencies: ["Ports"], swiftSettings: strict),
-        .target(name: "Design", dependencies: ["Words"], swiftSettings: strict),
+        // The typeface files and their licences are copied as one folder,
+        // so each licence stays beside its typeface.
+        .target(
+            name: "Design",
+            dependencies: ["Words"],
+            resources: [.copy("Resources/Fonts")],
+            swiftSettings: strict
+        ),
         .target(
             name: "Screens",
             dependencies: ["Core", "Design", "LinkRecords", "Words"],
             swiftSettings: strict
         ),
+        .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),
     ]
+    // The gallery's package, in `Gallery/`, draws the design's parts.
+    products += [.library(name: "Design", targets: ["Design"])]
 #endif
 
 let package = Package(
     name: "Lamplighter",
     platforms: [.macOS(.v26)],
+    products: products,
     targets: targets
 )

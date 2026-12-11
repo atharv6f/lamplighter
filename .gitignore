@@ -30,6 +30,8 @@ browser/sign_in/node_modules/
 
 # The Mac app's build folders
 mac/.build/
+mac/Gallery/.build/
+mac/Gallery/.swiftpm/
 mac/.swiftpm/
 mac/*.xcodeproj/
 

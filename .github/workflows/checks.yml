@@ -252,6 +252,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
       - run: make mac-check
+      # The gallery draws each part and compares it with its saved picture.
+      # The picture library writes a missing picture in its place and a
+      # differing one under SNAPSHOT_ARTIFACTS; both are uploaded, so a
+      # thread looks at what this machine drew and saves that.
+      - id: gallery
+        env:
+          SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/pictures/differing
+        run: cd mac/Gallery && swift test --only-use-versions-from-resolved-file
+      - if: failure() && steps.gallery.outcome == 'failure'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures/new"
+          git ls-files --others --exclude-standard -- 'mac/Gallery/*.png' |
+            while read -r file; do cp "$file" "$RUNNER_TEMP/pictures/new/"; done
+      - if: failure() && steps.gallery.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gallery-pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
 
   # The same on the newest Xcode 27, so the next macOS breaks a build here
   # before it breaks the app. nightly.yml runs it too.
