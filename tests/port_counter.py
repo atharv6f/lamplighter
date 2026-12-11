@@ -11,7 +11,9 @@ from typing import Literal, cast
 
 from lamplighter.ports import (
     Accepted,
+    ActChange,
     Action,
+    ActStore,
     Begun,
     BlobHandle,
     BlobStore,
@@ -36,6 +38,8 @@ from lamplighter.ports import (
     ExecResult,
     Executor,
     Failure,
+    FolderRow,
+    FolderStore,
     Inbound,
     Inbox,
     InboxEntry,
@@ -50,12 +54,17 @@ from lamplighter.ports import (
     NewEvent,
     OccurrenceRow,
     OccurrenceState,
+    OperationEnd,
+    OperationRow,
+    OperationStore,
     Outbound,
     Outbox,
     OutboxRow,
     Outcome,
     Plan,
+    ProofCheck,
     PutBack,
+    SavedAct,
     ServerQuestion,
     SessionInfo,
     SessionState,
@@ -648,3 +657,77 @@ class CountedTestRunner:
 
     async def run(self, job: TestJob) -> TestReport:
         return await self.counter.around("test_runner.run", lambda: self.inner.run(job))
+
+
+class CountedActs:
+    def __init__(self, inner: ActStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
+        return await self.counter.around(
+            "acts.save", lambda: self.inner.save(act, change)
+        )
+
+    async def note(self, act: SavedAct) -> int | Failure:
+        return await self.counter.around("acts.note", lambda: self.inner.note(act))
+
+    async def find(self, request_id: str) -> SavedAct | None | Failure:
+        return await self.counter.around(
+            "acts.find", lambda: self.inner.find(request_id)
+        )
+
+    async def drop_before(self, at: str) -> int | Failure:
+        return await self.counter.around(
+            "acts.drop_before", lambda: self.inner.drop_before(at)
+        )
+
+
+class CountedOperations:
+    def __init__(self, inner: OperationStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def get(self, operation_id: str) -> OperationRow | None | Failure:
+        return await self.counter.around(
+            "operations.get", lambda: self.inner.get(operation_id)
+        )
+
+    async def all(self) -> tuple[OperationRow, ...] | Failure:
+        return await self.counter.around("operations.all", self.inner.all)
+
+    async def progress(
+        self, operation_id: str, done: int | None, of: int | None, line: str | None
+    ) -> None | Failure:
+        return await self.counter.around(
+            "operations.progress",
+            lambda: self.inner.progress(operation_id, done, of, line),
+        )
+
+    async def end(self, operation_id: str, ending: OperationEnd) -> None | Failure:
+        return await self.counter.around(
+            "operations.end", lambda: self.inner.end(operation_id, ending)
+        )
+
+    async def fail_running(self, at: str) -> int | Failure:
+        return await self.counter.around(
+            "operations.fail_running", lambda: self.inner.fail_running(at)
+        )
+
+
+class CountedFolders:
+    # A read, counted so a process that has died dies at it too.
+    def __init__(self, inner: FolderStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def all(self) -> tuple[FolderRow, ...] | Failure:
+        return await self.counter.around("folders.all", self.inner.all)
+
+
+class CountedProofs:
+    # The check does not wait, so it is counted as a call that does not.
+    def __init__(self, inner: ProofCheck, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    def signed(self, public_key: str, signature: str, text: str) -> bool:
+        return self.counter.around_at_once(
+            "proofs.signed", lambda: self.inner.signed(public_key, signature, text)
+        )
