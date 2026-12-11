@@ -12,7 +12,7 @@ from tests.bench_kit import git
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "jobs_needed.py"
-ALL = {"containers", "simulation", "bench", "mac", "mac-app-next", "mac-link"}
+ALL = {"python", "containers", "simulation", "bench", "mac", "mac-app-next", "mac-link"}
 APP = {"mac", "mac-app-next"}
 LINK = "mac-link"
 
@@ -21,8 +21,9 @@ def needed(*names: str) -> set[str]:
     return {job for job, run in jobs_needed(names).items() if run}
 
 
-def test_docs_alone_need_no_job() -> None:
-    assert needed("README.md", "docs/threat_model.md", "CONTRIBUTING.md") == set()
+def test_docs_alone_need_only_the_python_checks() -> None:
+    # A test may read a doc, so `make check` and the wall still run.
+    assert needed("README.md", "docs/threat_model.md", "CONTRIBUTING.md") == {"python"}
 
 
 @pytest.mark.parametrize(
@@ -126,6 +127,20 @@ def test_the_mac_apps_portable_code_and_views_need_only_its_own_check(
 )
 def test_what_a_new_xcode_can_break_needs_the_newest_xcode_too(name: str) -> None:
     assert needed(name) == APP
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "mac/Sources/LinkRecords/Records.swift",
+        "mac/Tests/LinkRecordsTests/samples.json",
+        "mac/scripts/made_up.py",
+    ],
+)
+def test_the_app_files_python_reads_or_lints_need_the_python_checks(
+    name: str,
+) -> None:
+    assert "python" in needed(name)
 
 
 @pytest.mark.parametrize(
@@ -294,7 +309,7 @@ def test_a_pull_request_is_judged_by_all_it_changes_since_it_left_main(
     # what main changed since does not.
     checkout = stack_on_main(tmp_path)
     assert printed(checkout, "pull_request") == (
-        "containers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
+        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
     )
 
 
@@ -316,7 +331,7 @@ def test_a_file_moved_out_of_a_task_still_counts_as_a_change_to_the_task(
     git(checkout, "mv", "bench/tasks/made-up/check.sh", "docs/check.md")
     git(checkout, "commit", "-q", "-m", "moved")
     assert printed(checkout, "pull_request") == (
-        "containers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
+        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
     )
 
 
@@ -326,12 +341,12 @@ def test_a_pull_request_of_docs_alone_needs_no_job(tmp_path: Path) -> None:
     (checkout / "README.md").write_text("Made up, once more.\n")
     git(checkout, "commit", "-q", "-am", "docs")
     assert printed(checkout, "pull_request") == (
-        "containers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\n"
+        "python=yes\ncontainers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\n"
     )
 
 
 def test_any_other_event_needs_every_job(tmp_path: Path) -> None:
     # A push to main is not judged by its files: the folder is no checkout.
     assert printed(tmp_path, "push") == (
-        "containers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\nmac-link=yes\n"
+        "python=yes\ncontainers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\nmac-link=yes\n"
     )
