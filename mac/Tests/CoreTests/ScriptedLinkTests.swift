@@ -164,7 +164,9 @@ private func madeUpFixture(status: Bool = true) throws -> Fixture {
 @MainActor @Test(.timeLimit(.minutes(1))) func withNoStatusTheStreamDoesNotOpen() async throws {
     let rig = ScriptedRig(try madeUpFixture(status: false))
     async let connecting = rig.client.connect(path: "/made-up/trial.sock")
-    for _ in 0..<1000 where rig.clock.waitCount == 0 {
+    // The hello is answered first, and its wait may still be counted for a
+    // moment. Only once its facts are in is the wait the open stream's.
+    while rig.store.facts == nil || rig.clock.waitCount == 0, !Task.isCancelled {
         try? await Task.sleep(for: .milliseconds(5))
     }
     rig.clock.advance(by: Limits.callAnswerSeconds)

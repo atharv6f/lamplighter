@@ -229,11 +229,14 @@ def test_the_service_s_own_session_is_one_fixed_id() -> None:
     )
 
 
-def test_a_deleted_session_s_notice_is_worked_out_from_the_session() -> None:
-    assert deleted_notice_id("sess_a") == (
-        "fdd52b37b3d4ffdade78fd015e502d362ad1e8bb9f321cac2e47fbe0fda01328"
+def test_a_deleted_session_s_notice_is_worked_out_from_the_session_and_export() -> None:
+    assert deleted_notice_id("sess_a", "/out/a") == (
+        "9831d15c295a8038182b9d9970a69b8e63b407ddf7383c1b6142f9f3aeab63da"
     )
-    assert deleted_notice_id("sess_a") != side_log_id("sess_a")
+    assert deleted_notice_id("sess_a", "/out/a") != deleted_notice_id(
+        "sess_a", "/out/b"
+    )
+    assert deleted_notice_id("sess_a", "/out/a") != side_log_id("sess_a")
 
 
 def test_a_notice_s_rows_are_worked_out_from_the_notice() -> None:

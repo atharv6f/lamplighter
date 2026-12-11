@@ -4,7 +4,7 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.core import Reply, rebuild_messages
-from lamplighter.core.event_types import READ_VERSION
+from lamplighter.core.event_types import READ_VERSION, USER_MESSAGE
 from lamplighter.core.harness_texts import (
     CUT_REPLY_NOTE,
     EMPTY_REPLY_NOTE,
@@ -186,7 +186,7 @@ def test_a_saved_payload_with_a_field_this_code_does_not_know_still_reads() -> N
     "unreadable",
     [
         mark(2, "some_later_type"),
-        event(2, "user_message", {"text": "x"}, v=4),
+        event(2, USER_MESSAGE, {"text": "x"}, v=READ_VERSION[USER_MESSAGE] + 1),
         event(2, "run_started", {"config_id": "c", "trigger": "message"}, v=5),
     ],
     ids=[

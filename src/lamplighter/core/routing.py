@@ -233,9 +233,11 @@ def session_started(inbound: Inbound, at: str) -> NewEvent:
     A child's session names the call that started it, so its questions and
     notices go where its parent's do.
     """
+    # No session starts in a mode of its own yet, so its mode is null.
     payload: dict[str, JsonValue] = {
         "channel": inbound.channel,
         "conversation": inbound.conversation,
+        "mode": None,
     }
     if inbound.sub_run is not None:
         payload["parent"] = to_plain(inbound.sub_run)

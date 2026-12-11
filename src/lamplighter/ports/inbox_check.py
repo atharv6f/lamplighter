@@ -3,7 +3,7 @@
 from lamplighter.ports.blob_check import check_handle
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
-from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound
+from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, SavedProof
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.value_rules import (
     is_channel,
@@ -88,4 +88,42 @@ def _kind_problem(inbound: Inbound) -> str | None:
         return "Only an approval answer has an approval id or an answer."
     if inbound.approval_id is not None and not is_native_text(inbound.approval_id):
         return "An approval id must be 1 to 256 long."
+    return _answer_problem(inbound)
+
+
+def _answer_problem(inbound: Inbound) -> str | None:
+    if inbound.unexpected and inbound.answer != "no":
+        return "Only a no to a question says it was unexpected."
+    if inbound.proof is not None and inbound.answer != "yes":
+        return "Only a yes to a question carries a proof."
+    if inbound.proof is not None and (problem := proof_problem(inbound.proof)):
+        return problem
+    if inbound.skill is not None and (
+        inbound.kind != "message" or not is_native_text(inbound.skill)
+    ):
+        return "Only a message names a skill, 1 to 256 long."
+    if inbound.on_this_mac and inbound.kind != "message":
+        return "Only a message can ask to stay on this Mac."
+    return None
+
+
+# What macOS can ask for before a yes counts.
+_PRESENCE_BY = ("touch_id", "mac_password")
+
+
+def proof_problem(proof: SavedProof) -> str | None:
+    """Give what is wrong with a saved proof, or None when it fits its kind."""
+    signed = (proof.key, proof.signature, proof.signed_text)
+    if proof.kind == "presence":
+        if proof.by not in _PRESENCE_BY or signed != (None, None, None):
+            return "A presence proof names what macOS asked for, and nothing else."
+        return None
+    if proof.kind == "signature":
+        # Empty or missing parts could never be checked again; the record's
+        # size limit bounds how long they are.
+        if proof.by is not None or not all(signed):
+            return "A signature proof names its key, the signature and the text signed."
+        return None
+    if proof.kind != "code" or proof.by is not None or signed != (None, None, None):
+        return "A code proof carries nothing but its kind."
     return None

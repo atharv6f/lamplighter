@@ -29,6 +29,7 @@ from lamplighter.adapters.sqlite import (
     delete_session,
     open_database,
 )
+from lamplighter.app.main import told_deleted
 from lamplighter.ports import (
     Action,
     Begun,
@@ -245,6 +246,8 @@ async def planted(mode: str, folder: Path, report: Reporter) -> None:  # noqa: C
             folder / "export",
             SystemClock(),
             folder / "audit",
+            lambda exported: told_deleted("crash-a", exported, AT),
+            MAX_RECORD_BYTES,
         )
     report.say(op="the planted kill did not fire")
 

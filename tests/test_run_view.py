@@ -4,6 +4,7 @@ import dataclasses
 
 import pytest
 
+from lamplighter.core.event_types import READ_VERSION
 from lamplighter.core.harness_texts import with_repeat_warning
 from lamplighter.core.run_view import (
     CallRecord,
@@ -199,7 +200,8 @@ def test_the_key_of_a_call_is_its_name_and_its_saved_arguments() -> None:
 
 def test_an_event_this_code_cannot_read_gives_needs_user() -> None:
     history = History().start()
-    newer = dataclasses.replace(history.events[-1], v=4)
+    last = history.events[-1]
+    newer = dataclasses.replace(last, v=READ_VERSION[last.type] + 1)
     made = view_of([*history.events[:-1], newer])
     assert isinstance(made, Failure)
     assert made.kind == "needs_user"

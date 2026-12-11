@@ -112,6 +112,9 @@ class EventLog(Protocol):
     - Both readers pass each event through the upcasters, so it arrives in
       the newest form this code knows. An event of a type the code does not
       know is passed on unchanged.
+    - `head` gives the newest position the log has given out, 0 before the
+      first event. It never goes back, not even when events are removed,
+      so `tail` after it gives only events saved later.
     - Every method returns a whole tuple and never a cursor that reads later.
     """
 
@@ -135,4 +138,8 @@ class EventLog(Protocol):
 
     async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
         """Give up to `limit` events from all sessions after `after_pos`."""
+        ...
+
+    async def head(self) -> int | Failure:
+        """Give the newest position given out so far, or 0."""
         ...

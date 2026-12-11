@@ -34,6 +34,11 @@ from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
 from lamplighter.core.day_tally import DailyCaps
+from lamplighter.core.deleted_session import (
+    deleted_event,
+    deleted_notice,
+    service_session_started,
+)
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
     CANCELLED,
@@ -350,6 +355,9 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "deleted_event",
+    "deleted_notice",
+    "service_session_started",
     "DEFAULT_SCREEN",
     "MOST_CONCURRENCY",
     "RUN_PORTS",
