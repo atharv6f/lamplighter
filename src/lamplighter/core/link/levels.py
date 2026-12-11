@@ -1,0 +1,11 @@
+"""The level rows of every act whose level the service decides, one line per capability.
+
+Each capability's rows live in a file of their own, and are added here in
+one line when that capability's handlers are built.
+"""
+
+from collections.abc import Mapping
+
+from lamplighter.core.link.confirm_level import LevelRow
+
+LEVELS: Mapping[str, LevelRow] = {}
