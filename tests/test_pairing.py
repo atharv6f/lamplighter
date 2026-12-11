@@ -3,7 +3,9 @@
 import asyncio
 import io
 import os
+import shutil
 import stat
+import zoneinfo
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -350,6 +352,27 @@ def test_an_owner_file_that_breaks_a_rule_is_refused(tmp_path: Path, text: str) 
 def test_a_zone_name_is_checked_by_the_zone_database() -> None:
     assert not isinstance(zone_of("Pacific/Chatham"), Failure)
     assert isinstance(zone_of("pacific/chatham"), Failure)
+
+
+def test_a_name_whose_file_opens_but_is_spelled_otherwise_is_refused(
+    tmp_path: Path,
+) -> None:
+    # A zone database where pacific/Chatham opens the file of
+    # Pacific/Chatham. A disk that ignores case does so of itself; on one
+    # that keeps case apart, a link to the folder does it.
+    found = (Path(p, "Pacific", "Chatham") for p in zoneinfo.TZPATH)
+    real = next(path for path in found if path.is_file())
+    (tmp_path / "Pacific").mkdir()
+    shutil.copyfile(real, tmp_path / "Pacific" / "Chatham")
+    if not (tmp_path / "pacific").exists():
+        (tmp_path / "pacific").symlink_to("Pacific")
+    before = zoneinfo.TZPATH
+    zoneinfo.reset_tzpath([str(tmp_path)])
+    try:
+        assert not isinstance(zone_of("Pacific/Chatham"), Failure)
+        assert isinstance(zone_of("pacific/Chatham"), Failure)
+    finally:
+        zoneinfo.reset_tzpath(before)
 
 
 # The command line.

@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters.browser.docker_runner import DockerResult, DockerRunner
 from lamplighter.adapters.system_clock import SystemClock
+from tests.child_env import given_env
 from tests.fake_docker import calls, environments, fake_docker
 
 # A program that notes its process id, then waits far past any limit.
@@ -53,10 +54,10 @@ def test_a_command_gets_its_words_and_only_the_fixed_environment(
     assert result == DockerResult(0, "a\tb\n", "")
     assert result.ok
     assert calls(tmp_path) == [["ps", "-a", "--format", "{{.Names}}"]]
-    assert environments(tmp_path) == [
+    assert [given_env(env) for env in environments(tmp_path)] == [
         {"HOME": str(tmp_path), "PATH": "/usr/local/bin:/usr/bin:/bin", "LC_ALL": "C"}
     ]
-    assert docker.env == environments(tmp_path)[0]
+    assert docker.env == given_env(environments(tmp_path)[0])
 
 
 def test_a_command_that_fails_gives_its_exit_code_and_its_error(
