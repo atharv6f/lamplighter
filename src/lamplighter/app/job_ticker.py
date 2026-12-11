@@ -19,11 +19,13 @@ from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.link.tell import BEGAN, Telling, Told
 from lamplighter.core import (
     CLAIMS_REF,
     MAX_REPAIRS,
     NO_JOBS,
     JobsReading,
+    ReadOutcome,
     Repair,
     RunSpec,
     WakePages,
@@ -69,6 +71,7 @@ PROBLEM_NOTICE = (
     "jobs.toml has a problem, so the last good version stays in force."
     " lamplighter jobs check on the Mac shows it."
 )
+LOADS_NOTICE = "jobs.toml loads again, and its jobs are in force."
 # The words of each refusal's notice, after "not run, because".
 LOCAL_MODEL_DOWN = "the local model is not answering"
 NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
@@ -114,7 +117,7 @@ class JobParts:
     clock: Clock
     limits: JobLimits
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | Failure]]
-    tell: Callable[[str], Awaitable[None]]
+    tell: Telling
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     connectors: Callable[[], Connectors] = Connectors
@@ -130,8 +133,9 @@ class JobTicker:
 
     - `begin` reads the file once at start, falling back to its last good
       copy when it fails, before the first `tick`.
-    - Each failing version of the file is told once, in the log and on
-      Telegram, and leaves the jobs in force as they were.
+    - Each failing version of the file is told once, in the log and as a
+      notice, and leaves the jobs in force as they were. Once a version
+      loads again, that is told once too.
     - A `Failure` from a store is returned, and nothing after it in the
       tick is done.
     """
@@ -140,6 +144,9 @@ class JobTicker:
         """Start with no jobs in force, until `begin`."""
         self._parts = parts
         self.reading: JobsReading = NO_JOBS
+        # Whether the file's own bytes were in force after the last read. The
+        # end of a failing stretch is told when they come back into force.
+        self._file_in_force = False
         # Why each file that cannot be read could not be, until it can.
         self._unreadable: dict[Path, str | None] = {}
 
@@ -155,11 +162,9 @@ class JobTicker:
             # last good copy is in force until it can be, and is not saved
             # again from itself.
             outcome = first_reading(kept, None, limits)
-            await self._took(outcome.reading, outcome.tell, None)
-        else:
-            outcome = first_reading(data, kept, limits)
-            await self._took(outcome.reading, outcome.tell, outcome.last_good)
-        return None
+            return await self._took(outcome, from_file=False)
+        outcome = first_reading(data, kept, limits)
+        return await self._took(outcome, from_file=True)
 
     async def tick(self) -> Failure | None:
         """Read the file, write the tick's rows, then start and settle each open row."""
@@ -167,7 +172,9 @@ class JobTicker:
         data = self._read(parts.folder / JOBS_FILE)
         if not isinstance(data, OSError):
             outcome = next_reading(self.reading, data, parts.limits)
-            await self._took(outcome.reading, outcome.tell, outcome.last_good)
+            failed = await self._took(outcome, from_file=True)
+            if failed is not None:
+                return failed
         failed = await self._record()
         if failed is None:
             failed = await self._start_and_settle()
@@ -185,10 +192,12 @@ class JobTicker:
             return None
         return await self._settle(found)
 
-    async def _took(
-        self, reading: JobsReading, tell: bool, last_good: bytes | None
-    ) -> None:
+    async def _took(self, outcome: ReadOutcome, from_file: bool) -> Failure | None:
+        # `from_file` says the reading came from the file's bytes, and not
+        # from its last good copy because the file could not be read.
+        reading = outcome.reading
         self.reading = reading
+        last_good = outcome.last_good
         if last_good is not None:
             try:
                 replace_flushed(self._parts.folder / LAST_GOOD_FILE, last_good)
@@ -198,9 +207,26 @@ class JobTicker:
                 _log.warning(
                     "The last good jobs file could not be saved: %s.", error.strerror
                 )
-        if tell and reading.problem is not None:
-            _log.warning("%s", reading.problem)
-            await self._parts.tell(PROBLEM_NOTICE)
+        in_force = from_file and _loaded(reading)
+        was_in_force = self._file_in_force
+        self._file_in_force = in_force
+        if outcome.tell and reading.problem is not None:
+            return await self._problem_told(reading)
+        if in_force and not was_in_force:
+            # The end is looked for at the start too, which cannot know how
+            # the last process left the stretch. A missing file, or the last
+            # good copy, is no version of the file in force, so not its end.
+            told = Told("jobs_file", LOADS_NOTICE, needs_you=False)
+            return await self._parts.tell.ended(told)
+        return None
+
+    async def _problem_told(self, reading: JobsReading) -> Failure | None:
+        # A failing version is a stretch of its own, named by its hash, so a
+        # restart that reads it again tells nothing new.
+        _log.warning("%s", reading.problem)
+        episode = f"{reading.failing_hash}{BEGAN}"
+        told = Told("jobs_file", PROBLEM_NOTICE, needs_you=True, episode=episode)
+        return await self._parts.tell.tell(told)
 
     async def _record(self) -> Failure | None:
         ledger = self._parts.ledger
@@ -456,6 +482,11 @@ class JobTicker:
             return error
         self._unreadable.pop(path, None)
         return data
+
+
+def _loaded(reading: JobsReading) -> bool:
+    # A version of the file is in force, and no newer version fails.
+    return reading.in_force is not None and reading.problem is None
 
 
 def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:

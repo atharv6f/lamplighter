@@ -485,9 +485,17 @@ def is_quiet(world: FolderWorld) -> bool:
 
 
 def nothing_left(saved: Saved) -> bool:
-    """Say whether the store holds no message, reply, run or undo left open."""
+    """Say whether the store holds no message, reply, run or undo left open.
+
+    A row whose own place is the Mac waits for the app's receipt, which no
+    world here gives, so it is not the service's work left.
+    """
     pending = [row for row in saved.inbox if row.routed is None]
-    due = [row for row in saved.outbox if row.state in ("pending", "sending")]
+    due = [
+        row
+        for row in saved.outbox
+        if row.state in ("pending", "sending") and row.out.place != "mac"
+    ]
     open_runs = sum(
         1 if e.type == "run_started" else -1
         for events in saved.events.values()

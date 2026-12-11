@@ -23,6 +23,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
     LAST_GOOD_FILE,
+    LOADS_NOTICE,
     PROBLEM_NOTICE,
     JobParts,
     JobTicker,
@@ -54,6 +55,7 @@ from lamplighter.ports import (
     out_id_for,
 )
 from tests.fake_clock import FakeClock
+from tests.fake_telling import FakeTelling
 from tests.kill_kit import Killed
 from tests.run_history import History
 from tests.service_kit import service_config
@@ -134,7 +136,7 @@ class Jobs:
         self.health = Health(up)
         # What the config a private job would run on gives, by test.
         self.local: dict[str, HealthCheck] | Failure = {"local": self.health}
-        self.told: list[str] = []
+        self.telling = FakeTelling()
         self.woken = 0
         # Each row a start asked to rehearse, and what the asking gives.
         self.rehearsed: list[OccurrenceRow] = []
@@ -151,7 +153,7 @@ class Jobs:
                 clock=self.clock,
                 limits=LIMITS,
                 local_models=self.local_models,
-                tell=self.tell,
+                tell=self.telling,
                 wake=self.wake,
                 rehearse=self.rehearse,
                 connectors=lambda: self.connectors,
@@ -169,8 +171,10 @@ class Jobs:
     async def local_models(self) -> Mapping[str, HealthCheck] | Failure:
         return self.local
 
-    async def tell(self, text: str) -> None:
-        self.told.append(text)
+    @property
+    def told(self) -> list[str]:
+        """The text of each notice told, not counting a stretch looked for."""
+        return [told.text for call, told in self.telling.asked if call != "ended"]
 
     def wake(self) -> None:
         self.woken += 1
@@ -692,6 +696,88 @@ def test_at_start_a_failing_file_gives_way_to_its_last_good_copy(
     jobs.at(5)
     jobs.tick()
     assert [row.job_id for row in jobs.rows()] == ["notes"]
+
+
+def test_a_failing_version_is_its_own_stretch_and_its_end_is_told(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    # At the start a stretch the last process left open is looked for.
+    assert jobs.telling.texts() == [("ended", LOADS_NOTICE)]
+    bad = HEAD + EVERY.replace("every_minutes = 5", "every_minutes = 7")
+    jobs.write(bad)
+    jobs.at(5)
+    jobs.tick()
+    call, told = jobs.telling.asked[-1]
+    digest = hashlib.sha256(bad.encode()).hexdigest()
+    assert (call, told.kind, told.needs_you) == ("tell", "jobs_file", True)
+    assert told.episode == f"{digest} began"
+    jobs.write(HEAD + EVERY)
+    jobs.at(10)
+    jobs.tick()
+    jobs.at(15)
+    jobs.tick()
+    # Its end is looked for once, when a version loads after it.
+    assert jobs.telling.texts()[2:] == [("ended", LOADS_NOTICE)]
+    assert jobs.telling.asked[-1][1].needs_you is False
+
+
+MADE_UP_FAILURE = Failure(
+    kind="unavailable", effect="none", message="made up", source="test"
+)
+
+
+def test_a_failed_save_of_the_jobs_notice_ends_the_tick(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.telling.failure = MADE_UP_FAILURE
+    jobs.write("not toml [")
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == MADE_UP_FAILURE
+
+
+def test_a_failing_file_deleted_is_no_end_of_its_stretch(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.write("not toml [")
+    jobs.at(5)
+    jobs.tick()
+    (tmp_path / JOBS_FILE).unlink()
+    jobs.at(10)
+    jobs.tick()
+    # No version is in force, so nothing loads again.
+    assert [call for call, _ in jobs.telling.asked] == ["ended", "tell"]
+    jobs.write(HEAD + EVERY)
+    jobs.at(15)
+    jobs.tick()
+    assert jobs.telling.texts()[2:] == [("ended", LOADS_NOTICE)]
+
+
+def test_a_start_on_the_last_good_copy_tells_no_end(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    (tmp_path / LAST_GOOD_FILE).write_text(HEAD + EVERY)
+    # A folder where the file was cannot be read as one.
+    (tmp_path / JOBS_FILE).mkdir()
+    assert run(jobs.ticker.begin()) is None
+    assert jobs.telling.asked == []
+    assert jobs.ticker.reading.in_force is not None
+    # Once the file can be read and loads, its end is looked for.
+    (tmp_path / JOBS_FILE).rmdir()
+    jobs.write(HEAD + EVERY)
+    jobs.at(5)
+    jobs.tick()
+    assert jobs.telling.texts() == [("ended", LOADS_NOTICE)]
+
+
+def test_a_failed_save_of_the_jobs_notice_at_start_is_given(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    jobs.telling.failure = MADE_UP_FAILURE
+    assert run(jobs.ticker.begin()) == MADE_UP_FAILURE
 
 
 def test_a_file_that_cannot_be_read_keeps_the_jobs_in_force(tmp_path: Path) -> None:

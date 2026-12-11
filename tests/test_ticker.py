@@ -127,6 +127,29 @@ def test_a_store_failure_in_the_jobs_part_ends_the_ticker_with_it(
     assert len(asked) == 1
 
 
+def test_a_store_failure_in_a_watcher_ends_the_ticker_before_jobs(
+    tmp_path: Path,
+) -> None:
+    broken = Failure(kind="unavailable", effect="none", message="Made-up.", source="t")
+    jobs_asked: list[float] = []
+
+    async def watcher(at: float) -> Failure:
+        del at
+        return broken
+
+    async def jobs() -> None:
+        jobs_asked.append(made.clock.monotonic())
+
+    made = Ticking(tmp_path)
+    made.parts = dataclasses.replace(made.parts, watchers=(watcher,), jobs=jobs)
+
+    async def scene() -> Failure:
+        return await asyncio.wait_for(run_ticker(made.parts), timeout=5)
+
+    assert asyncio.run(scene()) == broken
+    assert jobs_asked == []
+
+
 def test_jobs_wait_a_minute_awake_after_each_wake(tmp_path: Path) -> None:
     asked: list[float] = []
 
