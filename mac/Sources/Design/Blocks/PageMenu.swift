@@ -1,0 +1,169 @@
+// A menu drawn inside the window, such as a chat's own menu or the list of
+// permission modes. It is a block, not the Mac's own menu, because a view
+// with no window cannot draw a native menu, so a native one could not be in
+// the gallery. The screen places it over the page and says what closing it
+// does; Escape closes it.
+
+import SwiftUI
+import Words
+
+/// How wide a menu in the window is.
+public enum PageMenuWidth: Sendable {
+    /// A chat's or a folder's own menu.
+    case regular
+    /// A menu whose entries carry a line under their words, such as the
+    /// permission modes.
+    case wide
+}
+
+/// A menu drawn in the window: its entries in a raised card.
+public struct PageMenu<Entries: View>: View {
+    let width: PageMenuWidth
+    let close: () -> Void
+    let entries: Entries
+    @FocusState private var focused: Bool
+
+    /// The menu, its width, what closing it does, and its entries.
+    public init(
+        width: PageMenuWidth = .regular, close: @escaping () -> Void,
+        @ViewBuilder entries: () -> Entries
+    ) {
+        self.width = width
+        self.close = close
+        self.entries = entries()
+    }
+
+    /// The card, raised above the page by the menu's shadow. It takes the
+    /// keyboard when it opens, so Escape reaches it.
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: width == .regular ? Radius.r14 : Radius.r16)
+        return VStack(alignment: .leading, spacing: 2) { entries }
+            .padding(8)
+            .frame(width: width == .regular ? 264 : 400, alignment: .leading)
+            .background(shape.fill(Palette.bg).dropShadow(.menu))
+            .overlay(shape.strokeBorder(Palette.line))
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .onAppear { focused = true }
+            .onExitCommand(perform: close)
+    }
+}
+
+/// The small heading over a part of a menu.
+public struct MenuHeading: View {
+    let words: AppWords
+
+    /// The heading.
+    public init(_ words: AppWords) {
+        self.words = words
+    }
+
+    /// The heading, set in as far as the entries' words.
+    public var body: some View {
+        Phrase(words, .sideHeading)
+            .padding(.top, 6)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 2)
+    }
+}
+
+/// What stands at an entry's right.
+public enum MenuEntryMark: Sendable {
+    /// Nothing.
+    case none
+    /// A tick: this entry is the one chosen.
+    case chosen
+    /// A chevron: the entry opens another menu.
+    case opens
+}
+
+/// One entry of a menu.
+public struct MenuEntry: View {
+    let words: AppWords
+    let icon: Icon?
+    let mark: MenuEntryMark
+    let action: () -> Void
+
+    /// The entry: its words, perhaps an icon, what stands at its right, and
+    /// what pressing it does.
+    public init(
+        _ words: AppWords, icon: Icon? = nil, mark: MenuEntryMark = .none,
+        action: @escaping () -> Void
+    ) {
+        self.words = words
+        self.icon = icon
+        self.mark = mark
+        self.action = action
+    }
+
+    /// The entry, as a plain button.
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: icon == nil ? 10 : 12) {
+                if let icon {
+                    IconView(icon, size: .size16).foregroundStyle(Palette.ink3)
+                }
+                Text(verbatim: words.text)
+                    .textStyle(.ui(.size14, line: .line22))
+                    .foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                switch mark {
+                case .none: EmptyView()
+                case .chosen: IconView(.check, size: .size14).foregroundStyle(Palette.ink)
+                case .opens: IconView(.chev, size: .size13).foregroundStyle(Palette.ink3)
+                }
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 12)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(mark == .chosen ? .isSelected : [])
+    }
+}
+
+/// The way back from a menu opened by another menu's entry.
+public struct MenuBack: View {
+    let words: AppWords
+    let action: () -> Void
+
+    /// The way back: the opened menu's own name, and what pressing it does.
+    public init(_ words: AppWords, action: @escaping () -> Void) {
+        self.words = words
+        self.action = action
+    }
+
+    /// A back mark and the words, quiet and small.
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                IconView(.back, size: .size13)
+                Text(verbatim: words.text).textStyle(.ui(.size12, .medium, line: .line18))
+            }
+            .foregroundStyle(Palette.ink3)
+            .padding(.top, 6)
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
+            .padding(.bottom, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The line between two parts of a menu.
+public struct MenuRule: View {
+    /// The line.
+    public init() {}
+
+    /// A hairline, set in a little from the card's sides.
+    public var body: some View {
+        Rectangle()
+            .fill(Palette.line)
+            .frame(height: 1)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+            .accessibilityHidden(true)
+    }
+}
