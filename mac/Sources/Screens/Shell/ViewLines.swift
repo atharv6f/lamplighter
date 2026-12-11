@@ -28,6 +28,8 @@ struct ScreenContext {
     let zone: DrawingZone
     /// The time now, on the app's clock.
     let now: @MainActor () -> Date
+    /// The views of every part this build draws, for a page's hosts.
+    let partViews: [PartViewLine]
 }
 
 /// The view for a route line: given the route with what it shows, the parts
