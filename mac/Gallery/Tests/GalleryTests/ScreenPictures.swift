@@ -1,7 +1,7 @@
 // A picture of each screen and each state that has a fixture: the whole
 // window drawn from the fixture's records put straight into a store, at the
 // size of the canvas's picture. A new fixture gets its picture here with no
-// new code.
+// new code, but for the states the UI test pictures.
 
 import Core
 import Foundation
@@ -43,7 +43,16 @@ private func fixtures(in folder: String) -> [String] {
     try expectWindow(file, in: "screens")
 }
 
-@MainActor @Test(arguments: fixtures(in: "states")) func aPictureOfEachState(_ file: String)
+/// The states that show only with a read or a press in flight, which a store
+/// alone cannot hold. The UI test drives the trial app to each and keeps its
+/// picture.
+private let picturedByTheUITest: Set<String> = [
+    "loading.json", "read_failed.json", "act_refused.json", "act_not_confirmed.json",
+    "challenge_card.json",
+]
+
+@MainActor @Test(arguments: fixtures(in: "states").filter { !picturedByTheUITest.contains($0) })
+func aPictureOfEachState(_ file: String)
     throws
 {
     try expectWindow(file, in: "states")

@@ -45,8 +45,10 @@ mac-link-check:
 # moves the pointer and types, so the `mac-app` job runs it on GitHub and
 # `make mac-check` leaves it out.
 mac-ui-test: mac-project
+	rm -rf mac/build/ui-test.xcresult
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
-		-destination platform=macOS -derivedDataPath mac/build/derived -quiet
+		-destination platform=macOS -derivedDataPath mac/build/derived \
+		-resultBundlePath mac/build/ui-test.xcresult -quiet
 
 # The Xcode project, made from mac/project.yml by a pinned XcodeGen.
 mac-project:
