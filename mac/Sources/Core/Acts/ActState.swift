@@ -1,0 +1,85 @@
+// Where one act is, as the control that sent it draws it.
+
+import LinkRecords
+
+/// The state of a control's act.
+public enum ActState: Sendable, Equatable {
+    /// Nothing was pressed yet.
+    case ready
+    /// The act is on its way, and no answer has come.
+    case sending
+    /// The service asks the owner to confirm, with this challenge.
+    case confirming(Challenge)
+    /// No answer came: the link dropped, or 30 seconds passed. Whether the
+    /// service saved the act is not known.
+    case notConfirmed
+    /// The service did it. The client had applied the answer first.
+    case done
+    /// The service refused, or its answer could not be read.
+    case refused(ActRefusal)
+    /// The act ended with nothing more to send, for the reason given.
+    case ended(ActEnd)
+
+    /// Whether the act is at an end, so the control takes a new press.
+    public var isAtAnEnd: Bool {
+        switch self {
+        case .ready, .done, .refused, .ended: true
+        case .sending, .confirming, .notConfirmed: false
+        }
+    }
+}
+
+/// Why an act ended without an answer of its own.
+public enum ActEnd: Sendable, Equatable {
+    /// Nothing was sent: the act may not be sent now.
+    case notSent
+    /// The owner cancelled the challenge.
+    case cancelled
+    /// The owner left the page.
+    case left
+    /// The challenge ran out by the app's clock.
+    case ranOut
+    /// The act was forgotten with no answer: the owner pressed "See what was
+    /// saved", or "Try again" was offered for its whole time. The screen
+    /// reads its reads again, so the owner sees what is true.
+    case forgotten
+}
+
+/// A refusal, with what its screen does with it.
+public struct ActRefusal: Sendable, Equatable {
+    /// The service's refusal. Nil when the answer could not be read.
+    public let refusal: ErrorData?
+    /// What the screen shows, from the table of answers.
+    public let shows: RefusalShows
+    /// Whether the refusal's kind is `fatal`, so the screen adds the line
+    /// that Lamplighter hit a fault.
+    public let isFault: Bool
+}
+
+/// What a screen shows for a refusal its own call does not draw in its own
+/// way.
+public enum RefusalShows: Sendable, Equatable {
+    /// The message, and nothing to press.
+    case message
+    /// The message and "Try again", which is a new press.
+    case messageAndTryAgain
+    /// The screen reads its reads again and shows the message above the new
+    /// state. Nothing is sent again.
+    case changedSinceShown
+    /// The screen reads its reads again and shows the message.
+    case readAgainAndMessage
+    /// The message. The owner starts again from the first press.
+    case startAgain
+    /// The message, which names the chats at work, with a control that
+    /// opens the working chat and "Try again".
+    case workGoingOn
+    /// "This did not work", with the message. The runner logged a fault of
+    /// the app's own.
+    case didNotWork
+    /// The screen reads its reads again, then says it is not known whether
+    /// this happened, with the message when there is one.
+    case notKnownWhetherDone
+    /// The screen reads its reads again, then shows the message: the change
+    /// was made and something after it failed.
+    case doneThenFailed
+}
