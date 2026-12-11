@@ -5,7 +5,7 @@
 It calls no model and changes nothing of yours: the copy and every other
 folder it uses lie in a new folder of your home folder, removed after.
 The repository is this checkout, which must be clean and at `main`. The
-suite runs three times, about ten minutes each with four at once: here,
+suite runs three times, each with a worker a core and under an hour: here,
 outside any wall, as you would run it; then in the tests wall on a copy of
 `main` with loopback, with no recorder; then again with the recorder
 watching every Python file under `src`, many more than a change may hold

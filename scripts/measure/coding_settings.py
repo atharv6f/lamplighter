@@ -18,9 +18,11 @@ from lamplighter.app.config import Config, load_config
 from scripts.measure.own_settings import REPO_ROOT, Own, own_settings
 
 REPO = "lamplighter"
-# The suite's default run, four at once to keep it near ten minutes, with no
-# tracebacks and a summary line for each failure and error, so the ids of
-# the failed tests are in the tail the tests runner keeps.
+# The suite's default run, with no tracebacks and a summary line for each
+# failure and error, so the ids of the failed tests are in the tail the
+# tests runner keeps. Four at once took 77 minutes on an 18-core Mac, past
+# `[code]`'s most of an hour, so it runs one worker a core, and an idle
+# worker takes tests queued on a busy one, since a few tests run for minutes.
 TEST_COMMAND = (
     "uv",
     "run",
@@ -28,12 +30,16 @@ TEST_COMMAND = (
     "pytest",
     "-q",
     "-n",
-    "4",
+    "auto",
+    "--dist",
+    "worksteal",
     "-p",
     "no:cacheprovider",
     "--tb=no",
     "-rfE",
 )
+# The most time `[code]` lets one run of the tests take.
+TEST_SECONDS = 3_600
 REMOTE = "https://github.com/atharv6f/lamplighter.git"
 GITHUB = "atharv6f/lamplighter"
 
@@ -55,7 +61,7 @@ def code_table(copies: Path, author: str | None) -> str:
         f'path = "{REPO_ROOT.resolve()}"',
         'default_branch = "main"',
         f"test_command = [{command}]",
-        "test_seconds = 3600",
+        f"test_seconds = {TEST_SECONDS}",
         'env = "uv"',
         "loopback = true",
         'record = ["src"]',
