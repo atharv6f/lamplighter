@@ -128,7 +128,7 @@ from lamplighter.adapters.sqlite import (
     store_sizes,
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
-from lamplighter.adapters.test_runner import WallTestRunner
+from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
@@ -275,6 +275,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
@@ -1699,7 +1700,8 @@ def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorks
     }
 
     def walls(wall: CopyWall) -> Executor:
-        return copy_executor(config, clock, wall)
+        # The workspace's own commands, git and the sync, need no network.
+        return copy_executor(config, clock, wall, None)
 
     return GitWorkspace(
         code.dir,
@@ -1722,24 +1724,32 @@ def tests_runner(
     copy's id is, so a run never takes a copy's marker.
     """
 
-    def walls(wall: CopyWall, loopback: bool) -> Executor:
-        # TODO: open loopback, less the ports of the Mac's own services,
-        # to the walls of the repositories that ask for it, as for a copy's
-        # wall. Worth doing once the Mac's wall is shown to keep those
-        # ports shut; until then no wall has the network.
-        del loopback
-        return copy_executor(config, clock, wall)
-
     return WallTestRunner(
         code.dir,
         workspace,
-        walls,
+        tests_walls(config, clock),
         SeatbeltWallProcesses(clock),
         code.uv,
         copy_path(code),
         SystemIds(),
         clock,
     )
+
+
+def tests_walls(config: Config, clock: Clock) -> TestsWalls:
+    """Build each wall of a tests run, with loopback when its repository asks.
+
+    The ports listened on are read again for each wall, as the Mac's
+    services may have started or stopped since the last. The ports the
+    settings name are the same for every config, so the service's own
+    gives them for a run on any.
+    """
+
+    def walls(wall: CopyWall, loopback: bool) -> Executor:
+        shut = shut_ports(config, listening_now) if loopback else None
+        return copy_executor(config, clock, wall, shut)
+
+    return walls
 
 
 def copy_path(code: CodeSettings) -> str:
@@ -1756,12 +1766,16 @@ def copy_path(code: CodeSettings) -> str:
     return ":".join(dict.fromkeys((*folders, "/usr/bin", "/bin")))
 
 
-def copy_executor(config: Config, clock: Clock, wall: CopyWall) -> SeatbeltExecutor:
+def copy_executor(
+    config: Config, clock: Clock, wall: CopyWall, shut: tuple[int, ...] | None
+) -> SeatbeltExecutor:
     """Build the executor behind one copy's wall: its folders, frozen set and marker.
 
-    It reaches no network, not even this Mac's own.
+    With `shut` None it reaches no network, not even this Mac's own. With
+    ports, it reaches this Mac's own addresses but for those ports, and
+    nothing else.
     """
-    coding = CodingWall(wall.frozen, None, wall.marker)
+    coding = CodingWall(wall.frozen, shut, wall.marker)
     return SeatbeltExecutor(
         wall.work, wall.scratch, config.store.dir, config.protected, clock, coding
     )
@@ -1795,7 +1809,12 @@ def copy_tooling(
         tools = dataclasses.replace(
             config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
         )
-        executor = copy_executor(config, clock, workspace.wall_of(handle))
+        # A fork's head runs nothing, so its copy never has the network.
+        asks = rules[handle.repo].loopback and (
+            handle.mode == "code" or handle.head_is_own
+        )
+        shut = shut_ports(config, listening_now) if asks else None
+        executor = copy_executor(config, clock, workspace.wall_of(handle), shut)
         skills = config.own.loadable()
         with contextlib.ExitStack() as opened:
             try:

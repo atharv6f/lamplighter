@@ -23,6 +23,7 @@ FIXED_PROGRAMS = {
     "adapters/harbor_jobs/runner.py": {"/bin/sh"},
     "adapters/openai_chat/port_owner.py": {"/usr/sbin/lsof", "/bin/ps"},
     "app/memory_watch.py": {"/usr/sbin/lsof"},
+    "app/shut_ports.py": {"/usr/sbin/lsof"},
     "app/keep_awake.py": {"/usr/bin/caffeinate"},
     "adapters/keychain.py": {"/usr/bin/security"},
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},

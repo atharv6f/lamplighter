@@ -340,7 +340,10 @@ held_out_uses_per_month = 4
 # # "uv" gives each copy a venv, synced offline from a cache filled from
 # # the base's uv.lock. "none" gives it none.
 # env = "uv"
-# # Lets a test open a port on this Mac only.
+# # Lets the copy's commands and its tests open and reach ports on this
+# # Mac only. The ports the settings name and every port a program of
+# # yours listens on when a wall goes up stay shut. A review of a fork's
+# # branch never gets it.
 # loopback = false
 # # The folders whose Python files the recorder watches.
 # record = ["notes"]
