@@ -1,0 +1,63 @@
+// swift-tools-version: 6.3
+
+// The Mac app's code, apart from the two apps themselves, which `project.yml`
+// describes. Each target names every target it imports, and the build refuses
+// an import it did not name (`--explicit-target-dependency-import-check
+// error`), so this file is the import rule. `Tests/CoreTests/ImportRules.swift`
+// is the second guard: it also checks the Apple frameworks each target may use.
+
+import PackageDescription
+
+// Every target is built in Swift 6 language mode, where a data race does not
+// compile, and a warning fails the build.
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+
+// The portable targets use Foundation, Observation and the standard library
+// only, so they build and run their tests on Linux as well as on a Mac.
+var targets: [Target] = [
+    .target(name: "LinkRecords", swiftSettings: strict),
+    .target(name: "Ports", swiftSettings: strict),
+    .target(name: "Words", swiftSettings: strict),
+    .target(
+        name: "Core",
+        dependencies: ["LinkRecords", "Ports", "Words"],
+        swiftSettings: strict
+    ),
+    .target(
+        name: "TestKit",
+        dependencies: ["Core", "Ports", "LinkRecords", "Words"],
+        swiftSettings: strict
+    ),
+    .target(name: "PortChecks", dependencies: ["Ports"], swiftSettings: strict),
+    .testTarget(
+        name: "LinkRecordsTests",
+        dependencies: ["LinkRecords"],
+        exclude: ["samples.json"],
+        swiftSettings: strict
+    ),
+    .testTarget(
+        name: "CoreTests",
+        dependencies: ["Core", "TestKit", "Words", "PortChecks", "Ports"],
+        swiftSettings: strict
+    ),
+]
+
+// The targets that touch macOS or draw are listed only when the manifest is
+// read on a Mac, so Linux never tries to build them.
+#if os(macOS)
+    targets += [
+        .target(name: "MacAdapters", dependencies: ["Ports"], swiftSettings: strict),
+        .target(name: "Design", dependencies: ["Words"], swiftSettings: strict),
+        .target(
+            name: "Screens",
+            dependencies: ["Core", "Design", "LinkRecords", "Words"],
+            swiftSettings: strict
+        ),
+    ]
+#endif
+
+let package = Package(
+    name: "Lamplighter",
+    platforms: [.macOS(.v26)],
+    targets: targets
+)

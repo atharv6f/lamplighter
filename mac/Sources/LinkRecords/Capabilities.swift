@@ -1,0 +1,58 @@
+// swift-format-ignore-file
+// Written by scripts/owner_records_swift.py from contract/owner_link.json.
+// Do not edit it by hand: change the schema file and run `make records`.
+
+import Foundation
+
+/// One capability: a named group of calls a service says it offers.
+public struct CapabilityRow: Sendable, Equatable {
+    /// Its name, as `link.hello` lists it.
+    public let name: String
+    /// Its calls.
+    public let calls: [String]
+    /// The capabilities a service lists before this one.
+    public let after: [String]
+}
+
+/// Every capability, in the contract's order.
+public let capabilityRows: [CapabilityRow] = [
+    CapabilityRow(name: "link", calls: ["link.hello", "status.get"], after: []),
+    CapabilityRow(name: "watch", calls: ["watch.open", "watch.close", "delivery.shown", "attention.list"], after: ["link"]),
+    CapabilityRow(name: "notices", calls: ["notice.list"], after: ["watch"]),
+    CapabilityRow(name: "operations", calls: ["operation.list", "operation.get", "operation.cancel"], after: ["watch"]),
+    CapabilityRow(name: "sessions", calls: ["session.list", "session.get", "session.timeline", "session.start", "session.send", "session.stop", "session.waiting", "run.get", "run.mark_seen", "run.again", "question.answer", "question.history"], after: ["watch"]),
+    CapabilityRow(name: "run_record", calls: ["run.step", "run.changes", "run.change", "record.blob"], after: ["sessions"]),
+    CapabilityRow(name: "undo", calls: ["undo.plan", "undo.apply"], after: ["sessions"]),
+    CapabilityRow(name: "reply_place", calls: ["session.move"], after: ["sessions"]),
+    CapabilityRow(name: "manage_sessions", calls: ["session.rename", "session.file", "session.export", "session.delete", "search.find"], after: ["sessions"]),
+    CapabilityRow(name: "modes", calls: ["session.set_mode"], after: ["sessions"]),
+    CapabilityRow(name: "safe_mode_messages", calls: ["session.take_back", "service.resume"], after: ["sessions"]),
+    CapabilityRow(name: "folders", calls: ["folder.list", "folder.create", "folder.rename", "folder.remove"], after: ["sessions"]),
+    CapabilityRow(name: "jobs", calls: ["activity.board", "job.list", "job.get", "job.runs", "job.day", "job.use", "job.run_now", "job.skip", "job.pause", "job.resume"], after: ["sessions"]),
+    CapabilityRow(name: "job_edit", calls: ["job.remove", "job.draft", "job.save", "job.discard_draft"], after: ["jobs", "operations"]),
+    CapabilityRow(name: "checks", calls: ["check.get", "check.try"], after: ["jobs", "operations"]),
+    CapabilityRow(name: "audit", calls: ["audit.sample", "audit.label"], after: ["sessions"]),
+    CapabilityRow(name: "rehearsal", calls: ["job.rehearse"], after: ["jobs", "operations"]),
+    CapabilityRow(name: "memory", calls: ["memory.list", "memory.get", "memory.add", "memory.decide", "memory.confirm", "memory.forget"], after: ["sessions"]),
+    CapabilityRow(name: "memory_test", calls: ["memory.test", "memory.test_last"], after: ["memory", "operations"]),
+    CapabilityRow(name: "skills", calls: ["skill.list", "skill.get", "skill.save", "skill.go_back", "skill.remove"], after: ["sessions"]),
+    CapabilityRow(name: "improvement", calls: ["candidate.list", "candidate.get", "candidate.try", "candidate.promote", "candidate.withdraw", "improvement.get", "improvement.go_back", "improvement.set"], after: ["sessions", "notices"]),
+    CapabilityRow(name: "configs", calls: ["config.list", "config.diff", "config.use_draft"], after: ["sessions"]),
+    CapabilityRow(name: "experiments", calls: ["experiment.list", "experiment.get"], after: ["sessions"]),
+    CapabilityRow(name: "coding", calls: ["code.start", "code.review", "code.carry_on", "copy.list", "copy.changes", "copy.discard", "repo.list"], after: ["sessions"]),
+    CapabilityRow(name: "repos", calls: ["repo.look", "repo.save", "repo.remove"], after: ["coding"]),
+    CapabilityRow(name: "connectors", calls: ["connector.list", "connector.get", "connector.approve", "connector.set_tool", "connector.check", "connector.sign_out"], after: ["sessions"]),
+    CapabilityRow(name: "sites", calls: ["site.list", "site.sign_out", "site.took_sign_in"], after: ["sessions"]),
+    CapabilityRow(name: "settings", calls: ["settings.get", "settings.set"], after: ["sessions"]),
+    CapabilityRow(name: "rules", calls: ["rule.list", "rule.try", "rule.put", "rule.remove", "instructions.get", "instructions.save"], after: ["settings"]),
+    CapabilityRow(name: "models", calls: ["model.list", "model.choose", "model.compare", "model.compared"], after: ["settings"]),
+    CapabilityRow(name: "usage", calls: ["usage.get", "usage.set_caps"], after: ["settings"]),
+    CapabilityRow(name: "privacy", calls: ["privacy.left", "privacy.keep_here", "privacy.set_keep_here"], after: ["sessions"]),
+    CapabilityRow(name: "protections", calls: ["protection.list", "protection.drill"], after: ["sessions", "operations"]),
+    CapabilityRow(name: "signed_confirmation", calls: ["key.list", "key.offer", "key.enroll", "key.took"], after: ["sessions", "protections"]),
+    CapabilityRow(name: "secrets", calls: ["secret.list", "secret.took", "secret.scan"], after: ["link"]),
+    CapabilityRow(name: "phone", calls: ["phone.get", "phone.pair", "phone.unpair"], after: ["settings", "notices"]),
+    CapabilityRow(name: "developer", calls: ["record.events", "record.sent", "record.decisions", "record.trace", "record.day", "machinery.get"], after: ["run_record"]),
+    CapabilityRow(name: "reruns", calls: ["record.compare", "record.first_failure", "rerun.ask_again", "rerun.from_step"], after: ["developer", "operations", "rehearsal"]),
+    CapabilityRow(name: "self_tests", calls: ["selftest.kill", "selftest.points", "selftest.part"], after: ["developer", "operations"]),
+]
