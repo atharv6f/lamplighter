@@ -162,6 +162,11 @@ def test_the_jobs_file_is_one_the_service_reads() -> None:
         "telegram",
         CHECK_NAME,
     )
+    # A shell command in a job waits for your yes, so the trial is never quiet.
+    # The time comes from the job's message, not from running `date`.
+    assert "the due time as the line above gives it" in job.brief
+    assert "only the file tools read_file, write_file and edit_file" in job.brief
+    assert "never a shell command" in job.brief
 
 
 def _check(folder: Path, log: str | None) -> tuple[int, str]:

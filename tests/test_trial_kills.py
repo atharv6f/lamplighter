@@ -244,6 +244,12 @@ def test_the_jobs_file_is_one_the_service_reads() -> None:
     assert [(job.id, job.every_minutes, job.channel) for job in read.jobs] == [
         ("kills-line", 5, "telegram")
     ]
+    # A shell command in a job waits for your yes, so the trial is never quiet.
+    [job] = read.jobs
+    # The time comes from the job's message, not from running `date`.
+    assert "the due time as the line above gives it" in job.brief
+    assert "only the file tools read_file, write_file and edit_file" in job.brief
+    assert "never a shell command" in job.brief
 
 
 def test_a_whole_session_on_a_trial_that_restarts_breaks_no_rule(

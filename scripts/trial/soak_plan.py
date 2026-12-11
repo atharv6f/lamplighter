@@ -40,10 +40,13 @@ _TRIES = 200
 _DRAWS = 1_000
 JOB_ID = "soak-line"
 CHECK_NAME = "soak-line"
+# It names the file tools: a job that reaches for the shell waits hours
+# for your yes, and the trial is never quiet.
 _BRIEF = (
     "Add one line to soak/log.txt in the work folder: the word soak, a space,"
     " then the due time as the line above gives it, such as"
-    " soak 2026-12-05 01:15. Add nothing else."
+    " soak 2026-12-05 01:15. Add nothing else. Use only the file tools"
+    " read_file, write_file and edit_file, never a shell command."
 )
 JOBS_FILE = f"""v = 1
 zone = "UTC"
