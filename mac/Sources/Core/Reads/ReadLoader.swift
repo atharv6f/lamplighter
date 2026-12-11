@@ -52,7 +52,7 @@ public struct InTheStore: Sendable, Equatable {
 @MainActor @Observable public final class ReadLoader {
     let client: LinkClient
     let store: Store
-    private let clock: any Clock
+    let clock: any Clock
     var entries: [ReadKey: ReadEntry] = [:]
 
     /// Makes the loader of one source, with that source's client and store.
@@ -73,20 +73,22 @@ public struct InTheStore: Sendable, Equatable {
     /// Holds a read for one more open screen, and sends it unless a send of
     /// it is on its way already.
     func hold(_ key: ReadKey, send: @escaping @MainActor (ReadEntry) async -> Void) async {
-        let entry = entries[key] ?? ReadEntry(send: send)
+        let entry = entries[key] ?? ReadEntry(key, send: send)
         entries[key] = entry
         entry.screens += 1
         if case .loading = entry.state { return }
+        if entry.holdsToldMark(of: store) { return }
         await entry.send(entry)
     }
 
     /// A screen that named the read has closed. Once no open screen names it,
-    /// it is forgotten.
+    /// it is forgotten, but for a collection's read: its rows and their mark
+    /// are kept, so opening it again reads only when the collection moved.
     public func close<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) {
         let key = ReadKey(call.row.name, params)
         guard let entry = entries[key] else { return }
         entry.screens -= 1
-        if entry.screens <= 0 {
+        if entry.screens <= 0, entry.collection == nil {
             entries[key] = nil
         }
     }
@@ -127,14 +129,25 @@ public struct InTheStore: Sendable, Equatable {
     /// The connection came back. Every read an open screen holds is sent
     /// again, since changes may have been missed while it was down.
     public func reconnected() async {
-        await sendAgain(Array(entries.values))
+        await sendAgain(entries.values.filter { $0.screens > 0 })
     }
 
     /// The status changed. Once it is `serving`, every read refused with
     /// `not_ready` is sent again.
     public func statusChanged() async {
         guard store.status?.state == .serving else { return }
-        await sendAgain(entries.values.filter(\.waitsForServing))
+        await sendAgain(entries.values.filter { $0.screens > 0 && $0.waitsForServing })
+    }
+
+    /// Told marks arrived. Every open screen's collection whose mark moved
+    /// away from the rows held is read again.
+    public func marksChanged() async {
+        let behind = entries.values.filter { $0.screens > 0 && $0.markIsBehind(in: store) }
+        await withTaskGroup(of: Void.self) { group in
+            for entry in behind {
+                group.addTask { await self.sendSoon(entry) }
+            }
+        }
     }
 
     private func sendAgain(_ chosen: [ReadEntry]) async {
@@ -145,10 +158,33 @@ public struct InTheStore: Sendable, Equatable {
         }
     }
 
+    /// Sends a collection's read again whose mark is behind, but no sooner
+    /// than a second after its last send: a collection that moves on every
+    /// change would otherwise be read on every change.
+    func sendSoon(_ entry: ReadEntry) async {
+        guard !entry.waitsToSendAgain else { return }
+        let wait = (entry.lastSent ?? -1) + 1 - clock.elapsed()
+        if wait > 0 {
+            entry.waitsToSendAgain = true
+            let waited = await clock.wait(seconds: wait)
+            entry.waitsToSendAgain = false
+            guard waited else { return }
+        }
+        guard entry.screens > 0, entry.markIsBehind(in: store) else { return }
+        await entry.send(entry)
+    }
+
+    /// After an answer is applied: if the collection moved meanwhile, the
+    /// read goes again.
+    func followMark(of entry: ReadEntry) {
+        guard entry.screens > 0, entry.markIsBehind(in: store) else { return }
+        Task { await sendSoon(entry) }
+    }
+
     private func send<Params, Returns>(
         _ call: Call<Params, Returns>, _ params: Params, _ entry: ReadEntry
     ) async {
-        let number = entry.begin()
+        let number = entry.begin(at: clock.elapsed())
         let answer = await client.read(call, params) { [weak self, weak entry] answer in
             self?.take(answer, number, entry)
         }
@@ -164,7 +200,10 @@ public struct InTheStore: Sendable, Equatable {
         guard let entry, number > entry.applied else { return }
         entry.applied = number
         entry.triedAgainBySelf = false
+        // Every collection's read that is not a list gives its mark.
+        entry.heldMark = (answer as? any MarkedAnswer)?.rev
         entry.state = .loaded(filling == nil ? answer : InTheStore())
+        followMark(of: entry)
     }
 
     /// Puts a send's failure into the state, or sends again where a rule says
@@ -241,6 +280,13 @@ struct ReadKey: Hashable {
     var applied = 0
     /// Whether the one send after a passing refusal was made.
     var triedAgainBySelf = false
+    /// For a collection's read: the collection's name, the mark of the rows
+    /// held, when it was last sent, and whether a send waits for its second
+    /// to pass.
+    let collection: String?
+    var heldMark: Rev?
+    var lastSent: Double?
+    var waitsToSendAgain = false
     var waitsForServing = false
     /// For a list: how many records a page asks for, whether that was halved
     /// after `too_large`, the pages held, where the next one starts, and
@@ -253,13 +299,15 @@ struct ReadKey: Hashable {
     /// Sends the read again, with the call and params it was named with.
     let send: @MainActor (ReadEntry) async -> Void
 
-    init(send: @escaping @MainActor (ReadEntry) async -> Void) {
+    init(_ key: ReadKey, send: @escaping @MainActor (ReadEntry) async -> Void) {
+        collection = collectionRows.first { $0.read == key.call }?.name
         self.send = send
     }
 
     /// Numbers a new send and shows it as loading, unless an answer is on
     /// screen: the old answer stays until the new one comes.
-    func begin() -> Int {
+    func begin(at moment: Double) -> Int {
+        lastSent = moment
         sent += 1
         waitsForServing = false
         if case .loaded = state {

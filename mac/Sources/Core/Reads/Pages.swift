@@ -88,6 +88,12 @@ extension ReadLoader {
             [weak self, weak entry] page in
             self?.fill(page)
             guard let entry, entry.applied == list else { return }
+            if let mark = (page as? any MarkedAnswer)?.rev, mark != entry.heldMark {
+                // The collection moved between the two pages: the list starts
+                // again from its first page.
+                Task { await entry.send(entry) }
+                return
+            }
             keep(page, in: entry)
         }
         guard entry.applied == list, let failure = ReadFailure(answer)
@@ -105,25 +111,30 @@ extension ReadLoader {
     ) async {
         let limit = entry.limit ?? store.facts?.hello.limits.page ?? 1
         entry.limit = limit
-        let number = entry.begin()
+        let number = entry.begin(at: clock.elapsed())
+        let told = entry.toldMark(in: store)
         let answer = await client.read(call, params.page(nil, limit: limit)) {
             [weak self, weak entry] page in
-            self?.takeFirstPage(page, number, entry)
+            self?.takeFirstPage(page, number, told, entry)
         }
         await settle(answer, number, entry)
     }
 
     /// A first page starts the list again: the pages after it are dropped,
     /// and are read again as the owner scrolls.
-    private func takeFirstPage(_ page: some PagedReturns, _ number: Int, _ entry: ReadEntry?) {
+    private func takeFirstPage(
+        _ page: some PagedReturns, _ number: Int, _ told: Rev?, _ entry: ReadEntry?
+    ) {
         fill(page)
         guard let entry, number > entry.applied else { return }
         entry.applied = number
         entry.triedAgainBySelf = false
+        entry.heldMark = (page as? any MarkedAnswer)?.rev ?? told
         entry.pages = []
         keep(page, in: entry)
         // The pages are the answer; the state only says that it came.
         entry.state = .loaded(InTheStore())
+        followMark(of: entry)
     }
 
     /// Applies a page of a list that fills the store, even one whose list

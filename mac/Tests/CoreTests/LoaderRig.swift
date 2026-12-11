@@ -65,7 +65,10 @@ func callNumber(_ line: [String: Json]) -> Int {
                 callNumber(hello),
                 LinkHelloReturns(
                     protocol: 1, minor: 0, role: LinkRole(rawValue: "service"),
-                    capabilities: ["link", "sessions", "run_record", "notices", "experiments"],
+                    capabilities: [
+                        "link", "sessions", "run_record", "notices", "experiments", "skills",
+                        "jobs",
+                    ],
                     limits: LinkLimits(frameBytes: 1_048_576, page: 200, textChars: 16_000),
                     owner: OwnerFacts(phonePaired: false), proofs: [], codeRevision: "made-up")))
         _ = await connecting
