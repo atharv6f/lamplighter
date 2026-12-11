@@ -14,6 +14,8 @@ struct BandActions {
     let startService: @MainActor () -> Void
     /// Leaves the trial copy for the owner's own shell.
     let backToMine: @MainActor () -> Void
+    /// Tries the owner's service again at once.
+    let tryAgain: @MainActor () -> Void
 }
 
 /// The bands over the page, top first.
@@ -48,6 +50,10 @@ struct ShellBands: View {
         case .trial:
             Band(.calm, band.words(in: zone)) {
                 TextLink(BandWords.backToMine, action: actions.backToMine)
+            }
+        case .notKnown(let value):
+            Band(.calm, band.words(in: zone)) {
+                RecordTextView(RecordText(value.rawValue), role: .exact)
             }
         case .starting, .reconnecting, .catchingUp, .readAgain:
             Band(.calm, band.words(in: zone))
