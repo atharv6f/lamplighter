@@ -923,6 +923,8 @@ def test_a_coding_wall_serves_and_reaches_a_unix_socket_in_its_two_folders(
 def test_a_coding_wall_serves_no_unix_socket_elsewhere_or_at_a_frozen_path(
     place: Place, open_folder: Path
 ) -> None:
+    # The wall's file rules refuse these too, as a socket is a file. The
+    # tests that reach a socket below show the socket rules alone hold.
     wall = coding_wall(place)
     elsewhere = (place.state, open_folder, place.beside)
     frozen = (place.work / "pytest.ini", place.work / "tests" / "conftest.py")
