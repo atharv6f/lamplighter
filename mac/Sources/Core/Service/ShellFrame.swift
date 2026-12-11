@@ -48,10 +48,16 @@ import LinkRecords
     public var zone: DrawingZone { source.loader.ownerZone }
 
     /// What the lamp reads besides the state, from the main source.
-    public var lampFacts: LampFacts {
-        LampFacts(
-            status: main.store.status, onlyThisMac: main.loader.onlyThisMac,
-            zone: main.loader.ownerZone)
+    public var lampFacts: LampFacts { LampFacts(of: main) }
+}
+
+extension LampFacts {
+    /// What the lamp reads from a source's store: its status, whether only
+    /// the model on this Mac is chosen, and the owner's zone.
+    @MainActor public init(of source: Source) {
+        self.init(
+            status: source.store.status, onlyThisMac: source.loader.onlyThisMac,
+            zone: source.loader.ownerZone)
     }
 }
 
