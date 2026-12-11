@@ -1,0 +1,57 @@
+// The reads the shell draws on every page, sent as soon as a source links,
+// with no screen asking.
+
+import LinkRecords
+
+extension ReadLoader {
+    /// Opens the base reads, each only when the service lists its
+    /// capability, and holds them while the source is linked: the chats
+    /// page by page, the folders, what needs the owner, the work going on,
+    /// the owner's settings for the zone, the models, and, on the main source
+    /// only, the enrolled keys. The collections among them read again
+    /// whenever their told mark moves.
+    ///
+    /// A source with no stream reads the status first, and counts as caught
+    /// up once the base reads are in: nothing else would ever tell it so.
+    public func openBaseReads(signsWithTheKey: Bool) async {
+        let streams = offers(Calls.watchOpen.row)
+        if !streams {
+            await openIfOffered(Calls.statusGet, StatusGetParams())
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.readEverySession() }
+            group.addTask { await self.openIfOffered(Calls.folderList, FolderListParams()) }
+            group.addTask { await self.openIfOffered(Calls.attentionList, AttentionListParams()) }
+            group.addTask { await self.openIfOffered(Calls.operationList, OperationListParams()) }
+            group.addTask { await self.openIfOffered(Calls.settingsGet, SettingsGetParams()) }
+            group.addTask { await self.openIfOffered(Calls.modelList, ModelListParams()) }
+            if signsWithTheKey {
+                group.addTask { await self.openIfOffered(Calls.keyList, KeyListParams()) }
+            }
+        }
+        if !streams {
+            store.caughtUp = true
+        }
+    }
+
+    private func offers(_ call: CallRow) -> Bool {
+        store.facts?.offers(call.capability) == true
+    }
+
+    private func openIfOffered<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params)
+        async
+    {
+        guard offers(call.row) else { return }
+        await open(call, params)
+    }
+
+    /// The side menu lists every chat, so the sessions are read to the end.
+    private func readEverySession() async {
+        guard offers(Calls.sessionList.row) else { return }
+        let all = SessionListParams()
+        await openList(Calls.sessionList, all)
+        while case .loaded(let held) = list(Calls.sessionList, all), held.more == .ready {
+            await readMore(Calls.sessionList, all)
+        }
+    }
+}

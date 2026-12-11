@@ -11,15 +11,14 @@ private let closedTypes: [(name: String, builds: [String], allowed: Set<String>)
     (
         "Command",
         [#"\bCommand(\.init)?\("#, #"\.init\(program:"#, #"\bextension Command\b"#],
-        // The step runner's file joins this list when it is written.
-        []
+        ["Core/Steps/StepRunner.swift"]
     ),
     (
         "TraceAddress",
         [#"\bTraceAddress(\.init)?\("#, #"\.init\(port:"#, #"\bextension TraceAddress\b"#],
         // The checks build one to hand to an opener; they are never part of an
-        // app. The address check's file joins this list when it is written.
-        ["PortChecks/OpenerChecks.swift"]
+        // app.
+        ["Core/Outside/TraceAddressCheck.swift", "PortChecks/OpenerChecks.swift"]
     ),
 ]
 

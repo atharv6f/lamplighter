@@ -1,0 +1,109 @@
+// What feeds a read that is not a collection's own: nothing tells the app
+// that such an answer changed, so each names the arrivals after which an
+// open screen's read goes again.
+
+import Foundation
+import LinkRecords
+
+/// Something that arrived from the service and may change a read's answer.
+public enum ReadArrival: Sendable {
+    /// The told marks of these collections moved.
+    case marksMoved(Set<String>)
+    /// A `status` signal.
+    case statusSignal
+    /// A `run` change.
+    case run(Run)
+    /// An `item` change, in its session.
+    case item(Item, in: SessionId)
+    /// A notice.
+    case notice(Notice)
+}
+
+/// One read, and whether an arrival feeds it, given the params a screen
+/// named the read with and the store.
+public struct ReadFeedRow: Sendable {
+    /// The read's name.
+    public let read: String
+    let feeds: @MainActor @Sendable (ReadArrival, Json, Store) -> Bool
+
+    /// A row that decides from the arrival, the read's params and the store.
+    public init(
+        read: String, feeds: @escaping @MainActor @Sendable (ReadArrival, Json, Store) -> Bool
+    ) {
+        self.read = read
+        self.feeds = feeds
+    }
+
+    /// A row fed by the told marks of these collections, and, when asked, by
+    /// every `status` signal and every `run` change.
+    public static func marks(
+        _ read: String, _ collections: Set<String>, statusSignal: Bool = false,
+        anyRun: Bool = false
+    ) -> ReadFeedRow {
+        ReadFeedRow(read: read) { arrival, _, _ in
+            switch arrival {
+            case .marksMoved(let moved): !moved.isDisjoint(with: collections)
+            case .statusSignal: statusSignal
+            case .run: anyRun
+            case .item, .notice: false
+            }
+        }
+    }
+}
+
+/// Every read that is not a collection's own and has something that feeds
+/// it. A read with no row goes again only when its screen opens, after a
+/// reconnect, and after an act of its screen ends.
+///
+/// `session.get`, `session.timeline`, `run.get`, `notice.list` and
+/// `session.waiting` have no row: the stream's changes and signals keep the
+/// store's rows current. `key.list` has none either: the stream reads it
+/// again itself on every notice that a key was added or removed.
+public let readFeedRows: [ReadFeedRow] = [
+    .marks("activity.board", ["attention", "jobs", "job_runs"], statusSignal: true, anyRun: true),
+    .marks("job.get", ["jobs", "job_runs"]),
+    .marks("job.day", ["jobs", "job_runs"]),
+    .marks("job.use", ["jobs", "job_runs"]),
+    .marks("check.get", ["job_runs"]),
+    .marks("audit.sample", ["job_runs"]),
+    .marks("candidate.get", ["improvement"]),
+    .marks("candidate.list", ["improvement"]),
+    .marks("config.list", ["improvement"]),
+    .marks("experiment.get", ["experiments"]),
+    .marks("connector.get", ["connectors"]),
+    .marks("skill.get", ["skills"]),
+    .marks("memory.get", ["memory"]),
+    .marks("copy.changes", ["copies"]),
+    .marks("rule.list", ["settings"]),
+    .marks("instructions.get", ["settings"]),
+    .marks("usage.get", ["settings"], statusSignal: true),
+    .marks("privacy.keep_here", [], statusSignal: true),
+    .marks("privacy.left", [], statusSignal: true),
+    ReadFeedRow(read: "run.step") { arrival, params, _ in
+        // An item change with that step's id.
+        guard case .item(let item, let session) = arrival else { return false }
+        return params["step"] == .string(item.idText ?? "")
+            && params["session"] == .string(session.rawValue)
+    },
+    ReadFeedRow(read: "run.changes") { arrival, params, store in
+        // A change of that run, or an item change in its session.
+        guard case .string(let id) = params["run"] else { return false }
+        switch arrival {
+        case .run(let run): return run.id.rawValue == id
+        case .item(_, let session): return store.runs[RunId(rawValue: id)]?.session == session
+        case .marksMoved, .statusSignal, .notice: return false
+        }
+    },
+    ReadFeedRow(read: "protection.list") { arrival, _, _ in
+        guard case .notice(let notice) = arrival else { return false }
+        return notice.noticeKind == .keyEnrolled || notice.noticeKind == .keyRemoved
+    },
+]
+
+extension Json {
+    /// A field of an object, or nil.
+    subscript(field: String) -> Json? {
+        guard case .object(let fields) = self else { return nil }
+        return fields[field]
+    }
+}
