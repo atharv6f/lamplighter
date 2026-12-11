@@ -42,10 +42,13 @@ from lamplighter.app.link.operations import (
 )
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
+    ActChange,
+    ActStore,
     Failure,
     OperationEnd,
     OperationRow,
     OperationStore,
+    SavedAct,
     owner_wire,
 )
 from lamplighter.ports import owner_records as records
@@ -107,6 +110,25 @@ class FailingProgress:
         return await self._inner.fail_running(at)
 
 
+class FailingSave:
+    """An act store whose saves fail, as a full disk's would."""
+
+    def __init__(self, inner: ActStore) -> None:
+        self._inner = inner
+
+    async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
+        return MADE_UP_FAILURE
+
+    async def note(self, act: SavedAct) -> int | Failure:
+        return await self._inner.note(act)
+
+    async def find(self, request_id: str) -> SavedAct | None | Failure:
+        return await self._inner.find(request_id)
+
+    async def drop_before(self, at: str) -> int | Failure:
+        return await self._inner.drop_before(at)
+
+
 # A test's own piece of work: given the progress object, it does what the
 # test scripts and gives what it gives.
 type Script = Callable[[Progress], Awaitable[JsonValue | Refusal | Failure]]
@@ -157,7 +179,11 @@ class Bench:
         raise AssertionError(f"{operation_id} never ended")
 
 
-def _bench(folder: Path, store_of: Callable[[OperationStore], OperationStore]) -> Bench:
+def _bench(
+    folder: Path,
+    store_of: Callable[[OperationStore], OperationStore],
+    acts_of: Callable[[ActStore], ActStore] = lambda acts: acts,
+) -> Bench:
     connection = opened(folder / "state.db")
     clock = FakeClock()
     log = SqliteEventLog(connection, {}, LIMIT)
@@ -175,7 +201,7 @@ def _bench(folder: Path, store_of: Callable[[OperationStore], OperationStore]) -
         operations=LongWork(store, clock, hub),
     )
     parts = RunnerParts(
-        acts=SqliteActStore(connection, clock, LIMIT),
+        acts=acts_of(SqliteActStore(connection, clock, LIMIT)),
         challenges=Challenges(clock, CountingIds("ch")),
         clock=clock,
         safe=False,
@@ -271,6 +297,25 @@ def test_a_repeat_of_the_start_gives_the_first_answer_and_starts_nothing(
         assert [row.operation_id for row in rows] == ["op-0001"]
         gate.set()
         await bench.ended("op-0001")
+
+    scene(test)
+
+
+def test_a_start_whose_save_fails_starts_no_work(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, lambda store: store, FailingSave)
+    ran: list[str] = []
+
+    async def work(progress: Progress) -> JsonValue:
+        ran.append("ran")
+        return None
+
+    async def test() -> None:
+        bench.scripts.append(work)
+        found = await bench.act(STARTS, check="c-1", request_id="r-1")
+        assert found == MADE_UP_FAILURE
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert (bench.work.running(), ran, bench.hub.moved) == ((), [], [])
 
     scene(test)
 
