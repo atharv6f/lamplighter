@@ -449,7 +449,10 @@ def test_a_run_open_at_the_start_holds_its_copy(tmp_path: Path) -> None:
     async def scenario() -> None:
         at = utc_text(made.loop.clock.now())
         started = NewEvent(
-            SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": "telegram"}, at
+            SESSION_STARTED,
+            READ_VERSION[SESSION_STARTED],
+            {"channel": "telegram", "mode": None},
+            at,
         )
         cut_off = NewEvent(
             RUN_STARTED, READ_VERSION[RUN_STARTED], STARTED, at, run_id="r1"
@@ -1233,7 +1236,7 @@ def test_a_message_saved_by_a_cut_off_run_is_routed_to_its_own_place(
             NewEvent(
                 SESSION_STARTED,
                 READ_VERSION[SESSION_STARTED],
-                {"channel": "telegram"},
+                {"channel": "telegram", "mode": None},
                 at,
             ),
             NewEvent(
@@ -1391,7 +1394,10 @@ def test_a_turn_that_found_nothing_to_run_frees_its_copy(tmp_path: Path) -> None
     at = utc_text(loop.clock.now())
     saved = (
         NewEvent(
-            SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": "telegram"}, at
+            SESSION_STARTED,
+            READ_VERSION[SESSION_STARTED],
+            {"channel": "telegram", "mode": None},
+            at,
         ),
         NewEvent(RUN_STARTED, READ_VERSION[RUN_STARTED], STARTED, at, run_id="r1"),
     )

@@ -99,8 +99,8 @@ def _check_verdict_from_1(payload: JsonObject, at: str) -> JsonObject:
 
 
 def _session_started_from_1(payload: JsonObject, at: str) -> JsonObject:
-    # Before sessions had modes, each one ran in the one mode there was.
-    # Null is read as auto.
+    # Before sessions had modes, each one ran in the one mode there was,
+    # which a null mode stands for.
     del at
     return {**payload, "mode": None}
 

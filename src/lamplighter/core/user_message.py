@@ -26,7 +26,7 @@ def user_message_payload(inbound: Inbound) -> JsonObject:
             "attempt": inbound.repair.attempt,
             "verdict_seq": inbound.repair.verdict_seq,
         },
-        # Saved from the owner link on: until then the session's first
+        # Null until the owner link fills them: the session's first
         # channel says where a message came in, and no skill is picked.
         "channel": None,
         "skill": None,

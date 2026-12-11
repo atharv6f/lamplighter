@@ -216,7 +216,10 @@ class Served:
         at = utc_text(self.clock.now())
         batch = [
             NewEvent(
-                SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": channel}, at
+                SESSION_STARTED,
+                READ_VERSION[SESSION_STARTED],
+                {"channel": channel, "mode": None},
+                at,
             )
         ]
         if private:
@@ -464,7 +467,11 @@ def test_a_terminal_cannot_attach_to_a_sub_runs_child(short_tmp: Path) -> None:
     async def play() -> None:
         await served.started(TERM, "terminal", private=False)
         at = utc_text(served.clock.now())
-        payload: dict[str, JsonValue] = {"channel": SUB_RUN_CHANNEL, "parent": parent}
+        payload: dict[str, JsonValue] = {
+            "channel": SUB_RUN_CHANNEL,
+            "mode": None,
+            "parent": parent,
+        }
         started = NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], payload, at)
         assert not isinstance(await served.log.append(child, [started], 0), Failure)
         chat = await connect(served)

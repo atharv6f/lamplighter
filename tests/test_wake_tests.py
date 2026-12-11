@@ -185,7 +185,7 @@ def test_a_session_that_has_started_is_not_started_again() -> None:
     first = NewEvent(
         type=SESSION_STARTED,
         v=READ_VERSION[SESSION_STARTED],
-        payload={"channel": "jobs", "conversation": SESSION},
+        payload={"channel": "jobs", "conversation": SESSION, "mode": None},
         at=AT,
     )
     asyncio.run(loop.log.append(SESSION, (first,), 0))

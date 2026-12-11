@@ -108,7 +108,10 @@ class World:
         at = utc_text(self.clock.now())
         batch = [
             NewEvent(
-                SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": channel}, at
+                SESSION_STARTED,
+                READ_VERSION[SESSION_STARTED],
+                {"channel": channel, "mode": None},
+                at,
             )
         ]
         if private:

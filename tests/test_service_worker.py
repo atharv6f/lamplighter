@@ -356,7 +356,10 @@ def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
     async def scenario() -> None:
         at = utc_text(made.loop.clock.now())
         started = NewEvent(
-            SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": "terminal"}, at
+            SESSION_STARTED,
+            READ_VERSION[SESSION_STARTED],
+            {"channel": "terminal", "mode": None},
+            at,
         )
         cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
@@ -686,7 +689,10 @@ def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> No
         assert await made.ledger.record_tick((row,), {}, ()) is None
         at = utc_text(made.loop.clock.now())
         started = NewEvent(
-            SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": "jobs"}, at
+            SESSION_STARTED,
+            READ_VERSION[SESSION_STARTED],
+            {"channel": "jobs", "mode": None},
+            at,
         )
         cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append(JOB_SESSION, (started, cut_off), 0)
@@ -802,7 +808,10 @@ def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -
         brief = shadow_inbound(row, CANDIDATE)
         at = utc_text(made.loop.clock.now())
         started = NewEvent(
-            SESSION_STARTED, READ_VERSION[SESSION_STARTED], {"channel": "shadow"}, at
+            SESSION_STARTED,
+            READ_VERSION[SESSION_STARTED],
+            {"channel": "shadow", "mode": None},
+            at,
         )
         # A rehearsal's run start, with no config of its own named.
         payload = {
