@@ -67,6 +67,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         presence: any PresenceCheck, signer: any KeySigner, fixture: Fixture?
     ) {
+        log.record(LogEvent(testKitMarker))
         let source = Source(
             role: .trial, transport: transport, clock: clock, log: log, appVersion: "trial")
         self.source = source
