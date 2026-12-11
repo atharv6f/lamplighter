@@ -22,6 +22,8 @@ struct ScreenContext {
     let navigation: Navigation
     /// The main source's state, which says what may be sent.
     let state: WatcherState
+    /// The lamp the window draws.
+    let lamp: Lamp
     /// The zone every time on the page is drawn in.
     let zone: DrawingZone
     /// The time now, on the app's clock.
