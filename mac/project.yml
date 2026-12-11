@@ -1,7 +1,7 @@
-# The Xcode project for the two apps, as text. XcodeGen turns it into
-# Lamplighter.xcodeproj, which is not checked in: `make mac-project` makes
-# it. The apps' code lives in the Swift package beside this file. Each app
-# target holds only its `main` file and its Info.plist.
+# The Xcode project for the two apps and the UI test, as text. XcodeGen
+# turns it into Lamplighter.xcodeproj, which is not checked in: `make
+# mac-project` makes it. The apps' code lives in the Swift package beside
+# this file. Each app target holds only its `main` file and its Info.plist.
 name: Lamplighter
 
 options:
@@ -73,4 +73,22 @@ targets:
         product: MacAdapters
       - package: Lamplighter
         product: TestKit
-    scheme: {}
+    # The UI test drives the trial app, so it runs from the trial app's scheme.
+    scheme:
+      testTargets: [LamplighterUITests]
+
+  # The UI test: XCTest drives the trial app on a fixture. Its runner loads
+  # the test bundle, signed for this Mac alone, and the hardened runtime
+  # checks who signed the code a program loads, so the runtime is off for
+  # this target only. It is test code and ships in neither app.
+  LamplighterUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - target: LamplighterTrial
