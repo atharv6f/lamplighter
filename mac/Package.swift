@@ -73,6 +73,14 @@ var targets: [Target] = [
             dependencies: ["MacAdapters", "PortChecks", "Ports"],
             swiftSettings: strict
         ),
+        // The app's link against the service's Python fake on a real socket.
+        // It needs the Python project set up, so `make mac-check` leaves it
+        // out and the `mac-link` job runs it alone.
+        .testTarget(
+            name: "TwoSidedTests",
+            dependencies: ["Core", "LinkRecords", "MacAdapters", "Ports", "TestKit"],
+            swiftSettings: strict
+        ),
     ]
     // The gallery's package, in `Gallery/`, draws the design's parts.
     products += [.library(name: "Design", targets: ["Design"])]
