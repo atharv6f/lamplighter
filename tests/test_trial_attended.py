@@ -46,6 +46,7 @@ from scripts.trial.runs_seen import (
 )
 from scripts.trial.service_lines import PollAgain, PollFailed, poll_lines
 from scripts.trial.sessions.attended import (
+    ALL_DONE,
     ASK_SLEEP,
     BEFORE_CHAT_LID,
     BEFORE_JOB_LID,
@@ -53,6 +54,7 @@ from scripts.trial.sessions.attended import (
     CLOSE_LID,
     CLOSE_LID_AND_SEND,
     JOB_ID,
+    POWER_POLL_S,
     READY,
     SLEEP_WAIT,
     WIFI_OFF,
@@ -702,6 +704,10 @@ def test_the_wifi_drop_is_read_back_from_wifi_and_the_service_log(
     assert abs(dropped.again_after_s - 8.0) <= 3.0
     assert dropped.call_failures == ("unavailable",)
     assert dropped.line_ended
+    # You hear that nothing more needs you as soon as Wi-Fi is seen on, not
+    # after the good poll 20 seconds later or the quiet wait.
+    told = {text: at for at, text in mac.told_at}
+    assert (told[ALL_DONE] - dropped.on_at).total_seconds() < POWER_POLL_S
 
 
 def test_each_prompt_comes_in_order_and_the_lid_only_once_a_run_asks(
@@ -719,6 +725,7 @@ def test_each_prompt_comes_in_order_and_the_lid_only_once_a_run_asks(
         CLOSE_LID_AND_SEND,
         BEFORE_WIFI,
         WIFI_OFF,
+        ALL_DONE,
     ]
     # Each step's warning waits for your Enter.
     assert mac.readied == [READY, BEFORE_JOB_LID, BEFORE_CHAT_LID, BEFORE_WIFI]
@@ -814,6 +821,8 @@ def test_chat_runs_that_never_ask_their_model_are_named_and_nothing_is_asked_of_
     assert _step(played, LidClosed, 1) == LidClosed("chat", False, None, False)
     assert not any(isinstance(step, FromPhone) for step in played.steps)
     assert CLOSE_LID_AND_SEND not in mac.told and WIFI_OFF not in mac.told
+    # You still hear that nothing more needs you.
+    assert mac.told[-1] == ALL_DONE
     dropped = _step(played, WifiDropped)
     assert (dropped.off_at, dropped.call_open, dropped.line_ended) == (
         None,

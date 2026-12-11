@@ -81,16 +81,9 @@ class SqliteEventLog:
         )
         if refused is not None:
             return refused
-        rows = [
-            _row(session_id, expected_seq + 1 + place, event)
-            for place, event in enumerate(events)
-        ]
 
         def body(connection: sqlite3.Connection) -> int | Failure:
-            (last,) = connection.execute(
-                "SELECT COALESCE(MAX(seq), 0) FROM events WHERE session_id = ?",
-                (session_id,),
-            ).fetchone()
+            last = last_seq(connection, session_id)
             if last != expected_seq:
                 return Failure(
                     kind="conflict",
@@ -99,8 +92,7 @@ class SqliteEventLog:
                     source=_SOURCE,
                     detail={"last_seq": last},
                 )
-            connection.executemany(_INSERT, rows)
-            return expected_seq + len(rows)
+            return insert_events(connection, session_id, expected_seq, events)
 
         return write(self._connection, _SOURCE, body)
 
@@ -172,6 +164,10 @@ class SqliteEventLog:
             return rows
         return self._events(rows)
 
+    async def head(self) -> int | Failure:
+        """Give the newest position given out so far, or 0."""
+        return read(self._connection, _SOURCE, head_pos)
+
     def _events(self, rows: list[Any]) -> tuple[Event, ...] | Failure:
         events: list[Event] = []
         for row in rows:
@@ -184,6 +180,47 @@ class SqliteEventLog:
             )
             events.append(dataclasses.replace(event, v=v, payload=payload))
         return tuple(events)
+
+
+def head_pos(connection: sqlite3.Connection) -> int:
+    """Give the newest position the log has given out, or 0 before any event.
+
+    The table's counter keeps the highest position ever given out, so the
+    answer never goes back when a delete removes the newest rows.
+    """
+    found = connection.execute(
+        "SELECT seq FROM sqlite_sequence WHERE name = 'events'"
+    ).fetchone()
+    return 0 if found is None else found[0]
+
+
+def last_seq(connection: sqlite3.Connection, session_id: str) -> int:
+    """Give the seq of a session's newest event, or 0 for a session with none."""
+    (last,) = connection.execute(
+        "SELECT COALESCE(MAX(seq), 0) FROM events WHERE session_id = ?",
+        (session_id,),
+    ).fetchone()
+    return last
+
+
+def insert_events(
+    connection: sqlite3.Connection,
+    session_id: str,
+    after_seq: int,
+    events: Sequence[NewEvent],
+) -> int:
+    """Write checked events after `after_seq`, and give the session's new last seq.
+
+    It runs inside a transaction the caller holds, and the caller has read
+    `after_seq` in it. Every writer of events in this package uses it, so
+    each row is made one way.
+    """
+    rows = [
+        _row(session_id, after_seq + 1 + place, event)
+        for place, event in enumerate(events)
+    ]
+    connection.executemany(_INSERT, rows)
+    return after_seq + len(rows)
 
 
 def _row(session_id: str, seq: int, event: NewEvent) -> tuple[object, ...]:

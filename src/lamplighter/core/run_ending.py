@@ -30,6 +30,7 @@ from lamplighter.ports import (
     CheckVerdict,
     Failure,
     InboxEntry,
+    JsonObject,
     NewEvent,
     Outbound,
     TestRules,
@@ -182,7 +183,12 @@ async def close_run(
         queued = await _enqueue_ending(session_id, view, ending, deps)
         if queued is not None:
             return queued
-    payload = {"reason": ending.run_reason, "detail": ending.run_detail}
+    # No run is looked at a second time yet, so it names no reason to.
+    payload: JsonObject = {
+        "reason": ending.run_reason,
+        "detail": ending.run_detail,
+        "second_look": [],
+    }
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)
     if isinstance(seq, Failure):

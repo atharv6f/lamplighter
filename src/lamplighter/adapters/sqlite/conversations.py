@@ -43,12 +43,33 @@ class SqliteConversations:
         if refused is not None:
             return refused
 
-        def body(connection: sqlite3.Connection) -> None:
-            connection.execute(
-                "INSERT INTO conversations (channel, conversation, session_id)"
-                " VALUES (?, ?, ?) ON CONFLICT (channel, conversation)"
-                " DO UPDATE SET session_id = excluded.session_id",
-                (channel, conversation, session_id),
-            )
+        return write(
+            self._connection,
+            _SOURCE,
+            lambda c: put_current(c, channel, conversation, session_id),
+        )
 
-        return write(self._connection, _SOURCE, body)
+
+def put_current(
+    connection: sqlite3.Connection,
+    channel: str,
+    conversation: str,
+    session_id: str | None,
+) -> None:
+    """Set the conversation's current session, or clear it for None.
+
+    It runs inside a transaction the caller holds, with checked values.
+    Every writer of this table in this package uses it.
+    """
+    if session_id is None:
+        connection.execute(
+            "DELETE FROM conversations WHERE channel = ? AND conversation = ?",
+            (channel, conversation),
+        )
+        return
+    connection.execute(
+        "INSERT INTO conversations (channel, conversation, session_id)"
+        " VALUES (?, ?, ?) ON CONFLICT (channel, conversation)"
+        " DO UPDATE SET session_id = excluded.session_id",
+        (channel, conversation, session_id),
+    )

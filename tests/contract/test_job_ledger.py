@@ -397,3 +397,21 @@ def test_the_newest_row_of_a_job_that_ended_ok_is_found(ledger: JobLedger) -> No
     assert found is not None
     assert (found.key, found.state) == ("a@2026-11-30T07:00:00Z", "ok")
     assert run(ledger.newest_ok("c")) is None
+
+
+def test_a_new_ledger_has_no_skips(ledger: JobLedger) -> None:
+    assert run(ledger.skips()) == ()
+
+
+def test_a_due_time_you_skipped_is_written_by_a_tick_with_your_reason(
+    ledger: JobLedger,
+) -> None:
+    yours = skipped("morning-notes@2026-11-30T06:30:00Z", "you")
+    assert tick(ledger, [yours]) is None
+    assert ok(run(ledger.rows("2026-11-30T00:00:00.000Z", 5))) == (yours,)
+
+
+def test_a_row_started_by_hand_reads_back_with_its_mode(ledger: JobLedger) -> None:
+    by_hand = dataclasses.replace(row(), mode="by_hand")
+    assert tick(ledger, [by_hand]) is None
+    assert ok(run(ledger.unsettled())) == (by_hand,)

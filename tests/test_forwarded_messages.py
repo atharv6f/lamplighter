@@ -9,6 +9,7 @@ from typing import cast
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core import UPCASTERS, rebuild_messages, run_turn
 from lamplighter.core.context_build import rules_in_force, summary_request
+from lamplighter.core.event_types import READ_VERSION
 from lamplighter.core.harness_texts import FORWARDED_NOTE
 from lamplighter.core.pinned import pinned_text
 from lamplighter.core.reductions import reductions_in_force
@@ -52,6 +53,8 @@ def test_a_message_is_saved_with_its_marks_and_both_times() -> None:
         "received_at": "2026-11-26T07:30:02.000Z",
         "job_id": None,
         "repair": None,
+        "channel": None,
+        "skill": None,
     }
 
 
@@ -64,7 +67,7 @@ def test_the_run_saves_each_message_with_the_fields_of_its_row() -> None:
         assert not isinstance(await loop.inbox.accept(arrived), Failure)
         await run_turn(SESSION, SPEC, loop.deps)
         (saved,) = [e for e in await loop.events(SESSION) if e.type == USER_MESSAGE]
-        assert saved.v == 3
+        assert saved.v == READ_VERSION[USER_MESSAGE]
         assert saved.payload == user_message_payload(arrived)
 
     asyncio.run(scenario())
@@ -152,7 +155,7 @@ def test_a_message_saved_by_older_code_reads_as_your_words_seen_when_saved() -> 
         assert not isinstance(read, Failure)
         (event,) = read
         assert (event.v, event.payload) == (
-            3,
+            READ_VERSION[USER_MESSAGE],
             {
                 "text": "Hello.",
                 "outside": False,
@@ -160,6 +163,8 @@ def test_a_message_saved_by_older_code_reads_as_your_words_seen_when_saved() -> 
                 "received_at": AT,
                 "job_id": None,
                 "repair": None,
+                "channel": None,
+                "skill": None,
             },
         )
 

@@ -17,10 +17,15 @@ class Accepted:
 
 @dataclass(frozen=True, slots=True)
 class InboxEntry:
-    """One saved message that has not been routed to a session yet."""
+    """One saved message that has not been routed to a session yet.
+
+    `taken_back` is set when you took the message back before any run read
+    it: it is used up with no run.
+    """
 
     inbox_id: int
     inbound: Inbound
+    taken_back: bool = False
 
 
 class Inbox(Protocol):
@@ -32,7 +37,8 @@ class Inbox(Protocol):
       then may the channel be told that the message arrived.
     - A second `accept` with the same channel and native id writes nothing
       and gives the first row's id, not new. The first copy is the one kept.
-    - `pending` gives every message not yet routed, in the order they arrived.
+    - `pending` gives every message not yet routed, in the order they
+      arrived, each with whether it was taken back.
     - `mark_routed` with the values already saved is a no-op. With other
       values it is `conflict`. An inbox id never given out is `invalid_input`.
     - An inbound message over the size limit is `too_large`, and one that

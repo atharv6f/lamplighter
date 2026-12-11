@@ -65,6 +65,10 @@ class ListedLog:
         later = [event for event in self.events[: self.shown] if event.pos > after_pos]
         return tuple(later[:limit])
 
+    async def head(self) -> int | Failure:
+        self.calls.append("log.head")
+        return max((event.pos for event in self.events[: self.shown]), default=0)
+
     async def append(
         self, session_id: str, events: Sequence[NewEvent], expected_seq: int
     ) -> int | Failure:

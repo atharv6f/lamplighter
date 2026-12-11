@@ -21,6 +21,12 @@ _SOURCE = "command_run"
 # How long the pipe may take to reach its end after the kill. A child that
 # left the group keeps it open for ever, so the wait must have an end.
 _DRAIN_S = 0.3
+# How long a kill may take to end the command before it is sent again.
+# macOS can drop a SIGKILL and still report it sent. It was seen about once
+# in 40,000 cancels, each time while sandbox-exec was still starting the
+# command: the SIGSTOP before it landed, so the process slept for ever. A
+# later SIGKILL ended it each time, so the kill goes on until the reap.
+_KILL_AGAIN_S = 0.1
 _CHUNK = 65_536
 
 type _Why = Literal["exited", "full", "time", "cancel"]
@@ -140,12 +146,13 @@ async def _work(
         why = await _first_of(exited, full, wall_ms, clock, stop)
         _kill_group(process)
         killed = True
-        await exited
+        await _kill_until_reaped(process, exited, clock)
         await _until_set(ended, _DRAIN_S, clock)
     finally:
-        # A cancel of the work itself still kills the group. Once it is
-        # killed and reaped, its id may belong to another group.
-        if not killed:
+        # A cancel of the work itself still kills the group, and kills it
+        # again if a kill was dropped. Once it is killed and reaped, its id
+        # may belong to another group.
+        if not killed or process.returncode is None:
             _kill_group(process)
         _RUNNING.discard(process)
         loop.remove_reader(read_end)
@@ -225,14 +232,34 @@ def _kill_group(process: asyncio.subprocess.Process) -> None:
             return
 
 
+async def _kill_until_reaped(
+    process: asyncio.subprocess.Process, exited: asyncio.Future[int], clock: Clock
+) -> None:
+    # A kill sent again just after the reap, before the loop hears of it,
+    # reaches only what is left of the group: process ids are given out in
+    # turn, so a freed id comes back only after the count wraps.
+    while not await _done_within(exited, _KILL_AGAIN_S, clock):
+        _kill_group(process)
+
+
 async def _until_set(event: asyncio.Event, seconds: float, clock: Clock) -> None:
     waited = asyncio.ensure_future(event.wait())
+    try:
+        await _done_within(waited, seconds, clock)
+    finally:
+        waited.cancel()
+
+
+async def _done_within[T](
+    waited: asyncio.Future[T], seconds: float, clock: Clock
+) -> bool:
+    # Gives whether `waited` ended within the time. It is left running.
     timer = asyncio.ensure_future(clock.sleep(seconds))
     try:
         await asyncio.wait({waited, timer}, return_when=asyncio.FIRST_COMPLETED)
     finally:
-        waited.cancel()
         timer.cancel()
+    return waited.done()
 
 
 def _result(returncode: int | None, why: _Why, capture: _Capture) -> ExecResult:

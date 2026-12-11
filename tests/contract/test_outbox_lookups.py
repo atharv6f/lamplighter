@@ -2,6 +2,7 @@
 up, and the lookups by native id, by approval id and by session."""
 
 import dataclasses
+from typing import Any, cast
 
 import pytest
 
@@ -86,6 +87,7 @@ def test_a_question_and_a_stamped_reply_are_due_with_every_field(
         question(3, dataclasses.replace(ASK, summary="")),
         question(3, dataclasses.replace(ASK, expires_at="tomorrow")),
         dataclasses.replace(reply(3), stamp=dataclasses.replace(STAMP, seen_at="")),
+        dataclasses.replace(reply(3), place=cast(Any, "desk")),
     ],
     ids=[
         "question without its approval",
@@ -96,6 +98,7 @@ def test_a_question_and_a_stamped_reply_are_due_with_every_field(
         "empty summary",
         "expiry not a saved time",
         "stamp time not a saved time",
+        "place neither Mac nor phone",
     ],
 )
 def test_a_message_that_breaks_the_rules_of_its_kind_is_refused(
@@ -233,3 +236,32 @@ def test_the_rows_of_a_session_say_where_each_stands_oldest_first(
         ),
     )
     assert run(outbox.rows_of("sess-c")) == ()
+
+
+def test_a_row_never_enqueued_is_none(outbox: Outbox) -> None:
+    assert run(outbox.row(out_id_for("sess-a", 1))) is None
+    ok(run(outbox.enqueue(reply(1))))
+    assert run(outbox.row(out_id_for("sess-a", 2))) is None
+
+
+def test_a_row_is_found_pending_then_sent_beside_another(outbox: Outbox) -> None:
+    other = reply(1, session="sess-b")
+    first = reply(1)
+    ok(run(outbox.enqueue(other)))
+    ok(run(outbox.enqueue(first)))
+    found = run(outbox.row(first.out_id))
+    assert isinstance(found, OutboxRow), found
+    assert (found.state, found.sent_at) == ("pending", None)
+    ok(run(outbox.start_send(first.out_id)))
+    ok(run(outbox.mark_sent(first.out_id, RECEIPT)))
+    sent = run(outbox.row(first.out_id))
+    assert isinstance(sent, OutboxRow), sent
+    assert sent.state == "sent" and sent.sent_at is not None
+    assert run(outbox.rows_of("sess-a")) == (sent,)
+
+
+@pytest.mark.parametrize("place", ["mac", "phone"])
+def test_a_row_keeps_the_place_it_names(outbox: Outbox, place: str) -> None:
+    placed = dataclasses.replace(reply(1), kind="notice", place=place)
+    ok(run(outbox.enqueue(placed)))
+    assert [out.place for out in due(outbox)] == [place]
