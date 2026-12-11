@@ -472,6 +472,9 @@ class LosingResults:
     async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
         return await self.inner.tail(after_pos, limit)
 
+    async def head(self) -> int | Failure:
+        return await self.inner.head()
+
 
 def test_a_call_interrupted_again_and_again_is_warned_before_it_is_stopped() -> None:
     async def scenario() -> None:

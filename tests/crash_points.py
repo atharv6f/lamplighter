@@ -121,11 +121,11 @@ WRITES: tuple[Write, ...] = (
 )
 
 READS: Mapping[str, frozenset[str]] = {
-    "EventLog": frozenset({"read", "sessions", "tail"}),
+    "EventLog": frozenset({"read", "sessions", "tail", "head"}),
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of"}),
     "BlobStore": frozenset({"get", "exists"}),
-    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of"}),
+    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of", "row"}),
     "Conversations": frozenset({"current"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
@@ -143,6 +143,7 @@ READS: Mapping[str, frozenset[str]] = {
             "ended_between",
             "of_session",
             "newest_ok",
+            "skips",
         }
     ),
     # A check reads the work folder and changes nothing, and its verdict

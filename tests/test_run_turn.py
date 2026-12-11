@@ -448,6 +448,9 @@ class FailingLog:
     async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
         return await self.inner.tail(after_pos, limit)
 
+    async def head(self) -> int | Failure:
+        return await self.inner.head()
+
 
 def test_a_failing_append_is_returned_and_the_next_call_carries_on() -> None:
     async def scenario() -> None:
@@ -620,6 +623,9 @@ class FailingOutbox:
 
     async def rows_of(self, session_id: str) -> tuple[OutboxRow, ...] | Failure:
         return await self.inner.rows_of(session_id)
+
+    async def row(self, out_id: str) -> OutboxRow | None | Failure:
+        return await self.inner.row(out_id)
 
 
 def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:

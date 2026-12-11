@@ -164,6 +164,19 @@ class SqliteEventLog:
             return rows
         return self._events(rows)
 
+    async def head(self) -> int | Failure:
+        """Give the newest position given out so far, or 0."""
+
+        # The table's counter keeps the highest position ever given out, so
+        # the answer never goes back when a delete removes the newest rows.
+        def body(connection: sqlite3.Connection) -> int:
+            found = connection.execute(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'events'"
+            ).fetchone()
+            return 0 if found is None else found[0]
+
+        return read(self._connection, _SOURCE, body)
+
     def _events(self, rows: list[Any]) -> tuple[Event, ...] | Failure:
         events: list[Event] = []
         for row in rows:

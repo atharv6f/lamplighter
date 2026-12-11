@@ -2,7 +2,7 @@
 
 import dataclasses
 import sqlite3
-from typing import cast
+from typing import Any, cast
 
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read, write
@@ -219,16 +219,33 @@ class SqliteOutbox:
         )
         if isinstance(rows, Failure):
             return rows
-        return tuple(
-            OutboxRow(
-                out_id=out_id,
-                state=cast(OutboxState, state),
-                reason=reason,
-                enqueued_at=enqueued_at,
-                sent_at=sent_at,
-            )
-            for out_id, state, reason, enqueued_at, sent_at in rows
+        return tuple(_outbox_row(row) for row in rows)
+
+    async def row(self, out_id: str) -> OutboxRow | None | Failure:
+        """Give where one message stands, or None when it was never enqueued."""
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT out_id, state, reason, enqueued_at, sent_at FROM outbox"
+                " WHERE out_id = ?",
+                (out_id,),
+            ).fetchone(),
         )
+        if isinstance(found, Failure) or found is None:
+            return found
+        return _outbox_row(found)
+
+
+def _outbox_row(row: tuple[Any, ...]) -> OutboxRow:
+    out_id, state, reason, enqueued_at, sent_at = row
+    return OutboxRow(
+        out_id=out_id,
+        state=cast(OutboxState, state),
+        reason=reason,
+        enqueued_at=enqueued_at,
+        sent_at=sent_at,
+    )
 
 
 _END_STATES = ("sent", "given_up")

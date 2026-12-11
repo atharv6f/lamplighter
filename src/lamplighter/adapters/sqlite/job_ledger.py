@@ -9,6 +9,7 @@ from lamplighter.ports import (
     END_STATES,
     DeliverTo,
     Failure,
+    JobSkip,
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
@@ -199,6 +200,19 @@ class SqliteJobLedger:
         if isinstance(found, Failure) or found is None:
             return found
         return _row(found)
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        """Give every due time you asked to skip, by job id, then due time."""
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT job_id, due_at FROM job_skips ORDER BY job_id, due_at"
+            ).fetchall(),
+        )
+        if isinstance(found, Failure):
+            return found
+        return tuple(JobSkip(job_id=job_id, due_at=due_at) for job_id, due_at in found)
 
 
 def _values(row: OccurrenceRow) -> tuple[object, ...]:

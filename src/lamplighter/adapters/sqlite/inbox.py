@@ -60,19 +60,23 @@ class SqliteInbox:
             self._connection,
             _SOURCE,
             lambda connection: connection.execute(
-                "SELECT inbox_id, inbound FROM inbox"
+                "SELECT inbox_id, inbound, taken_back FROM inbox"
                 " WHERE routed_session_id IS NULL ORDER BY inbox_id"
             ).fetchall(),
         )
         if isinstance(rows, Failure):
             return rows
         entries: list[InboxEntry] = []
-        for inbox_id, text in rows:
+        for inbox_id, text, taken_back in rows:
             try:
                 inbound = from_stored(Inbound, read_saved_json(text))
             except ValueError:
                 return damaged(f"The inbox row {inbox_id} does not fit.", _SOURCE)
-            entries.append(InboxEntry(inbox_id=inbox_id, inbound=inbound))
+            entries.append(
+                InboxEntry(
+                    inbox_id=inbox_id, inbound=inbound, taken_back=bool(taken_back)
+                )
+            )
         return tuple(entries)
 
     async def mark_routed(
