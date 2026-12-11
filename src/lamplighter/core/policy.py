@@ -8,6 +8,7 @@ from typing import Literal
 from lamplighter.core.shell_words import command_matches, shell_words
 from lamplighter.core.sub_run_kinds import READ_PAGES
 from lamplighter.ports import Action, ActionClass, FrozenPath
+from lamplighter.ports.owner_records import PermissionMode
 
 type Verdict = Literal["allow", "ask", "deny"]
 # A decision may also skip the action: a shadow run's change is recorded
@@ -35,6 +36,10 @@ TOO_LONG_TO_SHOW = "too_long_to_show"
 # A call whose server asked you to confirm it always asks, with the
 # server's question, whatever the table says. Only a refusal stands.
 SERVER_ASKS = "server_asks"
+# The session's mode: read only refuses every change, and ask asks before
+# each change the table allows.
+MODE_READ_ONLY = "mode_read_only"
+MODE_ASK = "mode_ask"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
@@ -50,6 +55,8 @@ RESERVED_IDS = (
     APPROVAL_MISMATCH,
     TOO_LONG_TO_SHOW,
     SERVER_ASKS,
+    MODE_READ_ONLY,
+    MODE_ASK,
 )
 _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
 # The file tools never need to change git's own files, and a line planted
@@ -101,7 +108,8 @@ class PolicyContext:
     may read and not change, and is empty outside one. `sub_run_kind` is
     the kind of the sub-run whose child makes the call, or None outside
     one. `shadow` says the run is a rehearsal of a candidate config, in
-    which nothing is changed or sent.
+    which nothing is changed or sent. `mode` is the session's permission
+    mode in force.
     """
 
     tainted: bool
@@ -112,6 +120,7 @@ class PolicyContext:
     frozen: tuple[FrozenPath, ...] = ()
     sub_run_kind: str | None = None
     shadow: bool = False
+    mode: PermissionMode = "auto"
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +139,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     and so is a file tool's change to a frozen one and an outward action
     in a private session. In a shadow run a change or an outward action is
     skipped. A standing action whose marks are not the session's is
-    refused. Then the table gives its answer. In a tainted session, an
+    refused. Then the table gives its answer, and the session's mode is
+    applied to it: under `read_only` a change is refused, and under `ask` a
+    change the table allows asks. In a tainted session, an
     action others can see that the table allows or asks about asks as
     `tainted_outward`, so its question always says why.
     A standing one the table allows or asks about always asks. No table can
@@ -160,28 +171,44 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "a proposed job or skill must carry this session's private and outside"
             " marks",
         )
-    found = _from_table(action, rules)
+    table = _from_table(action, rules)
+    found = _moded(table, action, context.mode)
+    if found.decision == "deny":
+        return found
     reader = context.sub_run_kind == READ_PAGES
     spared = reader and action.action_class == "read"
-    if (
-        action.seen_by_others
-        and context.tainted
-        and found.decision != "deny"
-        and not spared
-    ):
+    if action.seen_by_others and context.tainted and not spared:
         return Decision(
             "ask",
             TAINTED_OUTWARD,
             "this session has read text from outside, and others can see what"
             " this call sends",
         )
-    if context.standing and found.decision != "deny":
+    if context.standing:
         return _standing_ask(context)
-    if reader and action.action_class != "read" and found.decision == "allow":
+    # The table's own answer, so a reader's change asks with its own words
+    # under the mode `ask` too.
+    if reader and action.action_class != "read" and table.decision == "allow":
         return Decision(
             "ask", READER_CHANGE, "a reader asks before each step that can act as you"
         )
     return found
+
+
+def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
+    # A read is never changed: every mode may read.
+    if action.action_class == "read" or mode == "auto":
+        return table
+    if mode == "read_only":
+        return Decision("deny", MODE_READ_ONLY, READ_ONLY_REASON)
+    if table.decision == "allow":
+        return Decision("ask", MODE_ASK, "this session's mode asks before each change")
+    return table
+
+
+# Said when a change is refused in a read-only session, also one you said
+# yes to before the mode changed.
+READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:

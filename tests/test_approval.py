@@ -6,7 +6,8 @@ from datetime import timedelta
 import pytest
 
 from lamplighter.core import TurnEnd, Waiting, harness_texts
-from lamplighter.core.policy import TAINTED_OUTWARD, Rule
+from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION
+from lamplighter.core.policy import MODE_ASK, MODE_READ_ONLY, TAINTED_OUTWARD, Rule
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     closed_text,
@@ -16,12 +17,15 @@ from lamplighter.core.question import (
 from lamplighter.ports import (
     ApprovalAsk,
     Event,
+    Failure,
     JsonObject,
+    NewEvent,
     Outbound,
     closed_out_id,
     event_id_for,
     inbound_event_id,
     out_id_for,
+    side_log_id,
     utc_text,
 )
 from tests.kill_kit import Killed
@@ -388,6 +392,83 @@ def test_a_call_that_changed_after_the_yes_is_refused() -> None:
         "the call changed after it was approved",
     )
     assert scene.world.texts == {}
+
+
+async def mode_set(scene: Scene, to: str, was: str | None) -> None:
+    """Save a change of the session's mode in its side log, as the app would."""
+    payload: JsonObject = {
+        "session": SESSION,
+        "to": to,
+        "was": was,
+        "by": "you",
+        "client": "made-up client",
+    }
+    side = side_log_id(SESSION)
+    held = await scene.loop.deps.log.read(side, 0)
+    assert not isinstance(held, Failure)
+    change = NewEvent(
+        MODE_CHANGED, READ_VERSION[MODE_CHANGED], payload, now_text(scene)
+    )
+    saved = await scene.loop.deps.log.append(side, [change], len(held))
+    assert not isinstance(saved, Failure)
+
+
+def test_a_change_in_a_read_only_session_is_refused_without_a_question() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await mode_set(scene, "read_only", None)
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    events = acted(scene, body)
+    (result,) = results(events)
+    assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
+    assert of_type(events, "approval_asked") == []
+    assert scene.world.texts == {}
+
+
+def test_a_change_in_an_ask_session_asks_where_the_table_allows_it() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await mode_set(scene, "ask", None)
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(), Waiting)
+
+    (asked_event,) = of_type(acted(scene, body), "approval_asked")
+    assert asked_event.payload["rule_id"] == MODE_ASK
+
+
+def test_a_yes_given_before_the_mode_became_read_only_runs_nothing() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "yes", now_text(scene)))
+        await mode_set(scene, "read_only", "auto")
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    # The yes stays in the record as given, and the call is refused.
+    (answered,) = of_type(events, "approval_answered")
+    assert answered.payload["answer"] == "yes"
+    (result,) = results(events)
+    assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
+    assert scene.world.texts == {}
+
+
+def test_a_mode_changed_back_to_auto_runs_as_the_table_says() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await mode_set(scene, "read_only", None)
+        await mode_set(scene, "auto", "read_only")
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    acted(scene, body)
+    assert scene.world.texts == {"notes": "made-up"}
 
 
 def summary_with(text: str) -> str:
