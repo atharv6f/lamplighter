@@ -18,7 +18,8 @@ type OccurrenceState = Literal[
     "skipped",
     "expired",
 ]
-type OccurrenceMode = Literal["on_time", "catch_up"]
+# `by_hand` is a run you started yourself, at the moment you asked.
+type OccurrenceMode = Literal["on_time", "catch_up", "by_hand"]
 
 UNSETTLED: tuple[OccurrenceState, ...] = ("running", "waiting")
 END_STATES: tuple[OccurrenceState, ...] = (
@@ -29,7 +30,8 @@ END_STATES: tuple[OccurrenceState, ...] = (
     "skipped",
     "expired",
 )
-SKIP_REASONS = ("collapsed", "overlap", "too_late")
+# `you` is a due time you asked to skip.
+SKIP_REASONS = ("collapsed", "overlap", "too_late", "you")
 # The reason of a claimed row skipped by its wake test.
 NOTHING_NEW = "nothing_new"
 # The hash a row gives a check or a wake test whose file was not there at
@@ -46,6 +48,14 @@ SETTLED_STATES: tuple[OccurrenceState, ...] = (
     "refused",
     "expired",
 )
+
+
+@dataclass(frozen=True, slots=True)
+class JobSkip:
+    """A due time of a job that you asked to skip, before it came."""
+
+    job_id: str
+    due_at: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +105,7 @@ class JobLedger(Protocol):
       is given twice in one call, makes the whole call a `conflict`, and
       nothing of it is written.
     - A tick writes a row only as `running`, claimed with its mode and
-      session, or as `skipped`, with one of its three reasons. Any other
+      session, or as `skipped`, with one of its four reasons. Any other
       row is `invalid_input`, and nothing of the call is written.
     - A move to the state the row already has changes nothing and succeeds,
       an end state included, so two callers that settle the same row do
@@ -119,6 +129,9 @@ class JobLedger(Protocol):
       its state now, or None when no row names that session.
     - `newest_ok` gives the job's row in `ok` with the newest `due_at`, or
       None when the job has none. A job has one row for each due time.
+    - `skips` gives every due time you asked to skip, by job id, then due
+      time. Skips are saved with the act that asks for them, not through
+      this port.
     - An expected failure is returned, never raised.
     """
 
@@ -171,6 +184,10 @@ class JobLedger(Protocol):
 
     async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
         """Give the job's newest row that ended `ok`, or None when none did."""
+        ...
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        """Give every due time you asked to skip, by job id, then due time."""
         ...
 
 

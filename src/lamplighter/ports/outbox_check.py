@@ -4,6 +4,7 @@ from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.outbound import ApprovalAsk, DeliveryReceipt, Outbound, Stamp
+from lamplighter.ports.owner_records import PLACE_VALUES
 from lamplighter.ports.value_rules import (
     is_channel,
     is_hash,
@@ -76,6 +77,8 @@ def _outbound_problem(out: Outbound) -> str | None:
         return "An approval request, and only one, carries its approval."
     if out.stamp is not None and out.kind != "reply":
         return "Only a reply carries a stamp."
+    if out.place is not None and out.place not in PLACE_VALUES:
+        return "place must be mac, phone or None."
     problem = _approval_problem(out.approval) or _stamp_problem(out.stamp)
     if problem is not None:
         return problem

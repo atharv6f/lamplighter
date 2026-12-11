@@ -33,6 +33,7 @@ from lamplighter.ports import (
     JsonObject,
     PullHeads,
 )
+from tests.child_env import given_env
 from tests.contract.remotes import remote_with_a_pull
 from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
@@ -183,7 +184,7 @@ def test_a_create_fills_the_cache_from_the_base_outside_a_wall(shop: UvShop) -> 
     assert env["UV_PROJECT_ENVIRONMENT"] == str(place / "venv")
     assert env["UV_PYTHON_DOWNLOADS"] == "never"
     # Nothing of the harness's own environment, and no offline switch.
-    assert set(env) - {"PWD", "SHLVL", "_"} == {
+    assert set(given_env(env)) - {"PWD", "SHLVL", "_"} == {
         "PATH",
         "HOME",
         "LC_ALL",

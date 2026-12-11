@@ -44,6 +44,9 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
         " Its outcome is unknown."
     )
     assert texts.not_run("wait") == "wait was not run, because the run ended first."
+    assert texts.session_deleted("/made/up/a1b2c3d4-r0000001") == (
+        "A session was deleted. Its export is in /made/up/a1b2c3d4-r0000001."
+    )
     assert texts.DID_NOT_STOP == "It did not stop when asked and may still be running."
     assert texts.tool_failed("wait", "timeout", "Too slow.") == (
         "wait failed (timeout): Too slow."

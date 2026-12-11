@@ -53,6 +53,17 @@ def read_session(store: Path, session: str) -> tuple[Event, ...]:
     )
 
 
+def session_ids(store: Path) -> tuple[str, ...]:
+    """Give the id of every session in the store, a sub-run's child's too."""
+    infos = _read(
+        store,
+        lambda connection: SqliteEventLog(
+            connection, UPCASTERS, MOST_RECORD_BYTES
+        ).sessions(None),
+    )
+    return tuple(info.session_id for info in infos)
+
+
 def job_rows(store: Path, job_id: str) -> list[OccurrenceRow]:
     """Give the job's rows of the run ledger, oldest first."""
     rows = _read(

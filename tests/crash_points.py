@@ -118,15 +118,30 @@ WRITES: tuple[Write, ...] = (
     # The undo of a connector change: a call that leaves this Mac. The
     # service makes it when it carries out an undo you said yes to.
     Write("Compensator", "compensate", "compensator"),
+    # The owner link saves each act of yours, with the change it makes, in
+    # one transaction; a note saves an act whose change is a file; the sweep
+    # drops old acts.
+    Write("ActStore", "save", "acts"),
+    Write("ActStore", "note", "acts"),
+    Write("ActStore", "drop_before", "acts"),
+    # Long work saves how far it has come and how it ended; a new process
+    # fails the work its last one left running.
+    Write("OperationStore", "progress", "operations"),
+    Write("OperationStore", "end", "operations"),
+    Write("OperationStore", "fail_running", "operations"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
-    "EventLog": frozenset({"read", "sessions", "tail"}),
+    "EventLog": frozenset({"read", "sessions", "tail", "head"}),
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of"}),
     "BlobStore": frozenset({"get", "exists"}),
-    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of"}),
+    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of", "row"}),
     "Conversations": frozenset({"current"}),
+    "ProofCheck": frozenset({"signed"}),
+    "ActStore": frozenset({"find"}),
+    "FolderStore": frozenset({"all"}),
+    "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
     "ToolProvider": frozenset({"list_tools", "plan", "check", "target"}),
@@ -143,6 +158,7 @@ READS: Mapping[str, frozenset[str]] = {
             "ended_between",
             "of_session",
             "newest_ok",
+            "skips",
         }
     ),
     # A check reads the work folder and changes nothing, and its verdict

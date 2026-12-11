@@ -61,6 +61,10 @@ class RedactingEventLog:
         """Give what `inner` gives, each payload scrubbed."""
         return self._scrubbed(await self._inner.tail(after_pos, limit))
 
+    async def head(self) -> int | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.head()
+
     def _scrubbed(
         self, events: tuple[Event, ...] | Failure
     ) -> tuple[Event, ...] | Failure:
