@@ -12,11 +12,11 @@ permissions:
 jobs:
   wall-probe:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        copy: [a, b]
+        copy: [a, b, c]
     env:
       UV_PYTHON: /opt/homebrew/opt/python@3.13/bin/python3.13
     steps:
@@ -24,17 +24,14 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: brew install python@3.13 sqlite
       - run: uv sync --locked
-      - name: first tests, ten times
+      - name: the wall job's own command, eight times
         run: |
           fails=0
-          for pass in 1 2 3 4 5 6 7 8 9 10; do
+          for pass in 1 2 3 4 5 6 7 8; do
             echo "=== pass $pass $(date -u +%T)"
             uv run pytest -v -p no:cacheprovider -m "sandbox and not crash" \
-              tests/contract/test_executor.py tests/contract/test_secret_store.py \
-              tests/contract/test_wall_processes.py tests/crash/test_chat_kills.py \
-              tests/test_coding_wall_rules.py tests/test_server_wall_mac.py \
               -o faulthandler_timeout=150 -o faulthandler_exit_on_timeout=true \
-              --durations=5 || { fails=$((fails+1)); echo "=== pass $pass FAILED"; \
+              || { fails=$((fails+1)); echo "=== pass $pass FAILED"; \
               ps -axo pid,ppid,pgid,stat,etime,command | grep -v ' /System/\| /usr/libexec/\| /usr/sbin/' | tail -40; }
           done
           echo "=== failed passes: $fails"
