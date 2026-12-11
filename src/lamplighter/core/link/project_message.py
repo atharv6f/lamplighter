@@ -13,7 +13,13 @@ from lamplighter.core.link.project_session import (
     waiting_session,
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
-from lamplighter.ports import Event, Inbound, inbound_event_id, out_id_for
+from lamplighter.ports import (
+    Event,
+    Inbound,
+    InboxEntry,
+    inbound_event_id,
+    out_id_for,
+)
 from lamplighter.ports import owner_records as records
 
 
@@ -83,6 +89,15 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
     )
     change = records.ItemChange(session=session.id, item=reply)
     return Folded(fold, (change,), True)
+
+
+def is_waiting(entry: InboxEntry) -> bool:
+    """Say whether an inbox row is a message that waits for a run.
+
+    A row taken back waits for nothing, and a command or a typed answer
+    is not a message: an answer leaves its session asking.
+    """
+    return entry.inbound.kind == "message" and not entry.taken_back
 
 
 def waiting_message(

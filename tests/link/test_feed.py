@@ -14,17 +14,14 @@ from lamplighter.app.link.feed import BATCH, KEEP_UP_S, Feed, FeedParts
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.link import Outside, ServiceNow, SessionFold
 from lamplighter.ports import (
-    USER_MESSAGE,
     Event,
     EventLog,
     Failure,
-    NewEvent,
     ToolCallPart,
-    inbound_event_id,
 )
 from lamplighter.ports import owner_records as records
 from tests.fake_clock import FakeClock
-from tests.link.feeds import StillClock
+from tests.link.feeds import StillClock, save_made
 from tests.link.made_events import SESSION, Log
 
 OTHER = "o" * 64
@@ -70,23 +67,7 @@ class World:
         return made
 
     async def save(self, *events: Event) -> None:
-        for event in events:
-            # Only a user message carries its own id; the log makes the rest.
-            own_id = (
-                inbound_event_id("telegram", f"n{event.pos}")
-                if event.type == USER_MESSAGE
-                else None
-            )
-            new = NewEvent(
-                type=event.type,
-                v=event.v,
-                payload=event.payload,
-                at=event.at,
-                run_id=event.run_id,
-                event_id=own_id,
-            )
-            saved = await self.log.append(event.session_id, [new], event.seq - 1)
-            assert saved == event.seq, saved
+        await save_made(self.log, *events)
 
     async def _outside(
         self, session_id: str, own: Sequence[Event]

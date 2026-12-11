@@ -17,6 +17,7 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.in_memory import InMemoryInbox
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog
 from lamplighter.app.link import (
     ActRow,
@@ -261,7 +262,9 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
     reading = [False]
     saves: list[None] = []
     log = SqliteEventLog(connection, {}, LIMIT)
-    context = LinkContext(log=log, status=_no_status, feed=quiet_feed(log))
+    context = LinkContext(
+        log=log, status=_no_status, inbox=InMemoryInbox(200_000), feed=quiet_feed(log)
+    )
     acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
     parts = RunnerParts(
         acts=acts,

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from lamplighter.app.link import PROOFS, Feed, FeedParts
 from lamplighter.core import Wake
 from lamplighter.core.link import Outside, ServiceNow
-from lamplighter.ports import Event, EventLog
+from lamplighter.ports import USER_MESSAGE, Event, EventLog, NewEvent, inbound_event_id
 from tests.fake_clock import FakeClock
 
 
@@ -41,3 +41,27 @@ def quiet_feed(log: EventLog, place: int = 0, wake: Wake | None = None) -> Feed:
         service_now=service_now,
     )
     return Feed(parts, place)
+
+
+async def save_made(log: EventLog, *events: Event) -> None:
+    """Save made-up events as a writer would, each at its own seq.
+
+    The log gives each its `pos`, in the order saved. Only a user message
+    carries its own id, made from its session and seq.
+    """
+    for event in events:
+        own_id = (
+            inbound_event_id("telegram", f"{event.session_id}-{event.seq}")
+            if event.type == USER_MESSAGE
+            else None
+        )
+        new = NewEvent(
+            type=event.type,
+            v=event.v,
+            payload=event.payload,
+            at=event.at,
+            run_id=event.run_id,
+            event_id=own_id,
+        )
+        saved = await log.append(event.session_id, [new], event.seq - 1)
+        assert saved == event.seq, saved

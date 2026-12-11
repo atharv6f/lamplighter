@@ -133,6 +133,8 @@ def service_link(world: ServiceWorld) -> LinkService:
         owner=OwnerFacts(zone=None, phone_paired=False),
         other_version="The service runs a different version of this program.",
     )
-    context = LinkContext(log=loop.log, status=status, feed=quiet_feed(loop.log))
+    context = LinkContext(
+        log=loop.log, status=status, inbox=loop.inbox, feed=quiet_feed(loop.log)
+    )
     runner = runner_without_acts(context)
     return LinkService(context, facts, built_capabilities(), runner)

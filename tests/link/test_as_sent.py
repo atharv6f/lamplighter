@@ -182,5 +182,11 @@ def test_an_ended_run_is_not_working_and_an_open_question_is_asking() -> None:
     assert now_of(_service(carried=True), [asking]).states == {SESSION: "asking"}
 
 
-def test_a_fold_before_its_session_s_first_event_names_no_state() -> None:
-    assert now_of(_service(), [new_fold(SESSION, Outside())]).states == {}
+def test_a_session_before_its_first_event_has_the_state_of_its_waiting_message() -> (
+    None
+):
+    unstarted = new_fold(SESSION, Outside())
+    assert now_of(_service(waiting=True), [unstarted]).states == {SESSION: "waiting"}
+    assert now_of(_service(safe=True, waiting=True), [unstarted]).states == {
+        SESSION: "kept"
+    }

@@ -16,8 +16,9 @@ READS: Mapping[str, ReadHandler] = {**link.READS}
 
 ACTS: Mapping[str, ActRow] = {}
 
-# The link service answers `link.hello` itself, so it counts as handled.
-_ANSWERED = frozenset({"link.hello", *READS, *ACTS})
+# The link service answers `link.hello` itself, and each connection opens
+# and closes its own watch, so these count as handled.
+_ANSWERED = frozenset({"link.hello", "watch.open", "watch.close", *READS, *ACTS})
 
 
 def built_capabilities() -> tuple[str, ...]:

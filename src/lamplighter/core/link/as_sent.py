@@ -47,13 +47,10 @@ class ServiceNow:
 def now_of(service: ServiceNow, folds: Iterable[SessionFold]) -> Now:
     """Give the state now of each session these folds hold, for the records sent.
 
-    A fold before its session's first event names no session, and so no
-    record of it is sent.
+    A session before its first event has a state too: its message waits.
     """
     states: dict[records.SessionId, records.SessionState] = {
-        fold.session_id: _state_of(service, fold)
-        for fold in folds
-        if fold.session is not None
+        fold.session_id: _state_of(service, fold) for fold in folds
     }
     return Now(states=states, proofs=service.proofs)
 

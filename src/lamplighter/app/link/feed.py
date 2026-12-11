@@ -12,23 +12,19 @@ hears after joining starts past it.
 """
 
 import asyncio
-import heapq
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.chat_session import Wake
-from lamplighter.core.link import (
-    SIDE_LOG_TYPES,
-    Outside,
-    ServiceNow,
-    SessionFold,
-    as_sent,
-    fold,
-    new_fold,
-    now_of,
+from lamplighter.app.link.folding import (
+    FoldedBatch,
+    OutsideLookup,
+    built_fold,
+    fold_batch,
 )
-from lamplighter.ports import Clock, Event, EventLog, Failure, side_log_id
+from lamplighter.core.chat_session import Wake
+from lamplighter.core.link import ServiceNow, SessionFold, as_sent, now_of
+from lamplighter.ports import Clock, Event, EventLog, Failure
 from lamplighter.ports import owner_records as records
 
 # How many events one read of the log takes. A longer run of new events
@@ -60,7 +56,7 @@ class FeedParts:
     log: EventLog
     wake: Wake
     clock: Clock
-    outside: Callable[[str, Sequence[Event]], Awaitable[Outside | Failure]]
+    outside: OutsideLookup
     service_now: Callable[[], Awaitable[ServiceNow | Failure]]
 
 
@@ -85,9 +81,19 @@ class Feed:
         self._waiters: dict[str, list[_Waiter]] = {}
 
     @property
+    def parts(self) -> FeedParts:
+        """What the feed reads and asks, which a watch catching up reads too."""
+        return self._parts
+
+    @property
     def place(self) -> int:
         """The `pos` of the newest event the feed has handed to its listeners."""
         return self._place
+
+    @property
+    def listeners(self) -> int:
+        """How many listeners hear the feed now."""
+        return len(self._listeners)
 
     def join(self, listener: Listener) -> None:
         """Give `listener` every message from the next batch on."""
@@ -119,21 +125,22 @@ class Feed:
             return events
         if not events and self._keep_up() is None:
             return False
-        folded = await self._folded(events)
-        if isinstance(folded, Failure):
-            return folded
-        folds, messages = folded
-        service = await self._parts.service_now()
+        parts = self._parts
+        batch = await fold_batch(events, self._folds, parts.log, parts.outside)
+        if isinstance(batch, Failure):
+            return batch
+        service = await parts.service_now()
         if isinstance(service, Failure):
             return service
-        self._hand_on(events, folds, messages, service)
+        self._hand_on(events, batch, service)
         return len(events) == BATCH
 
     async def fold_of(self, session_id: str) -> SessionFold | Failure:
         """Give a session's fold as of the feed's place, built from the log if new."""
         while (kept := self._folds.get(session_id)) is None:
             place = self._place
-            built = await self._built(session_id, place + 1)
+            parts = self._parts
+            built = await built_fold(parts.log, parts.outside, session_id, place + 1)
             if isinstance(built, Failure):
                 return built
             # A step that ended while the fold was read may have left it
@@ -167,52 +174,19 @@ class Feed:
             self._forget(session_id, waiter)
         return waiter.found.done()
 
-    async def _folded(
-        self, events: Sequence[Event]
-    ) -> tuple[dict[str, SessionFold], list[records.WatchChangesParams]] | Failure:
-        # The batch's folds and messages, kept apart from the feed's own
-        # until the batch is handed on whole.
-        folds: dict[str, SessionFold] = {}
-        messages: list[records.WatchChangesParams] = []
-        for event in events:
-            session_id = _session_of(event)
-            if session_id is None:
-                _unplaced(event)
-                continue
-            state = folds.get(session_id) or self._folds.get(session_id)
-            if state is None or _starts(state, event):
-                # A fold made before the session started, from its side log
-                # alone, is built again at the session's first own event, so
-                # the look outside sees what the session's own events say.
-                state = await self._built(session_id, event.pos)
-                if isinstance(state, Failure):
-                    return state
-            after = fold(state, event)
-            if not after.placed:
-                _unplaced(event)
-            folds[session_id] = after.fold
-            if after.changes:
-                messages.append(
-                    records.WatchChangesParams(
-                        pos=event.pos, at=event.at, changes=after.changes
-                    )
-                )
-        return folds, messages
-
     def _hand_on(
-        self,
-        events: Sequence[Event],
-        folds: Mapping[str, SessionFold],
-        messages: Sequence[records.WatchChangesParams],
-        service: ServiceNow,
+        self, events: Sequence[Event], batch: FoldedBatch, service: ServiceNow
     ) -> None:
         # One step with no `await`: the folds, the place and every message
         # move together, as the file's docstring says.
+        for event in batch.unplaced:
+            _unplaced(event)
+        folds = batch.folds
         now = now_of(service, folds.values())
         self._folds.update(folds)
         if events:
             self._place, self._place_at = events[-1].pos, events[-1].at
-        for message in messages:
+        for message in batch.messages:
             changes = tuple(as_sent(change, now) for change in message.changes)
             self._send(
                 records.WatchChangesParams(
@@ -252,42 +226,6 @@ class Feed:
             waiting.remove(waiter)
         if not waiting:
             self._waiters.pop(session_id, None)
-
-    async def _built(self, session_id: str, before: int) -> SessionFold | Failure:
-        # The session's fold from its own events and its side log's, read
-        # together in `pos` order, up to the event at `before`.
-        own = await self._parts.log.read(session_id, 0)
-        if isinstance(own, Failure):
-            return own
-        side = await self._parts.log.read(side_log_id(session_id), 0)
-        if isinstance(side, Failure):
-            return side
-        outside = await self._parts.outside(session_id, own)
-        if isinstance(outside, Failure):
-            return outside
-        state = new_fold(session_id, outside)
-        for event in heapq.merge(own, side, key=lambda event: event.pos):
-            if event.pos >= before:
-                break
-            state = fold(state, event).fold
-        return state
-
-
-def _starts(state: SessionFold, event: Event) -> bool:
-    # The session's own first event, met by a fold that holds only what its
-    # side log said before it.
-    return state.session is None and event.session_id == state.session_id
-
-
-def _session_of(event: Event) -> str | None:
-    # An event of a side log names its session in its payload, and the
-    # side log must be that session's. Any other event is of its stream.
-    if event.type not in SIDE_LOG_TYPES:
-        return event.session_id
-    named = event.payload.get("session")
-    if isinstance(named, str) and side_log_id(named) == event.session_id:
-        return named
-    return None
 
 
 def _unplaced(event: Event) -> None:

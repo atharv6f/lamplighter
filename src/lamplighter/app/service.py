@@ -123,6 +123,7 @@ from lamplighter.core.link import (
     Challenges,
     Outside,
     ServiceNow,
+    is_waiting,
     outside_of,
 )
 from lamplighter.ports import (
@@ -570,6 +571,7 @@ class _Service:
         context = LinkContext(
             log=log,
             status=lambda: self._link_status(safe),
+            inbox=self._opened.stores.inbox,
             feed=Feed(feed_parts, place),
         )
         runner_parts = RunnerParts(
@@ -593,12 +595,12 @@ class _Service:
 
     async def _service_now(self, safe: bool) -> ServiceNow | Failure:
         # A row not routed yet names, as its conversation, the session it
-        # will be saved to. A row taken back waits for nothing.
+        # will be saved to.
         pending = await self._opened.stores.inbox.pending()
         if isinstance(pending, Failure):
             return pending
         waiting = frozenset(
-            entry.inbound.conversation for entry in pending if not entry.taken_back
+            entry.inbound.conversation for entry in pending if is_waiting(entry)
         )
         return ServiceNow(
             safe=safe,

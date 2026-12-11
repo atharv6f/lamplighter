@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 import pytest
 
 from lamplighter.adapters import NotifyingLog
-from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
 from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
@@ -60,7 +60,9 @@ async def _status() -> Status | Failure:
 
 def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
-    context = LinkContext(log=log, status=status, feed=quiet_feed(log))
+    context = LinkContext(
+        log=log, status=status, inbox=InMemoryInbox(200_000), feed=quiet_feed(log)
+    )
     runner = runner_without_acts(context)
     return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
 
@@ -259,7 +261,9 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
             return MADE_UP_FAILURE
 
     log = FailingTail({}, 200_000)
-    context = LinkContext(log=log, status=_status, feed=quiet_feed(log))
+    context = LinkContext(
+        log=log, status=_status, inbox=InMemoryInbox(200_000), feed=quiet_feed(log)
+    )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
     )
@@ -273,7 +277,12 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
 def test_the_feed_runs_while_the_link_does_and_stops_with_it() -> None:
     wake = Wake()
     log = NotifyingLog(InMemoryEventLog({}, 200_000), wake.wake)
-    context = LinkContext(log=log, status=_status, feed=quiet_feed(log, wake=wake))
+    context = LinkContext(
+        log=log,
+        status=_status,
+        inbox=InMemoryInbox(200_000),
+        feed=quiet_feed(log, wake=wake),
+    )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
     )

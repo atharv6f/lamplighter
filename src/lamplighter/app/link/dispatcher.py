@@ -8,6 +8,8 @@ capability is one this link offers; its params fit the call's record.
 from typing import TYPE_CHECKING
 
 from lamplighter.app.link.handlers import READS
+from lamplighter.app.link.stream import LinkWatch
+from lamplighter.app.link.watch import open_watch
 from lamplighter.ports import Failure, owner_records, owner_wire
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import (
@@ -18,7 +20,11 @@ from lamplighter.ports.owner_link import (
     not_offered,
     refusal,
 )
-from lamplighter.ports.owner_records import LinkHelloParams, LinkHelloReturns
+from lamplighter.ports.owner_records import (
+    LinkHelloParams,
+    LinkHelloReturns,
+    WatchCloseReturns,
+)
 
 # The one major version of the protocol this service speaks.
 PROTOCOL = 1
@@ -37,6 +43,8 @@ class LinkConnection:
         self._greeted = False
         # A call before `link.hello` ends the connection, as the socket does.
         self._ended = False
+        # The connection's one watch, once opened.
+        self._stream: LinkWatch | None = None
 
     async def hello(self, params: LinkHelloParams) -> LinkHelloReturns | Refusal:
         """Settle the protocol version and say what this service can do."""
@@ -49,7 +57,12 @@ class LinkConnection:
         return service.hello()
 
     async def read(self, call: str, params: JsonObject) -> JsonObject | Refusal:
-        """Answer a read once it passes the gates, or refuse it."""
+        """Answer a read once it passes the gates, or refuse it.
+
+        `watch.close` comes here too, from a server that holds the stream.
+        """
+        if call == "watch.close":
+            return await self._close_watch(params)
         gated = self._gate("read", call, params)
         if isinstance(gated, Refusal):
             return gated
@@ -83,9 +96,37 @@ class LinkConnection:
         return result
 
     async def watch(self, after_pos: int | None) -> Watch | Refusal:
-        """Refuse the watch, which this link does not offer yet."""
+        """Open this connection's one watch, after the place the client holds."""
         gated = self._gate("watch", "watch.open", {})
-        return gated if isinstance(gated, Refusal) else not_offered("watch.open")
+        if isinstance(gated, Refusal):
+            return gated
+        if self._stream is not None and not self._stream.ended:
+            return refusal(
+                "already_watching", "This connection already has a watch open."
+            )
+        service = self._service
+        try:
+            opened = await open_watch(service.context, after_pos, self._fault)
+        except Exception as fault:
+            return service.fault(fault, "none")
+        if isinstance(opened, Failure):
+            return service.fault(opened, "none")
+        watch, self._stream = opened
+        return watch
+
+    async def _close_watch(self, params: JsonObject) -> JsonObject | Refusal:
+        gated = self._gate("watch", "watch.close", params)
+        if isinstance(gated, Refusal):
+            return gated
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            await stream.close()
+        return owner_wire.to_wire(WatchCloseReturns())
+
+    def _fault(self, cause: Failure | Exception) -> None:
+        # A watch that meets a failed store as it catches up ends the
+        # service, as a handler that meets one does.
+        self._service.fault(cause, "none")
 
     def _gate(self, kind: str, call: str, params: JsonObject) -> object:
         # The call's params read into its record, or the first gate's refusal.
