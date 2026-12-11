@@ -303,15 +303,20 @@ def dollars(micro_dollars: int) -> str:
     return f"{cents // 100}.{cents % 100:02d}"
 
 
-_RESETS = "It resets at 00:00 UTC."
+def _resets(zone: str) -> str:
+    # When the caps' count starts again: midnight in the zone that turns
+    # the day, UTC's unless you asked for your own.
+    if zone == "UTC":
+        return "It resets at 00:00 UTC."
+    return f"It resets at midnight, {zone} time."
 
 
-def daily_dollars_notice(micro_dollars: int) -> str:
+def daily_dollars_notice(micro_dollars: int, zone: str) -> str:
     """Tell you the day's spend reached its cap, which ended the run."""
     return (
         f"Today's spend has reached the cap of ${dollars(micro_dollars)} set in"
         " lamplighter.toml, so the run stopped before its next model call."
-        f" {_RESETS}"
+        f" {_resets(zone)}"
     )
 
 
@@ -323,11 +328,11 @@ SHADOW_BUDGET_NOTICE = (
 )
 
 
-def daily_runs_notice(runs: int) -> str:
+def daily_runs_notice(runs: int, zone: str) -> str:
     """Tell you the day's count of runs went over its cap, so the run never began."""
     return (
         f"Today's runs have reached the cap of {runs} set in lamplighter.toml,"
-        f" so this run did not start. {_RESETS}"
+        f" so this run did not start. {_resets(zone)}"
     )
 
 

@@ -61,7 +61,7 @@ from lamplighter.app.link import (
     listed_capabilities,
 )
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.owner import Owner, read_owner, zone_of
+from lamplighter.app.owner import Owner, day_zone, read_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
@@ -188,7 +188,6 @@ _OFF_FOR = timedelta(hours=24)
 # seconds, about once a minute, when nothing else changed it.
 STATUS_TICKS = 4
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
-_UTC = ZoneInfo("UTC")
 _log = logging.getLogger(__name__)
 
 
@@ -380,7 +379,7 @@ def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | N
         _log.warning("Telegram is off: its token in the Keychain has the wrong form.")
         return None
     return parts.telegram(
-        token, owner.telegram_user_id, lambda: _zone_of(settings.get())
+        token, owner.telegram_user_id, lambda: zone_in_use(settings.get())
     )
 
 
@@ -402,15 +401,6 @@ def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
     # These tools write only the store, so they need no wall, and undo
     # never puts back what they wrote. The undoer stays the tools' own.
     return replace(tooling, tools=JoinedTools(tooling.tools, tools))
-
-
-def _zone_of(owner: Owner) -> ZoneInfo:
-    if owner.zone is None:
-        return _UTC
-    zone = zone_of(owner.zone)
-    # read_owner has checked the name, so this is a zone.
-    assert not isinstance(zone, Failure), zone
-    return zone
 
 
 def _off_since(folder: Path, clock: Clock) -> datetime | None:
@@ -467,6 +457,7 @@ class _Service:
             parts.clock,
             config.service.daily_dollars,
             config.service.daily_runs,
+            self._day_zone,
         )
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
@@ -1277,7 +1268,12 @@ class _Service:
 
     def _zone_now(self) -> ZoneInfo:
         # The zone your times are shown in: yours, or UTC when you set none.
-        return _zone_of(self._settings.get())
+        return zone_in_use(self._settings.get())
+
+    def _day_zone(self) -> ZoneInfo:
+        # The spending day turns at your midnight only when you ask and
+        # have a zone; else at UTC's, as it always has.
+        return day_zone(self._settings.get())
 
     def _zone_named(self) -> str | None:
         # A proposed job's first file needs a zone you set, never a guess.

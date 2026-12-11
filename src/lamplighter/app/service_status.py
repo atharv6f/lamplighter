@@ -119,6 +119,7 @@ async def facts_of(
         asking=asking,
         spent_micro_dollars=used.micro_dollars,
         counted_day=used.day,
+        counted_zone=used.zone,
         cap_micro_dollars=cap_micro_dollars,
         runs=used.runs,
         cap_runs=cap_runs,

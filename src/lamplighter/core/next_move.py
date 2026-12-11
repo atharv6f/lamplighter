@@ -782,10 +782,11 @@ def _before_the_call(
     if spec.kind == "shadow":
         return _SHADOW_BUDGET_END if caps.half_spent else CallModel()
     if caps.micro_dollars is not None:
-        notice = daily_dollars_notice(caps.micro_dollars)
+        notice = daily_dollars_notice(caps.micro_dollars, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if caps.runs is not None and view.step == 0:
-        return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
+        notice = daily_runs_notice(caps.runs, caps.zone)
+        return EndRun("limit", "daily_cap", "notice", notice)
     if spec.screen is not None and view.unscreened:
         return ScreenResults(view.unscreened)
     if share_used(view, spec):

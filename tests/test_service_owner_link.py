@@ -149,6 +149,35 @@ def test_a_zone_needs_no_phone_and_a_file_that_does_not_read_names_neither(
     assert made.api.calls == []
 
 
+@pytest.mark.parametrize(
+    ("follows", "resets_at"),
+    [
+        # Chatham is 13 hours 45 minutes ahead of UTC in November, so its
+        # midnight comes at 10:15 UTC.
+        ("true", "2026-11-26T10:15:00.000Z"),
+        ("false", "2026-11-27T00:00:00.000Z"),
+    ],
+)
+def test_the_spending_day_turns_at_your_midnight_when_you_ask(
+    short_tmp: Path, follows: str, resets_at: str
+) -> None:
+    async def scene(made: Served) -> tuple[StatusGetReturns, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        status = await _status(client)
+        await client.close()
+        stop_politely()
+        return status, await ended(running)
+
+    made = served(short_tmp, paired=False)
+    text = f'v = 2\nzone = "{ZONE}"\nday_follows_zone = {follows}\n'
+    (made.folder / OWNER_FILE).write_text(text)
+    status, code = asyncio.run(scene(made))
+    assert code == 0
+    assert status.status.today.day == "2026-11-26"
+    assert status.status.today.resets_at == resets_at
+
+
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:
     async def scene(made: Served) -> tuple[StatusGetReturns, int]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))

@@ -43,6 +43,7 @@ FACTS = StatusFacts(
     cap_micro_dollars=3_000_000,
     runs=7,
     counted_day="2026-11-26",
+    counted_zone="UTC",
     cap_runs=100,
     unpriced_calls=0,
     telegram_set_up=True,
