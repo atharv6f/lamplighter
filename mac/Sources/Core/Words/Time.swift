@@ -41,6 +41,11 @@ public func clockTime(_ date: Date, in zone: DrawingZone) -> AppWords {
         + zone.mark
 }
 
+/// The hour of the day in the zone, from 0 to 23.
+public func hourOfDay(_ date: Date, in zone: DrawingZone) -> Int {
+    zone.parts(of: date).hour ?? 0
+}
+
 /// The day and the time, as "9 Dec, 14:02".
 public func dayAndTime(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = zone.parts(of: date)
