@@ -8,13 +8,15 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import delivery, link, modes, notices, settings
 from lamplighter.app.link.act_runner import ActRow
-from lamplighter.app.link.context import ReadHandler
+from lamplighter.app.link.context import MarkOf, ReadHandler
 from lamplighter.core.link import built, listed
-from lamplighter.ports.owner_records import CAPABILITIES
+from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {**link.READS, **notices.READS, **settings.READS}
 
 ACTS: Mapping[str, ActRow] = {**delivery.ACTS, **modes.ACTS, **settings.ACTS}
+
+MARKS: Mapping[CollectionName, MarkOf] = {**settings.MARKS}
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.

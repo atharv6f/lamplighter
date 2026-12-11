@@ -325,12 +325,13 @@ class ActRunner:
                 pos = await acts.save(act.saved({"result": saved}, self._now()), change)
                 if isinstance(pos, Failure):
                     return _clash_or(pos, clash)
-                self._parts.saved()
+                self._changed()
                 return _Answered({**saved, "at_pos": pos})
             case Written(write=write):
                 result = await write()
                 if isinstance(result, Refusal | Failure):
                     return result
+                self._context.signals.every_collection_changed()
                 saved = _without_pos(result)
                 pos = await acts.note(act.saved({"result": saved}, self._now()))
                 if isinstance(pos, Failure):
@@ -344,8 +345,14 @@ class ActRunner:
                 pos = await acts.save(act.saved({"refusal": wire}, self._now()), change)
                 if isinstance(pos, Failure):
                     return pos
-                self._parts.saved()
+                self._changed()
                 return told
+
+    def _changed(self) -> None:
+        # The store saved the change: the feed reads its events, and any
+        # collection's mark may have moved with it.
+        self._parts.saved()
+        self._context.signals.every_collection_changed()
 
     async def _repeat(
         self, row: ActRow, params: object, found: SavedAct, args_hash: str

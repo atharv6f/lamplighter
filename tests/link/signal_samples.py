@@ -1,5 +1,7 @@
 """Made-up waiting messages, and a listener that keeps every signal it hears."""
 
+from collections.abc import Collection
+
 from lamplighter.app.link.signals import SignalListener
 from lamplighter.core.link import Outside, SessionFold, waiting_message
 from lamplighter.ports import Inbound, Sender, side_log_id
@@ -31,3 +33,9 @@ def hearing(found: list[records.Signal]) -> SignalListener:
         return True
 
     return take
+
+
+async def no_marks(names: Collection[records.CollectionName]) -> dict[str, str]:
+    """Give the marks of a world where no collection has one."""
+    assert not names, names
+    return {}

@@ -50,7 +50,8 @@ class FeedParts:
     timer of the feed's own wakes the service each second. `outside` looks up what a
     session's own log does not say, given the session and its own events,
     once for each session. `service_now` gives what the records sent are
-    filled from, as it is now.
+    filled from, as it is now. `folded` is called after each batch of
+    events, since a saved event can move a collection's mark.
     """
 
     log: EventLog
@@ -58,6 +59,7 @@ class FeedParts:
     clock: Clock
     outside: OutsideLookup
     service_now: Callable[[], Awaitable[ServiceNow | Failure]]
+    folded: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -198,6 +200,8 @@ class Feed:
             self._send(keep_up)
         for session_id, state in folds.items():
             self._tell_waiters(session_id, state)
+        if events:
+            self._parts.folded()
 
     def _keep_up(self) -> records.WatchChangesParams | None:
         # A place the feed passed with no change to send reaches the client

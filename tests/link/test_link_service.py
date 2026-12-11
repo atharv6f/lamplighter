@@ -287,7 +287,7 @@ def test_the_link_ends_on_a_failed_gathering_of_a_signal() -> None:
 
     async def scene() -> Failure:
         running = asyncio.ensure_future(service.until_failed())
-        service.context.signals.join(hearing([]), STATUS, ())
+        service.context.signals.join(hearing([]), STATUS, (), {})
         return await asyncio.wait_for(running, _BOUND_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE

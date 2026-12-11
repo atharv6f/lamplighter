@@ -1,11 +1,12 @@
 """The signal hub: tells every watch of a change of state that no saved event carries.
 
-The status, each waiting session's place in line and the set of waiting
-messages change with no event in the log. The parts of the service that
-change them call the hub's method for that kind, which only notes it and
-raises a flag, since a caller may be a lane in the middle of a turn. The
-hub's own task then gathers that kind as it now is and gives each
-listener what differs from what it last sent.
+The status, each waiting session's place in line, the set of waiting
+messages and each collection's mark change with no event in the log that
+says so. The parts of the service that change them call the hub's method
+for that kind, which only notes it and raises a flag, since a caller may
+be a lane in the middle of a turn. The hub's own task then gathers that
+kind as it now is and gives each listener what differs from what it last
+sent.
 
 Every change calls its method after it happened, so a gathering begun
 after the call sees it. A gathering that raced a change is followed by
@@ -13,7 +14,7 @@ another, since the flag is raised again.
 """
 
 import dataclasses
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 
 from lamplighter.core.chat_session import Wake
@@ -32,12 +33,19 @@ class SignalParts:
 
     `status` gives the status as it is now. `waiting` gives every message
     that waits for a worker now. `ahead` gives, for each session in a
-    lane's line, how many sessions are ahead of it.
+    lane's line, how many sessions are ahead of it. `collections` names
+    every collection that has a mark, and `marks` gives the marks of the
+    ones it is asked for, as they are now.
     """
 
     status: Callable[[], Awaitable[records.Status | Failure]]
     waiting: Callable[[], Awaitable[tuple[records.WaitingMessage, ...] | Failure]]
     ahead: Callable[[], Mapping[str, int]]
+    collections: Collection[records.CollectionName]
+    marks: Callable[
+        [Collection[records.CollectionName]],
+        Awaitable[Mapping[str, records.Rev] | Failure],
+    ]
 
 
 @dataclass
@@ -45,6 +53,7 @@ class _Held:
     # What one listener holds of each kind, as it was last given to it.
     status: records.Status
     waiting: tuple[records.WaitingMessage, ...]
+    revs: dict[str, records.Rev]
     ahead: dict[str, int] = field(default_factory=dict[str, int])
 
 
@@ -58,6 +67,9 @@ class SignalHub:
         self._status_changed = False
         self._queue_changed = False
         self._waiting_changed = False
+        # The collections whose marks may have moved, or every one.
+        self._collections: set[records.CollectionName] = set()
+        self._every_collection = False
 
     @property
     def listeners(self) -> int:
@@ -69,15 +81,16 @@ class SignalHub:
         listener: SignalListener,
         status: records.Status,
         waiting: tuple[records.WaitingMessage, ...],
+        revs: Mapping[str, records.Rev],
     ) -> None:
         """Give `listener` every signal that differs from what it holds.
 
-        `status` and `waiting` are what the listener holds now, from its
-        snapshot. It may have missed signals since, so each kind is
-        gathered again, and the listener is given what differs. It holds
-        no place in line yet, so it is given every one.
+        `status`, `waiting` and `revs` are what the listener holds now,
+        from its snapshot. It may have missed signals since, so each kind
+        is gathered again, and the listener is given what differs. It
+        holds no place in line yet, so it is given every one.
         """
-        self._held[listener] = _Held(status, waiting)
+        self._held[listener] = _Held(status, waiting, dict(revs))
         self.gather_all()
 
     def gather_all(self) -> None:
@@ -89,6 +102,7 @@ class SignalHub:
         self.status_changed()
         self.queue_changed()
         self.waiting_changed()
+        self.every_collection_changed()
 
     def leave(self, listener: SignalListener) -> None:
         """Stop giving `listener` signals. Leaving twice does nothing."""
@@ -109,6 +123,16 @@ class SignalHub:
         self._waiting_changed = True
         self._flag.wake()
 
+    def collections_changed(self, names: Collection[records.CollectionName]) -> None:
+        """Note that the marks of the collections `names` may have moved."""
+        self._collections.update(names)
+        self._flag.wake()
+
+    def every_collection_changed(self) -> None:
+        """Note that the mark of any collection may have moved."""
+        self._every_collection = True
+        self._flag.wake()
+
     async def run(self, parts: SignalParts) -> Failure:
         """Tell listeners of each change until a store fails, and give its failure."""
         while True:
@@ -125,7 +149,8 @@ class SignalHub:
         # everything as it is then.
         if not self._held:
             self._queue_changed = self._status_changed = False
-            self._waiting_changed = False
+            self._waiting_changed = self._every_collection = False
+            self._collections.clear()
             return None
         if self._queue_changed:
             self._queue_changed = False
@@ -142,6 +167,31 @@ class SignalHub:
             if isinstance(waiting, Failure):
                 return waiting
             self._tell_waiting(waiting)
+        return await self._tell_collections(parts)
+
+    async def _tell_collections(self, parts: SignalParts) -> Failure | None:
+        # Only collections with a mark are gathered: one whose capability is
+        # not built yet has none, and raises no signal.
+        names: list[records.CollectionName] = [
+            name
+            for name in parts.collections
+            if self._every_collection or name in self._collections
+        ]
+        self._every_collection = False
+        self._collections.clear()
+        if not names:
+            return None
+        revs = await parts.marks(names)
+        if isinstance(revs, Failure):
+            return revs
+        for listener, held in tuple(self._held.items()):
+            for name in names:
+                rev = revs[name]
+                if held.revs.get(name) == rev:
+                    continue
+                signal = records.CollectionSignal(name=name, rev=rev)
+                if _given(listener, signal):
+                    held.revs[name] = rev
         return None
 
     def _tell_ahead(self, ahead: Mapping[str, int]) -> None:

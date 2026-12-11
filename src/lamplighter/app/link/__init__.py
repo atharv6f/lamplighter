@@ -13,9 +13,11 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.feed import Feed, FeedParts
 from lamplighter.app.link.handlers import (
     ACTS,
+    MARKS,
     built_capabilities,
     listed_capabilities,
 )
+from lamplighter.app.link.marks import MOVED_BY_EVENTS
 from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.app.link.tell import (
@@ -30,6 +32,8 @@ from lamplighter.app.link.tell import (
 __all__ = [
     "ACTS",
     "BEGAN",
+    "MARKS",
+    "MOVED_BY_EVENTS",
     "PROOFS",
     "ActRow",
     "ActRunner",

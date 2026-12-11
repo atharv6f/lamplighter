@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
+from lamplighter.app.link.marks import every_mark
 from lamplighter.app.link.session_now import starting_mode_shown
 from lamplighter.app.link.stream import LinkWatch
 from lamplighter.core.link import (
@@ -46,17 +47,19 @@ async def open_watch(
     waiting = await _waiting(context, head)
     if isinstance(waiting, Failure):
         return waiting
+    revs = await every_mark(context)
+    if isinstance(revs, Failure):
+        return revs
     start_over = after_pos is not None and after_pos > head
     snapshot = records.WatchOpenReturns(
         head_pos=head,
         start_over=start_over,
         status=status,
         questions=questions,
-        # No source of the attention list and no collection's mark exists
-        # yet, so both are empty.
+        # No source of the attention list exists yet, so it is empty.
         attention=(),
         waiting=waiting,
-        revs={},
+        revs=revs,
     )
     place = head if after_pos is None or start_over else after_pos
     stream = LinkWatch(context.feed, context.signals, snapshot, place, fault)

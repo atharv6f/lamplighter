@@ -39,6 +39,7 @@ def quiet_feed(log: EventLog, place: int = 0, wake: Wake | None = None) -> Feed:
         clock=StillClock(),
         outside=outside,
         service_now=service_now,
+        folded=lambda: None,
     )
     return Feed(parts, place)
 

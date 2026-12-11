@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from lamplighter.app.link.act_runner import ActRunner
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
+from lamplighter.app.link.marks import marks_of
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.link.watch import waiting_now
 from lamplighter.ports import Failure, owner_records
@@ -111,6 +112,8 @@ class LinkService:
             status=context.status,
             waiting=lambda: waiting_now(context),
             ahead=context.ahead,
+            collections=tuple(context.marks),
+            marks=lambda names: marks_of(context, names),
         )
         tasks = (
             asyncio.ensure_future(context.feed.run()),

@@ -11,7 +11,7 @@ import hashlib
 from collections.abc import Mapping
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
-from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.owner import LARGEST_PORT, Owner, zone_of
 from lamplighter.app.trace_address import viewer_port
@@ -21,6 +21,7 @@ from lamplighter.ports import Failure, canonical_json, owner_wire
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    CollectionName,
     MarkedText,
     OwnerSettings,
     SettingsGetParams,
@@ -231,3 +232,11 @@ ACTS: Mapping[str, ActRow] = {
         handler=settings_set, after_save=_answered, on_repeat=_answered
     )
 }
+
+
+async def _settings_rev(context: LinkContext) -> str:
+    # The settings live in memory once read, so the mark never fails.
+    return settings_mark(context.settings.held.get())
+
+
+MARKS: Mapping[CollectionName, MarkOf] = {"settings": _settings_rev}

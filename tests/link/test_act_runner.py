@@ -258,6 +258,18 @@ async def _no_status() -> Status | Failure:
     raise AssertionError("no act reads the status")
 
 
+class CountingHub(SignalHub):
+    """A hub that counts how often it is told every mark may have moved."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.every_changed = 0
+
+    def every_collection_changed(self) -> None:
+        self.every_changed += 1
+        super().every_collection_changed()
+
+
 def _bench(folder: Path, safe: bool = False) -> Bench:
     connection = opened(folder / "state.db")
     clock = FakeClock()
@@ -270,7 +282,7 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         status=_no_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log),
-        signals=SignalHub(),
+        signals=CountingHub(),
         ahead=lambda: {},
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
@@ -415,6 +427,25 @@ def test_the_feed_is_told_of_each_saved_change_and_of_nothing_else(
     bench.act("job.pause", job="j-1", request_id="r-4")
     bench.act("session.stop", session="s-1", run="run-1", request_id="r-5")
     assert len(bench.saves) == 2
+
+
+def test_every_mark_is_gathered_again_after_each_change_and_nothing_else(
+    bench: Bench,
+) -> None:
+    # A saved result, a saved refusal and a file written may each move a
+    # collection's mark; a refusal before any change, a repeat, and a
+    # write that refused move none.
+    hub = bench.context.signals
+    assert isinstance(hub, CountingHub)
+    bench.act("folder.create", name="Trips", request_id="r-1")
+    bench.act("session.send", session="s-1", text="Hello", request_id="r-2")
+    bench.act("job.pause", job="j-1", request_id="r-3")
+    assert hub.every_changed == 3
+    bench.act("folder.create", name="Trips", request_id="r-1")
+    bench.act("session.rename", session="s-1", name="x", request_id="r-4")
+    bench.act("job.pause", job="j-gone", request_id="r-5")
+    bench.act("session.stop", session="s-1", run="run-1", request_id="r-6")
+    assert hub.every_changed == 3
 
 
 # Safe mode and the reading of cut-off runs.

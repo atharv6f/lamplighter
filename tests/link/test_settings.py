@@ -1,6 +1,7 @@
 """You read and change your own settings, through the act runner."""
 
 import asyncio
+import dataclasses
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from functools import partial
@@ -12,7 +13,15 @@ import pytest
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
 from lamplighter.adapters.sqlite import SqliteActStore
-from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
+from lamplighter.app.link import (
+    ACTS,
+    MARKS,
+    ActRunner,
+    LinkContext,
+    RunnerParts,
+    SignalHub,
+)
+from lamplighter.app.link.marks import marks_of
 from lamplighter.app.link.settings import settings_get, settings_mark
 from lamplighter.app.owner import Owner
 from lamplighter.core.link import LEVELS, Challenges
@@ -110,10 +119,10 @@ class Make(Protocol):
 @pytest.fixture
 def bench(tmp_path: Path) -> Make:
     """Give what makes a bench whose act store is a file in the test's folder."""
-    return partial(_bench, tmp_path / "acts.db")
+    return partial(settings_bench, tmp_path / "acts.db")
 
 
-def _bench(
+def settings_bench(
     store: Path,
     owner: Owner = YOURS,
     trace_setting: str = "http://127.0.0.1:6006",
@@ -180,6 +189,16 @@ def test_your_settings_are_given_with_the_trace_port_in_force(bench: Make) -> No
     # No port of yours: the settings file's.
     assert (settings.trace_port, settings.trace_viewer_up) == (6006, True)
     assert found.rev == settings_mark(YOURS)
+
+
+def test_the_settings_collection_s_mark_is_the_one_settings_get_gives(
+    bench: Make,
+) -> None:
+    made = bench()
+    context = dataclasses.replace(made.context, marks=MARKS)
+    # A collection whose capability registered no mark is left out.
+    found = asyncio.run(marks_of(context, ["settings", "jobs"]))
+    assert found == {"settings": made.get().rev}
 
 
 def test_with_traces_off_this_mac_there_is_no_trace_port(bench: Make) -> None:

@@ -1,7 +1,7 @@
 """What a handler of the owner link is given, and the shape of a read's handler."""
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from lamplighter.app.link.feed import Feed
@@ -9,7 +9,7 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.core import ReplyPlaces, auto_mode
 from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
-from lamplighter.ports.owner_records import PermissionMode, Status
+from lamplighter.ports.owner_records import CollectionName, PermissionMode, Rev, Status
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,9 @@ class LinkContext:
     each is shown in now. `clock` gives the time a change is saved at.
     `settings` holds your own settings, which the capability `settings`
     reads and changes. `default_mode` gives your default permission mode
-    now, which a new chat starts in.
+    now, which a new chat starts in. `marks` holds the function that works
+    out each collection's mark, by the collection, for each capability
+    that registered one: a collection with none is named nowhere.
     """
 
     log: EventLog
@@ -42,6 +44,14 @@ class LinkContext:
     clock: Clock
     settings: SettingsParts
     default_mode: Callable[[], PermissionMode] = auto_mode
+    marks: Mapping[CollectionName, "MarkOf"] = field(
+        default_factory=dict[CollectionName, "MarkOf"]
+    )
+
+
+# A collection's mark: a hash of what its reads show, worked out as it is
+# now, or the failure of the store it read.
+type MarkOf = Callable[[LinkContext], Awaitable[Rev | Failure]]
 
 
 # A read's handler: the context and the call's params, already read into

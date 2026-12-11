@@ -161,7 +161,9 @@ class LinkWatch:
     def _join(self) -> None:
         self._feed.join(self._hear)
         snapshot = self._snapshot
-        self._signals.join(self._signal, snapshot.status, snapshot.waiting)
+        self._signals.join(
+            self._signal, snapshot.status, snapshot.waiting, snapshot.revs
+        )
         self._joined = True
         self._put(records.WatchCaughtUpParams(pos=self._place))
 

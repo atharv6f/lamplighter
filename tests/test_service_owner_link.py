@@ -19,8 +19,9 @@ from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.link import status_record
 from lamplighter.ports import Failure, HealthCheck, TraceSink, owner_wire
 from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_link import Refusal, Watch
 from lamplighter.ports.owner_records import (
+    CollectionSignal,
     LinkHelloReturns,
     OwnerFacts,
     QueueSignal,
@@ -28,6 +29,7 @@ from lamplighter.ports.owner_records import (
     StatusGetReturns,
     StatusSignal,
     WaitingSignal,
+    WatchSignalParams,
 )
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
@@ -264,6 +266,103 @@ def test_a_change_of_settings_is_kept_and_taken_up_with_no_restart(
     assert read_owner(made.folder) == Owner(zone="Asia/Kolkata", day_follows_zone=True)
 
 
+async def _collection_heard(watch: Watch, name: str) -> CollectionSignal:
+    # Messages of other kinds pass by; the bound fails a lost signal.
+    async with asyncio.timeout(REAL_BOUND_S):
+        while True:
+            message = await watch.stream.next()
+            assert message is not None, "the stream ended"
+            if (
+                isinstance(message, WatchSignalParams)
+                and isinstance(message.signal, CollectionSignal)
+                and message.signal.name == name
+            ):
+                return message.signal
+
+
+def test_a_watch_hears_the_settings_mark_move_when_they_change(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The settings and the watch are offered as a later service would.
+    def offered() -> tuple[str, ...]:
+        return ("link", "watch", "settings")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+
+    async def scene(made: Served) -> tuple[str, str, CollectionSignal, str, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        watcher, _ = await _hello(made)
+        watch = await watcher.watch(None)
+        assert isinstance(watch, Watch), watch
+        client, _ = await _hello(made)
+        before = (await _status(client)).revs["settings"]
+        read = await client.read("settings.get", {})
+        assert not isinstance(read, Refusal), read
+        params: JsonObject = {
+            "rev": read["rev"],
+            "request_id": "req-1",
+            "notices_to_phone": False,
+        }
+        asked = await client.act("settings.set", params)
+        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
+        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
+        assert isinstance(await client.act("settings.set", pressed), dict)
+        heard = await _collection_heard(watch, "settings")
+        after = (await _status(client)).revs["settings"]
+        await client.close()
+        await watcher.close()
+        stop_politely()
+        return (
+            watch.snapshot.revs["settings"],
+            before,
+            heard,
+            after,
+            await ended(running),
+        )
+
+    shown, before, heard, after, code = asyncio.run(
+        scene(served(short_tmp, paired=False))
+    )
+    assert code == 0
+    assert shown == before != after
+    assert heard == CollectionSignal(name="settings", rev=after)
+
+
+def test_a_mark_moved_by_no_call_is_heard_within_a_tick(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A made-up mark stands for a file changed by hand: nothing tells the
+    # service, so only the watcher on the ticker can find it.
+    mark = ["first"]
+
+    async def made_up_mark(context: object) -> str:
+        del context
+        return mark[0]
+
+    def offered() -> tuple[str, ...]:
+        return ("link", "watch")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+    monkeypatch.setattr(service, "MARKS", {"jobs": made_up_mark})
+
+    async def scene(made: Served) -> tuple[str, CollectionSignal, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        watcher, _ = await _hello(made)
+        watch = await watcher.watch(None)
+        assert isinstance(watch, Watch), watch
+        mark[0] = "second"
+        await made.clock.advance(TICK_S)
+        heard = await _collection_heard(watch, "jobs")
+        await watcher.close()
+        stop_politely()
+        return watch.snapshot.revs["jobs"], heard, await ended(running)
+
+    shown, heard, code = asyncio.run(scene(served(short_tmp, paired=False)))
+    assert code == 0
+    assert shown == "first"
+    assert heard == CollectionSignal(name="jobs", rev="second")
+
+
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:
     async def scene(made: Served) -> tuple[StatusGetReturns, int]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
@@ -389,7 +488,7 @@ def test_a_phone_message_and_the_turn_it_starts_are_signalled_to_the_link(
         await until(lambda: bool(made.signals), "open its stores")
         hub = made.signals[-1]
         status = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
-        hub.join(hearing(heard), status, ())
+        hub.join(hearing(heard), status, (), {})
         made.api.message("Hello.")
         await until(lambda: any(working()), "signal the lane took it")
         [session] = next(found for found in working() if found)

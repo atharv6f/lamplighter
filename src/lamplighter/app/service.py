@@ -46,6 +46,8 @@ from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
+    MARKS,
+    MOVED_BY_EVENTS,
     PROOFS,
     ActRunner,
     Feed,
@@ -618,6 +620,7 @@ class _Service:
             clock=clock,
             outside=self._outside_of,
             service_now=lambda: self._service_now(safe),
+            folded=partial(self._opened.signals.collections_changed, MOVED_BY_EVENTS),
         )
         instance = self._config.service.instance
         facts = HelloFacts(
@@ -644,6 +647,7 @@ class _Service:
                 restart_viewer=self._parts.restart_viewer,
             ),
             default_mode=self._default_mode,
+            marks=MARKS,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -1260,6 +1264,10 @@ class _Service:
         self._ticks += 1
         if self._ticks % STATUS_TICKS == 0:
             self._opened.signals.status_changed()
+        # A file changed by hand, a command at the Mac, or a store written
+        # by a path nobody thought of moves a mark with no call to say so,
+        # so every mark is worked out again at each tick.
+        self._opened.signals.every_collection_changed()
 
     async def _tick(self) -> Failure | None:
         # The rollout moves first, so a job started in the same tick is

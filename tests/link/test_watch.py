@@ -77,6 +77,7 @@ class Bench:
             clock=StillClock(),
             outside=_outside,
             service_now=_service_now,
+            folded=lambda: None,
         )
         self.feed = Feed(parts, 0)
         # The link's inbox tells the hub of each message that starts or
