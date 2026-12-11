@@ -40,6 +40,7 @@ def test_a_change_no_session_could_make_is_not_read() -> None:
         log.mode("auto", "ask", by="a stranger"),
         log.side(MODE_CHANGED, {"session": "o" * 64, "to": "auto", "by": "you"}),
         other.mode("auto", "ask"),
+        log.mode("auto", "everything"),
     ]
     for change in wrong:
         assert mode_in_force(SESSION, [started], [change]) == "ask", change

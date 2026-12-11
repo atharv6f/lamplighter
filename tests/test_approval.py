@@ -458,7 +458,7 @@ def test_a_yes_given_before_the_mode_became_read_only_runs_nothing() -> None:
     assert scene.world.texts == {}
 
 
-def test_a_mode_changed_back_to_auto_runs_as_the_table_says() -> None:
+def test_the_newest_change_of_mode_is_the_one_the_run_follows() -> None:
     scene = scene_of(asks(put("notes", "made-up")))
 
     async def body(scene: Scene) -> None:

@@ -40,6 +40,10 @@ SERVER_ASKS = "server_asks"
 # each change the table allows.
 MODE_READ_ONLY = "mode_read_only"
 MODE_ASK = "mode_ask"
+# Said when a change is refused in a read-only session, also one you said
+# yes to before the mode changed.
+READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
+_ASK_REASON = "this session's mode asks before each change"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
@@ -202,13 +206,8 @@ def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:
     if mode == "read_only":
         return Decision("deny", MODE_READ_ONLY, READ_ONLY_REASON)
     if table.decision == "allow":
-        return Decision("ask", MODE_ASK, "this session's mode asks before each change")
+        return Decision("ask", MODE_ASK, _ASK_REASON)
     return table
-
-
-# Said when a change is refused in a read-only session, also one you said
-# yes to before the mode changed.
-READ_ONLY_REASON = "this session's mode is read only, so it changes nothing"
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:

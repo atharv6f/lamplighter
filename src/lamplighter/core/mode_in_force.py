@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 from lamplighter.core.event_types import MODE_CHANGED, SESSION_STARTED
 from lamplighter.ports import Event
+from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
 
 # Who changes a mode: you, or you through the helper's parent.
@@ -22,10 +23,26 @@ def mode_in_force(
 ) -> PermissionMode:
     """Give the session's mode from its own events and its side log's events.
 
-    A `mode_changed` that names another session, or a mode or a changer no
-    change can have, is not read: the fold leaves it out too.
+    A `mode_changed` that `mode_change` does not read is passed over, as
+    the fold passes it over. A first event whose mode is none a session can
+    have gives `auto` here; the fold shows no such session at all.
     """
     return in_force(_changed(session_id, side_events), _started(session_events))
+
+
+def mode_change(payload: JsonObject, session_id: str) -> PermissionMode | None:
+    """Give the mode a `mode_changed` of this session sets, or None if it is not one.
+
+    It is one only when it names the session, its changer is you or the
+    helper's parent, and its `to` and its `was` (null for a first mode) are
+    modes a session can have.
+    """
+    if payload.get("session") != session_id or payload.get("by") not in _CHANGED_BY:
+        return None
+    was = payload.get("was")
+    if was is not None and _mode(was) is None:
+        return None
+    return _mode(payload.get("to"))
 
 
 def in_force(
@@ -37,12 +54,9 @@ def in_force(
 
 def _changed(session_id: str, side_events: Sequence[Event]) -> PermissionMode | None:
     for event in reversed(side_events):
-        payload = event.payload
-        if event.type != MODE_CHANGED or payload.get("session") != session_id:
+        if event.type != MODE_CHANGED:
             continue
-        if payload.get("by") not in _CHANGED_BY:
-            continue
-        found = _mode(payload.get("to"))
+        found = mode_change(event.payload, session_id)
         if found is not None:
             return found
     return None
