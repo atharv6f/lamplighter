@@ -262,6 +262,9 @@ jobs:
         run: make mac-ui-test
       # The UI test keeps a picture of each state it drives the trial app
       # to, which a picture from a store alone cannot show.
+      # The UI test runs quietly; on a failure its results say why.
+      - if: failure() && steps.ui-test.outcome == 'failure'
+        run: xcrun xcresulttool get test-results tests --path mac/build/ui-test.xcresult
       - if: always() && steps.ui-test.outcome != 'skipped'
         run: >-
           xcrun xcresulttool export attachments --path mac/build/ui-test.xcresult

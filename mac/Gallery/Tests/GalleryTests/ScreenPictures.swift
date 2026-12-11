@@ -41,14 +41,14 @@ private func fixtures(in folder: String) -> [String] {
 }
 
 /// The states that show only with a read or a press in flight, which a store
-/// alone cannot hold. The UI test drives the trial app to each and keeps its
-/// picture.
-private let picturedByTheUITest: Set<String> = [
+/// alone cannot hold, so the gallery cannot picture them. The UI test drives
+/// the trial app to those it can reach and keeps their pictures.
+private let notFromAStore: Set<String> = [
     "loading.json", "read_failed.json", "act_refused.json", "act_not_confirmed.json",
     "challenge_card.json",
 ]
 
-@MainActor @Test(arguments: fixtures(in: "states").filter { !picturedByTheUITest.contains($0) })
+@MainActor @Test(arguments: fixtures(in: "states").filter { !notFromAStore.contains($0) })
 func aPictureOfEachState(_ file: String)
     throws
 {

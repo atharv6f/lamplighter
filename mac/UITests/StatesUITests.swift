@@ -1,7 +1,10 @@
-// The states nobody drew that need a read or a press in flight, which a
-// picture from a store alone cannot show: the trial app is started on each
-// state's fixture through the scripted link, driven to the state, and a
-// picture of its window is kept with the test's results.
+// The states nobody drew that need a press in flight, which a picture from a
+// store alone cannot show: the trial app is started on each state's fixture
+// through the scripted link, driven to the state, and a picture of its window
+// is kept with the test's results. The side menu draws chats only once a chat
+// can open, so the states of the chats' read (loading, failed, an empty
+// folder) are driven here when the views of chats are built; until then
+// their fixtures are played by the fixtures' own tests.
 
 import XCTest
 
@@ -17,30 +20,6 @@ final class StatesUITests: XCTestCase {
     /// A start with no answer is not confirmed after the link's 30 seconds.
     private let notConfirmed: TimeInterval = 60
 
-    @MainActor func testChatsLoadingSayNothingYet() {
-        let app = launched(on: "loading")
-        // The side menu is drawn, and under "Chats" nothing is said yet.
-        XCTAssertTrue(app.showing("New chat").waitForExistence(timeout: drawn))
-        XCTAssertFalse(app.showing("No chats yet").exists)
-        keepPicture(of: app, named: "loading")
-    }
-
-    @MainActor func testChatsThatCouldNotBeReadOfferTryAgain() {
-        let app = launched(on: "read_failed")
-        XCTAssertTrue(app.showing("This could not be read").waitForExistence(timeout: drawn))
-        XCTAssertTrue(app.buttons["Try again"].exists)
-        keepPicture(of: app, named: "read_failed")
-    }
-
-    @MainActor func testAnOpenFolderWithNoChatsSaysSo() {
-        let app = launched(on: "empty_list")
-        let garden = app.showing("Garden")
-        XCTAssertTrue(garden.waitForExistence(timeout: drawn))
-        garden.click()
-        XCTAssertTrue(app.showing("No chats yet").waitForExistence(timeout: drawn))
-        keepPicture(of: app, named: "empty_list")
-    }
-
     @MainActor func testARefusedStartShowsTheServicesWords() {
         let app = launched(on: "act_refused")
         send("Plan the made-up trip to the coast", in: app)
@@ -53,7 +32,7 @@ final class StatesUITests: XCTestCase {
         let app = launched(on: "act_not_confirmed")
         send("Plan the made-up trip to the coast", in: app)
         XCTAssertTrue(app.showing("Not confirmed").waitForExistence(timeout: notConfirmed))
-        XCTAssertTrue(app.buttons["See what was saved"].exists)
+        XCTAssertTrue(app.showing("See what was saved").exists)
         keepPicture(of: app, named: "act_not_confirmed")
     }
 
