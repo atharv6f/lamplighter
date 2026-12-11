@@ -45,6 +45,7 @@ from lamplighter.adapters import (
     HeldCheck,
     JobProposals,
     MadeUpWorld,
+    NotifyingInbox,
     NotifyingLog,
     WorldTools,
 )
@@ -75,6 +76,7 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
+from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
@@ -806,8 +808,13 @@ def _parts(
         jobs = CountedJobs(seen, counter)
         acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
         flag = Wake()
-        told = dataclasses.replace(counted, log=NotifyingLog(counted.log, flag.wake))
-        return ServiceStores(told, conversations, jobs, acts, flag)
+        signals = SignalHub()
+        told = dataclasses.replace(
+            counted,
+            log=NotifyingLog(counted.log, flag.wake),
+            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+        )
+        return ServiceStores(told, conversations, jobs, acts, flag, signals)
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)

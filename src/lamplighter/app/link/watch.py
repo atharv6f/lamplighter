@@ -61,7 +61,7 @@ async def open_watch(
         revs={},
     )
     place = head if after_pos is None or start_over else after_pos
-    stream = LinkWatch(context.feed, place, fault)
+    stream = LinkWatch(context.feed, context.signals, snapshot, place, fault)
     stream.start()
     return Watch(snapshot=snapshot, stream=stream), stream
 
@@ -92,6 +92,16 @@ async def _open_questions(
         for found in folds
         if found.question is not None
     )
+
+
+async def waiting_now(
+    context: LinkContext,
+) -> tuple[records.WaitingMessage, ...] | Failure:
+    """Give every message that waits for a worker now, each with its session."""
+    head = await context.log.head()
+    if isinstance(head, Failure):
+        return head
+    return await _waiting(context, head)
 
 
 async def _waiting(

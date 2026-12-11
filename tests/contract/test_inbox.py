@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters import NotifyingInbox
 from lamplighter.ports import (
     Accepted,
     Failure,
@@ -41,9 +42,12 @@ def pending(inbox: Inbox) -> tuple[InboxEntry, ...]:
     return entries
 
 
-@pytest.fixture
-def inbox(stores: Stores) -> Inbox:
-    return stores.inbox()
+@pytest.fixture(params=["plain", "notifying"])
+def inbox(stores: Stores, request: pytest.FixtureRequest) -> Inbox:
+    # The inbox the owner link's signal hub hears keeps every promise of
+    # the inbox it wraps.
+    plain = stores.inbox()
+    return plain if request.param == "plain" else NotifyingInbox(plain, lambda: None)
 
 
 def test_an_accepted_message_is_pending_with_every_field(inbox: Inbox) -> None:

@@ -175,3 +175,52 @@ def test_the_working_session_is_noted_and_cleared() -> None:
     assert ready.working == "sess-a"
     ready.end()
     assert ready.working is None
+
+
+def test_each_begin_and_end_is_told_after_the_change() -> None:
+    seen: list[str | None] = []
+    ready = ReadySessions(lambda: seen.append(ready.working))
+    ready.begin("sess-a")
+    ready.end()
+    assert seen == ["sess-a", None]
+
+
+def test_the_line_has_the_carried_session_first_then_the_last_pick_s_order() -> None:
+    table = {
+        "sess-a": Place(OTHER, LATER),
+        "sess-b": Place(CHAT, LATEST),
+        "sess-c": Place(JOB, EARLY),
+    }
+    ready = places(table)
+    assert ready.ahead() == {}
+    picked = ready.next_session(lambda sid, _at: table[sid])
+    assert picked == "sess-b"
+    # Until the worker begins the pick, no session has a worker.
+    assert ready.ahead() == {}
+    ready.begin("sess-b")
+    assert ready.ahead() == {"sess-b": 0, "sess-a": 1, "sess-c": 2}
+    ready.end()
+    ready.drop("sess-b")
+    assert ready.ahead() == {}
+
+
+def test_the_line_holds_only_ready_sessions_the_last_pick_placed() -> None:
+    table = {
+        "sess-a": Place(OTHER, LATER),
+        "sess-b": Place(OTHER, LATEST),
+        "sess-c": Place(CHAT, EARLY),
+        "sess-d": Place(CHAT, EARLY),
+    }
+    ready = ReadySessions()
+    for session_id in ("sess-a", "sess-b", "sess-c"):
+        ready.mark_ready(session_id, EARLY)
+    picked = ready.next_session(
+        lambda sid, _at: table[sid], lambda sid: sid == "sess-c"
+    )
+    assert picked == "sess-a"
+    ready.begin("sess-a")
+    # One the other lane carries, one parked since, and one made ready
+    # since the pick are not in this line.
+    ready.park("sess-b", LATEST)
+    ready.mark_ready("sess-d", EARLY)
+    assert ready.ahead() == {"sess-a": 0}

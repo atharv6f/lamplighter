@@ -11,6 +11,7 @@ from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
     LinkService,
+    SignalHub,
     built_capabilities,
     listed_capabilities,
 )
@@ -61,7 +62,12 @@ async def _status() -> Status | Failure:
 def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
     context = LinkContext(
-        log=log, status=status, inbox=InMemoryInbox(200_000), feed=quiet_feed(log)
+        log=log,
+        status=status,
+        inbox=InMemoryInbox(200_000),
+        feed=quiet_feed(log),
+        signals=SignalHub(),
+        ahead=lambda: {},
     )
     runner = runner_without_acts(context)
     return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
@@ -255,6 +261,20 @@ def test_the_first_fault_is_the_one_the_service_ends_on() -> None:
     assert asyncio.run(scene()) == MADE_UP_FAILURE
 
 
+def test_the_link_ends_on_a_failed_gathering_of_a_signal() -> None:
+    async def failing() -> Status | Failure:
+        return MADE_UP_FAILURE
+
+    service, _ = _service(failing)
+
+    async def scene() -> Failure:
+        running = asyncio.ensure_future(service.until_failed())
+        service.context.signals.status_changed()
+        return await asyncio.wait_for(running, _BOUND_S)
+
+    assert asyncio.run(scene()) == MADE_UP_FAILURE
+
+
 def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None:
     class FailingTail(InMemoryEventLog):
         async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
@@ -262,7 +282,12 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
 
     log = FailingTail({}, 200_000)
     context = LinkContext(
-        log=log, status=_status, inbox=InMemoryInbox(200_000), feed=quiet_feed(log)
+        log=log,
+        status=_status,
+        inbox=InMemoryInbox(200_000),
+        feed=quiet_feed(log),
+        signals=SignalHub(),
+        ahead=lambda: {},
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
@@ -282,6 +307,8 @@ def test_the_feed_runs_while_the_link_does_and_stops_with_it() -> None:
         status=_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log, wake=wake),
+        signals=SignalHub(),
+        ahead=lambda: {},
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)

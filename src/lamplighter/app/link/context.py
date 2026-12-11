@@ -1,10 +1,11 @@
 """What a handler of the owner link is given, and the shape of a read's handler."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from lamplighter.app.link.feed import Feed
+from lamplighter.app.link.signals import SignalHub
 from lamplighter.ports import EventLog, Failure, Inbox
 from lamplighter.ports.owner_records import Status
 
@@ -18,13 +19,17 @@ class LinkContext:
     failure of the store it read. `inbox` holds the messages no run has
     taken yet. `feed` gives a session's fold as the
     watches have it (`fold_of`), and waits until the fold shows what an
-    act waits for (`wait_for`).
+    act waits for (`wait_for`). `signals` tells every caught-up watch
+    of a change of state no event carries. `ahead` gives, for each
+    session in a lane's line, how many sessions are ahead of it.
     """
 
     log: EventLog
     status: Callable[[], Awaitable[Status | Failure]]
     inbox: Inbox
     feed: Feed
+    signals: SignalHub
+    ahead: Callable[[], Mapping[str, int]]
 
 
 # A read's handler: the context and the call's params, already read into

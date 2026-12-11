@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from lamplighter.app.link.act_runner import ActRunner
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
+from lamplighter.app.link.signals import SignalParts
+from lamplighter.app.link.watch import waiting_now
 from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.owner_link import (
     FRAME_BYTES,
@@ -96,22 +98,32 @@ class LinkService:
         )
 
     async def until_failed(self) -> Failure:
-        """Run the feed until the link fails, and give the failure.
+        """Run the feed and the signal hub until the link fails, and give the failure.
 
-        The link fails when a handler meets a failed store, or when the
-        feed's read of the log fails. An exception in a handler or in the
-        feed is raised here instead, so the service ends on it as a crash.
-        The feed stops when this ends or is cancelled.
+        The link fails when a handler meets a failed store, or when a read
+        of the feed or the hub fails. An exception in a handler, the feed
+        or the hub is raised here instead, so the service ends on it as a
+        crash. The feed and the hub stop when this ends or is cancelled.
         """
-        feeding = asyncio.ensure_future(self.context.feed.run())
+        context = self.context
+        signal_parts = SignalParts(
+            status=context.status,
+            waiting=lambda: waiting_now(context),
+            ahead=context.ahead,
+        )
+        tasks = (
+            asyncio.ensure_future(context.feed.run()),
+            asyncio.ensure_future(context.signals.run(signal_parts)),
+        )
         failed = self._failure()
         try:
-            await asyncio.wait({feeding, failed}, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait({*tasks, failed}, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            feeding.cancel()
+            for task in tasks:
+                task.cancel()
         if failed.done():
             return failed.result()
-        return feeding.result()
+        return next(task for task in tasks if task.done()).result()
 
     def fault(self, cause: Failure | Exception, effect: FailureEffect) -> Refusal:
         """Note a fault for the service to end on, and give the client's refusal.

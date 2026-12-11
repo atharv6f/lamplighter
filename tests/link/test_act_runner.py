@@ -29,6 +29,7 @@ from lamplighter.app.link import (
     RunnerParts,
     Saved,
     SavedRefusal,
+    SignalHub,
     Written,
 )
 from lamplighter.core.link import Challenges, Difference, LevelRow
@@ -263,7 +264,12 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
     saves: list[None] = []
     log = SqliteEventLog(connection, {}, LIMIT)
     context = LinkContext(
-        log=log, status=_no_status, inbox=InMemoryInbox(200_000), feed=quiet_feed(log)
+        log=log,
+        status=_no_status,
+        inbox=InMemoryInbox(200_000),
+        feed=quiet_feed(log),
+        signals=SignalHub(),
+        ahead=lambda: {},
     )
     acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
     parts = RunnerParts(

@@ -54,6 +54,7 @@ from lamplighter.app.link import (
     LinkContext,
     LinkService,
     RunnerParts,
+    SignalHub,
     listed_capabilities,
 )
 from lamplighter.app.model_set import ModelSet
@@ -173,6 +174,9 @@ CANCEL_BOUND_S = 5.0
 # and the programs killed, so none outlives the service with its token.
 CLOSE_BOUND_S = 5.0
 _OFF_FOR = timedelta(hours=24)
+# The status goes to the owner link's clients every this many ticks of 15
+# seconds, about once a minute, when nothing else changed it.
+STATUS_TICKS = 4
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 _UTC = ZoneInfo("UTC")
 _log = logging.getLogger(__name__)
@@ -185,6 +189,8 @@ class ServiceStores:
     `acts` saves the owner link's acts, each with the change it makes.
     `feed_flag` is the owner link's feed's flag. `stores.log` raises it
     after each batch it saves, so the feed reads the batch then.
+    `signals` is the owner link's signal hub. `stores.inbox` tells it
+    each time a message starts or stops waiting for a worker.
     """
 
     stores: Stores
@@ -192,6 +198,7 @@ class ServiceStores:
     jobs: JobLedger
     acts: ActStore
     feed_flag: Wake
+    signals: SignalHub
 
 
 @dataclass(frozen=True)
@@ -445,9 +452,11 @@ class _Service:
         self._channels = SessionChannels(stores.log, self._job_sessions)
         # The queue of each lane: chats and coding sessions run at once.
         self._readies: tuple[ReadySessions, ReadySessions] = (
-            ReadySessions(),
-            ReadySessions(),
+            ReadySessions(self._lanes_moved),
+            ReadySessions(self._lanes_moved),
         )
+        # The ticks since the start, so the status is signalled every few.
+        self._ticks = 0
         self._questions = OpenQuestions()
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
@@ -573,6 +582,8 @@ class _Service:
             status=lambda: self._link_status(safe),
             inbox=self._opened.stores.inbox,
             feed=Feed(feed_parts, place),
+            signals=self._opened.signals,
+            ahead=self._ahead,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -584,6 +595,21 @@ class _Service:
         )
         runner = ActRunner(context, runner_parts, ACTS, LEVELS)
         return LinkService(context, facts, listed_capabilities(), runner)
+
+    def _lanes_moved(self) -> None:
+        # A lane picked a session up or put it down: the status lists the
+        # sessions worked on, and each waiting session's place moved.
+        signals = self._opened.signals
+        signals.status_changed()
+        signals.queue_changed()
+
+    def _ahead(self) -> dict[str, int]:
+        # A session is in one lane's line at a pick. One both lanes hold
+        # for a moment, as the worker allows, is given the coding lane's.
+        ahead: dict[str, int] = {}
+        for ready in self._readies:
+            ahead.update(ready.ahead())
+        return ahead
 
     async def _outside_of(
         self, session_id: str, own: Sequence[Event]
@@ -1101,7 +1127,7 @@ class _Service:
         serving = tuple(watch for watch in screen if watch is not None)
         # The feed's flag is raised at each tick too, so an event another
         # program saved reaches the watches within a tick.
-        always = (*pinging, self._feed_ticked)
+        always = (*pinging, self._feed_ticked, self._status_ticked)
         return TickerParts(
             folder=self._folder,
             clock=self._parts.clock,
@@ -1114,6 +1140,14 @@ class _Service:
 
     async def _feed_ticked(self, at: float) -> None:
         self._opened.feed_flag.wake()
+
+    async def _status_ticked(self, at: float) -> None:
+        # The day's use and the programs the service watches change with no
+        # call to say so, so the status is gathered again about once a
+        # minute. The hub tells the clients only if it differs.
+        self._ticks += 1
+        if self._ticks % STATUS_TICKS == 0:
+            self._opened.signals.status_changed()
 
     async def _tick(self) -> Failure | None:
         # The rollout moves first, so a job started in the same tick is

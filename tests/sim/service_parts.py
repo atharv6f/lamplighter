@@ -15,7 +15,13 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lamplighter.adapters import FakeExecutor, JobProposals, NotifyingLog, WorldTools
+from lamplighter.adapters import (
+    FakeExecutor,
+    JobProposals,
+    NotifyingInbox,
+    NotifyingLog,
+    WorldTools,
+)
 from lamplighter.adapters.in_memory import InMemoryConfigStore
 from lamplighter.adapters.socket_terminal import TerminalConnection
 from lamplighter.adapters.sqlite import (
@@ -29,6 +35,7 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, zone_of
@@ -141,9 +148,14 @@ def service_parts(
         )
         acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
         flag = Wake()
-        told = dataclasses.replace(counted, log=NotifyingLog(counted.log, flag.wake))
+        signals = SignalHub()
+        told = dataclasses.replace(
+            counted,
+            log=NotifyingLog(counted.log, flag.wake),
+            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+        )
         jobs = CountedJobs(ticks, counter)
-        built = ServiceStores(told, conversations, jobs, acts, flag)
+        built = ServiceStores(told, conversations, jobs, acts, flag, signals)
         held.append(built)
         return built
 

@@ -1,6 +1,7 @@
 """The running service serves the owner link on its socket, and ends on its faults."""
 
 import asyncio
+import itertools
 import time
 from pathlib import Path
 
@@ -9,15 +10,23 @@ import pytest
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app import service
-from lamplighter.app.service import EXIT_STORE, run_service
+from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
+from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
+from lamplighter.core.link import status_record
 from lamplighter.ports import Failure, owner_wire
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     LinkHelloReturns,
     OwnerFacts,
+    QueueSignal,
+    Signal,
     StatusGetReturns,
+    StatusSignal,
+    WaitingSignal,
 )
+from tests.link.signal_samples import hearing
+from tests.link.test_status_record import FACTS
 from tests.owner_link.greeted import HELLO
 from tests.service_kit import (
     REAL_BOUND_S,
@@ -25,9 +34,11 @@ from tests.service_kit import (
     ZONE,
     Served,
     ended,
+    sent_starting,
     served,
     stop_politely,
     until,
+    until_in_time,
 )
 from tests.test_safe_mode import safe_start
 
@@ -207,3 +218,76 @@ def test_a_fault_under_the_link_while_serving_ends_the_service_with_74(
     assert isinstance(refused, Refusal)
     assert (refused.kind, refused.reason) == ("fatal", "service_fault")
     assert code == EXIT_STORE
+
+
+def test_a_phone_message_and_the_turn_it_starts_are_signalled_to_the_link(
+    short_tmp: Path,
+) -> None:
+    # The model is held, so the first message's turn stays open and the
+    # lane takes no other message until it is released.
+    made = served(short_tmp, held=True)
+    heard: list[Signal] = []
+
+    def heard_of[T](kind: type[T]) -> list[T]:
+        return [signal for signal in heard if isinstance(signal, kind)]
+
+    def waiting_texts() -> list[list[str]]:
+        return [
+            [found.message.text.text for found in signal.messages]
+            for signal in heard_of(WaitingSignal)
+        ]
+
+    def working() -> list[tuple[str, ...]]:
+        return [
+            tuple(found.session for found in signal.status.working)
+            for signal in heard_of(StatusSignal)
+        ]
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(made.signals), "open its stores")
+        hub = made.signals[-1]
+        status = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
+        hub.join(hearing(heard), status, ())
+        made.api.message("Hello.")
+        await until(lambda: any(working()), "signal the lane took it")
+        [session] = next(found for found in working() if found)
+        await until(
+            lambda: QueueSignal(session=session, ahead=0) in heard,
+            "signal a worker has it",
+        )
+        made.api.message("And the dentist.")
+        await until(lambda: ["And the dentist."] in waiting_texts(), "signal it waits")
+        made.model.release()
+        await until(lambda: working()[-1:] == [()], "signal the lane put it down")
+        await until(lambda: waiting_texts()[-1:] == [[]], "signal none waits")
+        # The sender spaces its messages on the service's own clock.
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Answer 2.")),
+            made.clock,
+            "send the second answer",
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+
+
+def test_the_status_is_gathered_again_about_once_a_minute(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    asked_at: list[float] = []
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(made.signals), "open its stores")
+        hub = made.signals[-1]
+        hub.status_changed = lambda: asked_at.append(made.clock.monotonic())
+        await until_in_time(lambda: len(asked_at) >= 3, made.clock, "ask twice")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    # Nothing else changes the status of a service with no message, so
+    # each ask is the ticker's: one every fourth tick of 15 seconds.
+    gaps = {later - earlier for earlier, later in itertools.pairwise(asked_at)}
+    assert gaps == {STATUS_TICKS * TICK_S}

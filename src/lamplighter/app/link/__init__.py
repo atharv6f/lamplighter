@@ -17,6 +17,7 @@ from lamplighter.app.link.handlers import (
     listed_capabilities,
 )
 from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
+from lamplighter.app.link.signals import SignalHub
 
 __all__ = [
     "ACTS",
@@ -32,6 +33,7 @@ __all__ = [
     "RunnerParts",
     "Saved",
     "SavedRefusal",
+    "SignalHub",
     "Written",
     "built_capabilities",
     "listed_capabilities",

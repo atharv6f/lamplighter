@@ -8,6 +8,13 @@ look and the join, and from then on it only hears the feed. The feed
 hands a batch on whole between its own waits, so no message falls
 between the two, and the watch drops any it hears at or before its own
 place, so none comes twice.
+
+The watch joins the signal hub in the same step. A signal says how the
+service stands now, not what was saved, so it has no place to keep. A
+client that reads too slowly loses signals and not changes: a signal
+that finds the queue full is dropped, and once the client has read all
+it was behind on the watch says so with one `dropped` signal, and the
+hub gives again what was dropped.
 """
 
 import asyncio
@@ -16,6 +23,7 @@ from collections.abc import Callable
 
 from lamplighter.app.link.feed import BATCH, Feed
 from lamplighter.app.link.folding import fold_batch
+from lamplighter.app.link.signals import SignalHub
 from lamplighter.core.link import SessionFold, as_sent, now_of
 from lamplighter.ports import Failure
 from lamplighter.ports import owner_records as records
@@ -24,7 +32,9 @@ from lamplighter.ports.owner_link import StreamMessage
 # How many messages a watch holds for a client that has not read them.
 # While catching up, the watch waits for the client to read. Once joined,
 # a client this far behind the feed is too slow: its watch ends, and it
-# opens a new one from the newest place it applied, missing nothing.
+# opens a new one from the newest place it applied, missing nothing. A
+# signal that finds the queue this full is dropped instead. Signals take
+# room too, so a client that does not read them ends sooner.
 WATCH_QUEUE = 1_000
 
 
@@ -32,14 +42,24 @@ class LinkWatch:
     """A watch's stream. Satisfies WatchStream."""
 
     def __init__(
-        self, feed: Feed, place: int, fault: Callable[[Failure | Exception], None]
+        self,
+        feed: Feed,
+        signals: SignalHub,
+        snapshot: records.WatchOpenReturns,
+        place: int,
+        fault: Callable[[Failure | Exception], None],
     ) -> None:
-        """Start after `place`.
+        """Start after `place`, and hear `signals` once caught up.
+
+        `snapshot` is what the client was given at the open: the hub tells
+        the watch what differs from it.
 
         `fault` takes a failed read of a store, or an exception, met while
         catching up: the service ends on it, and the stream ends.
         """
         self._feed = feed
+        self._signals = signals
+        self._snapshot = snapshot
         self._place = place
         self._fault = fault
         self._queue: collections.deque[StreamMessage] = collections.deque()
@@ -48,6 +68,8 @@ class LinkWatch:
         self._taken = asyncio.Event()
         self._ended = False
         self._joined = False
+        # Set when a signal was dropped and the client is not told yet.
+        self._dropped = False
         self._catching_up: asyncio.Task[None] | None = None
 
     @property
@@ -67,7 +89,18 @@ class LinkWatch:
         if self._ended:
             return None
         self._taken.set()
-        return self._queue.popleft()
+        message = self._queue.popleft()
+        if self._dropped and not self._queue:
+            # The client has read all it was behind on. Told then, it has
+            # room for what the hub gives again, which a fuller queue might
+            # drop once more.
+            self._dropped = False
+            self._queue.append(
+                records.WatchSignalParams(signal=records.DroppedSignal())
+            )
+            # The hub then gives again what the watch dropped, after it.
+            self._signals.gather_all()
+        return message
 
     async def close(self) -> None:
         """End the stream, and stop hearing the feed. Closing twice does nothing."""
@@ -127,6 +160,8 @@ class LinkWatch:
 
     def _join(self) -> None:
         self._feed.join(self._hear)
+        snapshot = self._snapshot
+        self._signals.join(self._signal, snapshot.status, snapshot.waiting)
         self._joined = True
         self._put(records.WatchCaughtUpParams(pos=self._place))
 
@@ -136,6 +171,18 @@ class LinkWatch:
             return
         self._place = message.pos
         self._put(message)
+
+    def _signal(self, message: records.WatchSignalParams) -> bool:
+        # Called in the hub's step: it must not wait or raise. A signal for
+        # a stream that ended counts as taken, since none is owed to it.
+        if self._ended:
+            return True
+        if len(self._queue) >= WATCH_QUEUE:
+            self._dropped = True
+            return False
+        self._queue.append(message)
+        self._arrived.set()
+        return True
 
     def _put(self, message: StreamMessage) -> None:
         if self._ended:
@@ -154,6 +201,7 @@ class LinkWatch:
     def _end(self) -> None:
         if self._joined:
             self._feed.leave(self._hear)
+            self._signals.leave(self._signal)
         self._ended = True
         self._queue.clear()
         self._arrived.set()

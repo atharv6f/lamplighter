@@ -10,7 +10,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters import CountingIds, JobProposals, NotifyingLog, ScriptedReply
+from lamplighter.adapters import (
+    CountingIds,
+    JobProposals,
+    NotifyingInbox,
+    NotifyingLog,
+    ScriptedReply,
+)
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -31,6 +37,7 @@ from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner, zone_of
@@ -157,6 +164,7 @@ class Served:
     model: HeldModel
     parts: ServiceParts
     inboxes: list[FailingInbox]
+    signals: list[SignalHub]
 
 
 def place_of(config: Config) -> Place:
@@ -208,7 +216,8 @@ def served(
     """Build a service whose Telegram is the fake Bot API, paired with you.
 
     `held` holds every model call until the test releases it. Each start's
-    inbox is kept, so a test can make it fail. The stores scrub with
+    inbox is kept, so a test can make it fail, and its owner link's signal
+    hub, so a test can hear it. The stores scrub with
     `redaction`, which by default fails the test on any secret. `folder`
     must have a short path, as `short_tmp` gives, since the store holds
     the socket.
@@ -224,6 +233,7 @@ def served(
     api.waits_when_empty = True
     model = HeldModel(choose, clock, held)
     inboxes: list[FailingInbox] = []
+    hubs: list[SignalHub] = []
 
     def open_stores(at: Path) -> ServiceStores | Failure:
         connection = open_database(at / "state.db", 5.0)
@@ -234,13 +244,17 @@ def served(
         inboxes.append(inbox)
         flag = Wake()
         log = NotifyingLog(stores.log, flag.wake)
-        stores = dataclasses.replace(stores, inbox=inbox, log=log)
+        signals = SignalHub()
+        hubs.append(signals)
+        told = NotifyingInbox(inbox, signals.waiting_changed)
+        stores = dataclasses.replace(stores, inbox=told, log=log)
         return ServiceStores(
             stores,
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             act_store_on(connection, config, clock, redaction),
             flag,
+            signals,
         )
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
@@ -289,7 +303,7 @@ def served(
         place=place_of(config),
         reader=no_reader,
     )
-    return Served(config, folder, clock, api, model, parts, inboxes)
+    return Served(config, folder, clock, api, model, parts, inboxes, hubs)
 
 
 async def until(check: Callable[[], bool], what: str) -> None:

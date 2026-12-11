@@ -20,6 +20,7 @@ from lamplighter.app.link import (
     LinkContext,
     LinkService,
     RunnerParts,
+    SignalHub,
     built_capabilities,
 )
 from lamplighter.app.service_status import StatusParts, link_status
@@ -134,7 +135,12 @@ def service_link(world: ServiceWorld) -> LinkService:
         other_version="The service runs a different version of this program.",
     )
     context = LinkContext(
-        log=loop.log, status=status, inbox=loop.inbox, feed=quiet_feed(loop.log)
+        log=loop.log,
+        status=status,
+        inbox=loop.inbox,
+        feed=quiet_feed(loop.log),
+        signals=SignalHub(),
+        ahead=lambda: {},
     )
     runner = runner_without_acts(context)
     return LinkService(context, facts, built_capabilities(), runner)

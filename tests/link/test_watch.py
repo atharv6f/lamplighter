@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import NotifyingLog
+from lamplighter.adapters import NotifyingInbox, NotifyingLog
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
 from lamplighter.app.link import (
     PROOFS,
@@ -19,6 +19,7 @@ from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
     LinkService,
+    SignalHub,
 )
 from lamplighter.app.link import stream as stream_module
 from lamplighter.core import Wake
@@ -47,6 +48,14 @@ class Bench:
         default_factory=lambda: InMemoryEventLog({}, 200_000)
     )
     inbox: InMemoryInbox = field(default_factory=lambda: InMemoryInbox(200_000))
+    signals: SignalHub = field(default_factory=SignalHub)
+    # Each session in a lane's line, with how many are ahead of it.
+    ahead: dict[str, int] = field(default_factory=dict[str, int])
+    status: records.Status = field(
+        default_factory=lambda: status_record(
+            FACTS, reading=False, results_waiting=0, keep_here=False
+        )
+    )
 
     def __post_init__(self) -> None:
         self.log = NotifyingLog(self.inner, self.wake.wake)
@@ -58,8 +67,16 @@ class Bench:
             service_now=_service_now,
         )
         self.feed = Feed(parts, 0)
+        # The link's inbox tells the hub of each message that starts or
+        # stops waiting. A test that writes to `inbox` itself does not.
+        self.told = NotifyingInbox(self.inbox, self.signals.waiting_changed)
         context = LinkContext(
-            log=self.log, status=_status, inbox=self.inbox, feed=self.feed
+            log=self.log,
+            status=self._status,
+            inbox=self.told,
+            feed=self.feed,
+            signals=self.signals,
+            ahead=lambda: self.ahead,
         )
         facts = HelloFacts(
             role="service",
@@ -78,6 +95,9 @@ class Bench:
 
     async def save(self, *events: Event) -> None:
         await save_made(self.log, *events)
+
+    async def _status(self) -> records.Status | Failure:
+        return self.status
 
     async def save_unheard(self, *events: Event) -> None:
         """Save as another program would: the feed's flag is not raised."""
@@ -105,10 +125,6 @@ async def _service_now() -> ServiceNow:
         carried=frozenset(),
         proofs=PROOFS,
     )
-
-
-async def _status() -> records.Status | Failure:
-    return status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
 
 
 def benched(
@@ -273,10 +289,10 @@ async def test_a_second_watch_is_refused_and_one_closed_can_be_opened_again(
     again = await connection.watch(None)
     assert isinstance(again, Refusal) and again.reason == "already_watching"
     await read(first)
-    assert bench.feed.listeners == 1
+    assert (bench.feed.listeners, bench.signals.listeners) == (1, 1)
     assert await connection.read("watch.close", {}) == {}
     assert await read(first) is None
-    assert bench.feed.listeners == 0
+    assert (bench.feed.listeners, bench.signals.listeners) == (0, 0)
     assert isinstance(await connection.watch(None), Watch)
 
 
@@ -296,7 +312,7 @@ async def test_a_client_too_slow_to_keep_up_has_its_watch_ended(
     # The caught-up message and two changes fill the queue of three; the
     # third change ends the stream, which then gives nothing more.
     assert await read(watch) is None
-    assert bench.feed.listeners == 0
+    assert (bench.feed.listeners, bench.signals.listeners) == (0, 0)
     # The connection's watch has ended, so a new one may open on it.
     assert isinstance(await connection.watch(None), Watch)
 
@@ -463,3 +479,102 @@ async def test_a_catch_up_that_fills_the_queue_still_says_it_caught_up(
     # Three changes fill the queue before the client reads any.
     await bench.settled()
     assert places(await read_to_caught_up(watch)) == [1, 2, 3]
+
+
+async def read_signal(watch: Watch) -> records.Signal:
+    message = await read(watch)
+    assert isinstance(message, records.WatchSignalParams), message
+    return message.signal
+
+
+@benched
+async def test_a_message_that_starts_to_wait_is_signalled_with_the_whole_set(
+    bench: Bench,
+) -> None:
+    await bench.save(Log().started())
+    watch = opened(await (await bench.connected()).watch(None))
+    assert await read(watch) == records.WatchCaughtUpParams(pos=1)
+    await bench.told.accept(waiting_row("n1"))
+    first = await read_signal(watch)
+    await bench.told.accept(waiting_row("n2", "And the dentist."))
+    second = await read_signal(watch)
+    assert isinstance(first, records.WaitingSignal)
+    assert isinstance(second, records.WaitingSignal)
+    texts = [found.message.text.text for found in second.messages]
+    assert texts == ["Plan my week.", "And the dentist."]
+    assert second.messages[:1] == first.messages
+    # The message waits for the session that has started.
+    assert first.messages[0].session.state == "waiting"
+
+
+@benched
+async def test_a_lane_s_line_moving_is_signalled_by_session(bench: Bench) -> None:
+    watch = opened(await (await bench.connected()).watch(None))
+    assert await read(watch) == records.WatchCaughtUpParams(pos=0)
+    bench.ahead.update({"sess-a": 0, "sess-b": 1})
+    bench.signals.queue_changed()
+    assert await read_signal(watch) == records.QueueSignal(session="sess-a", ahead=0)
+    assert await read_signal(watch) == records.QueueSignal(session="sess-b", ahead=1)
+
+
+@benched
+async def test_a_change_of_state_while_a_watch_catches_up_comes_once_it_joins(
+    bench: Bench,
+) -> None:
+    await bench.save(Log().started())
+    await bench.settled()
+    tail = bench.inner.tail
+    held = asyncio.Event()
+
+    async def held_tail(after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
+        # Only the watch reads from the start: the feed is past it.
+        if after_pos == 0:
+            await held.wait()
+        return await tail(after_pos, limit)
+
+    bench.inner.tail = held_tail  # type: ignore[method-assign]
+    watch = opened(await (await bench.connected()).watch(0))
+    # The status changes, and is signalled, while the watch reads.
+    bench.status = dataclasses.replace(bench.status, results_waiting=1)
+    bench.signals.status_changed()
+    await bench.settled()
+    held.set()
+    assert places(await read_to_caught_up(watch)) == [1]
+    assert await read_signal(watch) == records.StatusSignal(status=bench.status)
+
+
+@benched
+async def test_a_client_too_slow_for_its_signals_is_told_some_were_dropped(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stream_module, "WATCH_QUEUE", 3)
+    watch = opened(await (await bench.connected()).watch(None))
+    await bench.settled()
+    # The caught-up message and two signals fill the queue of three. The
+    # next two signals are dropped, and the stream goes on.
+    for count in (1, 2, 3, 4):
+        bench.ahead["sess-a"] = count
+        bench.signals.queue_changed()
+        await bench.settled()
+    found: list[StreamMessage | None] = []
+    for _ in range(5):
+        found.append(await read(watch))
+        await bench.settled()
+    # Once the client has read all it was behind on, it is told signals
+    # were dropped, once, and then given the place in line it did not hear.
+    assert found == [
+        records.WatchCaughtUpParams(pos=0),
+        records.WatchSignalParams(
+            signal=records.QueueSignal(session="sess-a", ahead=1)
+        ),
+        records.WatchSignalParams(
+            signal=records.QueueSignal(session="sess-a", ahead=2)
+        ),
+        records.WatchSignalParams(signal=records.DroppedSignal()),
+        records.WatchSignalParams(
+            signal=records.QueueSignal(session="sess-a", ahead=4)
+        ),
+    ]
+    bench.ahead["sess-a"] = 5
+    bench.signals.queue_changed()
+    assert await read_signal(watch) == records.QueueSignal(session="sess-a", ahead=5)

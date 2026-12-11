@@ -39,6 +39,7 @@ from lamplighter.adapters import (
     FileTraceCursor,
     JobProposals,
     KeychainSecrets,
+    NotifyingInbox,
     NotifyingLog,
     SystemClock,
     SystemIds,
@@ -227,6 +228,7 @@ from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENT_NAMES, Ran, kickstart_line, run_program
+from lamplighter.app.link import SignalHub
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -1294,13 +1296,18 @@ def service_parts(
         # once. The act store appends without it, so the act runner raises the
         # flag after each of its saves.
         feed_flag = Wake()
-        notifying = NotifyingLog(stores.log, feed_flag.wake)
+        log = NotifyingLog(stores.log, feed_flag.wake)
+        # The link's signal hub is told of each message that starts or
+        # stops waiting, from any channel and any run, through this inbox.
+        signals = SignalHub()
+        inbox = NotifyingInbox(stores.inbox, signals.waiting_changed)
         return ServiceStores(
-            dataclasses.replace(stores, log=notifying),
+            dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             act_store_on(connection, config, clock, redaction),
             feed_flag,
+            signals,
         )
 
     def telegram(token: Secret, owner: Owner) -> TelegramChannel:

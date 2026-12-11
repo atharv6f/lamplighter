@@ -57,15 +57,20 @@ class ReadySessions:
     - Marking a parked session ready unparks it. Marking a ready session
       ready again keeps the time it first became ready.
     - Nothing here reads a clock or a store: the times are given.
+    - `moved` is called each time the worker begins or ends a session, after
+      the change, so the owner link can tell its clients.
     """
 
-    __slots__ = ("_parked", "_ready", "_working")
+    __slots__ = ("_line", "_moved", "_parked", "_ready", "_working")
 
-    def __init__(self) -> None:
+    def __init__(self, moved: Callable[[], None] = lambda: None) -> None:
         """Start with nothing ready, parked or working."""
         self._ready: dict[str, str] = {}
         self._parked: dict[str, str] = {}
         self._working: str | None = None
+        self._moved = moved
+        # The ready sessions in the order the last pick put them in.
+        self._line: tuple[str, ...] = ()
 
     def mark_ready(self, session_id: str, now: str) -> None:
         """Make the session ready, from `now` unless it already was."""
@@ -102,17 +107,42 @@ class ReadySessions:
         `passed_over` names is not given, and stays ready.
         """
         open_ = [found for found in self._ready if not passed_over(found)]
-        if not open_:
-            return None
-        return min(open_, key=lambda found: (place(found, self._ready[found]), found))
+        # The whole order is kept, not only its first, for `ahead`.
+        self._line = tuple(
+            sorted(open_, key=lambda found: (place(found, self._ready[found]), found))
+        )
+        return self._line[0] if self._line else None
 
     def begin(self, session_id: str) -> None:
         """Note the session this lane's worker is carrying on."""
         self._working = session_id
+        self._moved()
 
     def end(self) -> None:
         """Note that this lane's worker carries no session on."""
         self._working = None
+        self._moved()
+
+    def ahead(self) -> dict[str, int]:
+        """Give, for each session in this lane's line, how many are ahead of it.
+
+        The session the worker carries has 0 ahead. Each other ready session
+        comes in the order of the last pick, after the one carried. A
+        session made ready since that pick is not in the line until the
+        next pick, since only a pick knows each session's place. While the
+        worker carries none, between two turns, nothing is given: no
+        session has a worker, and the next turn's begin says where each
+        stands.
+        """
+        working = self._working
+        if working is None:
+            return {}
+        line = [
+            found for found in self._line if found in self._ready and found != working
+        ]
+        counts = {found: index + 1 for index, found in enumerate(line)}
+        counts[working] = 0
+        return counts
 
     @property
     def working(self) -> str | None:
