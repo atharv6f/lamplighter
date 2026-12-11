@@ -38,6 +38,14 @@ extension LinkClient {
         }
     }
 
+    /// Closes the stream and keeps the connection, when the Mac is going to
+    /// sleep. Changes are read from the store's place when it wakes.
+    public func stopWatching() async {
+        guard watching else { return }
+        watching = false
+        _ = await call(Calls.watchClose, WatchCloseParams()) { _ in }
+    }
+
     /// Takes a message from the service, one of the three stream messages the
     /// contract's `message` section names, and says whether the link allows
     /// it. A message of a known method that does not read is a breach, and
