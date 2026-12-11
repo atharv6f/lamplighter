@@ -22,6 +22,7 @@ from lamplighter.adapters.mcp_wire import (
     MODERN,
     SessionFailure,
 )
+from tests.child_env import given_env
 from tests.fake_clock import FakeClock
 
 SERVER = Path(__file__).with_name("mcp_test_server.py")
@@ -747,12 +748,11 @@ def test_the_child_gets_exactly_the_environment_it_is_given(tmp_path: Path) -> N
     finally:
         del os.environ["LAMPLIGHTER_MADE_UP_KEY"]
     seen = json.loads(dumped.read_text())
-    # Python sets LC_CTYPE itself when it finds no locale, and macOS adds its
-    # text encoding; neither came from this process.
-    added_by_the_child = {"LC_CTYPE", "__CF_USER_TEXT_ENCODING"}
-    assert {name: seen[name] for name in seen if name not in added_by_the_child} == {
-        "MADE_UP": "1"
-    }
+    # Python sets LC_CTYPE itself when it finds no locale, so it did not
+    # come from this process.
+    given = given_env(seen)
+    given.pop("LC_CTYPE", None)
+    assert given == {"MADE_UP": "1"}
 
 
 @pytest.mark.parametrize(

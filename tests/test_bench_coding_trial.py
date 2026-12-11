@@ -10,6 +10,8 @@ import shlex
 import sys
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.coding_tools import ListedFile
 from lamplighter.adapters.coding_tools.trial_tests import END_ALL
@@ -48,6 +50,12 @@ protected = ["tests"]
 # The agent's user, only a number on the part of each line left out here.
 # It must not be this process's own, which plays the tests' user.
 AGENT = (os.getuid() + 1, os.getgid() + 1)
+# The container's script is written for the container's Linux. A Mac has
+# bash 3.2, which has no EPOCHREALTIME, and a `wc` that pads its count with
+# spaces, so the script's answer cannot be read there.
+LINUX_CONTAINER_SCRIPT = pytest.mark.skipif(
+    sys.platform != "linux", reason="the container's script needs Linux's bash and wc"
+)
 TESTS = ScriptedReply(
     (ToolCallPart(id="t1", name="run_tests", arguments={}),), "tool_calls", USAGE
 )
@@ -122,6 +130,7 @@ def results(model: ModelByRequest) -> list[str]:
     ]
 
 
+@LINUX_CONTAINER_SCRIPT
 def test_a_coding_trial_judges_the_work_folder_before_and_after_a_fix(
     tmp_path: Path,
 ) -> None:
@@ -135,6 +144,7 @@ def test_a_coding_trial_judges_the_work_folder_before_and_after_a_fix(
     assert (trial.work / "pager.py").read_text() == FIXED
 
 
+@LINUX_CONTAINER_SCRIPT
 def test_a_coding_trial_reads_the_coding_text_with_its_open_folder(
     tmp_path: Path,
 ) -> None:
@@ -150,6 +160,7 @@ def test_a_coding_trial_reads_the_coding_text_with_its_open_folder(
     assert "run_tests" in tools
 
 
+@LINUX_CONTAINER_SCRIPT
 def test_a_coding_trial_ends_what_its_tests_left_each_time_they_ran(
     tmp_path: Path,
 ) -> None:
