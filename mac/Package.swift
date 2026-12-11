@@ -52,12 +52,20 @@ var targets: [Target] = [
 #if os(macOS)
     targets += [
         .target(name: "MacAdapters", dependencies: ["Ports"], swiftSettings: strict),
-        .target(name: "Design", dependencies: ["Words"], swiftSettings: strict),
+        // The typeface files and their licences are copied as one folder,
+        // so each licence stays beside its typeface.
+        .target(
+            name: "Design",
+            dependencies: ["Words"],
+            resources: [.copy("Resources/Fonts")],
+            swiftSettings: strict
+        ),
         .target(
             name: "Screens",
             dependencies: ["Core", "Design", "LinkRecords", "Words"],
             swiftSettings: strict
         ),
+        .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),
     ]
 #endif
 
