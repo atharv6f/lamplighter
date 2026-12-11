@@ -31,6 +31,9 @@ private let allowedImports: [String: Set<String>] = [
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     "DefaultsSettings.swift": ("DefaultsSettings", []),
+    // The system's own calls read a path without following a link, and its
+    // access list; Foundation has no call for either.
+    "DiskFacts.swift": ("DiskFacts", ["Darwin"]),
     "EnclaveKey.swift": ("EnclaveKey", []),
     "MacAdapters.swift": ("", []),
     "SystemClock.swift": ("SystemClock", []),
