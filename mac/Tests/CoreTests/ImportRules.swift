@@ -39,6 +39,8 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.
     "ProcessRunner.swift": ("ProcessRunner", ["Darwin"]),
+    // The Network framework opens the link's Unix socket.
+    "SocketTransport.swift": ("SocketTransport", ["Network"]),
     "SystemClock.swift": ("SystemClock", []),
     "SystemIds.swift": ("SystemIds", []),
     // The Mac's own log, the unified log, is written through the `os` module.
