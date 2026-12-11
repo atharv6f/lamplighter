@@ -29,7 +29,7 @@ from lamplighter.adapters.seatbelt.profile import PROFILES
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.ports import Command, ExecResult, FrozenPath, Profile, ToolResult
-from tests.builtin_kit import made
+from tests.builtin_kit import made, work_folder
 from tests.test_example_checks import (
     EXAMPLES,
     NOT_PLAIN,
@@ -88,13 +88,15 @@ class Place:
 
     def tools(self) -> BuiltinTools:
         """The built-in tools on the work folder, their commands behind the wall."""
+        settings = self.settings()
         return BuiltinTools(
-            self.settings(),
+            settings,
             InMemoryBlobStore(16_000_000),
             self.wall(),
             SystemClock(),
             closed_web(),
             (),
+            work=work_folder(settings.work_dir),
             copies=None,
         )
 

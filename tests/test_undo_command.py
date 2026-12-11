@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import io
 import os
 import signal
@@ -24,7 +25,8 @@ from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES
 from lamplighter.app import undo as undo_module
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.config import load_config
-from lamplighter.app.main import builtin_tooling, main
+from lamplighter.app.main import builtin_tooling, main, undo_parts
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.undo import (
     MOST_PATHS_SHOWN,
@@ -50,7 +52,9 @@ from lamplighter.ports import (
     PutBack,
     Undoer,
 )
+from tests.open_handles import handles_on
 from tests.pending_undo_kit import pending_undo
+from tests.redaction_kit import NO_SECRETS
 from tests.run_history import SESSION
 from tests.test_undo_made_up import DELETE, connector_change
 from tests.undo_kit import FailingPutBack, Undoing, tree, undoing
@@ -87,6 +91,7 @@ class Command:
     closed: int = 0
     stores_refused: Failure | None = None
     undoer_refused: Failure | None = None
+    undoers_left: int = 0
     connectors: Connectors = Connectors()
 
     def open_stores(self, folder: Path) -> Stores | Failure:
@@ -109,9 +114,13 @@ class Command:
     def close(self) -> None:
         self.closed += 1
 
-    def undoer(self, blobs: BlobStore) -> Undoer | Failure:
+    def undoer(
+        self, blobs: BlobStore
+    ) -> contextlib.AbstractContextManager[Undoer] | Failure:
         assert blobs is self.undo.loop.blobs
-        return self.undoer_refused or self.undo.undoer
+        if self.undoer_refused is not None:
+            return self.undoer_refused
+        return HeldUndoer(self)
 
     def parts(self) -> UndoParts:
         return UndoParts(
@@ -130,6 +139,22 @@ class Command:
         parser = argparse.ArgumentParser()
         add_undo_parts(parser)
         return undo_command(parser.parse_args(list(words)), self.parts())
+
+
+@dataclass
+class HeldUndoer:
+    """The kit's undoer as the command's context, counting each time it is left.
+
+    The kit's undoer stays open for the test, so leaving only counts.
+    """
+
+    command: Command
+
+    def __enter__(self) -> Undoer:
+        return self.command.undo.undoer
+
+    def __exit__(self, *raised: object) -> None:
+        self.command.undoers_left += 1
 
 
 def command(tmp_path: Path, *answers: str) -> Command:
@@ -224,6 +249,7 @@ def test_a_yes_puts_the_run_back_and_says_how_it_ended(tmp_path: Path) -> None:
     assert made.errors.getvalue() == ""
     assert (made.undo.work / "a.txt").read_bytes() == OLD
     assert (made.opened, made.closed) == (1, 1)
+    assert made.undoers_left == 1
 
 
 def test_any_other_answer_undoes_nothing(tmp_path: Path) -> None:
@@ -232,6 +258,8 @@ def test_any_other_answer_undoes_nothing(tmp_path: Path) -> None:
     assert made.ran(SESSION, "1") == 0
 
     assert made.out.getvalue().endswith(NOTHING_UNDONE + "\n")
+    # The undoer is closed on this way out too.
+    assert made.undoers_left == 1
     assert (made.undo.work / "a.txt").read_bytes() == NEW
     assert made.undo.of_type("undo_planned") == []
 
@@ -458,6 +486,23 @@ def test_the_entry_point_finishes_a_cut_off_undo_on_the_real_store(
     assert path.read_bytes() == OLD
 
 
+def test_main_s_undoer_holds_the_work_folder_only_while_the_command_runs(
+    tmp_path: Path,
+) -> None:
+    config = load_config(Path(settings(tmp_path, tmp_path / "work")))
+    (tmp_path / "work").mkdir()
+    work = Path(config.tools.work_dir)
+    parts = undo_parts(config, FakeSecrets({}), NO_SECRETS)
+
+    opened = parts.undoer(InMemoryBlobStore(10_000))
+    assert not isinstance(opened, Failure), opened
+    with opened as undoer:
+        assert handles_on(work) == 1
+        now = asyncio.run(undoer.now())
+    assert not isinstance(now, Failure), now
+    assert handles_on(work) == 0
+
+
 def test_the_built_in_tools_give_the_undoer_of_their_work_folder(
     tmp_path: Path,
 ) -> None:
@@ -466,10 +511,12 @@ def test_the_built_in_tools_give_the_undoer_of_their_work_folder(
     (tmp_path / "work" / "a.txt").write_bytes(OLD)
     blobs = InMemoryBlobStore(10_000)
 
-    built = builtin_tooling(config, SystemClock(), closed_web())(blobs)
-
-    assert built.undoer is not None
-    now = asyncio.run(built.undoer.now())
+    work = SharedWorkFolder(config.tools.work_dir)
+    with contextlib.closing(
+        builtin_tooling(config, SystemClock(), closed_web(), work)(blobs)
+    ) as built:
+        assert built.undoer is not None
+        now = asyncio.run(built.undoer.now())
     assert not isinstance(now, Failure), now
     assert list(now) == ["a.txt"]
 

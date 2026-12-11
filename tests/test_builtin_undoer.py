@@ -27,7 +27,7 @@ from lamplighter.ports import (
     ToolResult,
     to_plain,
 )
-from tests.builtin_kit import Counted, planned, tools_on
+from tests.builtin_kit import Counted, planned, tools_on, work_folder
 from tests.store_samples import action
 from tests.test_tree_copy import RefusesSecrets
 
@@ -42,6 +42,11 @@ def work(tmp_path: Path) -> Path:
     folder = tmp_path / "work"
     folder.mkdir()
     return folder.resolve()
+
+
+def undoer_on(work: Path, blobs: BlobStore) -> BuiltinUndoer:
+    """The undoer on `work`, whose handle on it closes as the test ends."""
+    return BuiltinUndoer(work_folder(work), blobs)
 
 
 def row(undo: JsonObject | None, probe: JsonObject | None = None) -> Effect:
@@ -69,7 +74,7 @@ def ran(tools: BuiltinTools, line: str) -> Effect:
 
 
 def changes_of(work: Path, blobs: BlobStore, effect: Effect) -> ChangeSet:
-    changes = asyncio.run(BuiltinUndoer(str(work), blobs).changes(effect))
+    changes = asyncio.run(undoer_on(work, blobs).changes(effect))
     assert isinstance(changes, ChangeSet), changes
     return changes
 
@@ -110,7 +115,7 @@ def test_a_command_s_change_set_puts_the_folder_back_as_it_was(work: Path) -> No
     (work / "keep" / "a.txt").write_bytes(OLD)
     blobs = Counted()
     tools = tools_on(work, blobs=blobs, copies=True)
-    undoer = BuiltinUndoer(str(work), blobs)
+    undoer = undoer_on(work, blobs)
     before = asyncio.run(undoer.now())
     effect = ran(tools, "rm -r keep && mkdir -p made/inner && echo new > made/inner/b")
     changes = changes_of(work, blobs, effect).changes
@@ -237,7 +242,7 @@ def test_a_store_that_fails_reading_a_manifest_is_returned(work: Path) -> None:
     blobs = Down()
     effect = ran(tools_on(work, blobs=blobs, copies=True), "touch x")
     blobs.down = True
-    result = asyncio.run(BuiltinUndoer(str(work), blobs).changes(effect))
+    result = asyncio.run(undoer_on(work, blobs).changes(effect))
     assert isinstance(result, Failure) and result.kind == "unavailable"
 
 
@@ -247,7 +252,7 @@ def test_a_folder_past_the_bounds_cannot_be_checked(
     monkeypatch.setattr(tree_copy, "MOST_ENTRIES", 2)
     for name in ("a", "b", "c"):
         (work / name).write_bytes(OLD)
-    result = asyncio.run(BuiltinUndoer(str(work), Counted()).now())
+    result = asyncio.run(undoer_on(work, Counted()).now())
     assert isinstance(result, Failure)
     assert result.message == builtin_undo.FOLDER_TOO_LARGE
 
@@ -258,9 +263,7 @@ def test_a_file_too_large_to_hash_now_is_never_its_side(
     monkeypatch.setattr(tree_copy, "MOST_FILE_BYTES", 10)
     (work / "big.txt").write_bytes(b"x" * 100)
     after = Entry("file", hash=check_hash(b"x" * 100))
-    put = asyncio.run(
-        BuiltinUndoer(str(work), Counted()).put_back("big.txt", after, None)
-    )
+    put = asyncio.run(undoer_on(work, Counted()).put_back("big.txt", after, None))
     assert put == PutBack("changed_since")
     assert (work / "big.txt").exists()
 
@@ -372,9 +375,7 @@ def test_a_folder_moved_out_before_the_last_read_is_not_written(
     monkeypatch.setattr(builtin_undo, "entry_in", moved_first)
     after = Entry("file", hash=check_hash(NEW))
     before = Entry("file", hash=check_hash(OLD), blob=copy)
-    put = asyncio.run(
-        BuiltinUndoer(str(work), blobs).put_back("d/x.txt", after, before)
-    )
+    put = asyncio.run(undoer_on(work, blobs).put_back("d/x.txt", after, before))
     assert put == PutBack("changed_since")
     assert (moved / "x.txt").read_bytes() == b"Made-up words you wrote.\n"
 
@@ -393,7 +394,7 @@ def test_a_link_put_in_place_of_a_folder_before_its_mode_is_set_is_refused(
         os.symlink(str(outside), work / "d")
 
     _swapped_after_the_read(monkeypatch, swap)
-    undoer = BuiltinUndoer(str(work), Counted())
+    undoer = undoer_on(work, Counted())
     put = asyncio.run(
         undoer.put_back("d", Entry("dir", mode=0o755), Entry("dir", mode=0o700))
     )
@@ -414,9 +415,7 @@ def test_a_pipe_put_in_place_of_a_file_before_its_mode_is_set_is_refused(
     _swapped_after_the_read(monkeypatch, swap)
     after = Entry("file", mode=0o755, hash=check_hash(OLD))
     before = Entry("file", mode=0o600, hash=check_hash(OLD))
-    put = asyncio.run(
-        BuiltinUndoer(str(work), Counted()).put_back("a.txt", after, before)
-    )
+    put = asyncio.run(undoer_on(work, Counted()).put_back("a.txt", after, before))
     assert isinstance(put, PutBack) and put.outcome == "failed"
     assert os.stat(work / "a.txt").st_mode & 0o777 == 0o644
 
@@ -435,7 +434,7 @@ def test_a_rename_that_fails_leaves_no_file_beside(
     monkeypatch.setattr(builtin_undo.os, "rename", refused)
     after = Entry("file", hash=check_hash(NEW))
     before = Entry("file", hash=check_hash(OLD), blob=copy)
-    put = asyncio.run(BuiltinUndoer(str(work), blobs).put_back("a.txt", after, before))
+    put = asyncio.run(undoer_on(work, blobs).put_back("a.txt", after, before))
     assert put == PutBack("failed", "a.txt could not be put back: Made-up refusal")
     assert os.listdir(work) == ["a.txt"]
 
@@ -453,7 +452,7 @@ def test_a_path_whose_folder_cannot_be_opened_is_other(
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(os, "open", refusing)
-    undoer = BuiltinUndoer(str(work), Counted())
+    undoer = undoer_on(work, Counted())
     assert asyncio.run(undoer.entry_of("d/a.txt")) == Entry("other")
 
 
@@ -461,6 +460,6 @@ def test_a_path_whose_folder_cannot_be_opened_is_other(
 def test_entry_of_a_path_that_is_not_below_the_folder_is_a_bug(
     work: Path, path: str
 ) -> None:
-    undoer = BuiltinUndoer(str(work), Counted())
+    undoer = undoer_on(work, Counted())
     with pytest.raises(ValueError, match="not a path below the work folder"):
         asyncio.run(undoer.entry_of(path))

@@ -13,6 +13,7 @@ from lamplighter.adapters.builtin_tools import BuiltinUndoer
 from lamplighter.adapters.builtin_tools.file_change import check_hash
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.ports import BlobHandle, Entry, Failure, PutBack, Undoer
+from tests.builtin_kit import work_folder
 
 OLD = b"Made-up words that were there.\n"
 NEW = b"Made-up words a command wrote.\n"
@@ -51,7 +52,7 @@ def _builtin(root: Path) -> Held:
     work = root / "work"
     work.mkdir()
     blobs = Copies(16_000_000)
-    return Held(BuiltinUndoer(str(work.resolve()), blobs), work, blobs)
+    return Held(BuiltinUndoer(work_folder(work.resolve()), blobs), work, blobs)
 
 
 KINDS: dict[str, Callable[[Path], Held]] = {"builtin": _builtin}

@@ -4,12 +4,13 @@ The app's own tests read these files to check its decoder against the
 service's real wire. Each is written from a script below, played through the
 socket's own server, and a test plays each script again and compares, so a
 file can never go stale. A conversation the service ends stops at its last
-answer.
+answer. `README.md` beside the files gives their line format.
 
     uv run python -m tests.owner_link.record   # write every file again
 """
 
 import asyncio
+import json
 import os
 import shutil
 import sys
@@ -46,6 +47,12 @@ SCRIPTS: dict[str, list[tuple[str, JsonObject]]] = {
 }
 
 
+def _recorded(sender: str, wire_line: bytes) -> bytes:
+    # Says who sent each line, since the service's own notifications have a
+    # "method" too.
+    return line_of({"from": sender, "line": json.loads(wire_line)})
+
+
 async def _played(path: Path, script: list[tuple[str, JsonObject]]) -> list[bytes]:
     reader, writer = await asyncio.open_unix_connection(path, limit=FRAME_BYTES)
     lines: list[bytes] = []
@@ -62,7 +69,7 @@ async def _played(path: Path, script: list[tuple[str, JsonObject]]) -> list[byte
             answered = await read_line(reader)
             if not answered:
                 break
-            lines += [sent, answered]
+            lines += [_recorded("client", sent), _recorded("service", answered)]
     finally:
         writer.close()
     return lines

@@ -177,6 +177,10 @@ def _nothing_to_kill() -> None:
     return None
 
 
+def _no_folder_held() -> None:
+    return None
+
+
 @dataclass(frozen=True)
 class Connectors:
     """What the tools hold of your connectors: the sets a run may load.
@@ -213,6 +217,14 @@ class Tooling:
     that the service or a chat on its session carries on. Tools that never
     run a job's session, such as a trial's, leave it out.
     `connectors` is what the tools hold of your connectors, none by default.
+    `close` closes the handle the tools and the undoer hold open on their
+    folder. Every config's tools in a chat or the service share that one
+    handle, so it is called only at the end, for all of them at once,
+    after every command of theirs is killed. A process that builds tools
+    again and again, as the bench does for each trial, would run out of
+    handles without it. A copy's tools are closed through their
+    `CopyTooling`, and tools that hold no folder open, such as a test's
+    stubs, leave it out.
     """
 
     tools: ToolProvider
@@ -220,6 +232,7 @@ class Tooling:
     undoer: Undoer | None = None
     check: Check | None = None
     connectors: Connectors = Connectors()
+    close: Callable[[], None] = _no_folder_held
 
 
 @dataclass(frozen=True)
@@ -381,14 +394,15 @@ async def _serve(
     private: bool,
     parts: ChatParts,
 ) -> int:
-    # Every way out once the tools are built closes the servers' sessions,
-    # a refused rule and a bug included.
+    # Every way out once the tools are built closes the servers' sessions
+    # and the tools' folders, a refused rule and a bug included.
     try:
         checked = _checked_tooling(config, tooling)
         if isinstance(checked, Failure):
             return _refused(checked.message, parts)
         return await _served(config, stores, tooling, session_id, private, parts)
     finally:
+        tooling.close()
         await tooling.connectors.close()
 
 
@@ -447,9 +461,10 @@ class ChatConfigs:
     chat's stores, its running sessions and its daily caps, which are about
     your day and not about one config. `kill_all` ends the commands and
     the local connector servers of the tools of every config built, and
-    `close` ends the connector sessions of each config built after the
-    first, whose own the caller closes. `say` shows each line that leaves
-    out a connector set too large to load.
+    `close` closes the folders of the tools of each config built after the
+    first, and ends their connector sessions. The caller closes the first
+    config's tools. `say` shows each line that leaves out a connector set
+    too large to load.
     """
 
     def __init__(
@@ -502,6 +517,7 @@ class ChatConfigs:
         Their connectors are the first config's, whose own close ends them.
         """
         for tooling in self._built_later:
+            tooling.close()
             await tooling.connectors.close()
 
     def _build(self, config: Config) -> TurnParts | Failure:

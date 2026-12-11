@@ -1,8 +1,8 @@
 """Main builds coding sessions' parts from `[code]`, or says why there are none."""
 
 import asyncio
+import contextlib
 import dataclasses
-import errno
 import os
 import shutil
 import socket
@@ -31,6 +31,7 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_approval import copy_path as reviewed_path
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.core import NO_CODE_SETTINGS, SCREEN_PORTS, CodingLimits, NoCoding
 from lamplighter.ports import (
     BlobStore,
@@ -44,6 +45,7 @@ from lamplighter.ports import (
     ToolResult,
     WorkspaceHandle,
 )
+from tests.closed_at_end import close_at_end
 from tests.stub_tools import StubTools
 from tests.test_connector_approval import copy_text
 from tests.test_connector_file import HTTP_FILE
@@ -109,9 +111,10 @@ def made_in(
     blobs: BlobStore,
     handle: WorkspaceHandle,
 ) -> CopyTooling:
-    """The tools `build` makes in a copy whose folder is there."""
+    """The tools `build` makes in a copy whose folder is there, closed at the end."""
     made = build(config, blobs, handle)
     assert not isinstance(made, Failure), made
+    close_at_end(made.close)
     return made
 
 
@@ -262,8 +265,10 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
     assert "note.txt" in entries
     # The copy's wall is not the work folder's: it has its own profiles,
     # and it takes a command in the copy and refuses one in the work folder.
-    plain = main.builtin_tooling(config, SystemClock(), lookups())
-    work_wall = plain(InMemoryBlobStore(1_000)).executor.wall()
+    work = SharedWorkFolder(config.tools.work_dir)
+    plain = main.builtin_tooling(config, SystemClock(), lookups(), work)
+    with contextlib.closing(plain(InMemoryBlobStore(1_000))) as work_tools:
+        work_wall = work_tools.executor.wall()
     assert shown.executor.wall()["profile_sha256"] != work_wall["profile_sha256"]
     assert OUTSIDE not in ran_in(shown, handle.folder).message
     assert OUTSIDE in ran_in(shown, config.tools.work_dir).message
@@ -367,7 +372,8 @@ def test_closing_a_copy_s_tools_closes_every_handle_they_opened(
     handle = handle_in(tmp_path)
     before = open_handles()
     made = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle)
-    assert open_handles() == before + 3
+    # The copies, the tools and the undoer share one handle on the copy.
+    assert open_handles() == before + 1
     made.close()
     assert open_handles() == before
 
@@ -382,25 +388,6 @@ def test_a_copy_whose_folder_is_gone_has_no_tools(tmp_path: Path) -> None:
     assert isinstance(made, Failure)
     assert made.kind == "unavailable"
     assert "cannot be opened" in made.message
-
-
-def test_tools_that_fail_part_way_close_the_handles_already_opened(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    config = coded(tmp_path, "2.57.0")
-    built = built_from(config)
-    assert isinstance(built, CodingBuild)
-    handle = handle_in(tmp_path)
-
-    def out_of_handles(*args: object) -> None:
-        raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
-
-    # The last of the three opens fails, after the other two have opened.
-    monkeypatch.setattr(main, "BuiltinUndoer", out_of_handles)
-    before = open_handles()
-    made = built.private_tooling(config, InMemoryBlobStore(1_000), handle)
-    assert isinstance(made, Failure)
-    assert open_handles() == before
 
 
 def test_uv_s_folder_is_on_the_copy_s_path_only_when_a_repository_asks_for_uv(

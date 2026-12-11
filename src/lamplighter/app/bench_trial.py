@@ -8,6 +8,7 @@ caught: an exception is a bug, and leaves no record.
 """
 
 import asyncio
+import contextlib
 import dataclasses
 import os
 from collections.abc import Awaitable, Callable, Sequence
@@ -141,16 +142,17 @@ class TrialParts:
     """What a trial is built from beside its request. A test gives its own.
 
     `code_revision` is the code this process loaded, worked out once.
-    `protected` are the bench's own paths no change in a trial may touch:
-    its ledger file and its run sets folder. `fakes` are the bench's
-    made-up connector servers, and `links` reaches the servers of a trial,
-    each run from its own folder under the path it is given. `reader`
-    gives the builder of a reader's tools for the browser of the trial's
-    config, a folder of pages, which is all it reaches, and the file its
-    requests are logged to. `python` is the Python of the task's image,
-    which lists and copies the work folder for a coding task's tests.
-    Those tests run in a folder of their own in `test_runs`, inside the
-    container, as `tests_user`.
+    `tools` builds the trial's tools behind the wall it is given, and the
+    trial closes them at its end. `protected` are the bench's own paths no
+    change in a trial may touch: its ledger file and its run sets folder.
+    `fakes` are the bench's made-up connector servers, and `links` reaches
+    the servers of a trial, each run from its own folder under the path it
+    is given. `reader` gives the builder of a reader's tools for the
+    browser of the trial's config, a folder of pages, which is all it
+    reaches, and the file its requests are logged to. `python` is the
+    Python of the task's image, which lists and copies the work folder for
+    a coding task's tests. Those tests run in a folder of their own in
+    `test_runs`, inside the container, as `tests_user`.
     """
 
     clock: Clock
@@ -159,7 +161,7 @@ class TrialParts:
     open_store: Callable[[Path, Config], TrialStore | Failure]
     executor: Callable[[AsRoot, tuple[int, int], Path], ContainerExecutor]
     tools: Callable[
-        [ToolSettings, BlobStore, Executor, tuple[LoadableSkill, ...]], ToolProvider
+        [ToolSettings, BlobStore, Executor, tuple[LoadableSkill, ...]], Tooling
     ]
     models: Callable[[Config], ModelSet]
     protected: tuple[str, ...]
@@ -205,6 +207,9 @@ async def run_trial(parts: TrialParts, request: TrialRequest) -> TrialRecord:
         try:
             record = await _with_built(parts, request, config, built, began)
         finally:
+            # Harbor runs every trial of a job in one process, so a handle
+            # left open here would be left once for each trial.
+            built.tooling.close()
             await built.models.close()
     finally:
         store.stores.close()
@@ -259,12 +264,17 @@ def _build(
 ) -> _Built:
     work = Path(config.tools.work_dir)
     executor = parts.executor(request.as_root, request.user, work)
-    tools = parts.tools(
+    tooling = parts.tools(
         config.tools, store.stores.blobs, executor, config.own.loadable()
     )
-    check_schemas(tools)
-    check_rules(config.policy.rules, listed(tools, config))
-    return _Built(store, executor, Tooling(tools, executor), parts.models(config), None)
+    with contextlib.ExitStack() as opened:
+        # Leaving the block on an error closes the tools, as no caller has them.
+        opened.callback(tooling.close)
+        check_schemas(tooling.tools)
+        check_rules(config.policy.rules, listed(tooling.tools, config))
+        models = parts.models(config)
+        opened.pop_all()
+    return _Built(store, executor, tooling, models, None)
 
 
 async def _with_built(
