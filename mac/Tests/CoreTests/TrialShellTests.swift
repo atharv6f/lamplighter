@@ -4,6 +4,7 @@
 @testable import Core
 import Foundation
 import LinkRecords
+import Ports
 import TestKit
 import Testing
 
@@ -97,4 +98,32 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     await shell.open(socket: "/made-up/fixture.sock")
     #expect(WatcherState.linkedState(of: shell.source.store) == .serving)
     #expect(!shell.acts.maySend(Calls.questionAnswer.row))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theTrialAppClosesAServiceOrReaderLink() async {
+    for role in ["service", "reader"] {
+        let transport = PipeTransport(listeningOn: ["/made-up/trial.sock"])
+        let shell = TrialShell(
+            transport: transport,
+            clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+            ids: CountingIds(), log: LogList(), presence: ScriptedPresence(),
+            signer: KeysInMemory())
+        async let opened: Void = shell.open(socket: "/made-up/trial.sock")
+        let farEnd = await transport.nextFarEnd()
+        let hello = await sentCall(farEnd)
+        await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: role)))
+        await opened
+        // The app closed its end: the far end reads no further line.
+        #expect(await farEnd.readLine() == nil, "role \(role)")
+        #expect(shell.frame.state == .connecting, "role \(role)")
+    }
+}
+
+@MainActor @Test func theTrialShellWritesTestKitsMarkerToItsLogWhenItStarts() {
+    let log = LogList()
+    _ = TrialShell(
+        transport: PipeTransport(listeningOn: []),
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+        ids: CountingIds(), log: log, presence: ScriptedPresence(), signer: KeysInMemory())
+    #expect(log.events.first == LogEvent(testKitMarker))
 }
