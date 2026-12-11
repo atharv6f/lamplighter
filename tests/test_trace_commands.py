@@ -20,6 +20,7 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app import main as main_module
+from lamplighter.app import trace_viewer
 from lamplighter.app.chat import OFF_THIS_MAC
 from lamplighter.app.main import main
 from lamplighter.app.owner import OWNER_FILE
@@ -611,7 +612,7 @@ def test_the_viewer_starts_on_the_port_in_force(
     def started(program: str, line: list[str]) -> None:
         raise Started(program, line)
 
-    monkeypatch.setattr(main_module.os, "execv", started)
+    monkeypatch.setattr(trace_viewer.os, "execv", started)
     if owner is not None:
         owner_file(tmp_path, owner)
     with pytest.raises(Started) as found:
@@ -626,7 +627,7 @@ def test_with_the_store_off_this_mac_the_viewer_starts_on_its_own_port(
     def started(program: str, line: list[str]) -> None:
         raise Started(program, line)
 
-    monkeypatch.setattr(main_module.os, "execv", started)
+    monkeypatch.setattr(trace_viewer.os, "execv", started)
     owner_file(tmp_path, "v = 2\ntrace_port = 7007\n")
     path = settings(tmp_path, "https://traces.example:7003")
     with pytest.raises(Started) as found:
