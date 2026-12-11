@@ -585,6 +585,9 @@ class _Service:
             feed=Feed(feed_parts, place),
             signals=self._opened.signals,
             ahead=self._ahead,
+            outbox=self._opened.stores.outbox,
+            places=self._channels,
+            clock=clock,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -1208,6 +1211,8 @@ class _Service:
         return StatusParts(
             log=self._opened.stores.log,
             inbox=self._opened.stores.inbox,
+            outbox=self._opened.stores.outbox,
+            places=self._channels,
             clock=self._parts.clock,
             zone=self._zone,
             caps=self._caps,

@@ -108,6 +108,8 @@ def service_link(world: ServiceWorld) -> LinkService:
     parts = StatusParts(
         log=loop.log,
         inbox=loop.inbox,
+        outbox=loop.outbox,
+        places=channels,
         clock=loop.clock,
         zone=ZoneInfo("UTC"),
         caps=DailyCaps(loop.log, loop.clock, 3.0, 100),
@@ -141,6 +143,9 @@ def service_link(world: ServiceWorld) -> LinkService:
         feed=quiet_feed(loop.log),
         signals=SignalHub(),
         ahead=lambda: {},
+        outbox=loop.outbox,
+        places=channels,
+        clock=loop.clock,
     )
     runner = runner_without_acts(context)
     return LinkService(context, facts, built_capabilities(), runner)

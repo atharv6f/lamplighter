@@ -389,6 +389,7 @@ def test_a_version_3_store_gains_the_lookups_and_its_old_rows_still_read(
     assert asyncio.run(outbox.rows_of("sess-a")) == (
         OutboxRow(
             old.out_id,
+            "sess-a",
             "sent",
             None,
             "2026-11-26T07:35:12.000Z",

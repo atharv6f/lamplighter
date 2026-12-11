@@ -171,6 +171,7 @@ def outbox(history: History, *states: OutboxState) -> list[OutboxRow]:
     return [
         OutboxRow(
             out_id=out_id,
+            session_id=SESSION,
             state=state,
             reason="Made-up refusal." if state == "given_up" else None,
             enqueued_at="2026-11-26T09:06:00.000Z",
@@ -369,6 +370,7 @@ def test_a_coding_job_s_repair_names_its_tests_and_asks_for_no_copy() -> None:
 def test_a_coding_job_whose_copy_could_not_be_made_is_refused() -> None:
     told = OutboxRow(
         out_id=workspace_notice_out_id(SESSION),
+        session_id=SESSION,
         state="pending",
         reason=None,
         enqueued_at="2026-11-26T09:06:00.000Z",

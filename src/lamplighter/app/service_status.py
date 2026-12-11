@@ -14,16 +14,18 @@ from lamplighter.core import (
     JobsReading,
     OpenQuestions,
     ReadySessions,
+    ReplyPlaces,
     Sender,
     StatusFacts,
     Working,
     asking_of,
     next_jobs,
+    results_waiting,
     status_text,
     working_of,
 )
 from lamplighter.core.link import status_record
-from lamplighter.ports import Clock, EventLog, Failure, Inbox
+from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
 from lamplighter.ports.owner_records import Status
 
 NOT_READ = "The status could not be read: {message}"
@@ -33,7 +35,8 @@ NOT_READ = "The status could not be read: {message}"
 class StatusParts:
     """What the status reads: the log, the inbox, the day's tally, the service's state.
 
-    `telegram` is the Telegram channel, `heartbeat` the ping and `health`
+    `outbox` and `places` say which replies wait on the Mac for a client
+    to show them. `telegram` is the Telegram channel, `heartbeat` the ping and `health`
     the watch of the programs beside the service, each None when there is
     none. `jobs` is the jobs file as it is read now. `readies` are the
     lanes' queues, the chat lane's first. `unused_copies` counts the ready
@@ -43,6 +46,8 @@ class StatusParts:
 
     log: EventLog
     inbox: Inbox
+    outbox: Outbox
+    places: ReplyPlaces
     clock: Clock
     zone: ZoneInfo
     caps: DailyCaps
@@ -79,9 +84,11 @@ async def link_status(
     facts = await facts_of(parts, safe_mode, leaves_mac=False)
     if isinstance(facts, Failure):
         return facts
-    # No message goes to the Mac before a session can live there, and there
-    # is no setting yet that keeps all work here.
-    return status_record(facts, reading, results_waiting=0, keep_here=False)
+    waiting = await results_waiting(parts.outbox, parts.places)
+    if isinstance(waiting, Failure):
+        return waiting
+    # There is no setting yet that keeps all work here.
+    return status_record(facts, reading, results_waiting=waiting, keep_here=False)
 
 
 async def facts_of(

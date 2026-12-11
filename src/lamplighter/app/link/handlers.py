@@ -6,7 +6,7 @@ from this table and the contract's own rows, never kept by hand.
 
 from collections.abc import Mapping
 
-from lamplighter.app.link import link
+from lamplighter.app.link import delivery, link
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import ReadHandler
 from lamplighter.core.link import built, listed
@@ -14,7 +14,7 @@ from lamplighter.ports.owner_records import CAPABILITIES
 
 READS: Mapping[str, ReadHandler] = {**link.READS}
 
-ACTS: Mapping[str, ActRow] = {}
+ACTS: Mapping[str, ActRow] = {**delivery.ACTS}
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.

@@ -264,6 +264,35 @@ def test_outbox_rows_are_enqueued_and_marked_sent(world: World) -> None:
     assert (first.state, second.state) == ("sent", "pending")
 
 
+@pytest.mark.parametrize("ended", ["sent", "given_up"])
+def test_a_row_to_mark_sent_that_has_ended_is_left_as_it_is(
+    world: World, ended: str
+) -> None:
+    saved(world, None, ActChange(enqueue=(notice(1),)))
+    out_id = notice(1).out_id
+    run(world.outbox.start_send(out_id))
+    if ended == "sent":
+        run(world.outbox.mark_sent(out_id, DeliveryReceipt(at=AT, channel="telegram")))
+    else:
+        run(world.outbox.give_up(out_id, "Refused."))
+    before = run(world.outbox.row(out_id))
+    later = DeliveryReceipt(at="2026-11-26T08:00:00.000Z", channel="mac")
+    change = dataclasses.replace(side("Notes"), mark_sent=SentMark(out_id, later))
+    saved(world, act(), change)
+    assert run(world.outbox.row(out_id)) == before
+    assert run(world.acts.find("req-1")) is not None
+    assert side_names(world) == ["Notes"]
+
+
+def test_a_row_to_mark_sent_that_was_never_enqueued_is_invalid_input(
+    world: World,
+) -> None:
+    mark = SentMark(notice(1).out_id, DeliveryReceipt(at=AT, channel="mac"))
+    refused = failure_of(run(world.acts.save(act(), ActChange(mark_sent=mark))))
+    assert refused.kind == "invalid_input"
+    assert run(world.acts.find("req-1")) is None
+
+
 def test_a_conversation_s_current_session_is_set_then_cleared(world: World) -> None:
     to = CurrentSession("telegram", "chat-1", SESSION)
     saved(world, act("req-1"), ActChange(current=to))

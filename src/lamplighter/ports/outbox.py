@@ -5,23 +5,28 @@ from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.outbound import DeliveryReceipt, Outbound
+from lamplighter.ports.owner_records import Place
 
 type OutboxState = Literal["pending", "sending", "sent", "given_up"]
 
 
 @dataclass(frozen=True, slots=True)
 class OutboxRow:
-    """Where one message to you stands, for the code that settles a job's run.
+    """Where one message to you stands, and whose it is.
 
     `reason` is set only for a row given up. Both times are the outbox's
     own, in the saved time form, and `sent_at` is None until it is sent.
+    `place` is the place the row itself names (`Outbound.place`), None for
+    a row that goes where its session's messages go.
     """
 
     out_id: str
+    session_id: str
     state: OutboxState
     reason: str | None
     enqueued_at: str
     sent_at: str | None
+    place: Place | None = None
 
 
 class Outbox(Protocol):

@@ -35,6 +35,8 @@ from lamplighter.ports.owner_records import (
     Status,
 )
 from tests.link.feeds import quiet_feed
+from tests.link.outbox_parts import outbox_parts
+from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
 
@@ -68,6 +70,7 @@ def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEvent
         feed=quiet_feed(log),
         signals=SignalHub(),
         ahead=lambda: {},
+        **vars(outbox_parts(log)),
     )
     runner = runner_without_acts(context)
     return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
@@ -269,7 +272,7 @@ def test_the_link_ends_on_a_failed_gathering_of_a_signal() -> None:
 
     async def scene() -> Failure:
         running = asyncio.ensure_future(service.until_failed())
-        service.context.signals.status_changed()
+        service.context.signals.join(hearing([]), STATUS, ())
         return await asyncio.wait_for(running, _BOUND_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE
@@ -288,6 +291,7 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
         feed=quiet_feed(log),
         signals=SignalHub(),
         ahead=lambda: {},
+        **vars(outbox_parts(log)),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
@@ -309,6 +313,7 @@ def test_the_feed_runs_while_the_link_does_and_stops_with_it() -> None:
         feed=quiet_feed(log, wake=wake),
         signals=SignalHub(),
         ahead=lambda: {},
+        **vars(outbox_parts(log)),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
