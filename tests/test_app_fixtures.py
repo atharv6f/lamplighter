@@ -17,6 +17,13 @@ from lamplighter.ports.owner_wire import Unfit, read_request
 
 FIXTURES = Path(__file__).parent.parent / "mac" / "Fixtures"
 
+# The record each of the stream's messages carries.
+STREAM: dict[str, type[object]] = {
+    "watch.changes": owner_records.WatchChangesParams,
+    "watch.caught_up": owner_records.WatchCaughtUpParams,
+    "watch.signal": owner_records.WatchSignalParams,
+}
+
 # The record each of a fixture's tables holds.
 TABLES: dict[str, type[object]] = {
     "sessions": owner_records.Session,
@@ -68,6 +75,42 @@ def records_of(
     return found
 
 
+def act_answers_of(
+    fixture: dict[str, JsonValue],
+) -> list[tuple[str, type[object], JsonValue]]:
+    """Each answer the scripted link gives to an act: a refusal is read as
+    the service's refusal, a result as the result of the act it names, and
+    each stream message after it as that message's record."""
+    acts = fixture.get("acts") or []
+    assert isinstance(acts, list)
+    found: list[tuple[str, type[object], JsonValue]] = []
+    for at, act in enumerate(acts):
+        assert isinstance(act, dict)
+        answer = act["answer"]
+        if answer == "never":
+            continue
+        assert isinstance(answer, dict)
+        if "error" in answer:
+            found.append(
+                (f"acts[{at}].error", owner_records.ErrorData, answer["error"])
+            )
+        else:
+            method = act["method"]
+            assert isinstance(method, str)
+            returns = owner_records.CALLS[method].returns
+            found.append((f"acts[{at}].result", returns, answer["result"]))
+        then = act.get("then") or []
+        assert isinstance(then, list)
+        for step, message in enumerate(then):
+            assert isinstance(message, dict)
+            method = message["method"]
+            assert isinstance(method, str)
+            found.append(
+                (f"acts[{at}].then[{step}]", STREAM[method], message["params"])
+            )
+    return found
+
+
 def test_there_are_fixtures_to_read() -> None:
     assert fixture_files()
 
@@ -75,7 +118,7 @@ def test_there_are_fixtures_to_read() -> None:
 @pytest.mark.parametrize("path", fixture_files(), ids=lambda path: path.name)
 def test_every_record_in_a_fixture_fits_the_contract(path: Path) -> None:
     fixture = json.loads(path.read_text(encoding="utf-8"))
-    for where, record_type, data in records_of(fixture):
+    for where, record_type, data in records_of(fixture) + act_answers_of(fixture):
         read = read_request(record_type, data)
         assert not isinstance(read, Unfit), f"{path.name} {where}: {read}"
 
