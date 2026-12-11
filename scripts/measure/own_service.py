@@ -22,6 +22,7 @@ from lamplighter.app.secrets import ENV_KEY, KEY_NAME, key_refusal
 from lamplighter.app.service import serve
 from lamplighter.app.service_log import log_to_file
 from lamplighter.ports import Failure
+from scripts.measure.own_config import put_in_use
 from scripts.measure.own_settings import REPO_ROOT, Own
 
 # A stop gets this long to end the service politely before it is killed.
@@ -29,7 +30,12 @@ STOP_S = 60
 
 
 def start_service(own: Own) -> subprocess.Popen[bytes]:
-    """Start the service on the measurement's settings, logging into its root."""
+    """Start the service on the measurement's settings, logging into its root.
+
+    The settings are put in use on the measurement's store first, unless
+    they already are, since the service runs nothing on a store with none.
+    """
+    put_in_use(own)
     line = [sys.executable, "-m", "scripts.measure.own_service"]
     return subprocess.Popen(
         [*line, str(own.settings), str(own.root / "logs")], cwd=REPO_ROOT
