@@ -1751,7 +1751,8 @@ def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorks
     }
 
     def walls(wall: CopyWall) -> Executor:
-        # The workspace's own commands, git and the sync, need no network.
+        # The workspace's own commands, git and the sync, need no network,
+        # so they reach only unix sockets in the copy's own two folders.
         return copy_executor(config, clock, wall, None)
 
     return GitWorkspace(
@@ -1822,9 +1823,10 @@ def copy_executor(
 ) -> SeatbeltExecutor:
     """Build the executor behind one copy's wall: its folders, frozen set and marker.
 
-    With `shut` None it reaches no network, not even this Mac's own. With
-    ports, it reaches this Mac's own addresses but for those ports, and
-    nothing else.
+    Its commands may serve and reach unix sockets in the copy's work and
+    scratch folders. With `shut` None it reaches no other network, not even
+    this Mac's own. With ports, it reaches this Mac's own addresses too but
+    for those ports, and nothing else.
     """
     coding = CodingWall(wall.frozen, shut, wall.marker)
     return SeatbeltExecutor(
