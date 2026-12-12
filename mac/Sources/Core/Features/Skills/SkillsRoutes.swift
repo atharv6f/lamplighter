@@ -5,13 +5,17 @@
 // Each page needs the link and the watch, which keeps its reads current, and
 // the capability of every call it makes. "Skills" lists the skills
 // (`skills`) with the stage of each one being tried (`improvement`).
+// "Improvement" makes only calls of `improvement`.
 
 /// The skills and improvement area's lines.
 public enum SkillsRoutes {
     /// Its route lines.
     public static let lines: [RouteLine] = [
         RouteLine(
-            route: .skills, screens: ["Skills"], needs: ["link", "watch", "skills", "improvement"])
+            route: .skills, screens: ["Skills"], needs: ["link", "watch", "skills", "improvement"]),
+        RouteLine(
+            route: .improvement, screens: ["Improvement", "ImprovementLocal"],
+            needs: ["link", "watch", "improvement"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []
