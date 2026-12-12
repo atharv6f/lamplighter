@@ -102,7 +102,7 @@ private struct NoticesPageRow: View {
         HStack(alignment: .top, spacing: 14) {
             When(row.when)
             VStack(alignment: .leading, spacing: 2) {
-                MarkedTextView(row.text, role: .notice, outsideLabel: ShellWords.fromOutside)
+                MarkedTextView(row.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 if row.toPhone { Phrase(StatusWords.alsoToPhone, .itemDetail) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
