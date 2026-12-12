@@ -105,3 +105,26 @@ private func line(_ line: JobsLine) -> String {
                 JobsLine(
                     "It caught 5 of 5 planted wrong answers and passed 2 of 2 right ones.")))
 }
+
+@MainActor @Test func theFailedRunPictureShowsEachTryAndTheReplyMarkedAsFailed() throws {
+    let frame = try screenFixture("JobFailed").pictureFrame()
+    let loader = frame.source.loader
+    let job = JobId(rawValue: "bills-reminder")
+    guard case .loaded(let list) = loader.list(Calls.jobRuns, JobRunsParams(job: job)),
+        let failed = jobLastFailed(list.pages.flatMap(\.occurrences)),
+        let session = failed.session,
+        case .loaded(let timeline) = loader.state(
+            Calls.sessionTimeline, SessionTimelineParams(session: session))
+    else {
+        Issue.record("The picture has no failed run with its timeline")
+        return
+    }
+    #expect(frame.source.store.facts?.offers("sessions") == true)
+    let facts = jobFailedFacts(
+        failed, items: timeline.items, runs: timeline.runs, now: frame.now(), zone: frame.zone)
+    #expect(facts.heading == "What it tried, today at 09:00")
+    #expect(facts.tries.map(\.who.text) == ["First try", "Repair 1, moved up a model", "Repair 2"])
+    #expect(facts.cost == "$0.06")
+    #expect(facts.reply?.source == .model)
+    #expect(facts.notice.text.hasPrefix("Today's run failed after 2 repairs."))
+}

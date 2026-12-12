@@ -38,4 +38,11 @@ public enum JobsWords {
     public static let itsCheck: AppWords = "Its check"
     /// Over a drafted job's first-look script, shown whole.
     public static let itsFirstLook: AppWords = "What it looks at first"
+    /// Sends a failed run once more.
+    public static let runItAgain: AppWords = "Run it again"
+    /// Over the reply of a run that failed.
+    public static let replyMarkedFailed: AppWords = "The reply, marked as failed"
+    /// The box around that reply says whose words they are.
+    public static let checkDidNotAccept: AppWords =
+        "The model's words. The check did not accept them"
 }

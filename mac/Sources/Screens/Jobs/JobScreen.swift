@@ -1,5 +1,6 @@
 // One job: its name with the switch that turns it on or off and Edit, what it
-// does, when and in which mode, "Run now", and its runs. Turning it back on
+// does, when and in which mode, "Run now", what its last run tried when that
+// run failed, and its runs. Turning it back on
 // takes the service's stronger confirmation, whose card is drawn under the
 // head; a job that changes while that card is up takes the prompt back.
 
@@ -32,9 +33,10 @@ struct JobScreen: View {
 
     var body: some View {
         let loader = context.source.loader
+        let occurrences = loader.list(Calls.jobRuns, runs)
         let state = jobState(
             job: loader.state(Calls.jobGet, JobGetParams(job: job)),
-            runs: loader.list(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
+            runs: occurrences, now: context.now(), zone: context.zone)
         Group {
             switch state {
             case .loading:
@@ -46,7 +48,7 @@ struct JobScreen: View {
                     }
                 }
             case .loaded(let facts, let runs):
-                page(facts, runs: runs)
+                page(facts, runs: runs, failed: lastFailed(occurrences))
             }
         }
         .holdingRead(Calls.jobGet, JobGetParams(job: job), in: loader)
@@ -59,7 +61,17 @@ struct JobScreen: View {
         }
     }
 
-    private func page(_ facts: JobFacts, runs: JobRunsList) -> some View {
+    /// The job's last run, when it failed, from the runs read so far. Its
+    /// tries are read from its chat, so a service that offers no chats shows
+    /// only the run's row.
+    private func lastFailed(_ occurrences: ReadState<PagedList<JobRunsReturns>>) -> Occurrence? {
+        guard case .loaded(let list) = occurrences,
+            context.source.store.facts?.offers(Calls.sessionTimeline.row.capability) == true
+        else { return nil }
+        return jobLastFailed(list.pages.flatMap(\.occurrences))
+    }
+
+    private func page(_ facts: JobFacts, runs: JobRunsList, failed: Occurrence?) -> some View {
         PlacePage(
             title: { RecordTextView(facts.name, role: .pageTitle) },
             back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
@@ -77,6 +89,10 @@ struct JobScreen: View {
                 }
             }
             JobAfterView(controls: controls, zone: context.zone)
+            if let failed, let session = failed.session {
+                JobFailedView(context: context, job: job, occurrence: failed, session: session)
+                    .id(failed.key)
+            }
             JobRunsView(
                 runs: runs,
                 readMore: {
