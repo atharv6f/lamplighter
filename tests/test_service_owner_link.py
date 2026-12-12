@@ -5,6 +5,8 @@ import dataclasses
 import itertools
 import time
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -13,8 +15,14 @@ from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
+from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
-from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
+from lamplighter.app.service import (
+    EXIT_STORE,
+    STATUS_TICKS,
+    RunningService,
+    run_service,
+)
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.link import status_record
@@ -584,3 +592,80 @@ def test_the_status_is_gathered_again_about_once_a_minute(short_tmp: Path) -> No
     # each ask is the ticker's: one every fourth tick of 15 seconds.
     gaps = {later - earlier for earlier, later in itertools.pairwise(asked_at)}
     assert gaps == {STATUS_TICKS * TICK_S}
+
+
+@dataclasses.dataclass(frozen=True)
+class _MadeUpParts:
+    """A capability's own parts, made up for the test."""
+
+    service: RunningService
+
+
+def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    heard: list[WireSources] = []
+    contexts: list[LinkContext] = []
+
+    def made_up(sources: WireSources) -> _MadeUpParts:
+        heard.append(sources)
+        assert sources.service is not None
+        return _MadeUpParts(sources.service)
+
+    def serves_nothing(_: WireSources) -> None:
+        return None
+
+    settings_file = made.folder / "made-up-settings.toml"
+    # Two wires that give nothing, as a wire that cannot serve here does.
+    wiring = LinkWiring(settings_file, (made_up, serves_nothing, serves_nothing))
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [sources] = heard
+    assert sources.settings_file == settings_file
+    assert sources.folder == made.folder
+    assert sources.config == made.config
+    assert sources.code_revision == REVISION
+    running = sources.service
+    assert isinstance(running, RunningService)
+    assert running.parts is parts
+    assert running.safe is False
+    assert running.opened.stores.log is sources.stores.log
+    [context] = contexts
+    assert context.own.get(_MadeUpParts).service is running
+
+
+def test_a_service_with_no_wiring_gives_its_handlers_no_parts(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [context] = contexts
+    assert context.own.find(_MadeUpParts) is None
