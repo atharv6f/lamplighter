@@ -162,19 +162,56 @@ public enum Typefaces {
     static let files = ["Figtree", "Newsreader", "IBMPlexMono-Regular", "IBMPlexMono-Medium"]
 
     /// Makes the carried typefaces usable by this run of the app. It may be
-    /// called again: a typeface loaded already counts as loaded.
+    /// called again, from any thread: the files load once, and a call made
+    /// while they load waits for them.
     ///
     /// - Returns: The files that did not load. The caller says so in its log.
     ///   Text set in one of them is drawn in the system's typeface instead.
     public static func load() -> [String] {
-        files.filter { !register($0) }
+        carried.notLoaded
     }
 
-    private static func register(_ file: String) -> Bool {
-        guard
-            let url = Bundle.module.url(
-                forResource: file, withExtension: "ttf", subdirectory: "Fonts")
-        else { return false }
+    /// The face a carried file holds, by its PostScript name, or nil when
+    /// its file did not load.
+    static func face(named name: String) -> CTFontDescriptor? {
+        carried.faces[name]
+    }
+
+    /// The carried faces and the files that did not load, read the first
+    /// time either is asked for. Swift makes a static constant once, and any
+    /// other thread asking meanwhile waits. A face is kept as the descriptor
+    /// its file gives rather than found again by its name: on a Mac, a face
+    /// asked for by name just after its file was registered sometimes came
+    /// back as the system's. CoreText's descriptors never change once made,
+    /// so any thread may read them, which Swift cannot see for itself.
+    nonisolated(unsafe) private static let carried = readFiles()
+
+    private static func readFiles() -> (faces: [String: CTFontDescriptor], notLoaded: [String]) {
+        var faces: [String: CTFontDescriptor] = [:]
+        var notLoaded: [String] = []
+        for file in files {
+            guard
+                let url = Bundle.module.url(
+                    forResource: file, withExtension: "ttf", subdirectory: "Fonts"),
+                let found = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL)
+                    as? [CTFontDescriptor],
+                !found.isEmpty, register(url)
+            else {
+                notLoaded.append(file)
+                continue
+            }
+            for face in found {
+                if let name = CTFontDescriptorCopyAttribute(face, kCTFontNameAttribute) as? String {
+                    faces[name] = face
+                }
+            }
+        }
+        return (faces, notLoaded)
+    }
+
+    /// Registers the file for this run, so the typeface is also known by
+    /// its name, as AppKit's text fields look it up.
+    private static func register(_ url: URL) -> Bool {
         var error: Unmanaged<CFError>?
         if CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
             return true
@@ -218,12 +255,10 @@ extension TextStyle {
     }
 
     /// The carried face at this style's size and weight, or nil when its
-    /// typeface did not load. CoreText gives some other face for a name it
-    /// does not know, so the face's own name is checked.
+    /// typeface did not load.
     func carriedFont() -> CTFont? {
-        let font = CTFontCreateWithName(postScriptName as CFString, size.rawValue, nil)
-        guard CTFontCopyPostScriptName(font) as String == postScriptName else { return nil }
-        let descriptor = axes.reduce(CTFontCopyFontDescriptor(font)) { descriptor, setting in
+        guard let face = Typefaces.face(named: postScriptName) else { return nil }
+        let descriptor = axes.reduce(face) { descriptor, setting in
             CTFontDescriptorCreateCopyWithVariation(
                 descriptor, NSNumber(value: setting.axis) as CFNumber, setting.value)
         }
@@ -245,7 +280,19 @@ extension TextStyle {
 extension View {
     /// Sets this view's text in one of the canvas's text styles.
     public func textStyle(_ style: TextStyle) -> some View {
-        font(style.font)
+        modifier(TextStyleLook(style: style))
+    }
+}
+
+/// A text style set on a view. The typeface is found when the view is
+/// drawn, not when it is made, so a view made before the typefaces load
+/// still draws in them: the gallery makes a view, then loads them.
+private struct TextStyleLook: ViewModifier {
+    let style: TextStyle
+
+    func body(content: Content) -> some View {
+        content
+            .font(style.font)
             .lineHeight(.exact(points: style.lineHeight.rawValue))
             .tracking(style.tracking.rawValue * style.size.rawValue)
     }
