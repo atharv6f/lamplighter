@@ -7,15 +7,17 @@ import LinkRecords
 import TestKit
 import Testing
 
-private let jobsFixture = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent()  // FixtureTests
-    .deletingLastPathComponent()  // Tests
-    .deletingLastPathComponent()
-    .appendingPathComponent("Fixtures/screens/Jobs.json")
+private func screenFixture(_ name: String) throws -> Fixture {
+    let file = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()  // FixtureTests
+        .deletingLastPathComponent()  // Tests
+        .deletingLastPathComponent()
+        .appendingPathComponent("Fixtures/screens/\(name).json")
+    return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
+}
 
 @MainActor @Test func theJobsPictureListsEachJobWithHowItStandsToday() throws {
-    let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: jobsFixture))
-    let frame = fixture.pictureFrame()
+    let frame = try screenFixture("Jobs").pictureFrame()
     let loader = frame.source.loader
     let today = JobRunsParams(from: Time(jobsStartOfDay(frame.now(), in: frame.zone)))
     let state = jobsState(
@@ -44,6 +46,28 @@ private let jobsFixture = URL(fileURLWithPath: #filePath)
         ])
     #expect(drafts.isEmpty)
     #expect(state.problem == nil)
+}
+
+@MainActor @Test func theJobPictureShowsItsRunsWithTheSkippedTimesFolded() throws {
+    let frame = try screenFixture("Job").pictureFrame()
+    let loader = frame.source.loader
+    let job = JobId(rawValue: "release-watch")
+    let state = jobState(
+        job: loader.state(Calls.jobGet, JobGetParams(job: job)),
+        runs: loader.list(Calls.jobRuns, JobRunsParams(job: job)), now: frame.now(),
+        zone: frame.zone)
+    guard case .loaded(let facts, .loaded(let rows, let more)) = state else {
+        Issue.record("The page is \(state)")
+        return
+    }
+    #expect(line(facts.when) == "Every 2 hours, when a page has changed. Next: 15:00")
+    #expect(line(facts.mode) == "Auto mode")
+    #expect(rows.map(\.when.text) == ["Today 09:00", "Today", "Tue 21:00", "Mon 15:00"])
+    #expect(
+        rows.map { $0.outcome?.words.text ?? "-" } == [
+            "Verified", "-", "Could not be checked", "Verified, after 1 repair",
+        ])
+    #expect(more == .end)
 }
 
 /// The line as one string, its record pieces as they are shown.

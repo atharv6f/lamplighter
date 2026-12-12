@@ -4,10 +4,13 @@
 
 /// The jobs area's lines.
 public enum JobsRoutes {
-    /// Its route lines. The list needs only `jobs`: it reads the jobs and
-    /// today's occurrences, both offered with it.
+    /// Its route lines. The list and a job's page need only `jobs`: they
+    /// read the jobs and their occurrences, and run, pause and resume them,
+    /// all offered with it. Edit on a job's page is drawn only where its
+    /// own route opens.
     public static let lines: [RouteLine] = [
-        RouteLine(route: .jobs, screens: ["Jobs"], needs: ["jobs"])
+        RouteLine(route: .jobs, screens: ["Jobs"], needs: ["jobs"]),
+        RouteLine(route: .job, screens: ["Job"], needs: ["jobs"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []
