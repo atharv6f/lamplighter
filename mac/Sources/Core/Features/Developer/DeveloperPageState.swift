@@ -69,12 +69,6 @@ public func developerPageState(
         trial: trial.map(developerTrialRow) ?? .notFromHere)
 }
 
-/// The UTC day the Developer page asks the report for: the contract counts
-/// a report by the UTC day, whatever the owner's zone.
-public func developerToday(_ now: Date) -> Day {
-    ownerDay(now, in: DrawingZone(ownerZone: "UTC"))
-}
-
 /// The viewer's own page, at the trace port the settings give. It passes the
 /// same check as any trace address, so it can only be on this Mac.
 private func phoenixAddress(_ settings: ReadState<SettingsGetReturns>) -> TraceAddress? {

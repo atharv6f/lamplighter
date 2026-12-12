@@ -54,7 +54,7 @@ private struct DeveloperPage: View {
                 settings: loader.state(Calls.settingsGet, SettingsGetParams()), trial: nil)
         }) { state in
             PlacePage(
-                DeveloperWords.Page.title, lead: { Phrase(DeveloperWords.Page.lead, .lead) }
+                DeveloperWords.title, lead: { Phrase(DeveloperWords.Page.lead, .lead) }
             ) {
                 RowGroup(DeveloperWords.Page.lookIntoARun) {
                     ListRow {

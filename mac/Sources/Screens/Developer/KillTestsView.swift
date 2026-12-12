@@ -96,7 +96,7 @@ struct DeveloperTestRunView: View {
             if let failure = run.firstFailure {
                 CodeBox {
                     MarkedTextView(
-                        failure, role: .exact, outsideLabel: DeveloperBlockWords.outside)
+                        failure, role: .exact, outsideLabel: ShellWords.fromOutside)
                 }
             }
         }

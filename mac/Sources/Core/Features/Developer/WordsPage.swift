@@ -31,3 +31,20 @@ public let wordsPagePairs: [WordsPagePair] = [
         everyday: "The paid model", term: "frontier model",
         note: "Settings, Models, with the provider and the model's name"),
 ]
+
+extension DeveloperWords {
+    /// "Words the app uses".
+    public enum Words {
+        /// The page's title.
+        public static let title: AppWords = "Words the app uses"
+        /// The line under the title.
+        public static let lead: AppWords =
+            "Each everyday word stands for exactly one term in the code, and no term has two"
+            + " everyday words. Here and elsewhere in Developer, the exact term and its id stand"
+            + " beside the word."
+        /// The line under the list.
+        public static let foot: AppWords =
+            "Every other word is the brief's own: job, run, step, check, question, private, undo,"
+            + " memory, skill, connector, work folder."
+    }
+}

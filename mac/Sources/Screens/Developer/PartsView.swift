@@ -73,7 +73,7 @@ private struct PartsPoints: View {
                     LabelledPart(PartsWords.firstFailure) {
                         CodeBox {
                             MarkedTextView(
-                                failure, role: .exact, outsideLabel: DeveloperBlockWords.outside)
+                                failure, role: .exact, outsideLabel: ShellWords.fromOutside)
                         }
                     }
                 }

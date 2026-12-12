@@ -190,7 +190,7 @@ private struct SafetyRecordWhatView: View {
                 if let chat {
                     RecordTextView(chat, role: .itemTitle)
                 } else {
-                    Phrase(DeveloperBlockWords.unnamedChat, .itemTitle)
+                    Phrase(SafetyRecordWords.unnamed, .itemTitle)
                 }
                 Phrase(SafetyRecordWords.setTo, .itemTitle)
                 DeveloperShownValueView(value: mode, role: .itemTitle)
@@ -232,6 +232,20 @@ private enum SafetyRecordWords {
     static let setTo: AppWords = " set to "
     static let forJob: AppWords = ", for "
     static let inChat: AppWords = ", in the chat "
-    static let inPrivateChat: AppWords = " in the private chat "
+    static let inPrivateChat: AppWords = ", in the private chat "
     static let unnamed: AppWords = "with no name yet"
+}
+
+/// A value in the app's words, or as its own text when the app does not
+/// know it.
+private struct DeveloperShownValueView: View {
+    let value: ShownValue
+    let role: TextRole
+
+    var body: some View {
+        switch value {
+        case .words(let words): Phrase(words, role)
+        case .notKnown(let text): RecordTextView(text, role: role)
+        }
+    }
 }
