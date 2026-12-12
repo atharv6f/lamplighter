@@ -27,6 +27,14 @@ public enum StatusWords {
     public static let heartbeat: AppWords = "Heartbeat"
     /// After the model's name, when only the model on this Mac does the work.
     public static let allWorkRunsOnIt: AppWords = ". All work runs on it."
+    /// The press at the page's foot that restarts the service.
+    public static let restart: AppWords = "Restart"
+    /// The press at the page's foot that stops the service.
+    public static let stop: AppWords = "Stop"
+    /// Before what the step said, when "Restart" did not do its work.
+    public static let didNotRestart: AppWords = "Lamplighter did not restart."
+    /// Before what the step said, when "Stop" did not do its work.
+    public static let didNotStop: AppWords = "Lamplighter did not stop."
 
     /// A program that answers.
     static let answering: AppWords = "Answering"

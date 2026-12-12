@@ -15,6 +15,7 @@ import Words
 struct StatusPage: View {
     let context: ScreenContext
     @State private var keepSwitch: KeepHereSwitch
+    @State private var presses = ServicePresses()
 
     /// The route's view line. A new source gets a page of its own, since its
     /// act runner is another.
@@ -41,7 +42,7 @@ struct StatusPage: View {
                     state: statusState(
                         status, notices: noticesNewestFirst(source.store), reads: reads,
                         now: context.now(), zone: context.zone),
-                    keepSwitch: keepSwitch, context: context)
+                    keepSwitch: keepSwitch, presses: presses, context: context)
             } else {
                 StatusNotHeld(read: source.loader.state(Calls.statusGet, StatusGetParams())) {
                     Task { await source.loader.tryAgain(Calls.statusGet, StatusGetParams()) }
@@ -56,6 +57,7 @@ struct StatusPage: View {
 private struct StatusContent: View {
     let state: StatusState
     let keepSwitch: KeepHereSwitch
+    let presses: ServicePresses
     let context: ScreenContext
 
     var body: some View {
@@ -92,11 +94,48 @@ private struct StatusContent: View {
             if context.opens(.keepHere) {
                 KeepHereRow(card: state.keepHere, keepSwitch: keepSwitch, context: context)
             }
+            // Rarely needed, so at the foot; only where the source may run
+            // the steps.
+            if ServicePress.restart.isDrawn(from: context.stepSource) {
+                ServicePressRow(presses: presses, context: context)
+            }
         }
     }
 
     @ViewBuilder private var todayDetail: some View {
         if let detail = state.today.detail { Phrase(detail, .itemDetail) }
+    }
+}
+
+/// "Restart" and "Stop", disabled while either runs, and what the last
+/// press said when it did not do its work.
+private struct ServicePressRow: View {
+    let presses: ServicePresses
+    let context: ScreenContext
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach([ServicePress.restart, .stop], id: \.self) { press in
+                    Button(action: {
+                        Task {
+                            await presses.press(
+                                press, steps: context.steps, from: context.stepSource)
+                        }
+                    }) { Text(verbatim: press.words.text) }
+                    .buttonStyle(.canvas(.line, height: .small))
+                    .disabled(presses.running != nil)
+                }
+            }
+            if let failed = presses.failed {
+                switch failed.saying {
+                case .words(let words): Phrase(failed.press.didNotWork + " " + words, .note)
+                case .message(let text):
+                    Phrase(failed.press.didNotWork, .note)
+                    RecordTextView(text, role: .note)
+                }
+            }
+        }
     }
 }
 
