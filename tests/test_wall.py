@@ -246,6 +246,26 @@ def test_a_root_folder_cannot_be_removed_or_moved(place: Place, folder: str) -> 
     assert root.is_dir() and not root.is_symlink()
 
 
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_a_command_reads_no_keys_from_a_terminal_made_outside(
+    place: Place, profile: Profile
+) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    # Keys typed there wait to be read on its other side.
+    os.write(screen, b"made-up key\n")
+    try:
+        ended = place.run("/bin/dd", f"if={name}", "bs=64", "count=1", profile=profile)
+        assert ended.exit_code != 0
+        assert b"made-up key" not in ended.output
+        os.set_blocking(child, False)
+        assert os.read(child, 64) == b"made-up key\n"
+    finally:
+        os.close(screen)
+        os.close(child)
+
+
 def test_a_signal_to_a_process_outside_fails(place: Place) -> None:
     # SIGCONT does nothing to a running process, so a wall that let it
     # through would harm nothing.
