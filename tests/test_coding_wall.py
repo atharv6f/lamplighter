@@ -26,6 +26,7 @@ def wall(*frozen: FrozenPath, loopback: tuple[int, ...] | None = None) -> Coding
 TERMINAL = [
     "(allow pseudo-tty)",
     '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))',
+    '(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))',
     "(allow file-read* file-write* file-ioctl",
     '  (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
 ]
@@ -55,19 +56,22 @@ def rules(*frozen: FrozenPath, loopback: tuple[int, ...] | None = None) -> list[
 
 
 def test_the_marker_its_twin_and_new_terminals_alone_are_opened_to_reads() -> None:
-    reads = [line for line in all_rules() if "file-read" in line]
-    assert reads == [FIRST[0], TERMINAL[1], TERMINAL[2]]
+    reads = [line for line in all_rules() if line.startswith("(allow file-read")]
+    assert reads == [FIRST[0], TERMINAL[1], TERMINAL[3]]
 
 
 def test_unix_sockets_and_new_terminals_alone_are_opened() -> None:
     assert all_rules() == FIRST
 
 
-def test_a_terminal_opens_only_with_the_mark_of_one_made_in_the_wall() -> None:
-    terminal = all_rules()[-2:]
-    assert terminal[1].count("(require-all") == 1
-    assert '(extension "com.apple.sandbox.pty")' in terminal[1]
-    assert not any("ttys" in line for line in all_rules() if line not in terminal)
+def test_terminal_data_is_shut_before_a_terminal_made_in_the_wall_is_opened() -> None:
+    # The last rule that matches decides, so the order is the meaning.
+    found = all_rules()
+    shut = found.index('(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))')
+    opened = found.index(
+        next(line for line in found if "com.apple.sandbox.pty" in line)
+    )
+    assert shut < opened
 
 
 def test_a_frozen_file_and_folder_are_closed_to_writes() -> None:

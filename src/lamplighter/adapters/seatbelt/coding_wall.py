@@ -2,10 +2,9 @@
 
 A copy's protected files can be read and not changed, its commands may
 serve and reach unix sockets in their own two folders and open a terminal
-of their own, the tests may use
-the Mac's own addresses but for the ports the harness serves on, and a
-marker file and its twin path, which only this wall may read, let the
-harness find its processes.
+of their own and no other, the tests may use the Mac's own addresses but
+for the ports the harness serves on, and a marker file and its twin path,
+which only this wall may read, let the harness find its processes.
 """
 
 import os
@@ -90,12 +89,14 @@ def _socket_rules(roots: Sequence[str]) -> list[str]:
 # A test suite may open a terminal of its own, a pty, to drive a program
 # that reads keys. The Mac's kernel marks each pty a walled process opens
 # with an extension, and only those open: the terminals you type in were
-# made outside, have none, and stay shut to reads, writes and their
-# controls. These are the base policy Codex ships for a terminal, less its
-# rule that lets any terminal's controls be used.
+# made outside and have none. Every wall may read the rest of the machine,
+# so the deny shuts their data first: read, one would take your keys. These
+# are the base policy Codex ships for a terminal, less its rule that lets
+# any terminal's controls be used, and with that deny added.
 _TERMINAL_RULES = (
     "(allow pseudo-tty)",
     '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))',
+    '(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))',
     "(allow file-read* file-write* file-ioctl",
     '  (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
 )
