@@ -146,3 +146,22 @@ private func entry(_ path: String, _ kind: PathKind = .folder, mode: Int = 0o755
     await opened
     #expect(rig.keeper.state == .couldNotOpen(.notLinked))
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressWhileTheCopyOpensOrRunsStartsNoSecondCopy()
+    async
+{
+    let rig = TrialRig()
+    async let opened: Void = rig.keeper.open()
+    // The first press is waiting for the copy's hello; a second press now
+    // runs nothing.
+    let farEnd = await rig.transport.nextFarEnd()
+    await rig.keeper.open()
+    #expect(rig.keeper.state == .opening)
+    let call = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(callNumber(call), MadeUp.hello(["link"], role: "trial")))
+    await opened
+    await rig.keeper.open()
+    #expect(rig.keeper.state == .linked)
+    #expect(await rig.commands.starts.count == 1)
+}
