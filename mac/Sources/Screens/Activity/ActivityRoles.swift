@@ -39,4 +39,6 @@ extension TextRole {
     static let auditQuestion = TextRole(.ui(.size15, .medium, line: .line23), Palette.ink)
     /// How many of a check's labelled passes were wrong, at a row's right.
     static let auditCount = TextRole(.ui(.size14, line: .line22), Palette.ink3, oneLine: true)
+    /// How a past question ended, at its row's right.
+    static let questionEnding = TextRole(.ui(.size14, line: .line22), Palette.ink3)
 }
