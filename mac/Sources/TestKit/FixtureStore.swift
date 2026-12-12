@@ -60,7 +60,7 @@ extension Fixture {
 extension Fixture {
     /// The shell's frame for a picture: the fixture's records straight in the
     /// store of a source with no link, its reads held as their answers, its
-    /// route open, and the clock at its time. Nothing is sent: a read the
+    /// route open, what only the views hold, and the clock at its time. Nothing is sent: a read the
     /// fixture does not answer stays as it is, and no act can be sent.
     @MainActor public func pictureFrame() -> ShellFrame {
         let clock = HandClock(startingAt: now.date)
@@ -71,7 +71,7 @@ extension Fixture {
         source.loader.holdAnswers(reads.map(\.held))
         return ShellFrame(
             source: source, shell: shellSource, state: watcher.state, main: source, acts: nil,
-            navigation: Navigation(top: route.route), clock: clock)
+            navigation: Navigation(top: route.route), clock: clock, local: local)
     }
 }
 

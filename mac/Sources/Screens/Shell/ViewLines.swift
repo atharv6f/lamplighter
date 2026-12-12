@@ -30,6 +30,12 @@ struct ScreenContext {
     let now: @MainActor () -> Date
     /// The views of every part this build draws, for a page's hosts.
     let partViews: [PartViewLine]
+    /// What only the views hold, by names each led by its area's. A picture
+    /// takes it from its fixture; in the apps it is empty.
+    let local: [String: Json]
+    /// Whether the gate opens a route: a control that leads to a route it
+    /// would refuse is not drawn.
+    let opens: (Route) -> Bool
 }
 
 /// The view for a route line: given the route with what it shows, the parts
