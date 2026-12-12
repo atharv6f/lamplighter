@@ -953,6 +953,33 @@ def test_a_coding_wall_reaches_no_unix_socket_through_a_link_in_its_folder(
         listener.close()
 
 
+def test_a_coding_wall_reaches_no_unix_socket_through_a_hard_link_it_made(
+    place: Place, open_folder: Path
+) -> None:
+    # A hard link has only the path it is made at. The wall checks the path
+    # a command uses, so a link in the work folder to a socket outside must
+    # not be made, or must not reach the socket.
+    wall = coding_wall(place)
+    outside = open_folder / "made-up.sock"
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(outside))
+    listener.listen()
+    listener.settimeout(0.5)
+    near = place.work / "near.sock"
+    link_then_reach = (
+        "import os, socket, sys\n"
+        "os.link(sys.argv[1], sys.argv[2])\n"
+        "socket.socket(socket.AF_UNIX).connect(sys.argv[2])\n"
+    )
+    try:
+        ran = walled_python(place, wall, "-c", link_then_reach, str(outside), str(near))
+        assert ran not in (0, None)
+        with pytest.raises(TimeoutError):
+            listener.accept()
+    finally:
+        listener.close()
+
+
 def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
@@ -967,3 +994,34 @@ def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
             listener.accept()
     finally:
         listener.close()
+
+
+_OWN_TERMINAL = """
+import os, termios
+screen, child = os.openpty()
+termios.tcgetattr(child)
+os.write(child, b"hi")
+assert os.read(screen, 2) == b"hi"
+"""
+
+
+def test_a_coding_wall_opens_a_terminal_of_its_own(place: Place) -> None:
+    assert walled_python(place, coding_wall(place), "-c", _OWN_TERMINAL) == 0
+
+
+def test_a_coding_wall_opens_no_terminal_made_outside_it(place: Place) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    write_to = (
+        "import os, sys; os.write(os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY), b'hi')"
+    )
+    try:
+        os.set_blocking(screen, False)
+        ran = walled_python(place, coding_wall(place), "-c", write_to, name)
+        assert ran not in (0, None)
+        with pytest.raises(BlockingIOError):
+            os.read(screen, 2)
+    finally:
+        os.close(screen)
+        os.close(child)
