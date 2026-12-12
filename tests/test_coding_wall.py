@@ -8,10 +8,11 @@ from lamplighter.adapters.seatbelt import CodingWall
 from lamplighter.adapters.seatbelt.coding_wall import coding_rules
 from lamplighter.adapters.seatbelt.profile import (
     PROFILES,
+    TERMINALS_SHUT,
     coding_profile_text,
     profile_text,
 )
-from lamplighter.ports import FrozenPath
+from lamplighter.ports import FrozenPath, Profile
 
 WORK = "/made/up/copies/w1"
 SCRATCH = "/made/up/scratch/w1"
@@ -26,7 +27,6 @@ def wall(*frozen: FrozenPath, loopback: tuple[int, ...] | None = None) -> Coding
 TERMINAL = [
     "(allow pseudo-tty)",
     '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))',
-    '(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))',
     "(allow file-read* file-write* file-ioctl",
     '  (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
 ]
@@ -57,21 +57,26 @@ def rules(*frozen: FrozenPath, loopback: tuple[int, ...] | None = None) -> list[
 
 def test_the_marker_its_twin_and_new_terminals_alone_are_opened_to_reads() -> None:
     reads = [line for line in all_rules() if line.startswith("(allow file-read")]
-    assert reads == [FIRST[0], TERMINAL[1], TERMINAL[3]]
+    assert reads == [FIRST[0], TERMINAL[1], TERMINAL[2]]
 
 
 def test_unix_sockets_and_new_terminals_alone_are_opened() -> None:
     assert all_rules() == FIRST
 
 
-def test_terminal_data_is_shut_before_a_terminal_made_in_the_wall_is_opened() -> None:
-    # The last rule that matches decides, so the order is the meaning.
-    found = all_rules()
-    shut = found.index('(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))')
-    opened = found.index(
-        next(line for line in found if "com.apple.sandbox.pty" in line)
-    )
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_terminal_data_is_shut_before_a_terminal_made_in_the_wall_is_opened(
+    profile: Profile,
+) -> None:
+    # The last rule that matches decides, so the order is the meaning: the
+    # base rule shuts every terminal but those the wall made, and nothing
+    # after the coding rules opens a terminal again.
+    found = coding_profile_text(profile, 2, coding_rules(wall(), (WORK, SCRATCH)))
+    lines = found.split("\n")
+    shut = lines.index(TERMINALS_SHUT)
+    opened = lines.index(TERMINAL[3])
     assert shut < opened
+    assert not any("ttys" in line for line in lines[opened + 1 :])
 
 
 def test_a_frozen_file_and_folder_are_closed_to_writes() -> None:
@@ -153,7 +158,7 @@ def test_no_loopback_adds_no_rule_for_an_address() -> None:
 
 @pytest.mark.parametrize("profile", list(PROFILES))
 def test_the_rules_go_after_the_writes_and_before_the_store_and_protected(
-    profile: str,
+    profile: Profile,
 ) -> None:
     added = '(deny file-write* (literal "/made/up/x"))'
     text = coding_profile_text(profile, 2, added)  # type: ignore[arg-type]

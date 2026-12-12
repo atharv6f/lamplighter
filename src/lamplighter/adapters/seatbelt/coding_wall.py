@@ -89,14 +89,12 @@ def _socket_rules(roots: Sequence[str]) -> list[str]:
 # A test suite may open a terminal of its own, a pty, to drive a program
 # that reads keys. The Mac's kernel marks each pty a walled process opens
 # with an extension, and only those open: the terminals you type in were
-# made outside and have none. Every wall may read the rest of the machine,
-# so the deny shuts their data first: read, one would take your keys. These
-# are the base policy Codex ships for a terminal, less its rule that lets
-# any terminal's controls be used, and with that deny added.
+# made outside and have none, and the base rules already shut their data.
+# These are the base policy Codex ships for a terminal, less its rule that
+# lets any terminal's controls be used.
 _TERMINAL_RULES = (
     "(allow pseudo-tty)",
     '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))',
-    '(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))',
     "(allow file-read* file-write* file-ioctl",
     '  (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
 )
