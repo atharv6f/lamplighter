@@ -31,4 +31,6 @@ enum QuestionsViews {
                 })
         },
     ]
+    /// The bodies it plugs into the ask card.
+    @MainActor static let cardBodies: [CardBodyLine] = [pushBody]
 }

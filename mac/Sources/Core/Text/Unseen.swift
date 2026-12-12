@@ -35,6 +35,26 @@ public func pieces(of text: MarkedText) -> [TextPiece] {
     return result.filter { $0 != .shown("") }
 }
 
+/// The pieces of a marked text, line by line: split at each line's end,
+/// which is dropped. An unseen piece is a name and never ends a line, and a
+/// text that ends with a line's end has no empty line after it.
+public func linesOfPieces(of text: MarkedText) -> [[TextPiece]] {
+    var result: [[TextPiece]] = [[]]
+    for piece in pieces(of: text) {
+        guard case .shown(let characters) = piece else {
+            result[result.count - 1].append(piece)
+            continue
+        }
+        let parts = characters.split(separator: "\n", omittingEmptySubsequences: false)
+        for (index, part) in parts.enumerated() {
+            if index > 0 { result.append([]) }
+            if !part.isEmpty { result[result.count - 1].append(.shown(String(part))) }
+        }
+    }
+    if result.count > 1, result.last?.isEmpty == true { result.removeLast() }
+    return result
+}
+
 /// How many characters of a marked text a reader cannot see: the code
 /// points in its unseen ranges, merged and cut to the text first, so none is
 /// counted twice.

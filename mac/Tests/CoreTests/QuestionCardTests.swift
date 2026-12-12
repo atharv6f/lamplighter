@@ -20,10 +20,14 @@ private let cutArgument: Json = .object([
     ]),
 ])
 
-/// A part a test plugs in, whole or not.
+/// A part a test plugs in, whole or not, that keeps the records it is told
+/// of.
 @MainActor private final class MadeUpPart: CardPart {
     var isWhole: Bool
+    var cannotReadWhole = false
+    var told: [Question] = []
     init(isWhole: Bool) { self.isWhole = isWhole }
+    func recordChanged(to question: Question) { told.append(question) }
 }
 
 extension ActRig {
@@ -146,6 +150,27 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
     #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .notWhole)
     part.isWhole = true
     #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
+    part.cannotReadWhole = true
+    #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .cannotReadWhole)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPartIsToldOfANewRecordOnlyWhenItsMarkChanged()
+    async
+{
+    let skill: [String: Json] = [
+        "proposes_skill": .object([
+            "text": .string("made-up skill"), "source": .string("model"), "unseen": .array([]),
+            "cut": .bool(false),
+        ])
+    ]
+    let rig = ActRig()
+    let part = MadeUpPart(isWhole: true)
+    let card = rig.card(question(skill), parts: [.skill: part])
+    card.update(question(skill.merging(["rule": .string("made-up other rule")]) { $1 }))
+    #expect(part.told.isEmpty)
+    let newer = question(skill.merging(["shown": .string("made-up-new-hash")]) { $1 })
+    card.update(newer)
+    #expect(part.told.map(\.shown) == [newer.shown])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func answersAreOfferedOnlyForAnOpenQuestionInTime() async
