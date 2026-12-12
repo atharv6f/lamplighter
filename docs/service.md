@@ -12,7 +12,7 @@ The service is the process that runs all day on the Mac. launchd starts it at lo
 | The heartbeat's ping URL | The Keychain: service `lamplighter`, account `heartbeat` | No ping. `status` says `Heartbeat: not set up.` |
 | The jobs | `<store>/jobs.toml` | No jobs |
 
-`owner.toml` holds `v = 2`, your `zone`, `notices_to_phone` (true unless you set it false: whether a notice that needs you is copied to the phone), and the paired account as `telegram_user_id` under `[phone]`. A key the service does not know makes the file unreadable, so a misspelt setting is not silently left at its default. A file from before, with `v = 1` and the account and zone at the top, is still read, and is written in the new form the next time it is saved.
+`owner.toml` holds `v = 2`, your `zone`, `default_mode` (the permission mode a new chat starts in: `auto`, the default, where your rules decide; `ask`, where every change asks; or `read_only`, where every change is refused), `notices_to_phone` (true unless you set it false: whether a notice that needs you is copied to the phone), and the paired account as `telegram_user_id` under `[phone]`. A key the service does not know makes the file unreadable, so a misspelt setting is not silently left at its default. A file from before, with `v = 1` and the account and zone at the top, is still read, and is written in the new form the next time it is saved.
 
 A token or URL of the wrong form counts as a missing one. The log says which item and that its form is wrong, never its value.
 

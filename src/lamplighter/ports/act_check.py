@@ -8,6 +8,7 @@ from lamplighter.ports.act_store import (
     ActChange,
     Hold,
     JobNotRunning,
+    LogUnchanged,
     NoEventWithId,
     NoMessageWaiting,
     SavedAct,
@@ -199,6 +200,9 @@ def _hold_problem(hold: Hold) -> str | None:
         case JobNotRunning(job_id=job_id):
             if not is_job_id(job_id):
                 return "A hold on a job names a job id."
+        case LogUnchanged(session_id=session_id, seq=seq):
+            if not is_id(session_id) or type(seq) is not int or seq < 0:
+                return "A hold on a session's log names a session id and a seq."
         case _:
             if not is_hash(hold.out_id):
                 return "A hold on an outbox row names an out_id."

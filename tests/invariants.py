@@ -30,11 +30,13 @@ from lamplighter.ports import (
     check_id_of_tests,
     inbound_event_id,
     out_id_for,
+    phone_copy_out_id,
     service_session_id,
     side_log_id,
     to_plain,
 )
 from lamplighter.ports.job_ledger import END_STATES
+from lamplighter.ports.owner_records import Place
 from tests.job_oracle import due_times
 from tests.kill_kit import calls_wrong, changes_wrong, runs_wrong
 
@@ -1131,6 +1133,41 @@ class Expected:
     secret: Secret | None = None
 
 
+def notices_whole(saved: Saved) -> list[str]:
+    """Each saved notice has its outbox rows, and each row of the service its notice.
+
+    A notice is told in one transaction: its `notice_saved` event, its row
+    for the Mac, and its row for the phone when it went there. So a kill
+    leaves all of them or none. A deleted session's notice is its
+    `session_deleted` event, whose Mac row is saved with it.
+    """
+    events = saved.events.get(service_session_id(), ())
+    wanted: dict[str, Place] = {}
+    for event in of(events, "notice_saved"):
+        out_id = str(event.payload["out_id"])
+        wanted[out_id] = "mac"
+        if event.payload["to_phone"] is True:
+            wanted[phone_copy_out_id(out_id)] = "phone"
+    for event in of(events, "session_deleted"):
+        wanted[str(event.payload["out_id"])] = "mac"
+    rows = {
+        row.out.out_id: row.out.place
+        for row in saved.outbox
+        if row.out.session_id == service_session_id()
+    }
+    missing = [
+        f"{out_id}: a notice's row for the {place} is not in the outbox"
+        for out_id, place in wanted.items()
+        if rows.get(out_id) != place
+    ]
+    unnamed = [
+        f"{out_id}: a row of the service's session no notice names"
+        for out_id in rows
+        if out_id not in wanted
+    ]
+    return missing + unnamed
+
+
 def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
     """Give every rule the run broke, one line each, led by the rule's name.
 
@@ -1156,6 +1193,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("wakes_once", lambda: wakes_once(saved)),
         ("side_logs_named", lambda: side_logs_named(saved)),
         ("deleted_gone", lambda: deleted_gone(saved)),
+        ("notices_whole", lambda: notices_whole(saved)),
         ("claims_true", lambda: claims_true(seen)),
     ]
     jobs, secret = expected.jobs, expected.secret

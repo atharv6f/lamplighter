@@ -132,6 +132,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_source import source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
+from lamplighter.core.mode_in_force import auto_mode, looser
 from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
@@ -140,6 +141,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
 from lamplighter.core.packet import RULE_PREFIX, packet
@@ -313,6 +315,7 @@ from lamplighter.core.share_report import (
 )
 from lamplighter.core.share_runs import share_run_of
 from lamplighter.core.stage_verdict import StageVerdict
+from lamplighter.core.starting_mode import saves_no_mode
 from lamplighter.core.status_text import (
     SAFE_LINE,
     Asking,
@@ -422,6 +425,7 @@ __all__ = [
     "REVIEW",
     "SubRunSettings",
     "offered_sub_runs",
+    "open_helpers",
     "run_tools",
     "review_tools",
     "FORK_NOT_RUN",
@@ -590,6 +594,9 @@ __all__ = [
     "WakePages",
     "CLAIMS_REF",
     "RunningSessions",
+    "auto_mode",
+    "looser",
+    "saves_no_mode",
     "ToolCallEnded",
     "ToolCallStarted",
     "TraceProjector",

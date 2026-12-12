@@ -157,7 +157,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
-from lamplighter.ports.owner_records import OwnerFacts, Status
+from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
 EXIT_CRASH = 70
 EXIT_STORE = 74
@@ -628,6 +628,7 @@ class _Service:
             outbox=self._opened.stores.outbox,
             places=self._channels,
             clock=clock,
+            default_mode=self._default_mode,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -856,7 +857,7 @@ class _Service:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._safe_sending()),
             "ticker": asyncio.ensure_future(run_ticker(self._ticker_parts(True))),
-            "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
+            "socket": asyncio.ensure_future(_failure_of(link.until_failed)),
             "owner link": _owner_link_failed(owner_link),
         }
         if self._telegram is not None:
@@ -1150,6 +1151,7 @@ class _Service:
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
+            default_mode=self._default_mode,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1169,14 +1171,14 @@ class _Service:
         projector = TraceProjector(self._opened.stores.log, parts.sink, parts.cursor)
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
-            "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run())),
+            "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),
             # Begun before the coding lane's worker, so it takes the lane
             # first: the copies are seen to before any coding turn, as a
             # turn a kill cut off may wait long on its model.
             "copies": self._copies_begun(workers),
-            "coding worker": asyncio.ensure_future(_failure_of(workers.code.run())),
+            "coding worker": asyncio.ensure_future(_failure_of(workers.code.run)),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
-            "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
+            "socket": asyncio.ensure_future(_failure_of(link.until_failed)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
         }
@@ -1255,6 +1257,13 @@ class _Service:
         # The watches show it, and the sender pushes its phone copy.
         self._opened.feed_flag.wake()
         self._sender.wake.wake()
+
+    def _default_mode(self) -> PermissionMode:
+        # Read when a chat starts. The service reads the owner file at its
+        # start, as it does every other setting of yours; a change made
+        # while it runs is taken up through the link's settings, not a
+        # hand edit of the file.
+        return self._owner.default_mode
 
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while
@@ -1432,11 +1441,13 @@ def _default_branches(coding: CodingBuild | NoCoding) -> Mapping[str, str]:
 def _owner_link_failed(owner_link: LinkService) -> asyncio.Task[Failure | None]:
     # A fault in the owner link ends the service, as a failed store does in
     # any other task. A client's mistake never reaches this.
-    return asyncio.ensure_future(_failure_of(owner_link.until_failed()))
+    return asyncio.ensure_future(_failure_of(owner_link.until_failed))
 
 
-async def _failure_of(work: Awaitable[Failure]) -> Failure | None:
-    return await work
+async def _failure_of(work: Callable[[], Awaitable[Failure]]) -> Failure | None:
+    # The wait is begun inside the task, so a task cancelled before it
+    # first runs leaves no wait made and never awaited.
+    return await work()
 
 
 async def _projecting(projector: TraceProjector, clock: Clock) -> Failure | None:

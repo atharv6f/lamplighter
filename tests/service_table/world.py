@@ -24,7 +24,6 @@ import re
 import shutil
 import signal
 import sqlite3
-import tempfile
 from collections.abc import (
     AsyncGenerator,
     Awaitable,
@@ -80,6 +79,7 @@ from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
+from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
@@ -177,6 +177,7 @@ from tests.service_table.scripted_terminal import (
     at_socket,
     use_terminal,
 )
+from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import read_saved, read_unsettled
 from tests.test_rollout_rule import RULE_FILE
@@ -292,7 +293,9 @@ class ServiceWorld:
         if not self.scenario.jobs:
             return Expected()
         read = read_jobs_file(self.scenario.jobs.encode(), run_limits(self.config))
-        assert not isinstance(read, Failure), read
+        if isinstance(read, Failure):
+            # A file that never loads puts no job in force.
+            return Expected()
         return Expected(jobs=Jobs(read.zone, read.jobs))
 
     def saved(self) -> Saved:
@@ -349,9 +352,9 @@ def is_done(world: ServiceWorld) -> bool:
 def new_world(scenario: ServiceScenario) -> ServiceWorld:
     """Give a world with an empty store, paired with you, and your messages waiting.
 
-    The folder is in /tmp, since the socket's path must be short.
+    The folder's path is short, since the socket's path must be.
     """
-    root = Path(os.path.realpath(tempfile.mkdtemp(prefix="ll", dir="/tmp")))
+    root = short_folder()
     config = service_config(root)
     policy = PolicySettings(approval_minutes=APPROVAL_MINUTES, rules=scenario.rules)
     config = scenario.settings(dataclasses.replace(config, policy=policy))
@@ -365,6 +368,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
         (world.store / JOBS_FILE).write_text(scenario.jobs)
+    if scenario.safe_mode:
+        _crashed_thrice(world.store, world.clock.now())
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
@@ -490,6 +495,14 @@ def remove(world: ServiceWorld) -> None:
     shutil.rmtree(world.root)
     if world.folder is not None:
         shutil.rmtree(world.folder.root)
+
+
+def _crashed_thrice(store: Path, now: datetime) -> None:
+    # Three starts in the ten minutes before the world's first, as a service
+    # that crashed again and again leaves them, so the first is safe mode.
+    for minutes in (8, 5, 2):
+        counted = count_start(store, now - timedelta(minutes=minutes), PID)
+        assert counted is False, counted
 
 
 def played(scenario: ServiceScenario, kills: Sequence[Point] = ()) -> ServiceWorld:

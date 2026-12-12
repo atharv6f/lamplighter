@@ -1,0 +1,134 @@
+// The trial app's core: its launch arguments, a fixture's shell with the
+// fixture's source, state and route, and the trial copy drawn as itself.
+
+@testable import Core
+import Foundation
+import LinkRecords
+import Ports
+import TestKit
+import Testing
+
+private func json(_ value: some Encodable) -> String {
+    String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self)
+}
+
+private let capabilities = ["link", "sessions", Calls.questionAnswer.row.capability]
+
+private func fixture(source: String, watcher: String, route: String = #""home""#) throws
+    -> Fixture
+{
+    let hello = MadeUp.hello(capabilities)
+    let text = """
+        {"screen": "Main", "route": \(route), "now": "2026-12-09T14:15:04Z",
+         "source": "\(source)", "watcher": \(watcher), "hello": \(json(hello)),
+         "records": {"status": \(json(MadeUp.status("serving")))},
+         "app": {"width": 1440, "height": 1012}}
+        """
+    return try JSONDecoder().decode(Fixture.self, from: Data(text.utf8))
+}
+
+/// The trial app's shell on the fixture, its clock standing at the fixture's time.
+@MainActor private func fixtureShell(_ fixture: Fixture) -> TrialShell {
+    TrialShell(fixture: fixture, clock: HandClock(startingAt: fixture.now.date))
+}
+
+@Test func onlyTheFixtureArgumentChangesHowTheTrialAppStarts() {
+    #expect(trialLaunch([]) == .trialCopy)
+    #expect(
+        trialLaunch(["/made-up/Trial", "--fixture", "/made-up/main.json"])
+            == .fixture(path: "/made-up/main.json"))
+    #expect(trialLaunch(["/made-up/Trial", "--fixture"]) == .trialCopy)
+    #expect(trialLaunch(["/made-up/Trial", "-NSDocumentRevisionsDebugMode", "YES"]) == .trialCopy)
+    let tree = MadeUpTree(userNumber: 501, home: "/Users/made-up", temporary: "/private/tmp/m")
+    #expect(trialCopySocket(files: tree) == "/Users/made-up/.lamplighter-trial/service.sock")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFixturesShellDrawsItsSourceStateAndRoute()
+    async throws
+{
+    let shell = fixtureShell(
+        try fixture(source: "main", watcher: #""serving""#, route: #""jobs""#))
+    #expect(shell.source.role == .trial)
+    #expect(shell.navigation.current == .jobs)
+    #expect(shell.frame.shell == .main)
+    #expect(shell.frame.state == .serving)
+    #expect(shell.frame.acts != nil)
+    await shell.open(socket: "/made-up/fixture.sock")
+    #expect(shell.source.store.facts != nil)
+    #expect(shell.acts.maySend(Calls.questionAnswer.row))
+}
+
+@MainActor @Test func aReaderFixtureHasNoRunnerAndSaysWhenTheServiceWasLastAlive() throws {
+    let since = "2026-12-09T13:02:00Z"
+    let shell = fixtureShell(
+        try fixture(source: "reader", watcher: #"{"not_running": {"since": "\#(since)"}}"#)
+    )
+    #expect(shell.frame.acts == nil)
+    guard case .reader(let lastAlive) = shell.frame.shell else {
+        Issue.record("Not drawn as the reader: \(shell.frame.shell)")
+        return
+    }
+    #expect(lastAlive.date == ISO8601DateFormatter().date(from: since))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theTrialCopyIsDrawnAsItselfOnceLinked() async {
+    let transport = PipeTransport(listeningOn: ["/made-up/trial.sock"])
+    let shell = TrialShell(
+        transport: transport,
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+        ids: CountingIds(), log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory())
+    #expect(shell.frame.state == .connecting)
+    #expect(shell.frame.shell == .trial)
+    #expect(shell.frame.acts != nil)
+    async let opened: Void = shell.open(socket: "/made-up/trial.sock")
+    let farEnd = await transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: "trial")))
+    // With no stream, the source reads the status, and is caught up once it is in.
+    let status = await sentCall(farEnd)
+    #expect(status["method"] == .string("status.get"))
+    #expect(shell.frame.state == .catchingUp)
+    await farEnd.write(
+        resultLine(
+            callNumber(status),
+            StatusGetReturns(status: MadeUp.status("serving"), revs: [:], atPos: 1)))
+    await opened
+    #expect(shell.frame.state == .serving)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFixturesActsFollowItsStateNotItsStore() async throws
+{
+    // The store says serving; the fixture draws safe mode, where an answer is refused.
+    let shell = fixtureShell(try fixture(source: "main", watcher: #""safe_mode""#))
+    await shell.open(socket: "/made-up/fixture.sock")
+    #expect(WatcherState.linkedState(of: shell.source.store) == .serving)
+    #expect(!shell.acts.maySend(Calls.questionAnswer.row))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theTrialAppClosesAServiceOrReaderLink() async {
+    for role in ["service", "reader"] {
+        let transport = PipeTransport(listeningOn: ["/made-up/trial.sock"])
+        let shell = TrialShell(
+            transport: transport,
+            clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+            ids: CountingIds(), log: LogList(), presence: ScriptedPresence(),
+            signer: KeysInMemory())
+        async let opened: Void = shell.open(socket: "/made-up/trial.sock")
+        let farEnd = await transport.nextFarEnd()
+        let hello = await sentCall(farEnd)
+        await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: role)))
+        await opened
+        // The app closed its end: the far end reads no further line.
+        #expect(await farEnd.readLine() == nil, "role \(role)")
+        #expect(shell.frame.state == .connecting, "role \(role)")
+    }
+}
+
+@MainActor @Test func theTrialShellWritesTestKitsMarkerToItsLogWhenItStarts() {
+    let log = LogList()
+    _ = TrialShell(
+        transport: PipeTransport(listeningOn: []),
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+        ids: CountingIds(), log: log, presence: ScriptedPresence(), signer: KeysInMemory())
+    #expect(log.events.first == LogEvent(testKitMarker))
+}

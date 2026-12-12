@@ -240,14 +240,14 @@ class Bench:
     def act(self, call: str, **params: JsonValue) -> JsonObject | Refusal | Failure:
         record = owner_wire.read_request(CALLS[call].params, params)
         assert not isinstance(record, owner_wire.Unfit), record
-        return asyncio.run(self.runner.run(call, record))
+        return asyncio.run(self.runner.run(call, record, "test"))
 
     def dump(self) -> list[str]:
         return list(self.connection.iterdump())
 
 
 def _row(handler: Callable[[World, Any], object], world: World, **more: Any) -> ActRow:
-    async def handle(context: LinkContext, params: Any) -> Any:
+    async def handle(context: LinkContext, params: Any, client: str) -> Any:
         return handler(world, params)
 
     return ActRow(handler=handle, **more)
@@ -646,7 +646,7 @@ def test_after_save_gives_the_answer_and_runs_outside_the_lock(
     ) -> JsonObject:
         # Another act can run meanwhile: the lock is not held here.
         inner = await bench.runner.run(
-            "job.pause", _params("job.pause", job="j-9", request_id="r-9")
+            "job.pause", _params("job.pause", job="j-9", request_id="r-9"), "test"
         )
         bench.world.after.append(answer)
         return {"inner": isinstance(inner, dict), **answer}
@@ -659,7 +659,9 @@ def test_after_save_gives_the_answer_and_runs_outside_the_lock(
 
     async def bounded() -> object:
         # Bounded: a last step run under the lock would wait for ever.
-        return await asyncio.wait_for(bench.runner.run("folder.create", record), 5)
+        return await asyncio.wait_for(
+            bench.runner.run("folder.create", record, "test"), 5
+        )
 
     found = _answer(asyncio.run(bounded()))
     assert found["inner"] is True
@@ -743,7 +745,7 @@ def test_a_failed_store_under_an_act_is_a_fault_that_ends_the_service(
 def test_an_exception_under_an_act_is_a_fault_whose_effect_is_unknown(
     bench: Bench,
 ) -> None:
-    async def broken(context: LinkContext, params: Any) -> Plan:
+    async def broken(context: LinkContext, params: Any, client: str) -> Plan:
         raise ValueError("a made-up bug")
 
     bench.with_row("folder.create", ActRow(handler=broken))
@@ -842,7 +844,7 @@ def test_the_act_is_saved_with_the_session_it_is_about(bench: Bench) -> None:
 
 
 def test_only_a_clash_with_what_must_hold_is_the_plan_s_refusal(bench: Bench) -> None:
-    async def bad_hold(context: LinkContext, params: Any) -> Plan:
+    async def bad_hold(context: LinkContext, params: Any, client: str) -> Plan:
         # An out id the store refuses as invalid: a bug, not a clash.
         change = ActChange(holds=(OutboxRowOpen("not a hash"),))
         clash = refusal("not_open", "That chat is no longer open.")

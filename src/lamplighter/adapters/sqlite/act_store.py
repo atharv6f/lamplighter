@@ -19,6 +19,7 @@ from lamplighter.ports import (
     Failure,
     Hold,
     JobNotRunning,
+    LogUnchanged,
     NewEvent,
     NoEventWithId,
     NoMessageWaiting,
@@ -250,6 +251,12 @@ def _holds(c: sqlite3.Connection, hold: Hold) -> bool:
                 (job_id,),
             ).fetchone()
             return found is None
+        case LogUnchanged(session_id=session_id, seq=seq):
+            found = c.execute(
+                "SELECT COALESCE(MAX(seq), 0) FROM events WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            return found[0] == seq
         case _:
             found = c.execute(
                 "SELECT state FROM outbox WHERE out_id = ?", (hold.out_id,)
@@ -267,6 +274,8 @@ def _hold_name(hold: Hold) -> str:
             return "job_not_running"
         case OutboxRowOpen():
             return "outbox_row_open"
+        case LogUnchanged():
+            return "log_unchanged"
 
 
 def _take_back(c: sqlite3.Connection, inbox_id: int) -> Failure | None:

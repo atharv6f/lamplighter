@@ -1,0 +1,202 @@
+// The owner's app put together: the main socket in the home folder, the
+// command where the build says, the steps asking the watcher whether the app
+// is set up, and an act runner for the main source and the trial copy only,
+// each sending only while its own source may, and the Mac's sleep reaching
+// the watcher and both runners.
+
+@testable import Core
+import Foundation
+import LinkRecords
+import Ports
+import TestKit
+import Testing
+
+private let home = "/Users/made-up"
+private let checkout = "/Users/made-up/Lamplighter"
+private let trialFolder = "/Users/made-up/.lamplighter-trial"
+private let trialSocket = trialFolder + "/service.sock"
+private let built = BuiltWith(checkoutFolder: checkout, appVersion: "0.0.1")
+private let started = #"{"ok": true, "socket": "/Users/made-up/.lamplighter-trial/service.sock"}"#
+
+private func folder(_ path: String, mode: Int = 0o755) -> PathFacts {
+    PathFacts(
+        path: path, kind: .folder, ownerNumber: 501, permissions: mode,
+        accessListAllowsWriting: false)
+}
+
+/// The made-up tree, with no home folder in the user's record.
+private struct NoHomeFolder: FileFacts {
+    let tree: MadeUpTree
+    func facts(of path: String) -> [PathFacts] { tree.facts(of: path) }
+    func temporaryFolder() -> String { tree.temporaryFolder() }
+    func homeFolder() -> String? { nil }
+    func makeOwnerOnlyFolder(at path: String) -> FolderMaking { tree.makeOwnerOnlyFolder(at: path) }
+    func removeFile(at path: String) -> FileRemoval { tree.removeFile(at: path) }
+    func userNumber() -> Int { tree.userNumber() }
+}
+
+@MainActor private final class AppRig {
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let tree: MadeUpTree
+    let transport = PipeTransport(listeningOn: [trialSocket])
+    let events = HandFiredEvents()
+    let app: OwnersApp
+
+    init(commandThere: Bool = true) {
+        tree = MadeUpTree(userNumber: 501, home: home, temporary: "/private/tmp/made-up")
+        for path in [checkout, checkout + "/.venv", checkout + "/.venv/bin"] {
+            tree.add(folder(path))
+        }
+        tree.add(folder(trialFolder, mode: 0o700))
+        if commandThere {
+            tree.add(
+                PathFacts(
+                    path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
+                    accessListAllowsWriting: false))
+        }
+        let commands = ScriptedCommands(
+            clock: clock,
+            programs: [
+                built.commandPath: .exits(code: 0, output: Array(started.utf8), errorBytes: 0)
+            ])
+        app = OwnersApp(
+            ports: AppPorts(
+                transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
+                commands: commands, files: tree, presence: ScriptedPresence(),
+                signer: KeysInMemory(), events: events),
+            built: built)
+    }
+}
+
+@MainActor @Test func theMainSocketIsInTheHomeFolderTheUsersRecordGives() {
+    #expect(
+        OwnersApp.mainSocket(files: AppRig().tree) == "/Users/made-up/.lamplighter/service.sock")
+    #expect(
+        OwnersApp.mainSocket(files: NoHomeFolder(tree: AppRig().tree))
+            == "/.lamplighter/service.sock")
+    #expect(built.commandPath == "/Users/made-up/Lamplighter/.venv/bin/lamplighter")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theStepsAskTheWatcherWhetherTheAppIsSetUp() async {
+    let rig = AppRig(commandThere: false)
+    #expect(await rig.app.steps.run(.setupSettings, from: .main) == .notRun(.notFromThisSource))
+    let running = Task { await rig.app.watcher.run() }
+    while rig.app.watcher.state == .connecting, !Task.isCancelled {
+        await Task.yield()
+    }
+    guard case .notSetUp = rig.app.watcher.state else {
+        Issue.record("The watcher found the command: \(rig.app.watcher.state)")
+        return
+    }
+    #expect(await rig.app.steps.run(.setupSettings, from: .main) != .notRun(.notFromThisSource))
+    running.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func onlyTheMainSourceAndTheTrialCopyHaveARunner() async {
+    let rig = AppRig()
+    #expect(rig.app.acts(for: rig.app.main) === rig.app.acts)
+    let other = Source(
+        role: .reader, transport: rig.transport, clock: rig.clock, log: LogList(),
+        appVersion: "0.0.1")
+    #expect(rig.app.acts(for: other) == nil)
+    #expect(rig.app.drawn.source === rig.app.main)
+    #expect(rig.app.drawn.shell == .main)
+    async let opened: Void = rig.app.trial.open()
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    let capabilities = ["link", Calls.questionAnswer.row.capability]
+    await farEnd.write(
+        resultLine(callNumber(hello), MadeUp.hello(capabilities, role: "trial")))
+    await opened
+    guard let trial = rig.app.trial.source else {
+        Issue.record("The trial copy did not open: \(rig.app.trial.state)")
+        return
+    }
+    #expect(rig.app.drawn.source === trial)
+    #expect(rig.app.drawn.shell == .trial)
+    let runner = rig.app.acts(for: trial)
+    #expect(runner != nil)
+    #expect(runner !== rig.app.acts)
+    #expect(rig.app.acts(for: trial) === runner)
+    let act = Calls.questionAnswer.row
+    #expect(runner?.maySend(act) == false)
+    _ = trial.store.applySnapshot(MadeUp.snapshot(head: 1, status: MadeUp.status("serving")))
+    trial.store.applyCaughtUp(WatchCaughtUpParams(pos: 1))
+    #expect(runner?.maySend(act) == true)
+    trial.store.applyConnectionLost()
+    #expect(runner?.maySend(act) == false)
+}
+
+@MainActor @Test func eachRunnerSendsOnlyWhileItsOwnSourceMay() async {
+    let rig = AppRig()
+    let act = Calls.questionAnswer.row
+    #expect(!rig.app.acts.maySend(act))
+    let store = rig.app.main.store
+    _ = store.applySnapshot(MadeUp.snapshot(head: 1, status: MadeUp.status("serving")))
+    store.applyCaughtUp(WatchCaughtUpParams(pos: 1))
+    // The main runner follows the watcher, which has not linked.
+    #expect(!rig.app.acts.maySend(act))
+    #expect(WatcherState.linkedState(of: store) == .serving)
+    store.applyConnectionLost()
+    #expect(WatcherState.linkedState(of: store) == .catchingUp)
+}
+
+@MainActor @Test func theShellDrawsTheTrialCopyThenTheReaderThenTheOwnersOwn() {
+    let rig = AppRig()
+    func made(_ role: LinkRole) -> Source {
+        Source(
+            role: role, transport: rig.transport, clock: rig.clock, log: LogList(),
+            appVersion: "0.0.1")
+    }
+    let main = made(.service)
+    let trial = made(.trial)
+    let reader = made(.reader)
+    let since = Time(Date(timeIntervalSince1970: 1_796_854_504))
+    let notRunning = WatcherState.notRunning(since: since)
+    let both = OwnersApp.drawn(
+        main: main, trial: (.linked, trial), watcher: notRunning, reader: (.linked, reader))
+    #expect(both.source === trial && both.shell == .trial)
+    let readerOnly = OwnersApp.drawn(
+        main: main, trial: (.opening, trial), watcher: notRunning, reader: (.linked, reader))
+    #expect(readerOnly.source === reader && readerOnly.shell == .reader(lastAlive: since))
+    let starting = OwnersApp.drawn(
+        main: main, trial: (.off, nil), watcher: notRunning, reader: (.starting, reader))
+    #expect(starting.source === main && starting.shell == .main)
+    let serving = OwnersApp.drawn(
+        main: main, trial: (.off, nil), watcher: .serving, reader: (.linked, reader))
+    #expect(serving.source === main && serving.shell == .main)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theMacsSleepReachesTheWatcherAndBothRunners() async {
+    let rig = AppRig()
+    async let opened: Void = rig.app.trial.open()
+    let trialEnd = await rig.transport.nextFarEnd()
+    let trialHello = await sentCall(trialEnd)
+    await trialEnd.write(resultLine(callNumber(trialHello), MadeUp.hello(["link"], role: "trial")))
+    await opened
+    guard let trial = rig.app.trial.source, let trialRunner = rig.app.acts(for: trial) else {
+        Issue.record("The trial copy did not open: \(rig.app.trial.state)")
+        return
+    }
+    let mainControl = rig.app.acts.control(for: Calls.sessionRename)
+    let trialControl = trialRunner.control(for: Calls.sessionRename)
+    await rig.transport.listen(on: OwnersApp.mainSocket(files: rig.tree))
+    let running = Task { await rig.app.watcher.run() }
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link", "watch"])))
+    let open = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(open), MadeUp.snapshot(head: 1)))
+    await Task.yield()
+    let following = Task { await rig.app.followMacEvents() }
+    await rig.events.fire(.willSleep)
+    var close = await sentCall(farEnd)
+    while !close.isEmpty, close["method"] != .string("watch.close") {
+        close = await sentCall(farEnd)
+    }
+    #expect(close["method"] == .string("watch.close"))
+    #expect(mainControl.sleptSincePress)
+    #expect(trialControl.sleptSincePress)
+    running.cancel()
+    following.cancel()
+}

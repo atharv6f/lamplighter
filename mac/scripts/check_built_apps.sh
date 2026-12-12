@@ -1,0 +1,96 @@
+#!/bin/sh
+# Checks what the two built apps hold and declare, after build_app.sh built
+# both into mac/build/. The owner's app must give no other program a way in,
+# and hold no made-up data. Each check on the owner's app that looks for
+# something TestKit brings is run on the trial app too, where it must find it,
+# so a check that can never find anything fails.
+#
+#     mac/scripts/check_built_apps.sh
+
+set -eu
+
+mac="$(cd "$(dirname "$0")/.." && pwd)"
+owner="$mac/build/Lamplighter.app"
+trial="$mac/build/Lamplighter Trial.app"
+failed=0
+
+fail() {
+    echo "check_built_apps: $1" >&2
+    failed=1
+}
+
+for app in "$owner" "$trial"; do
+    if [ ! -d "$app" ]; then
+        echo "check_built_apps: $app is not built; run build_app.sh first." >&2
+        exit 2
+    fi
+done
+
+# Keys of Info.plist that would let another program open the app on something,
+# or drive it: a URL scheme, a document type, a type of its own, scripting, an
+# entry in the services menu, and an activity handed to macOS.
+for key in CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations \
+    UTImportedTypeDeclarations NSAppleScriptEnabled OSAScriptingDefinition \
+    NSServices NSUserActivityTypes; do
+    if /usr/libexec/PlistBuddy -c "Print :$key" "$owner/Contents/Info.plist" \
+        >/dev/null 2>&1; then
+        fail "the owner's app declares $key."
+    fi
+done
+
+# Shortcuts actions are written into this folder when an app has any.
+if [ -e "$owner/Contents/Resources/Metadata.appintents" ]; then
+    fail "the owner's app has Shortcuts actions."
+fi
+
+# The hardened runtime is on in both builds, and the owner's app has no
+# entitlement: no exception to it.
+for app in "$owner" "$trial"; do
+    if ! codesign -dv "$app" 2>&1 | grep -q 'flags=.*runtime'; then
+        fail "$(basename "$app") is signed without the hardened runtime."
+    fi
+done
+entitlements="$(codesign -d --entitlements - --xml "$owner" 2>/dev/null |
+    grep -o '<key>[^<]*</key>' | sed 's/<[^>]*>//g' | tr '\n' ' ' || true)"
+if [ -n "$entitlements" ]; then
+    fail "the owner's app has entitlements: $entitlements"
+fi
+
+# TestKit's symbols, which hold its module's name. A build that links TestKit
+# keeps them, so the trial app must show some.
+symbols() {
+    nm -a "$1/Contents/MacOS/$(basename "$1" .app)" 2>/dev/null | grep -c '7TestKit' || true
+}
+if [ "$(symbols "$owner")" -ne 0 ]; then
+    fail "the owner's app holds symbols of TestKit."
+fi
+if [ "$(symbols "$trial")" -eq 0 ]; then
+    fail "the trial app shows no symbol of TestKit, so this check finds nothing."
+fi
+
+# TestKit's marker text, read from its one place in the source.
+marker="$(sed -n 's/^public let testKitMarker: StaticString = "\(.*\)"$/\1/p' \
+    "$mac/Sources/TestKit/TestKit.swift")"
+if [ -z "$marker" ]; then
+    fail "TestKit's marker text was not found in its source."
+fi
+holds_marker() {
+    LC_ALL=C grep -a -F -q -- "$marker" "$1/Contents/MacOS/$(basename "$1" .app)"
+}
+if [ -n "$marker" ] && holds_marker "$owner"; then
+    fail "the owner's app holds TestKit's marker text."
+fi
+if [ -n "$marker" ] && ! holds_marker "$trial"; then
+    fail "the trial app does not hold TestKit's marker text, so this check finds nothing."
+fi
+
+# No fixture file, and no part of TestKit as a file of its own.
+found="$(find "$owner" \( -name '*.json' -o -iname '*testkit*' \) -print)"
+if [ -n "$found" ]; then
+    fail "the owner's app holds fixture or TestKit files: $found"
+fi
+
+if [ "$failed" -ne 0 ]; then
+    exit 1
+fi
+echo "check_built_apps: both apps passed."

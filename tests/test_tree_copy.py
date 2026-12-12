@@ -495,15 +495,25 @@ def _holds_any_name() -> bool:
         try:
             fd = os.open(os.fsencode(folder) + b"/\xe9", os.O_WRONLY | os.O_CREAT)
         except OSError as error:
-            if error.errno == errno.EILSEQ:
+            if error.errno == errno.EILSEQ or _name_refused(folder, error):
                 return False
             raise
         os.close(fd)
         return True
 
 
+def _name_refused(folder: str, error: OSError) -> bool:
+    # A Mac's sandbox, as in the tests wall, refuses a name that is not
+    # UTF-8 as not permitted before the disk sees it. A plain name made in
+    # the same folder tells that apart from a folder that refuses any write.
+    if error.errno != errno.EPERM:
+        return False
+    os.close(os.open(Path(folder, "plain"), os.O_WRONLY | os.O_CREAT))
+    return True
+
+
 @pytest.mark.skipif(
-    not _holds_any_name(), reason="this disk refuses a name that is not UTF-8"
+    not _holds_any_name(), reason="this system refuses a name that is not UTF-8"
 )
 def test_a_name_that_is_not_utf_8_is_kept_exactly(work: Path) -> None:
     name = b"caf\xe9.txt"

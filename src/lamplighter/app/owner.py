@@ -15,27 +15,30 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.ports import Failure, is_zone
 from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
 
 OWNER_FILE = "owner.toml"
 # Telegram's docs say an id fits in 52 bits.
 MOST_USER_ID = 2**52
 _SOURCE = "Owner"
-_KEYS = frozenset({"v", "zone", "notices_to_phone", "phone"})
+_KEYS = frozenset({"v", "zone", "default_mode", "notices_to_phone", "phone"})
 _PHONE_KEYS = frozenset({"telegram_user_id"})
 
 
 @dataclass(frozen=True, slots=True)
 class Owner:
-    """Your paired Telegram account, your zone, and whether notices go to the phone.
+    """Your paired Telegram account, your zone, and the settings of your own.
 
     `telegram_user_id` is None when no phone is paired. `zone` is None when
     you have not set one, and times are then UTC. `notices_to_phone` says
-    a notice that needs you is copied to the paired phone.
+    a notice that needs you is copied to the paired phone. `default_mode`
+    is the permission mode a new chat starts in.
     """
 
     telegram_user_id: int | None = None
     zone: str | None = None
     notices_to_phone: bool = True
+    default_mode: PermissionMode = "auto"
 
 
 def zone_of(name: str) -> ZoneInfo | Failure:
@@ -94,13 +97,29 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
     notices_to_phone = data.get("notices_to_phone", True)
     if not isinstance(notices_to_phone, bool):
         return _invalid(f"{path} must have notices_to_phone true or false.")
+    default_mode = _default_mode(path, data.get("default_mode", "auto"))
+    if isinstance(default_mode, Failure):
+        return default_mode
     user_id = _user_id(path, phone.get("telegram_user_id"))
     zone = _zone(path, data.get("zone"))
     if isinstance(user_id, Failure):
         return user_id
     if isinstance(zone, Failure):
         return zone
-    return Owner(telegram_user_id=user_id, zone=zone, notices_to_phone=notices_to_phone)
+    return Owner(
+        telegram_user_id=user_id,
+        zone=zone,
+        notices_to_phone=notices_to_phone,
+        default_mode=default_mode,
+    )
+
+
+def _default_mode(path: Path, found: JsonValue) -> PermissionMode | Failure:
+    for mode in PERMISSION_MODE_VALUES:
+        if found == mode:
+            return mode
+    named = ", ".join(PERMISSION_MODE_VALUES)
+    return _invalid(f"{path} must have default_mode, one of {named}.")
 
 
 def _user_id(path: Path, found: JsonValue | None) -> int | None | Failure:
@@ -129,6 +148,7 @@ def owner_text(owner: Owner) -> str:
     lines = ["v = 2"]
     if owner.zone is not None:
         lines.append(f'zone = "{owner.zone}"')
+    lines.append(f'default_mode = "{owner.default_mode}"')
     lines.append(f"notices_to_phone = {'true' if owner.notices_to_phone else 'false'}")
     if owner.telegram_user_id is not None:
         lines += ["", "[phone]", f"telegram_user_id = {owner.telegram_user_id}"]
