@@ -1,0 +1,52 @@
+// The day a list of chats gives each chat: from the owner's own day and
+// zone, "Today", "Yesterday", the weekday within the week, then the date.
+
+import Foundation
+import LinkRecords
+import Testing
+import Words
+
+@testable import Core
+
+private let london = DrawingZone(ownerZone: "Europe/London")
+/// Wednesday 9 December 2026, 14:15 in London.
+private let wednesday = Date(timeIntervalSince1970: 1_796_825_700)
+
+private func at(_ text: String) -> Date {
+    Time(text: text)!.date
+}
+
+@Test func theDayOfAChatIsSaidFromTheOwnersDay() {
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-09T00:30:00Z"), now: wednesday, in: london) == "Today"
+    )
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-08T23:59:00Z"), now: wednesday, in: london)
+            == "Yesterday")
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-05T10:00:00Z"), now: wednesday, in: london)
+            == "Saturday")
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-03T10:00:00Z"), now: wednesday, in: london)
+            == "Thursday")
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-02T10:00:00Z"), now: wednesday, in: london) == "2 Dec"
+    )
+    #expect(
+        ChatsInOrderWords.day(of: at("2025-12-02T10:00:00Z"), now: wednesday, in: london)
+            == "2 Dec 2025")
+    // A clock a little ahead does not make a day in the future.
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-10T10:00:00Z"), now: wednesday, in: london) == "Today"
+    )
+}
+
+@Test func theDayFollowsTheOwnersZoneNotUTC() {
+    // 23:30 UTC on Tuesday is already Wednesday in Tokyo.
+    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo")
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-08T23:30:00Z"), now: wednesday, in: tokyo) == "Today")
+    #expect(
+        ChatsInOrderWords.day(of: at("2026-12-08T23:30:00Z"), now: wednesday, in: london)
+            == "Yesterday")
+}

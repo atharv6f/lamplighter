@@ -5,7 +5,9 @@
 /// The chats kept in order area's lines.
 public enum ChatsInOrderRoutes {
     /// Its route lines.
-    public static let lines: [RouteLine] = []
+    public static let lines = [
+        RouteLine(route: .search, screens: ["Search"], needs: ["manage_sessions"])
+    ]
     /// Its part lines.
     public static let parts: [PartLine] = []
 }
