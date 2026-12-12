@@ -367,6 +367,10 @@ BENCH = REPO_ROOT / "bench"
 SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
+# Where each tests run's scratch folder is made: a short path, which every
+# other wall closes to reads, as it closes all of `/Users`, and in which no
+# other user may rename or remove what is yours.
+TESTS_SCRATCHES = "/Users/Shared"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
@@ -1751,7 +1755,8 @@ def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorks
     }
 
     def walls(wall: CopyWall) -> Executor:
-        # The workspace's own commands, git and the sync, need no network.
+        # The workspace's own commands, git and the sync, need no network,
+        # so they reach only unix sockets in the copy's own two folders.
         return copy_executor(config, clock, wall, None)
 
     return GitWorkspace(
@@ -1770,17 +1775,23 @@ def tests_runner(
 ) -> WallTestRunner:
     """Build the runner of the repositories' tests, each run behind a wall of its own.
 
-    Its runs are under the copies' folder, beside the copies, with their
-    markers among the copies' walls. A run's id is random hex, which no
-    copy's id is, so a run never takes a copy's marker.
+    Its runs' folders are under the copies' folder, beside the copies,
+    with their markers among the copies' walls. A run's id is random hex,
+    which no copy's id is, so a run never takes a copy's marker. Each run's
+    scratch, where its temp folder is, lies in `TESTS_SCRATCHES`, whose path
+    is shorter than the temp folder macOS gives you: a test may serve a
+    unix socket there, and the copies' folder may be too deep for the
+    socket's path.
     """
 
     return WallTestRunner(
         code.dir,
+        TESTS_SCRATCHES,
         workspace,
         tests_walls(config, clock),
         SeatbeltWallProcesses(clock),
         code.uv,
+        code.git,
         copy_path(code),
         SystemIds(),
         clock,
@@ -1822,9 +1833,10 @@ def copy_executor(
 ) -> SeatbeltExecutor:
     """Build the executor behind one copy's wall: its folders, frozen set and marker.
 
-    With `shut` None it reaches no network, not even this Mac's own. With
-    ports, it reaches this Mac's own addresses but for those ports, and
-    nothing else.
+    Its commands may serve and reach unix sockets in the copy's work and
+    scratch folders. With `shut` None it reaches no other network, not even
+    this Mac's own. With ports, it reaches this Mac's own addresses too but
+    for those ports, and nothing else.
     """
     coding = CodingWall(wall.frozen, shut, wall.marker)
     return SeatbeltExecutor(

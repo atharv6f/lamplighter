@@ -484,7 +484,9 @@ def test_a_profile_file_removed_after_a_command_is_written_again(
 def test_a_marker_every_wall_may_read_stops_the_wall(
     folders: Folders, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(executor, "CLOSED_TO_READS", ("/Users",))
+    # A made-up folder, so the marker lies outside it wherever the test's
+    # own folder is (under the tests wall it is in /Users itself).
+    monkeypatch.setattr(executor, "CLOSED_TO_READS", ("/made/up/closed",))
     wall = coding_executor(folders, ())
     failed = asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
     assert isinstance(failed, Failure) and failed.kind == "unavailable"

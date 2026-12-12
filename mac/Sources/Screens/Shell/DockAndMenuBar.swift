@@ -1,0 +1,64 @@
+// Where the owner's app shows itself. It is in the Dock while its window is
+// open. With the window closed it is in the menu bar only, unless "Show in
+// the menu bar" is off: then it keeps its Dock icon, since nothing else would
+// reach it. Closing the window never ends the app; Quit does, and leaves the
+// service running.
+
+import AppKit
+import Core
+import SwiftUI
+
+/// The owner's app's delegate: it keeps the app running with its window
+/// closed, and holds the lamp in the menu bar.
+@MainActor public final class DockAndMenuBar: NSObject, NSApplicationDelegate {
+    private var lamp: StatusItem?
+    private var watching: Task<Void, Never>?
+    private var openWindow: (@MainActor () -> Void)?
+
+    /// The delegate, before the window first opens.
+    override public init() {
+        super.init()
+    }
+
+    /// Never: the app stays in the menu bar, or in the Dock, with its window
+    /// closed.
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    /// A click on the Dock icon with no window open opens the window.
+    public func applicationShouldHandleReopen(
+        _ sender: NSApplication, hasVisibleWindows: Bool
+    ) -> Bool {
+        if !hasVisibleWindows { openWindow?() }
+        return true
+    }
+
+    /// The window opened. The app shows in the Dock. The first time, the
+    /// watcher starts and the core starts taking the Mac's events, and when the owner shows it there, the lamp goes in
+    /// the menu bar. `openWindow` brings the window to the front, opening it
+    /// if it is closed.
+    public func windowOpened(
+        app: OwnersApp, showsLamp: Bool, openWindow: @escaping @MainActor () -> Void
+    ) {
+        self.openWindow = openWindow
+        NSApp.setActivationPolicy(.regular)
+        // The watcher runs for the app's whole run, not the window's: with
+        // the window closed the lamp still follows the service.
+        if watching == nil {
+            watching = Task { await app.watcher.run() }
+            Task { await app.followMacEvents() }
+        }
+        guard showsLamp, lamp == nil else { return }
+        // The panel is empty in the base; what it shows is drawn into it
+        // later, from the main source.
+        lamp = StatusItem(app: app, panel: EmptyView(), openWindow: openWindow)
+    }
+
+    /// The window closed. With the lamp in the menu bar, the app leaves the
+    /// Dock.
+    public func windowClosed() {
+        guard lamp != nil else { return }
+        NSApp.setActivationPolicy(.accessory)
+    }
+}
