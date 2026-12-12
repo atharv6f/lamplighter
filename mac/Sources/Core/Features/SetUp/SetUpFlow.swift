@@ -47,6 +47,8 @@ public enum SetUpTrail {
     public private(set) var working = false
     /// The last step that did not end well, for the screen to say so.
     public private(set) var failure: StepOutcome?
+    /// The download of the model on this Mac.
+    public let model: ModelDownload
     /// The act that writes the choice of models on a service that has run.
     public let choose: ActControl<ModelChooseParams, ModelChooseReturns>
     /// The act that sets the zone on a service that has run.
@@ -70,6 +72,7 @@ public enum SetUpTrail {
         setUpDone: @escaping @MainActor () -> Void
     ) {
         self.steps = steps
+        model = ModelDownload(steps: steps)
         self.setUpDone = setUpDone
         choose = acts.control(for: Calls.modelChoose)
         zoneSet = acts.control(for: Calls.settingsSet)
@@ -100,6 +103,12 @@ public enum SetUpTrail {
             installed = true
         }
         open(.model)
+    }
+
+    /// "Download it": the set-up goes on once the model on this Mac is
+    /// downloaded. A download that failed or was stopped stays.
+    public func downloadModel() async {
+        if await model.download() { modelDownloaded() }
     }
 
     /// The model on this Mac finished downloading: the set-up goes on with
