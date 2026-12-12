@@ -256,7 +256,9 @@ def test_a_command_reads_no_keys_from_a_terminal_made_outside(
     # Keys typed there wait to be read on its other side.
     os.write(screen, b"made-up key\n")
     try:
-        ended = place.run("/bin/dd", f"if={name}", "bs=64", "count=1", profile=profile)
+        # head reads with no control call first, so only the read rule
+        # can stop it, and it ends at the waiting line's 12 bytes.
+        ended = place.run("/usr/bin/head", "-c", "12", name, profile=profile)
         assert ended.exit_code != 0
         assert b"made-up key" not in ended.output
         os.set_blocking(child, False)
