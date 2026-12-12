@@ -25,7 +25,7 @@ struct CopyChangesScreen: View {
             MemoryLineText(
                 [
                     .record(RecordText(discard.copy.rawValue)),
-                    .words(ConnectionsWords.theChange.text),
+                    .words(ConnectionsWords.theChange),
                 ],
                 role: .pageTitle)
         } back: {
