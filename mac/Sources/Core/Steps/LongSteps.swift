@@ -56,6 +56,29 @@ public enum LongStepEvent: Sendable, Equatable {
         }
     }
 
+    /// Reads to the end and gives what the step's last result line says:
+    /// the line with `ok` that came last, read as a short step's result is.
+    /// The lines between, its progress, are dropped, so a page that shows
+    /// progress reads `next()` itself.
+    public func untilEnded() async -> StepOutcome {
+        var result: [String: Json]?
+        while true {
+            switch await next() {
+            case .line(let object) where object["ok"] != nil: result = object
+            case .line, .badLine: continue
+            case .ended(.tookTooLong):
+                return .failed(
+                    StepFailure(reason: StepReason.tookTooLong, message: nil, ending: .tookTooLong))
+            case .ended(let ending):
+                guard let result else {
+                    return .failed(
+                        StepFailure(reason: StepReason.badOutput, message: nil, ending: ending))
+                }
+                return outcome(ofResult: result, ending: ending)
+            }
+        }
+    }
+
     /// Ends the program and every program it started: the owner's "Stop" or
     /// "Stop waiting".
     public func stop() async {

@@ -24,7 +24,6 @@ import re
 import shutil
 import signal
 import sqlite3
-import tempfile
 from collections.abc import (
     AsyncGenerator,
     Awaitable,
@@ -178,6 +177,7 @@ from tests.service_table.scripted_terminal import (
     at_socket,
     use_terminal,
 )
+from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import read_saved, read_unsettled
 from tests.test_rollout_rule import RULE_FILE
@@ -352,9 +352,9 @@ def is_done(world: ServiceWorld) -> bool:
 def new_world(scenario: ServiceScenario) -> ServiceWorld:
     """Give a world with an empty store, paired with you, and your messages waiting.
 
-    The folder is in /tmp, since the socket's path must be short.
+    The folder's path is short, since the socket's path must be.
     """
-    root = Path(os.path.realpath(tempfile.mkdtemp(prefix="ll", dir="/tmp")))
+    root = short_folder()
     config = service_config(root)
     policy = PolicySettings(approval_minutes=APPROVAL_MINUTES, rules=scenario.rules)
     config = scenario.settings(dataclasses.replace(config, policy=policy))
