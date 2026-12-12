@@ -22,15 +22,21 @@ public enum JobsRoutes {
         RouteLine(
             route: .jobForm, screens: ["JobForm", "JobFormReview"], needs: ["jobs", "job_edit"]),
     ]
-    /// Its part lines: "Set up a job" among the home page's starts, and the
-    /// home page's centre while it is chosen. A chat that sets up a job asks
+    /// Its part lines: "Set up a job" among the home page's starts, the
+    /// home page's centre while it is chosen, and its quiet line while
+    /// private jobs wait. A chat that sets up a job asks
     /// the agent for one, which proposes it with its check for the owner's
     /// yes; it needs `jobs`, as the jobs it sets up do.
-    public static let parts: [PartLine] = [setUpStartPart, setUpCentrePart]
+    public static let parts: [PartLine] = [setUpStartPart, setUpCentrePart, privateWaitingPart]
 
     /// "Set up a job" among the home page's starts.
     public static let setUpStartPart = PartLine(
         into: .home, kind: .homeStart, screens: [], needs: "jobs")
+
+    /// The home page's quiet line while the model on this Mac does not
+    /// answer and the paid model does the rest: private jobs wait.
+    public static let privateWaitingPart = PartLine(
+        into: .home, kind: .homeQuiet, screens: ["ModelDown"], needs: "jobs")
 
     /// The home page's centre while a job is being set up.
     public static let setUpCentrePart = PartLine(
