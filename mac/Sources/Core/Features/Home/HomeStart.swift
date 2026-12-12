@@ -29,10 +29,12 @@ import Observation
     /// saved it, before the chat opens. Done once.
     @ObservationIgnored private var whenStarted: (@MainActor (SessionId) async -> Void)?
 
-    /// The composer of the source whose act runner this is.
+    /// The composer of the source whose act runner this is, with the start
+    /// of another kind the home page was opened with chosen.
     public init(acts: ActRunner?, navigation: Navigation) {
         control = acts?.control(for: Calls.sessionStart)
         self.navigation = navigation
+        chosen = navigation.takeHomeStart()
     }
 
     /// Whether there is a message to send: a draft with more than spaces.

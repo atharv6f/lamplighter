@@ -178,3 +178,16 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await sent
     #expect(given.isEmpty)
 }
+
+@MainActor @Test func theHomePageOpensWithTheStartAnotherPageChoseOnce() {
+    let navigation = Navigation(top: .skills)
+    navigation.openHome(choosing: "made-up.start")
+    #expect(navigation.current == .home)
+    #expect(HomeStart(acts: nil, navigation: navigation).chosen == "made-up.start")
+    #expect(HomeStart(acts: nil, navigation: navigation).chosen == nil)
+    // A move before the home page is drawn leaves the next one plain.
+    navigation.openHome(choosing: "made-up.start")
+    navigation.openTop(.jobs)
+    navigation.openTop(.home)
+    #expect(HomeStart(acts: nil, navigation: navigation).chosen == nil)
+}
