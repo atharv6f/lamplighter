@@ -1,0 +1,299 @@
+// A chat's rows from its timeline: the owner's messages at each moment, the
+// replies, the steps of a run at work, the line under a run that ended with
+// its words from the action ledger, and the controls under the newest run
+// that did not end well.
+
+import Core
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+/// A record made from the contract's JSON, as the service would send it.
+func chatRecord<Record: Decodable>(_ json: String) throws -> Record {
+    try JSONDecoder().decode(Record.self, from: Data(json.utf8))
+}
+
+/// The service's words, as a field of a record writes them.
+func madeUpWords(_ text: String, source: String = "harness") -> String {
+    #"{"text": "\#(text)", "source": "\#(source)", "unseen": [], "cut": false}"#
+}
+
+func messageJSON(
+    _ id: String, _ text: String, run: String? = "r1", kept: Bool = false, takenBack: Bool = false
+) -> String {
+    let runField = run.map { #""\#($0)""# } ?? "null"
+    return #"""
+        {"kind": "message", "id": "\#(id)", "at": "2026-12-09T22:15:04Z",
+         "text": \#(madeUpWords(text, source: "you")), "sent_from": "mac", "run": \#(runField),
+         "kept": \#(kept), "taken_back": \#(takenBack)}
+        """#
+}
+
+func replyJSON(_ id: String, run: String = "r1", kind: String = "reply") -> String {
+    #"""
+    {"kind": "reply", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:16:04Z",
+     "reply_kind": "\#(kind)", "text": \#(madeUpWords("made-up reply", source: "model")),
+     "held": false, "maybe_repeat": false}
+    """#
+}
+
+func stepJSON(
+    _ id: String, step: Int, label: String, state: String = "done", target: String? = nil,
+    size: Int? = nil, actionClass: String = "read", run: String = "r1"
+) -> String {
+    let targetField = target.map { madeUpWords($0, source: "model") } ?? "null"
+    let sizeField = size.map { "\($0)" } ?? "null"
+    return #"""
+        {"kind": "step", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:15:10Z",
+         "step": \#(step), "tool": "made_up_tool", "label": "\#(label)", "target": \#(targetField),
+         "size": \#(sizeField), "action_class": "\#(actionClass)", "outward": false,
+         "decision": "allow", "rule": "made-up-rule",
+         "rule_reason": \#(madeUpWords("A made-up rule allows it.")), "state": "\#(state)",
+         "read_outside": false, "flagged": false}
+        """#
+}
+
+func runJSON(_ id: String = "r1", isPrivate: Bool = false, fields: String) -> String {
+    #"""
+    {"id": "\#(id)", "session": "s1", "trigger": "message", "attempt": 1,
+     "started_at": "2026-12-09T22:15:04Z", "private": \#(isPrivate), "mode": "auto",
+     "config": "made-up-config", "code_revision": "made-up-revision", "second_look": [],
+     "seen": false, \#(fields)}
+    """#
+}
+
+let endedDone = #"""
+    "state": "ended", "reason": "done", "differs": false, "changes": 9, "can_undo": true,
+    "verdict": {"outcome": "pass", "strength": "necessary_only", "measured": "clean",
+                "check": "made-up-check", "check_hash": "h", "read_outside": false,
+                "evidence": []}
+    """#
+
+func sessionJSON(state: String = "idle", run: String? = "r1", isPrivate: Bool = false) -> String {
+    let runField = run.map { #""\#($0)""# } ?? "null"
+    return #"""
+        {"id": "s1", "session_kind": "chat", "began_on": "mac", "reply_place": "mac",
+         "private": \#(isPrivate), "read_outside": false, "mode": "auto",
+         "started_at": "2026-12-09T22:15:04Z", "last_at": "2026-12-09T22:15:04Z",
+         "state": "\#(state)", "run": \#(runField)}
+        """#
+}
+
+/// A store holding the chat `s1`, its timeline of these items, and these
+/// runs.
+@MainActor func chatStore(session: String, items: [String], runs: [String]) throws -> Store {
+    let store = Store()
+    store.applySnapshot(MadeUp.snapshot(head: 100))
+    store.applyRead(SessionGetReturns(session: try chatRecord(session), atPos: 100))
+    _ = store.openTimeline(of: SessionId(rawValue: "s1"))
+    store.applyNewestPage(
+        SessionTimelineReturns(
+            items: try items.map { try chatRecord($0) }, runs: try runs.map { try chatRecord($0) },
+            earlier: nil, atPos: 100), of: SessionId(rawValue: "s1"))
+    return store
+}
+
+/// The chat's rows, as its page draws them.
+@MainActor func shownRows(_ store: Store, sends: [MessageRow] = [], leftAlone: Set<RunId> = [])
+    -> [ChatRow]
+{
+    let inputs = ChatInputs(
+        session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
+        timelineRead: .loaded(InTheStore()), sends: sends, leftAlone: leftAlone)
+    guard case .shown(let state) = chatPage(inputs, store: store) else { return [] }
+    return state.rows
+}
+
+/// The run's line among the rows.
+func runLineOf(_ rows: [ChatRow]) -> RunLine? {
+    for row in rows {
+        if case .runLine(let line) = row { return line }
+    }
+    return nil
+}
+
+@MainActor @Test func aRunThatEndedIsItsMessageItsReplyAndOneLineFromTheLedger() throws {
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Fix the made-up invoices"),
+            stepJSON("t1", step: 1, label: "searched_files"),
+            stepJSON("t2", step: 2, label: "edited_file", actionClass: "reversible_write"),
+            replyJSON("y1"),
+        ],
+        runs: [runJSON(fields: endedDone)])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1"])
+    let line = try #require(runLineOf(rows))
+    #expect(line.look == .light)
+    #expect(line.verdict == "Done, not verified")
+    // The count is the ledger's, the run's own, and never the steps held.
+    #expect(line.facts.map(\.words) == ["9 files edited"])
+    #expect(line.canUndo)
+}
+
+@MainActor @Test func aRunAtWorkListsItsModelCallsAndTheOneAtWork() throws {
+    let store = try chatStore(
+        session: sessionJSON(state: "working"),
+        items: [
+            messageJSON("m1", "Fix the made-up invoices"),
+            stepJSON("t1", step: 1, label: "searched_files", target: "work/made-up", size: 12),
+            stepJSON("t2", step: 2, label: "read_file"),
+            stepJSON("t3", step: 2, label: "read_file"),
+            stepJSON(
+                "t4", step: 3, label: "edited_file", state: "running", target: "made-up.txt",
+                actionClass: "reversible_write"),
+        ],
+        runs: [
+            runJSON(
+                fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
+        ])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "steps:r1"])
+    guard case .stepsAtWork(_, let steps) = rows.last else {
+        Issue.record("no steps at work")
+        return
+    }
+    #expect(steps.done.map(\.lead) == [.words("Searched"), .words("Read 2 files")])
+    #expect(steps.done.first?.tail == ": 12 files")
+    #expect(steps.now?.lead == .words("Editing"))
+}
+
+@MainActor @Test func aMessageIsDrawnAtItsMomentFromItsRecord() throws {
+    let store = try chatStore(
+        session: sessionJSON(state: "waiting", run: nil),
+        items: [
+            messageJSON("m1", "First", run: nil, kept: true),
+            messageJSON("m2", "Second", run: nil, takenBack: true),
+            messageJSON("m3", "Third", run: nil),
+        ], runs: [])
+    let moments = shownRows(store).compactMap { row -> MessageMoment? in
+        guard case .message(let message) = row else { return nil }
+        return message.moment
+    }
+    #expect(moments == [.kept, .takenBack, .waiting(.otherWork)])
+}
+
+@MainActor @Test func aStoppedRunOffersItsThreeControlsOnlyWhileItIsTheNewestAndNotLeft()
+    throws
+{
+    let stopped = runJSON(
+        fields: #"""
+            "state": "ended", "reason": "cancelled", "differs": false, "changes": 14,
+            "can_undo": true, "detail": \#(madeUpWords("Stopped at step 15."))
+            """#)
+    let items = [messageJSON("m1", "Star the made-up mails"), replyJSON("y1")]
+    let store = try chatStore(session: sessionJSON(), items: items, runs: [stopped])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "notice:ended:r1", "run:r1"])
+    guard case .notice(let notice) = rows[2] else { return }
+    #expect(notice.ending == .stopped(RunId(rawValue: "r1"), undo: 14))
+    #expect(runLineOf(rows)?.verdict == "Stopped, not checked")
+    let left = shownRows(store, leftAlone: [RunId(rawValue: "r1")])
+    guard case .notice(let leftNotice) = left[2] else { return }
+    #expect(leftNotice.ending == nil)
+    let working = try chatStore(
+        session: sessionJSON(state: "working"), items: items, runs: [stopped])
+    guard case .notice(let workingNotice) = shownRows(working)[2] else { return }
+    #expect(workingNotice.ending == nil)
+}
+
+@MainActor @Test func aRunAtTheDaysCapOffersTheCapsControlsOnItsNotice() throws {
+    let capped = runJSON(
+        fields: #"""
+            "state": "ended", "reason": "limit", "differs": false, "changes": 0,
+            "can_undo": false,
+            "limit": {"limit": "day_cap", "used": 5000000, "allowed": 5000000,
+                      "resets_at": "2026-12-10T00:00:00Z"}
+            """#)
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [messageJSON("m1", "Plan the made-up trip"), replyJSON("y1", kind: "notice")],
+        runs: [capped])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "notice:y1", "run:r1"])
+    guard case .notice(let notice) = rows[1] else { return }
+    #expect(notice.ending == .capReached(RunId(rawValue: "r1")))
+    #expect(runLineOf(rows)?.facts.map(\.words) == ["Nothing changed"])
+}
+
+@MainActor @Test func aRunsOwnLimitOffersNothingToRaise() throws {
+    // A limit that does not start again by itself is the run's own, not
+    // the day's cap.
+    let limited = runJSON(
+        fields: #"""
+            "state": "ended", "reason": "limit", "differs": false, "changes": 0,
+            "can_undo": false, "limit": {"limit": "steps", "used": 40, "allowed": 40}
+            """#)
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [messageJSON("m1", "Plan the made-up trip"), replyJSON("y1", kind: "notice")],
+        runs: [limited])
+    guard case .notice(let notice) = shownRows(store)[1] else {
+        Issue.record("no notice")
+        return
+    }
+    #expect(notice.ending == nil)
+}
+
+@MainActor @Test func aFailedCheckShowsItsFirstEvidenceUnderTheLine() throws {
+    let failed = runJSON(
+        fields: #"""
+            "state": "ended", "reason": "done", "differs": false, "changes": 34, "can_undo": true,
+            "verdict": {"outcome": "fail", "strength": "verifies", "measured": "clean",
+                        "check": "made-up-check", "check_hash": "h", "read_outside": false,
+                        "evidence": [{"evidence_kind": "made_up", "text": \#(madeUpWords("Made-up evidence.")),
+                                      "ref": null}]}
+            """#)
+    let items = [messageJSON("m1", "Edit the made-up files"), replyJSON("y1")]
+    let store = try chatStore(session: sessionJSON(), items: items, runs: [failed])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1", "notice:evidence:r1"])
+    #expect(runLineOf(rows)?.look == .fail)
+    #expect(runLineOf(rows)?.verdict == "Failed")
+}
+
+@MainActor @Test func aReplyThatDiffersFromTheLedgerSaysSoInTheDarkerInk() throws {
+    let differs = runJSON(
+        fields:
+            #""state": "ended", "reason": "done", "differs": true, "changes": 9, "can_undo": true"#
+    )
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Edit"), replyJSON("y1")],
+        runs: [differs])
+    let line = try #require(runLineOf(shownRows(store)))
+    #expect(line.differs)
+    #expect(line.facts.map(\.words) == ["The reply and the record differ"])
+    #expect(line.facts.map(\.standsOut) == [true])
+}
+
+@MainActor @Test func aPrivateRunThatWroteFilesSaysOtherChatsCanReadThem() throws {
+    let wrote = runJSON(
+        isPrivate: true,
+        fields:
+            #""state": "ended", "reason": "done", "differs": false, "changes": 1, "can_undo": true"#
+    )
+    let store = try chatStore(
+        session: sessionJSON(isPrivate: true),
+        items: [
+            messageJSON("m1", "Write a made-up note"),
+            stepJSON("t1", step: 1, label: "wrote_file", actionClass: "reversible_write"),
+            replyJSON("y1"),
+        ], runs: [wrote])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1", "private:r1"])
+    #expect(runLineOf(rows)?.facts.map(\.words) == ["1 file written", "Nothing left this Mac"])
+}
+
+@MainActor @Test func aCommandAutoLetGoAheadIsOneAskedRow() throws {
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Rename the made-up files"),
+            stepJSON("t1", step: 1, label: "ran_command", actionClass: "compensable"),
+            replyJSON("y1"),
+        ], runs: [runJSON(fields: endedDone)])
+    let rows = shownRows(store)
+    #expect(rows.map(\.id) == ["message:m1", "asked:t1", "reply:y1", "run:r1"])
+}

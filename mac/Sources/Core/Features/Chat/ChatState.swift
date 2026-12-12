@@ -1,0 +1,143 @@
+// What the chat page draws, worked out from the store, the reads of its
+// timeline and the owner's sends on their way. The page is one chat in one
+// of its states; its rows are worked out in the file beside this one.
+
+import LinkRecords
+import Words
+
+/// The chat page.
+public enum ChatPage: Sendable, Equatable {
+    /// The chat or its newest page is being read.
+    case reading
+    /// A read failed.
+    case failed(ReadFailure)
+    /// The chat as it is.
+    case shown(ChatState)
+}
+
+/// A chat as its page draws it.
+public struct ChatState: Sendable, Equatable {
+    /// The chat.
+    public let session: SessionId
+    /// Its name.
+    public let title: SideChatName
+    /// The quiet words beside the title.
+    public let note: AppWords?
+    /// Drawn in the night colours: a private chat.
+    public let night: Bool
+    /// The rows, oldest first.
+    public let rows: [ChatRow]
+    /// Whether older items can be read above the first row.
+    public let earlier: Bool
+    /// The composer.
+    public let composer: ChatComposer
+}
+
+/// The chat's composer.
+public struct ChatComposer: Sendable, Equatable {
+    /// The words in it while it is empty.
+    public let prompt: AppWords
+    /// The run that "Stop" stops, while one works.
+    public let stops: RunId?
+}
+
+/// What the chat page is worked out from, besides the store.
+public struct ChatInputs: Sendable, Equatable {
+    /// The chat.
+    let session: SessionId
+    /// The read of the chat itself, and of its newest page.
+    let sessionRead: ReadState<InTheStore>
+    let timelineRead: ReadState<InTheStore>
+    /// The rows of the owner's sends on their way.
+    let sends: [MessageRow]
+    /// The runs whose ending the owner chose to leave as it is.
+    let leftAlone: Set<RunId>
+
+    /// Gathers the inputs.
+    public init(
+        session: SessionId, sessionRead: ReadState<InTheStore>,
+        timelineRead: ReadState<InTheStore>, sends: [MessageRow], leftAlone: Set<RunId>
+    ) {
+        self.session = session
+        self.sessionRead = sessionRead
+        self.timelineRead = timelineRead
+        self.sends = sends
+        self.leftAlone = leftAlone
+    }
+}
+
+/// The chat page, from the store. The chat is drawn once the store holds
+/// it and its timeline's newest page; until then the page is reading, or
+/// says which read failed.
+@MainActor public func chatPage(_ inputs: ChatInputs, store: Store) -> ChatPage {
+    guard let session = store.sessions[inputs.session],
+        let timeline = store.timelines[inputs.session], timeline.loaded
+    else {
+        if case .failed(let failure) = inputs.sessionRead { return .failed(failure) }
+        if case .failed(let failure) = inputs.timelineRead { return .failed(failure) }
+        return .reading
+    }
+    let ahead = workAhead(of: session, store: store)
+    let rows = chatRows(
+        ChatRowsInput(
+            items: timeline.items,
+            waiting: store.waiting.filter { $0.session.id == session.id }.map(\.message),
+            sends: inputs.sends, runs: store.runs, session: session, ahead: ahead,
+            leftAlone: inputs.leftAlone))
+    return .shown(
+        ChatState(
+            session: session.id, title: chatName(session),
+            note: headNote(session, store: store, items: timeline.items), night: session.private,
+            rows: rows, earlier: timeline.earlier != nil, composer: composer(session)))
+}
+
+/// The one note beside the title, the first that holds: the run at work,
+/// the wait for a worker, private, outside text read, begun on the phone.
+@MainActor private func headNote(_ session: Session, store: Store, items: [Item]) -> AppWords? {
+    switch session.state {
+    case .working, .asking:
+        return ChatWords.working(step: workingStep(session, store: store, items: items))
+    case .waiting:
+        return ChatWords.waiting
+    default:
+        if session.private { return ChatWords.privateChat }
+        if session.readOutside { return ChatWords.readOutside }
+        return session.beganOn == .phone ? ChatWords.beganOnPhone : nil
+    }
+}
+
+/// The step the run is at: the service's own count while it says the chat
+/// works, else the model calls its timeline holds.
+@MainActor private func workingStep(_ session: Session, store: Store, items: [Item]) -> Int {
+    if let working = store.status?.working.first(where: { $0.session == session.id }) {
+        return working.step
+    }
+    let steps = items.compactMap { item -> StepItem? in
+        guard case .step(let step) = item, step.run == session.run else { return nil }
+        return step
+    }
+    return max(1, modelCalls(of: steps).count)
+}
+
+/// What the chat's waiting message waits behind: nil when nothing is ahead
+/// of it, the job at work when one is and is not private, other work
+/// otherwise.
+@MainActor private func workAhead(of session: Session, store: Store) -> WorkAhead? {
+    let place = store.placesInLine[session.id] ?? 0
+    guard session.state == .waiting || place > 0 else { return nil }
+    let job = store.status?.working.first { $0.session != session.id && $0.job != nil }?.job
+    // A private job's name stays inside its own chat.
+    guard let job, !job.private else { return .otherWork }
+    return .job(RecordText(job.job.rawValue))
+}
+
+private func composer(_ session: Session) -> ChatComposer {
+    switch session.state {
+    case .working, .asking:
+        ChatComposer(prompt: ChatWords.workingPrompt, stops: session.run)
+    case .waiting, .kept:
+        ChatComposer(prompt: ChatWords.waitingPrompt, stops: nil)
+    default:
+        ChatComposer(prompt: ChatWords.replyPrompt, stops: nil)
+    }
+}

@@ -1,0 +1,76 @@
+// A message the owner wrote, as the chat draws it: saved and drawn from the
+// service's item, waiting in the inbox, or still on its way from this Mac.
+
+import LinkRecords
+import Words
+
+/// A message of the owner's, as its row draws it.
+public struct MessageRow: Sendable, Equatable {
+    /// The row's id: the message's id once the service gave one, or the
+    /// send's own number while it has none.
+    public let id: String
+    /// The message.
+    public let text: MessageText
+    /// Where it is.
+    public let moment: MessageMoment
+    /// The skill the owner picked for it.
+    public let skill: SkillName?
+}
+
+/// The words of a message.
+public enum MessageText: Sendable, Equatable {
+    /// As the service saved it.
+    case saved(MarkedText)
+    /// As the owner typed it on this Mac, before the service gave it back.
+    case typed(RecordText)
+}
+
+/// Where a message is, from the press to its run.
+public enum MessageMoment: Sendable, Equatable {
+    /// Saved, and its run started or joined.
+    case saved
+    /// Saved and waiting for a worker, with the work ahead of it when
+    /// another session is ahead in the line.
+    case waiting(WorkAhead?)
+    /// Held by safe mode. Nothing has run.
+    case kept
+    /// The owner took it back before it ran.
+    case takenBack
+    /// On its way, with no answer yet.
+    case sending
+    /// The service answered with its id, and nothing more has come.
+    case sent
+    /// No answer came. "Try again" and "See what was saved" are offered.
+    case notConfirmed
+    /// The service could not say whether it was saved, and the newest page
+    /// read again does not hold it. Only "See what was saved" is offered.
+    case notKnown
+}
+
+extension MessageRow {
+    /// The row of a message item. One with no run is waiting, unless safe
+    /// mode holds it or it was taken back.
+    init(saved message: MessageItem, ahead: WorkAhead?) {
+        let moment: MessageMoment =
+            if message.takenBack {
+                .takenBack
+            } else if message.kept {
+                .kept
+            } else if message.run == nil {
+                .waiting(ahead)
+            } else {
+                .saved
+            }
+        self.init(
+            id: message.id.rawValue, text: .saved(message.text), moment: moment,
+            skill: message.skill)
+    }
+}
+
+/// The work a waiting message waits behind.
+public enum WorkAhead: Sendable, Equatable {
+    /// A job's run, by the job's name.
+    case job(RecordText)
+    /// Another chat's work.
+    case otherWork
+}

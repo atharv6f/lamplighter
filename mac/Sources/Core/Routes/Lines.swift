@@ -56,6 +56,13 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     case sideChats, sideFolders
     /// The body of an ask card for a field a question carries.
     case cardBody
+    /// In a chat: its header's menu, its side panel, the line above its
+    /// composer, the list that opens over its composer, a control in its
+    /// composer, a control under a message of the owner's, an item of its
+    /// timeline another area draws, a band over its rows, and the note
+    /// beside its title.
+    case chatMenu, chatPanel, chatAboveComposer, chatComposerList, chatComposer
+    case chatRowControl, chatItem, chatBand, chatHeadNote
 }
 
 /// Every area's lines, as the gate reads them.

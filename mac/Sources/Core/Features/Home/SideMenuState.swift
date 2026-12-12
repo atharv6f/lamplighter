@@ -216,7 +216,8 @@ private func sideChats(_ sessions: [Session]) -> [SideChat] {
     }
 }
 
-private func chatName(_ session: Session) -> SideChatName {
+/// A chat's name: the one the owner gave it, or its first words.
+func chatName(_ session: Session) -> SideChatName {
     if let name = session.name { return .named(RecordText(name)) }
     if let words = session.firstWords { return .firstWords(words) }
     return .unnamed
