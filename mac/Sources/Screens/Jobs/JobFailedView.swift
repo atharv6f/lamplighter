@@ -7,6 +7,7 @@ import Core
 import Design
 import LinkRecords
 import SwiftUI
+import Words
 
 /// What a job's last run tried, when it failed.
 struct JobFailedView: View {
