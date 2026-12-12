@@ -50,6 +50,14 @@ public func activityDueInSentence(_ moment: Date, now: Date, in zone: DrawingZon
     }
 }
 
+/// The start of the owner's day six days before today: the start of the
+/// week the activity pages look back over.
+public func activityWeekStart(now: Date, in zone: DrawingZone) -> Date {
+    let calendar = activityCalendar(zone)
+    let today = calendar.startOfDay(for: now)
+    return calendar.date(byAdding: .day, value: -6, to: today) ?? today
+}
+
 /// The day of the week of a moment, short, in the owner's zone: "Tue".
 public func activityWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
     // Gregorian weekdays count from Sunday as 1.
@@ -90,7 +98,7 @@ public func activityDayChoices(now: Date, in zone: DrawingZone) -> [ActivityDayC
         let noon = start.addingTimeInterval(12 * 60 * 60)
         let words: AppWords =
             switch back {
-            case 0: "Today"
+            case 0: ActivityWords.today
             case 1: "Yesterday"
             default: activityWeekday(noon, in: zone) + " " + activityDayOfMonth(noon, in: zone)
             }

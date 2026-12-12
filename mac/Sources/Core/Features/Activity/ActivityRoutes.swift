@@ -14,7 +14,13 @@ public enum ActivityRoutes {
     public static let lines: [RouteLine] = [
         RouteLine(
             route: .activity, screens: ["Activity", "ActivityUpNext", "ActivityUnchecked"],
-            needs: ["watch", "jobs", "sessions", "audit"])
+            needs: ["watch", "jobs", "sessions", "audit"]),
+        // The week's times reads `job.runs`. Agreeing that a job's silence
+        // means it ran and passed is a change of the job, so its page needs
+        // the jobs' editing too.
+        RouteLine(
+            route: .activityMissed, screens: ["ActivityMissed"],
+            needs: ["watch", "jobs", "job_edit"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []

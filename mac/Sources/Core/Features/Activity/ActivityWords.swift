@@ -128,6 +128,29 @@ public enum ActivityWords {
         .skipped: "Skipped", .expired: "Closed unanswered",
     ])
 
+    /// How a due time stood, inside a row of the page of what did not run.
+    public static let occurrenceStateInRow = WordTable<OccurrenceState>([
+        .running: "running", .waiting: "waiting for your answer", .ok: "ran",
+        .failed: "failed", .deliveryFailed: "reply not delivered", .refused: "not run",
+        .skipped: "skipped", .expired: "closed unanswered",
+    ])
+    /// A due time that ran after its time.
+    public static let ranLate: AppWords = "ran late"
+    /// The title of the page of what did not run.
+    public static let missedTitle: AppWords = "What didn't run"
+    /// The line under it.
+    public static let missedLead: AppWords =
+        "Every time a job was due this week and did not run as planned, with the reason. "
+        + "A job that is not listed ran on time."
+    /// The labels of its two groups.
+    public static let today: AppWords = "Today"
+    /// The same.
+    public static let earlierThisWeek: AppWords = "Earlier this week"
+    /// The page when every job ran on time.
+    public static let allRanOnTime: AppWords = "Every job ran as planned this week."
+    /// The way back to the board.
+    public static let backToActivity: AppWords = "Activity"
+
     /// Why an occurrence was skipped or not run, as a sentence. The reasons
     /// are the contract's known values; any other is shown as its own text.
     public static let occurrenceReason: [String: AppWords] = [
