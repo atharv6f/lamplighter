@@ -25,14 +25,16 @@ import Observation
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
-    /// What the chosen start's area does with the new chat once the service
-    /// saved it, before the chat opens. Done once.
-    @ObservationIgnored private var whenStarted: (@MainActor (SessionId) async -> Void)?
+    /// What an area does with the new chat once the service saved it,
+    /// before the chat opens. Done once.
+    @ObservationIgnored private var afterStart: (@MainActor (SessionId) async -> Void)?
 
-    /// The composer of the source whose act runner this is.
+    /// The composer of the source whose act runner this is, with the start
+    /// of another kind the home page was opened with chosen.
     public init(acts: ActRunner?, navigation: Navigation) {
         control = acts?.control(for: Calls.sessionStart)
         self.navigation = navigation
+        chosen = navigation.takeHomeStart()
     }
 
     /// Whether there is a message to send: a draft with more than spaces.
@@ -48,7 +50,14 @@ import Observation
         _ start: String?, whenStarted: (@MainActor (SessionId) async -> Void)? = nil
     ) {
         chosen = start
-        self.whenStarted = start == nil ? nil : whenStarted
+        afterStart = start == nil ? nil : whenStarted
+    }
+
+    /// Gives a plain chat work to do once the service saved it and before it
+    /// opens, such as moving it into a folder; nil drops it. Unlike a start
+    /// of another kind, the page keeps its own centre and composer.
+    public func doOnceStarted(_ work: (@MainActor (SessionId) async -> Void)?) {
+        afterStart = work
     }
 
     /// Sends the draft as the chat's first message, and opens the chat once
@@ -71,16 +80,16 @@ import Observation
         await openIfStarted()
     }
 
-    /// Once the service saved the new chat: empties the box, lets the chosen
-    /// start's area do its work with the chat, then opens it.
+    /// Once the service saved the new chat: empties the box, lets an area do
+    /// its work with the chat, then opens it.
     private func openIfStarted() async {
         guard let started = control?.result else { return }
         draft = ""
         isPrivate = false
         mode = nil
         let session = started.session.id
-        let work = whenStarted
-        whenStarted = nil
+        let work = afterStart
+        afterStart = nil
         await work?(session)
         navigation.open(.chat(session))
     }
