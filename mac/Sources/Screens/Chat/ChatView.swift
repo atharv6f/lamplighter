@@ -17,6 +17,8 @@ struct ChatView: View {
     let parts: [PartLine]
     @State private var chat: OpenChat
     @State private var menuOpen = false
+    /// The rows the service sent that are on screen now, by row id.
+    @State private var sentOnScreen: [String: OutId] = [:]
 
     let panel: ChatPanelPlace?
 
@@ -55,6 +57,7 @@ struct ChatView: View {
                 in: context.source.loader
             )
             .task { await chat.timeline.open() }
+            .tellingRowsOnScreen(sentOnScreen, context: context)
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear { chat.close() }
             .environment(
@@ -100,6 +103,7 @@ struct ChatView: View {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .environment(\.chatParts, parts)
+                    .onScreenWhenSent(row, in: $sentOnScreen)
             }
         } above: {
             ChatAbove(chat: chat, zone: context.source.loader.ownerZone)
