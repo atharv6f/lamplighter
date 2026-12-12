@@ -579,7 +579,8 @@
             "trace_viewer_up": false,
             "day_follows_zone": false
           },
-          "rev": "made-up"
+          "rev": "made-up",
+          "at_pos": 1
         }
       }
     },
