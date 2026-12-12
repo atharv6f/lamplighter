@@ -69,6 +69,27 @@ public enum ActivityWords {
 
     /// What a due time the owner skipped says after its time.
     public static let skippedByYou: AppWords = "Skipped by you"
+    /// The head of a due time's drawer: "Up next, at 15:00".
+    public static let upNext: AppWords = "Up next"
+
+    /// Where a job's result goes.
+    public static let replyPlace = WordTable<Place>([
+        .mac: "On this Mac", .phone: "On your phone",
+    ])
+    /// The names of the drawer's rows.
+    public static let modeName: AppWords = "Mode"
+    /// The same.
+    public static let repliesName: AppWords = "Replies"
+    /// The acts on a job that is due next.
+    public static let runNow: AppWords = "Run now"
+    /// The same.
+    public static let skipThisOne: AppWords = "Skip this one"
+    /// The same.
+    public static let pause: AppWords = "Pause"
+    /// The link at a drawer's foot to the job's own page.
+    public static let openJob: AppWords = "Open the job"
+    /// What VoiceOver says for a drawer's close control.
+    public static let closeDrawer: AppWords = "Close"
 
     /// A pass whose check verifies the result.
     public static let verified: AppWords = "Verified"

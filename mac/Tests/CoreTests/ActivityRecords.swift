@@ -15,6 +15,24 @@ enum ActivityMadeUp {
         #"{"job": "\#(job)", "private": \#(isPrivate), "rehearsal": false}"#
     }
 
+    /// A job, `fields` first so they win over the filled-in ones.
+    static func job(_ id: String, fields: String = "") -> String {
+        #"""
+        {\#(fields) "id": "\#(id)", "job_hash": "made-up", "brief": \#(harnessText),
+         "times": ["15:00"], "days": null, "every_minutes": null, "once": null,
+         "zone": "Europe/London", "reply_place": "mac", "private": false,
+         "read_outside": false, "catch_up_hours": 12, "wait_hours": 12,
+         "limits": {"steps": 20, "seconds": 300, "cost": 0}, "enabled": true,
+         "check": "made-up", "first_look": null, "connector_tools": [], "repo": null,
+         "base": null, "mode": "auto", "telling": "always", "next_due": null}
+        """#
+    }
+
+    /// `job.get`'s answer for a job.
+    static func jobGet(_ job: String) -> String {
+        #"{"job": \#(job), "upcoming": [], "if_resumed": null, "at_pos": 1}"#
+    }
+
     static func due(_ job: String, at time: String, skipped: Bool = false) -> String {
         #"{"job": \#(jobName(job)), "at": "\#(time)", "skipped": \#(skipped)}"#
     }

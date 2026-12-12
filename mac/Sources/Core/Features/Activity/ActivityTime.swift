@@ -38,6 +38,18 @@ public func activityDue(_ moment: Date, now: Date, in zone: DrawingZone) -> AppW
     }
 }
 
+/// When something is due, inside a sentence: "at 15:00" today, "tomorrow
+/// at 02:00", "Thu at 02:00" within the week, else "on 9 Dec, 14:02".
+public func activityDueInSentence(_ moment: Date, now: Date, in zone: DrawingZone) -> AppWords {
+    let clock = clockTime(moment, in: zone)
+    switch activityDaysFromToday(moment, now: now, in: zone) {
+    case 0: return "at " + clock
+    case 1: return "tomorrow at " + clock
+    case 2...6: return activityWeekday(moment, in: zone) + " at " + clock
+    default: return "on " + dayAndTime(moment, in: zone)
+    }
+}
+
 /// The day of the week of a moment, short, in the owner's zone: "Tue".
 public func activityWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
     // Gregorian weekdays count from Sunday as 1.

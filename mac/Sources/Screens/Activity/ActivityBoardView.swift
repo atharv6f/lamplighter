@@ -12,6 +12,8 @@ import Words
 /// The five columns, or the board's loading and failed states.
 struct ActivityBoardView: View {
     let state: ActivityBoardState
+    /// The drawer open over the board, whose card is drawn picked.
+    let opened: ActivityOpened?
     let context: ScreenContext
     let open: @MainActor (ActivityBoardCard) -> Void
     let tryAgain: @MainActor () -> Void
@@ -28,7 +30,8 @@ struct ActivityBoardView: View {
         case .columns(let columns):
             HStack(alignment: .top, spacing: 12) {
                 ForEach(columns, id: \.kind) { column in
-                    ActivityColumnView(column: column, context: context, open: open)
+                    ActivityColumnView(
+                        column: column, opened: opened, context: context, open: open)
                 }
             }
         }
@@ -38,6 +41,7 @@ struct ActivityBoardView: View {
 /// One column: its head, its cards, the link at its foot.
 private struct ActivityColumnView: View {
     let column: ActivityColumn
+    let opened: ActivityOpened?
     let context: ScreenContext
     let open: @MainActor (ActivityBoardCard) -> Void
 
@@ -46,7 +50,8 @@ private struct ActivityColumnView: View {
             head
             ForEach(column.cards) { card in
                 ActivityCardView(
-                    card: card, context: context, open: opens(card) ? { open(card) } : nil)
+                    card: card, picked: activityIsOpen(card, opened), context: context,
+                    open: opens(card) ? { open(card) } : nil)
             }
             if let foot = foot, context.opens(foot.route) {
                 Button {
@@ -111,8 +116,10 @@ private struct ActivityColumnView: View {
     private func opens(_ card: ActivityBoardCard) -> Bool {
         switch card.opens {
         case .route(let route): context.opens(route)
-        // The drawers and the question's page come with their own screens.
-        case .dueTime, .unchecked, .question, .nothing: false
+        case .dueTime: true
+        // The run's drawer and the question's page come with their own
+        // screens.
+        case .unchecked, .question, .nothing: false
         }
     }
 }
@@ -120,6 +127,8 @@ private struct ActivityColumnView: View {
 /// One card: its title, its line with its dot, a flag, and its foot.
 private struct ActivityCardView: View {
     let card: ActivityBoardCard
+    /// Whether its drawer is open: it is drawn with a ring and raised.
+    let picked: Bool
     let context: ScreenContext
     /// What pressing it does; nil when it opens nothing.
     let open: (() -> Void)?
@@ -149,13 +158,14 @@ private struct ActivityCardView: View {
         .padding(.horizontal, 14)
         .padding(.bottom, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(Palette.bg))
-        .overlay(shape.strokeBorder(Palette.line))
+        .background { ActivityCardGround(shape: shape, picked: picked) }
+        .overlay(shape.strokeBorder(picked ? Palette.ink3 : Palette.line))
         .contentShape(shape)
 
         if let open {
             Button(action: open) { face }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(picked ? .isSelected : [])
         } else {
             face
         }
@@ -172,6 +182,21 @@ private struct ActivityCardView: View {
             }
             ActivityLineView(line: card.line, role: .boardCardLine)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A card's white, raised by the picked card's shadow when its drawer is
+/// open.
+private struct ActivityCardGround: View {
+    let shape: RoundedRectangle
+    let picked: Bool
+
+    var body: some View {
+        if picked {
+            shape.fill(Palette.bg).dropShadow(.picked)
+        } else {
+            shape.fill(Palette.bg)
         }
     }
 }
