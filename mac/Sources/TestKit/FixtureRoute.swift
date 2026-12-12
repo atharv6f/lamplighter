@@ -74,7 +74,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .skills: return .skills
         case .skill: return .skill(SkillName(rawValue: try field["skill"]))
         case .newSkill: return .newSkill
-        case .candidate: return .candidate(SkillName(rawValue: try field["skill"]))
+        case .candidate: return .candidate(ConfigId(rawValue: try field["candidate"]))
         case .improvement: return .improvement
         case .configs: return .configs
         case .experiments: return .experiments

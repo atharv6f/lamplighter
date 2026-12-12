@@ -45,7 +45,7 @@ public enum Route: Sendable, Hashable {
     case skills
     case skill(SkillName)
     case newSkill
-    case candidate(SkillName)
+    case candidate(ConfigId)
     case improvement
     case configs
     case experiments
