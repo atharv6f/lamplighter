@@ -12,6 +12,8 @@ import Foundation
 /// - `wait(seconds:)` returns once that many seconds have passed on `elapsed()`,
 ///   and gives true. If the task is cancelled first, it returns soon after and
 ///   gives false.
+/// - `zone()` is the Mac's time zone now, by a name the zone database knows,
+///   such as `America/Los_Angeles`. It changes when the owner travels.
 public protocol Clock: Sendable {
     /// The time now, by the wall clock.
     func now() -> Date
@@ -19,4 +21,6 @@ public protocol Clock: Sendable {
     func elapsed() -> Double
     /// Waits the seconds, and says whether it waited them all.
     func wait(seconds: Double) async -> Bool
+    /// The Mac's time zone now, by its name.
+    func zone() -> String
 }

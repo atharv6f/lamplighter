@@ -13,6 +13,14 @@ import Observation
     public var draft = ""
     /// Whether the chat starts private. It cannot be changed later.
     public var isPrivate = false
+    /// The permission mode the chat starts in, as the mode control in the
+    /// composer set it. Nil: the owner's default, which the service picks.
+    public var mode: PermissionMode?
+    /// The start of another kind that a part of another area chose, by the
+    /// name that area gives it, such as a chat on a repository. While one is
+    /// chosen, the home page draws that area's parts in place of its own
+    /// centre, and the area's own act starts the chat. Nil: a plain chat.
+    public private(set) var chosen: String?
     /// The act. None on the reader, which takes no act.
     public let control: ActControl<SessionStartParams, SessionStartReturns>?
     @ObservationIgnored private let navigation: Navigation
@@ -28,11 +36,17 @@ import Observation
         draft.contains { !$0.isWhitespace }
     }
 
+    /// Chooses a start of another kind by its name, or nil to go back to a
+    /// plain chat.
+    public func choose(_ start: String?) {
+        chosen = start
+    }
+
     /// Sends the draft as the chat's first message, and opens the chat once
     /// the service saved it. Returns once the act has its answer, or none.
     public func send() async {
         guard let control, hasMessage else { return }
-        await control.press(SessionStartParams(text: draft, private: isPrivate))
+        await control.press(SessionStartParams(text: draft, private: isPrivate, mode: mode))
         openIfStarted()
     }
 
@@ -53,6 +67,7 @@ import Observation
         guard let started = control?.result else { return }
         draft = ""
         isPrivate = false
+        mode = nil
         navigation.open(.chat(started.session.id))
     }
 }
