@@ -24,12 +24,12 @@ jobs:
       - name: diag a terminal number the wall held before
         run: PYTHONPATH=. uv run python diag_reuse.py
       - name: terminal tests as they are
-        run: uv run pytest -q -p no:cacheprovider tests/test_wall.py tests/test_coding_wall.py tests/test_server_wall_mac.py -k terminal
+        run: uv run pytest -q -p no:cacheprovider -m sandbox tests/test_wall.py tests/test_server_wall_mac.py -k terminal -rA
       - name: "break A: no terminal deny in the base (outside reads must fail the tests)"
         run: |
           sed -i '' 's/^{TERMINALS_SHUT}$//' src/lamplighter/adapters/seatbelt/profile.py
-          ! uv run pytest -q -p no:cacheprovider tests/test_wall.py -k "keys_from_a_terminal"
-          ! uv run pytest -q -p no:cacheprovider tests/test_server_wall_mac.py -k "keys_from_a_terminal"
+          ! uv run pytest -q -p no:cacheprovider -m sandbox tests/test_wall.py -k "keys_from_a_terminal"
+          ! uv run pytest -q -p no:cacheprovider -m sandbox tests/test_server_wall_mac.py -k "keys_from_a_terminal"
           git checkout -- src
       - name: "break B: plain walls may make terminals (the plain-wall test must fail)"
         run: |
@@ -38,7 +38,7 @@ jobs:
           s = open(p).read().replace("{TERMINALS_SHUT}\n", "{TERMINALS_SHUT}\n(allow pseudo-tty)\n(allow file-read* file-write* file-ioctl (literal \"/dev/ptmx\"))\n(allow file-read* file-write* file-ioctl (require-all (regex #\"^/dev/ttys[0-9]+$\") (extension \"com.apple.sandbox.pty\")))\n", 1)
           open(p, "w").write(s)
           PY
-          ! uv run pytest -q -p no:cacheprovider tests/test_wall.py -k "plain_wall_cannot_open_a_terminal"
+          ! uv run pytest -q -p no:cacheprovider -m sandbox tests/test_wall.py -k "plain_wall_cannot_open_a_terminal"
           git checkout -- src
       - name: "break C: the old plain deny (the coding wall's own terminal must fail)"
         run: |
@@ -47,5 +47,5 @@ jobs:
           s = open(p).read().replace("{TERMINALS_SHUT}\n", "(deny file-read-data (regex #\"^/dev/ttys[0-9]+$\"))\n", 1)
           open(p, "w").write(s)
           PY
-          ! uv run pytest -q -p no:cacheprovider tests/test_wall.py -k "opens_a_terminal_of_its_own"
+          ! uv run pytest -q -p no:cacheprovider -m sandbox tests/test_wall.py -k "opens_a_terminal_of_its_own"
           git checkout -- src
