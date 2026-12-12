@@ -1,0 +1,117 @@
+// The model on this Mac, downloaded from the set-up. Nothing downloads until
+// the owner says so: the screen first reads the download's plan, which names
+// the model, its size and where it comes from, and the download starts only
+// at "Download it". While it runs the screen shows how much has come, and
+// "Stop" ends it.
+
+import LinkRecords
+import Observation
+
+/// What the download would fetch, as its plan gave it.
+public struct ModelPlan: Sendable, Equatable {
+    /// The model's name, which the download takes.
+    public let name: String
+    /// Its size, in bytes.
+    public let sizeBytes: Int
+    /// Where it comes from, as the settings name it. The app did not write
+    /// it.
+    public let source: String
+
+    /// The plan a plan step's result gives, or none when a field is missing.
+    public init?(_ result: [String: Json]) {
+        guard case .string(let name) = result["name"],
+            case .int(let size) = result["size_bytes"],
+            case .string(let source) = result["source"]
+        else { return nil }
+        self.name = name
+        sizeBytes = size
+        self.source = source
+    }
+}
+
+/// The download of the model on this Mac, as the set-up runs it.
+@MainActor @Observable public final class ModelDownload {
+    /// The plan, once read.
+    public private(set) var plan: ModelPlan?
+    /// While the download runs, the part of it done, from 0 to 1.
+    public private(set) var part: Double?
+    /// The last plan or download that did not end well, for the screen to
+    /// say so. A download the owner stopped is no failure.
+    public private(set) var failure: StepOutcome?
+    @ObservationIgnored private let steps: StepRunner
+    @ObservationIgnored private var running: LongStep?
+    @ObservationIgnored private var stoppedByOwner = false
+    @ObservationIgnored private var readingPlan = false
+
+    /// The download of the set-up with this step runner.
+    public init(steps: StepRunner) {
+        self.steps = steps
+    }
+
+    /// Whether the download runs now.
+    public var downloading: Bool { part != nil }
+
+    /// Reads the plan once, when the screen comes up.
+    public func readPlan() async {
+        guard plan == nil, !readingPlan else { return }
+        readingPlan = true
+        defer { readingPlan = false }
+        let outcome = await steps.run(.modelPlan, from: .setUp)
+        guard case .done(let result) = outcome else {
+            failure = outcome
+            return
+        }
+        guard let read = ModelPlan(result) else {
+            failure = .failed(
+                StepFailure(reason: StepReason.badOutput, message: nil, ending: .exited(code: 0)))
+            return
+        }
+        failure = nil
+        plan = read
+    }
+
+    /// "Download it": downloads the model the plan named, and says whether
+    /// it ended well. Stopped by the owner, it did not.
+    public func download() async -> Bool {
+        guard let plan, running == nil else { return false }
+        failure = nil
+        let arguments = [StepArgument.name(plan.name, from: [plan.name])]
+        switch await steps.start(.modelDownload, arguments, from: .setUp) {
+        case .notRun(let refusal):
+            failure = .notRun(refusal)
+            return false
+        case .running(let step):
+            return await follow(step, of: plan)
+        }
+    }
+
+    /// "Stop": ends the download and every program it started.
+    public func stop() async {
+        guard let running else { return }
+        stoppedByOwner = true
+        await running.stop()
+    }
+
+    /// Follows the download to its end, showing how much came.
+    private func follow(_ step: LongStep, of plan: ModelPlan) async -> Bool {
+        running = step
+        part = 0
+        defer {
+            running = nil
+            part = nil
+            stoppedByOwner = false
+        }
+        let outcome = await step.untilEnded { [weak self] line in
+            self?.took(line, of: plan)
+        }
+        if case .done = outcome { return true }
+        if !stoppedByOwner { failure = outcome }
+        return false
+    }
+
+    /// A progress line says how many bytes have come so far.
+    private func took(_ line: [String: Json], of plan: ModelPlan) {
+        guard case .int(let done) = line["done_bytes"], plan.sizeBytes > 0 else { return }
+        part = min(1, Double(done) / Double(plan.sizeBytes))
+    }
+}
