@@ -1,11 +1,19 @@
 // The status area's route lines and part lines. The gate reads them with
 // every other area's; a route with no line here says it needs a newer
 // Lamplighter.
+//
+// The status page needs the link and the watch, which keeps its status
+// current. Its other reads are parts of the page it leaves out when the
+// service does not list them: the notices (`notices`), and the model's name
+// and the words for only the model on this Mac (`models`). The notices page
+// is only notices, so it needs them.
 
 /// The status area's lines.
 public enum StatusRoutes {
     /// Its route lines.
-    public static let lines: [RouteLine] = []
+    public static let lines: [RouteLine] = [
+        RouteLine(route: .status, screens: ["Status", "StatusLocal"], needs: ["link", "watch"])
+    ]
     /// Its part lines.
     public static let parts: [PartLine] = []
 }
