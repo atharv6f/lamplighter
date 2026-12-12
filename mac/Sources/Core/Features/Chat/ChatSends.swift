@@ -1,0 +1,231 @@
+// The owner's messages on their way from this Mac. Each press of Return is
+// one act with a control of its own, so a second message can go while the
+// first waits for its answer. A message's row is drawn from its act until
+// the service's own record of it arrives, and never twice: the id the
+// service gives ties them together, and the typed text does when no answer
+// came.
+
+import LinkRecords
+import Observation
+
+/// The sends of one open chat.
+@MainActor @Observable public final class ChatSends {
+    /// The sends, in the order they were pressed.
+    public private(set) var sends: [ChatSend] = []
+    /// A text given back to the composer, once, after a send that saved
+    /// nothing.
+    public private(set) var givenBack: GivenBack?
+    /// The message of the last refusal, drawn above the composer.
+    public private(set) var refusal: MarkedText?
+
+    /// The rows of the sends the service's record does not draw yet.
+    public var rows: [MessageRow] {
+        sendRows(sends, held: heldMessages(in: store, of: session))
+    }
+
+    @ObservationIgnored private let session: SessionId
+    @ObservationIgnored private let acts: ActRunner
+    @ObservationIgnored private let store: Store
+    @ObservationIgnored private let readAgain: @MainActor () async -> Void
+    @ObservationIgnored private var pressed = 0
+
+    /// Makes the sends of a chat. `readAgain` reads the chat's newest page
+    /// again, for a send whose end only the service's record can settle.
+    public init(
+        session: SessionId, acts: ActRunner, store: Store,
+        readAgain: @escaping @MainActor () async -> Void
+    ) {
+        self.session = session
+        self.acts = acts
+        self.store = store
+        self.readAgain = readAgain
+    }
+
+    /// The owner pressed Return with this text. It returns once the send has
+    /// an answer, or none.
+    public func send(_ text: String, skill: SkillName? = nil) async {
+        pressed += 1
+        refusal = nil
+        let send = ChatSend(
+            number: pressed, text: text, skill: skill,
+            control: acts.control(for: Calls.sessionSend),
+            drawnAtPress: messageIds(in: store, of: session))
+        sends.append(send)
+        await send.control.press(SessionSendParams(session: session, text: text, skill: skill))
+        await settle(send)
+    }
+
+    /// The owner pressed "Try again" on a message with no answer: the same
+    /// act goes again, with the same request id.
+    public func tryAgain(_ number: Int) async {
+        guard let send = sends.first(where: { $0.number == number }) else { return }
+        await send.control.tryAgain()
+        await settle(send)
+    }
+
+    /// The owner pressed "See what was saved": the message's row goes, and
+    /// the newest page is read again. The text is never put back, since it
+    /// may be saved already.
+    public func seeWhatWasSaved(_ number: Int) async {
+        guard let send = sends.first(where: { $0.number == number }) else { return }
+        send.control.seeWhatWasSaved()
+        send.unknown = false
+        await readAgain()
+    }
+
+    /// The composer took the text given back.
+    public func tookGivenBack() {
+        givenBack = nil
+    }
+
+    /// The owner left the chat. Nothing more is sent by itself.
+    public func leave() {
+        for send in sends {
+            send.control.leave()
+        }
+    }
+
+    /// What follows a send's answer, or the lack of one, by the table of how
+    /// a send ends with no id.
+    private func settle(_ send: ChatSend) async {
+        guard case .refused(let refused) = send.control.state else {
+            if send.control.state == .ended(.notSent) {
+                givenBack = GivenBack(text: send.text, refusal: nil)
+            }
+            return
+        }
+        refusal = refused.refusal?.message
+        switch refused.shows {
+        case .doneThenFailed:
+            // Saved, and its run ended at once, as at the day's cap: the
+            // service's record draws it.
+            await readAgain()
+        case .notKnownWhetherDone:
+            send.unknown = true
+            await readAgain()
+        default:
+            givenBack = GivenBack(text: send.text, refusal: refused.refusal?.message)
+        }
+    }
+}
+
+/// One press of Return in a chat.
+@MainActor public final class ChatSend {
+    /// The press's number in its chat, the row's id until the service
+    /// gives one.
+    public let number: Int
+    /// The text as typed.
+    let text: String
+    let skill: SkillName?
+    /// The act.
+    public let control: ActControl<SessionSendParams, SessionSendReturns>
+    /// The ids of the chat's messages drawn at the press. A message that
+    /// arrives later with the same text may be this one; one drawn already
+    /// cannot be.
+    let drawnAtPress: Set<String>
+    /// The service could not say whether it saved the message.
+    var unknown = false
+
+    init(
+        number: Int, text: String, skill: SkillName?,
+        control: ActControl<SessionSendParams, SessionSendReturns>, drawnAtPress: Set<String>
+    ) {
+        self.number = number
+        self.text = text
+        self.skill = skill
+        self.control = control
+        self.drawnAtPress = drawnAtPress
+    }
+}
+
+/// A text given back to the composer, with the refusal's message.
+public struct GivenBack: Sendable, Equatable {
+    /// The text the owner typed.
+    public let text: String
+    /// Why it was not saved, in the service's words.
+    public let refusal: MarkedText?
+}
+
+/// A message the service holds of a chat, as a send's row is matched
+/// against: its id, its text, and where it was typed.
+struct HeldMessage: Equatable {
+    let id: String
+    let text: String
+    let sentFrom: Place
+}
+
+/// The chat's messages the store holds, from its timeline and the inbox,
+/// oldest first.
+@MainActor func heldMessages(in store: Store, of session: SessionId) -> [HeldMessage] {
+    let items = store.timelines[session]?.items ?? []
+    let saved = items.compactMap { item -> MessageItem? in
+        guard case .message(let message) = item else { return nil }
+        return message
+    }
+    let waiting = store.waiting.filter { $0.session.id == session }.map(\.message)
+    return (saved + waiting).map {
+        HeldMessage(id: $0.id.rawValue, text: $0.text.text, sentFrom: $0.sentFrom)
+    }
+}
+
+@MainActor private func messageIds(in store: Store, of session: SessionId) -> Set<String> {
+    Set(heldMessages(in: store, of: session).map(\.id))
+}
+
+/// The rows of the sends not yet drawn from the service's record, in the
+/// order they were pressed.
+@MainActor func sendRows(_ sends: [ChatSend], held: [HeldMessage]) -> [MessageRow] {
+    let heldIds = Set(held.map(\.id))
+    // The ids the service gave, so a message matched by its text is never
+    // one of these.
+    var claimed = Set(sends.compactMap { $0.control.result?.message.rawValue })
+    var rows: [MessageRow] = []
+    for send in sends {
+        let moment = sendMoment(send, heldIds: heldIds)
+        guard let moment else { continue }
+        if moment == .notConfirmed || moment == .notKnown,
+            let match = firstMatch(of: send, in: held, claimed: claimed)
+        {
+            // The first such arrival is this message.
+            claimed.insert(match)
+            continue
+        }
+        let id = send.control.result?.message.rawValue ?? "sending:\(send.number)"
+        rows.append(
+            MessageRow(
+                id: id, text: .typed(RecordText(send.text)), moment: moment, skill: send.skill,
+                send: send.number))
+    }
+    return rows
+}
+
+/// Where a send is, or nil once its row is no longer drawn: the record
+/// drew it, or the send ended with nothing to show.
+@MainActor private func sendMoment(_ send: ChatSend, heldIds: Set<String>) -> MessageMoment? {
+    switch send.control.state {
+    case .ready, .sending, .confirming, .proving:
+        return .sending
+    case .done:
+        guard let result = send.control.result, !heldIds.contains(result.message.rawValue) else {
+            return nil
+        }
+        return result.kept ? .kept : .sent
+    case .notConfirmed:
+        return .notConfirmed
+    case .refused:
+        return send.unknown ? .notKnown : nil
+    case .ended:
+        return nil
+    }
+}
+
+/// The first message typed on this Mac with the send's text that arrived
+/// after the press and is no other send's.
+private func firstMatch(of send: ChatSend, in held: [HeldMessage], claimed: Set<String>)
+    -> String?
+{
+    held.first { message in
+        message.sentFrom == .mac && message.text == send.text
+            && !send.drawnAtPress.contains(message.id) && !claimed.contains(message.id)
+    }?.id
+}

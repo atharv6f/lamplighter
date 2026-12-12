@@ -22,6 +22,30 @@ extension TextRole {
     }
 }
 
+extension NSAttributedString {
+    /// The same text in the bold of its typefaces, as a formatted reply's
+    /// bold words are set.
+    public func inBold() -> NSAttributedString {
+        withTrait(.boldFontMask)
+    }
+
+    /// The same text in the italic of its typefaces, as a formatted reply's
+    /// italic words are set.
+    public func inItalic() -> NSAttributedString {
+        withTrait(.italicFontMask)
+    }
+
+    private func withTrait(_ trait: NSFontTraitMask) -> NSAttributedString {
+        let changed = NSMutableAttributedString(attributedString: self)
+        enumerateAttribute(.font, in: NSRange(location: 0, length: length)) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            changed.addAttribute(
+                .font, value: NSFontManager.shared.convert(font, toHaveTrait: trait), range: range)
+        }
+        return changed
+    }
+}
+
 /// The look of a mark inside a text: a small amber box around the name of a
 /// character a reader cannot see, or around a host's characters outside
 /// plain ASCII, so a look-alike letter stands out.

@@ -1,0 +1,95 @@
+// The tests of a chat's stretch read around a search hit: it draws the
+// stretch's items and not the newest ones, it finds the hit's row, and
+// closing a panel opened from it comes back to it.
+
+import Core
+import Foundation
+import LinkRecords
+import Testing
+
+private let found = ItemId(rawValue: "i3")
+
+/// The stretch's answer: two runs' items around `i3`, made up.
+private func stretchAnswer() throws -> SessionTimelineReturns {
+    SessionTimelineReturns(
+        items: try [
+            messageJSON("i1", "made-up first ask"), replyJSON("i2"),
+            messageJSON("i3", "made-up second ask", run: "r2"),
+            stepJSON("st4", step: 1, label: "read_file", run: "r2"),
+            replyJSON("i5", run: "r2"),
+        ].map { try chatRecord($0) },
+        runs: try [runJSON(fields: endedDone), runJSON("r2", fields: endedDone)].map {
+            try chatRecord($0)
+        },
+        earlier: nil, atPos: 90)
+}
+
+@MainActor private func stretch(
+    around item: ItemId = found, read: ReadState<SessionTimelineReturns>, store: Store
+) -> ChatPage {
+    chatStretchPage(
+        ChatInputs(
+            session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
+            timelineRead: .loaded(InTheStore()), sends: [], leftAlone: []),
+        around: item, read: read, store: store)
+}
+
+@MainActor @Test func aStretchDrawsItsOwnItemsAndFindsTheHitsRow() throws {
+    // The newest stretch holds another item; the stretch read around the
+    // hit shows only its own.
+    let store = try chatStore(
+        session: sessionJSON(run: "r9"), items: [messageJSON("i9", "made-up newest", run: nil)],
+        runs: [])
+    guard case .shown(let state) = stretch(read: .loaded(try stretchAnswer()), store: store) else {
+        Issue.record("The stretch is not shown")
+        return
+    }
+    #expect(
+        state.rows.map(\.id) == [
+            "message:i1", "reply:i2", "run:r1", "message:i3", "reply:i5", "run:r2",
+        ])
+    #expect(state.stretch?.found == "message:i3")
+    #expect(state.earlier == false)
+    // The newest stretch is the chat's page as before, with no stretch.
+    guard case .shown(let newest) = chatPageOf(store) else {
+        Issue.record("The newest stretch is not shown")
+        return
+    }
+    #expect(newest.stretch == nil)
+}
+
+@MainActor @Test func aStepFoundIsTheLineUnderItsRun() throws {
+    let store = try chatStore(session: sessionJSON(), items: [], runs: [])
+    let page = stretch(
+        around: ItemId(rawValue: "st4"), read: .loaded(try stretchAnswer()), store: store)
+    guard case .shown(let state) = page else {
+        Issue.record("The stretch is not shown")
+        return
+    }
+    #expect(state.stretch?.found == "run:r2")
+}
+
+@MainActor @Test func aStretchNotYetReadIsReadingAndOneRefusedSaysSo() throws {
+    let store = try chatStore(session: sessionJSON(), items: [], runs: [])
+    #expect(stretch(read: .loading, store: store) == .reading)
+    let refused = ReadFailure.notReadable
+    #expect(stretch(read: .failed(refused), store: store) == .failed(refused))
+}
+
+@MainActor @Test func closingAPanelOpenedFromAStretchComesBackToIt() {
+    let chat = SessionId(rawValue: "s1")
+    let navigation = Navigation(top: .search)
+    navigation.open(.chatAround(chat, found))
+    navigation.openChatPanel(.runDetails(chat, RunId(rawValue: "r2")))
+    navigation.closeChatPanel(of: chat)
+    #expect(navigation.trail == [.search, .chatAround(chat, found)])
+}
+
+/// The chat's newest page, as the store holds it.
+@MainActor private func chatPageOf(_ store: Store) -> ChatPage {
+    chatPage(
+        ChatInputs(
+            session: SessionId(rawValue: "s1"), sessionRead: .loaded(InTheStore()),
+            timelineRead: .loaded(InTheStore()), sends: [], leftAlone: []),
+        store: store)
+}
