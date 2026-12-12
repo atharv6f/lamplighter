@@ -1,0 +1,101 @@
+// What the window's shell is drawn from at one moment: the source it shows
+// and which it is, the main source's state, the act runner of the source
+// shown, and the shell's place. The owner's app and the trial app each make
+// one; the window draws from it alone.
+
+import Foundation
+import LinkRecords
+import Ports
+
+/// The facts the window's shell is drawn from.
+@MainActor public struct ShellFrame {
+    /// The source the pages are drawn from.
+    public let source: Source
+    /// Which source that is, for the bands.
+    public let shell: ShellSource
+    /// The main source's state, for the lamp, the bands and the acts.
+    public let state: WatcherState
+    /// The main source: what needs the owner and the lamp's facts.
+    public let main: Source
+    /// The act runner of the source shown. The reader has none.
+    public let acts: ActRunner?
+    /// Where the shell is in the window.
+    public let navigation: Navigation
+    /// The app's clock, for what a page says about the time of day.
+    private let clock: any Clock
+
+    /// Gathers the facts.
+    public init(
+        source: Source, shell: ShellSource, state: WatcherState, main: Source, acts: ActRunner?,
+        navigation: Navigation, clock: any Clock
+    ) {
+        self.source = source
+        self.shell = shell
+        self.state = state
+        self.main = main
+        self.acts = acts
+        self.navigation = navigation
+        self.clock = clock
+    }
+
+    /// Whether the counts and dots are current: while the service shown is
+    /// up. On the reader they are what was saved when the service stopped,
+    /// and are drawn in grey.
+    public var live: Bool {
+        switch shell {
+        case .reader: false
+        case .main: isUp(state)
+        case .trial: isUp(.linkedState(of: source.store))
+        }
+    }
+
+    /// The time now, on the app's clock.
+    public func now() -> Date {
+        clock.now()
+    }
+
+    /// The zone every time on the page is drawn in, from the source shown.
+    public var zone: DrawingZone { source.loader.ownerZone }
+
+    /// The lamp the window draws. On the trial copy it is the trial copy's
+    /// own, from its store; the lamp in the menu bar stays the owner's.
+    /// Otherwise it is the main source's, the reader's shell included,
+    /// since the reader is drawn while the owner's service is not running.
+    public var lamp: Lamp {
+        switch shell {
+        case .trial:
+            let trialState: WatcherState =
+                source.store.facts == nil ? .connecting : .linkedState(of: source.store)
+            return Core.lamp(trialState, LampFacts(of: source))
+        case .main, .reader:
+            return Core.lamp(state, LampFacts(of: main))
+        }
+    }
+}
+
+extension LampFacts {
+    /// What the lamp reads from a source's store: its status, whether only
+    /// the model on this Mac is chosen, and the owner's zone.
+    @MainActor public init(of source: Source) {
+        self.init(
+            status: source.store.status, onlyThisMac: source.loader.onlyThisMac,
+            zone: source.loader.ownerZone)
+    }
+}
+
+extension OwnersApp {
+    /// The owner's app's shell now.
+    public var frame: ShellFrame {
+        let (source, shell) = drawn
+        return ShellFrame(
+            source: source, shell: shell, state: watcher.state, main: main,
+            acts: acts(for: source), navigation: navigation, clock: ports.clock)
+    }
+}
+
+private func isUp(_ state: WatcherState) -> Bool {
+    switch state {
+    case .reading, .serving, .safeMode: true
+    default: false
+    }
+}

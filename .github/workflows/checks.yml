@@ -42,6 +42,7 @@ jobs:
       bench: ${{ steps.needed.outputs.bench }}
       mac: ${{ steps.needed.outputs.mac }}
       mac-app-next: ${{ steps.needed.outputs.mac-app-next }}
+      mac-link: ${{ steps.needed.outputs.mac-link }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,12 +234,13 @@ jobs:
         working-directory: mac
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp
+      - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests
       - run: swift build --explicit-target-dependency-import-check error
       - run: swift test --explicit-target-dependency-import-check error
 
   # The whole Mac app on the Xcode the owner's Mac has: the package's build
-  # and tests, then both apps through the Xcode project that XcodeGen makes.
+  # and tests, then both apps through the Xcode project that XcodeGen makes,
+  # the checks on the built apps, and the UI test on the trial app.
   # Five macOS jobs run at once for the account, shared by every pull
   # request, so `make mac-check` stops at the first error.
   mac-app:
@@ -252,6 +254,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: xcodebuild -version
       - run: make mac-check
+      # The runner's screen is small, and its Dock would sit over the
+      # bottom of the trial app's window, where a click meant for the app
+      # opens another one.
+      - run: defaults write com.apple.dock autohide -bool true && killall Dock
+      - id: ui-test
+        run: make mac-ui-test
+      # The UI test keeps a picture of each state it drives the trial app
+      # to, which a picture from a store alone cannot show.
+      # The UI test runs quietly; on a failure its results say why.
+      - if: failure() && steps.ui-test.outcome == 'failure'
+        run: xcrun xcresulttool get test-results tests --path mac/build/ui-test.xcresult
+      - if: always() && steps.ui-test.outcome != 'skipped'
+        run: >-
+          xcrun xcresulttool export attachments --path mac/build/ui-test.xcresult
+          --output-path "$RUNNER_TEMP/ui-test-pictures"
+      - if: always() && steps.ui-test.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-test-pictures
+          path: ${{ runner.temp }}/ui-test-pictures
+          if-no-files-found: ignore
       # The gallery draws each part and compares it with its saved picture.
       # The picture library writes a missing picture in its place and a
       # differing one under SNAPSHOT_ARTIFACTS; both are uploaded, so a
@@ -271,6 +294,23 @@ jobs:
           name: gallery-pictures
           path: ${{ runner.temp }}/pictures
           if-no-files-found: ignore
+
+  # The app's socket adapter and link client against the service's Python
+  # fake, served on a real socket by the service's own server. A job of its
+  # own, so a change on one side that the other has not met yet shows here
+  # and leaves the app's own checks alone. It needs the Python project, so
+  # it sets up uv as the service's jobs do.
+  mac-link:
+    needs: changes
+    if: needs.changes.outputs.mac-link != 'no'
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: make mac-link-check
 
   # The same on the newest Xcode 27, so the next macOS breaks a build here
   # before it breaks the app. nightly.yml runs it too.
