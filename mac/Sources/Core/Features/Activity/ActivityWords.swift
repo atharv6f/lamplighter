@@ -243,6 +243,24 @@ public enum ActivityWords {
         "Likely between " + low + " and " + high + " of its passes are wrong"
     }
 
+    /// The page of past questions.
+    public static let pastQuestionsTitle: AppWords = "Past questions"
+    /// The same.
+    public static let pastQuestionsLead: AppWords =
+        "Every question Lamplighter asked you, newest first, and how it ended."
+    /// Its two groups.
+    public static let thisWeek: AppWords = "This week"
+    /// The same.
+    public static let earlier: AppWords = "Earlier"
+    /// When nothing was ever asked.
+    public static let noQuestions: AppWords = "Lamplighter has not asked you anything yet."
+    /// Days inside a sentence.
+    public static let todayInSentence: AppWords = "today"
+    /// The same.
+    public static let yesterdayInSentence: AppWords = "yesterday"
+    /// Before a weekday of the week before.
+    public static let last: AppWords = "last"
+
     /// The words VoiceOver says for the control that stops a running card.
     public static let stop: AppWords = "Stop"
 }
