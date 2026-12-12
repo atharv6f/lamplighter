@@ -1,0 +1,140 @@
+// The two fields in place the memory pages open: adding a fact on the
+// memory page, and correcting one on its own page. The canvas draws the
+// controls and no form, so each is built from the canvas's settings rows,
+// fields and buttons.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The form under "Add a fact": the fact, what it is about, and whether
+/// only private chats see it.
+struct MemoryAddForm: View {
+    @Bindable var adding: MemoryAdding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsGroup {
+                SettingsRow {
+                    MemoryFactField(words: MemoryWords.factField, text: $adding.text)
+                } control: {
+                    EmptyView()
+                }
+                SettingsRow {
+                    Phrase(MemoryWords.kindLabel, .itemTitle)
+                } control: {
+                    HStack(spacing: 6) {
+                        ForEach(MemoryType.known, id: \.self) { kind in
+                            MemoryKindChoice(kind: kind, chosen: $adding.kind)
+                        }
+                    }
+                }
+                SettingsRow {
+                    Phrase(MemoryWords.onlyPrivate, .itemTitle)
+                } control: {
+                    Toggle(isOn: $adding.isPrivate) {
+                        Text(verbatim: MemoryWords.onlyPrivate.text)
+                    }
+                    .toggleStyle(.canvasSwitch)
+                }
+            }
+            MemoryFormButtons(
+                adding: adding, saveWords: MemoryWords.add,
+                save: { Task { await adding.add() } },
+                tryAgain: { Task { await adding.tryAgain() } })
+        }
+    }
+}
+
+/// The field under "Correct it": the fact as it should be. The new fact is
+/// about the same thing as the old one, and as private.
+struct MemoryCorrectionForm: View {
+    @Bindable var acts: MemoryFactActs
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            MemoryFactField(words: MemoryWords.correctionField, text: $acts.correcting.text)
+            MemoryFormButtons(
+                adding: acts.correcting, saveWords: MemoryWords.save,
+                save: { Task { await acts.saveCorrection() } },
+                tryAgain: { Task { await acts.tryCorrectionAgain() } })
+        }
+    }
+}
+
+/// The field the owner types a fact in.
+private struct MemoryFactField: View {
+    let words: AppWords
+    @Binding var text: String
+
+    var body: some View {
+        TextField(text: $text, prompt: Text(verbatim: MemoryWords.factPrompt.text)) {
+            Text(verbatim: words.text)
+        }
+        .fieldLook()
+    }
+}
+
+/// One choice of what a fact is about: ink when it is the one chosen.
+private struct MemoryKindChoice: View {
+    let kind: MemoryType
+    @Binding var chosen: MemoryType
+
+    var body: some View {
+        // Every value the form offers has words; one this app does not know
+        // is never offered, since the choices are its own list.
+        if case .words(let words) = MemoryWords.memoryType.shown(kind) {
+            Button {
+                chosen = kind
+            } label: {
+                Text(verbatim: words.text)
+            }
+            .buttonStyle(.canvas(chosen == kind ? .ink : .line, height: .small))
+            .accessibilityAddTraits(chosen == kind ? .isSelected : [])
+        }
+    }
+}
+
+/// The form's save and "Cancel", and the lines after its act.
+private struct MemoryFormButtons: View {
+    let adding: MemoryAdding
+    let saveWords: AppWords
+    let save: () -> Void
+    let tryAgain: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ActButton(
+                    saveWords, kind: .ink,
+                    state: (adding.control?.state.isAtAnEnd ?? true) ? .ready : .sending,
+                    action: save
+                )
+                .disabled(!adding.hasFact)
+                Button {
+                    adding.cancel()
+                } label: {
+                    Text(verbatim: MemoryWords.cancel.text)
+                }
+                .buttonStyle(.canvas(.line))
+            }
+            if let control = adding.control,
+                let after = actAfter(
+                    control.state, canTryAgain: control.canTryAgain,
+                    proofNotPossible: control.proofNotPossible)
+            {
+                ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) {
+                    offer in
+                    switch offer {
+                    case .pressAgain: save()
+                    case .tryAgain: tryAgain()
+                    case .seeWhatWasSaved: control.seeWhatWasSaved()
+                    case .openWorkingChat: break
+                    }
+                }
+            }
+        }
+    }
+}
