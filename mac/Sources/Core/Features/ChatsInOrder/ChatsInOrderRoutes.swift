@@ -10,6 +10,9 @@ public enum ChatsInOrderRoutes {
         RouteLine(
             route: .leaveSafeMode, screens: ["SafeModeResume"],
             needs: ["sessions", "safe_mode_messages"]),
+        RouteLine(
+            route: .folder, screens: ["Folder", "FolderHome", "FolderMenu"],
+            needs: ["folders", "sessions"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []
