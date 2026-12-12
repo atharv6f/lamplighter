@@ -9,6 +9,7 @@ import Core
 import Design
 import LinkRecords
 import SwiftUI
+import Words
 
 /// The review of a drafted job.
 struct JobFormReviewView: View {
