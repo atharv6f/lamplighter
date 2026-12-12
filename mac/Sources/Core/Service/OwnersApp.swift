@@ -119,6 +119,9 @@ public struct BuiltWith: Sendable, Equatable {
     let ports: AppPorts
     /// What the app was built with; the screens read its version.
     let built: BuiltWith
+    /// The owner's home folder, read once from the user's record; the
+    /// screens read it.
+    let homeFolder: String?
     /// The trial copy's act runner, made for the source it was opened with.
     private var trialActs: (source: Source, runner: ActRunner)?
     /// The main source's receipts.
@@ -136,6 +139,7 @@ public struct BuiltWith: Sendable, Equatable {
     public init(ports: AppPorts, built: BuiltWith) {
         self.ports = ports
         self.built = built
+        homeFolder = ports.files.homeFolder()
         let main = Source(
             role: .service, transport: ports.transport, clock: ports.clock, log: ports.log,
             appVersion: built.appVersion)
