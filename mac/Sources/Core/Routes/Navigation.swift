@@ -14,6 +14,10 @@ import Observation
     /// Whether the last move was out of a chat the service deleted, so the
     /// page says so.
     public private(set) var leftADeletedChat = false
+    /// Counts every move, also one to the route already shown, such as
+    /// "New chat" pressed on the home page. A page that must start afresh
+    /// when the owner picks it again is drawn anew when this changes.
+    public private(set) var moves = 0
 
     /// A shell at its top route.
     public init(top: Route = .home) {
@@ -35,12 +39,14 @@ import Observation
     public func openTop(_ route: Route) {
         trail = [route]
         leftADeletedChat = false
+        moves += 1
     }
 
     /// Opens a page from the one shown, so "Back" comes back to it.
     public func open(_ route: Route) {
         trail.append(route)
         leftADeletedChat = false
+        moves += 1
     }
 
     /// Goes back to the page this one was opened from.
@@ -48,6 +54,7 @@ import Observation
         guard canGoBack else { return }
         trail.removeLast()
         leftADeletedChat = false
+        moves += 1
     }
 
     /// The service deleted a session. If any page of the trail shows it, the
@@ -57,6 +64,7 @@ import Observation
         guard trail.contains(where: { $0.session == session }) else { return }
         trail = [.home]
         leftADeletedChat = true
+        moves += 1
     }
 }
 
@@ -69,5 +77,12 @@ extension Route {
             session
         default: nil
         }
+    }
+
+    /// Whether the route is one of the set-up pages, which the window draws
+    /// whole, with no side menu or bands.
+    public var isSetUpPage: Bool {
+        if case .setUp = self { return true }
+        return false
     }
 }

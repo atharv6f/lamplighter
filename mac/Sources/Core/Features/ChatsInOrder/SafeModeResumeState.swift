@@ -62,7 +62,7 @@ public enum SafeModeResumeChat: Sendable, Equatable {
 
 private func waitingChat(_ waiting: WaitingMessage) -> SafeModeResumeChat {
     if waiting.session.name == nil, waiting.message.sentFrom == .phone { return .fromPhone }
-    return .chat(ChatsInOrderWords.name(of: waiting.session))
+    return .chat(chatName(waiting.session))
 }
 
 /// "3 messages are waiting", "1 message is waiting", or "No messages are

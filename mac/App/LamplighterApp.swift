@@ -16,11 +16,10 @@ import SwiftUI
 struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
     @State private var app = Self.makeApp()
-    private let settings = DefaultsSettings(suite: nil)
 
     var body: some Scene {
         Window("Lamplighter", id: "main") {
-            MainWindow(app: app, settings: settings, dockAndMenuBar: dockAndMenuBar)
+            MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
         }
         // The window's place is not saved between runs.
         .restorationBehavior(.disabled)
@@ -39,7 +38,9 @@ struct LamplighterApp: App {
             transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter"),
             commands: ProcessRunner(), files: DiskFacts(), presence: TouchPresence(),
-            signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac())
+            signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
+            settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
+            opener: WorkspaceOpener(settingsFile: built.settingsFile))
         return OwnersApp(ports: ports, built: built)
     }
 }
@@ -48,19 +49,19 @@ struct LamplighterApp: App {
 /// window opens and closes, and hands them the way to open it again.
 private struct MainWindow: View {
     let app: OwnersApp
-    let settings: DefaultsSettings
     let dockAndMenuBar: DockAndMenuBar
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ShellWindow(
-            frame: app.frame, showsDeveloper: settings.value(of: .showDeveloper),
+            frame: app.frame, showsDeveloper: app.switches.value(of: .showDeveloper),
             startService: startService, backToMine: backToMine,
             tryAgain: { app.watcher.tryAgain() }
         )
         .onAppear {
+            app.bringWindowForward = open
             dockAndMenuBar.windowOpened(
-                app: app, showsLamp: settings.value(of: .showInMenuBar), openWindow: open)
+                app: app, showsLamp: app.switches.value(of: .showInMenuBar), openWindow: open)
         }
         .onDisappear { dockAndMenuBar.windowClosed() }
     }

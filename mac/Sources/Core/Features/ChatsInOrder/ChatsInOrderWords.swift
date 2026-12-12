@@ -90,14 +90,6 @@ public enum ChatsInOrderWords {
     /// started it.
     static let listedKinds: Set<SessionKind> = [.chat, .coding, .review]
 
-    /// A chat's name as the side menu shows it: the name the owner gave it,
-    /// else its first words, else the app's own words.
-    static func name(of session: Session) -> SideChatName {
-        if let name = session.name { return .named(RecordText(name)) }
-        if let words = session.firstWords { return .firstWords(words) }
-        return .unnamed
-    }
-
     /// The day a moment fell on, as a list of chats says it from the owner's
     /// day now: "Today", "Yesterday", the weekday within the last week, and
     /// the date before that, with its year when it is not this year's. A

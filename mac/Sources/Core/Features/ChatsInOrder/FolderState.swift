@@ -56,7 +56,7 @@ private func folderChat(_ session: Session, now: Date, zone: DrawingZone) -> Fol
     if session.private { said.append(ChatsInOrderWords.privateChat) }
     if session.beganOn == .phone { said.append(ChatsInOrderWords.beganOnPhone) }
     return FolderChat(
-        id: session.id, name: ChatsInOrderWords.name(of: session),
+        id: session.id, name: chatName(session),
         line: AppWords.joined(said, separator: ". "),
         asking: session.question != nil)
 }
