@@ -17,6 +17,11 @@ struct RerunPage: View {
     @State private var step: Int
     @State private var askAgain: ActControl<RerunAskAgainParams, RerunAskAgainReturns>?
     @State private var fromStep: ActControl<RerunFromStepParams, RerunFromStepReturns>?
+    /// The call each act was last pressed on. Its work is shown only while
+    /// that call is the one picked, so a result is never drawn under another
+    /// call.
+    @State private var askedAt: Int?
+    @State private var rehearsedAt: Int?
 
     init(run: RunId, step: Int, context: ScreenContext) {
         self.run = run
@@ -36,7 +41,8 @@ struct RerunPage: View {
             Held({
                 rerunState(
                     step: step, run: loader.state(Calls.runGet, runParams),
-                    askAgain: askAgain?.result?.operation, fromStep: fromStep?.result?.operation,
+                    askAgain: askedAt == step ? askAgain?.result?.operation : nil,
+                    fromStep: rehearsedAt == step ? fromStep?.result?.operation : nil,
                     store: context.source.store, now: context.now(), zone: context.zone)
             }) { state in
                 head(state).zIndex(1)
@@ -100,10 +106,12 @@ struct RerunPage: View {
     }
 
     private func pressAskAgain() {
+        askedAt = step
         Task { await askAgain?.press(RerunAskAgainParams(run: run, step: step)) }
     }
 
     private func pressFromStep() {
+        rehearsedAt = step
         Task { await fromStep?.press(RerunFromStepParams(run: run, step: step)) }
     }
 }

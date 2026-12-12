@@ -16,7 +16,7 @@ struct DeveloperRunNameView: View {
             } else {
                 Phrase(ShellWords.unnamedChat, role)
             }
-            Phrase(", " + name.when, role)
+            Phrase(", \(name.when)", role)
         }
         .fixedSize()
     }
