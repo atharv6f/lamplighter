@@ -16,14 +16,14 @@ import Ports
     public let update: SettingsStepPress
     /// "Uninstall", after its card.
     public let uninstall: SettingsStepPress
-    @ObservationIgnored private let switches: any AppSettings
+    @ObservationIgnored private let switches: AppSwitches
     @ObservationIgnored private let alerting: Alerting?
 
     /// The presses of a page drawn from a source with this act runner and
     /// this step runner. `alerting` is the main source's, when the app
     /// raises notifications at all.
     public init(
-        acts: ActRunner?, steps: StepRunner?, source: StepSource, switches: any AppSettings,
+        acts: ActRunner?, steps: StepRunner?, source: StepSource, switches: AppSwitches,
         alerting: Alerting?
     ) {
         zone = acts?.control(for: Calls.settingsSet)

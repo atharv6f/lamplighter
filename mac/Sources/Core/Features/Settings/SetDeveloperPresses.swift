@@ -14,11 +14,12 @@ import Ports
     public private(set) var lastOpening: Opening?
     /// The act that sets the port. None on a source that takes no act.
     public let port: ActControl<SettingsSetParams, SettingsSetReturns>?
-    @ObservationIgnored private let switches: any AppSettings
-    @ObservationIgnored private let opener: any Opener
+    @ObservationIgnored private let switches: AppSwitches
+    @ObservationIgnored private let opener: (any Opener)?
 
-    /// The presses of a page drawn from a source with this act runner.
-    public init(acts: ActRunner?, switches: any AppSettings, opener: any Opener) {
+    /// The presses of a page drawn from a source with this act runner. With
+    /// no opener, as in the trial app and in pictures, nothing opens.
+    public init(acts: ActRunner?, switches: AppSwitches, opener: (any Opener)?) {
         port = acts?.control(for: Calls.settingsSet)
         self.switches = switches
         self.opener = opener
@@ -42,13 +43,18 @@ import Ports
         }
     }
 
+    /// Whether the page can open anything outside the app.
+    public var canOpen: Bool { opener != nil }
+
     /// The owner pressed "Open Phoenix".
     public func openViewer(_ address: TraceAddress) async {
+        guard let opener else { return }
         lastOpening = await opener.open(address)
     }
 
     /// The owner pressed "Show in Finder".
     public func showSettingsFile() async {
+        guard let opener else { return }
         lastOpening = await opener.showSettingsFile()
     }
 }

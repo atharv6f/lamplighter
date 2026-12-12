@@ -17,6 +17,9 @@ public struct SetDeveloperState: Sendable, Equatable {
     /// What came of the last press that opened something, when it did not
     /// open.
     public let notOpened: AppWords?
+    /// Whether "Open Phoenix" and "Show in Finder" are drawn: only the
+    /// owner's own app opens anything outside it.
+    public let opens: Bool
     /// Whether the trial copy's row is drawn: the developer place opens.
     public let trialCopy: Bool
 }
@@ -54,7 +57,7 @@ public struct SetDeveloperPort: Sendable, Equatable {
 /// opens, the app's switches and the page's presses.
 @MainActor public func setDeveloperState(
     state: WatcherState, settings: ReadState<SettingsGetReturns>, facts: LinkFacts?,
-    developerOpens: Bool, switches: any AppSettings, presses: SetDeveloperPresses
+    developerOpens: Bool, switches: AppSwitches, presses: SetDeveloperPresses
 ) -> SetDeveloperState {
     let saved: Int?
     if case .loaded(let answer) = settings {
@@ -75,6 +78,7 @@ public struct SetDeveloperPort: Sendable, Equatable {
             saved: saved, field: mayType, typedProblem: SetDeveloperPort.problem(presses.typedPort),
             act: presses.port?.state ?? .ready),
         notOpened: presses.lastOpening == .notOpened ? SetDeveloperWords.notOpened : nil,
+        opens: presses.canOpen,
         trialCopy: developerOpens)
 }
 

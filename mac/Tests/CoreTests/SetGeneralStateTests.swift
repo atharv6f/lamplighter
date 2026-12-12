@@ -33,7 +33,7 @@ private func inputs(
 
 @MainActor private func page(
     _ inputs: SetGeneralInputs, presses: SetGeneralPresses? = nil,
-    switches: SettingsTable = SettingsTable(), source: StepSource = .main
+    switches: AppSwitches = AppSwitches(settings: SettingsTable()), source: StepSource = .main
 ) -> SetGeneralState {
     let presses =
         presses
@@ -77,7 +77,7 @@ private func inputs(
 }
 
 @MainActor @Test func theAppsSwitchesAreReadFromTheAppsSettings() {
-    let switches = SettingsTable()
+    let switches = AppSwitches(settings: SettingsTable())
     switches.set(.showInMenuBar, to: false)
     let shown = page(inputs(), switches: switches)
     #expect(!shown.showInMenuBar)
@@ -91,7 +91,8 @@ private func inputs(
     let rig = ActRig(capabilities: ["link", "settings"])
     let farEnd = await rig.link.connect()
     let presses = SetGeneralPresses(
-        acts: rig.runner, steps: nil, source: .main, switches: SettingsTable(), alerting: nil)
+        acts: rig.runner, steps: nil, source: .main,
+        switches: AppSwitches(settings: SettingsTable()), alerting: nil)
     async let picked: Void = presses.pickZone(
         "Europe/Lisbon", shownRev: Rev(rawValue: "made-up-rev"), stillAsShown: { true })
     let line = await sentCall(farEnd)
@@ -115,9 +116,9 @@ private let settingsSet = SettingsSetReturns(
     atPos: 4)
 
 @MainActor @Test func notificationsStayOffWhenMacOSDoesNotAllowThem() async {
-    let switches = SettingsTable()
+    let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: NotificationList(ownerAnswers: .refused), settings: switches,
+        store: Store(), notifier: NotificationList(ownerAnswers: .refused), switches: switches,
         ids: CountingIds(), open: { _ in })
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
@@ -128,9 +129,9 @@ private let settingsSet = SettingsSetReturns(
 }
 
 @MainActor @Test func notificationsTurnOnWhenMacOSAllowsThemAndOffAtOnce() async {
-    let switches = SettingsTable()
+    let switches = AppSwitches(settings: SettingsTable())
     let alerting = Alerting(
-        store: Store(), notifier: NotificationList(ownerAnswers: .allowed), settings: switches,
+        store: Store(), notifier: NotificationList(ownerAnswers: .allowed), switches: switches,
         ids: CountingIds(), open: { _ in })
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
@@ -142,7 +143,7 @@ private let settingsSet = SettingsSetReturns(
 }
 
 @MainActor @Test func anAppThatRaisesNoNotificationsSaysSo() async {
-    let switches = SettingsTable()
+    let switches = AppSwitches(settings: SettingsTable())
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: nil)
     await presses.notifyMe(true)
@@ -152,7 +153,7 @@ private let settingsSet = SettingsSetReturns(
 }
 
 @MainActor @Test func theMenuBarSwitchIsTheAppsOwn() {
-    let switches = SettingsTable()
+    let switches = AppSwitches(settings: SettingsTable())
     let presses = SetGeneralPresses(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: nil)
     presses.showInMenuBar(false)

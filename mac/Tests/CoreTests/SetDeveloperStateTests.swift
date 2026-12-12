@@ -23,7 +23,8 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
 
 @MainActor private func page(
     _ read: ReadState<SettingsGetReturns>, state: WatcherState = .serving,
-    presses: SetDeveloperPresses? = nil, switches: SettingsTable = SettingsTable()
+    presses: SetDeveloperPresses? = nil,
+    switches: AppSwitches = AppSwitches(settings: SettingsTable())
 ) -> SetDeveloperState {
     setDeveloperState(
         state: state, settings: read, facts: facts, developerOpens: true, switches: switches,
@@ -65,7 +66,8 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
     let rig = ActRig(capabilities: ["link", "settings"])
     let farEnd = await rig.link.connect()
     let presses = SetDeveloperPresses(
-        acts: rig.runner, switches: SettingsTable(), opener: OpenList(settingsFile: "/made-up"))
+        acts: rig.runner, switches: AppSwitches(settings: SettingsTable()),
+        opener: OpenList(settingsFile: "/made-up"))
     presses.typedPort = "70000"
     await presses.sendPort(shownRev: Rev(rawValue: "made-up-rev"), stillAsShown: { true })
     #expect(presses.port?.state == .ready)
@@ -92,7 +94,7 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
 }
 
 @MainActor @Test func theSwitchChangesOnlyTheAppsOwnSetting() {
-    let switches = SettingsTable()
+    let switches = AppSwitches(settings: SettingsTable())
     let presses = SetDeveloperPresses(
         acts: nil, switches: switches, opener: OpenList(settingsFile: "/made-up"))
     presses.showDeveloper(true)
@@ -105,7 +107,8 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
 
 @MainActor @Test func thePageOpensTheViewerAndTheSettingsFile() async {
     let opener = OpenList(settingsFile: "/Users/made-up/.lamplighter/lamplighter.toml")
-    let presses = SetDeveloperPresses(acts: nil, switches: SettingsTable(), opener: opener)
+    let presses = SetDeveloperPresses(
+        acts: nil, switches: AppSwitches(settings: SettingsTable()), opener: opener)
     await presses.openViewer(TraceAddress(port: 6006, path: "/"))
     await presses.showSettingsFile()
     #expect(
@@ -113,4 +116,14 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
             "http://127.0.0.1:6006/", "/Users/made-up/.lamplighter/lamplighter.toml",
         ])
     #expect(page(settings(port: 6006, up: true), presses: presses).notOpened == nil)
+    #expect(page(settings(port: 6006, up: true), presses: presses).opens)
+}
+
+@MainActor @Test func withNoOpenerThePageOpensNothing() async {
+    let switches = AppSwitches(settings: SettingsTable())
+    let presses = SetDeveloperPresses(acts: nil, switches: switches, opener: nil)
+    await presses.showSettingsFile()
+    let shown = page(settings(port: 6006, up: true), presses: presses, switches: switches)
+    #expect(!shown.opens)
+    #expect(shown.notOpened == nil)
 }

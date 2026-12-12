@@ -90,7 +90,7 @@ public struct SetGeneralInputs: Sendable {
 /// The general page from its inputs, the app's switches and the page's own
 /// presses.
 @MainActor public func setGeneralState(
-    _ inputs: SetGeneralInputs, switches: any AppSettings, presses: SetGeneralPresses
+    _ inputs: SetGeneralInputs, switches: AppSwitches, presses: SetGeneralPresses
 ) -> SetGeneralState {
     SetGeneralState(
         keepsRunning: !inputs.state.isNotSetUp,
