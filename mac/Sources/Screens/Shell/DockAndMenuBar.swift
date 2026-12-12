@@ -35,8 +35,9 @@ import SwiftUI
     }
 
     /// The window opened. The app shows in the Dock. The first time, the
-    /// watcher starts and the core starts taking the Mac's events, and when the owner shows it there, the lamp goes in
-    /// the menu bar. `openWindow` brings the window to the front, opening it
+    /// watcher, the core's taking of the Mac's events and the notifications
+    /// start, and when the owner shows it there, the lamp goes in the menu
+    /// bar. `openWindow` brings the window to the front, opening it
     /// if it is closed.
     public func windowOpened(
         app: OwnersApp, showsLamp: Bool, openWindow: @escaping @MainActor () -> Void
@@ -48,6 +49,10 @@ import SwiftUI
         if watching == nil {
             watching = Task { await app.watcher.run() }
             Task { await app.followMacEvents() }
+            // The notifications, too, follow the service with the window
+            // closed, and a click opens it.
+            Task { await app.alerting.run() }
+            Task { await app.followFront() }
         }
         guard showsLamp, lamp == nil else { return }
         // The panel is empty in the base; what it shows is drawn into it
