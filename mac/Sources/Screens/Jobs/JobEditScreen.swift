@@ -1,5 +1,6 @@
 // Editing a job: the same settings as a new job's form, filled in from the
-// job, its check, "Rehearse", and "Remove this job". Saving drafts the change,
+// job, its limits and less used settings on pages of their own, its check,
+// "Rehearse", and "Remove this job". Saving drafts the change,
 // which is long work in the service; once the draft is ready the page turns
 // into its review. A job that changes in the service while the owner edits it
 // fills the form in again, and the page says so.
@@ -16,6 +17,7 @@ struct JobEditScreen: View {
     let job: JobId
     @State private var flow: JobsFormFlow
     @State private var removal: JobRemoval
+    @State private var part: JobEditPart
 
     static let line = ViewLine(route: .jobEdit) { route, _, context in
         guard case .jobEdit(let job) = route else { return AnyView(EmptyView()) }
@@ -38,6 +40,11 @@ struct JobEditScreen: View {
         _flow = State(initialValue: flow)
         _removal = State(
             initialValue: JobRemoval(job: job, acts: context.acts, navigation: context.navigation))
+        var seeded: JobEditPart?
+        if case .string(let name) = context.local[JobEditPart.seed] {
+            seeded = JobEditPart(rawValue: name)
+        }
+        _part = State(initialValue: seeded ?? .form)
     }
 
     var body: some View {
@@ -58,7 +65,18 @@ struct JobEditScreen: View {
                 if case .review(let draft) = flow.stage {
                     JobFormReviewView(flow: flow, draft: draft, context: context, words: .change)
                 } else {
-                    JobEditView(flow: flow, removal: removal, job: answer.job, context: context)
+                    switch part {
+                    case .form:
+                        JobEditView(
+                            flow: flow, removal: removal, job: answer.job, context: context,
+                            open: { part = $0 })
+                    case .more:
+                        JobMoreView(flow: flow, job: answer.job) { part = .form }
+                    case .limits:
+                        JobUseView(flow: flow, job: answer.job, context: context) {
+                            part = .form
+                        }
+                    }
                 }
             }
         }
@@ -86,6 +104,8 @@ private struct JobEditView: View {
     let removal: JobRemoval
     let job: Job
     let context: ScreenContext
+    /// Opens one of the pages under this one.
+    let open: (JobEditPart) -> Void
 
     private var name: JobsLine { JobsLine([.record(RecordText(job.id.rawValue))]) }
 
@@ -101,12 +121,25 @@ private struct JobEditView: View {
                 Notice(JobEditWords.cannotEdit)
             }
             JobFormFields(flow: flow) {
+                if let limits = flow.values.limits {
+                    SettingsRow(title: { Text(verbatim: JobEditWords.limits.text) }) {
+                        TextLink(jobsLimitsWords(limits)) { open(.limits) }
+                    }
+                }
                 if context.opens(.jobCheck(job.id)) {
                     SettingsRow(title: { Text(verbatim: JobsWords.itsCheck.text) }) {
                         TextLink(JobEditWords.open) {
                             context.navigation.open(.jobCheck(job.id))
                         }
                     }
+                }
+            }
+            SettingsGroup {
+                SettingsRow(
+                    title: { Text(verbatim: JobEditPartsWords.moreOptions.text) },
+                    detail: { Text(verbatim: JobEditWords.moreDetail.text) }
+                ) {
+                    TextLink(JobEditWords.open) { open(.more) }
                 }
             }
             JobFormDraftingView(stage: flow.stage)
@@ -150,6 +183,9 @@ enum JobEditWords {
     static let cannotEdit: AppWords =
         "Its words came cut, so the form cannot hold them whole. Change it in the jobs file."
     static let open: AppWords = "Open"
+    static let limits: AppWords = "Limits for one run"
+    static let moreDetail: AppWords =
+        "How much it tells you, how long a question waits, account tools, a repository"
     static let save: AppWords = "Save"
     static let rehearse: AppWords = "Rehearse"
     static let remove: AppWords = "Remove this job"

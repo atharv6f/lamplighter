@@ -70,3 +70,55 @@ public func jobsFormWhen(_ schedule: JobsFormSchedule) -> JobsLine {
         return JobsLine(jobsDays(days)) + " at " + jobsList(shown)
     }
 }
+
+/// The choices, with the value the form holds added in its own words when
+/// none of them is it, so a job's own setting never shows as nothing.
+public func jobsChoices<Value>(
+    _ choices: [JobsChoice<Value>], holding value: Value, words: (Value) -> AppWords
+) -> [JobsChoice<Value>] {
+    guard jobsChosen(value, in: choices) == nil else { return choices }
+    return choices + [JobsChoice(words: words(value), value: value)]
+}
+
+/// When a job tells the owner about a run.
+public let jobsTellingChoices: [JobsChoice<Telling?>] = [
+    JobsChoice(words: "The usual", value: nil),
+    JobsChoice(words: "After every run", value: .always),
+    JobsChoice(words: "Only news or a problem", value: .newsOrProblem),
+]
+
+/// How long a run waits on a question before it closes.
+public let jobsWaitChoices: [JobsChoice<Int?>] =
+    [JobsChoice(words: "The usual", value: nil)]
+    + [1, 12, 24, 72].map { JobsChoice(words: jobsHours($0), value: $0) }
+
+/// "1 hour", "12 hours".
+public func jobsHours(_ hours: Int) -> AppWords {
+    countWords(hours) + (hours == 1 ? " hour" : " hours")
+}
+
+/// How many steps one run may take.
+public let jobsStepsChoices: [JobsChoice<Int>] = [10, 20, 40, 80, 160].map {
+    JobsChoice(words: jobsSteps($0), value: $0)
+}
+
+/// "1 step", "40 steps".
+public func jobsSteps(_ steps: Int) -> AppWords {
+    countWords(steps) + (steps == 1 ? " step" : " steps")
+}
+
+/// How long one run may take, in seconds.
+public let jobsSecondsChoices: [JobsChoice<Int>] = [60, 300, 600, 1200, 2400, 3600].map {
+    JobsChoice(words: jobsTook(seconds: $0), value: $0)
+}
+
+/// How much one run may cost.
+public let jobsCostChoices: [JobsChoice<Money>] = [50_000, 250_000, 1_000_000, 5_000_000].map {
+    JobsChoice(words: moneyWords($0), value: $0)
+}
+
+/// A catch-up the list does not hold: "Run up to 6 hours late". The list
+/// holds the usual and no catch-up at all.
+public func jobsCatchUp(_ hours: Int?) -> AppWords {
+    "Run up to " + jobsHours(hours ?? 0) + " late"
+}
