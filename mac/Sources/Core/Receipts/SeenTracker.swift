@@ -45,7 +45,10 @@ public enum RowPlace: Sendable, Equatable {
 @MainActor public final class SeenTracker {
     private let clock: any Clock
     private let told: @MainActor (OutId, Source) -> Void
-    private var drawn: [SeenKey: DrawnRow] = [:]
+    /// Each page's rows, kept apart, so a page that leaves drops only its
+    /// own: SwiftUI promises no order between the old page's leaving and
+    /// the new page's first rows.
+    private var drawnBy: [AnyHashable: [SeenKey: DrawnRow]] = [:]
     private var windowCanBeSeen = false
     private var displayAwake = true
     private var unlocked = true
@@ -66,11 +69,21 @@ public enum RowPlace: Sendable, Equatable {
         self.told = seen
     }
 
-    /// The rows with an `out_id` on screen now: every one of them, each time
-    /// the rows on screen change.
-    public func rowsOnScreen(_ rows: [DrawnRow]) {
-        drawn = Dictionary(rows.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+    /// The rows with an `out_id` that a page has on screen now: every one of
+    /// them, each time they change, and none once the page leaves. The key
+    /// is the page's own, such as the identity of an object it holds; the
+    /// rows of every page count together.
+    public func rowsOnScreen(_ rows: [DrawnRow], drawnBy page: AnyHashable) {
+        let own = Dictionary(rows.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        drawnBy[page] = own.isEmpty ? nil : own
         lookAgain()
+    }
+
+    /// The rows of every page, a row two pages draw once.
+    private var drawn: [SeenKey: DrawnRow] {
+        drawnBy.values.reduce(into: [:]) { all, own in
+            all.merge(own, uniquingKeysWith: { first, _ in first })
+        }
     }
 
     /// Something happened to the Mac or to the window.
