@@ -14,6 +14,8 @@ public enum PageWidth: CGFloat, Sendable {
     case regular = 720
     /// A wider column, for a page that sets a table side by side.
     case wide = 820
+    /// The widest column, for a board that sets its columns side by side.
+    case board = 1120
 }
 
 /// A page outside the chat with only its content: the frame's room and
@@ -38,8 +40,10 @@ public struct PlainPage<Content: View>: View {
 /// A page outside the chat, in the canvas's fixed order: perhaps the way
 /// back, the title with at most one action, perhaps a lead line, then the
 /// page's lists. A panel may stand at its right.
-public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Panel: View>: View {
-    let title: AppWords
+public struct PlacePage<
+    Title: View, Back: View, Action: View, Lead: View, Content: View, Panel: View
+>: View {
+    let title: Title
     let width: PageWidth
     let back: Back
     let action: Action
@@ -47,10 +51,11 @@ public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Pan
     let content: Content
     let panel: Panel
 
-    /// The page. Any of the way back, the action, the lead line and the
-    /// panel may be left out.
+    /// The page, with a title that is a record's text: the view draws it in
+    /// the role `pageTitle`. Any of the way back, the action, the lead line
+    /// and the panel may be left out.
     public init(
-        _ title: AppWords,
+        @ViewBuilder title: () -> Title,
         width: PageWidth = .regular,
         @ViewBuilder back: () -> Back = { EmptyView() },
         @ViewBuilder action: () -> Action = { EmptyView() },
@@ -58,7 +63,7 @@ public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Pan
         @ViewBuilder panel: () -> Panel = { EmptyView() },
         @ViewBuilder content: () -> Content
     ) {
-        self.title = title
+        self.title = title()
         self.width = width
         self.back = back()
         self.action = action()
@@ -100,10 +105,42 @@ public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Pan
     }
 
     private var heading: some View {
-        Text(verbatim: title.text)
+        title.accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension PlacePage where Title == PageTitle {
+    /// The page, titled with the app's own words. Any of the way back, the
+    /// action, the lead line and the panel may be left out.
+    public init(
+        _ title: AppWords,
+        width: PageWidth = .regular,
+        @ViewBuilder back: () -> Back = { EmptyView() },
+        @ViewBuilder action: () -> Action = { EmptyView() },
+        @ViewBuilder lead: () -> Lead = { EmptyView() },
+        @ViewBuilder panel: () -> Panel = { EmptyView() },
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(
+            title: { PageTitle(title) }, width: width, back: back, action: action, lead: lead,
+            panel: panel, content: content)
+    }
+}
+
+/// A page's title in the app's own words.
+public struct PageTitle: View {
+    let words: AppWords
+
+    /// The title.
+    public init(_ words: AppWords) {
+        self.words = words
+    }
+
+    /// The words in the page title's style.
+    public var body: some View {
+        Text(verbatim: words.text)
             .textStyle(.pageTitle)
             .foregroundStyle(Palette.ink)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 

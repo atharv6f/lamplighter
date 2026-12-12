@@ -16,8 +16,10 @@ public enum Route: Sendable, Hashable {
     case chat(SessionId)
     case runStep(SessionId, RunId, ItemId)
     case runChanges(SessionId, RunId)
+    case runDetails(SessionId, RunId)
     case undoPlan(SessionId, RunId)
     case folder(FolderId)
+    case leaveSafeMode
     // Activity.
     case activity
     case activityMissed
@@ -30,7 +32,8 @@ public enum Route: Sendable, Hashable {
     case jobEdit(JobId)
     case jobCheck(JobId)
     case jobRehearse(JobId)
-    case jobForm
+    /// The form for a new job, or for the draft named, to review it again.
+    case jobForm(draft: String?)
     // Memory and connections.
     case memory
     case memoryFact(MemoryId)
@@ -39,26 +42,31 @@ public enum Route: Sendable, Hashable {
     case connector(server: String)
     case sites
     case repos
+    /// The form that adds a repository, or that edits the one named.
+    case repoForm(name: String?)
     case copies
     case copyChanges(WorkspaceId)
     // Skills and improvement.
     case skills
     case skill(SkillName)
     case newSkill
-    case candidate(SkillName)
+    case candidate(ConfigId)
     case improvement
     case configs
     case experiments
     // Status.
     case status
     case notices
+    case keepHere
     // Settings.
     case settings(SettingsPage)
     // Developer.
     case developer
     case recordSent(RunId)
-    case recordCompare
-    case rerun(RunId)
+    /// Two runs side by side; with none named, the page lets the owner pick.
+    case recordCompare(first: RunId?, second: RunId?)
+    /// A run asked again from one of its steps, by its number from 1.
+    case rerun(RunId, step: Int)
     case words
     case killTests
     case parts
@@ -72,23 +80,64 @@ public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
 }
 
 /// A page of the settings.
-public enum SettingsPage: String, Sendable, Hashable, CaseIterable {
+public enum SettingsPage: Sendable, Hashable, CaseIterable {
     case general, models, modelTest, permissions, ruleTry, usage, limits, privacy
-    case privacyLeft, protections, signedConfirmation, secrets, phone, developer
+    case privacyLeft, protections, signedConfirmation, secrets
+    /// The form that saves a secret: for the one named, whose saved value it
+    /// replaces, or with none picked yet.
+    case secretAdd(name: String?)
+    case phone, developer
+
+    /// Every page, the secret's form with none picked.
+    public static let allCases: [SettingsPage] = [
+        .general, .models, .modelTest, .permissions, .ruleTry, .usage, .limits, .privacy,
+        .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil), .phone,
+        .developer,
+    ]
 }
 
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, runStep, runChanges, undoPlan, folder
+    case search, chat, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
     case activity, activityMissed, questionHistory, audit
     case jobs, jobsDay, job, jobEdit, jobCheck, jobRehearse, jobForm
-    case memory, memoryFact, memoryTest, connections, connector, sites, repos, copies, copyChanges
+    case memory, memoryFact, memoryTest, connections, connector, sites, repos, repoForm, copies
+    case copyChanges
     case skills, skill, newSkill, candidate, improvement, configs, experiments
-    case status, notices
-    case settings
+    case status, notices, keepHere
+    // Each settings page has a name of its own, so one page can have its own
+    // line, with its own needs, in the area that draws it.
+    case settingsGeneral, settingsModels, settingsModelTest, settingsPermissions
+    case settingsRuleTry, settingsUsage, settingsLimits, settingsPrivacy, settingsPrivacyLeft
+    case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
+    case settingsPhone, settingsDeveloper
     case developer, recordSent, recordCompare, rerun, words, killTests, parts, machinery
     case safetyRecord
+}
+
+extension SettingsPage {
+    /// The page's route name. The switch has no default, so a new page
+    /// without a name does not build.
+    public var routeName: RouteName {
+        switch self {
+        case .general: .settingsGeneral
+        case .models: .settingsModels
+        case .modelTest: .settingsModelTest
+        case .permissions: .settingsPermissions
+        case .ruleTry: .settingsRuleTry
+        case .usage: .settingsUsage
+        case .limits: .settingsLimits
+        case .privacy: .settingsPrivacy
+        case .privacyLeft: .settingsPrivacyLeft
+        case .protections: .settingsProtections
+        case .signedConfirmation: .settingsSignedConfirmation
+        case .secrets: .settingsSecrets
+        case .secretAdd: .settingsSecretAdd
+        case .phone: .settingsPhone
+        case .developer: .settingsDeveloper
+        }
+    }
 }
 
 extension Route {
@@ -103,8 +152,10 @@ extension Route {
         case .chat: .chat
         case .runStep: .runStep
         case .runChanges: .runChanges
+        case .runDetails: .runDetails
         case .undoPlan: .undoPlan
         case .folder: .folder
+        case .leaveSafeMode: .leaveSafeMode
         case .activity: .activity
         case .activityMissed: .activityMissed
         case .questionHistory: .questionHistory
@@ -123,6 +174,7 @@ extension Route {
         case .connector: .connector
         case .sites: .sites
         case .repos: .repos
+        case .repoForm: .repoForm
         case .copies: .copies
         case .copyChanges: .copyChanges
         case .skills: .skills
@@ -134,7 +186,8 @@ extension Route {
         case .experiments: .experiments
         case .status: .status
         case .notices: .notices
-        case .settings: .settings
+        case .keepHere: .keepHere
+        case .settings(let page): page.routeName
         case .developer: .developer
         case .recordSent: .recordSent
         case .recordCompare: .recordCompare

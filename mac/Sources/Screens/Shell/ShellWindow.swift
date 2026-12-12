@@ -93,7 +93,8 @@ public struct ShellWindow: View {
                 ShellBands(
                     bands: shellBands(
                         state: frame.state, source: frame.shell, store: frame.source.store),
-                    zone: frame.zone, navigation: frame.navigation, actions: actions)
+                    zone: frame.zone, navigation: frame.navigation, actions: actions,
+                    opens: opens)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

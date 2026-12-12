@@ -65,7 +65,7 @@ extension Route {
     var session: SessionId? {
         switch self {
         case .chat(let session), .runStep(let session, _, _), .runChanges(let session, _),
-            .undoPlan(let session, _):
+            .runDetails(let session, _), .undoPlan(let session, _):
             session
         default: nil
         }

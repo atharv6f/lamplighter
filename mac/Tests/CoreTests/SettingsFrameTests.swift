@@ -19,6 +19,7 @@ import Testing
     #expect(SettingsPage.ruleTry.entry == .permissions)
     #expect(SettingsPage.limits.entry == .privacy)
     #expect(SettingsPage.signedConfirmation.entry == .privacy)
+    #expect(SettingsPage.secretAdd(name: "anthropic").entry == .privacy)
 }
 
 @Test func aPageReachedFromAnotherGoesBackToIt() {
@@ -28,7 +29,7 @@ import Testing
     #expect(
         back.map(\.0) == [
             .modelTest, .ruleTry, .limits, .privacyLeft, .protections, .signedConfirmation,
-            .secrets,
+            .secrets, .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
         // A page goes back to a page of its own entry, never across.
@@ -36,10 +37,14 @@ import Testing
         #expect(from != page)
         if let entry = SettingsEntry.allCases.first(where: { $0.page == from }) {
             #expect(words == entry.words)
+        } else if from == .protections {
+            #expect(words == "How you are protected")
         } else {
-            #expect(from == .protections && words == "How you are protected")
+            #expect(from == .secrets && words == "Secrets")
         }
     }
+    // The form goes back to the secrets whichever secret it was opened on.
+    #expect(SettingsPage.secretAdd(name: "anthropic").reachedFrom?.page == .secrets)
 }
 
 @Test func theMenuMarksThePagesEntryAndDisablesWhatTheGateRefuses() {
@@ -50,10 +55,30 @@ import Testing
     #expect(settingsMenuState(page: .developer) { _ in true }.closed.isEmpty)
 }
 
-@Test func everySettingsPageOpensOnAServiceThatListsTheSettings() {
+@Test func eachSettingsPageHasARouteNameOfItsOwn() {
+    let names = SettingsPage.allCases.map(\.routeName)
+    #expect(Set(names).count == SettingsPage.allCases.count)
+    for page in SettingsPage.allCases {
+        #expect(Route.settings(page).name == page.routeName)
+    }
+    // Whichever secret the form is opened on, it is one page.
+    #expect(Route.settings(.secretAdd(name: "anthropic")).name == .settingsSecretAdd)
+}
+
+@Test func eachSettingsPageOpensOnAServiceThatListsTheSettings() {
     let everyRoute = Set(RouteName.allCases)
-    #expect(
-        gate(.settings, lines: areaLines, offered: ["settings"], built: everyRoute)
-            == .opens(parts: []))
-    #expect(gate(.settings, lines: areaLines, offered: ["link"], built: everyRoute) == .needsNewer)
+    for page in SettingsPage.allCases where page != .signedConfirmation {
+        #expect(
+            gate(page.routeName, lines: areaLines, offered: ["settings"], built: everyRoute)
+                == .opens(parts: []), "\(page)")
+        #expect(
+            gate(page.routeName, lines: areaLines, offered: ["link"], built: everyRoute)
+                == .needsNewer, "\(page)")
+    }
+}
+
+@Test func theSignedConfirmationsPageIsLeftToItsOwnArea() {
+    let own = { (line: RouteLine) in line.route == .settingsSignedConfirmation }
+    #expect(areaLines.routes.filter(own) == SignedConfirmationRoutes.lines.filter(own))
+    #expect(!SettingsRoutes.lines.contains(where: own))
 }

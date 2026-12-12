@@ -15,7 +15,8 @@
       "folders",
       "jobs",
       "models",
-      "notices"
+      "notices",
+      "privacy"
     ],
     "limits": {
       "frame_bytes": 1048576,

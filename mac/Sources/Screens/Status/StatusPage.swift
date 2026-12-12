@@ -1,9 +1,9 @@
 // The status page: the heading and since when, the programs the service
 // needs with whether each answers, the heartbeat, a row with the day's use
-// that opens the usage settings, and the latest notices with the link to
-// all of them. It is drawn from the store's status, which the watch keeps
-// current; the page also holds `status.get`, and the notices' first page
-// while the service lists them.
+// that opens the usage settings, the latest notices with the link to all of
+// them, and the keep-here switch. It is drawn from the store's status, which
+// the watch keeps current; the page also holds `status.get`, and the
+// notices' first page while the service lists them.
 
 import Core
 import Design
@@ -14,10 +14,19 @@ import Words
 /// The status page.
 struct StatusPage: View {
     let context: ScreenContext
+    @State private var keepSwitch: KeepHereSwitch
 
-    /// The route's view line.
+    /// The route's view line. A new source gets a page of its own, since its
+    /// act runner is another.
     static let line = ViewLine(route: .status) { _, _, context in
-        AnyView(StatusPage(context: context))
+        AnyView(StatusPage(context: context).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext) {
+        self.context = context
+        // Made here so the first frame has its act; SwiftUI keeps the first.
+        _keepSwitch = State(
+            initialValue: KeepHereSwitch(acts: context.acts, loader: context.source.loader))
     }
 
     var body: some View {
@@ -29,7 +38,7 @@ struct StatusPage: View {
                     state: statusState(
                         status, notices: noticesNewestFirst(source.store), reads: reads,
                         now: context.now(), zone: context.zone),
-                    context: context)
+                    keepSwitch: keepSwitch, context: context)
             } else {
                 StatusNotHeld(read: source.loader.state(Calls.statusGet, StatusGetParams())) {
                     Task { await source.loader.tryAgain(Calls.statusGet, StatusGetParams()) }
@@ -43,6 +52,7 @@ struct StatusPage: View {
 /// The page once a status is held.
 private struct StatusContent: View {
     let state: StatusState
+    let keepSwitch: KeepHereSwitch
     let context: ScreenContext
 
     var body: some View {
@@ -75,11 +85,51 @@ private struct StatusContent: View {
             if let notices = state.notices {
                 LatestNotices(notices: notices, context: context)
             }
+            // Only where its page opens: switching off is done there.
+            if context.opens(.keepHere) {
+                KeepHereRow(card: state.keepHere, keepSwitch: keepSwitch, context: context)
+            }
         }
     }
 
     @ViewBuilder private var todayDetail: some View {
         if let detail = state.today.detail { Phrase(detail, .itemDetail) }
+    }
+}
+
+/// The keep-here switch, a row that opens its page. Switched on, it is
+/// sent; switched off, it opens the page, which shows what would go on.
+private struct KeepHereRow: View {
+    let card: KeepHereCard
+    let keepSwitch: KeepHereSwitch
+    let context: ScreenContext
+
+    var body: some View {
+        SettingsCard {
+            SettingsLinkRow(
+                title: { Phrase(KeepHereWords.title, .itemTitle) },
+                detail: { Phrase(card.line, .itemDetail) },
+                control: {
+                    Toggle(isOn: switchedTo) { Text(verbatim: KeepHereWords.title.text) }
+                        .toggleStyle(.canvasSwitch)
+                        .disabled(!(keepSwitch.control?.state.isAtAnEnd ?? false))
+                },
+                action: { context.navigation.open(.keepHere) })
+        }
+        if let control = keepSwitch.control {
+            KeepHereAfter(keepSwitch: keepSwitch, control: control, zone: context.zone)
+        }
+    }
+
+    /// The switch shows what the status says.
+    private var switchedTo: Binding<Bool> {
+        Binding(
+            get: { card.on },
+            set: { on in
+                Task {
+                    await keepSwitch.switchedAway(to: on) { context.navigation.open($0) }
+                }
+            })
     }
 }
 
@@ -142,7 +192,7 @@ private struct StatusNoticeRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             When(notice.when)
-            MarkedTextView(notice.text, role: .notice, outsideLabel: ShellWords.fromOutside)
+            MarkedTextView(notice.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
