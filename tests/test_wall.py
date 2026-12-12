@@ -994,3 +994,34 @@ def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
             listener.accept()
     finally:
         listener.close()
+
+
+_OWN_TERMINAL = """
+import os, termios
+screen, child = os.openpty()
+termios.tcgetattr(child)
+os.write(child, b"hi")
+assert os.read(screen, 2) == b"hi"
+"""
+
+
+def test_a_coding_wall_opens_a_terminal_of_its_own(place: Place) -> None:
+    assert walled_python(place, coding_wall(place), "-c", _OWN_TERMINAL) == 0
+
+
+def test_a_coding_wall_opens_no_terminal_made_outside_it(place: Place) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    write_to = (
+        "import os, sys; os.write(os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY), b'hi')"
+    )
+    try:
+        os.set_blocking(screen, False)
+        ran = walled_python(place, coding_wall(place), "-c", write_to, name)
+        assert ran not in (0, None)
+        with pytest.raises(BlockingIOError):
+            os.read(screen, 2)
+    finally:
+        os.close(screen)
+        os.close(child)

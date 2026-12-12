@@ -22,6 +22,13 @@ def wall(*frozen: FrozenPath, loopback: tuple[int, ...] | None = None) -> Coding
     return CodingWall(frozen, loopback, MARKER)
 
 
+# A walled process may open a terminal of its own, and no other.
+TERMINAL = [
+    "(allow pseudo-tty)",
+    '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))',
+    "(allow file-read* file-write* file-ioctl",
+    '  (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
+]
 # The rules every coding wall has, before those its frozen paths and
 # loopback add.
 FIRST = [
@@ -30,6 +37,7 @@ FIRST = [
     f'(allow network-outbound (remote unix-socket (subpath "{WORK}")))',
     f'(allow network-bind (local unix-socket (subpath "{SCRATCH}")))',
     f'(allow network-outbound (remote unix-socket (subpath "{SCRATCH}")))',
+    *TERMINAL,
 ]
 
 
@@ -46,13 +54,20 @@ def rules(*frozen: FrozenPath, loopback: tuple[int, ...] | None = None) -> list[
     return found[len(FIRST) :]
 
 
-def test_the_marker_and_its_twin_alone_are_opened_to_reads() -> None:
+def test_the_marker_its_twin_and_new_terminals_alone_are_opened_to_reads() -> None:
     reads = [line for line in all_rules() if "file-read" in line]
-    assert reads == [FIRST[0]]
+    assert reads == [FIRST[0], TERMINAL[1], TERMINAL[2]]
 
 
-def test_unix_sockets_are_opened_in_the_two_folders_alone() -> None:
+def test_unix_sockets_and_new_terminals_alone_are_opened() -> None:
     assert all_rules() == FIRST
+
+
+def test_a_terminal_opens_only_with_the_mark_of_one_made_in_the_wall() -> None:
+    terminal = all_rules()[-2:]
+    assert terminal[1].count("(require-all") == 1
+    assert '(extension "com.apple.sandbox.pty")' in terminal[1]
+    assert not any("ttys" in line for line in all_rules() if line not in terminal)
 
 
 def test_a_frozen_file_and_folder_are_closed_to_writes() -> None:

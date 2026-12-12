@@ -1,7 +1,8 @@
 """What a coding session's wall adds to a profile: frozen paths, sockets, a marker.
 
 A copy's protected files can be read and not changed, its commands may
-serve and reach unix sockets in their own two folders, the tests may use
+serve and reach unix sockets in their own two folders and open a terminal
+of their own, the tests may use
 the Mac's own addresses but for the ports the harness serves on, and a
 marker file and its twin path, which only this wall may read, let the
 harness find its processes.
@@ -48,6 +49,7 @@ def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     marker, twin = _string(wall.marker), _string(marker_twin(wall.marker))
     lines = [f"(allow file-read* (literal {marker}) (literal {twin}))"]
     lines.extend(_socket_rules(roots))
+    lines.extend(_TERMINAL_RULES)
     lines.extend(_frozen_rule(rule, roots[0]) for rule in wall.frozen)
     lines.extend(
         f"(deny file-write-create file-write-unlink (literal {_string(folder)}))"
@@ -83,6 +85,20 @@ def _socket_rules(roots: Sequence[str]) -> list[str]:
             f"(allow network-outbound (remote unix-socket (subpath {folder})))"
         )
     return lines
+
+
+# A test suite may open a terminal of its own, a pty, to drive a program
+# that reads keys. The Mac's kernel marks each pty a walled process opens
+# with an extension, and only those open: the terminals you type in were
+# made outside, have none, and stay shut to reads, writes and their
+# controls. These are the base policy Codex ships for a terminal, less its
+# rule that lets any terminal's controls be used.
+_TERMINAL_RULES = (
+    "(allow pseudo-tty)",
+    '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))',
+    "(allow file-read* file-write* file-ioctl",
+    '  (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
+)
 
 
 def _frozen_rule(rule: FrozenPath, work: str) -> str:
