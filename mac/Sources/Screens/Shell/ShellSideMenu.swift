@@ -39,7 +39,9 @@ struct ShellSideMenu: View {
             }
         } chats: {
             if state.showsChats || state.showsFolders {
-                SideHeading(ShellWords.chats)
+                SideHeading(ShellWords.chats) {
+                    PartsHost(kind: .sideChatsHeading, plugged: parts, context: context)
+                }
                 // Rows another area plugs in above the chats, such as the
                 // naming field of a new folder.
                 PartsHost(kind: .sideFolders, plugged: parts, context: context)
