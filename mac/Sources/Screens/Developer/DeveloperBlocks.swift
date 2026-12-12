@@ -27,7 +27,7 @@ struct DeveloperBack: View {
 
 /// A read's answer drawn by the page, nothing while it loads, and the line
 /// that it could not be read with "Try again" when it failed.
-struct DeveloperReadView<Value, Content: View>: View {
+struct DeveloperReadView<Value: Sendable, Content: View>: View {
     let state: ReadState<Value>
     let tryAgain: @MainActor () -> Void
     let content: (Value) -> Content
