@@ -1,0 +1,46 @@
+// A moment near today, as the jobs pages say it: "15:00" today, "tomorrow
+// 14:15", "Monday 09:00" within the week, "next Wednesday 09:00" a week on,
+// and the date after that. Days are the owner's, in the owner's zone, never
+// the Mac's.
+
+import Foundation
+import LinkRecords
+import Words
+
+/// A moment, said by how far its day is from today's.
+public func jobsWhen(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
+    let time = clockTime(moment, in: zone)
+    switch jobsDaysApart(from: now, to: moment, in: zone) {
+    case 0: return time
+    case 1: return "tomorrow " + time
+    case -1: return "yesterday " + time
+    case 2...6: return jobsWeekdayName(moment, in: zone) + " " + time
+    case 7: return "next " + jobsWeekdayName(moment, in: zone) + " " + time
+    default: return dayAndTime(moment, in: zone)
+    }
+}
+
+/// How many of the owner's days lie between two moments: 0 on the same
+/// day, 1 for the next day, -1 for the day before.
+func jobsDaysApart(from start: Date, to end: Date, in zone: DrawingZone) -> Int {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone.zone
+    let first = calendar.startOfDay(for: start)
+    let second = calendar.startOfDay(for: end)
+    return calendar.dateComponents([.day], from: first, to: second).day ?? 0
+}
+
+/// The day of the week in full: "Wednesday".
+private func jobsWeekdayName(_ moment: Date, in zone: DrawingZone) -> AppWords {
+    let names: [AppWords] = [
+        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    ]
+    return names[jobsWeekdayIndex(moment, in: zone)]
+}
+
+/// The day of the week from 0 for Sunday to 6 for Saturday.
+private func jobsWeekdayIndex(_ moment: Date, in zone: DrawingZone) -> Int {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone.zone
+    return calendar.component(.weekday, from: moment) - 1
+}
