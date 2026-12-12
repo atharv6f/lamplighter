@@ -996,10 +996,12 @@ def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
         listener.close()
 
 
+# A program that reads keys sets its terminal's mode and size.
 _OWN_TERMINAL = """
-import os, termios
+import fcntl, os, struct, termios
 screen, child = os.openpty()
-termios.tcgetattr(child)
+termios.tcsetattr(child, termios.TCSANOW, termios.tcgetattr(child))
+fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
 os.write(child, b"hi")
 assert os.read(screen, 2) == b"hi"
 """
