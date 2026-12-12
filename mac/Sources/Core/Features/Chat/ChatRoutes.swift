@@ -4,8 +4,13 @@
 
 /// The chat area's lines.
 public enum ChatRoutes {
-    /// Its route lines.
-    public static let lines: [RouteLine] = []
+    /// Its route lines. A chat needs the link and the watch, whose stream
+    /// keeps its timeline current, and the sessions, which hold it.
+    public static let lines = [
+        RouteLine(
+            route: .chat, screens: ["Chat", "ChatWorking", "ChatWaiting"],
+            needs: ["link", "watch", "sessions"])
+    ]
     /// Its part lines.
     public static let parts: [PartLine] = []
 }
