@@ -88,6 +88,23 @@ public enum ActivityWords {
     public static let pause: AppWords = "Pause"
     /// The link at a drawer's foot to the job's own page.
     public static let openJob: AppWords = "Open the job"
+    /// The same, to a chat's page.
+    public static let openChat: AppWords = "Open the chat"
+    /// The acts on a run that could not be checked.
+    public static let markSeen: AppWords = "Mark as seen"
+    /// The same.
+    public static let runAgain: AppWords = "Run it again"
+    /// The question the owner answers once for a run, for the audit.
+    public static let wasItRight: AppWords = "Was it right?"
+    /// Its answers.
+    public static let right: AppWords = "Right"
+    /// The same.
+    public static let wrong: AppWords = "Wrong"
+    /// What each act does to a run that could not be checked.
+    public static let uncheckedNote: AppWords =
+        "Mark as seen moves it to Done as \"Not checked. Seen by you\", never as passed. "
+        + "Run it again starts a new run. A label counts in the audit. "
+        + "Opening it alone moves nothing."
     /// What VoiceOver says for a drawer's close control.
     public static let closeDrawer: AppWords = "Close"
 

@@ -116,10 +116,9 @@ private struct ActivityColumnView: View {
     private func opens(_ card: ActivityBoardCard) -> Bool {
         switch card.opens {
         case .route(let route): context.opens(route)
-        case .dueTime: true
-        // The run's drawer and the question's page come with their own
-        // screens.
-        case .unchecked, .question, .nothing: false
+        case .dueTime, .unchecked: true
+        // The question's page comes with its own screen.
+        case .question, .nothing: false
         }
     }
 }
