@@ -264,12 +264,11 @@ private struct ConnectorReviewView: View {
                     Button {
                         context.navigation.back()
                     } label: {
-                        MemoryLineText(
-                            [
+                        Text(
+                            MemoryLineText.drawn([
                                 .words("Keep "), .record(RecordText(page.server)),
                                 .words(" held back"),
-                            ],
-                            role: .itemTitle)
+                            ]))
                     }
                     .buttonStyle(.canvas(.line))
                 }
