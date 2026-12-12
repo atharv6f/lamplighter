@@ -114,7 +114,7 @@ private struct PartsPointRow: View {
                     HStack(spacing: 0) {
                         Phrase(PartsWords.builtIn, .itemDetail)
                         RecordTextView(point.part, role: .itemDetail)
-                        Phrase(". " + point.tests, .itemDetail)
+                        Phrase(". \(point.tests)", .itemDetail)
                     }
                 }
             } trailing: {
