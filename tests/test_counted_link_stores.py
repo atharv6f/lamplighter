@@ -64,6 +64,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     assert run(operations.fail_running(LATER)) == 0
     assert run(operations.get("op-1")) is not None
     assert run(operations.all()) != ()
+    assert run(operations.drop_ended_before(AT)) == 0
     assert run(folders.all()) == ()
     assert proofs.signed("key", made_up_signature("key", "yes"), "yes")
     connection.close()
@@ -75,6 +76,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
         "operations.progress": ("operations.progress",),
         "operations.end": ("operations.end",),
         "operations.fail_running": ("operations.fail_running",),
+        "operations.drop_ended_before": ("operations.drop_ended_before",),
         "operations.get": (),
         "operations.all": (),
         "folders.all": (),

@@ -30,7 +30,7 @@ def with_phoenix(url: str) -> Config:
 
 def test_the_settings_name_the_traces_store_s_port_and_each_local_model_s() -> None:
     # The checked-in settings: Phoenix on 6006 and the local model on 9931.
-    assert ports_named(load_config(SETTINGS)) == {6006, 9931, *SCREEN_PORTS}
+    assert ports_named(load_config(SETTINGS), None) == {6006, 9931, *SCREEN_PORTS}
 
 
 @pytest.mark.parametrize(
@@ -46,11 +46,15 @@ def test_the_settings_name_the_traces_store_s_port_and_each_local_model_s() -> N
 def test_an_address_of_this_mac_names_its_port_or_its_scheme_s(
     url: str, port: int
 ) -> None:
-    assert port in ports_named(with_phoenix(url))
+    assert port in ports_named(with_phoenix(url), None)
+
+
+def test_your_trace_port_is_shut_beside_the_settings_file_s() -> None:
+    assert {6006, 7007} <= ports_named(load_config(SETTINGS), 7007)
 
 
 def test_an_address_elsewhere_names_no_port() -> None:
-    assert ports_named(with_phoenix("https://traces.example:7003")) == {
+    assert ports_named(with_phoenix("https://traces.example:7003"), None) == {
         9931,
         *SCREEN_PORTS,
     }
@@ -59,7 +63,7 @@ def test_an_address_elsewhere_names_no_port() -> None:
 def test_the_screen_s_ports_are_shut_while_it_is_off() -> None:
     config = load_config(SETTINGS)
     assert not config.screen.enabled
-    assert set(SCREEN_PORTS) <= ports_named(config)
+    assert set(SCREEN_PORTS) <= ports_named(config, None)
 
 
 LSOF_FIELDS = (
@@ -74,13 +78,13 @@ def test_each_name_line_of_lsof_gives_its_port() -> None:
 
 def test_the_ports_shut_are_the_named_and_the_listening_sorted() -> None:
     config = load_config(SETTINGS)
-    assert shut_ports(config, lambda: frozenset({4317, 5000})) == tuple(
+    assert shut_ports(config, None, lambda: frozenset({4317, 5000})) == tuple(
         sorted({4317, 5000, 6006, 9931, *SCREEN_PORTS})
     )
 
 
 def test_ports_that_cannot_be_read_give_no_loopback() -> None:
-    assert shut_ports(load_config(SETTINGS), lambda: None) is None
+    assert shut_ports(load_config(SETTINGS), None, lambda: None) is None
 
 
 def lsof_that(

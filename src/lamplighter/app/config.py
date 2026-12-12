@@ -140,7 +140,7 @@ class CheckSettings:
 
 @dataclass(frozen=True, slots=True)
 class ServiceSettings:
-    """What bounds the service in one UTC day, and which instance it is.
+    """What bounds the service in one day, and which instance it is.
 
     The caps are dollars on model calls, and runs. `instance` is `main`,
     yours, or `trial`, a second service with its own store, bot and launchd

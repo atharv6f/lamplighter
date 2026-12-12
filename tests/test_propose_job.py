@@ -70,7 +70,7 @@ def proposed(**fields: JsonValue) -> JsonObject:
 def tool(
     store: Path, zone: str | None = ZONE, ledger: InMemoryJobLedger | None = None
 ) -> JobProposals:
-    return JobProposals(store, zone, LIMITS, ledger or InMemoryJobLedger())
+    return JobProposals(store, lambda: zone, LIMITS, ledger or InMemoryJobLedger())
 
 
 def propose(made: JobProposals, arguments: JsonObject) -> ToolResult | Failure:
@@ -148,6 +148,17 @@ def test_with_no_zone_known_a_first_job_is_refused(tmp_path: Path) -> None:
     # A file that has its zone needs none known.
     (tmp_path / "jobs.toml").write_text(OLD)
     assert propose(tool(tmp_path, zone=None), proposed()) == saved("evening-walk")
+
+
+def test_a_first_job_takes_the_zone_known_when_it_is_written(
+    tmp_path: Path,
+) -> None:
+    # The tool is built before you set a zone, and reads it at the write.
+    zones: list[str | None] = [None]
+    made = JobProposals(tmp_path, lambda: zones[0], LIMITS, InMemoryJobLedger())
+    zones[0] = ZONE
+    assert propose(made, proposed()) == saved("evening-walk")
+    assert jobs_in(tmp_path).zone == ZONE
 
 
 def test_an_id_used_before_is_refused(tmp_path: Path) -> None:

@@ -1,31 +1,46 @@
 """The running service serves the owner link on its socket, and ends on its faults."""
 
 import asyncio
+import dataclasses
 import itertools
 import time
 from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
-from lamplighter.app.owner import OWNER_FILE
+from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.link import status_record
-from lamplighter.ports import Failure, owner_wire
-from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports import (
+    ActChange,
+    Failure,
+    HealthCheck,
+    OperationStart,
+    TraceSink,
+    owner_wire,
+)
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal, Watch
 from lamplighter.ports.owner_records import (
+    CollectionSignal,
     LinkHelloReturns,
+    OperationGetReturns,
     OwnerFacts,
     QueueSignal,
     Signal,
     StatusGetReturns,
     StatusSignal,
     WaitingSignal,
+    WatchSignalParams,
 )
+from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.greeted import HELLO
@@ -105,10 +120,53 @@ def test_the_service_says_hello_serves_its_status_and_a_bad_call_ends_nothing(
     hello, states, code = asyncio.run(scene(served(short_tmp)))
     assert code == 0
     assert hello.role == "service"
-    assert hello.capabilities == ("link",)
+    assert hello.capabilities == ("link", "watch", "notices", "operations")
     assert hello.owner == OwnerFacts(zone=ZONE, phone_paired=True)
     assert hello.code_revision == REVISION
     assert set(states) <= {"reading", "serving"}
+
+
+def _left_running(store: Path, operation_id: str) -> None:
+    # A piece of work saved `running` by a process that was then killed.
+    connection = open_database(store, 5.0)
+    assert not isinstance(connection, Failure), connection
+    try:
+        start = OperationStart(
+            operation_id=operation_id,
+            started_by="memory.test",
+            started_at="2026-12-01T09:00:00.000Z",
+            params={},
+        )
+        acts = SqliteActStore(connection, FakeClock(), 20_000)
+        saved = asyncio.run(acts.save(None, ActChange(operations=(start,))))
+        assert not isinstance(saved, Failure), saved
+    finally:
+        connection.close()
+
+
+def test_work_the_last_process_left_running_is_failed_at_start(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    _left_running(made.folder / "state.db", "op-left")
+
+    async def scene(made: Served) -> tuple[JsonObject | Refusal, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        found = await client.read("operation.get", {"operation": "op-left"})
+        await client.close()
+        stop_politely()
+        return found, await ended(running)
+
+    found, code = asyncio.run(scene(made))
+    assert code == 0
+    assert not isinstance(found, Refusal), found
+    read = owner_wire.read_result(OperationGetReturns, found)
+    assert isinstance(read, OperationGetReturns), read
+    failure = read.operation.failure
+    assert read.operation.state == "failed"
+    assert failure is not None
+    assert (failure.kind, failure.reason) == ("cancelled", "service_fault")
 
 
 def test_with_no_owner_file_no_zone_and_no_phone_are_named(short_tmp: Path) -> None:
@@ -147,6 +205,215 @@ def test_a_zone_needs_no_phone_and_a_file_that_does_not_read_names_neither(
     assert code == 0
     assert hello.owner == owner
     assert made.api.calls == []
+
+
+@pytest.mark.parametrize(
+    ("follows", "resets_at"),
+    [
+        # Chatham is 13 hours 45 minutes ahead of UTC in November, so its
+        # midnight comes at 10:15 UTC.
+        ("true", "2026-11-26T10:15:00.000Z"),
+        ("false", "2026-11-27T00:00:00.000Z"),
+    ],
+)
+def test_the_spending_day_turns_at_your_midnight_when_you_ask(
+    short_tmp: Path, follows: str, resets_at: str
+) -> None:
+    async def scene(made: Served) -> tuple[StatusGetReturns, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        status = await _status(client)
+        await client.close()
+        stop_politely()
+        return status, await ended(running)
+
+    made = served(short_tmp, paired=False)
+    text = f'v = 2\nzone = "{ZONE}"\nday_follows_zone = {follows}\n'
+    (made.folder / OWNER_FILE).write_text(text)
+    status, code = asyncio.run(scene(made))
+    assert code == 0
+    assert status.status.today.day == "2026-11-26"
+    assert status.status.today.resets_at == resets_at
+
+
+def test_spans_go_to_your_trace_port_and_phoenix_is_asked_there(
+    short_tmp: Path,
+) -> None:
+    sinks: list[str] = []
+    checks: list[str] = []
+
+    def sink_at(address: str) -> TraceSink:
+        sinks.append(address)
+        return InMemoryTraceSink()
+
+    def check_at(address: str) -> HealthCheck:
+        checks.append(address)
+        return UpAlways()
+
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    made = served(short_tmp, paired=False)
+    parts = dataclasses.replace(made.parts, sink=sink_at, phoenix=check_at)
+    made = dataclasses.replace(made, parts=parts)
+    (made.folder / OWNER_FILE).write_text("v = 2\ntrace_port = 7007\n")
+    assert asyncio.run(scene(made)) == 0
+    assert sinks == ["http://127.0.0.1:7007"]
+    assert checks == ["http://127.0.0.1:7007"]
+
+
+class UpAlways:
+    """A trace viewer that is always up."""
+
+    async def health(self) -> Failure | None:
+        return None
+
+
+def test_a_change_of_settings_is_kept_and_taken_up_with_no_restart(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The settings are built but not listed until the sessions are, so the
+    # link offers them here as a client of a later service would see them.
+    def offered() -> tuple[str, ...]:
+        return ("link", "settings")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+
+    async def changed(client: OwnerSocketClient, given: JsonObject) -> object:
+        read = await client.read("settings.get", {})
+        assert not isinstance(read, Refusal), read
+        params: JsonObject = {"rev": read["rev"], "request_id": "req-1", **given}
+        asked = await client.act("settings.set", params)
+        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
+        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
+        return await client.act("settings.set", pressed)
+
+    async def scene(
+        made: Served,
+    ) -> tuple[object, LinkHelloReturns, StatusGetReturns, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        given: JsonObject = {"zone": "Asia/Kolkata", "day_follows_zone": True}
+        done = await changed(client, given)
+        # A new hello and the status read the settings as they are now.
+        again = OwnerSocketClient(made.folder / SOCKET_FILE)
+        hello = await again.hello(HELLO)
+        assert isinstance(hello, LinkHelloReturns), hello
+        status = await _status(again)
+        await client.close()
+        await again.close()
+        stop_politely()
+        return done, hello, status, await ended(running)
+
+    made = served(short_tmp, paired=False)
+    done, hello, status, code = asyncio.run(scene(made))
+    assert code == 0
+    assert isinstance(done, dict), done
+    assert hello.owner == OwnerFacts(zone="Asia/Kolkata", phone_paired=False)
+    # Kolkata's midnight after 26 November is 18:30 UTC that day.
+    assert status.status.today.resets_at == "2026-11-26T18:30:00.000Z"
+    assert read_owner(made.folder) == Owner(zone="Asia/Kolkata", day_follows_zone=True)
+
+
+async def _collection_heard(watch: Watch, name: str) -> CollectionSignal:
+    # Messages of other kinds pass by; the bound fails a lost signal.
+    async with asyncio.timeout(REAL_BOUND_S):
+        while True:
+            message = await watch.stream.next()
+            assert message is not None, "the stream ended"
+            if (
+                isinstance(message, WatchSignalParams)
+                and isinstance(message.signal, CollectionSignal)
+                and message.signal.name == name
+            ):
+                return message.signal
+
+
+def test_a_watch_hears_the_settings_mark_move_when_they_change(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The settings and the watch are offered as a later service would.
+    def offered() -> tuple[str, ...]:
+        return ("link", "watch", "settings")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+
+    async def scene(made: Served) -> tuple[str, str, CollectionSignal, str, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        watcher, _ = await _hello(made)
+        watch = await watcher.watch(None)
+        assert isinstance(watch, Watch), watch
+        client, _ = await _hello(made)
+        before = (await _status(client)).revs["settings"]
+        read = await client.read("settings.get", {})
+        assert not isinstance(read, Refusal), read
+        params: JsonObject = {
+            "rev": read["rev"],
+            "request_id": "req-1",
+            "notices_to_phone": False,
+        }
+        asked = await client.act("settings.set", params)
+        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
+        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
+        assert isinstance(await client.act("settings.set", pressed), dict)
+        heard = await _collection_heard(watch, "settings")
+        after = (await _status(client)).revs["settings"]
+        await client.close()
+        await watcher.close()
+        stop_politely()
+        return (
+            watch.snapshot.revs["settings"],
+            before,
+            heard,
+            after,
+            await ended(running),
+        )
+
+    shown, before, heard, after, code = asyncio.run(
+        scene(served(short_tmp, paired=False))
+    )
+    assert code == 0
+    assert shown == before != after
+    assert heard == CollectionSignal(name="settings", rev=after)
+
+
+def test_a_mark_moved_by_no_call_is_heard_within_a_tick(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A made-up mark stands for a file changed by hand: nothing tells the
+    # service, so only the watcher on the ticker can find it.
+    mark = ["first"]
+
+    async def made_up_mark(context: object) -> str:
+        del context
+        return mark[0]
+
+    def offered() -> tuple[str, ...]:
+        return ("link", "watch")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+    monkeypatch.setattr(service, "MARKS", {"jobs": made_up_mark})
+
+    async def scene(made: Served) -> tuple[str, CollectionSignal, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        watcher, _ = await _hello(made)
+        watch = await watcher.watch(None)
+        assert isinstance(watch, Watch), watch
+        mark[0] = "second"
+        await made.clock.advance(TICK_S)
+        heard = await _collection_heard(watch, "jobs")
+        await watcher.close()
+        stop_politely()
+        return watch.snapshot.revs["jobs"], heard, await ended(running)
+
+    shown, heard, code = asyncio.run(scene(served(short_tmp, paired=False)))
+    assert code == 0
+    assert shown == "first"
+    assert heard == CollectionSignal(name="jobs", rev="second")
 
 
 def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:
@@ -274,7 +541,7 @@ def test_a_phone_message_and_the_turn_it_starts_are_signalled_to_the_link(
         await until(lambda: bool(made.signals), "open its stores")
         hub = made.signals[-1]
         status = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
-        hub.join(hearing(heard), status, ())
+        hub.join(hearing(heard), status, (), {})
         made.api.message("Hello.")
         await until(lambda: any(working()), "signal the lane took it")
         [session] = next(found for found in working() if found)

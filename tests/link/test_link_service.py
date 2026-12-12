@@ -1,6 +1,7 @@
 """The link service: its answer to `link.hello`, its gates, and how a fault ends it."""
 
 import asyncio
+import dataclasses
 from collections.abc import Awaitable, Callable
 
 import pytest
@@ -26,7 +27,7 @@ from lamplighter.ports import (
     side_log_id,
 )
 from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.owner_link import OwnerLink, Refusal, connection_ended
+from lamplighter.ports.owner_link import OwnerLink, Refusal, Watch, connection_ended
 from lamplighter.ports.owner_records import (
     ClientInfo,
     LinkHelloParams,
@@ -35,7 +36,9 @@ from lamplighter.ports.owner_records import (
     Status,
 )
 from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
@@ -44,7 +47,7 @@ HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="
 FACTS_AT_START = HelloFacts(
     role="trial",
     code_revision="0a1b2c3",
-    owner=OwnerFacts(zone="Europe/Lisbon", phone_paired=True),
+    owner=lambda: OwnerFacts(zone="Europe/Lisbon", phone_paired=True),
     other_version="The service runs a different version of this program.",
 )
 STATUS = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
@@ -63,14 +66,17 @@ async def _status() -> Status | Failure:
 
 def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
+    hub = SignalHub()
     context = LinkContext(
         log=log,
         status=status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log)),
+        settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     runner = runner_without_acts(context)
     return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
@@ -89,14 +95,14 @@ def _refused(found: object, reason: str) -> Refusal:
     return found
 
 
-def test_hello_says_what_this_service_is_and_lists_only_the_link() -> None:
+def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
     service, _ = _service()
     _, hello = asyncio.run(_greeted(service))
     assert hello == LinkHelloReturns(
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=("link",),
+        capabilities=("link", "watch", "notices", "operations"),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -106,11 +112,27 @@ def test_hello_says_what_this_service_is_and_lists_only_the_link() -> None:
     )
 
 
+def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
+    service, _ = _service()
+    facts = [OwnerFacts(zone=None, phone_paired=False)]
+    service.facts = dataclasses.replace(service.facts, owner=lambda: facts[0])
+    _, before = asyncio.run(_greeted(service))
+    facts[0] = OwnerFacts(zone="Asia/Tokyo", phone_paired=False)
+    _, after = asyncio.run(_greeted(service))
+    assert (before.owner.zone, after.owner.zone) == (None, "Asia/Tokyo")
+
+
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
-    # The notices need the watch, which is not built until its every call
-    # is, and the modes need the sessions.
-    assert built_capabilities() == ("link", "notices", "modes")
-    assert listed_capabilities() == ("link",)
+    # The modes and the settings need the sessions, which are not built.
+    assert built_capabilities() == (
+        "link",
+        "watch",
+        "notices",
+        "operations",
+        "modes",
+        "settings",
+    )
+    assert listed_capabilities() == ("link", "watch", "notices", "operations")
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:
@@ -204,12 +226,14 @@ def test_a_call_before_hello_ends_the_connection() -> None:
     assert after == [connection_ended(), connection_ended()]
 
 
-def test_the_watch_is_not_offered_yet() -> None:
+def test_the_watch_is_offered_and_opens_on_its_snapshot() -> None:
     async def scene() -> object:
         connection, _ = await _greeted(_service()[0])
         return await connection.watch(None)
 
-    _refused(asyncio.run(scene()), "not_offered")
+    watch = asyncio.run(scene())
+    assert isinstance(watch, Watch), watch
+    assert watch.snapshot.attention == ()
 
 
 def test_a_failed_store_is_a_fault_with_no_detail_and_ends_the_service() -> None:
@@ -274,7 +298,7 @@ def test_the_link_ends_on_a_failed_gathering_of_a_signal() -> None:
 
     async def scene() -> Failure:
         running = asyncio.ensure_future(service.until_failed())
-        service.context.signals.join(hearing([]), STATUS, ())
+        service.context.signals.join(hearing([]), STATUS, (), {})
         return await asyncio.wait_for(running, _BOUND_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE
@@ -286,14 +310,17 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
             return MADE_UP_FAILURE
 
     log = FailingTail({}, 200_000)
+    hub = SignalHub()
     context = LinkContext(
         log=log,
         status=_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log)),
+        settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)
@@ -308,14 +335,17 @@ def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None
 def test_the_feed_runs_while_the_link_does_and_stops_with_it() -> None:
     wake = Wake()
     log = NotifyingLog(InMemoryEventLog({}, 200_000), wake.wake)
+    hub = SignalHub()
     context = LinkContext(
         log=log,
         status=_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log, wake=wake),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log)),
+        settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     service = LinkService(
         context, FACTS_AT_START, listed_capabilities(), runner_without_acts(context)

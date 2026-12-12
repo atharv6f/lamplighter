@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn, TextIO, cast
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
@@ -20,7 +21,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.owner import read_owner
+from lamplighter.app.owner import Owner, day_zone, read_owner
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
@@ -489,10 +490,19 @@ class ChatConfigs:
             parts.clock,
             parts.place.service.daily_dollars,
             parts.place.service.daily_runs,
+            self._day_zone,
         )
         self._toolings: list[Tooling] = []
         self._built_later: list[Tooling] = []
         self._built = BuiltConfigs(self._build, parts.configs, parts.place)
+
+    def _day_zone(self) -> ZoneInfo:
+        # Read at each count, so the chat's day turns where the service's
+        # does after a change of the setting. A file that does not read
+        # counts the UTC day, as the service does with one; the chat says
+        # what is wrong with it when its session starts.
+        owner = read_owner(Path(self._parts.place.store.dir))
+        return day_zone(Owner() if isinstance(owner, Failure) else owner)
 
     def _default_mode(self) -> PermissionMode:
         # Read once for each session the chat starts, before its first

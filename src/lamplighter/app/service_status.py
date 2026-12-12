@@ -1,5 +1,6 @@
 """Gathers what the service's status says, from the store and from its own state."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -49,7 +50,7 @@ class StatusParts:
     outbox: Outbox
     places: ReplyPlaces
     clock: Clock
-    zone: ZoneInfo
+    zone: Callable[[], ZoneInfo]
     caps: DailyCaps
     readies: tuple[ReadySessions, ReadySessions]
     questions: OpenQuestions
@@ -111,13 +112,14 @@ async def facts_of(
     cap_micro_dollars, cap_runs = parts.caps.caps
     return StatusFacts(
         now=parts.clock.now(),
-        zone=parts.zone,
+        zone=parts.zone(),
         safe_mode=safe_mode,
         up_since=parts.up_since,
         working=working,
         asking=asking,
         spent_micro_dollars=used.micro_dollars,
         counted_day=used.day,
+        counted_zone=used.zone,
         cap_micro_dollars=cap_micro_dollars,
         runs=used.runs,
         cap_runs=cap_runs,

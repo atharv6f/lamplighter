@@ -2,7 +2,7 @@
 
 import asyncio
 import dataclasses
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Collection, Coroutine
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -29,13 +29,48 @@ class World:
     status: records.Status = STATUS
     waiting: tuple[records.WaitingMessage, ...] = ()
     ahead: dict[str, int] = field(default_factory=dict[str, int])
+    # The collections with a mark in this world, and each one's mark now.
+    revs: dict[records.CollectionName, str] = field(
+        default_factory=dict[records.CollectionName, str]
+    )
     gathered: int = 0
+    # The collections each gathering of marks was asked for.
+    marks_asked: list[set[records.CollectionName]] = field(
+        default_factory=list[set[records.CollectionName]]
+    )
     failing: bool = False
+    marks_failing: bool = False
+    # Each piece of long work's row now, by its id.
+    operations: dict[str, records.Operation] = field(
+        default_factory=dict[str, records.Operation]
+    )
+    operations_failing: bool = False
 
     def parts(self) -> SignalParts:
         return SignalParts(
-            status=self._status, waiting=self._waiting, ahead=self._ahead
+            status=self._status,
+            waiting=self._waiting,
+            ahead=self._ahead,
+            # A live view: the collections with a mark are the world's own.
+            collections=self.revs.keys(),
+            marks=self._marks,
+            running=self._running,
+            operation=self._operation,
         )
+
+    def set_marks(self, revs: dict[records.CollectionName, str]) -> None:
+        # In place, so the hub's view of the collections follows.
+        self.revs.clear()
+        self.revs.update(revs)
+
+    async def _marks(
+        self, names: Collection[records.CollectionName]
+    ) -> dict[str, str] | Failure:
+        self.marks_asked.append(set(names))
+        await asyncio.sleep(0)
+        if self.marks_failing:
+            return MADE_UP_FAILURE
+        return {name: self.revs[name] for name in names}
 
     async def _status(self) -> records.Status | Failure:
         # The status is read before the gathering yields, as a store's
@@ -51,6 +86,19 @@ class World:
 
     def _ahead(self) -> dict[str, int]:
         return dict(self.ahead)
+
+    def _running(self) -> tuple[str, ...]:
+        return tuple(
+            operation.id
+            for operation in self.operations.values()
+            if operation.state == "running"
+        )
+
+    async def _operation(self, operation_id: str) -> records.Operation | None | Failure:
+        await asyncio.sleep(0)
+        if self.operations_failing:
+            return MADE_UP_FAILURE
+        return self.operations.get(operation_id)
 
 
 def hubbed(
@@ -84,7 +132,7 @@ async def test_a_listener_that_holds_what_is_true_hears_nothing(
     hub: SignalHub, world: World
 ) -> None:
     found: list[records.Signal] = []
-    hub.join(hearing(found), STATUS, ())
+    hub.join(hearing(found), STATUS, (), {})
     await settled()
     assert found == []
 
@@ -97,7 +145,7 @@ async def test_a_listener_hears_what_changed_since_its_snapshot(
     world.waiting = (made_waiting("n1"),)
     world.ahead = {"sess-b": 1, "sess-a": 0}
     found: list[records.Signal] = []
-    hub.join(hearing(found), STATUS, ())
+    hub.join(hearing(found), STATUS, (), {})
     await settled()
     # Each place in line is new to it, in session order.
     assert found == [
@@ -113,7 +161,7 @@ async def test_each_kind_is_told_only_when_it_differs(
     hub: SignalHub, world: World
 ) -> None:
     found: list[records.Signal] = []
-    hub.join(hearing(found), STATUS, ())
+    hub.join(hearing(found), STATUS, (), {})
     world.ahead = {"sess-a": 0, "sess-b": 1}
     await settled()
     found.clear()
@@ -132,7 +180,7 @@ async def test_the_waiting_set_comes_whole_each_time_it_changes(
     hub: SignalHub, world: World
 ) -> None:
     found: list[records.Signal] = []
-    hub.join(hearing(found), STATUS, ())
+    hub.join(hearing(found), STATUS, (), {})
     first, second = made_waiting("n1"), made_waiting("n2")
     for now in ((first,), (first, second), (second,)):
         world.waiting = now
@@ -148,7 +196,7 @@ async def test_the_waiting_set_comes_whole_each_time_it_changes(
 @hubbed
 async def test_only_the_kind_named_is_gathered(hub: SignalHub, world: World) -> None:
     found: list[records.Signal] = []
-    hub.join(hearing(found), STATUS, ())
+    hub.join(hearing(found), STATUS, (), {})
     await settled()
     gathered = world.gathered
     world.status = dataclasses.replace(STATUS, results_waiting=3)
@@ -164,8 +212,8 @@ async def test_each_listener_hears_what_differs_from_what_it_holds(
     older: list[records.Signal] = []
     newer: list[records.Signal] = []
     changed = dataclasses.replace(STATUS, results_waiting=1)
-    hub.join(hearing(older), STATUS, ())
-    hub.join(hearing(newer), changed, ())
+    hub.join(hearing(older), STATUS, (), {})
+    hub.join(hearing(newer), changed, (), {})
     world.status = changed
     await settled()
     assert (older, newer) == ([records.StatusSignal(status=changed)], [])
@@ -177,7 +225,7 @@ async def test_a_listener_that_left_hears_nothing_more(
 ) -> None:
     found: list[records.Signal] = []
     listener = hearing(found)
-    hub.join(listener, STATUS, ())
+    hub.join(listener, STATUS, (), {})
     await settled()
     hub.leave(listener)
     hub.leave(listener)
@@ -192,7 +240,7 @@ async def test_a_change_while_the_status_is_gathered_is_gathered_again(
     hub: SignalHub, world: World
 ) -> None:
     found: list[records.Signal] = []
-    hub.join(hearing(found), STATUS, ())
+    hub.join(hearing(found), STATUS, (), {})
     await settled()
     later = dataclasses.replace(STATUS, results_waiting=4)
     hub.status_changed()
@@ -213,7 +261,7 @@ def test_the_hub_ends_on_a_failed_gathering() -> None:
 
     async def scene() -> Failure:
         running = asyncio.ensure_future(hub.run(world.parts()))
-        hub.join(hearing([]), STATUS, ())
+        hub.join(hearing([]), STATUS, (), {})
         return await asyncio.wait_for(running, WAIT_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE
@@ -233,7 +281,68 @@ def test_nothing_is_gathered_while_no_one_listens() -> None:
         return ended
 
     assert asyncio.run(scene()) is False
-    assert world.gathered == 0
+    assert (world.gathered, world.marks_asked) == (0, [])
+
+
+@hubbed
+async def test_a_listener_hears_each_mark_that_differs_from_its_snapshot(
+    hub: SignalHub, world: World
+) -> None:
+    world.set_marks({"settings": "s1", "attention": "a2"})
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {"settings": "s1", "attention": "a1"})
+    await settled()
+    assert found == [records.CollectionSignal(name="attention", rev="a2")]
+
+
+@hubbed
+async def test_a_mark_is_told_once_until_it_moves_again(
+    hub: SignalHub, world: World
+) -> None:
+    world.set_marks({"settings": "s1"})
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {"settings": "s1"})
+    for rev in ("s2", "s2", "s3"):
+        world.set_marks({"settings": rev})
+        hub.every_collection_changed()
+        await settled()
+    assert found == [
+        records.CollectionSignal(name="settings", rev="s2"),
+        records.CollectionSignal(name="settings", rev="s3"),
+    ]
+
+
+@hubbed
+async def test_only_the_collections_named_that_have_a_mark_are_gathered(
+    hub: SignalHub, world: World
+) -> None:
+    world.set_marks({"settings": "s1", "attention": "a1", "operations": "o1"})
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {**world.revs})
+    await settled()
+    world.marks_asked.clear()
+    world.set_marks({"settings": "s2", "attention": "a2", "operations": "o1"})
+    # The world has no mark for jobs, so it is never asked for.
+    hub.collections_changed(["attention", "jobs"])
+    await settled()
+    assert world.marks_asked == [{"attention"}]
+    assert found == [records.CollectionSignal(name="attention", rev="a2")]
+    hub.every_collection_changed()
+    await settled()
+    assert world.marks_asked[-1] == {"attention", "settings", "operations"}
+    assert found[-1:] == [records.CollectionSignal(name="settings", rev="s2")]
+
+
+def test_the_hub_ends_on_a_failed_gathering_of_marks() -> None:
+    world = World(marks_failing=True, revs={"settings": "s1"})
+    hub = SignalHub()
+
+    async def scene() -> Failure:
+        running = asyncio.ensure_future(hub.run(world.parts()))
+        hub.join(hearing([]), STATUS, (), {})
+        return await asyncio.wait_for(running, WAIT_S)
+
+    assert asyncio.run(scene()) == MADE_UP_FAILURE
 
 
 @hubbed
@@ -248,10 +357,11 @@ async def test_a_signal_a_listener_dropped_is_given_at_the_next_gathering(
             found.append(message.signal)
         return taking[0]
 
-    hub.join(listener, STATUS, ())
+    hub.join(listener, STATUS, (), {"settings": "s1"})
     world.status = dataclasses.replace(STATUS, results_waiting=1)
     world.waiting = (made_waiting("n1"),)
     world.ahead = {"sess-a": 0}
+    world.set_marks({"settings": "s2"})
     await settled()
     assert found == []
     taking[0] = True
@@ -261,6 +371,7 @@ async def test_a_signal_a_listener_dropped_is_given_at_the_next_gathering(
         records.QueueSignal(session="sess-a", ahead=0),
         records.StatusSignal(status=world.status),
         records.WaitingSignal(messages=world.waiting),
+        records.CollectionSignal(name="settings", rev="s2"),
     ]
 
 
@@ -269,7 +380,7 @@ async def test_a_session_back_in_line_is_told_its_place_again(
     hub: SignalHub, world: World
 ) -> None:
     found: list[records.Signal] = []
-    hub.join(hearing(found), STATUS, ())
+    hub.join(hearing(found), STATUS, (), {})
     world.ahead = {"sess-a": 0, "sess-b": 1}
     await settled()
     found.clear()
@@ -280,3 +391,134 @@ async def test_a_session_back_in_line_is_told_its_place_again(
         hub.queue_changed()
         await settled()
     assert found == [records.QueueSignal(session="sess-b", ahead=1)]
+
+
+def made_operation(
+    operation_id: str, state: records.OperationState = "running", done: int = 0
+) -> records.Operation:
+    """Give a made-up piece of long work as its row now shows it."""
+    return records.Operation(
+        id=operation_id,
+        started_by="memory.test",
+        state=state,
+        started_at="2026-12-01T09:00:00.000Z",
+        ended_at=None if state == "running" else "2026-12-01T09:05:00.000Z",
+        done=done,
+        of=4,
+    )
+
+
+def told_operations(found: list[records.Signal]) -> list[records.Operation]:
+    return [
+        signal.operation
+        for signal in found
+        if isinstance(signal, records.OperationSignal)
+    ]
+
+
+@hubbed
+async def test_work_that_moved_is_told_once_to_every_listener(
+    hub: SignalHub, world: World
+) -> None:
+    first: list[records.Signal] = []
+    second: list[records.Signal] = []
+    hub.join(hearing(first), STATUS, (), {})
+    hub.join(hearing(second), STATUS, (), {})
+    await settled()
+    world.operations["op-1"] = made_operation("op-1", done=1)
+    hub.operation_moved("op-1")
+    await settled()
+    # Told again with no change since: nothing.
+    hub.operation_moved("op-1")
+    await settled()
+    assert (
+        told_operations(first) == told_operations(second) == [world.operations["op-1"]]
+    )
+
+
+@hubbed
+async def test_a_listener_that_joins_hears_every_running_piece_of_work(
+    hub: SignalHub, world: World
+) -> None:
+    world.operations["op-1"] = made_operation("op-1", done=2)
+    world.operations["op-2"] = made_operation("op-2", state="done")
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    await settled()
+    # Ended work is in the list, which its collection's mark covers.
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+@hubbed
+async def test_work_that_ended_is_told_and_then_let_go(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    world.operations["op-1"] = made_operation("op-1")
+    hub.operation_moved("op-1")
+    await settled()
+    world.operations["op-1"] = made_operation("op-1", state="done", done=4)
+    hub.operation_moved("op-1")
+    await settled()
+    assert [op.state for op in told_operations(found)] == ["running", "done"]
+    # A gathering of everything, as for a dropped signal, leaves it out.
+    found.clear()
+    hub.gather_all()
+    await settled()
+    assert told_operations(found) == []
+    # The hub keeps nothing of it: told of it again, it gives it again.
+    hub.operation_moved("op-1")
+    await settled()
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+@hubbed
+async def test_progress_a_listener_dropped_is_given_at_the_next_gathering(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    taking = [False]
+
+    def listener(message: records.WatchSignalParams) -> bool:
+        if taking[0]:
+            found.append(message.signal)
+        return taking[0]
+
+    hub.join(listener, STATUS, (), {})
+    world.operations["op-1"] = made_operation("op-1", done=3)
+    hub.operation_moved("op-1")
+    await settled()
+    taking[0] = True
+    hub.gather_all()
+    await settled()
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+@hubbed
+async def test_work_whose_row_is_gone_is_told_nothing(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    hub.operation_moved("op-gone")
+    await settled()
+    assert told_operations(found) == []
+    # The hub goes on: the next piece that moves is told.
+    world.operations["op-1"] = made_operation("op-1")
+    hub.operation_moved("op-1")
+    await settled()
+    assert told_operations(found) == [world.operations["op-1"]]
+
+
+def test_the_hub_ends_on_a_failed_read_of_work() -> None:
+    world = World(operations_failing=True)
+    hub = SignalHub()
+
+    async def scene() -> Failure:
+        running = asyncio.ensure_future(hub.run(world.parts()))
+        hub.join(hearing([]), STATUS, (), {})
+        hub.operation_moved("op-1")
+        return await asyncio.wait_for(running, WAIT_S)
+
+    assert asyncio.run(scene()) == MADE_UP_FAILURE

@@ -60,7 +60,9 @@ from lamplighter.ports.owner_records import (
 )
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
 from tests.owner_link.greeted import HELLO
 from tests.sqlite.helpers import opened
 
@@ -257,6 +259,18 @@ async def _no_status() -> Status | Failure:
     raise AssertionError("no act reads the status")
 
 
+class CountingHub(SignalHub):
+    """A hub that counts how often it is told every mark may have moved."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.every_changed = 0
+
+    def every_collection_changed(self) -> None:
+        self.every_changed += 1
+        super().every_collection_changed()
+
+
 def _bench(folder: Path, safe: bool = False) -> Bench:
     connection = opened(folder / "state.db")
     clock = FakeClock()
@@ -264,14 +278,17 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
     reading = [False]
     saves: list[None] = []
     log = SqliteEventLog(connection, {}, LIMIT)
+    hub = CountingHub()
     context = LinkContext(
         log=log,
         status=_no_status,
         inbox=InMemoryInbox(200_000),
         feed=quiet_feed(log),
-        signals=SignalHub(),
+        signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log, clock)),
+        settings=settings_parts(),
+        operations=no_long_work(hub),
     )
     acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
     parts = RunnerParts(
@@ -282,6 +299,7 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         reading=lambda: reading[0],
         saved=lambda: saves.append(None),
         lock=asyncio.Lock(),
+        ids=CountingIds("op"),
     )
     rows = {
         "folder.create": _row(_folder, world),
@@ -413,6 +431,25 @@ def test_the_feed_is_told_of_each_saved_change_and_of_nothing_else(
     bench.act("job.pause", job="j-1", request_id="r-4")
     bench.act("session.stop", session="s-1", run="run-1", request_id="r-5")
     assert len(bench.saves) == 2
+
+
+def test_every_mark_is_gathered_again_after_each_change_and_nothing_else(
+    bench: Bench,
+) -> None:
+    # A saved result, a saved refusal and a file written may each move a
+    # collection's mark; a refusal before any change, a repeat, and a
+    # write that refused move none.
+    hub = bench.context.signals
+    assert isinstance(hub, CountingHub)
+    bench.act("folder.create", name="Trips", request_id="r-1")
+    bench.act("session.send", session="s-1", text="Hello", request_id="r-2")
+    bench.act("job.pause", job="j-1", request_id="r-3")
+    assert hub.every_changed == 3
+    bench.act("folder.create", name="Trips", request_id="r-1")
+    bench.act("session.rename", session="s-1", name="x", request_id="r-4")
+    bench.act("job.pause", job="j-gone", request_id="r-5")
+    bench.act("session.stop", session="s-1", run="run-1", request_id="r-6")
+    assert hub.every_changed == 3
 
 
 # Safe mode and the reading of cut-off runs.
@@ -700,7 +737,7 @@ def _params(call: str, **params: JsonValue) -> object:
 FACTS = HelloFacts(
     role="service",
     code_revision="rev-1",
-    owner=OwnerFacts(zone=None, phone_paired=False),
+    owner=lambda: OwnerFacts(zone=None, phone_paired=False),
     other_version="Another version.",
 )
 

@@ -162,7 +162,7 @@ class Rollout:
                 code_revision=revision,
                 rule=the_rule() if rule is None else rule,
                 tell=self.tell,
-                zone=ZONE,
+                zone=lambda: ZONE,
                 instance=instance,
             )
         )

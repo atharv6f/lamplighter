@@ -76,7 +76,7 @@ class WorkerParts:
     start. A job's session has `settled(row)` called after each of its
     turns.
     `pick` gives the channel to show a session's progress through, as the
-    sender's does. `zone` is the one your times are shown in. `coding` is
+    sender's does. `zone` gives the one your times are shown in now. `coding` is
     what a coding session's runs are built with, or why no copy can be
     made. `lane` is the lane whose sessions this worker carries on, as
     `lanes`, which every worker shares, tells each session's.
@@ -96,7 +96,7 @@ class WorkerParts:
     channels: ReplyPlaces
     sender: Sender
     pick: Callable[[str, str], Channel | None]
-    zone: ZoneInfo
+    zone: Callable[[], ZoneInfo]
     coding: CodingParts | NoCoding
     lane: Lane
     lanes: SessionLanes
@@ -690,7 +690,7 @@ class _Progress:
             if not isinstance(events, Failure):
                 run_id = open_run_id(events)
                 if run_id is not None:
-                    line = working_line(events, run_id, self._parts.zone)
+                    line = working_line(events, run_id, self._parts.zone())
                     await self._channel.show_progress(run_id, line)
                     self.shown = run_id
             await clock.sleep(PROGRESS_EVERY_S)
@@ -703,6 +703,6 @@ class _Progress:
         events = await self._parts.deps.log.read(self._session_id, 0)
         if isinstance(events, Failure) or open_run_id(events) == self.shown:
             return
-        line = finished_line(events, self.shown, self._parts.zone)
+        line = finished_line(events, self.shown, self._parts.zone())
         await self._channel.show_progress(self.shown, line)
         self.shown = None

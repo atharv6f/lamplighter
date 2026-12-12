@@ -23,7 +23,11 @@ from dataclasses import dataclass
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.app.code_settings import CodeRepo, CodeSettings
 from lamplighter.app.config import Config
-from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION, WORK_LOG_LINE
+from lamplighter.core.harness_texts import (
+    EXPLORE_SYSTEM,
+    SUMMARY_INSTRUCTION,
+    WORK_LOG_LINE,
+)
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     ActionClass,
@@ -132,7 +136,13 @@ class ServiceScenario:
     `settings` changes the settings the service is given, and the service
     starts in safe mode, after three starts close together, when
     `safe_mode` is set. You are at a
-    terminal chat on the service's socket too when `at_terminal` is set.
+    terminal chat on the service's socket too when `at_terminal` is set,
+    and an app on the Mac at the owner link for each of `link_clients`.
+    With `asks_long_work` an app starts two tries of long work and cancels
+    one, through a made-up act the service is given for it. With
+    `tightens_mode` you tighten your chat's mode in the app: to `ask` once
+    it has a helper at work, then to `read_only` once it asks you, and
+    you answer the question only after that.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -158,6 +168,9 @@ class ServiceScenario:
     settings: Callable[[Config], Config] = _as_given
     safe_mode: bool = False
     at_terminal: bool = False
+    link_clients: tuple[str, ...] = ()
+    asks_long_work: bool = False
+    tightens_mode: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -596,6 +609,69 @@ NOTICE_IN_SAFE_MODE = ServiceScenario(
     reaches=frozenset({"acts.save"}),
 )
 
+# The app on this Mac and a second one each draw the notice and say so.
+# The first receipt marks the Mac's row sent; the sender pushes the phone's
+# copy meanwhile, so a receipt can come during the push.
+NOTICE_SHOWN = dataclasses.replace(
+    NOTICE_TOLD,
+    name="a notice shown by two apps while its phone copy is pushed",
+    link_clients=("app", "second app"),
+)
+
+# Two tries of long work: one runs its parts to its end, the other is
+# cancelled at once. Every start fails the work a kill left running.
+LONG_WORK = ServiceScenario(
+    name="two tries of long work, one run to its end and one cancelled",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    asks_long_work=True,
+    reaches=frozenset({"operations.progress", "operations.end"}),
+)
+
+TIDY = "Tidy my notes."
+NOTES = "notes.md"
+EXPLORED = "Two made-up notes, one out of date."
+# Long enough that the app sees the helper while its one call still waits.
+HELPER_MODEL_S = 5.0
+_TIDYING = answers(
+    {
+        TIDY: (
+            calls(ToolCallPart(id="c1", name="explore", arguments={"task": TIDY})),
+            calls(write("c2", NOTES, "One made-up note.\n")),
+            text("Left as it was."),
+        )
+    }
+)
+
+
+def _tidying(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    # The helper the chat starts reports at once. Your chat explores, then
+    # writes the tidied notes, which asks once the mode is `ask`.
+    if any(EXPLORE_SYSTEM in part for part in request.system):
+        check_request(request)
+        return text(EXPLORED)
+    return _TIDYING(request)
+
+
+# Your chat starts a helper, and you move it to `ask` while the helper is
+# at work. Its write then asks you, and you move it to `read_only` before
+# you say yes, so the yes runs nothing.
+TIGHTENED = ServiceScenario(
+    name="a mode tightened while a helper works, then while a question is open",
+    action_class=None,
+    said=(Said(TIDY),),
+    choose=_tidying,
+    rules=(
+        Rule("allow_explore", "allow", tool="explore"),
+        Rule("allow_write_file", "allow", tool="write_file"),
+    ),
+    answer="yes",
+    model_seconds=HELPER_MODEL_S,
+    tightens_mode=True,
+    in_a_folder=True,
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -614,4 +690,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     SPENT_FOR_THE_RUN,
     NOTICE_TOLD,
     NOTICE_IN_SAFE_MODE,
+    NOTICE_SHOWN,
+    LONG_WORK,
+    TIGHTENED,
 )

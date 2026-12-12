@@ -61,3 +61,7 @@ class RedactingOperationStore:
     async def fail_running(self, at: str) -> int | Failure:
         """Fail the running work in `inner`."""
         return await self._inner.fail_running(at)
+
+    async def drop_ended_before(self, at: str) -> int | Failure:
+        """Remove the ended work in `inner`."""
+        return await self._inner.drop_ended_before(at)

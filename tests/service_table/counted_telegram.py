@@ -1,7 +1,7 @@
 """The Telegram channel with its calls counted, and the row each send is for."""
 
 import contextlib
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextvars import ContextVar
 from zoneinfo import ZoneInfo
 
@@ -59,7 +59,7 @@ class CountedTelegram(RowTelegram):
         self,
         token: Secret,
         owner_id: int,
-        zone: ZoneInfo,
+        zone: Callable[[], ZoneInfo],
         clock: Clock,
         transport: httpx.AsyncBaseTransport,
         counter: Counter,

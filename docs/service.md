@@ -12,7 +12,7 @@ The service is the process that runs all day on the Mac. launchd starts it at lo
 | The heartbeat's ping URL | The Keychain: service `lamplighter`, account `heartbeat` | No ping. `status` says `Heartbeat: not set up.` |
 | The jobs | `<store>/jobs.toml` | No jobs |
 
-`owner.toml` holds `v = 2`, your `zone`, `default_mode` (the permission mode a new chat starts in: `auto`, the default, where your rules decide; `ask`, where every change asks; or `read_only`, where every change is refused), `notices_to_phone` (true unless you set it false: whether a notice that needs you is copied to the phone), and the paired account as `telegram_user_id` under `[phone]`. A key the service does not know makes the file unreadable, so a misspelt setting is not silently left at its default. A file from before, with `v = 1` and the account and zone at the top, is still read, and is written in the new form the next time it is saved.
+`owner.toml` holds `v = 2`, your `zone`, `default_mode` (the permission mode a new chat starts in: `auto`, the default, where your rules decide; `ask`, where every change asks; or `read_only`, where every change is refused), `notices_to_phone` (true unless you set it false: whether a notice that needs you is copied to the phone), `day_follows_zone` (false unless you set it true: whether the spending day below turns at your zone's midnight rather than UTC's), `trace_port` (the trace viewer's port on 127.0.0.1, in place of the one in `traces.phoenix_url`; it moves only an address on this Mac, and Phoenix's agent, `lamplighter traces viewer`, listens on it at its next start: an agent written before it ran the start script itself, so run `lamplighter service install` once to take it up), and the paired account as `telegram_user_id` under `[phone]`. A key the service does not know makes the file unreadable, so a misspelt setting is not silently left at its default. A file from before, with `v = 1` and the account and zone at the top, is still read, and is written in the new form the next time it is saved.
 
 A token or URL of the wrong form counts as a missing one. The log says which item and that its form is wrong, never its value.
 
@@ -73,7 +73,7 @@ The tool adds the job at the end of `jobs.toml`, checks the new file as the serv
 
 ## The daily caps
 
-`[service]` in `lamplighter.toml` caps one UTC day: `daily_dollars` of model calls, and `daily_runs` runs started. A run that reaches the dollars cap stops before its next model call, and a run past the runs cap does not start. Each says why, and the cap resets at 00:00 UTC. A day can pass the dollars cap by at most the model calls that were already in flight.
+`[service]` in `lamplighter.toml` caps one day, the UTC day unless `day_follows_zone` and a zone are set in `owner.toml`: `daily_dollars` of model calls, and `daily_runs` runs started. A run that reaches the dollars cap stops before its next model call, and a run past the runs cap does not start. Each says why, and the cap resets at the day's next midnight. The count is worked out from the saved events of the day that holds now, so changing the setting moves the day's start and resets nothing. A day can pass the dollars cap by at most the model calls that were already in flight.
 
 ## Status
 

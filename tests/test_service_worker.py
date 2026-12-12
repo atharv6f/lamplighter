@@ -162,7 +162,7 @@ class Service:
                     channels=channels,
                     sender=self.sender,
                     pick=self.pick,
-                    zone=UTC,
+                    zone=lambda: UTC,
                     coding=self.coding,
                     lane=lane,
                     lanes=self.session_lanes,
