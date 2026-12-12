@@ -60,7 +60,9 @@ struct SafeModeResumeView: View {
     /// the right. The reader has no act, so it draws only the way back.
     private func buttons(_ page: SafeModeResumeState) -> some View {
         let sending = resume.control?.state.isAtAnEnd == false
-        return FlowRow(spacing: 10) {
+        // "Stay in safe mode" stands at the card's right edge, as the canvas
+        // draws it; the card is wide enough for the three on one line.
+        return HStack(spacing: 10) {
             if resume.control != nil {
                 ActButton(
                     ChatsInOrderWords.runThem, kind: .ink,
