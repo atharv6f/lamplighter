@@ -109,12 +109,28 @@ extension OwnersApp {
             services: services(for: shell))
     }
 
-    /// The services of the owner's app, for the shell drawn.
+    /// The menu bar panel's frame: the main source's, whatever the window
+    /// shows, at the panel's own place. A row in the panel gives no receipt,
+    /// so its screens get no rows seen.
+    public func panelFrame(navigation: Navigation) -> ShellFrame {
+        ShellFrame(
+            source: main, shell: .main, state: watcher.state, main: main, acts: acts,
+            navigation: navigation, clock: ports.clock,
+            services: services(stepSource: .main, seen: nil))
+    }
+
+    /// The services of the owner's app, for the shell drawn. The reader
+    /// takes no receipt, so its screens get no rows seen.
     func services(for shell: ShellSource) -> ShellServices {
+        services(
+            stepSource: .of(shell, at: navigation.current),
+            seen: shell == .main || shell == .trial ? seen : nil)
+    }
+
+    private func services(stepSource: StepSource, seen: SeenTracker?) -> ShellServices {
         ShellServices(
-            steps: steps, stepSource: .of(shell, at: navigation.current),
-            setUpDone: { [watcher] in watcher.setUpDone() },
-            seen: shell == .main || shell == .trial ? seen : nil,
+            steps: steps, stepSource: stepSource,
+            setUpDone: { [watcher] in watcher.setUpDone() }, seen: seen,
             trial: TrialEntry(
                 state: trial.state, open: { [trial] in Task { await trial.open() } }),
             switches: switches, alerting: alerting, opener: ports.opener,
