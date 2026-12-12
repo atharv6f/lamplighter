@@ -1,5 +1,10 @@
 // The developer's place area's own words: the words of its values and of its states
-// that the shared wording does not have.
+// that the shared wording does not have. Each page's words are beside it.
+
+import Words
 
 /// The developer's place area's words.
-public enum DeveloperWords {}
+public enum DeveloperWords {
+    /// The Developer page's title, which every developer's page links back to.
+    public static let title: AppWords = "Developer"
+}
