@@ -83,3 +83,25 @@ private func line(_ line: JobsLine) -> String {
         }
     }.joined()
 }
+
+@MainActor @Test func theReviewPictureOpensTheDraftLeftEarlier() throws {
+    let frame = try screenFixture("JobFormReview").pictureFrame()
+    guard case .loaded(let list) = frame.source.loader.state(Calls.jobList, JobListParams()),
+        let draft = list.drafts.first
+    else {
+        Issue.record("The jobs' read has no draft")
+        return
+    }
+    let flow = JobsFormFlow(store: frame.source.store, acts: nil, navigation: frame.navigation)
+    flow.reopen(draft)
+    guard case .drafted(let lines) = flow.reviewCard(zone: frame.zone) else {
+        Issue.record("The review draws no card")
+        return
+    }
+    #expect(lines.map(\.name.text) == ["Does", "When", "Replies to", "Mode", "Check"])
+    #expect(
+        lines.last?.value
+            == .line(
+                JobsLine(
+                    "It caught 5 of 5 planted wrong answers and passed 2 of 2 right ones.")))
+}

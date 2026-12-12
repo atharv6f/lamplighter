@@ -19,6 +19,9 @@ struct ChallengeCardView: View {
     let zone: DrawingZone
     let confirm: @MainActor () -> Void
     let cancel: @MainActor () -> Void
+    /// The words of the cancelling control: the canvas's own where it draws
+    /// one, such as "Back to the form".
+    var cancelWords = ChallengeWords.cancel
 
     var body: some View {
         let control = card.confirming(state)
@@ -47,7 +50,7 @@ struct ChallengeCardView: View {
                         confirm()
                     }
                     .disabled(control != .enabled)
-                    ActButton(ChallengeWords.cancel, kind: .line, height: .small, state: .ready) {
+                    ActButton(cancelWords, kind: .line, height: .small, state: .ready) {
                         cancel()
                     }
                     .disabled(!isConfirming)

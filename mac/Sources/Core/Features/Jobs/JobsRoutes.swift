@@ -11,6 +11,8 @@ public enum JobsRoutes {
     public static let lines: [RouteLine] = [
         RouteLine(route: .jobs, screens: ["Jobs"], needs: ["jobs"]),
         RouteLine(route: .job, screens: ["Job"], needs: ["jobs"]),
+        RouteLine(
+            route: .jobForm, screens: ["JobForm", "JobFormReview"], needs: ["jobs", "job_edit"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []

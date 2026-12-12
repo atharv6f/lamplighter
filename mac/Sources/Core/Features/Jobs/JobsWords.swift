@@ -34,4 +34,8 @@ public enum JobsWords {
     public static let noRunsYet: AppWords = "No runs yet."
     /// The link that reads more of a job's runs.
     public static let earlierRuns: AppWords = "Earlier runs"
+    /// Over a drafted job's check, shown whole.
+    public static let itsCheck: AppWords = "Its check"
+    /// Over a drafted job's first-look script, shown whole.
+    public static let itsFirstLook: AppWords = "What it looks at first"
 }
