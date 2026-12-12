@@ -50,6 +50,7 @@ private func filed(
     let page = try #require(
         folderState(FolderId(rawValue: "fld_a"), store: held, now: wednesday, zone: london))
     #expect(page.name == RecordText("Larkspur"))
+    #expect(page.savedName == "Larkspur")
     #expect(page.chats.map(\.id.rawValue) == ["Newer", "Older"])
     #expect(page.chats.map(\.line) == ["Today", "Monday"])
 }

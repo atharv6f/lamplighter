@@ -79,7 +79,7 @@ struct FolderView: View {
     @ViewBuilder private func title(_ page: FolderState) -> some View {
         if let renaming = Binding($edits.renaming) {
             FolderNameField(name: renaming) {
-                Task { await edits.saveRename(over: page.name.text) }
+                Task { await edits.saveRename(over: page.savedName) }
             } cancel: {
                 edits.cancelRename()
             }
@@ -131,7 +131,7 @@ struct FolderView: View {
         PageMenu(close: { menuOpen = false }) {
             MenuEntry(ChatsInOrderWords.rename) {
                 menuOpen = false
-                edits.beginRename(from: page.name.text)
+                edits.beginRename(from: page.savedName)
             }
             FolderMenuEntry(
                 ChatsInOrderWords.removeFolder,
