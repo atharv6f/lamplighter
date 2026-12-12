@@ -4,8 +4,9 @@
 // each sending only while its own source may, and the Mac's sleep reaching
 // the watcher and both runners; the receipts of each source that takes acts,
 // the switches as the Mac keeps them, and the notifications told of the
-// place in front and bringing the window forward where a click points; and
-// the services each screen is handed.
+// place in front and bringing the window forward where a click points; the
+// set-up's presses, kept for the run; and the services each screen is
+// handed.
 
 @testable import Core
 import Foundation
@@ -47,6 +48,7 @@ private struct NoHomeFolder: FileFacts {
     let settings = SettingsTable()
     let notifier = NotificationList()
     let opener = OpenList(settingsFile: built.settingsFile)
+    let commands: ScriptedCommands
     let app: OwnersApp
 
     init(commandThere: Bool = true, showsDeveloper: Bool = false) {
@@ -62,7 +64,7 @@ private struct NoHomeFolder: FileFacts {
                     path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
                     accessListAllowsWriting: false))
         }
-        let commands = ScriptedCommands(
+        commands = ScriptedCommands(
             clock: clock,
             programs: [
                 built.commandPath: .exits(code: 0, output: Array(started.utf8), errorBytes: 0)
@@ -297,6 +299,7 @@ private struct NoHomeFolder: FileFacts {
     #expect(services.seen === rig.app.seen)
     #expect(services.switches === rig.app.switches)
     #expect(services.alerting === rig.app.alerting)
+    #expect(services.setUp === rig.app.setUp)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
     #expect(frame.macZone() == "Europe/Lisbon")
@@ -363,6 +366,34 @@ private struct NoHomeFolder: FileFacts {
     running.cancel()
 }
 
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async {
+    let rig = AppRig(commandThere: false)
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.watcher.state != .connecting }
+    guard case .notSetUp = rig.app.watcher.state else {
+        Issue.record("The watcher found the command: \(rig.app.watcher.state)")
+        return
+    }
+    rig.tree.add(
+        PathFacts(
+            path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
+            accessListAllowsWriting: false))
+    await rig.app.setUp.startFirstChat()
+    let ran = await rig.commands.starts.map(\.command.arguments)
+    #expect(
+        ran.contains(["setup", "write", "--route", "this_mac_only", "--zone", "Europe/Lisbon"]))
+    #expect(rig.app.navigation.current == .home)
+    await waitUntil {
+        if case .notSetUp = rig.app.watcher.state { return false }
+        return true
+    }
+    if case .notSetUp = rig.app.watcher.state {
+        Issue.record("The watcher stayed not set up")
+    }
+    running.cancel()
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func theFirstSetUpPageOpensWhenTheAppIsNotSetUp() async {
     let rig = AppRig(commandThere: false)
     rig.app.navigation.openTop(.jobs)
@@ -404,6 +435,7 @@ private struct NoHomeFolder: FileFacts {
     #expect(panel.navigation.current == .menuBar)
     #expect(panel.services.seen == nil)
     #expect(panel.services.steps === rig.app.steps)
+    #expect(panel.services.setUp === rig.app.setUp)
     #expect(panel.services.stepSource == .main)
 }
 

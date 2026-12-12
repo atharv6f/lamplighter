@@ -130,7 +130,7 @@ extension OwnersApp {
     private func services(stepSource: StepSource, seen: SeenTracker?) -> ShellServices {
         ShellServices(
             steps: steps, stepSource: stepSource,
-            setUpDone: { [watcher] in watcher.setUpDone() }, seen: seen,
+            setUpDone: { [watcher] in watcher.setUpDone() }, setUp: setUp, seen: seen,
             trial: TrialEntry(
                 state: trial.state, open: { [trial] in Task { await trial.open() } }),
             switches: switches, alerting: alerting, opener: ports.opener,
