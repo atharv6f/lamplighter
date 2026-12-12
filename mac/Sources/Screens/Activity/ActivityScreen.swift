@@ -130,7 +130,7 @@ private struct ActivityDayPick: View {
         } label: {
             Text(verbatim: words.text)
         }
-        .buttonStyle(PickButtonStyle())
+        .buttonStyle(.pick)
         .anchorPreference(key: ActivityDayPickPlace.self, value: .bounds) { $0 }
     }
 }
