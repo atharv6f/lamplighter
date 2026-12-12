@@ -112,3 +112,30 @@ private func entries(_ kinds: [String]) -> [AttentionEntry] {
     #expect(home.prompt == "Start Lamplighter to send a message")
     #expect(home.composer == .disabled(.notRunning(since: since)))
 }
+
+@MainActor @Test func inSafeModeTheHomeSaysAMessageIsKeptForLater() {
+    let home = homeState(state: .safeMode, store: store(["question"]), now: afternoon, zone: london)
+    #expect(home.prompt == "Messages are kept until Lamplighter works again")
+    #expect(home.sentNow?.text.hasPrefix("A message you send now is kept for later.") == true)
+    #expect(home.composer == .kept)
+}
+
+@MainActor @Test func withTheOnlyModelDownTheHomeSaysTheRunEndsAtOnce() {
+    let since = Time(afternoon)
+    let only = homeState(
+        state: .serving, store: store([]), now: afternoon, zone: london,
+        modelDown: ModelDown(since: since, onlyModel: true))
+    #expect(
+        only.sentNow
+            == "A message you send now is saved. Its run ends at once and says why, and nothing is sent anywhere else."
+    )
+    #expect(only.prompt == "What should I take care of?")
+    // With the paid model doing the rest, the home says nothing more: the
+    // areas say what waits.
+    let other = homeState(
+        state: .serving, store: store([]), now: afternoon, zone: london,
+        modelDown: ModelDown(since: since, onlyModel: false))
+    #expect(other.sentNow == nil)
+    #expect(
+        homeState(state: .serving, store: store([]), now: afternoon, zone: london).sentNow == nil)
+}
