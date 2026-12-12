@@ -21,6 +21,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: brew install python@3.13 sqlite
       - run: uv sync --locked
+      - name: diag pty rule variants
+        run: PYTHONPATH=. uv run python diag_pty.py
       - name: the terminal tests as they are
         run: uv run pytest -q -p no:cacheprovider -m sandbox -k "terminal" tests/test_wall.py
       - name: the whole coding wall sandbox set
