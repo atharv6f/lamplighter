@@ -53,7 +53,9 @@ private func at(_ text: String) -> Date {
 
 @Test func removingAFolderSaysWhatHappensToItsChats() {
     #expect(ChatsInOrderWords.removeKeeps(chats: 0) == "It has no chats.")
-    #expect(ChatsInOrderWords.removeKeeps(chats: 1) == "Its chat is kept. It goes back to the list.")
     #expect(
-        ChatsInOrderWords.removeKeeps(chats: 2) == "Its 2 chats are kept. They go back to the list.")
+        ChatsInOrderWords.removeKeeps(chats: 1) == "Its chat is kept. It goes back to the list.")
+    #expect(
+        ChatsInOrderWords.removeKeeps(chats: 2) == "Its 2 chats are kept. They go back to the list."
+    )
 }
