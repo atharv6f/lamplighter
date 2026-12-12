@@ -74,7 +74,7 @@ extension StepSource {
         case .reader: .reader
         case .trial: .trial
         case .main:
-            if case .setUp = route { .setUp } else { .main }
+            route.isSetUpPage ? .setUp : .main
         }
     }
 }

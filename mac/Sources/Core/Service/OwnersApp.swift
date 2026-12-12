@@ -233,6 +233,24 @@ public struct BuiltWith: Sendable, Equatable {
         }
     }
 
+    /// Opens the first set-up page each time the watcher finds the app not
+    /// set up, until the task is cancelled. A set-up page already open, as
+    /// "Set it up again" opens one, stays.
+    public func followSetUp() async {
+        while !Task.isCancelled {
+            let changed = OnceSignal()
+            let state = withObservationTracking {
+                watcher.state
+            } onChange: {
+                Task { @MainActor in changed.fire() }
+            }
+            if case .notSetUp = state, !navigation.current.isSetUpPage {
+                navigation.openTop(.setUp(.welcome))
+            }
+            await changed.wait()
+        }
+    }
+
     /// The place the window shows while it is the front window, which raises
     /// no notification of its own; nil when it is not in front.
     private var front: Route? {

@@ -1,5 +1,6 @@
 // The window's shell: the side menu at the left, and at the right the bands
-// over the page the router draws, all from one frame of facts. Every address
+// over the page the router draws, all from one frame of facts. A set-up page
+// is drawn over the whole window, with no side menu or bands. Every address
 // a view inside it asks to open is thrown away.
 
 import Core
@@ -84,10 +85,23 @@ public struct ShellWindow: View {
             partViews: ShellLines.partViews)
     }
 
-    /// The side menu, then the bands over the routed page.
+    /// The side menu, then the bands over the routed page; or a set-up page
+    /// alone.
     public var body: some View {
+        Group {
+            if frame.navigation.current.isSetUpPage {
+                page.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                shell
+            }
+        }
+        .deadLinks()
+    }
+
+    /// The side menu, then the bands over the routed page.
+    private var shell: some View {
         let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
-        HStack(alignment: .top, spacing: 0) {
+        return HStack(alignment: .top, spacing: 0) {
             sideMenu(offered: offered)
             VStack(spacing: 0) {
                 ShellBands(
@@ -98,7 +112,6 @@ public struct ShellWindow: View {
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .deadLinks()
     }
 
     /// The settings' own side menu while a settings page is shown, and the
@@ -139,19 +152,28 @@ public struct ShellWindow: View {
     }
 
     /// Whether the gate opens a route, with what the source shown offers.
-    var opens: (Route) -> Bool {
-        let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
-        return { [lines, built] route in
-            gate(route.name, lines: lines, offered: offered, built: built) != .needsNewer
-        }
-    }
+    var opens: (Route) -> Bool { context.opens }
 
     /// What every view of the window is handed.
     var context: ScreenContext {
-        ScreenContext(
+        ScreenContext(frame: frame, lines: lines, built: built, partViews: partViews)
+    }
+}
+
+extension ScreenContext {
+    /// What a view drawn from the frame is handed. A route opens when the
+    /// gate opens it, with the lines, the routes built and what the frame's
+    /// source offers.
+    @MainActor init(
+        frame: ShellFrame, lines: RouteLines, built: Set<RouteName>, partViews: [PartViewLine]
+    ) {
+        let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
+        self.init(
             source: frame.source, acts: frame.acts, navigation: frame.navigation,
             state: frame.state, lamp: frame.lamp, zone: frame.zone, now: frame.now,
-            partViews: partViews, local: frame.local, opens: opens, macZone: frame.macZone,
-            services: frame.services)
+            partViews: partViews, local: frame.local,
+            opens: { route in
+                gate(route.name, lines: lines, offered: offered, built: built) != .needsNewer
+            }, macZone: frame.macZone, services: frame.services)
     }
 }
