@@ -12,6 +12,14 @@ extension TextRole {
     static let chatMessage = TextRole(.ui(.size15Half, line: .line25), Palette.ink)
     /// Lamplighter's reply in a chat.
     static let chatReply = TextRole(.ui(.size15Half, line: .line26), Palette.ink)
+    /// The headings of a reply, of sizes 1, 2 and 3.
+    static let chatReplyHeadings = [
+        TextRole(.ui(.size18, .semibold, line: .line28), Palette.ink, heading: true),
+        TextRole(.ui(.size16Half, .semibold, line: .line26), Palette.ink, heading: true),
+        TextRole(.ui(.size15Half, .semibold, line: .line26), Palette.ink, heading: true),
+    ]
+    /// Lines a reply quotes.
+    static let chatReplyQuote = TextRole(.ui(.size15Half, line: .line26), Palette.ink2)
     /// A step a run at work has finished, in the chat's list as it works.
     static let chatStepDone = TextRole(.ui(.size14, line: .line22), Palette.ink3)
     /// A quiet mark over a reply, such as that it may be a repeat.
@@ -40,4 +48,11 @@ extension TextRole {
         .ui(.size13Half, .medium, line: .line21), Palette.ink, oneLine: true)
     /// The quiet words beside it, on what the part is.
     static let chatClosedNote = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+}
+
+extension ReplyRoles {
+    /// A reply in a chat.
+    static let chatReply = ReplyRoles(
+        body: .chatReply, headings: TextRole.chatReplyHeadings, code: .chatCode,
+        quote: .chatReplyQuote)
 }
