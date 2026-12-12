@@ -1,0 +1,338 @@
+// The board's five columns side by side, each a soft column of cards with its
+// count at its head and a link at its foot to the page behind it. A card is
+// a press that opens what it is about; it is never dragged, since its column
+// is what the record says.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The five columns, or the board's loading and failed states.
+struct ActivityBoardView: View {
+    let state: ActivityBoardState
+    let context: ScreenContext
+    let open: @MainActor (ActivityBoardCard) -> Void
+    let tryAgain: @MainActor () -> Void
+
+    var body: some View {
+        switch state {
+        case .loading:
+            EmptyView()
+        case .failed:
+            VStack(alignment: .leading, spacing: 8) {
+                Phrase(ReadWords.couldNotRead, .note)
+                TextLink(ReadWords.tryAgain, action: tryAgain)
+            }
+        case .columns(let columns):
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(columns, id: \.kind) { column in
+                    ActivityColumnView(column: column, context: context, open: open)
+                }
+            }
+        }
+    }
+}
+
+/// One column: its head, its cards, the link at its foot.
+private struct ActivityColumnView: View {
+    let column: ActivityColumn
+    let context: ScreenContext
+    let open: @MainActor (ActivityBoardCard) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            head
+            ForEach(column.cards) { card in
+                ActivityCardView(
+                    card: card, context: context, open: opens(card) ? { open(card) } : nil)
+            }
+            if let foot = foot, context.opens(foot.route) {
+                Button {
+                    context.navigation.open(foot.route)
+                } label: {
+                    Text(verbatim: foot.words.text)
+                        .textStyle(.ui(.size12Half, .medium, line: .line20))
+                        .foregroundStyle(Palette.ink3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isLink)
+                .padding(.top, 4)
+                .padding(.horizontal, 6)
+            }
+        }
+        .padding(.top, 10)
+        .padding(.horizontal, 8)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.r14).fill(Palette.side))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: name.text))
+    }
+
+    private var name: AppWords {
+        ActivityWords.column[column.kind] ?? ""
+    }
+
+    /// The name and the count, with the amber dot on the column that waits
+    /// for the owner.
+    private var head: some View {
+        HStack(spacing: 8) {
+            if column.kind == .needsYou {
+                Dot(.needs, size: .size8).accessibilityHidden(true)
+            }
+            Text(verbatim: name.text)
+                .textStyle(.ui(.size13, .semibold, line: .line20))
+                .foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: countWords(column.cards.count).text)
+                .textStyle(.ui(.size13, line: .line20))
+                .foregroundStyle(Palette.ink3)
+        }
+        .padding(.top, 2)
+        .padding(.horizontal, 6)
+        .padding(.bottom, 4)
+    }
+
+    /// The page behind the column, opened from its foot.
+    private var foot: (words: AppWords, route: Route)? {
+        switch column.kind {
+        case .upNext: (ActivityWords.upNextFoot, .jobsDay)
+        case .running: nil
+        case .needsYou: (ActivityWords.needsYouFoot, .questionHistory)
+        case .done: (ActivityWords.doneFoot, .audit)
+        case .didNotRun: (ActivityWords.didNotRunFoot, .activityMissed)
+        }
+    }
+
+    /// Whether a card is a press: it opens a drawer or a page this service
+    /// and this build can show.
+    private func opens(_ card: ActivityBoardCard) -> Bool {
+        switch card.opens {
+        case .route(let route): context.opens(route)
+        // The drawers and the question's page come with their own screens.
+        case .dueTime, .unchecked, .question, .nothing: false
+        }
+    }
+}
+
+/// One card: its title, its line with its dot, a flag, and its foot.
+private struct ActivityCardView: View {
+    let card: ActivityBoardCard
+    let context: ScreenContext
+    /// What pressing it does; nil when it opens nothing.
+    let open: (() -> Void)?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.r12)
+        let face = VStack(alignment: .leading, spacing: 6) {
+            ActivityNameView(name: card.title, role: .boardCardTitle)
+            line
+            if let flag = card.flag {
+                Text(verbatim: flag.text)
+                    .textStyle(.ui(.size12, .medium, line: .line18))
+                    .foregroundStyle(Palette.amberInk)
+                    .padding(.vertical, 1)
+                    .padding(.horizontal, 8)
+                    .background(Capsule().fill(Palette.amberBg))
+            }
+            if let stops = card.stops, let acts = context.acts {
+                ActivityStopFoot(foot: card.foot, stops: stops, acts: acts)
+                    .padding(.top, 2)
+            } else {
+                ActivityFootView(foot: card.foot)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.top, 12)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(Palette.bg))
+        .overlay(shape.strokeBorder(Palette.line))
+        .contentShape(shape)
+
+        if let open {
+            Button(action: open) { face }
+                .buttonStyle(.plain)
+        } else {
+            face
+        }
+    }
+
+    /// The line, after its dot when it has one. The dot sits on the line's
+    /// first row.
+    private var line: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if let mark = card.mark {
+                Dot(activityDot(mark), size: .size7)
+                    .padding(.top, 7)
+                    .accessibilityHidden(true)
+            }
+            ActivityLineView(line: card.line, role: .boardCardLine)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A card's foot: what it is, then when, in the quiet small type.
+private struct ActivityFootView: View {
+    let foot: ActivityFoot
+
+    var body: some View {
+        HStack(spacing: 0) {
+            switch foot.kind {
+            case .words(let words):
+                Text(verbatim: words.text)
+            case .notKnown(let text):
+                RecordTextView(text, role: .boardCardFoot)
+            }
+            if !foot.when.text.isEmpty {
+                Text(verbatim: ", " + foot.when.text)
+            }
+        }
+        .role(.boardCardFoot)
+    }
+}
+
+/// A running card's foot with the round control that stops its run at its
+/// right, and under them what came of a press that did not stop it. It stops
+/// the run the owner saw working; a run that ended meanwhile is not stopped
+/// in its place.
+private struct ActivityStopFoot: View {
+    let foot: ActivityFoot
+    let stops: ActivityStop
+    @State private var control: ActControl<SessionStopParams, SessionStopReturns>
+
+    init(foot: ActivityFoot, stops: ActivityStop, acts: ActRunner) {
+        self.foot = foot
+        self.stops = stops
+        // Made here, as the home page makes its composer's: a control made
+        // when the card appears would miss the first frame.
+        _control = State(initialValue: acts.control(for: Calls.sessionStop))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ActivityFootView(foot: foot)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                stopButton
+            }
+            if let after = actAfter(
+                control.state, canTryAgain: control.canTryAgain,
+                proofNotPossible: control.proofNotPossible)
+            {
+                ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) {
+                    offer in
+                    switch offer {
+                    case .pressAgain: stop()
+                    case .tryAgain: Task { await control.tryAgain() }
+                    case .seeWhatWasSaved: control.seeWhatWasSaved()
+                    case .openWorkingChat: break
+                    }
+                }
+            }
+        }
+        // Nothing is sent again from a board the owner left.
+        .onDisappear { control.leave() }
+    }
+
+    private var stopButton: some View {
+        Button(action: stop) {
+            RoundedRectangle(cornerRadius: Radius.r2)
+                .fill(Palette.ink)
+                .frame(width: 8, height: 8)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Palette.bg))
+                .overlay(Circle().strokeBorder(Palette.line))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!control.state.isAtAnEnd)
+        .accessibilityLabel(Text(verbatim: ActivityWords.stop.text))
+        .help(Text(verbatim: ActivityWords.stop.text))
+    }
+
+    private func stop() {
+        Task {
+            await control.press(SessionStopParams(session: stops.session, run: stops.run))
+        }
+    }
+}
+
+/// What a card or a row is about, in a role.
+struct ActivityNameView: View {
+    let name: ActivityName
+    let role: TextRole
+
+    var body: some View {
+        switch name {
+        case .record(let text): RecordTextView(text, role: role)
+        case .firstWords(let words):
+            MarkedTextView(inRow: words, role: role, outsideLabel: ShellWords.fromOutside)
+        case .words(let words): Phrase(words, role)
+        }
+    }
+}
+
+/// A line the app says, with any value it does not know in mono, or a line
+/// the service wrote.
+struct ActivityLineView: View {
+    let line: ActivityLine
+    let role: TextRole
+
+    var body: some View {
+        switch line {
+        case .marked(let text):
+            MarkedTextView(inRow: text, role: role, outsideLabel: ShellWords.fromOutside)
+        case .said(let pieces):
+            if pieces.count == 1, case .words(let words) = pieces[0] {
+                Phrase(words, role)
+            } else {
+                // A value in mono cannot sit inside one text in a role, so
+                // the line is laid word by word and wraps between words.
+                FlowRow(spacing: 4, lineSpacing: 0) {
+                    ForEach(Array(activityLineParts(pieces).enumerated()), id: \.offset) {
+                        _, part in
+                        switch part {
+                        case .word(let word): Text(verbatim: word).role(role)
+                        case .value(let text): RecordTextView(text, role: role)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One part of a line laid word by word.
+private enum ActivityLinePart {
+    case word(String)
+    case value(RecordText)
+}
+
+/// The pieces of a line, its app words split into single words.
+private func activityLineParts(_ pieces: [ActivityPiece]) -> [ActivityLinePart] {
+    pieces.flatMap { piece -> [ActivityLinePart] in
+        switch piece {
+        case .words(let words):
+            words.text.split(separator: " ").map { .word(String($0)) }
+        case .value(let text): [.value(text)]
+        }
+    }
+}
+
+/// The dot that says the same as a mark's words.
+func activityDot(_ mark: ActivityMark) -> DotKind {
+    switch mark {
+    case .pass: .pass
+    case .light: .light
+    case .fail: .fail
+    case .unknown: .unknown
+    case .needs: .needs
+    case .work: .work
+    case .idle: .idle
+    }
+}
