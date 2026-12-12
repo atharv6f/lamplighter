@@ -164,3 +164,22 @@ private func line(_ line: JobsLine) -> String {
     #expect(!flow.cannotEdit)
     #expect(frame.source.store.facts?.offers("job_edit") == true)
 }
+
+@MainActor @Test func theRehearsalPictureFollowsTheRehearsalItsWindowNames() throws {
+    let fixture = try screenFixture("JobRehearse")
+    let frame = fixture.pictureFrame()
+    guard case .string(let id) = fixture.local["jobs.rehearsal"] else {
+        Issue.record("The picture names no rehearsal")
+        return
+    }
+    let rehearsing = JobRehearsing(
+        job: JobId(rawValue: "tidy-downloads"), store: frame.source.store, acts: nil)
+    rehearsing.follow(OperationId(rawValue: id))
+    guard case .rehearsed(let rehearsal) = rehearsing.stage else {
+        Issue.record("The rehearsal is \(rehearsing.stage)")
+        return
+    }
+    let facts = jobRehearsalFacts(rehearsal)
+    #expect(facts.used == "Used 9 steps and 48 seconds, and no money")
+    #expect(facts.refused == "It would have made 1 change or outward action, and it was refused.")
+}

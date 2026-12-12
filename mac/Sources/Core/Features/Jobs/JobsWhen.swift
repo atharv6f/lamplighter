@@ -78,3 +78,13 @@ private func jobsWeekdayIndex(_ moment: Date, in zone: DrawingZone) -> Int {
     calendar.timeZone = zone.zone
     return calendar.component(.weekday, from: moment) - 1
 }
+
+/// How long something took, as the jobs pages say it: "48 seconds",
+/// "2 minutes", "1 min 12 s".
+public func jobsTook(seconds: Int) -> AppWords {
+    let minutes = seconds / 60
+    let rest = seconds % 60
+    if minutes == 0 { return countWords(seconds) + (seconds == 1 ? " second" : " seconds") }
+    if rest == 0 { return countWords(minutes) + (minutes == 1 ? " minute" : " minutes") }
+    return countWords(minutes) + " min " + countWords(rest) + " s"
+}
