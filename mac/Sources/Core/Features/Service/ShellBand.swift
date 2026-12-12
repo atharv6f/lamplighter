@@ -16,6 +16,8 @@ public enum ShellBand: Sendable, Equatable {
     /// The service keeps messages and runs nothing: since when, and how
     /// many it kept, when the status says.
     case safeMode(SafeModeFacts?)
+    /// The model on this Mac does not answer.
+    case modelDown(ModelDown)
     /// The page shows the reader's saved history. The service was last
     /// alive at this time.
     case reader(lastAlive: Time)
@@ -44,9 +46,10 @@ public enum ShellSource: Sendable, Equatable {
 }
 
 /// The bands over a shell's page, top first, from the main source's state,
-/// the source the shell is drawn from, and that source's store.
+/// the source the shell is drawn from, that source's store, and whether the
+/// model on this Mac answers.
 @MainActor public func shellBands(
-    state: WatcherState, source: ShellSource, store: Store
+    state: WatcherState, source: ShellSource, store: Store, modelDown: ModelDown? = nil
 ) -> [ShellBand] {
     let drawnFrom: [ShellBand]
     switch source {
@@ -54,18 +57,23 @@ public enum ShellSource: Sendable, Equatable {
     case .trial:
         drawnFrom =
             store.status.map { [.trial(cap: $0.today.cap, capRuns: $0.today.capRuns)] } ?? []
-    case .main: drawnFrom = mainBands(state, status: store.status)
+    case .main: drawnFrom = mainBands(state, status: store.status, modelDown: modelDown)
     }
     return drawnFrom + (store.readAgainAfterBreaches ? [.readAgain] : [])
 }
 
-private func mainBands(_ state: WatcherState, status: Status?) -> [ShellBand] {
+private func mainBands(_ state: WatcherState, status: Status?, modelDown: ModelDown?)
+    -> [ShellBand]
+{
     switch state {
     case .starting: return [.starting]
     case .reconnecting: return [.reconnecting]
     case .catchingUp: return [.catchingUp]
     case .reading: return [.reading(runs: status?.working.count ?? 0)]
     case .safeMode: return [.safeMode(status?.safeMode)]
+    // The model's band says what the down model means for the work, which
+    // only a service that serves does.
+    case .serving: return modelDown.map { [.modelDown($0)] } ?? []
     case .notKnown(let value): return [.notKnown(value)]
     default: return []
     }
@@ -85,6 +93,11 @@ extension ShellBand {
         case .safeMode(let facts):
             "Safe mode. Lamplighter takes your messages but does no work."
                 + (facts.map { keptWords($0, zone: zone) } ?? "")
+        case .modelDown(let down):
+            "The model on this Mac is not answering, since " + clockTime(down.since.date, in: zone)
+                + (down.onlyModel
+                    ? ". Nothing can run until it is back."
+                    : ". Private chats and private jobs wait. Other work uses the paid model.")
         case .reader(let lastAlive):
             "Lamplighter is not running. It was last alive at "
                 + clockTime(lastAlive.date, in: zone) + ". You are reading saved history."

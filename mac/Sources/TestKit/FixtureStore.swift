@@ -60,8 +60,11 @@ extension Fixture {
 extension Fixture {
     /// The shell's frame for a picture: the fixture's records straight in the
     /// store of a source with no link, its reads held as their answers, its
-    /// route open, what only the views hold, and the clock at its time. Nothing is sent: a read the
-    /// fixture does not answer stays as it is, and no act can be sent.
+    /// route open, what only the views hold, the clock at its time, and
+    /// services that reach nothing. The act runner is there, as in the app,
+    /// so the controls draw as the canvas draws them, and none on the
+    /// reader's pages. Nothing is sent: the source's link is never opened, so
+    /// a read the fixture does not answer stays as it is, and no act can go.
     @MainActor public func pictureFrame() -> ShellFrame {
         let clock = HandClock(startingAt: now.date)
         let source = Source(
@@ -69,9 +72,24 @@ extension Fixture {
             log: LogList(), appVersion: "fixture")
         records.fill(source.store, hello: hello, caughtUp: watcher.caughtUp)
         source.loader.holdAnswers(reads.map(\.held))
+        // A picture draws the trial copy's entry as the owner first sees it,
+        // and its switches as they start.
+        let services = ShellServices.reachingNothing(
+            shell: shellSource, at: route.route, trial: TrialEntry(state: .off, open: {}),
+            switches: AppSwitches(settings: SettingsTable()), appVersion: "fixture",
+            ids: CountingIds())
+        let state = watcher.state
+        let acts =
+            self.source == .reader
+            ? nil
+            : ActRunner(
+                client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
+                presence: ScriptedPresence(), signer: KeysInMemory(),
+                maySend: { act in state.maySend(act, offered: source.store.facts).sends })
         return ShellFrame(
-            source: source, shell: shellSource, state: watcher.state, main: source, acts: nil,
-            navigation: Navigation(top: route.route), clock: clock, local: local)
+            source: source, shell: shellSource, state: state, main: source, acts: acts,
+            navigation: Navigation(top: route.route), clock: clock, services: services,
+            local: local)
     }
 }
 

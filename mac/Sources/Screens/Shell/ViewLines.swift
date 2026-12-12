@@ -9,10 +9,11 @@ import SwiftUI
 
 /// What a screen's view is handed: the source that drew it, that source's
 /// act runner, the shell's place in the window, the main source's state, the
-/// zone times are drawn in and the time now on the app's clock. A view has no other way to
-/// reach anything, so a press goes to the runner of the source it was drawn
-/// from.
-struct ScreenContext {
+/// zone times are drawn in, the time now on the app's clock, the Mac's zone
+/// and the app's services. A view has no other way to reach anything, so a
+/// press goes to the runner of the source it was drawn from, and a step runs
+/// as that source.
+@dynamicMemberLookup struct ScreenContext {
     /// The source the screen is drawn from.
     let source: Source
     /// That source's act runner. The reader has none, so a screen drawn
@@ -36,6 +37,16 @@ struct ScreenContext {
     /// Whether the gate opens a route: a control that leads to a route it
     /// would refuse is not drawn.
     let opens: (Route) -> Bool
+    /// The Mac's time zone now, by its name.
+    let macZone: @MainActor () -> String
+    /// The app's services. A screen reads each as its own, as in
+    /// `context.steps` or `context.seen`.
+    let services: ShellServices
+
+    /// One of the app's services.
+    @MainActor subscript<Service>(dynamicMember path: KeyPath<ShellServices, Service>) -> Service {
+        services[keyPath: path]
+    }
 }
 
 /// The view for a route line: given the route with what it shows, the parts
