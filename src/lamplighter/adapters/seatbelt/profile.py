@@ -3,8 +3,8 @@
 The language is Apple's sandbox profile language, which Apple does not
 document. In it the last rule that matches decides, so the order below is
 the meaning: reads are allowed, closed under the home folders and the temp
-folders, closed to every pseudo-terminal's data, opened again for the two
-folders, and the store and then the
+folders, closed to the data of every pseudo-terminal the command did not
+open itself, opened again for the two folders, and the store and then the
 protected paths are closed last.
 The wall's three profiles have no rule about the network, so under
 `(deny default)` every connection is refused. The connector server's
@@ -101,13 +101,20 @@ CLOSED_TO_READS = (
 _CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
 # A terminal window, ssh and tmux each give you a pseudo-terminal,
 # /dev/ttysN, which is yours to read, and the keys you type wait there: a
-# read of its data would take them, so every one is shut. /dev/tty needs no
+# read of its data would take them, so every one is shut. The one exception
+# is a terminal the walled command opened itself, which the system marks
+# with the pty extension; only a wall that allows making terminals has one,
+# and a plain deny here would stop it reading its own. /dev/tty needs no
 # rule, as a walled process starts in a session of its own and has none.
+TERMINALS_SHUT = (
+    '(deny file-read-data (require-all (regex #"^/dev/ttys[0-9]+$")'
+    ' (require-not (extension "com.apple.sandbox.pty"))))'
+)
 _READ_CLOSED = f"""
 (allow file-read*)
 (deny file-read*
 {_CLOSED})
-(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))
+{TERMINALS_SHUT}
 (allow file-read-metadata (vnode-type DIRECTORY))
 """
 

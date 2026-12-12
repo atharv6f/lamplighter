@@ -31,8 +31,9 @@ def test_a_killed_child_not_yet_reaped_is_a_zombie_and_not_running() -> None:
         time.sleep(0.01)
     try:
         assert not is_running(child.pid)
-        assert os.waitpid(child.pid, os.WNOHANG)[0] == child.pid
     finally:
+        # Reaped here, whatever the assert said, so no zombie outlives the test.
+        assert os.waitpid(child.pid, 0)[0] == child.pid
         child.returncode = -signal.SIGKILL
 
 

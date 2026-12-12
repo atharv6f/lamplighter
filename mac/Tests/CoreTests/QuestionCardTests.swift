@@ -265,3 +265,76 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
         await Task.yield()
     }
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSavedAnswerTurnedDownIsSaidAndAnsweredAgain() async
+{
+    let rig = ActRig()
+    let waiting: Json = .object(["answer": .string("yes"), "at": .string("2026-12-09T22:15:30Z")])
+    let card = rig.card(question())
+    await rig.arm(card)
+    card.update(question(["answer_waiting": waiting]))
+    #expect(!card.answerNotTaken)
+    #expect(card.controls(.yes, pick: nil, now: beforeItCloses).no == .notOpen)
+    card.update(question())
+    #expect(card.answerNotTaken)
+    #expect(card.controls(.yes, pick: nil, now: beforeItCloses).no == .enabled)
+    card.update(question())
+    #expect(card.answerNotTaken)
+    card.update(question(["answer_waiting": waiting]))
+    #expect(!card.answerNotTaken)
+    card.update(question())
+    card.update(question(["ending": .string("no")]))
+    #expect(!card.answerNotTaken)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theAnswersCloseWhenTheCardsClockPassesItsTime() async
+{
+    let rig = ActRig()
+    let card = rig.card(question())
+    await rig.arm(card)
+    #expect(card.controls(.yes, pick: nil).no == .enabled)
+    let waits = rig.clock.waitCount
+    let watching = Task { await card.waitForItsTime() }
+    while rig.clock.waitCount == waits, !Task.isCancelled {
+        await Task.yield()
+    }
+    // Arming took one second of the minute it was open for.
+    rig.clock.advance(by: 58)
+    await Task.yield()
+    #expect(!card.timeIsUp)
+    rig.clock.advance(by: 1)
+    await watching.value
+    #expect(card.timeIsUp)
+    #expect(card.controls(.yes, pick: nil) == AnswerControls(no: .closed, yes: .closed))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func anAnswerRefusedAsNotOpenOffersNoneUntilTheStreamSpeaks()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let card = rig.card(question())
+    await rig.arm(card)
+    async let pressed: Void = card.pressNo()
+    let sent = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(sent), kind: "conflict", reason: "not_open"))
+    await pressed
+    #expect(card.refusedAsNotOpen)
+    #expect(card.controls(.yes, pick: nil, now: beforeItCloses).no == .notOpen)
+    card.update(question())
+    #expect(card.controls(.yes, pick: nil, now: beforeItCloses).no == .enabled)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anotherRefusalLeavesTheAnswersOffered() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let card = rig.card(question())
+    await rig.arm(card)
+    async let pressed: Void = card.pressNo()
+    let sent = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(sent), kind: "denied", reason: "proof_refused"))
+    await pressed
+    #expect(!card.refusedAsNotOpen)
+    #expect(card.controls(.yes, pick: nil, now: beforeItCloses).no == .enabled)
+}

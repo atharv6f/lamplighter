@@ -2,8 +2,9 @@
 
 On macOS `ps` is a set-user-id program, and a sandbox refuses to start one,
 so a test that asked `ps` failed in the tests wall for no fault of the code.
-The kernel's own answer needs no such program. Neither way here can miss a
-process and pass: an answer the kernel refuses is raised, never read as gone.
+The kernel's own answer needs no such program. It is asked about a process
+of the same user, as every test here asks about its own children: an answer
+the kernel refuses is raised, never read as gone.
 """
 
 import ctypes
@@ -47,7 +48,8 @@ def _runs_on_linux(pid: int) -> bool:
         raise OSError(errno.ENOENT, "no /proc here to ask about a process")
     try:
         stat = Path(f"/proc/{pid}/stat").read_text()
-    except FileNotFoundError:
+    # Gone before the open, or reaped between the open and the read.
+    except (FileNotFoundError, ProcessLookupError):
         return False
     # The name in parentheses may hold spaces, so the state is the first
     # field after its closing parenthesis.

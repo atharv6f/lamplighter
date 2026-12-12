@@ -15,19 +15,24 @@ branch. The service is killed with SIGKILL, and started again, at each of
 these points:
 
 - create: once the chat's copy folder appears, before its record is written;
-- save: once the reply that calls `run_tests` is saved, before its save;
-- tests on an export: while the tests' exported tree is there;
+- save: once a reply that calls `run_tests` or `review_change` is due its
+  save before that call, before the save is written;
+- tests on an export: while a tests' exported tree is there, in the chat's
+  `run_tests` or, if the chat never ran them, in the review's preparation;
 - child: while the reviewer child works, before its parent has the result;
 - review preparation: once the review's copy folder appears, before its
   run starts.
 
-Each point is looked at again just after its kill. A point the work passed
-before it was seen, or had left by the time of the kill, fails the
+Every point of a stage is watched at once, as a model may take the steps
+in any order, or leave one out: a local model ran its tests through the
+shell, and its reviewer child came while the script still waited for the
+save. Each point is looked at again just after its kill. A point the work
+passed before it was seen, or had left by the time of the kill, fails the
 measurement, which is then run again: the small steps, the create and the
 save, may need more than one try. A question stops it, since no one is
-here to answer. It may take an hour or more: the review's preparation
-runs lamplighter's whole suite on the pull request's head, and the local
-model's turns are slow.
+here to answer. It may take two hours or more: the review's preparation
+runs lamplighter's whole suite on the pull request's head, again after
+each kill in it, and the local model's turns are slow.
 
 Rule: every point was killed inside its step, and after the restarts each
 session's runs ended; two sessions, each with one copy, and one reviewer
@@ -81,7 +86,12 @@ from scripts.measure.coding_chat import (
     store_read,
 )
 from scripts.measure.coding_job import FILES, scratch_repository, shop_entry
-from scripts.measure.coding_leftovers import end_left, left_files, left_processes
+from scripts.measure.coding_leftovers import (
+    end_left,
+    left_files,
+    left_processes,
+    run_scratches,
+)
 from scripts.measure.coding_push import git
 from scripts.measure.coding_review import head_problem, pull_facts
 from scripts.measure.coding_settings import REPO, checkout_problem, coding_settings
@@ -114,10 +124,12 @@ TASK = (
 # Files enough that the create, the save and the export each take long
 # enough for a look to land inside them.
 DATA_FILES = 3_000
+# The point the chat's tests or the review's preparation may come to.
+EXPORT = "tests on an export"
 POINTS = (
     "create",
     "save",
-    "tests on an export",
+    EXPORT,
     "child",
     "review preparation",
 )
@@ -278,27 +290,38 @@ def roots_running(sessions: Sessions) -> int:
 
 
 def save_due(events: Sequence[Event]) -> bool:
-    """Say whether the save before the last reply's `run_tests` call is under way.
+    """Say whether a save before one of the last reply's saving calls is under way.
 
-    The reply's calls run one at a time, in its order, and the save comes
-    just before the `run_tests` intent. So the save is under way once each
-    call before it has its result, until its save or its intent is written.
+    The reply's calls run one at a time, in its order, and a save comes
+    just before each `run_tests` or `review_change` intent. So a save is
+    under way once each call before such a call has its result, until its
+    save or its intent is written.
     """
     reply, after = last_reply_span(events)
     if reply is None:
         return False
     calls = calls_of(reply)
-    names = [call.name for call in calls]
-    if "run_tests" not in names:
-        return False
-    place = names.index("run_tests")
-    before = {call.id for call in calls[:place]}
     results = [i for i, e in enumerate(after) if e.type == TOOL_RESULT]
     answered = {str(after[i].payload.get("call_id")) for i in results}
     intended = {str(e.payload.get("call_id")) for e in after if e.type == TOOL_INTENT}
     since = results[-1] + 1 if results else 0
     saved = any(e.type == WORKSPACE_SAVED for e in after[since:])
-    return before <= answered and calls[place].id not in intended and not saved
+    return (
+        not saved
+        and any(
+            call.name in SAVES_FIRST
+            # A call answered with no intent, such as one with bad arguments,
+            # never had its save.
+            and call.id not in intended | answered
+            and {earlier.id for earlier in calls[:place]} <= answered
+            for place, call in enumerate(calls)
+        )
+    )
+
+
+def a_save_due(sessions: Sessions) -> bool:
+    """Say whether a session with a copy is due a save; a child has no copy."""
+    return any(save_due(sessions[root]) for root in roots(sessions))
 
 
 def copies(code_dir: Path) -> set[str]:
@@ -316,12 +339,18 @@ def being_made(code_dir: Path, before: set[str]) -> bool:
 
 
 def exported(code_dir: Path) -> bool:
-    """Say whether a tests' exported tree with something in it is there."""
+    """Say whether a tests run's exported tree with something in it is there.
+
+    Only a tests run has a wall marker of its name: the fill of a uv cache
+    exports into `checks` too, outside any wall.
+    """
     checks = code_dir / "checks"
     if not checks.is_dir():
         return False
     return any(
-        (checks / name / "tree").is_dir() and any((checks / name / "tree").iterdir())
+        (code_dir / "walls" / name).exists()
+        and (checks / name / "tree").is_dir()
+        and any((checks / name / "tree").iterdir())
         for name in os.listdir(checks)
     )
 
@@ -399,26 +428,37 @@ def socket_file(socket: Path) -> tuple[int, int] | None:
     return found.st_ino, found.st_mtime_ns
 
 
-def killed_at(service: Service, point: Point, done: Probe) -> str:
-    """Kill and restart the service once `point` is seen, unless `done` comes first.
+def kills_while(
+    service: Service, points: Sequence[Point], done: Probe
+) -> tuple[dict[str, str], list[Point]]:
+    """Kill and restart the service at each of `points` it is seen at, until `done`.
 
-    Gives how the point went: killed inside its step, passed before it was
-    seen, or left by the time the kill landed.
+    Every point is watched at each look, and the service is killed at the
+    first one seen. Gives how each point seen went, killed inside its step
+    or left by the time the kill landed, and the points never seen.
     """
+    went: dict[str, str] = {}
+    waiting = list(points)
     deadline = time.monotonic() + REPLY_S
-    while time.monotonic() < deadline:
+    while waiting:
         sessions = look(service)
-        if point.seen(sessions):
+        point = next((p for p in waiting if p.seen(sessions)), None)
+        if point is not None:
             print(f"Killing the service at the {point.name}.", flush=True)
             service.process.send_signal(signal.SIGKILL)
             service.process.wait()
             inside = point.inside(all_events(service.own.store))
             restarted(service)
-            return KILLED if inside else LEFT
-        if done(sessions):
-            return PASSED
-        time.sleep(LOOK_S)
-    raise SystemExit(f"Waited {REPLY_S:.0f} s for the {point.name}.")
+            went[point.name] = KILLED if inside else LEFT
+            waiting.remove(point)
+        elif done(sessions):
+            break
+        elif time.monotonic() > deadline:
+            names = ", ".join(p.name for p in waiting)
+            raise SystemExit(f"Waited {REPLY_S:.0f} s for the {names}.")
+        else:
+            time.sleep(LOOK_S)
+    return went, waiting
 
 
 def wait_until(service: Service, what: str, probe: Probe) -> None:
@@ -526,10 +566,21 @@ def judged_kills(
     return saw, held
 
 
-def coding_points(service: Service) -> dict[str, str]:
-    """Start the coding chat, and kill the service at its four points."""
+def export_point(code_dir: Path) -> Point:
+    """Give the point at which a tests' exported tree is there."""
+
+    def tests(sessions: Sessions) -> bool:
+        return exported(code_dir)
+
+    return Point(EXPORT, tests, tests)
+
+
+def coding_points(service: Service) -> tuple[dict[str, str], list[Point]]:
+    """Start the coding chat, and kill the service at its points.
+
+    Gives how each point seen went, and the points the chat never came to.
+    """
     code_dir = service.own.root / "copies"
-    kills: dict[str, str] = {}
 
     def done(sessions: Sessions) -> bool:
         return ended(sessions, 1)
@@ -537,29 +588,32 @@ def coding_points(service: Service) -> dict[str, str]:
     def made(sessions: Sessions) -> bool:
         return being_made(code_dir, set())
 
-    def save(sessions: Sessions) -> bool:
-        return any(save_due(events) for events in sessions.values())
-
-    def tests(sessions: Sessions) -> bool:
-        return exported(code_dir)
-
+    points = (
+        Point("create", made, made),
+        Point("save", a_save_due, a_save_due),
+        Point("child", reviewer_working, reviewer_working),
+        export_point(code_dir),
+    )
     chat = Terminal.running(command_line(service.own.settings, "code", SHOP))
     try:
         chat.wait_for(PROMPT)
         chat.type(TASK.encode() + b"\n")
-        kills["create"] = killed_at(service, Point("create", made, made), done)
+        went, unseen = kills_while(service, points, done)
     finally:
         chat.close()
-    for name, probe in (("save", save), ("tests on an export", tests)):
-        kills[name] = killed_at(service, Point(name, probe, probe), done)
-    child = Point("child", reviewer_working, reviewer_working)
-    kills["child"] = killed_at(service, child, done)
     wait_until(service, "the coding chat's runs to end", done)
-    return kills
+    return went, unseen
 
 
-def review_point(service: Service, pull: int) -> str:
-    """Start the review, and kill the service while it is prepared."""
+def review_points(
+    service: Service, pull: int, carried: Sequence[Point]
+) -> tuple[dict[str, str], list[Point]]:
+    """Start the review, and kill the service while it is prepared.
+
+    `carried` are points of the chat it never came to, which the review's
+    preparation may come to. Gives how each point seen went, and the points
+    never seen.
+    """
     code_dir = service.own.root / "copies"
     before = copies(code_dir)
 
@@ -572,17 +626,32 @@ def review_point(service: Service, pull: int) -> str:
     def done(sessions: Sessions) -> bool:
         return ended(sessions, 2)
 
+    points = (Point("review preparation", new_copy, preparing), *carried)
     review = Terminal.running(
         command_line(service.own.settings, "review", REPO, str(pull))
     )
     try:
-        landed = killed_at(
-            service, Point("review preparation", new_copy, preparing), done
-        )
+        went, unseen = kills_while(service, points, done)
     finally:
         review.close()
     wait_until(service, "the review's runs to end", done)
-    return landed
+    return went, unseen
+
+
+def carried_to_review(unseen: Sequence[Point]) -> list[Point]:
+    """Give the points the chat never came to that the review may come to.
+
+    The review's preparation runs the tests on an export, as `run_tests` does.
+    """
+    return [point for point in unseen if point.name == EXPORT]
+
+
+def joined_kills(
+    coding: Mapping[str, str], review: Mapping[str, str], unseen: Sequence[Point]
+) -> dict[str, str]:
+    """Join how the stages' points went; one neither stage saw was passed."""
+    went = {**coding, **review}
+    return went | {p.name: PASSED for p in unseen if p.name not in went}
 
 
 def stopped(service: Service) -> str:
@@ -599,7 +668,8 @@ def stopped(service: Service) -> str:
 
 def cleared_up(own: Own) -> dict[int, str]:
     """Kill every process the measurement left, and give them."""
-    processes = left_processes(own.root)
+    runs = run_scratches(own.root / "copies")
+    processes = left_processes(own.root, *runs)
     end_left(processes)
     if processes:
         print(f"Processes left, now killed: {processes}", flush=True)
@@ -616,8 +686,10 @@ def measured(own: Own, pull: int) -> tuple[dict[str, str], Sessions, Left]:
     kills: dict[str, str] = {}
     try:
         ready(own, service.process)
-        kills = coding_points(service)
-        kills["review preparation"] = review_point(service, pull)
+        coding, unseen = coding_points(service)
+        carried = carried_to_review(unseen)
+        review, still = review_points(service, pull, carried)
+        kills = joined_kills(coding, review, [*unseen, *still])
     finally:
         print(f"The service stopped {stopped(service)}.", flush=True)
         processes = cleared_up(own)

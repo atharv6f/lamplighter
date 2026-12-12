@@ -57,6 +57,21 @@ public enum CannotTalk: Sendable, Equatable {
     case socketFolder(SocketFolderProblem)
 }
 
+extension WatcherState {
+    /// The state of a source that is linked, from its store: catching up
+    /// until the stream has caught up, then what the status says. A lost
+    /// connection clears the store's mark, so it reads as catching up again.
+    @MainActor public static func linkedState(of store: Store) -> WatcherState {
+        guard store.caughtUp, let status = store.status else { return .catchingUp }
+        switch status.state {
+        case .reading: return .reading
+        case .serving: return .serving
+        case .safeMode: return .safeMode
+        default: return .notKnown(status.state)
+        }
+    }
+}
+
 /// Where the watcher is, with the link's own state left to the store.
 private enum Phase: Equatable {
     case notSetUp(NotSetUp)
@@ -98,6 +113,8 @@ private enum Phase: Equatable {
     private var unansweredHellos = 0
     /// When `service_state` was last asked, on the clock's count.
     private var lastStateAsk: Double?
+    /// Whether the Mac went to sleep since the link was last made new.
+    private var slept = false
     private var wakeUp: CheckedContinuation<Void, Never>?
     private var timer: Task<Void, Never>?
 
@@ -130,13 +147,7 @@ private enum Phase: Equatable {
     }
 
     private var linkedState: WatcherState {
-        guard source.store.caughtUp, let status = source.store.status else { return .catchingUp }
-        switch status.state {
-        case .reading: return .reading
-        case .serving: return .serving
-        case .safeMode: return .safeMode
-        default: return .notKnown(status.state)
-        }
+        .linkedState(of: source.store)
     }
 
     /// Runs until its task is cancelled. "Not set up" is never remembered:
@@ -155,6 +166,24 @@ private enum Phase: Equatable {
         timer = nil
         wakeUp?.resume()
         wakeUp = nil
+    }
+
+    /// The Mac goes to sleep or woke. Before sleep the stream closes, so the
+    /// service lets go of it. After waking the connection closes too, since
+    /// one that slept may not be the one the service still holds, and the
+    /// watcher connects again at once from the store's place.
+    public func macEvent(_ event: MacEvent) {
+        switch event {
+        case .willSleep:
+            slept = true
+            Task { [source] in await source.client.stopWatching() }
+        case .woke where slept:
+            slept = false
+            Task { [source] in await source.client.close() }
+            tryAgain()
+        default:
+            return
+        }
     }
 
     /// The set-up screens are done. The watcher checks the command again and

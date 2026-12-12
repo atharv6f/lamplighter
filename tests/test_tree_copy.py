@@ -513,7 +513,7 @@ def _name_refused(folder: str, error: OSError) -> bool:
 
 
 @pytest.mark.skipif(
-    not _holds_any_name(), reason="this disk refuses a name that is not UTF-8"
+    not _holds_any_name(), reason="this system refuses a name that is not UTF-8"
 )
 def test_a_name_that_is_not_utf_8_is_kept_exactly(work: Path) -> None:
     name = b"caf\xe9.txt"

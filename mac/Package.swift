@@ -68,9 +68,35 @@ var targets: [Target] = [
             swiftSettings: strict
         ),
         .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),
+        .testTarget(
+            name: "ScreensTests",
+            dependencies: ["Core", "Design", "LinkRecords", "Screens"],
+            swiftSettings: strict
+        ),
+        .testTarget(
+            name: "MacAdaptersTests",
+            dependencies: ["MacAdapters", "PortChecks", "Ports"],
+            swiftSettings: strict
+        ),
+        // The app's link against the service's Python fake on a real socket.
+        // It needs the Python project set up, so `make mac-check` leaves it
+        // out and the `mac-link` job runs it alone.
+        .testTarget(
+            name: "TwoSidedTests",
+            dependencies: ["Core", "LinkRecords", "MacAdapters", "Ports", "TestKit"],
+            swiftSettings: strict
+        ),
     ]
-    // The gallery's package, in `Gallery/`, draws the design's parts.
-    products += [.library(name: "Design", targets: ["Design"])]
+    // The gallery's package, in `Gallery/`, draws the design's parts. The
+    // two apps in `project.yml` link the core, the screens and the adapters,
+    // and only the trial app links the test kit.
+    products += [
+        .library(name: "Design", targets: ["Design"]),
+        .library(name: "Core", targets: ["Core"]),
+        .library(name: "Screens", targets: ["Screens"]),
+        .library(name: "MacAdapters", targets: ["MacAdapters"]),
+        .library(name: "TestKit", targets: ["TestKit"]),
+    ]
 #endif
 
 let package = Package(

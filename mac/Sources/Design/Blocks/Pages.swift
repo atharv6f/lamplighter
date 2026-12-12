@@ -1,0 +1,321 @@
+// The page frames: what sits right of the side menu. A chat's page has its
+// head, its talk and the composer at the foot. A place's page has its title,
+// perhaps a way back, an action and a lead line, then its lists, with room
+// for a panel at the right. A plain page is only its content. The home page
+// centres its greeting and composer. The settings' pages are place pages
+// beside the settings' menu, so they need no frame of their own.
+
+import SwiftUI
+import Words
+
+/// How wide a page's column of content may grow.
+public enum PageWidth: CGFloat, Sendable {
+    /// The column of nearly every page.
+    case regular = 720
+    /// A wider column, for a page that sets a table side by side.
+    case wide = 820
+}
+
+/// A page outside the chat with only its content: the frame's room and
+/// width, and nothing else.
+public struct PlainPage<Content: View>: View {
+    let width: PageWidth
+    let content: Content
+
+    /// The page, with its parts one under another.
+    public init(width: PageWidth = .regular, @ViewBuilder content: () -> Content) {
+        self.width = width
+        self.content = content()
+    }
+
+    /// The column, centred, on the page's white.
+    public var body: some View {
+        PageColumn(width: width) { content }
+            .background(Palette.bg)
+    }
+}
+
+/// A page outside the chat, in the canvas's fixed order: perhaps the way
+/// back, the title with at most one action, perhaps a lead line, then the
+/// page's lists. A panel may stand at its right.
+public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Panel: View>: View {
+    let title: AppWords
+    let width: PageWidth
+    let back: Back
+    let action: Action
+    let lead: Lead
+    let content: Content
+    let panel: Panel
+
+    /// The page. Any of the way back, the action, the lead line and the
+    /// panel may be left out.
+    public init(
+        _ title: AppWords,
+        width: PageWidth = .regular,
+        @ViewBuilder back: () -> Back = { EmptyView() },
+        @ViewBuilder action: () -> Action = { EmptyView() },
+        @ViewBuilder lead: () -> Lead = { EmptyView() },
+        @ViewBuilder panel: () -> Panel = { EmptyView() },
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.width = width
+        self.back = back()
+        self.action = action()
+        self.lead = lead()
+        self.content = content()
+        self.panel = panel()
+    }
+
+    /// The column, then the panel.
+    public var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            PageColumn(width: width) {
+                VStack(alignment: .leading, spacing: 14) {
+                    back
+                    titleRow
+                    lead
+                }
+                content
+            }
+            panel
+        }
+        .background(Palette.bg)
+    }
+
+    /// The title with the action at the right, or under it when both do not
+    /// fit on one line, as the canvas's wrapping row does.
+    private var titleRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                heading
+                Spacer(minLength: 0)
+                action
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                heading
+                action
+            }
+        }
+    }
+
+    private var heading: some View {
+        Text(verbatim: title.text)
+            .textStyle(.pageTitle)
+            .foregroundStyle(Palette.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The column every page outside the chat shares: centred, no wider than its
+/// width, with the canvas's room above and below, scrolling when it is long.
+private struct PageColumn<Content: View>: View {
+    let width: PageWidth
+    let content: Content
+
+    init(width: PageWidth, @ViewBuilder content: () -> Content) {
+        self.width = width
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 44) { content }
+                .frame(maxWidth: width.rawValue, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 72)
+                .padding(.horizontal, 32)
+                .padding(.bottom, 88)
+        }
+    }
+}
+
+/// A chat's page: perhaps a band across the top, then the chat's head, its
+/// talk, and the composer at the foot, with room for a panel at the right.
+/// A private chat stands on the dark ground, which the screen sets.
+public struct ChatPage<
+    Title: View, Note: View, Controls: View, Banner: View, Talk: View, Above: View,
+    ComposerPart: View, Panel: View
+>: View {
+    let title: Title
+    let note: Note
+    let controls: Controls
+    let banner: Banner
+    let talk: Talk
+    let above: Above
+    let composer: ComposerPart
+    let panel: Panel
+    let position: Binding<ScrollPosition>?
+    @Environment(\.ground) private var ground
+
+    /// The page. The title is the chat's name, which the service gave, so
+    /// the screen hands it in as a view. The note beside it, the band, what
+    /// stands above the composer and the panel may be left out. A screen
+    /// that moves the talk itself, such as to its newest row, hands in
+    /// where it is scrolled to; the rows of the talk are the targets.
+    public init(
+        position: Binding<ScrollPosition>? = nil,
+        @ViewBuilder title: () -> Title,
+        @ViewBuilder note: () -> Note = { EmptyView() },
+        @ViewBuilder controls: () -> Controls,
+        @ViewBuilder banner: () -> Banner = { EmptyView() },
+        @ViewBuilder talk: () -> Talk,
+        @ViewBuilder above: () -> Above = { EmptyView() },
+        @ViewBuilder composer: () -> ComposerPart,
+        @ViewBuilder panel: () -> Panel = { EmptyView() }
+    ) {
+        self.title = title()
+        self.note = note()
+        self.controls = controls()
+        self.banner = banner()
+        self.talk = talk()
+        self.above = above()
+        self.composer = composer()
+        self.panel = panel()
+        self.position = position
+    }
+
+    /// The band, then the chat's column beside the panel.
+    public var body: some View {
+        VStack(spacing: 0) {
+            banner
+            HStack(alignment: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    head
+                    talkColumn
+                    composerColumn
+                }
+                panel
+            }
+        }
+        .background(ground == .night ? Palette.night : Palette.bg)
+    }
+
+    private var head: some View {
+        HStack(spacing: 14) {
+            title
+                .textStyle(.ui(.size14Half, .medium, line: .line22))
+                .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
+                .lineLimit(1)
+            note
+                .textStyle(.ui(.size13Half, line: .line22))
+                .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            controls
+        }
+        .frame(minHeight: 30)
+        .padding(.top, 14)
+        .padding(.leading, 28)
+        .padding(.trailing, 22)
+        .padding(.bottom, 8)
+    }
+
+    /// The talk scrolls, and opens at its newest part, at the foot. Its rows
+    /// are made only as they come near the window, so a chat of thousands
+    /// of items scrolls as smoothly as a short one.
+    private var talkColumn: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 30) { talk }
+                .scrollTargetLayout()
+                .frame(maxWidth: PageWidth.regular.rawValue, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 22)
+                .padding(.horizontal, 28)
+        }
+        .defaultScrollAnchor(.bottom)
+        .modifier(ScrolledTo(position: position))
+    }
+
+    private var composerColumn: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            above
+            composer
+        }
+        .frame(maxWidth: PageWidth.regular.rawValue)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 28)
+        .padding(.horizontal, 28)
+        .padding(.bottom, 26)
+    }
+}
+
+/// Ties a scroll view to where a screen says it is scrolled, when the screen
+/// says.
+private struct ScrolledTo: ViewModifier {
+    let position: Binding<ScrollPosition>?
+
+    func body(content: Content) -> some View {
+        if let position {
+            content.scrollPosition(position, anchor: .bottom)
+        } else {
+            content
+        }
+    }
+}
+
+/// The home page's frame: perhaps a band across the top, then its parts
+/// centred in the page, the greeting, the composer and the ways in.
+public struct HomeCentre<Banner: View, Content: View>: View {
+    let banner: Banner
+    let content: Content
+
+    /// The frame, with its parts one under another.
+    public init(
+        @ViewBuilder banner: () -> Banner = { EmptyView() },
+        @ViewBuilder content: () -> Content
+    ) {
+        self.banner = banner()
+        self.content = content()
+    }
+
+    /// The band, then the parts in the middle of what is left. When they
+    /// are taller than the window, such as with a card under the composer,
+    /// the page scrolls rather than cut the card off.
+    public var body: some View {
+        VStack(spacing: 0) {
+            banner
+            GeometryReader { room in
+                ScrollView {
+                    VStack(spacing: 34) { content }
+                        .frame(maxWidth: PageWidth.regular.rawValue)
+                        .padding(.bottom, 80)
+                        .padding(.vertical, 40)
+                        .padding(.horizontal, 28)
+                        .frame(maxWidth: .infinity, minHeight: room.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .background(Palette.bg)
+    }
+}
+
+/// The home page's greeting: the lamp, the greeting, and the lines under it.
+public struct Greeting<Lines: View>: View {
+    let lamp: DotKind
+    let words: AppWords
+    let lines: Lines
+
+    /// The greeting, under the lamp in the service's state, with the lines
+    /// the screen hands in.
+    public init(_ words: AppWords, lamp: DotKind, @ViewBuilder lines: () -> Lines) {
+        self.lamp = lamp
+        self.words = words
+        self.lines = lines()
+    }
+
+    /// All three centred. The lamp is hidden from VoiceOver, since a line
+    /// under the greeting says the state.
+    public var body: some View {
+        VStack(spacing: 18) {
+            Dot(lamp, size: .size12).accessibilityHidden(true)
+            Text(verbatim: words.text)
+                .textStyle(.greeting)
+                .foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 6) { lines }
+        }
+        .multilineTextAlignment(.center)
+    }
+}

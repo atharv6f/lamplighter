@@ -1,0 +1,195 @@
+// The home page: the lamp and the greeting, the line of what needs the owner
+// with the place of each, and the composer that starts a chat, private or
+// not, with the card of a challenge and the lines after its act under it.
+// Other areas plug in lines under the greeting, controls in the composer,
+// and starts of their own kind and the folders under it. "Main",
+// "Starting" and "Reading" are this page under the bands the shell draws;
+// under "Not running" its composer waits for the service.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The home page.
+struct HomeView: View {
+    let context: ScreenContext
+    /// The parts other areas plug into the home page that the gate let in.
+    let parts: [PartLine]
+    @State private var start: HomeStart
+
+    /// The route's view line. A new source, such as the reader after the
+    /// service stopped, gets a page of its own, since its act runner is
+    /// another. So does every move of the shell, so "New chat" pressed on
+    /// the home page starts afresh, also from a start of another kind.
+    static let line = ViewLine(route: .home) { _, parts, context in
+        AnyView(
+            HomeView(context: context, parts: parts)
+                .id(
+                    HomePageKey(
+                        source: ObjectIdentifier(context.source), moves: context.navigation.moves)))
+    }
+
+    init(context: ScreenContext, parts: [PartLine]) {
+        self.context = context
+        self.parts = parts
+        // Made here rather than when the page appears, so the first frame
+        // already has its composer. SwiftUI keeps the first one; a later one
+        // made by a redraw is dropped, and its control with it.
+        _start = State(
+            initialValue: HomeStart(acts: context.acts, navigation: context.navigation))
+    }
+
+    var body: some View {
+        let home = homeState(
+            state: context.state, store: context.source.store, now: context.now(),
+            zone: context.zone)
+        HomeCentre {
+            if start.chosen != nil,
+                !PartsHost.drawn(.homeCentre, plugged: parts, views: context.partViews).isEmpty
+            {
+                // The chosen start's area draws the centre: its title, its
+                // composer or form, and its links. With no such part let in,
+                // as when the service stopped listing its capability, the
+                // page's own centre stays.
+                PartsHost(kind: .homeCentre, plugged: parts, context: context)
+            } else {
+                ownCentre(home)
+            }
+        }
+        .environment(\.homeStartState, start)
+        // Nothing is confirmed, or sent again, on a page the owner left.
+        .onDisappear { start.control?.leave() }
+    }
+
+    /// The page's own centre: the greeting and its lines, the composer that
+    /// starts a plain chat, the starts of other kinds, and the folders.
+    @ViewBuilder private func ownCentre(_ home: HomeState) -> some View {
+        Greeting(home.greeting, lamp: context.lamp.light.dot) {
+            if let pieces = home.needsYou {
+                NeedsYouLine(pieces.map(linePart))
+            }
+            PartsHost(kind: .homeAttention, plugged: parts, context: context)
+            PartsHost(kind: .homeQuiet, plugged: parts, context: context)
+            PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
+        }
+        if home.composer != .leftOut {
+            HomeComposer(start: start, home: home) {
+                PartsHost(kind: .homeComposer, plugged: parts, context: context)
+            }
+            // The starts of a chat of another kind, side by side under
+            // the composer. With none plugged in there is no row: an
+            // empty one would still take the page's space between parts.
+            if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
+                HStack(spacing: 8) {
+                    PartsHost(kind: .homeStart, plugged: parts, context: context)
+                }
+            }
+            PartsHost(kind: .homeFolders, plugged: parts, context: context)
+        }
+        if let control = start.control {
+            StartAfter(start: start, control: control, zone: context.zone)
+        }
+    }
+
+    private func linePart(_ piece: NeedsYouPiece) -> LinePart {
+        switch piece {
+        case .words(let words): .words(words)
+        case .place(let place):
+            // A place is a top page, as its row in the side menu opens it.
+            .place(ShellWords.place(place), open: { context.navigation.openTop(place.route) })
+        }
+    }
+}
+
+/// What makes the home page a page of its own: the source it is drawn from,
+/// and the shell's count of moves.
+private struct HomePageKey: Hashable {
+    let source: ObjectIdentifier
+    let moves: Int
+}
+
+extension EnvironmentValues {
+    /// The home page's start, for the parts other areas plug into the home
+    /// page: the mode control sets its mode, and a start of another kind
+    /// chooses itself. Nil outside the home page.
+    @Entry var homeStartState: HomeStart? = nil
+}
+
+/// The composer on the home page, with the controls other areas plug in,
+/// the private switch and the round button. It is off while the service
+/// cannot take a first message.
+private struct HomeComposer<Plugged: View>: View {
+    @Bindable var start: HomeStart
+    let home: HomeState
+    @ViewBuilder let plugged: Plugged
+
+    var body: some View {
+        let sends = home.composer.sends
+        let sending = start.control?.state == .sending
+        Composer(
+            HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
+            controls: {
+                plugged
+                HStack(spacing: 8) {
+                    Toggle(isOn: $start.isPrivate) {
+                        Text(verbatim: HomeWords.privateChat.text)
+                    }
+                    .toggleStyle(.canvasSwitch)
+                    Text(verbatim: HomeWords.privateChat.text)
+                        .role(.switchLabel)
+                        .accessibilityHidden(true)
+                }
+            },
+            send: {
+                SendButton(.send, HomeWords.send, action: send)
+                    .disabled(!start.hasMessage || sending)
+            }
+        )
+        .disabled(!sends)
+    }
+
+    private func send() {
+        Task { await start.send() }
+    }
+}
+
+/// Under the composer, once the start is past its press: the card of the
+/// service's challenge, and the lines after the act with the presses they
+/// offer. The working chat's press is not drawn: the home page knows no chat
+/// at work.
+private struct StartAfter: View {
+    let start: HomeStart
+    let control: ActControl<SessionStartParams, SessionStartReturns>
+    let zone: DrawingZone
+
+    var body: some View {
+        if let card = control.card {
+            ChallengeCardView(
+                card: card, state: control.state, zone: zone,
+                confirm: { Task { await start.confirm() } }, cancel: { control.cancel() })
+        }
+        if let after = actAfter(
+            control.state, canTryAgain: control.canTryAgain,
+            proofNotPossible: control.proofNotPossible)
+        {
+            ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
+                switch offer {
+                case .pressAgain: Task { await start.send() }
+                case .tryAgain: Task { await start.tryAgain() }
+                case .seeWhatWasSaved: control.seeWhatWasSaved()
+                case .openWorkingChat: break
+                }
+            }
+        }
+    }
+}
+
+/// The home page's words.
+private enum HomeWords {
+    /// What VoiceOver calls the composer's field.
+    static let message: AppWords = "Message"
+    static let send: AppWords = "Send"
+    static let privateChat: AppWords = "Private"
+}
