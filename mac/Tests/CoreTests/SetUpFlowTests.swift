@@ -369,3 +369,18 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     guard case .object(let params) = line["params"] else { return [:] }
     return params
 }
+
+@Test func theSetUpOpensBeforeTheServiceOffersAnything() {
+    let lines = RouteLines(routes: SetUpRoutes.lines, parts: SetUpRoutes.parts)
+    let everyRoute = Set(RouteName.allCases)
+    #expect(gate(.setUp, lines: lines, offered: [], built: everyRoute) == .opens(parts: []))
+}
+
+@Test func theDownloadSaysItsSizeInWholeGigabytes() {
+    #expect(
+        SetUpWords.downloadSize(bytes: 21_400_000_000)
+            == "About 21 GB. It is checked against its hash before it is ever started.")
+    #expect(
+        SetUpWords.downloadSize(bytes: 300_000_000)
+            == "Under 1 GB. It is checked against its hash before it is ever started.")
+}
