@@ -1,17 +1,20 @@
 """Running a repository's tests on a fresh export of one snapshot, behind a wall.
 
 Each run gets a folder of its own, `checks/<id>`, with the export in
-`tree` and the run's scratch beside it, and a wall marker `walls/<id>`.
-A uv repository's venv is synced offline in one wall, then the tests
-run in a second wall that cannot change that venv. Whatever the tests
-leave running is killed, the recorder's records are read, and the folder
-is removed, also when the run is stopped.
+`tree`, a scratch folder `lamplighter-tests-<id>` in a folder with a short
+path, and a wall marker `walls/<id>`. The export is made a git repository
+of one commit behind a wall, as many tests read their own repository. A uv
+repository's venv is synced offline in a second wall, then the tests run in
+a third that cannot change that venv. Whatever the tests leave running is
+killed, the recorder's records are read, and the folder is removed, also
+when the run is stopped.
 """
 
 import asyncio
 import contextlib
 import os
 import shutil
+import stat
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,7 +53,15 @@ _SOURCE = "TestRunner"
 RECORDER = str(Path(__file__).with_name("sitecustomize.py"))
 # The most of the tests' output kept, and the most of it a report holds.
 _CAPTURE_BYTES = 4 * 1024 * 1024
+# A run's scratch is this and the run's id, in the folder of scratches.
+SCRATCH_PREFIX = "lamplighter-tests-"
 TAIL_CHARS = 16_000
+# Run as `bash -c SCRIPT repository <date>` in the export.
+_REPOSITORY_SCRIPT = (Path(__file__).parent / "repository_script.sh").read_text()
+# The most time the commit of a large export may take.
+_REPOSITORY_MS = 600_000
+# The commit's author and committer, so no setting of yours is read.
+_HARNESS = ("Lamplighter", "lamplighter@localhost.invalid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,15 +69,12 @@ class _Place:
     """The folders and the marker of one run."""
 
     folder: str
+    scratch: str
     marker: str
 
     @property
     def tree(self) -> str:
         return os.path.join(self.folder, "tree")
-
-    @property
-    def scratch(self) -> str:
-        return os.path.join(self.folder, "scratch")
 
     @property
     def recorder(self) -> str:
@@ -99,25 +107,33 @@ class WallTestRunner:
     def __init__(
         self,
         root: str,
+        scratches: str,
         workspace: Workspace,
         walls: TestsWalls,
         processes: WallProcesses,
         uv: str,
+        git: str,
         path: str,
         ids: IdSource,
         clock: Clock,
     ) -> None:
         """Keep runs under `root`, exporting from `workspace`.
 
-        `uv` is the program the sync runs, and `path` the PATH every
-        command gets after the venv's folder. `processes` kills what the
-        tests leave behind their wall.
+        Each run's scratch folder is made in `scratches`, which must have a
+        short path. The tests' temp folder lies in the scratch, and a test
+        that serves a unix socket in it fails when the socket's path passes
+        the 103 bytes a Mac allows. `uv` is the program the sync runs, `git`
+        the one that makes the export a repository, and `path` the PATH
+        every command gets after the venv's folder. `processes` kills what
+        the tests leave behind their wall.
         """
         self._root = root
+        self._scratches = scratches
         self._workspace = workspace
         self._walls = walls
         self._processes = processes
         self._uv = uv
+        self._git = git
         self._path = path
         self._ids = ids
         self._clock = clock
@@ -171,6 +187,7 @@ class WallTestRunner:
     def _place(self, name: str) -> _Place:
         return _Place(
             os.path.join(self._root, "checks", name),
+            os.path.join(self._scratches, f"{SCRATCH_PREFIX}{name}"),
             os.path.join(self._root, "walls", name),
         )
 
@@ -188,6 +205,9 @@ class WallTestRunner:
             return _could_not_run(
                 f"The snapshot could not be exported: {exported.message}"
             ), None
+        repository = await self._repository(place)
+        if repository is not None:
+            return repository, None
         if job.rules.env == "uv":
             synced = await self._sync(job, place)
             if synced is not None:
@@ -203,6 +223,47 @@ class WallTestRunner:
         # In a thread, as the records may be many and large, and the
         # service's other sessions go on meanwhile.
         return ended, await asyncio.to_thread(lines_seen, place.records, listed)
+
+    async def _repository(self, place: _Place) -> _Ended | None:
+        """Make the export a git repository of one commit, behind a wall.
+
+        The commit is of the export, not the snapshot: its protected files
+        are the base's, and the new test files are left out.
+        """
+        # As in the sync, nothing here may change the recorder; git reaches
+        # no network, so its wall opens no loopback.
+        frozen = (FrozenPath("folder", place.recorder),)
+        wall = self._walls(
+            CopyWall(place.tree, place.scratch, frozen, place.marker), False
+        )
+        date = f"@{int(self._clock.now().timestamp())} +0000"
+        env = self._env(place) | {
+            "GIT": self._git,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_ATTR_NOSYSTEM": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_AUTHOR_NAME": _HARNESS[0],
+            "GIT_AUTHOR_EMAIL": _HARNESS[1],
+            "GIT_COMMITTER_NAME": _HARNESS[0],
+            "GIT_COMMITTER_EMAIL": _HARNESS[1],
+        }
+        command = Command(
+            argv=("/bin/bash", "-c", _REPOSITORY_SCRIPT, "repository", date),
+            cwd=place.tree,
+            env=env,
+            profile="workspace_write",
+            wall_ms=_REPOSITORY_MS,
+            capture_bytes=_CAPTURE_BYTES,
+        )
+        ended = _ended(await wall.run(command))
+        if ended.ended == "stopped":
+            return ended
+        if ended.ended != "exited" or ended.exit_code != 0:
+            return _could_not_run(
+                f"The export could not be made a git repository.\n{ended.output_tail}"
+            )
+        return None
 
     async def _sync(self, job: TestJob, place: _Place) -> _Ended | None:
         """Sync the venv offline from a clone of the repository's cache."""
@@ -285,18 +346,18 @@ class WallTestRunner:
         }
 
     async def _clear(self, place: _Place) -> str | None:
-        """End what the run left, then remove its wall files and folder.
+        """End what the run left, then remove its wall files, scratch and folder.
 
-        Gives what could not be cleared. With processes still running, the
-        folder is kept, since they could write in it while it is removed;
+        Gives what could not be cleared. With processes still running, all
+        is kept, since they could write in it while it is removed;
         `clear_left` tries again at the service's next start.
         """
         left = await self._processes.end(place.marker)
         if left is not None:
             return _left_message(left)
-        # The wall files go first: `clear_left` finds a run by its folder,
-        # so a kill between the two leaves a folder it clears at the next
-        # start, and never wall files no start would find.
+        # The folder goes last: `clear_left` finds a run by its folder, so a
+        # kill between any two removals leaves a folder it clears at the
+        # next start, and never wall files or a scratch no start would find.
         walls = Path(place.marker).parent
         # The profiles a wall wrote beside the marker, then the marker.
         for path in [*walls.glob(f"{Path(place.marker).name}.*"), Path(place.marker)]:
@@ -304,6 +365,10 @@ class WallTestRunner:
                 path.unlink(missing_ok=True)
             except OSError as error:
                 return f"The wall's file {path} could not be removed: {error.strerror}."
+        # The scratch goes before the folder, which is how a start finds it.
+        problem = _remove_scratch(place.scratch)
+        if problem is not None:
+            return problem
         if not remove_tree(place.folder):
             return f"The tests' folder {place.folder} could not be removed."
         return None
@@ -320,10 +385,36 @@ def _recorded(job: TestJob) -> list[str]:
     ]
 
 
+def _remove_scratch(path: str) -> str | None:
+    """Remove a run's scratch folder, if it is a folder of this user's.
+
+    The scratch may lie in a folder every user can write, such as
+    `/Users/Shared`. There another user may put a link or a folder of their
+    own at a scratch's name once the scratch is gone, and the removal must
+    follow neither. A folder of this user's, in a folder whose sticky bit
+    lets no other user rename or remove what is in it, cannot be swapped
+    while it is removed.
+    """
+    try:
+        found = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return f"The tests' scratch {path} could not be read: {error.strerror}."
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid():
+        return f"The tests' scratch {path} is not a folder of yours, so it was left."
+    if not remove_tree(path):
+        return f"The tests' scratch {path} could not be removed."
+    return None
+
+
 def _make_place(place: _Place, listed: Sequence[str]) -> str | None:
     """Make the run's folders and marker, and the recorder when it watches files."""
     try:
         os.makedirs(place.tree)
+        # Made new and for this user alone: a folder or link of that name
+        # already there, maybe another user's, stops the run.
+        os.mkdir(place.scratch, 0o700)
         for name in ("home", "tmp", "recorder", "recorder-out"):
             os.makedirs(os.path.join(place.scratch, name))
         os.makedirs(os.path.dirname(place.marker), exist_ok=True)

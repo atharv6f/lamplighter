@@ -21,9 +21,14 @@ struct HomeView: View {
 
     /// The route's view line. A new source, such as the reader after the
     /// service stopped, gets a page of its own, since its act runner is
-    /// another.
+    /// another. So does every move of the shell, so "New chat" pressed on
+    /// the home page starts afresh, also from a start of another kind.
     static let line = ViewLine(route: .home) { _, parts, context in
-        AnyView(HomeView(context: context, parts: parts).id(ObjectIdentifier(context.source)))
+        AnyView(
+            HomeView(context: context, parts: parts)
+                .id(
+                    HomePageKey(
+                        source: ObjectIdentifier(context.source), moves: context.navigation.moves)))
     }
 
     init(context: ScreenContext, parts: [PartLine]) {
@@ -41,34 +46,51 @@ struct HomeView: View {
             state: context.state, store: context.source.store, now: context.now(),
             zone: context.zone)
         HomeCentre {
-            Greeting(home.greeting, lamp: context.lamp.light.dot) {
-                if let pieces = home.needsYou {
-                    NeedsYouLine(pieces.map(linePart))
-                }
-                PartsHost(kind: .homeAttention, plugged: parts, context: context)
-                PartsHost(kind: .homeQuiet, plugged: parts, context: context)
-                PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
-            }
-            if home.composer != .leftOut {
-                HomeComposer(start: start, home: home) {
-                    PartsHost(kind: .homeComposer, plugged: parts, context: context)
-                }
-                // The starts of a chat of another kind, side by side under
-                // the composer. With none plugged in there is no row: an
-                // empty one would still take the page's space between parts.
-                if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
-                    HStack(spacing: 8) {
-                        PartsHost(kind: .homeStart, plugged: parts, context: context)
-                    }
-                }
-                PartsHost(kind: .homeFolders, plugged: parts, context: context)
-            }
-            if let control = start.control {
-                StartAfter(start: start, control: control, zone: context.zone)
+            if start.chosen != nil,
+                !PartsHost.drawn(.homeCentre, plugged: parts, views: context.partViews).isEmpty
+            {
+                // The chosen start's area draws the centre: its title, its
+                // composer or form, and its links. With no such part let in,
+                // as when the service stopped listing its capability, the
+                // page's own centre stays.
+                PartsHost(kind: .homeCentre, plugged: parts, context: context)
+            } else {
+                ownCentre(home)
             }
         }
+        .environment(\.homeStartState, start)
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear { start.control?.leave() }
+    }
+
+    /// The page's own centre: the greeting and its lines, the composer that
+    /// starts a plain chat, the starts of other kinds, and the folders.
+    @ViewBuilder private func ownCentre(_ home: HomeState) -> some View {
+        Greeting(home.greeting, lamp: context.lamp.light.dot) {
+            if let pieces = home.needsYou {
+                NeedsYouLine(pieces.map(linePart))
+            }
+            PartsHost(kind: .homeAttention, plugged: parts, context: context)
+            PartsHost(kind: .homeQuiet, plugged: parts, context: context)
+            PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
+        }
+        if home.composer != .leftOut {
+            HomeComposer(start: start, home: home) {
+                PartsHost(kind: .homeComposer, plugged: parts, context: context)
+            }
+            // The starts of a chat of another kind, side by side under
+            // the composer. With none plugged in there is no row: an
+            // empty one would still take the page's space between parts.
+            if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
+                HStack(spacing: 8) {
+                    PartsHost(kind: .homeStart, plugged: parts, context: context)
+                }
+            }
+            PartsHost(kind: .homeFolders, plugged: parts, context: context)
+        }
+        if let control = start.control {
+            StartAfter(start: start, control: control, zone: context.zone)
+        }
     }
 
     private func linePart(_ piece: NeedsYouPiece) -> LinePart {
@@ -79,6 +101,20 @@ struct HomeView: View {
             .place(ShellWords.place(place), open: { context.navigation.openTop(place.route) })
         }
     }
+}
+
+/// What makes the home page a page of its own: the source it is drawn from,
+/// and the shell's count of moves.
+private struct HomePageKey: Hashable {
+    let source: ObjectIdentifier
+    let moves: Int
+}
+
+extension EnvironmentValues {
+    /// The home page's start, for the parts other areas plug into the home
+    /// page: the mode control sets its mode, and a start of another kind
+    /// chooses itself. Nil outside the home page.
+    @Entry var homeStartState: HomeStart? = nil
 }
 
 /// The composer on the home page, with the controls other areas plug in,
