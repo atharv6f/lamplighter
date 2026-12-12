@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import getpass
 import importlib.metadata
+import io
 import logging
 import os
 import re
@@ -229,6 +230,7 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.json_line import failed, worked
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import (
     AGENT_NAMES,
@@ -290,10 +292,12 @@ from lamplighter.app.service_commands import (
     install,
     install_trial,
     local_model,
+    refused,
     restart,
     resume,
     start,
     status,
+    status_fields,
     stop,
     uninstall,
     update,
@@ -383,6 +387,9 @@ SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_UNINSTALL = "stop the agents and remove them"
+_RESTART = "kill the service and start it again"
+_UPDATE = "pull the clone, sync it, and restart"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
     "lamplighter code --workspace takes only --private: the workspace names"
@@ -661,19 +668,24 @@ def _parser() -> argparse.ArgumentParser:
     job_steps.add_parser("list", help="list the jobs in force and the last runs")
     job_steps.add_parser("check", help="read jobs.toml as the service would")
     service = commands.add_parser("service", help="the service that runs all day")
+    service.set_defaults(json=False)
     service_steps = service.add_subparsers(dest="action", required=True)
     service_steps.add_parser("run", help="run the service, as launchd does")
     setup = service_steps.add_parser("install", help="write the agents and start them")
     setup.add_argument("--model", help="also run this local model entry")
     setup.add_argument("--weights", type=Path, help="the local model's weights")
-    service_steps.add_parser("uninstall", help="stop the agents and remove them")
+    stepped = [setup, service_steps.add_parser("uninstall", help=_UNINSTALL)]
     for verb in ("stop", "start"):
         each = service_steps.add_parser(verb, help=f"{verb} one agent, or all")
         each.add_argument("agent", nargs="?", choices=AGENT_NAMES)
-    service_steps.add_parser("restart", help="kill the service and start it again")
-    service_steps.add_parser("status", help="show the service's status")
-    service_steps.add_parser("update", help="pull the clone, sync it, and restart")
+        stepped.append(each)
+    stepped.append(service_steps.add_parser("restart", help=_RESTART))
+    stepped.append(service_steps.add_parser("status", help="show the service's status"))
+    stepped.append(service_steps.add_parser("update", help=_UPDATE))
     service_steps.add_parser("resume", help="leave safe mode, and restart")
+    # The steps the app runs: each prints one line of JSON for it.
+    for step in stepped:
+        step.add_argument("--json", action="store_true", help="print one JSON line")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     add_loop_parts(
         commands.add_parser("loop", help="read the failure cases, and propose changes")
@@ -1231,16 +1243,25 @@ def with_screen_jobs(
 
 
 def _service_command(args: argparse.Namespace, config: Config) -> int:
-    mac = Mac(
+    if args.json:
+        return _service_json(args, config)
+    return _service_step(args, config, _mac(config, sys.stdout, sys.stderr))
+
+
+def _mac(config: Config, out: TextIO, err: TextIO) -> Mac:
+    return Mac(
         Path.home(),
         REPO_ROOT,
         os.getuid(),
         run_program,
         time.sleep,
-        sys.stdout,
-        sys.stderr,
+        out,
+        err,
         config.service.instance,
     )
+
+
+def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
     store = Path(config.store.dir)
     if args.action == "install" and mac.instance == "trial":
         return _install_trial(mac, store, args)
@@ -1263,24 +1284,44 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
     return steps[args.action](mac)
 
 
+def _service_json(args: argparse.Namespace, config: Config) -> int:
+    # The app reads one line of JSON on standard output. The words for a
+    # person go to standard error, for the log. A status never asks the
+    # service: the app asks for it only when the socket does not open.
+    words = io.StringIO()
+    mac = _mac(config, words, words)
+    store = Path(config.store.dir)
+    if args.action == "status":
+        sys.stdout.write(worked(status_fields(mac, store)))
+        return 0
+    ended = _service_step(args, config, mac)
+    sys.stderr.write(words.getvalue())
+    if ended != 0:
+        reason, message = mac.failures[0]
+        sys.stdout.write(failed(reason, message))
+        return ended
+    # The app reads where a service it started will listen, the trial's too.
+    socket = str((store / SOCKET_FILE).absolute())
+    sys.stdout.write(worked({"socket": socket} if args.action == "start" else {}))
+    return 0
+
+
 def _install(mac: Mac, config: Config, args: argparse.Namespace) -> int:
     if (args.model is None) != (args.weights is None):
-        print("--model and --weights go together.", file=sys.stderr)
+        refused(mac, "bad_request", "--model and --weights go together.")
         return 2
     if args.model is None:
         return install(mac, None)
     model = local_model(config, args.config, args.model, args.weights)
     if isinstance(model, str):
-        print(model, file=sys.stderr)
-        return 1
+        return refused(mac, "bad_request", model)
     return install(mac, model)
 
 
 def _install_trial(mac: Mac, store: Path, args: argparse.Namespace) -> int:
     if args.model is not None or args.weights is not None:
-        print(
-            "The trial shares your instance's model: install it there.", file=sys.stderr
-        )
+        why = "The trial shares your instance's model: install it there."
+        refused(mac, "bad_request", why)
         return 2
     return install_trial(mac, args.config, store)
 
