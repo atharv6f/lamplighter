@@ -89,6 +89,11 @@ struct ActivityScreen: View {
         case .upNext(let due):
             ActivityUpNextDrawer(due: due, context: context) { self.opened = nil }
                 .id(opened)
+        case .unchecked(let entry, let run):
+            ActivityUncheckedDrawer(entry: entry, run: run, context: context) {
+                self.opened = nil
+            }
+            .id(opened)
         case nil:
             EmptyView()
         }
@@ -99,7 +104,8 @@ struct ActivityScreen: View {
         switch card.opens {
         case .route(let route): context.navigation.open(route)
         case .dueTime(let due): opened = .upNext(job: due.job.job, at: due.at)
-        case .unchecked, .question, .nothing: break
+        case .unchecked(let run): opened = .unchecked(run)
+        case .question, .nothing: break
         }
     }
 }

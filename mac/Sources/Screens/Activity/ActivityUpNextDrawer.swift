@@ -153,7 +153,7 @@ private struct ActivityUpNextActs: View {
 
 /// Under the acts: the challenge's card while it waits for the owner, then
 /// what came of the act when it did not simply work.
-private struct ActivityActLines<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
+struct ActivityActLines<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
     let control: ActControl<Params, Returns>
     let zone: DrawingZone
     let pressAgain: @MainActor () -> Void

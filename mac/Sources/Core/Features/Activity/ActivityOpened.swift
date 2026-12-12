@@ -10,13 +10,18 @@ import LinkRecords
 public enum ActivityOpened: Sendable, Hashable {
     /// The drawer of a job's due time in Up next.
     case upNext(job: JobId, at: Time)
+    /// The drawer of a run in Needs you that could not be checked.
+    case unchecked(RunId)
 }
 
 /// What the fixture's `activity.drawer` opens: `{"up_next": {"job": ...,
-/// "at": ...}}`. Anything else opens nothing.
+/// "at": ...}}` or `{"unchecked": "run_..."}`. Anything else opens nothing.
 public func activityOpened(_ local: Json?) -> ActivityOpened? {
-    guard case .object(let fields) = local,
-        case .object(let due) = fields["up_next"],
+    guard case .object(let fields) = local else { return nil }
+    if case .string(let run) = fields["unchecked"] {
+        return .unchecked(RunId(rawValue: run))
+    }
+    guard case .object(let due) = fields["up_next"],
         case .string(let job) = due["job"],
         case .string(let at) = due["at"],
         let time = Time(text: at)
@@ -28,16 +33,23 @@ public func activityOpened(_ local: Json?) -> ActivityOpened? {
 public enum ActivityDrawer: Sendable, Equatable {
     /// A job's due time in Up next.
     case upNext(DueTime)
+    /// A run in Needs you that could not be checked, as Needs you lists it.
+    case unchecked(AttentionEntry, RunId)
 }
 
 /// The drawer to draw, while the board still has what it is about. Once a
-/// due time ran or was skipped the board moves it, and the drawer closes.
+/// due time ran or was skipped, or the owner marked an unchecked run as
+/// seen, ran it again or labelled it, the board moves it, and the drawer
+/// closes.
 public func activityDrawer(_ opened: ActivityOpened, on board: ActivityBoardReturns)
     -> ActivityDrawer?
 {
     switch opened {
     case .upNext(let job, let at):
         board.upNext.first { $0.job.job == job && $0.at.date == at.date }.map { .upNext($0) }
+    case .unchecked(let run):
+        board.needsYou.first { $0.kind == .uncheckedRun && $0.run == run }
+            .map { .unchecked($0, run) }
     }
 }
 
@@ -46,6 +58,8 @@ public func activityIsOpen(_ card: ActivityBoardCard, _ opened: ActivityOpened?)
     switch (card.opens, opened) {
     case (.dueTime(let due), .upNext(let job, let at)?):
         due.job.job == job && due.at.date == at.date
+    case (.unchecked(let shown), .unchecked(let run)?):
+        shown == run
     default:
         false
     }

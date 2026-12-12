@@ -1,0 +1,116 @@
+// The drawer of a run that could not be checked: how its check went, and
+// the acts that move it out of Needs you, from the board's entry and
+// `run.get`.
+
+import Foundation
+import LinkRecords
+import Testing
+import Words
+
+@testable import Core
+
+private let london = DrawingZone(ownerZone: "Europe/London")
+/// 14:16:04 on Wednesday 9 December 2026, in London.
+private let now = Date(timeIntervalSince1970: 1_796_825_764)
+
+private let jobEntry: AttentionEntry = ActivityMadeUp.decoded(
+    ActivityMadeUp.entry(
+        "att_watch", kind: "unchecked_run", since: "2026-12-08T21:00:00Z",
+        fields: #", "session": "ses_watch", "run": "run_watch", "job": "release-watch""#))
+
+private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
+    let run = ActivityMadeUp.run(
+        "run_watch", session: "ses_watch", outcome: "unknown", fields: fields)
+    return .loaded(ActivityMadeUp.decoded(#"{"run": \#(run), "at_pos": 1}"#))
+}
+
+@MainActor @Test func theDrawerSaysTheRunWasNotCheckedAndOffersWhatMovesIt() {
+    let detail =
+        #"{"source": "harness", "text": "One page did not answer.", "cut": false, "unseen": []}"#
+    let drawer = activityUncheckedState(
+        jobEntry, run: read(#""detail": \#(detail),"#), store: Store(), now: now, zone: london)
+    #expect(drawer.title == .record(RecordText("release-watch")))
+    #expect(drawer.when == "Tue 21:00")
+    #expect(
+        drawer.opens
+            == ActivityLink(route: .job(JobId(rawValue: "release-watch")), words: "Open the job"))
+    guard case .read(let facts) = drawer.run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(facts.mark == .unknown)
+    #expect(facts.check == "Not checked")
+    #expect(facts.detail?.text == "One page did not answer.")
+    #expect(facts.acts == [.markSeen, .runAgain])
+    #expect(facts.labels)
+}
+
+@MainActor @Test func aRunSeenOrLabelledIsNotOfferedTheSameAgain() {
+    let seen = activityUncheckedState(
+        jobEntry, run: read(#""seen": true,"#), store: Store(), now: now, zone: london)
+    guard case .read(let seenFacts) = seen.run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(seenFacts.acts == [.runAgain])
+    #expect(seenFacts.check == "Not checked. Seen by you")
+    let labelled = activityUncheckedState(
+        jobEntry, run: read(#""label": "right","#), store: Store(), now: now, zone: london)
+    guard case .read(let labelledFacts) = labelled.run else {
+        Issue.record("the run was read")
+        return
+    }
+    #expect(!labelledFacts.labels)
+}
+
+@MainActor @Test func aChatsUncheckedRunOpensItsChatAndWaitsForItsRead() {
+    let entry: AttentionEntry = ActivityMadeUp.decoded(
+        ActivityMadeUp.entry(
+            "att_chat", kind: "unchecked_run", fields: #", "session": "ses_fix", "run": "run_fix""#
+        ))
+    let store = Store()
+    store.sessions = [
+        SessionId(rawValue: "ses_fix"):
+            ActivityMadeUp.session("ses_fix", name: "Fix the failing date test")
+    ]
+    let drawer = activityUncheckedState(entry, run: .loading, store: store, now: now, zone: london)
+    #expect(drawer.title == .record(RecordText("Fix the failing date test")))
+    #expect(
+        drawer.opens
+            == ActivityLink(route: .chat(SessionId(rawValue: "ses_fix")), words: "Open the chat"))
+    #expect(drawer.run == .loading)
+    let failed = activityUncheckedState(
+        entry, run: .failed(.noAnswer), store: store, now: now, zone: london)
+    #expect(failed.run == .failed)
+}
+
+@MainActor @Test func theRunsDrawerStaysOnlyWhileNeedsYouHoldsIt() {
+    let opened = activityOpened(.object(["unchecked": .string("run_watch")]))
+    #expect(opened == .unchecked(RunId(rawValue: "run_watch")))
+    let entry = ActivityMadeUp.entry(
+        "att_watch", kind: "unchecked_run", since: "2026-12-08T21:00:00Z",
+        fields: #", "session": "ses_watch", "run": "run_watch", "job": "release-watch""#)
+    let board = ActivityMadeUp.board(needsYou: [entry])
+    #expect(
+        opened.flatMap { activityDrawer($0, on: board) }
+            == .unchecked(jobEntry, RunId(rawValue: "run_watch")))
+    // Marked as seen, run again or labelled: the board moves it, and the
+    // drawer closes.
+    #expect(opened.flatMap { activityDrawer($0, on: ActivityMadeUp.board()) } == nil)
+    // A failed run of the same id is not this drawer's.
+    let failed = ActivityMadeUp.board(needsYou: [
+        ActivityMadeUp.entry(
+            "att_watch", kind: "failed_run", fields: #", "run": "run_watch""#)
+    ])
+    #expect(opened.flatMap { activityDrawer($0, on: failed) } == nil)
+    guard
+        case .columns(let columns) = activityBoardState(
+            .loaded(board), store: Store(), now: now, zone: london)
+    else {
+        Issue.record("the board was read")
+        return
+    }
+    let card = columns[2].cards[0]
+    #expect(activityIsOpen(card, opened))
+    #expect(!activityIsOpen(card, .unchecked(RunId(rawValue: "run_other"))))
+}
