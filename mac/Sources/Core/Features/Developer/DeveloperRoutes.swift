@@ -13,6 +13,8 @@ public enum DeveloperRoutes {
             route: .recordCompare, screens: ["RecordCompare"], needs: ["developer", "reruns"]),
         RouteLine(route: .rerun, screens: ["Rerun"], needs: ["reruns", "sessions"]),
         RouteLine(route: .safetyRecord, screens: ["SafetyRecord"], needs: ["developer"]),
+        RouteLine(route: .killTests, screens: ["KillTests"], needs: ["self_tests"]),
+        RouteLine(route: .parts, screens: ["Parts"], needs: ["self_tests"]),
         RouteLine(route: .machinery, screens: ["SetMachinery"], needs: ["developer"]),
         RouteLine(route: .words, screens: ["Words"], needs: []),
     ]
