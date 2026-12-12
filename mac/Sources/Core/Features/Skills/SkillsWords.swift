@@ -111,6 +111,8 @@ public enum SkillsWords {
     public static let nameRule: AppWords = "Small letters, digits and hyphens."
     /// The new name's field while it is empty.
     public static let namePrompt: AppWords = "for example trip-plans"
+    /// The words in the empty description field.
+    public static let descriptionPrompt: AppWords = "for example How to lay out a trip plan."
     /// Under the description.
     public static let descriptionRule: AppWords =
         "One line. Lamplighter reads it at every run to decide whether the skill fits."
