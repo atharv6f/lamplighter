@@ -44,3 +44,21 @@ func developerRun(
     }
     return MadeUp.run(id, session: session, with: fields)
 }
+
+/// An operation an act started, in the state given, with a result once done.
+func developerOperation(_ id: String, state: String, result: String? = nil) throws
+    -> LinkOperation
+{
+    let resultField = result.map { #", "result": \#($0)"# } ?? ""
+    return try developerRecord(
+        #"{"id": "\#(id)", "state": "\#(state)", "started_by": "made-up","#
+            + #" "started_at": "2026-12-09T14:16:00Z"\#(resultField)}"#)
+}
+
+/// A store whose operations are these, as a read of them leaves it.
+@MainActor func developerStore(holding operations: [LinkOperation]) -> Store {
+    let store = Store()
+    store.applyRead(
+        OperationListReturns(operations: operations, rev: Rev(rawValue: "r"), atPos: 4))
+    return store
+}
