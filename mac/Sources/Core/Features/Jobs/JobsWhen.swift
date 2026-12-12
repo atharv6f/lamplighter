@@ -1,7 +1,7 @@
 // A moment near today, as the jobs pages say it: "15:00" today, "tomorrow
 // 14:15", "Monday 09:00" within the week, "next Wednesday 09:00" a week on,
-// and the date after that. Days are the owner's, in the owner's zone, never
-// the Mac's.
+// and the date after that; and a past one as a row of runs starts it. Days
+// are the owner's, in the owner's zone, never the Mac's.
 
 import Foundation
 import LinkRecords
@@ -17,6 +17,27 @@ public func jobsWhen(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
     case 2...6: return jobsWeekdayName(moment, in: zone) + " " + time
     case 7: return "next " + jobsWeekdayName(moment, in: zone) + " " + time
     default: return dayAndTime(moment, in: zone)
+    }
+}
+
+/// A past moment, as a row of runs starts: "Today 09:00", "Tue 21:00"
+/// within the week before, and the date before that.
+public func jobsWhenPast(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
+    let time = clockTime(moment, in: zone)
+    switch jobsDaysApart(from: now, to: moment, in: zone) {
+    case 0: return "Today " + time
+    case -6 ... -1: return jobsShortWeekday(moment, in: zone) + " " + time
+    default: return dayAndTime(moment, in: zone)
+    }
+}
+
+/// A past day, as a folded row of runs starts: "Today", "Tue" within the
+/// week before, and the date before that.
+public func jobsDayPast(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
+    switch jobsDaysApart(from: now, to: moment, in: zone) {
+    case 0: return "Today"
+    case -6 ... -1: return jobsShortWeekday(moment, in: zone)
+    default: return dayAndMonth(moment, in: zone)
     }
 }
 
@@ -42,6 +63,12 @@ private func jobsWeekdayName(_ moment: Date, in zone: DrawingZone) -> AppWords {
     let names: [AppWords] = [
         "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
     ]
+    return names[jobsWeekdayIndex(moment, in: zone)]
+}
+
+/// The day of the week, short: "Tue".
+private func jobsShortWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
+    let names: [AppWords] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     return names[jobsWeekdayIndex(moment, in: zone)]
 }
 

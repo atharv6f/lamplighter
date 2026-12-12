@@ -1,0 +1,236 @@
+// One job: its name with the switch that turns it on or off and Edit, what it
+// does, when and in which mode, "Run now", and its runs. Turning it back on
+// takes the service's stronger confirmation, whose card is drawn under the
+// head; a job that changes while that card is up takes the prompt back.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+
+/// The page of one job.
+struct JobScreen: View {
+    let context: ScreenContext
+    let job: JobId
+    @State private var controls: JobControls
+
+    static let line = ViewLine(route: .job) { route, _, context in
+        guard case .job(let job) = route else { return AnyView(EmptyView()) }
+        return AnyView(
+            JobScreen(context: context, job: job).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext, job: JobId) {
+        self.context = context
+        self.job = job
+        // Made here so the first frame has its controls; SwiftUI keeps the
+        // first one.
+        _controls = State(initialValue: JobControls(job: job, acts: context.acts))
+    }
+
+    private var runs: JobRunsParams { JobRunsParams(job: job) }
+
+    var body: some View {
+        let loader = context.source.loader
+        let state = jobState(
+            job: loader.state(Calls.jobGet, JobGetParams(job: job)),
+            runs: loader.list(Calls.jobRuns, runs), now: context.now(), zone: context.zone)
+        Group {
+            switch state {
+            case .loading:
+                PlainPage { EmptyView() }
+            case .failed(let failure):
+                PlainPage {
+                    JobsReadFailedView(failure) {
+                        Task { await loader.tryAgain(Calls.jobGet, JobGetParams(job: job)) }
+                    }
+                }
+            case .loaded(let facts, let runs):
+                page(facts, runs: runs)
+            }
+        }
+        .holdingRead(Calls.jobGet, JobGetParams(job: job), in: loader)
+        .holdingList(Calls.jobRuns, runs, in: loader)
+        // Nothing is confirmed, or sent again, on a page the owner left.
+        .onDisappear {
+            controls.resuming?.leave()
+            controls.pausing?.leave()
+            controls.runningNow?.leave()
+        }
+    }
+
+    private func page(_ facts: JobFacts, runs: JobRunsList) -> some View {
+        PlacePage(
+            title: { RecordTextView(facts.name, role: .pageTitle) },
+            back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
+            action: { head(facts) }
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                MarkedTextView(facts.brief, role: .jobsBrief, outsideLabel: JobsWords.fromOutside)
+                FlowRow(spacing: 14) {
+                    JobsLineView(facts.when, role: .itemDetail)
+                    JobsLineView(facts.mode, role: .itemDetail)
+                    if let running = controls.runningNow {
+                        TextLink(JobsWords.runNow) { Task { await controls.runNow() } }
+                            .disabled(running.state == .sending)
+                    }
+                }
+            }
+            JobAfterView(controls: controls, zone: context.zone)
+            JobRunsView(
+                runs: runs,
+                readMore: {
+                    Task { await context.source.loader.readMore(Calls.jobRuns, self.runs) }
+                },
+                tryAgain: {
+                    Task { await context.source.loader.tryAgain(Calls.jobRuns, self.runs) }
+                })
+        }
+        .onChange(of: facts.jobHash) { controls.resuming?.recordChanged() }
+    }
+
+    /// The head's right side: whether it is on, its switch, and Edit when
+    /// the service offers editing.
+    private func head(_ facts: JobFacts) -> some View {
+        HStack(spacing: 12) {
+            Phrase(facts.onWords, .note)
+                .accessibilityHidden(true)
+            Toggle(isOn: switchBinding(facts)) {
+                Text(JobsLineView.drawn(JobsLine([.record(facts.name)]) + JobsWords.runsOnSchedule))
+            }
+            .toggleStyle(.canvasSwitch)
+            .disabled(controls.pausing == nil)
+            if context.opens(.jobEdit(job)) {
+                Button(JobsWords.edit.text) { context.navigation.open(.jobEdit(job)) }
+                    .buttonStyle(.canvas(.line))
+            }
+        }
+    }
+
+    /// The switch shows the job as the service has it; flipping it sends the
+    /// act, and the read that follows moves it.
+    private func switchBinding(_ facts: JobFacts) -> Binding<Bool> {
+        Binding(
+            get: { facts.on },
+            set: { on in
+                Task {
+                    await controls.turn(on: on, shown: facts.jobHash) { [context, job] in
+                        if case .loaded(let answer) = context.source.loader.state(
+                            Calls.jobGet, JobGetParams(job: job))
+                        {
+                            return answer.job.jobHash
+                        }
+                        return nil
+                    }
+                }
+            })
+    }
+}
+
+/// Under the head: the card of the confirmation that turns the job back on,
+/// and the lines after each act with what they offer.
+private struct JobAfterView: View {
+    let controls: JobControls
+    let zone: DrawingZone
+
+    var body: some View {
+        if let resuming = controls.resuming {
+            if let card = resuming.card {
+                ChallengeCardView(
+                    card: card, state: resuming.state, zone: zone,
+                    confirm: { Task { await resuming.pressConfirming() } },
+                    cancel: { resuming.cancel() })
+            }
+            after(resuming.state, resuming.canTryAgain, resuming.proofNotPossible) {
+                Task { await resuming.tryAgain() }
+            }
+        }
+        if let pausing = controls.pausing {
+            after(pausing.state, pausing.canTryAgain, pausing.proofNotPossible) {
+                Task { await pausing.tryAgain() }
+            }
+        }
+        if let running = controls.runningNow {
+            after(running.state, running.canTryAgain, running.proofNotPossible) {
+                Task { await running.tryAgain() }
+            }
+        }
+    }
+
+    @ViewBuilder private func after(
+        _ state: ActState, _ canTryAgain: Bool, _ proofNotPossible: Bool,
+        tryAgain: @escaping @MainActor () -> Void
+    ) -> some View {
+        if let after = actAfter(
+            state, canTryAgain: canTryAgain, proofNotPossible: proofNotPossible)
+        {
+            ActAfterLines(after, drawing: [.tryAgain]) { _ in tryAgain() }
+        }
+    }
+}
+
+/// The job's runs, under their label, with "Earlier runs" while there are
+/// more to read.
+private struct JobRunsView: View {
+    let runs: JobRunsList
+    let readMore: () -> Void
+    let tryAgain: () -> Void
+
+    var body: some View {
+        switch runs {
+        case .loading:
+            EmptyView()
+        case .failed(let failure):
+            JobsReadFailedView(failure, tryAgain: tryAgain)
+        case .loaded(let rows, _) where rows.isEmpty:
+            RowGroup(JobsWords.runs) {
+                Phrase(JobsWords.noRunsYet, .itemDetail)
+            }
+        case .loaded(let rows, let more):
+            RowGroup(JobsWords.runs) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    JobRunRowView(row: row)
+                }
+            }
+            JobsMoreView(more: more, readMore: readMore)
+        }
+    }
+}
+
+/// One row of runs: when, what happened, and how it went.
+private struct JobRunRowView: View {
+    let row: JobRunRow
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            When(row.when, width: 96)
+            Group {
+                switch row.text {
+                case .run(let line):
+                    MarkedTextView(line, role: .jobsRunLine, outsideLabel: JobsWords.fromOutside)
+                case .words(let words):
+                    Phrase(words, .itemDetail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let outcome = row.outcome { JobsOutcomeView(outcome) }
+        }
+    }
+}
+
+/// "Earlier runs" while a list has more, or why its next page failed.
+struct JobsMoreView: View {
+    let more: MorePages
+    let readMore: () -> Void
+
+    var body: some View {
+        switch more {
+        case .end, .loading:
+            EmptyView()
+        case .ready:
+            TextLink(JobsWords.earlierRuns, action: readMore)
+        case .failed(let failure):
+            JobsReadFailedView(failure, tryAgain: readMore)
+        }
+    }
+}

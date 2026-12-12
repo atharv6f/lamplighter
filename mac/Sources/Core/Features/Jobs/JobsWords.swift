@@ -20,4 +20,18 @@ public enum JobsWords {
     public static let fromTheService: AppWords = "From the service"
     /// Where the jobs file's problem came from, should it be from outside.
     public static let jobsFile: AppWords = "From the jobs file"
+    /// Where a text in a job's page came from, should it be from outside.
+    public static let fromOutside: AppWords = "From outside"
+    /// The link that runs a job once now.
+    public static let runNow: AppWords = "Run now"
+    /// After a job's name, what its switch does, for VoiceOver.
+    public static let runsOnSchedule: AppWords = " runs on its schedule"
+    /// The button that opens a job's settings.
+    public static let edit: AppWords = "Edit"
+    /// The label over a job's runs.
+    public static let runs: AppWords = "Runs"
+    /// A job with no run yet.
+    public static let noRunsYet: AppWords = "No runs yet."
+    /// The link that reads more of a job's runs.
+    public static let earlierRuns: AppWords = "Earlier runs"
 }
