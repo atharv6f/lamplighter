@@ -1,0 +1,178 @@
+{
+  "screen": "PrivacyLeft",
+  "route": {
+    "settings": {
+      "page": "privacyLeft"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [
+      {
+        "id": "ses_made_up_1",
+        "session_kind": "chat",
+        "name": "Invoices for 2026",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:59:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_3",
+        "session_kind": "coding",
+        "name": "Fix the failing date test",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:51:00Z",
+        "state": "asking",
+        "question": "qst_made_up_2"
+      }
+    ]
+  },
+  "app": {
+    "width": 1440,
+    "height": 1640
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "privacy.left",
+      "answer": {
+        "result": {
+          "entries": [
+            {
+              "at": "2026-12-09T14:15:00Z",
+              "outward_kind": "heartbeat",
+              "to": "heartbeat.example.org",
+              "count": 171
+            },
+            {
+              "at": "2026-12-09T13:25:00Z",
+              "outward_kind": "model_call",
+              "to": "Anthropic",
+              "session": "ses_made_up_3",
+              "run": "run_made_up_3",
+              "rule": "move up when it struggles",
+              "count": 27,
+              "bytes": 412000
+            },
+            {
+              "at": "2026-12-09T13:00:00Z",
+              "outward_kind": "page_read",
+              "to": "larkspur.example.org",
+              "rule": "pages named in the job",
+              "count": 3
+            },
+            {
+              "at": "2026-12-09T10:12:00Z",
+              "outward_kind": "phone_message",
+              "to": "Telegram",
+              "count": 1,
+              "bytes": 310
+            },
+            {
+              "at": "2026-12-09T07:31:00Z",
+              "outward_kind": "connector_call",
+              "to": "Gmail",
+              "session": "ses_made_up_1",
+              "rule": "you said yes",
+              "count": 3
+            }
+          ],
+          "sums": {
+            "model_call": 41,
+            "connector_call": 4,
+            "page_read": 15,
+            "phone_message": 3,
+            "heartbeat": 171
+          },
+          "at_pos": 120
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"open": {"settings": {"page": "models"}}},
+    {"open": {"settings": {"page": "modelTest"}}},
+    {"open": {"settings": {"page": "ruleTry", "rule": {"id": "rule-made-up-walk", "decision": "allow", "action_class": "read", "shipped": false}}}},
+    {"open": {"settings": {"page": "usage"}}},
+    {"open": {"settings": {"page": "privacy"}}},
+    {"open": {"settings": {"page": "privacyLeft"}}},
+    {"open": {"settings": {"page": "protections"}}},
+    {"open": {"settings": {"page": "limits"}}},
+    {"open": {"settings": {"page": "phone"}}}
+  ]
+}

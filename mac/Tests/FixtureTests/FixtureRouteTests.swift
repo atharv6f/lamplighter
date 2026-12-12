@@ -52,6 +52,21 @@ private func route(_ json: String) throws -> Route {
     #expect(throws: DecodingError.self) { try route(#""settingsSecrets""#) }
 }
 
+@Test func theRuleTriedIsWrittenAsTheLinkWritesARule() throws {
+    #expect(try route(#"{"settings": {"page": "ruleTry"}}"#) == .settings(.ruleTry(nil)))
+    let written =
+        #"{"settings": {"page": "ruleTry", "rule": "#
+        + #"{"id": "made-up-rule", "decision": "allow", "command": ["git", "log"], "shipped": false}}}"#
+    let rule = Rule(id: "made-up-rule", decision: .allow, command: ["git", "log"], shipped: false)
+    #expect(try route(written) == .settings(.ruleTry(SettingsRuleTried(offered: rule))))
+    // A rule that names nothing to match is not one the page can try.
+    #expect(throws: DecodingError.self) {
+        try route(
+            #"{"settings": {"page": "ruleTry", "rule": {"id": "x", "decision": "ask", "shipped": false}}}"#
+        )
+    }
+}
+
 @Test func aStepIsANumberFromOne() {
     for step in ["0", "two", "-1"] {
         #expect(throws: DecodingError.self) {

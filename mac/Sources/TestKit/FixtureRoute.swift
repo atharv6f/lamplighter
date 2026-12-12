@@ -3,6 +3,7 @@
 // field a route may go without, such as a job form's draft, is left out.
 
 import Core
+import Foundation
 import LinkRecords
 
 /// A route read from a fixture.
@@ -13,13 +14,14 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
     /// Reads the route's name, and what it shows from the fields that name
     /// it: `session`, `run`, `item`, `folder`, `job`, `draft`, `memory`,
     /// `server`, `workspace`, `name`, `skill`, `candidate`, `first`, `second`,
-    /// `step` (its number, written as a string of digits) and `page`.
+    /// `step` (its number, written as a string of digits) and `page`. The page
+    /// that tries a rule takes the rule as an object, under `rule`.
     public init(from decoder: any Decoder) throws {
         if let name = try? decoder.singleValueContainer().decode(String.self) {
             route = try Self.route(named: name, with: [:], decoder: decoder)
             return
         }
-        let object = try decoder.singleValueContainer().decode([String: [String: String]].self)
+        let object = try decoder.singleValueContainer().decode([String: [String: Json]].self)
         guard object.count == 1, let (name, fields) = object.first else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: decoder.codingPath, debugDescription: "One route, by its name"))
@@ -28,11 +30,15 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
     }
 
     private static func route(
-        named name: String, with fields: [String: String], decoder: any Decoder
+        named name: String, with values: [String: Json], decoder: any Decoder
     )
         throws -> Route
     {
-        let field = Fields(fields: fields, decoder: decoder)
+        let field = Fields(
+            fields: values.compactMapValues {
+                if case .string(let text) = $0 { text } else { nil }
+            },
+            values: values, decoder: decoder)
         // Every settings page is written under one name, with its page.
         if name == "settings" { return .settings(try field.settingsPage()) }
         guard let routeName = RouteName(rawValue: name) else {
@@ -111,9 +117,11 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
     }
 }
 
-/// What a route shows, by the names of its fields.
+/// What a route shows, by the names of its fields: those written as text,
+/// and every field as it was written.
 private struct Fields {
     let fields: [String: String]
+    let values: [String: Json]
     let decoder: any Decoder
 
     subscript(name: String) -> String {
@@ -137,8 +145,20 @@ private struct Fields {
         guard let page = SettingsPage.allCases.first(where: { pageName($0) == name }) else {
             throw problem("No page is named \(name)")
         }
-        if case .secretAdd = page { return .secretAdd(name: fields["name"]) }
-        return page
+        switch page {
+        case .secretAdd: return .secretAdd(name: fields["name"])
+        case .ruleTry: return .ruleTry(try values["rule"].map(tried))
+        default: return page
+        }
+    }
+
+    /// The rule the page tries, written as the link writes a rule.
+    private func tried(_ written: Json) throws -> SettingsRuleTried {
+        let data = try JSONEncoder().encode(written)
+        guard let rule = try? JSONDecoder().decode(Rule.self, from: data),
+            let tried = SettingsRuleTried(offered: rule)
+        else { throw problem("The rule is not a rule the page can try") }
+        return tried
     }
 
     /// A step's number, from 1.

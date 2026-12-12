@@ -1,0 +1,209 @@
+// What every settings page draws the same way: a read that could not be
+// read, with its "Try again"; the card of an act's challenge with the lines
+// after the act; and a value the app may not know.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// In place of what could not be read: the words, and "Try again".
+struct SettingsNotRead: View {
+    let tryAgain: @MainActor () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Phrase(ReadWords.couldNotRead, .note)
+            TextLink(ReadWords.tryAgain) { tryAgain() }
+        }
+    }
+}
+
+/// Under the control that pressed an act: the card of the service's
+/// challenge, then the lines after the act with the presses they offer.
+struct SettingsActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: View {
+    let control: ActControl<Params, Returns>
+    let zone: DrawingZone
+    /// The card's confirming press, through the page's presses.
+    let confirm: @MainActor () async -> Void
+    /// "Try again" after a refusal: the page's own press again. Nil where
+    /// the owner presses again by changing what they typed.
+    var pressAgain: (@MainActor () async -> Void)? = nil
+
+    var body: some View {
+        if let card = control.card {
+            ChallengeCardView(
+                card: card, state: control.state, zone: zone,
+                confirm: { Task { await confirm() } }, cancel: { control.cancel() })
+        }
+        if let after = actAfter(
+            control.state, canTryAgain: control.canTryAgain,
+            proofNotPossible: control.proofNotPossible)
+        {
+            ActAfterLines(after, drawing: drawn) { offer in
+                switch offer {
+                case .pressAgain: Task { await pressAgain?() }
+                case .tryAgain: Task { await control.tryAgain() }
+                case .seeWhatWasSaved: control.seeWhatWasSaved()
+                case .openWorkingChat: break
+                }
+            }
+        }
+    }
+}
+
+extension SettingsActAfter {
+    /// The presses after an act this page draws.
+    fileprivate var drawn: Set<ActOffer> {
+        pressAgain == nil
+            ? [.tryAgain, .seeWhatWasSaved] : [.pressAgain, .tryAgain, .seeWhatWasSaved]
+    }
+}
+
+/// A value of a list: the app's words for it, or its own text in mono.
+struct SettingsShown: View {
+    let value: ShownValue
+    let role: TextRole
+
+    init(_ value: ShownValue, role: TextRole) {
+        self.value = value
+        self.role = role
+    }
+
+    var body: some View {
+        switch value {
+        case .words(let words): Phrase(words, role)
+        case .notKnown(let text): RecordTextView(text, role: role)
+        }
+    }
+}
+
+extension MaySend {
+    /// Whether the control is drawn at all.
+    var drawn: Bool { self != .leftOut }
+}
+
+extension ActState {
+    /// The button's look for an act in this state.
+    var button: ActButtonState { self == .sending ? .sending : .ready }
+}
+
+/// A choice drawn as the canvas's chip with a chevron, which opens the
+/// choices in a menu under it: the decision of a rule, the mode a new chat
+/// starts in, what does the work.
+struct SettingsPicker<Value: Hashable>: View {
+    /// The words on the chip: the choice as it stands.
+    let shown: ShownValue
+    /// The choices, in the menu's order, with their words.
+    let choices: [(value: Value, words: AppWords)]
+    /// The one chosen now, ticked in the menu.
+    let chosen: Value?
+    /// What picking one does.
+    let pick: (Value) -> Void
+    @State private var open = false
+
+    var body: some View {
+        Button {
+            open.toggle()
+        } label: {
+            SettingsShown(shown, role: .said)
+        }
+        .buttonStyle(.chip)
+        .overlay(alignment: .topTrailing) {
+            if open {
+                PageMenu(close: { open = false }) {
+                    ForEach(choices.indices, id: \.self) { index in
+                        let choice = choices[index]
+                        MenuEntry(choice.words, mark: choice.value == chosen ? .chosen : .none) {
+                            open = false
+                            pick(choice.value)
+                        }
+                    }
+                }
+                .fixedSize()
+                .offset(y: 40)
+            }
+        }
+        .zIndex(open ? 1 : 0)
+    }
+}
+
+/// What a settings control that runs a Mac step says at each stage.
+struct SettingsStepWords {
+    /// The card's words, asked before the step runs.
+    let card: AppWords
+    /// The card's control that runs the step.
+    let confirm: AppWords
+    /// While it runs.
+    let running: AppWords
+    /// When it ended well.
+    let done: AppWords
+}
+
+/// A control that runs a Mac step behind a card: the first press shows the
+/// card, and only the card's own control runs the step.
+struct SettingsStepButton: View {
+    let words: AppWords
+    let stage: SettingsStepStage
+    /// The first press: the card asks for the second.
+    let ask: @MainActor () -> Void
+
+    var body: some View {
+        Button(words.text) { ask() }
+            .buttonStyle(.canvas(.line, height: .small))
+            .disabled(stage == .asking || stage == .running)
+    }
+}
+
+/// Under a step's row: its card while it asks, then the step while it runs
+/// and how it ended.
+struct SettingsStepAfter: View {
+    let stage: SettingsStepStage
+    let words: SettingsStepWords
+    /// The card's control: the step runs.
+    let confirm: @MainActor () async -> Void
+    /// The card's other control: nothing runs.
+    let cancel: @MainActor () -> Void
+
+    var body: some View {
+        switch stage {
+        case .atRest: EmptyView()
+        case .asking:
+            VStack(alignment: .leading, spacing: 12) {
+                Phrase(words.card, .note)
+                HStack(spacing: 10) {
+                    Button(words.confirm.text) { Task { await confirm() } }
+                        .buttonStyle(.canvas(.ink, height: .small))
+                    TextLink(SettingsWords.cancel) { cancel() }
+                }
+            }
+            .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Radius.r12).fill(Palette.fill))
+        case .running:
+            Phrase(words.running, .note)
+        case .ended(let outcome):
+            switch outcome.saying {
+            case nil: Outcome(.pass, words.done)
+            case .words(let said)?: Outcome(.fail, said)
+            case .message(let message)?:
+                HStack(spacing: 6) {
+                    Dot(.fail, size: .size8)
+                    RecordTextView(message, role: .note)
+                }
+            }
+        }
+    }
+}
+
+/// The values a picker offers, each with the app's words for it. A value
+/// the table has no words for is not offered.
+func pickerChoices<Value>(_ values: [Value], _ table: WordTable<Value>)
+    -> [(value: Value, words: AppWords)]
+{
+    values.compactMap { value -> (value: Value, words: AppWords)? in
+        guard case .words(let words) = table.shown(value) else { return nil }
+        return (value, words)
+    }
+}

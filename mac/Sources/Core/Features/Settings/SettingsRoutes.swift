@@ -1,14 +1,51 @@
 // The settings area's route lines and part lines. The gate reads them with
-// every other area's. Until the settings' own pages land, every settings
-// page is the frame's empty page, so the frame can be seen working. The
+// every other area's. Each page needs the capability its own reads come
+// from, so a service without usage still opens the privacy page. The
 // signed confirmation's page is that area's own, with its own line.
 
 /// The settings area's lines.
 public enum SettingsRoutes {
-    /// Its route lines: each of its pages, named by no screen yet.
+    /// Its route lines: each of its pages, with its screens and its needs.
     public static let lines = SettingsPage.allCases.filter { $0 != .signedConfirmation }.map {
-        RouteLine(route: $0.routeName, screens: [], needs: ["settings"])
+        RouteLine(route: $0.routeName, screens: screens($0), needs: needs($0))
     }
     /// Its part lines.
     public static let parts: [PartLine] = []
+}
+
+/// The screens the page is. A "Local" screen is the same page when the
+/// owner chose only the model on this Mac.
+private func screens(_ page: SettingsPage) -> [String] {
+    switch page {
+    case .models: ["SetModels", "SetModelsLocal"]
+    case .modelTest: ["ModelTest"]
+    case .ruleTry: ["RuleTry"]
+    case .usage: ["SetUsage", "SetUsageLocal"]
+    case .limits: ["Limits"]
+    case .privacy: ["SetPrivacy"]
+    case .privacyLeft: ["PrivacyLeft"]
+    case .protections: ["Protections"]
+    case .phone: ["SetPhone"]
+    case .general: ["SetGeneral"]
+    case .permissions: ["SetPermissions"]
+    case .secrets: ["SetSecrets"]
+    case .secretAdd: ["SecretAdd"]
+    case .developer: ["SetDeveloper"]
+    case .signedConfirmation: []
+    }
+}
+
+/// The capability the page's reads come from, without which it cannot be
+/// drawn.
+private func needs(_ page: SettingsPage) -> Set<String> {
+    switch page {
+    case .general, .developer, .signedConfirmation: ["settings"]
+    case .models, .modelTest: ["models"]
+    case .permissions, .ruleTry: ["rules"]
+    case .usage: ["usage"]
+    case .limits, .protections: ["protections"]
+    case .privacy, .privacyLeft: ["privacy"]
+    case .secrets, .secretAdd: ["secrets"]
+    case .phone: ["phone"]
+    }
 }

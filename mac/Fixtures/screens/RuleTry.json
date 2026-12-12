@@ -1,0 +1,138 @@
+{
+  "screen": "RuleTry",
+  "route": {
+    "settings": {
+      "page": "ruleTry",
+      "rule": {
+        "id": "rule-made-up-1",
+        "decision": "allow",
+        "tool": "calendar.add_private_event",
+        "shipped": false
+      }
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "settings",
+      "rules",
+      "usage",
+      "privacy",
+      "protections",
+      "secrets",
+      "phone",
+      "operations"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 920
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings-rev",
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "rule.try",
+      "answer": {
+        "result": {
+          "trial": {
+            "looked_at": 500,
+            "would_remove": 14,
+            "still_ask": 2,
+            "against_a_no": 0,
+            "examples": [
+              "qst_made_up_11",
+              "qst_made_up_12"
+            ]
+          },
+          "at_pos": 120
+        }
+      }
+    },
+    {
+      "method": "rule.list",
+      "answer": {
+        "result": {
+          "rules": [
+            {
+              "id": "rule-made-up-0",
+              "decision": "ask",
+              "action_class": "external_message",
+              "shipped": true
+            }
+          ],
+          "fixed": [],
+          "question_minutes": 30,
+          "suggested": [],
+          "draft_hash": "made-up-draft",
+          "at_pos": 120
+        }
+      }
+    }
+  ]
+}
