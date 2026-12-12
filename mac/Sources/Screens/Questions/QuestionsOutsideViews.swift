@@ -14,11 +14,14 @@ struct QuestionsOutsideDrawn: View {
     let seeSpelledOut: (() -> Void)?
 
     var body: some View {
-        OutsideBox(from: QuestionsOutsideWords.label) {
+        OutsideBox {
             if let target = note.target {
                 MarkedTextView(
-                    inRow: target, role: .pairValue, outsideLabel: QuestionsOutsideWords.label)
+                    inRow: target, role: .outsideSource, outsideLabel: QuestionsOutsideWords.label)
+            } else {
+                Phrase(QuestionsOutsideWords.label, .outsideSource)
             }
+        } content: {
             if note.flagged {
                 Phrase(QuestionsOutsideWords.flagged, .askWhy)
             }

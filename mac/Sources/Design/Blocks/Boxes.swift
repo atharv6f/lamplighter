@@ -32,21 +32,22 @@ public struct Notice<Actions: View>: View {
 }
 
 /// Text that came from outside: always shown as data, in a dashed box, under
-/// the name of where it came from.
-public struct OutsideBox<Content: View>: View {
-    let source: AppWords
+/// a line that says where it came from.
+public struct OutsideBox<Header: View, Content: View>: View {
+    let header: Header
     let content: Content
 
-    /// The box, with where its text came from.
-    public init(from source: AppWords, @ViewBuilder content: () -> Content) {
-        self.source = source
+    /// The box, under a line the screen draws: where it came from, when that
+    /// is itself record text, set in the role `outsideSource`.
+    public init(@ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
+        self.header = header()
         self.content = content()
     }
 
     /// The box.
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Phrase(source, .outsideSource)
+            header
             content
         }
         .padding(.vertical, 12)
@@ -56,6 +57,13 @@ public struct OutsideBox<Content: View>: View {
         .overlay(
             RoundedRectangle(cornerRadius: Radius.r10)
                 .strokeBorder(Palette.soft, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+    }
+}
+
+extension OutsideBox where Header == Phrase {
+    /// The box, under the app's words for where its text came from.
+    public init(from source: AppWords, @ViewBuilder content: () -> Content) {
+        self.init(header: { Phrase(source, .outsideSource) }, content: content)
     }
 }
 
