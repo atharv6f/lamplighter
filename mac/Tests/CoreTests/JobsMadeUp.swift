@@ -4,6 +4,7 @@
 
 import Foundation
 import LinkRecords
+import TestKit
 
 /// Builders of made-up jobs records.
 enum JobsMadeUp {
@@ -11,6 +12,77 @@ enum JobsMadeUp {
     /// at the time given.
     static func job(_ id: String, _ fields: [String: Json] = [:]) -> Job {
         record(jobBase, fields.merging(["id": .string(id)]) { given, _ in given })
+    }
+
+    /// An occurrence of a job, due at the time given.
+    static func occurrence(
+        _ job: String, due: String, state: String, run: String? = nil, late: Bool = false
+    ) -> Occurrence {
+        record(
+            occurrenceBase,
+            [
+                "key": .string("\(job)@\(due)"), "due_at": .string(due), "claimed_at": .string(due),
+                "state": .string(state), "run": run.map(Json.string) ?? .null, "late": .bool(late),
+                "job": .object([
+                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(false),
+                ]),
+            ])
+    }
+
+    /// A run that ended with a check's verdict.
+    static func run(_ id: String, outcome: String, strength: String = "verifies") -> Run {
+        MadeUp.run(
+            id, session: "ses_\(id)",
+            with: [
+                "state": .string("ended"), "reason": .string("done"),
+                "verdict": .object([
+                    "outcome": .string(outcome), "strength": .string(strength),
+                    "measured": .string("clean"), "check": .string("made-up-check"),
+                    "check_hash": .string("made-up-hash"), "read_outside": .bool(false),
+                    "evidence": .array([]),
+                ]),
+            ])
+    }
+
+    /// One thing that needs the owner, about a job.
+    static func attention(_ id: String, kind: String, job: String) -> AttentionEntry {
+        record(
+            attentionBase, ["id": .string(id), "kind": .string(kind), "job": .string(job)])
+    }
+
+    /// A session at work on a job's run.
+    static func working(_ job: String, step: Int) -> Working {
+        record(
+            #"{"session": "ses_working", "since": "2026-12-09T14:15:00Z"}"#,
+            [
+                "step": .int(step),
+                "job": .object([
+                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(false),
+                ]),
+            ])
+    }
+
+    /// A draft of a job, with its check drafted or not.
+    static func draft(_ id: String, job: String, checkDrafted: Bool) -> JobDraft {
+        let check: Json =
+            checkDrafted
+            ? .object([
+                "source": .string("model"), "text": .string("made-up check"), "cut": .bool(false),
+                "unseen": .array([]),
+            ]) : .null
+        return record(
+            draftBase,
+            [
+                "draft": .string(id), "check_text": check,
+                "job": encoded(Self.job(job)),
+            ])
+    }
+
+    /// The first page of a list of occurrences, with the runs given.
+    static func page(_ occurrences: [Occurrence], runs: [Run] = []) -> JobRunsReturns {
+        JobRunsReturns(
+            occurrences: occurrences, runs: runs, next: nil, rev: Rev(rawValue: "made-up"), atPos: 1
+        )
     }
 }
 
@@ -26,11 +98,26 @@ private let jobBase = """
      "next_due": "2026-12-10T14:15:00Z"}
     """
 
+private let occurrenceBase = #"{"tries": 1}"#
+
+private let attentionBase = """
+    {"since": "2026-12-09T13:00:00Z", "line": \(markedText)}
+    """
+
+private let draftBase = """
+    {"draft_hash": "made-up-draft-hash", "changed": [], "planted": [], "level": "strong",
+     "made_at": "2026-12-09T14:00:00Z"}
+    """
+
 /// The base object, written as JSON, with the fields given laid over it,
 /// decoded as a record.
 private func record<Record: Decodable>(_ base: String, _ fields: [String: Json]) -> Record {
     let object = decoded([String: Json].self, from: Data(base.utf8))
     return decoded(Record.self, from: encode(object.merging(fields) { _, given in given }))
+}
+
+private func encoded(_ value: some Encodable) -> Json {
+    decoded(Json.self, from: encode(value))
 }
 
 private func encode(_ value: some Encodable) -> Data {
