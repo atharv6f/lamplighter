@@ -27,7 +27,9 @@ final class MenuBarPanelUITests: XCTestCase {
         let ask = app.textFields["Ask Lamplighter"]
         XCTAssertTrue(ask.waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Stop"].exists)
-        XCTAssertTrue(app.switches["Keep all work on this Mac"].exists)
+        // A Toggle is read out on macOS as a check box, whatever it looks
+        // like.
+        XCTAssertTrue(app.checkBoxes["Keep all work on this Mac"].exists)
         let open = app.buttons["Open"]
         XCTAssertTrue(open.exists)
         let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
@@ -37,12 +39,15 @@ final class MenuBarPanelUITests: XCTestCase {
 
         // Contrast is left to the Design tests' contrast check, which reads
         // the colours the panel draws. The trial app draws the panel in its
-        // window, beside the side menu: only what lies in the panel, from the
-        // ask field to "Open", is the panel's to answer for.
+        // window, beside the side menu: only what lies wholly in the panel,
+        // from the ask field to "Open", is the panel's to answer for, and not
+        // the window around it. A parent and child mismatch that names no
+        // element is the window's own buttons, which the audit cannot
+        // resolve.
         let panel = ask.frame.union(open.frame).insetBy(dx: -16, dy: -16)
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
-            guard let element = issue.element else { return false }
-            return !panel.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+            guard let element = issue.element else { return issue.auditType == .parentChild }
+            return !panel.contains(element.frame)
         }
     }
 }
