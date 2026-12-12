@@ -15,10 +15,7 @@ struct ChatPanelView: View {
     let context: ScreenContext
 
     var body: some View {
-        let loader = context.source.loader
-        content
-            .holdingRead(Calls.runGet, RunGetParams(run: place.run), in: loader)
-            .modifier(ChatPanelReads(place: place, session: session, context: context))
+        content.modifier(ChatPanelReads(place: place, session: session, context: context))
     }
 
     @ViewBuilder private var content: some View {
@@ -36,6 +33,8 @@ struct ChatPanelView: View {
         case .step(let step):
             ChatStepPanelView(
                 step: step, place: place, session: session, context: context, close: close)
+        case .undo:
+            ChatUndoPanel(session: session, run: place.run, context: context, close: close)
         }
     }
 
@@ -43,6 +42,7 @@ struct ChatPanelView: View {
         switch place {
         case .details: ChatWords.details
         case .step: ChatWords.steps
+        case .undo: ChatWords.undo
         }
     }
 
@@ -59,7 +59,9 @@ struct ChatPanelView: View {
     }
 }
 
-/// The reads only one kind of panel holds.
+/// The reads a panel holds: the run, for the details and a step, the
+/// action ledger when the service offers it, and the step's saved call. The
+/// undo's panel holds its plan.
 private struct ChatPanelReads: ViewModifier {
     let place: ChatPanelPlace
     let session: SessionId
@@ -70,13 +72,20 @@ private struct ChatPanelReads: ViewModifier {
         switch place {
         case .details(let run):
             if context.source.store.facts?.offers("run_record") == true {
-                content.holdingRead(Calls.runChanges, RunChangesParams(run: run), in: loader)
-            } else {
                 content
+                    .holdingRead(Calls.runGet, RunGetParams(run: run), in: loader)
+                    .holdingRead(Calls.runChanges, RunChangesParams(run: run), in: loader)
+            } else {
+                content.holdingRead(Calls.runGet, RunGetParams(run: run), in: loader)
             }
-        case .step(_, let item):
+        case .step(let run, let item):
+            content
+                .holdingRead(Calls.runGet, RunGetParams(run: run), in: loader)
+                .holdingRead(
+                    Calls.runStep, RunStepParams(session: session, step: item), in: loader)
+        case .undo(let run):
             content.holdingRead(
-                Calls.runStep, RunStepParams(session: session, step: item), in: loader)
+                Calls.undoPlan, UndoPlanParams(session: session, run: run), in: loader)
         }
     }
 }

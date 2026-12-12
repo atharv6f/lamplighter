@@ -9,12 +9,15 @@ public enum ChatPanelPlace: Sendable, Equatable {
     case details(RunId)
     /// One step of a run in full.
     case step(RunId, ItemId)
+    /// The plan to undo a run, and the yes.
+    case undo(RunId)
 
     /// The panel of a route, when the route opens one.
     public init?(_ route: Route) {
         switch route {
         case .runDetails(_, let run): self = .details(run)
         case .runStep(_, let run, let item): self = .step(run, item)
+        case .undoPlan(_, let run): self = .undo(run)
         default: return nil
         }
     }
@@ -22,7 +25,7 @@ public enum ChatPanelPlace: Sendable, Equatable {
     /// The run the panel is about.
     public var run: RunId {
         switch self {
-        case .details(let run), .step(let run, _): run
+        case .details(let run), .step(let run, _), .undo(let run): run
         }
     }
 }
@@ -31,7 +34,9 @@ public enum ChatPanelPlace: Sendable, Equatable {
 /// panels.
 public func chatSession(of route: Route) -> SessionId? {
     switch route {
-    case .chat(let session), .runDetails(let session, _), .runStep(let session, _, _): session
+    case .chat(let session), .runDetails(let session, _), .runStep(let session, _, _),
+        .undoPlan(let session, _):
+        session
     default: nil
     }
 }
@@ -46,6 +51,8 @@ public enum ChatPanel: Sendable, Equatable {
     case details(ChatDetails)
     /// One step in full.
     case step(ChatStepPanel)
+    /// The undo's plan, which `ChatUndo` holds with its yes.
+    case undo
 }
 
 /// The panel at its place, from the store and the loader's reads. The run
@@ -54,6 +61,8 @@ public enum ChatPanel: Sendable, Equatable {
 @MainActor public func chatPanel(
     _ place: ChatPanelPlace, session: SessionId, loader: ReadLoader
 ) -> ChatPanel {
+    // The undo's plan names its actions itself, and needs no run.
+    if case .undo = place { return .undo }
     let store = loader.store
     let runRead = loader.state(Calls.runGet, RunGetParams(run: place.run))
     guard let run = store.runs[place.run] ?? runRead.loaded?.run else {
@@ -70,6 +79,8 @@ public enum ChatPanel: Sendable, Equatable {
                 ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
             models: loader.state(Calls.modelList, ModelListParams()).loaded?.models ?? [])
         return .details(chatDetails(run, kind: kind, input: input))
+    case .undo:
+        return .undo
     case .step(_, let item):
         switch loader.state(Calls.runStep, RunStepParams(session: session, step: item)) {
         case .notAsked, .loading: return .reading
