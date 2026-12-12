@@ -113,6 +113,10 @@ private let withAPaidModel = StatusReads(
     let page = statusState(down, notices: [], reads: withAPaidModel, now: now, zone: london)
     #expect(page.programs.map(\.answering) == [false])
     #expect(page.programs.map(\.state) == ["Not answering since 13:52"])
+    let yesterday = status(
+        programs: #"[{"name": "Phoenix", "down_since": "2026-12-08T13:52:00Z"}]"#)
+    let later = statusState(yesterday, notices: [], reads: withAPaidModel, now: now, zone: london)
+    #expect(later.programs.map(\.state) == ["Not answering since 8 Dec, 13:52"])
 }
 
 @Test func aProgramTheAppDoesNotKnowIsShownByTheServicesOwnName() {

@@ -117,7 +117,7 @@ public func statusState(
     StatusState(
         heading: StatusWords.heading(status.state),
         since: StatusTimes.since(status.upSince.date, now: now, zone: zone),
-        programs: status.programs.map { program($0, reads: reads, zone: zone) },
+        programs: status.programs.map { program($0, reads: reads, now: now, zone: zone) },
         heartbeat: heartbeat(status.heartbeat, now: now, zone: zone),
         today: today(status.today, onlyThisMac: reads.onlyThisMac),
         notices: reads.listsNotices
@@ -130,12 +130,14 @@ public func statusState(
 
 /// A program's row. The service names its local model "Local model", or
 /// "Local model" and the model's name when it has more than one.
-private func program(_ program: Program, reads: StatusReads, zone: DrawingZone)
+private func program(_ program: Program, reads: StatusReads, now: Date, zone: DrawingZone)
     -> StatusProgram
 {
+    // A program down since another day says the day, so "since 13:52" never
+    // reads as today when it was yesterday.
     let state =
         program.downSince.map {
-            StatusWords.notAnswering(since: clockTime($0.date, in: zone))
+            StatusWords.notAnswering(since: StatusTimes.short($0.date, now: now, zone: zone))
         } ?? StatusWords.answering
     let localPrefix = "Local model "
     if program.name.hasPrefix(localPrefix) {
