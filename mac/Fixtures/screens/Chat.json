@@ -1,0 +1,482 @@
+{
+  "screen": "Chat",
+  "route": {
+    "chat": {
+      "session": "ses_made_up_1"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [
+      {
+        "id": "ses_made_up_1",
+        "session_kind": "chat",
+        "name": "Invoices for 2026",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:59:00Z",
+        "state": "idle",
+        "run": "run_made_up_1"
+      },
+      {
+        "id": "ses_made_up_2",
+        "session_kind": "chat",
+        "name": "Larkspur release",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:55:00Z",
+        "state": "asking",
+        "folder": "fld_made_up_1",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "ses_made_up_3",
+        "session_kind": "coding",
+        "name": "Fix the failing date test",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:51:00Z",
+        "state": "asking",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "ses_made_up_4",
+        "session_kind": "chat",
+        "name": "Dinner on Friday",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:47:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_5",
+        "session_kind": "chat",
+        "name": "Tax papers",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": true,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:43:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_6",
+        "session_kind": "chat",
+        "name": "Evening notes",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:39:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_7",
+        "session_kind": "review",
+        "name": "Review of pull request 42",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:35:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_1"
+      },
+      {
+        "id": "ses_made_up_8",
+        "session_kind": "chat",
+        "name": "GitHub notifications",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:31:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_9",
+        "session_kind": "chat",
+        "name": "Landlord mail",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:27:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_10",
+        "session_kind": "chat",
+        "name": "Meeting summaries",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:23:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_11",
+        "session_kind": "chat",
+        "name": "Lisbon trip",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:19:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      }
+    ],
+    "folders": [
+      {
+        "id": "fld_made_up_1",
+        "name": "Larkspur",
+        "sessions": 2
+      },
+      {
+        "id": "fld_made_up_2",
+        "name": "Home",
+        "sessions": 4
+      }
+    ],
+    "attention": [
+      {
+        "id": "att_made_up_1",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Larkspur release asks to push to main",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_2",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "att_made_up_2",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Fix the failing date test asks to run the tests",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_3",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "att_made_up_3",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "morning-notes asks to send to your phone",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "morning-notes",
+        "question": "qst_made_up_3"
+      },
+      {
+        "id": "att_made_up_4",
+        "kind": "failed_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "release-watch failed at 09:00",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "release-watch",
+        "run": "run_made_up_1"
+      },
+      {
+        "id": "att_made_up_5",
+        "kind": "unchecked_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A run could not be checked",
+          "cut": false,
+          "unseen": []
+        },
+        "run": "run_made_up_2"
+      },
+      {
+        "id": "att_made_up_6",
+        "kind": "candidate_ready",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A skill finished its trial",
+          "cut": false,
+          "unseen": []
+        },
+        "candidate": "cfg_made_up_1"
+      },
+      {
+        "id": "att_made_up_7",
+        "kind": "held_fact",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A fact waits for your yes",
+          "cut": false,
+          "unseen": []
+        },
+        "memory": "mem_made_up_1"
+      },
+      {
+        "id": "att_made_up_8",
+        "kind": "connector_held_back",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A connector was held back",
+          "cut": false,
+          "unseen": []
+        },
+        "connector": "made-up-connector"
+      }
+    ],
+    "runs": [
+      {
+        "id": "run_made_up_1",
+        "session": "ses_made_up_1",
+        "trigger": "message",
+        "attempt": 1,
+        "state": "ended",
+        "started_at": "2026-12-09T14:01:00Z",
+        "differs": false,
+        "private": false,
+        "mode": "auto",
+        "config": "cfg_made_up",
+        "code_revision": "8873a0c4e91b",
+        "changes": 9,
+        "can_undo": true,
+        "second_look": [],
+        "seen": true,
+        "ended_at": "2026-12-09T14:01:41Z",
+        "reason": "done",
+        "verdict": {
+          "outcome": "pass",
+          "strength": "necessary_only",
+          "measured": "clean",
+          "check": "claims",
+          "check_hash": "made-up-hash",
+          "read_outside": false,
+          "evidence": []
+        }
+      }
+    ],
+    "timelines": {
+      "ses_made_up_1": [
+        {
+          "kind": "message",
+          "id": "itm_made_up_1",
+          "at": "2026-12-09T14:01:00Z",
+          "text": {
+            "text": "Add a line at the top of each of this year's invoices in work/invoices/2026: who it is from, the amount and when it is due.",
+            "source": "you",
+            "unseen": [],
+            "cut": false
+          },
+          "sent_from": "mac",
+          "run": "run_made_up_1",
+          "kept": false,
+          "taken_back": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_2",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:04Z",
+          "step": 1,
+          "tool": "find_files",
+          "label": "searched_files",
+          "target": {
+            "text": "work/invoices/2026",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 12,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_3",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:09Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": null,
+          "size": null,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_4",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:20Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-04.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "reply",
+          "id": "itm_made_up_5",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:41Z",
+          "reply_kind": "reply",
+          "text": {
+            "text": "Done. I added a summary line to 9 invoices in work/invoices/2026.\n\nThree other files there were not invoices, so I left them as they were.",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "held": false,
+          "maybe_repeat": false,
+          "out_id": "out_itm_made_up_5"
+        }
+      ]
+    }
+  },
+  "app": {
+    "width": 1440,
+    "height": 900
+  }
+}

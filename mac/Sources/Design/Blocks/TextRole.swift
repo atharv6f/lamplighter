@@ -10,16 +10,33 @@ import Words
 public struct TextRole: Sendable {
     let style: TextStyle
     let colour: Color
+    /// The colour on the dark ground.
+    let nightColour: Color
     /// Whether the line keeps to one line, as the canvas's `nowrap` does.
     let oneLine: Bool
     /// Whether the line heads a part of the page, for VoiceOver.
     let heading: Bool
 
-    init(_ style: TextStyle, _ colour: Color, oneLine: Bool = false, heading: Bool = false) {
+    /// A role. On the dark ground the canvas draws the quietest ink in its
+    /// second night text colour and the others in its first, unless the
+    /// role says otherwise.
+    init(
+        _ style: TextStyle, _ colour: Color, night: Color? = nil, oneLine: Bool = false,
+        heading: Bool = false
+    ) {
         self.style = style
         self.colour = colour
+        self.nightColour = night ?? (colour == Palette.ink3 ? Palette.ntext2 : Palette.ntext)
         self.oneLine = oneLine
         self.heading = heading
+    }
+
+    /// The role on a ground: its own colour by day, its night colour on the
+    /// dark ground.
+    public func on(_ ground: Ground) -> TextRole {
+        guard ground == .night else { return self }
+        return TextRole(
+            style, nightColour, night: nightColour, oneLine: oneLine, heading: heading)
     }
 
     /// The line under a page's title that says what the page is for.
@@ -50,7 +67,25 @@ public struct TextRole: Sendable {
     public static let result = TextRole(
         .ui(.size13Half, line: .line21), Palette.ink2, oneLine: true)
     /// The service's own notice in a chat.
-    public static let notice = TextRole(.ui(.size14Half, line: .line23), Palette.ink2)
+    public static let notice = TextRole(
+        .ui(.size14Half, line: .line23), Palette.ink2, night: Palette.ntext2)
+    /// A chat's name, in its page's head.
+    public static let chatTitle = TextRole(
+        .ui(.size14Half, .medium, line: .line22), Palette.ink, oneLine: true)
+    /// A message the owner wrote, in its bubble in a chat.
+    public static let message = TextRole(.ui(.size15Half, line: .line25), Palette.ink)
+    /// Lamplighter's reply in a chat.
+    public static let reply = TextRole(.ui(.size15Half, line: .line26), Palette.ink)
+    /// A step a run at work has finished, in the chat's list as it works.
+    public static let stepDone = TextRole(.ui(.size14, line: .line22), Palette.ink3)
+    /// A quiet mark over a reply, such as that it may be a repeat.
+    public static let replyMark = TextRole(
+        .ui(.size12Half, .medium, line: .line18), Palette.ink3)
+    /// A line across a chat in the service's words, such as where a run
+    /// carried on.
+    public static let chatLine = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+    /// The step a run is at now, in that list.
+    public static let stepNow = TextRole(.ui(.size14Half, .medium, line: .line22), Palette.ink)
     /// The name of where outside text came from, over its box.
     public static let outsideSource = TextRole(
         .ui(.size12Half, .medium, line: .line18), Palette.ink3)
