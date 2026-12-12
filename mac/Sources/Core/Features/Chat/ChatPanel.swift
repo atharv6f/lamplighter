@@ -11,6 +11,8 @@ public enum ChatPanelPlace: Sendable, Equatable {
     case step(RunId, ItemId)
     /// The plan to undo a run, and the yes.
     case undo(RunId)
+    /// Each change a run made, before and after.
+    case changes(RunId)
 
     /// The panel of a route, when the route opens one.
     public init?(_ route: Route) {
@@ -18,6 +20,7 @@ public enum ChatPanelPlace: Sendable, Equatable {
         case .runDetails(_, let run): self = .details(run)
         case .runStep(_, let run, let item): self = .step(run, item)
         case .undoPlan(_, let run): self = .undo(run)
+        case .runChanges(_, let run): self = .changes(run)
         default: return nil
         }
     }
@@ -25,7 +28,7 @@ public enum ChatPanelPlace: Sendable, Equatable {
     /// The run the panel is about.
     public var run: RunId {
         switch self {
-        case .details(let run), .step(let run, _), .undo(let run): run
+        case .details(let run), .step(let run, _), .undo(let run), .changes(let run): run
         }
     }
 }
@@ -35,7 +38,7 @@ public enum ChatPanelPlace: Sendable, Equatable {
 public func chatSession(of route: Route) -> SessionId? {
     switch route {
     case .chat(let session), .runDetails(let session, _), .runStep(let session, _, _),
-        .undoPlan(let session, _):
+        .undoPlan(let session, _), .runChanges(let session, _):
         session
     default: nil
     }
@@ -53,47 +56,72 @@ public enum ChatPanel: Sendable, Equatable {
     case step(ChatStepPanel)
     /// The undo's plan, which `ChatUndo` holds with its yes.
     case undo
+    /// Each change the run made.
+    case changes(ChatChangesPage)
 }
 
-/// The panel at its place, from the store and the loader's reads. The run
-/// is the store's while the chat's timeline holds it, which the stream keeps
-/// current, and otherwise `run.get`'s answer.
+/// The panel at its place, from the store and the loader's reads.
 @MainActor public func chatPanel(
     _ place: ChatPanelPlace, session: SessionId, loader: ReadLoader
 ) -> ChatPanel {
-    // The undo's plan names its actions itself, and needs no run.
-    if case .undo = place { return .undo }
-    let store = loader.store
-    let runRead = loader.state(Calls.runGet, RunGetParams(run: place.run))
-    guard let run = store.runs[place.run] ?? runRead.loaded?.run else {
+    switch place {
+    // The undo's plan and the ledger name their actions themselves, and
+    // need no run.
+    case .undo: return .undo
+    case .changes(let run): return .changes(chatChangesPage(run: run, loader: loader))
+    case .details(let run):
+        return withRun(run, loader: loader) { run in
+            detailsPanel(run, session: session, loader: loader)
+        }
+    case .step(let run, let item):
+        return withRun(run, loader: loader) { run in
+            stepPanel(run, item: item, session: session, loader: loader)
+        }
+    }
+}
+
+/// The panel of a run, once the run is in: the store's while the chat's
+/// timeline holds it, which the stream keeps current, and otherwise
+/// `run.get`'s answer.
+@MainActor private func withRun(
+    _ id: RunId, loader: ReadLoader, panel: (Run) -> ChatPanel
+) -> ChatPanel {
+    let runRead = loader.state(Calls.runGet, RunGetParams(run: id))
+    guard let run = loader.store.runs[id] ?? runRead.loaded?.run else {
         if case .failed(let failure) = runRead { return .failed(failure) }
         return .reading
     }
-    let items = store.timelines[session]?.items ?? []
-    switch place {
-    case .details:
-        let kind = store.sessions[session]?.sessionKind ?? .chat
-        let input = ChatDetailsInput(
-            items: items,
-            ledger: store.facts?.offers("run_record") == true
-                ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
-            models: loader.state(Calls.modelList, ModelListParams()).loaded?.models ?? [])
-        return .details(chatDetails(run, kind: kind, input: input))
-    case .undo:
-        return .undo
-    case .step(_, let item):
-        switch loader.state(Calls.runStep, RunStepParams(session: session, step: item)) {
-        case .notAsked, .loading: return .reading
-        case .failed(let failure): return .failed(failure)
-        case .loaded(let answer):
-            let steps = items.compactMap { item -> StepItem? in
-                guard case .step(let step) = item, step.run == run.id else { return nil }
-                return step
-            }
-            let input = ChatStepInput(
-                steps: steps, modelCalls: run.totals?.steps, zone: loader.ownerZone)
-            return .step(chatStepPanel(answer, input: input))
+    return panel(run)
+}
+
+@MainActor private func detailsPanel(_ run: Run, session: SessionId, loader: ReadLoader)
+    -> ChatPanel
+{
+    let store = loader.store
+    let input = ChatDetailsInput(
+        items: store.timelines[session]?.items ?? [],
+        ledger: store.facts?.offers("run_record") == true
+            ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
+        models: loader.state(Calls.modelList, ModelListParams()).loaded?.models ?? [])
+    let kind = store.sessions[session]?.sessionKind ?? .chat
+    return .details(chatDetails(run, kind: kind, input: input))
+}
+
+@MainActor private func stepPanel(
+    _ run: Run, item: ItemId, session: SessionId, loader: ReadLoader
+) -> ChatPanel {
+    switch loader.state(Calls.runStep, RunStepParams(session: session, step: item)) {
+    case .notAsked, .loading: return .reading
+    case .failed(let failure): return .failed(failure)
+    case .loaded(let answer):
+        let items = loader.store.timelines[session]?.items ?? []
+        let steps = items.compactMap { item -> StepItem? in
+            guard case .step(let step) = item, step.run == run.id else { return nil }
+            return step
         }
+        let input = ChatStepInput(
+            steps: steps, modelCalls: run.totals?.steps, zone: loader.ownerZone)
+        return .step(chatStepPanel(answer, input: input))
     }
 }
 
