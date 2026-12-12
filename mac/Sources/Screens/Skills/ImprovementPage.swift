@@ -157,13 +157,15 @@ private struct ImprovementRowView: View {
                             }
                         }
                     }
-                    if let to = row.goBackTo, let goBack = acts.goBack {
+                    // Drawn for the reader too, off, so the page keeps its shape.
+                    if let to = row.goBackTo {
                         ActButton(
                             SkillsWords.goBack, kind: .line, height: .small,
-                            state: skillsButtonState(goBack)
+                            state: skillsButtonState(acts.goBack)
                         ) {
-                            Task { await goBack.press(ImprovementGoBackParams(to: to)) }
+                            Task { await acts.goBack?.press(ImprovementGoBackParams(to: to)) }
                         }
+                        .disabled(acts.goBack == nil)
                     }
                 }
             })
@@ -202,8 +204,9 @@ private struct ImprovementLimits: View {
                 TextLink(SkillsWords.change) { context.navigation.open(.settings(.limits)) }
             }
         case .changeHours:
-            if set != nil, !changingHours {
+            if !changingHours {
                 TextLink(SkillsWords.change) { changingHours = true }
+                    .disabled(set == nil)
             }
         }
     }
