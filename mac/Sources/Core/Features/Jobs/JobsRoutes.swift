@@ -22,6 +22,21 @@ public enum JobsRoutes {
         RouteLine(
             route: .jobForm, screens: ["JobForm", "JobFormReview"], needs: ["jobs", "job_edit"]),
     ]
-    /// Its part lines.
-    public static let parts: [PartLine] = []
+    /// Its part lines: "Set up a job" among the home page's starts, and the
+    /// home page's centre while it is chosen. A chat that sets up a job asks
+    /// the agent for one, which proposes it with its check for the owner's
+    /// yes; it needs `jobs`, as the jobs it sets up do.
+    public static let parts: [PartLine] = [setUpStartPart, setUpCentrePart]
+
+    /// "Set up a job" among the home page's starts.
+    public static let setUpStartPart = PartLine(
+        into: .home, kind: .homeStart, screens: [], needs: "jobs")
+
+    /// The home page's centre while a job is being set up.
+    public static let setUpCentrePart = PartLine(
+        into: .home, kind: .homeCentre, screens: [], needs: "jobs")
+
+    /// The name of the home page's start that sets up a job, chosen by "Set
+    /// up a job" there and by "New job" on the jobs page.
+    public static let setUpStart = "jobs.setUp"
 }

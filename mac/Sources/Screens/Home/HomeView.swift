@@ -158,8 +158,8 @@ private struct HomeComposer<Plugged: View>: View {
 /// Under the composer, once the start is past its press: the card of the
 /// service's challenge, and the lines after the act with the presses they
 /// offer. The working chat's press is not drawn: the home page knows no chat
-/// at work.
-private struct StartAfter: View {
+/// at work. A start of another kind draws it under its own composer.
+struct StartAfter: View {
     let start: HomeStart
     let control: ActControl<SessionStartParams, SessionStartReturns>
     let zone: DrawingZone
