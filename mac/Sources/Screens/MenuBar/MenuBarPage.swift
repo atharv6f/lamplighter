@@ -22,12 +22,19 @@ enum MenuBarPage {
 private struct MenuBarPanelView: View {
     let context: ScreenContext
     @State private var start: HomeStart
+    @State private var keepSwitch: KeepHereSwitch
 
     init(context: ScreenContext) {
         self.context = context
         // Made here so the first frame has its act; SwiftUI keeps the first.
         _start = State(
             initialValue: HomeStart(acts: context.acts, navigation: context.navigation))
+        // The owner's panel shares the app's switch with the keep-here page;
+        // a panel drawn from another source, as in the trial copy, has its
+        // own.
+        _keepSwitch = State(
+            initialValue: context.keepHere
+                ?? KeepHereSwitch(acts: context.acts, loader: context.source.loader))
     }
 
     var body: some View {
@@ -43,8 +50,8 @@ private struct MenuBarPanelView: View {
                 PanelWorkList(working: state.working, acts: context.acts)
                 Rectangle().fill(Palette.line).frame(height: 1)
             }
-            if let keepHere = context.keepHere, context.opens(.keepHere) {
-                PanelKeepHere(on: state.keepHere, keepSwitch: keepHere, context: context)
+            if context.opens(.keepHere) {
+                PanelKeepHere(on: state.keepHere, keepSwitch: keepSwitch, context: context)
             }
             Spacer(minLength: 0)
             PanelFootView(foot: state.foot, context: context)
@@ -72,6 +79,7 @@ private struct PanelAsk: View {
             .textStyle(.ui(.size14Half, line: .line22))
             .foregroundStyle(Palette.ink)
             .autocorrectionDisabled()
+            .accessibilityLabel(Text(verbatim: MenuBarWords.ask.text))
             .onSubmit { send() }
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
