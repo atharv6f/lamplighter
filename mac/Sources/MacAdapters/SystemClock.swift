@@ -37,4 +37,11 @@ public struct SystemClock: Clock {
             return false
         }
     }
+
+    /// The zone macOS has now. The zone that updates itself is read, since
+    /// the one Foundation hands out first stays as it was when the app
+    /// started.
+    public func zone() -> String {
+        TimeZone.autoupdatingCurrent.identifier
+    }
 }

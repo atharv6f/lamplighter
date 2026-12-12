@@ -1,9 +1,12 @@
 // The owner's app put together from the ports its `main` built: the main
 // source and its watcher, the reader it starts while the service is not
 // running, the trial copy the owner may open, the step runner, an act runner
-// for each source that may send acts, and the shell's place in the window.
+// for each source that may send acts, the receipts of the rows seen, the
+// app's switches, its notifications, the shell's place in the window, and
+// the services each screen is handed.
 
 import LinkRecords
+import Observation
 import Ports
 
 /// The adapters a running app hands the core, one for each port it uses.
@@ -26,12 +29,19 @@ public struct AppPorts {
     public let signer: any KeySigner
     /// The Mac's sleep and waking, and the window's.
     public let events: any MacEvents
+    /// The app's own switches.
+    public let settings: any AppSettings
+    /// The Mac's notifications.
+    public let notifier: any Notifier
+    /// Opens a trace address in the browser and the settings file in Finder.
+    public let opener: any Opener
 
     /// Gathers the adapters.
     public init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         commands: any CommandRunner, files: any FileFacts, presence: any PresenceCheck,
-        signer: any KeySigner, events: any MacEvents
+        signer: any KeySigner, events: any MacEvents, settings: any AppSettings,
+        notifier: any Notifier, opener: any Opener
     ) {
         self.transport = transport
         self.clock = clock
@@ -42,6 +52,9 @@ public struct AppPorts {
         self.presence = presence
         self.signer = signer
         self.events = events
+        self.settings = settings
+        self.notifier = notifier
+        self.opener = opener
     }
 }
 
@@ -61,6 +74,9 @@ public struct BuiltWith: Sendable, Equatable {
 
     /// The checkout's `lamplighter` command, where `uv sync` puts it.
     public var commandPath: String { checkoutFolder + "/.venv/bin/lamplighter" }
+
+    /// The checkout's settings file, the one file the opener may show.
+    public var settingsFile: String { checkoutFolder + "/lamplighter.toml" }
 }
 
 /// The owner's app's core.
@@ -79,16 +95,47 @@ public struct BuiltWith: Sendable, Equatable {
     public let acts: ActRunner
     /// Where the shell is in the window.
     public let navigation = Navigation()
+    /// The app's own switches, which the views read.
+    public let switches: AppSwitches
+    /// When each reply or notice row drawn counts as seen, which sends its
+    /// receipt to the source that drew it.
+    public private(set) lazy var seen = SeenTracker(clock: ports.clock) {
+        [weak self] outId, source in
+        self?.receipts(for: source)?.seen(outId)
+    }
+    /// The main source's notifications. A click brings the window forward
+    /// at the place it points to.
+    public private(set) lazy var alerting = Alerting(
+        store: main.store, notifier: ports.notifier, switches: switches, ids: ports.ids,
+        open: { [weak self] route in
+            self?.navigation.openTop(route)
+            self?.bringWindowForward()
+        })
+    /// Brings the window to the front, opening it if it is closed. The
+    /// window hands it in when it first opens.
+    public var bringWindowForward: @MainActor () -> Void = {}
 
     /// The ports `main` built; the frame reads the clock.
     let ports: AppPorts
+    /// What the app was built with; the screens read its version.
+    let built: BuiltWith
     /// The trial copy's act runner, made for the source it was opened with.
     private var trialActs: (source: Source, runner: ActRunner)?
+    /// The main source's receipts.
+    private lazy var mainReceipts = Receipts(runner: acts) { [weak self] outId in
+        guard let self else { return false }
+        return seen.isSeen(outId, from: main)
+    }
+    /// The trial copy's receipts, made for the runner it was opened with.
+    private var trialReceipts: (runner: ActRunner, receipts: Receipts)?
+    /// Whether the window is the front window, as macOS last said.
+    private var windowInFront = false
 
     /// Puts the app together. The main socket is in the owner's home folder,
     /// as the user's record gives it.
     public init(ports: AppPorts, built: BuiltWith) {
         self.ports = ports
+        self.built = built
         let main = Source(
             role: .service, transport: ports.transport, clock: ports.clock, log: ports.log,
             appVersion: built.appVersion)
@@ -119,6 +166,7 @@ public struct BuiltWith: Sendable, Equatable {
             maySend: { [watcher, main] act in
                 watcher.state.maySend(act, offered: main.store.facts).sends
             })
+        switches = AppSwitches(settings: ports.settings)
     }
 
     /// The source the shell draws now, and which it is: the trial copy while
@@ -152,14 +200,60 @@ public struct BuiltWith: Sendable, Equatable {
     }
 
     /// Passes the Mac's events on until they end: sleep and waking to the
-    /// watcher, and sleep to the act runners, which drop any proof they hold.
+    /// watcher, every event to the tracker of rows seen, the window coming to
+    /// the front or leaving it to the notifications, and sleep to the act
+    /// runners, which drop any proof they hold.
     public func followMacEvents() async {
         while let event = await ports.events.next() {
             watcher.macEvent(event)
-            guard event == .willSleep else { continue }
-            acts.macWillSleep()
-            trialActs?.runner.macWillSleep()
+            seen.macEvent(event)
+            switch event {
+            case .windowCameToFront: windowInFront = true
+            case .windowLeftFront: windowInFront = false
+            case .willSleep:
+                acts.macWillSleep()
+                trialActs?.runner.macWillSleep()
+            default: break
+            }
+            alerting.front = front
         }
+    }
+
+    /// Keeps the notifications told of the place in front as the shell
+    /// moves, until the task is cancelled.
+    public func followFront() async {
+        while !Task.isCancelled {
+            let moved = OnceSignal()
+            alerting.front = withObservationTracking {
+                front
+            } onChange: {
+                Task { @MainActor in moved.fire() }
+            }
+            await moved.wait()
+        }
+    }
+
+    /// The place the window shows while it is the front window, which raises
+    /// no notification of its own; nil when it is not in front.
+    private var front: Route? {
+        // Read whether in front or not, so a move while the window is behind
+        // is followed too.
+        let here = navigation.current
+        return windowInFront ? here : nil
+    }
+
+    /// The receipts of a source: the main one's, the trial copy's while it
+    /// is open, and none for the reader, which takes no act.
+    public func receipts(for source: Source) -> Receipts? {
+        if source === main { return mainReceipts }
+        guard let runner = acts(for: source) else { return nil }
+        if let trialReceipts, trialReceipts.runner === runner { return trialReceipts.receipts }
+        let receipts = Receipts(runner: runner) { [weak self, weak source] outId in
+            guard let self, let source else { return false }
+            return seen.isSeen(outId, from: source)
+        }
+        trialReceipts = (runner, receipts)
+        return receipts
     }
 
     /// The act runner of a source: the main one's, the trial copy's while it
