@@ -25,6 +25,25 @@ public enum ChatsInOrderWords {
     /// When neither a page nor the record holds the words.
     public static let nothingFound: AppWords = "Nothing found"
 
+    /// Under the heading of the page before leaving safe mode.
+    public static let waitingLead: AppWords =
+        "They came while Lamplighter was in safe mode, and none of them has run. Run them now, or set them aside so that nothing starts you have forgotten about."
+    /// In place of the chat of a waiting message typed on the phone in a
+    /// chat with no name.
+    public static let fromYourPhone: AppWords = "From your phone"
+    /// Leaves safe mode and runs every waiting message.
+    public static let runThem: AppWords = "Run them"
+    /// Leaves safe mode and runs none of the waiting messages.
+    public static let setThemAside: AppWords = "Set them aside"
+    /// Goes back, still in safe mode.
+    public static let stayInSafeMode: AppWords = "Stay in safe mode"
+    /// Under the buttons: what setting aside does to a message.
+    public static let setAsideStays: AppWords =
+        "A message set aside stays in its chat, marked as set aside, and you can send it again from there."
+    /// On the page when the service is not in safe mode, as when another
+    /// app left it first.
+    public static let notInSafeMode: AppWords = "Lamplighter is not in safe mode."
+
     /// The label over a group of hits.
     public static func searchGroup(_ kind: SearchKind) -> AppWords {
         switch kind {

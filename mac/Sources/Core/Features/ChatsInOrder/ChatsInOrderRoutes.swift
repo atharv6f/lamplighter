@@ -6,7 +6,10 @@
 public enum ChatsInOrderRoutes {
     /// Its route lines.
     public static let lines = [
-        RouteLine(route: .search, screens: ["Search"], needs: ["manage_sessions"])
+        RouteLine(route: .search, screens: ["Search"], needs: ["manage_sessions"]),
+        RouteLine(
+            route: .leaveSafeMode, screens: ["SafeModeResume"],
+            needs: ["sessions", "safe_mode_messages"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []
