@@ -275,7 +275,9 @@ private struct ImprovementWaitGroup: View {
                 title: { Phrase(SkillsWords.putInUseByTheWait, .itemTitle) },
                 detail: { Phrase(wait.detail, .itemDetail) },
                 control: {
-                    Toggle(isOn: Binding(get: { wait.isOn }, set: turn)) {
+                    // A closure, not the method itself: Swift 6.3.3 crashes
+                    // making the thunk that passes `turn` as the setter.
+                    Toggle(isOn: Binding(get: { wait.isOn }, set: { on in turn(on) })) {
                         Text(verbatim: SkillsWords.putInUseByTheWait.text)
                     }
                     .toggleStyle(.canvasSwitch)
