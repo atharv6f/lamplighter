@@ -81,7 +81,12 @@ from scripts.measure.coding_chat import (
     store_read,
 )
 from scripts.measure.coding_job import FILES, scratch_repository, shop_entry
-from scripts.measure.coding_leftovers import end_left, left_files, left_processes
+from scripts.measure.coding_leftovers import (
+    end_left,
+    left_files,
+    left_processes,
+    run_scratches,
+)
 from scripts.measure.coding_push import git
 from scripts.measure.coding_review import head_problem, pull_facts
 from scripts.measure.coding_settings import REPO, checkout_problem, coding_settings
@@ -599,7 +604,8 @@ def stopped(service: Service) -> str:
 
 def cleared_up(own: Own) -> dict[int, str]:
     """Kill every process the measurement left, and give them."""
-    processes = left_processes(own.root)
+    runs = run_scratches(own.root / "copies")
+    processes = left_processes(own.root, *runs)
     end_left(processes)
     if processes:
         print(f"Processes left, now killed: {processes}", flush=True)

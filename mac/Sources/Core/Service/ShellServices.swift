@@ -1,0 +1,80 @@
+// What a screen may use beyond the records it draws: the steps, the rows
+// seen, the trial copy's entry, the app's switches and notifications, the
+// opener, the app's version and new ids. The owner's app gives its own; the
+// trial app and a picture give ones that reach nothing on the Mac.
+
+import Ports
+
+/// The trial copy as a screen offers it: where it stands, and how to open it.
+@MainActor public struct TrialEntry {
+    /// Whether the trial copy is off, opening, open or could not open.
+    public let state: TrialState
+    /// Starts the trial copy and draws the shell from it.
+    public let open: @MainActor () -> Void
+
+    /// Gathers the two.
+    public init(state: TrialState, open: @escaping @MainActor () -> Void) {
+        self.state = state
+        self.open = open
+    }
+}
+
+/// The app's services a screen may use.
+@MainActor public struct ShellServices {
+    /// The one code that starts a program. The trial app and a picture have
+    /// none, so a screen drawn there runs no step.
+    public let steps: StepRunner?
+    /// The source a step pressed on this screen runs as, which says which
+    /// steps it may run.
+    public let stepSource: StepSource
+    /// Tells the watcher the set-up screens are done.
+    public let setUpDone: @MainActor () -> Void
+    /// When each reply or notice row drawn counts as seen. None on the
+    /// reader, which takes no receipt, in the trial app and in a picture.
+    public let seen: SeenTracker?
+    /// The trial copy, in the owner's app only. A picture gives one that is
+    /// off and opens nothing.
+    public let trial: TrialEntry?
+    /// The app's own switches.
+    public let switches: AppSwitches
+    /// The main source's notifications, in the owner's app only.
+    public let alerting: Alerting?
+    /// Opens a trace address in the browser and the settings file in Finder,
+    /// in the owner's app only.
+    public let opener: (any Opener)?
+    /// The app's version, as it says it in its hello.
+    public let appVersion: String
+    /// New ids.
+    public let ids: any IdSource
+
+    /// Gathers the services.
+    public init(
+        steps: StepRunner?, stepSource: StepSource, setUpDone: @escaping @MainActor () -> Void,
+        seen: SeenTracker?, trial: TrialEntry?, switches: AppSwitches, alerting: Alerting?,
+        opener: (any Opener)?, appVersion: String, ids: any IdSource
+    ) {
+        self.steps = steps
+        self.stepSource = stepSource
+        self.setUpDone = setUpDone
+        self.seen = seen
+        self.trial = trial
+        self.switches = switches
+        self.alerting = alerting
+        self.opener = opener
+        self.appVersion = appVersion
+        self.ids = ids
+    }
+}
+
+extension StepSource {
+    /// The source a step pressed on a route runs as, for the shell drawn: a
+    /// set-up page of the main source runs as set-up.
+    public static func of(_ shell: ShellSource, at route: Route) -> StepSource {
+        switch shell {
+        case .reader: .reader
+        case .trial: .trial
+        case .main:
+            route.isSetUpPage ? .setUp : .main
+        }
+    }
+}
