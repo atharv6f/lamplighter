@@ -58,6 +58,16 @@ public func activityWeekStart(now: Date, in zone: DrawingZone) -> Date {
     return calendar.date(byAdding: .day, value: -6, to: today) ?? today
 }
 
+/// The day of the week of a moment, whole: "Wednesday".
+public func activityLongWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
+    // Gregorian weekdays count from Sunday as 1.
+    let names: [AppWords] = [
+        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    ]
+    let weekday = activityCalendar(zone).component(.weekday, from: moment)
+    return names[(weekday - 1) % 7]
+}
+
 /// The day of the week of a moment, short, in the owner's zone: "Tue".
 public func activityWeekday(_ moment: Date, in zone: DrawingZone) -> AppWords {
     // Gregorian weekdays count from Sunday as 1.
@@ -83,6 +93,9 @@ public struct ActivityDayChoice: Sendable, Equatable {
     public let day: Day
     /// "Today", "Yesterday", or "Mon 7 Dec".
     public let words: AppWords
+    /// Noon of the day in the owner's zone, which no change of the clocks
+    /// moves to another day.
+    public let noon: Date
 }
 
 /// The days the board offers: today and the six before it, newest first.
@@ -102,7 +115,7 @@ public func activityDayChoices(now: Date, in zone: DrawingZone) -> [ActivityDayC
             case 1: "Yesterday"
             default: activityWeekday(noon, in: zone) + " " + activityDayOfMonth(noon, in: zone)
             }
-        return ActivityDayChoice(day: ownerDay(noon, in: zone), words: words)
+        return ActivityDayChoice(day: ownerDay(noon, in: zone), words: words, noon: noon)
     }
 }
 

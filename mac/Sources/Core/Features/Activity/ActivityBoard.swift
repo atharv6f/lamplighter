@@ -288,7 +288,7 @@ func activityRuns(of occurrences: [Occurrence]) -> [[Occurrence]] {
 func activityMissedLine(_ state: ShownValue, at times: [AppWords], reason: String?)
     -> [ActivityPiece]
 {
-    let when: AppWords = " at " + activityList(times) + "."
+    let when: AppWords = times.isEmpty ? "." : " at " + activityList(times) + "."
     var pieces: [ActivityPiece]
     switch state {
     case .words(let words): pieces = [.words(words + when)]

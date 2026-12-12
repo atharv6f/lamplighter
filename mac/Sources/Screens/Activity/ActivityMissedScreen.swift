@@ -91,10 +91,11 @@ private struct ActivityMissedGroup: View {
 /// service can show it.
 struct ActivityJobLink: View {
     let job: JobId
+    var role: TextRole = .itemTitle
     let context: ScreenContext
 
     var body: some View {
-        let name = RecordTextView(RecordText(job.rawValue), role: .itemTitle)
+        let name = RecordTextView(RecordText(job.rawValue), role: role)
         if context.opens(.job(job)) {
             Button {
                 context.navigation.open(.job(job))
