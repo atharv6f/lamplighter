@@ -132,7 +132,10 @@ class ServiceScenario:
     `settings` changes the settings the service is given, and the service
     starts in safe mode, after three starts close together, when
     `safe_mode` is set. You are at a
-    terminal chat on the service's socket too when `at_terminal` is set.
+    terminal chat on the service's socket too when `at_terminal` is set,
+    and an app on the Mac at the owner link for each of `link_clients`.
+    With `asks_long_work` an app starts two tries of long work and cancels
+    one, through a made-up act the service is given for it.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -158,6 +161,8 @@ class ServiceScenario:
     settings: Callable[[Config], Config] = _as_given
     safe_mode: bool = False
     at_terminal: bool = False
+    link_clients: tuple[str, ...] = ()
+    asks_long_work: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -596,6 +601,26 @@ NOTICE_IN_SAFE_MODE = ServiceScenario(
     reaches=frozenset({"acts.save"}),
 )
 
+# The app on this Mac and a second one each draw the notice and say so.
+# The first receipt marks the Mac's row sent; the sender pushes the phone's
+# copy meanwhile, so a receipt can come during the push.
+NOTICE_SHOWN = dataclasses.replace(
+    NOTICE_TOLD,
+    name="a notice shown by two apps while its phone copy is pushed",
+    link_clients=("app", "second app"),
+)
+
+# Two tries of long work: one runs its parts to its end, the other is
+# cancelled at once. Every start fails the work a kill left running.
+LONG_WORK = ServiceScenario(
+    name="two tries of long work, one run to its end and one cancelled",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    asks_long_work=True,
+    reaches=frozenset({"operations.progress", "operations.end"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -614,4 +639,6 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     SPENT_FOR_THE_RUN,
     NOTICE_TOLD,
     NOTICE_IN_SAFE_MODE,
+    NOTICE_SHOWN,
+    LONG_WORK,
 )

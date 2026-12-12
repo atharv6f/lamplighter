@@ -30,14 +30,18 @@ from collections.abc import (
     Awaitable,
     Callable,
     Coroutine,
+    Generator,
     Mapping,
     Sequence,
 )
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import (
@@ -70,6 +74,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.app import service
 from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.chat import Tooling
 from lamplighter.app.check_parts import CHECKS_FOLDER
@@ -173,11 +178,19 @@ from tests.service_table.scenarios import (
     ServiceScenario,
     your_texts,
 )
+from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
     at_socket,
     use_terminal,
+)
+from tests.service_table.scripted_work import (
+    TRY,
+    WorkAsker,
+    all_ended,
+    ask_for_work,
+    made_up_try,
 )
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import read_saved, read_unsettled
@@ -222,10 +235,13 @@ class ServiceWorld:
     and `quiet_at` the time the world was last seen with all done.
     `terminal` is you at the terminal, when the scenario has you there,
     `shown_at_terminal` each message shown there, and `terminal_wrong`
-    each way your terminal's task failed. `folder` is the real work folder
-    of the built-in tools, when the scenario has them. `check` answers the
-    scenario's check or wake test, when it has one, and `wake_wrong` holds each
-    time the test ran again for a message after its answer was saved.
+    each way your terminal's task, or an app's, failed. `apps` are you at
+    the owner link, in each app the scenario names, and `asker` you asking
+    for long work there, when the scenario has you do so. `folder` is the
+    real work folder of the built-in tools, when the scenario has them.
+    `check` answers the scenario's check or wake test, when it has one, and
+    `wake_wrong` holds each time the test ran again for a message after its
+    answer was saved.
     `fetched` is each page `web_fetch` fetched, when the scenario has pages.
     `spun` says the last process was ended for making port calls with no
     time passing, without end. `copies` are the copies of your made-up
@@ -250,6 +266,8 @@ class ServiceWorld:
     terminal: TerminalYou | None = None
     shown_at_terminal: list[Outbound] = field(default_factory=list[Outbound])
     terminal_wrong: list[str] = field(default_factory=list[str])
+    apps: tuple[LinkClient, ...] = ()
+    asker: WorkAsker | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
     wake_wrong: list[str] = field(default_factory=list[str])
@@ -336,7 +354,8 @@ def is_done(world: ServiceWorld) -> bool:
     A `/new` is taken once Telegram has it confirmed, since the service
     confirms it only after it has acted on it. A job's run is done once its
     row is in an end state, and an undo you want once one has ended: you
-    want one once a reply has shown you its undo line.
+    want one once a reply has shown you its undo line. With an app at the
+    owner link, a row on the Mac is done once the app said it showed it.
     """
     saved = world.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -345,8 +364,21 @@ def is_done(world: ServiceWorld) -> bool:
     acted_on = all(u.update_id < api.confirmed_below for u in api.updates if is_new(u))
     settled = all(row.state in END_STATES for row in saved.occurrences)
     undone = _to_undo(world) is None
+    asker = world.asker
+    worked = asker is None or all_ended(asker, world.store)
+    shown = not world.apps or all(
+        row.state not in ("pending", "sending")
+        for row in saved.outbox
+        if row.out.place == "mac"
+    )
     return (
-        saved_ones <= taken and acted_on and settled and undone and nothing_left(saved)
+        saved_ones <= taken
+        and acted_on
+        and settled
+        and undone
+        and shown
+        and worked
+        and nothing_left(saved)
     )
 
 
@@ -374,6 +406,9 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
+    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
+    if scenario.asks_long_work:
+        world.asker = WorkAsker()
     if scenario.at_terminal:
         world.terminal = TerminalYou(
             lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
@@ -536,7 +571,8 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     counter = Counter(hook=moving, hook_at_once=hook.at_once)
     parts = _parts(world, clock, counter, tracked, lambda: not hook.dead)
     try:
-        ended = loop.run_until_complete(_process(world, clock, parts))
+        with _given_long_work(world):
+            ended = loop.run_until_complete(_process(world, clock, parts))
         assert ended == 0, f"the service ended with exit code {ended}"
         end_what_is_left(loop)
     except (RuntimeError, Killed):
@@ -555,6 +591,23 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
         if world.folder is not None:
             world.folder.release()
     check_unlocked(world.store)
+
+
+@contextmanager
+def _given_long_work(world: ServiceWorld) -> Generator[None]:
+    # The service has no act that starts long work yet, so a scenario that
+    # asks for it gives the service a made-up one, and offers its
+    # capability, for the length of the process.
+    if world.asker is None:
+        yield
+        return
+    acts = {**service.ACTS, TRY: made_up_try(lambda: world.clock)}
+    listed = service.listed_capabilities
+    with (
+        patch.object(service, "ACTS", acts),
+        patch.object(service, "listed_capabilities", lambda: (*listed(), "checks")),
+    ):
+        yield
 
 
 class _TimeMoves:
@@ -613,22 +666,35 @@ async def _process(
 ) -> int:
     watcher = asyncio.ensure_future(_stop_when_done(world, clock))
     try:
-        return await run_service(world.config, parts)
+        ended = await run_service(world.config, parts)
     finally:
         watcher.cancel()
+    if watcher.done() and not watcher.cancelled() and watcher.exception():
+        raise AssertionError("the check of the world failed") from watcher.exception()
+    return ended
 
 
 async def _stop_when_done(world: ServiceWorld, clock: JumpingClock) -> None:
     # Stops the service politely, as launchd does, once all is done or the
     # deadline has passed. It first waits, so the service has its handler.
+    # A check that fails still stops the service, so the failure ends the
+    # process, where `_process` raises it, and not the service's own end.
+    # A watcher cancelled at the process's end stops nothing: the service
+    # has let go of the signal by then, and it would stop the tests.
     began = clock.monotonic()
-    while True:
-        await clock.sleep(LOOK_S)
-        if is_done(world):
-            world.quiet_at = utc_text(clock.now())
-            break
-        if clock.monotonic() - began >= DEADLINE_S:
-            break
+    try:
+        while True:
+            await clock.sleep(LOOK_S)
+            if is_done(world):
+                world.quiet_at = utc_text(clock.now())
+                break
+            if clock.monotonic() - began >= DEADLINE_S:
+                break
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        signal.raise_signal(signal.SIGTERM)
+        raise
     signal.raise_signal(signal.SIGTERM)
 
 
@@ -841,18 +907,14 @@ def _parts(
         return CountedTelegram(secret, user_id, zone, clock, transport, counter)
 
     def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
-        path, you = at / SOCKET_FILE, world.terminal
-        if you is None:
+        path = at / SOCKET_FILE
+        users = _users(world, path, clock, owner_link)
+        if not users:
             return SocketTerminals(
                 path, clock, world.ids, os.getuid(), owner_link=owner_link
             )
         return _YouAtTheSocket(
-            path,
-            clock,
-            world.ids,
-            lambda: use_terminal(at_socket(path), clock, you),
-            _failure_kept(world),
-            owner_link,
+            path, clock, world.ids, users, _failure_kept(world), owner_link
         )
 
     model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
@@ -971,41 +1033,64 @@ async def _nobody_arrives(where: str) -> None:
     del where
 
 
+type _Use = Callable[[], Coroutine[Any, Any, None]]
+
+
+def _users(
+    world: ServiceWorld, path: Path, clock: Clock, owner_link: NewConnection
+) -> tuple[_Use, ...]:
+    # You at the terminal, when the scenario has you there, then you in
+    # each app at the owner link.
+    you = world.terminal
+    at_terminal: tuple[_Use, ...] = (
+        () if you is None else (lambda: use_terminal(at_socket(path), clock, you),)
+    )
+    apps = tuple(partial(use_link, owner_link, app) for app in world.apps)
+    asker = world.asker
+    asking: tuple[_Use, ...] = (
+        () if asker is None else (partial(ask_for_work, owner_link, clock, asker),)
+    )
+    return (*at_terminal, *apps, *asking)
+
+
 class _YouAtTheSocket(SocketTerminals):
-    # The service's socket, where you start to use the terminal once it
-    # takes connections, so you never reach a socket a killed process left.
+    # The service's socket, where you start to use the terminal and the
+    # apps once it takes connections, so you never reach a socket a killed
+    # process left.
 
     def __init__(
         self,
         path: Path,
         clock: Clock,
         ids: HexIds,
-        you: Callable[[], Coroutine[Any, Any, None]],
+        users: tuple[_Use, ...],
         ended: Callable[[asyncio.Task[None]], None],
         owner_link: NewConnection,
     ) -> None:
         super().__init__(path, clock, ids, os.getuid(), owner_link=owner_link)
-        self._you, self._ended = you, ended
+        self._users, self._ended = users, ended
         # Kept, since the loop holds only a weak reference to a task.
-        self._using: asyncio.Task[None] | None = None
+        self._using: list[asyncio.Task[None]] = []
 
     async def open(
         self, handle: Callable[[TerminalConnection], Awaitable[None]]
     ) -> Failure | None:
         opened = await super().open(handle)
         if opened is None:
-            self._using = asyncio.ensure_future(self._you())
-            self._using.add_done_callback(self._ended)
+            for use in self._users:
+                task = asyncio.ensure_future(use())
+                task.add_done_callback(self._ended)
+                self._using.append(task)
         return opened
 
 
 def _failure_kept(world: ServiceWorld) -> Callable[[asyncio.Task[None]], None]:
-    # Nothing awaits the terminal's task, so a failure in it, such as a
-    # hello the service refused, is kept for the checker: asyncio would
-    # only log it. A kill ends the task with no end of its own.
+    # Nothing awaits the terminal's task or an app's, so a failure in one,
+    # such as a hello the service refused, is kept for the checker: asyncio
+    # would only log it. A kill ends the task with no end of its own.
     def kept(task: asyncio.Task[None]) -> None:
         if not task.cancelled() and task.exception() is not None:
-            world.terminal_wrong.append(f"the terminal failed: {task.exception()!r}")
+            world.terminal_wrong.append(f"a client failed: {task.exception()!r}")
 
     return kept
 

@@ -15,6 +15,7 @@ each process after such a kill is killed again at each of its writes.
 """
 
 import asyncio
+import sqlite3
 from collections.abc import Iterator, Sequence
 
 import pytest
@@ -34,6 +35,7 @@ from tests.service_table.scenarios import (
     LONG_RUN,
     NEW_SESSION,
     NOTICE_IN_SAFE_MODE,
+    NOTICE_SHOWN,
     NOTICE_TOLD,
     PRIVATE_JOB_REFUSED,
     REPAIR_CAPPED,
@@ -48,6 +50,7 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
+from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
     is_done,
@@ -67,7 +70,11 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     saved = world.saved()
     checked = problems(saved, world.seen(), world.expected())
     spun = [] if world.spun is None else [world.spun]
-    kept = spun + world.terminal_wrong + world.wake_wrong + new_kept(world, saved)
+    apps = [line for app in world.apps for line in app.wrong]
+    if world.asker is not None:
+        apps += world.asker.wrong + work_wrong(world.asker, world.store)
+    kept = spun + world.terminal_wrong + apps + world.wake_wrong
+    kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
 
 
@@ -346,6 +353,35 @@ def test_a_notice_is_saved_once_and_its_phone_copy_pushed_once(
     assert shown.text == notice.payload["text"]
 
 
+def test_a_notice_two_apps_showed_is_marked_sent_once() -> None:
+    world = calm(NOTICE_SHOWN)
+    saved = world.saved()
+    rows = {row.out.place: row for row in saved.outbox}
+    assert {place: row.state for place, row in rows.items()} == {
+        "mac": "sent",
+        "phone": "sent",
+    }
+    mac = rows["mac"]
+    # Each app said so once, under its own request, and the first marked it.
+    assert [app.drawn for app in world.apps] == [[mac.out.out_id]] * 2
+    assert _receipts(world) == sorted(
+        app.request_id(mac.out.out_id) for app in world.apps
+    )
+
+
+def _receipts(world: ServiceWorld) -> list[str]:
+    # The request id of each receipt the link saved.
+    path = (world.store / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        rows = connection.execute(
+            "SELECT request_id FROM act_requests WHERE call = 'delivery.shown'"
+        ).fetchall()
+    finally:
+        connection.close()
+    return sorted(row[0] for row in rows)
+
+
 def test_the_run_undone_at_the_terminal_puts_the_file_back() -> None:
     world = calm(UNDONE_AT_THE_TERMINAL)
     assert world.folder is not None and world.terminal is not None
@@ -389,8 +425,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
     "acts.note": "the service has no owner link yet",
-    "operations.progress": "no act of the service starts long work yet",
-    "operations.end": "no act of the service starts long work yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
