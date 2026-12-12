@@ -1,0 +1,157 @@
+// Editing a job: the same settings as a new job's form, filled in from the
+// job, its check, "Rehearse", and "Remove this job". Saving drafts the change,
+// which is long work in the service; once the draft is ready the page turns
+// into its review. A job that changes in the service while the owner edits it
+// fills the form in again, and the page says so.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+
+/// The page that changes one job.
+struct JobEditScreen: View {
+    let context: ScreenContext
+    let job: JobId
+    @State private var flow: JobsFormFlow
+    @State private var removal: JobRemoval
+
+    static let line = ViewLine(route: .jobEdit) { route, _, context in
+        guard case .jobEdit(let job) = route else { return AnyView(EmptyView()) }
+        return AnyView(
+            JobEditScreen(context: context, job: job).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext, job: JobId) {
+        self.context = context
+        self.job = job
+        let flow = JobsFormFlow(
+            store: context.source.store, acts: context.acts, navigation: context.navigation)
+        // A job the read already has fills the form in at once, so the first
+        // frame shows it; one read later fills it in when it arrives.
+        if case .loaded(let answer) = context.source.loader.state(
+            Calls.jobGet, JobGetParams(job: job))
+        {
+            flow.startEditing(answer.job)
+        }
+        _flow = State(initialValue: flow)
+        _removal = State(
+            initialValue: JobRemoval(job: job, acts: context.acts, navigation: context.navigation))
+    }
+
+    var body: some View {
+        let loader = context.source.loader
+        let read = JobGetParams(job: job)
+        let state = loader.state(Calls.jobGet, read)
+        Group {
+            switch state {
+            case .notAsked, .loading:
+                PlainPage { EmptyView() }
+            case .failed(let failure):
+                PlainPage {
+                    JobsReadFailedView(failure) {
+                        Task { await loader.tryAgain(Calls.jobGet, read) }
+                    }
+                }
+            case .loaded(let answer):
+                if case .review(let draft) = flow.stage {
+                    JobFormReviewView(flow: flow, draft: draft, context: context, words: .change)
+                } else {
+                    JobEditView(flow: flow, removal: removal, job: answer.job, context: context)
+                }
+            }
+        }
+        .holdingRead(Calls.jobGet, read, in: loader)
+        .task(id: Self.shownJob(state)) {
+            if let job = Self.shownJob(state) { await flow.jobRead(job) }
+        }
+        // Nothing is confirmed, or sent again, on a page the owner left.
+        .onDisappear {
+            flow.drafting?.leave()
+            flow.saving?.leave()
+            removal.removing?.leave()
+        }
+    }
+
+    private static func shownJob(_ state: ReadState<JobGetReturns>) -> Job? {
+        if case .loaded(let answer) = state { return answer.job }
+        return nil
+    }
+}
+
+/// The form of the change.
+private struct JobEditView: View {
+    @Bindable var flow: JobsFormFlow
+    let removal: JobRemoval
+    let job: Job
+    let context: ScreenContext
+
+    private var name: JobsLine { JobsLine([.record(RecordText(job.id.rawValue))]) }
+
+    var body: some View {
+        PlacePage(
+            title: { JobsLineView(JobsLine(JobEditWords.edit) + name, role: .pageTitle) },
+            back: { JobsBackLink(name) { context.navigation.back() } }
+        ) {
+            if flow.changedWhileEditing {
+                Notice(JobEditWords.changedWhileEditing)
+            }
+            if flow.cannotEdit {
+                Notice(JobEditWords.cannotEdit)
+            }
+            JobFormFields(flow: flow) {
+                if context.opens(.jobCheck(job.id)) {
+                    SettingsRow(title: { Text(verbatim: JobsWords.itsCheck.text) }) {
+                        TextLink(JobEditWords.open) {
+                            context.navigation.open(.jobCheck(job.id))
+                        }
+                    }
+                }
+            }
+            JobFormDraftingView(stage: flow.stage)
+            VStack(alignment: .leading, spacing: 14) {
+                FlowRow(spacing: 10) {
+                    JobFormDraftButton(flow: flow, words: JobEditWords.save)
+                    if context.opens(.jobRehearse(job.id)) {
+                        Button(JobEditWords.rehearse.text) {
+                            context.navigation.open(.jobRehearse(job.id))
+                        }
+                        .buttonStyle(.canvas(.line))
+                    }
+                    Spacer()
+                    if let removing = removal.removing {
+                        Button(JobEditWords.remove.text) { Task { await removal.remove() } }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Palette.fail)
+                            .disabled(!removing.state.isAtAnEnd)
+                    }
+                }
+                if let removing = removal.removing,
+                    let after = actAfter(
+                        removing.state, canTryAgain: removing.canTryAgain,
+                        proofNotPossible: removing.proofNotPossible)
+                {
+                    ActAfterLines(after, drawing: [.tryAgain]) { _ in
+                        Task { await removing.tryAgain() }
+                    }
+                }
+                Phrase(JobEditWords.note, .note)
+            }
+        }
+    }
+}
+
+/// The words only this page says.
+enum JobEditWords {
+    static let edit: AppWords = "Edit "
+    static let changedWhileEditing: AppWords =
+        "This job changed while you were editing it. The form now shows it as it is, and what you typed is gone."
+    static let cannotEdit: AppWords =
+        "Its words came cut, so the form cannot hold them whole. Change it in the jobs file."
+    static let open: AppWords = "Open"
+    static let save: AppWords = "Save"
+    static let rehearse: AppWords = "Rehearse"
+    static let remove: AppWords = "Remove this job"
+    static let note: AppWords =
+        "Saving drafts the change and tries its check again first. A change to what a job does, when, what it reaches, where it replies or its limits takes the stronger confirmation. Removing it, pausing it or lowering a limit is a press."
+}

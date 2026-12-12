@@ -42,7 +42,7 @@ struct JobFormScreen: View {
     var body: some View {
         Group {
             if case .review(let draft) = flow.stage {
-                JobFormReviewView(flow: flow, draft: draft, context: context)
+                JobFormReviewView(flow: flow, draft: draft, context: context, words: .newJob)
             } else {
                 JobFormView(flow: flow, context: context)
             }
@@ -70,68 +70,75 @@ private struct JobFormView: View {
             back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
             lead: { Phrase(JobFormWords.lead, .lead) }
         ) {
-            LabelledPart(JobFormWords.whatToDo) {
-                TextEditor(text: $flow.values.brief)
-                    .textAreaLook(lines: 3)
-                    .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
-            }
-            SettingsGroup(JobFormWords.when) {
-                SettingsRow(title: { title(JobFormWords.runs) }) {
-                    JobFormScheduleControl(schedule: $flow.values.schedule)
-                }
+            JobFormFields(flow: flow) {
                 SettingsRow(
-                    title: { title(JobFormWords.ifMissed) },
-                    detail: { title(JobFormWords.ifMissedDetail) }
-                ) {
-                    JobFormPick(value: $flow.values.catchUpHours, choices: jobsCatchUpChoices)
-                }
-            }
-            SettingsGroup(JobFormWords.theReply) {
-                SettingsRow(title: { title(JobFormWords.replyTo) }) {
-                    JobFormPick(value: $flow.values.replyPlace, choices: jobsReplyChoices)
-                }
-                SettingsRow(
-                    title: { title(JobFormWords.private) },
-                    detail: { title(JobFormWords.privateDetail) }
-                ) {
-                    Toggle(isOn: $flow.values.isPrivate) {
-                        Text(verbatim: JobFormWords.private.text)
-                    }
-                    .toggleStyle(.canvasSwitch)
-                }
-            }
-            SettingsGroup(JobFormWords.safeguards) {
-                SettingsRow(
-                    title: { title(JobFormWords.mode) },
-                    detail: { title(JobFormWords.modeDetail) }
-                ) {
-                    JobFormPick(value: $flow.values.mode, choices: jobsModeChoices)
-                }
-                SettingsRow(
-                    title: { title(JobFormWords.limits) },
-                    detail: { title(JobFormWords.limitsDetail) }
+                    title: { Text(verbatim: JobFormWords.limits.text) },
+                    detail: { Text(verbatim: JobFormWords.limitsDetail.text) }
                 ) {
                     Phrase(JobFormWords.theUsual, .pairValue)
                 }
             }
             JobFormDraftingView(stage: flow.stage)
             FlowRow(spacing: 10) {
-                ActButton(
-                    JobFormWords.draftItsCheck, kind: .ink,
-                    state: flow.drafting?.state == .sending || isDrafting ? .sending : .ready
-                ) {
-                    Task { await flow.draftItsCheck() }
-                }
-                .disabled(!flow.values.canDraft || flow.drafting == nil)
+                JobFormDraftButton(flow: flow, words: JobFormWords.draftItsCheck)
                 Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
                     .buttonStyle(.canvas(.line))
             }
         }
     }
+}
 
-    private var isDrafting: Bool {
-        if case .drafting = flow.stage { return true }
-        return false
+/// The settings a job's form has, new or a change: what to do, when, the
+/// reply, and the permission mode, with the page's own rows under it.
+struct JobFormFields<Safeguards: View>: View {
+    @Bindable var flow: JobsFormFlow
+    let safeguards: Safeguards
+
+    init(flow: JobsFormFlow, @ViewBuilder safeguards: () -> Safeguards) {
+        self.flow = flow
+        self.safeguards = safeguards()
+    }
+
+    var body: some View {
+        LabelledPart(JobFormWords.whatToDo) {
+            TextEditor(text: $flow.values.brief)
+                .textAreaLook(lines: 3)
+                .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
+        }
+        SettingsGroup(JobFormWords.when) {
+            SettingsRow(title: { title(JobFormWords.runs) }) {
+                JobFormScheduleControl(schedule: $flow.values.schedule)
+            }
+            SettingsRow(
+                title: { title(JobFormWords.ifMissed) },
+                detail: { title(JobFormWords.ifMissedDetail) }
+            ) {
+                JobFormPick(value: $flow.values.catchUpHours, choices: jobsCatchUpChoices)
+            }
+        }
+        SettingsGroup(JobFormWords.theReply) {
+            SettingsRow(title: { title(JobFormWords.replyTo) }) {
+                JobFormPick(value: $flow.values.replyPlace, choices: jobsReplyChoices)
+            }
+            SettingsRow(
+                title: { title(JobFormWords.private) },
+                detail: { title(JobFormWords.privateDetail) }
+            ) {
+                Toggle(isOn: $flow.values.isPrivate) {
+                    Text(verbatim: JobFormWords.private.text)
+                }
+                .toggleStyle(.canvasSwitch)
+            }
+        }
+        SettingsGroup(JobFormWords.safeguards) {
+            SettingsRow(
+                title: { title(JobFormWords.mode) },
+                detail: { title(JobFormWords.modeDetail) }
+            ) {
+                JobFormPick(value: $flow.values.mode, choices: jobsModeChoices)
+            }
+            safeguards
+        }
     }
 
     private func title(_ words: AppWords) -> Text {
@@ -139,9 +146,30 @@ private struct JobFormView: View {
     }
 }
 
+/// The button that sends the form to be drafted, working while it is.
+struct JobFormDraftButton: View {
+    let flow: JobsFormFlow
+    let words: AppWords
+
+    var body: some View {
+        ActButton(
+            words, kind: .ink,
+            state: flow.drafting?.state == .sending || isDrafting ? .sending : .ready
+        ) {
+            Task { await flow.draftItsCheck() }
+        }
+        .disabled(!flow.values.canDraft || flow.drafting == nil)
+    }
+
+    private var isDrafting: Bool {
+        if case .drafting = flow.stage { return true }
+        return false
+    }
+}
+
 /// While the check is drafted, what the long work is doing; after a failed
 /// drafting, why.
-private struct JobFormDraftingView: View {
+struct JobFormDraftingView: View {
     let stage: JobsFormStage
 
     var body: some View {
