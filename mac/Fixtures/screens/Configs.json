@@ -392,6 +392,32 @@
       }
     },
     {
+      "method": "improvement.get",
+      "params": {},
+      "answer": {
+        "result": {
+          "active": "8873a0c4e91b",
+          "go_back_to": "41d0c7e2a9f3",
+          "limits": {
+            "month_cost": 40000000,
+            "month_spent": 9200000,
+            "held_out_uses": 4,
+            "held_out_used": 1,
+            "only_idle_on_power": true
+          },
+          "wait": {
+            "on": false,
+            "after_promotions": 10,
+            "hours": 48,
+            "streak": 3
+          },
+          "moves": [],
+          "rev": "rev_made_up_improvement",
+          "at_pos": 40
+        }
+      }
+    },
+    {
       "method": "config.diff",
       "params": {},
       "answer": {

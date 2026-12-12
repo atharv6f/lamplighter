@@ -36,3 +36,10 @@ import Testing
     let after = modelText("Keep\u{200B} it.", unseen: [Unseen(start: 4, end: 5, name: "ZWSP")])
     #expect(skillsChangedLines(from: before, to: after).map(\.mark) == [.removed, .added])
 }
+
+@Test func aLineKeptFromTheOwnersTextIsTheSameLine() {
+    let before = MarkedText(text: "Keep this.\nOld line.", source: .you, unseen: [], cut: false)
+    let after = modelText("Keep this.\nNew line.")
+    #expect(
+        skillsChangedLines(from: before, to: after).map(\.mark) == [.same, .removed, .added])
+}
