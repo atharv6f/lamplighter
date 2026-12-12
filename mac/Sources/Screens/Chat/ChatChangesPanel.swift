@@ -20,12 +20,12 @@ struct ChatChangesPanel: View {
 
     var body: some View {
         SidePanel(ChatWords.beforeAndAfter, closeWords: ChatWords.closePanel, close: close) {
-            Phrase(ChatWords.changesFromRecord, .detailText)
+            Phrase(ChatWords.changesFromRecord, .chatDetailText)
             switch page {
             case .reading:
                 EmptyView()
             case .failed:
-                Phrase(ReadWords.couldNotRead, .detailText)
+                Phrase(ReadWords.couldNotRead, .chatDetailText)
                 TextLink(ReadWords.tryAgain) {
                     Task {
                         await context.source.loader.tryAgain(
@@ -71,24 +71,24 @@ private struct ChatChangeRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            MarkedTextView(inRow: row.target, role: .codeLine, outsideLabel: ShellWords.fromOutside)
+            MarkedTextView(inRow: row.target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
             if let state = row.state {
                 switch state {
-                case .words(let words): Phrase(words, .stepWhen)
-                case .notKnown(let text): RecordTextView(text, role: .codeName)
+                case .words(let words): Phrase(words, .chatQuiet)
+                case .notKnown(let text): RecordTextView(text, role: .chatCodeName)
                 }
             }
             switch row.paths {
             case .reading:
                 EmptyView()
             case .failed:
-                Phrase(ReadWords.couldNotRead, .stepWhen)
+                Phrase(ReadWords.couldNotRead, .chatQuiet)
             case .shown(let paths, let whyNot):
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
                     ChatPathView(path: path, context: context)
                 }
                 if let whyNot {
-                    MarkedTextView(whyNot, role: .stepWhen, outsideLabel: ShellWords.fromOutside)
+                    MarkedTextView(whyNot, role: .chatQuiet, outsideLabel: ShellWords.fromOutside)
                 }
             }
         }
@@ -109,7 +109,7 @@ private struct ChatPathView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Phrase(path.what, .stepAside)
-                RecordTextView(path.path, role: .codeName)
+                RecordTextView(path.path, role: .chatCodeName)
             }
             HStack(spacing: 16) {
                 if let blob = path.before, before == .notAsked {
@@ -136,11 +136,11 @@ private struct ChatPathView: View {
             EmptyView()
         case .shown(let text):
             CodeBox {
-                MarkedTextView(text, role: .codeLine, outsideLabel: ShellWords.fromOutside)
+                MarkedTextView(text, role: .chatCode, outsideLabel: ShellWords.fromOutside)
             }
             .accessibilityLabel(Text(verbatim: label.text))
         case .notShown:
-            Phrase(ChatWords.notShown, .stepWhen)
+            Phrase(ChatWords.notShown, .chatQuiet)
         }
     }
 

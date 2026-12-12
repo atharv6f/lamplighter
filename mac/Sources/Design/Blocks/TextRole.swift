@@ -74,23 +74,6 @@ public struct TextRole: Sendable {
     /// The service's own notice in a chat.
     public static let notice = TextRole(
         .ui(.size14Half, line: .line23), Palette.ink2, night: Palette.ntext2)
-    /// A chat's name, in its page's head.
-    public static let chatTitle = TextRole(
-        .ui(.size14Half, .medium, line: .line22), Palette.ink, oneLine: true)
-    /// A message the owner wrote, in its bubble in a chat.
-    public static let message = TextRole(.ui(.size15Half, line: .line25), Palette.ink)
-    /// Lamplighter's reply in a chat.
-    public static let reply = TextRole(.ui(.size15Half, line: .line26), Palette.ink)
-    /// A step a run at work has finished, in the chat's list as it works.
-    public static let stepDone = TextRole(.ui(.size14, line: .line22), Palette.ink3)
-    /// A quiet mark over a reply, such as that it may be a repeat.
-    public static let replyMark = TextRole(
-        .ui(.size12Half, .medium, line: .line18), Palette.ink3)
-    /// A line across a chat in the service's words, such as where a run
-    /// carried on.
-    public static let chatLine = TextRole(.ui(.size13, line: .line20), Palette.ink3)
-    /// The step a run is at now, in that list.
-    public static let stepNow = TextRole(.ui(.size14Half, .medium, line: .line22), Palette.ink)
     /// The name of where outside text came from, over its box.
     public static let outsideSource = TextRole(
         .ui(.size12Half, .medium, line: .line18), Palette.ink3)
@@ -126,24 +109,6 @@ public struct TextRole: Sendable {
     public static let sideNote = TextRole(.ui(.size13Half, line: .line20), Palette.ink3)
     /// The link back to the page above.
     public static let back = TextRole(.ui(.size13Half, line: .line20), Palette.ink3)
-    /// The sentence that explains a part of a chat's details.
-    public static let detailText = TextRole(.ui(.size14, line: .line22), Palette.ink2)
-    /// What one step did, at the head of its panel.
-    public static let stepTitle = TextRole(
-        .ui(.size15, .medium, line: .line23), Palette.ink, heading: true)
-    /// When a step ran, and a quiet note in its panel.
-    public static let stepWhen = TextRole(.ui(.size13Half, line: .line21), Palette.ink3)
-    /// A saved line in a code box: a call, an argument, a result.
-    public static let codeLine = TextRole(.mono(.size13, line: .line20), Palette.ink)
-    /// The tool's name at the top of a saved call.
-    public static let codeTool = TextRole(.mono(.size13, .medium, line: .line20), Palette.ink)
-    /// An argument's name beside its value, quieter.
-    public static let codeName = TextRole(.mono(.size13, line: .line20), Palette.ink3)
-    /// The title of a part that opens only when asked.
-    public static let closedTitle = TextRole(
-        .ui(.size13Half, .medium, line: .line21), Palette.ink, oneLine: true)
-    /// The quiet words beside it, on what the part is.
-    public static let closedNote = TextRole(.ui(.size13, line: .line20), Palette.ink3)
 }
 
 extension View {
