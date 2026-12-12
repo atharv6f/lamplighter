@@ -1,0 +1,213 @@
+// The page of one skill: its name, its one line, its text as the version in
+// use holds it, who wrote it and since when, and the box whose message starts
+// a chat with the skill named. "Edit" turns the page into the skill's form;
+// once saved, the page says so, marks what changed and offers the earlier
+// text back. Which of these the page shows is the view's own, so a picture
+// takes it from its fixture's `skills.editing` and `skills.saved_at`.
+
+import Core
+import Design
+import Foundation
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The page of one skill.
+struct SkillPage: View {
+    let name: SkillName
+    let context: ScreenContext
+    @State private var editing: Bool
+    @State private var savedAt: Date?
+    @State private var start: SkillChatStart
+    @State private var goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
+    /// The form of the edit, made from the skill as the page showed it when
+    /// the edit began, and kept while it lasts.
+    @State private var forms = SkillFormHolder()
+
+    /// The route's view line. A new source gets a page of its own, since its
+    /// act runner is another.
+    static let line = ViewLine(route: .skill) { route, _, context in
+        guard case .skill(let name) = route else { return AnyView(EmptyView()) }
+        return AnyView(
+            SkillPage(name: name, context: context)
+                .id(SkillPageId(name: name, source: ObjectIdentifier(context.source))))
+    }
+
+    init(name: SkillName, context: ScreenContext) {
+        self.name = name
+        self.context = context
+        _editing = State(initialValue: context.local["skills.editing"] == .bool(true))
+        _savedAt = State(initialValue: skillsLocalDate(context.local["skills.saved_at"]))
+        _start = State(
+            initialValue: SkillChatStart(
+                skill: name, acts: context.acts, navigation: context.navigation))
+        _goBack = State(initialValue: context.acts?.control(for: Calls.skillGoBack))
+    }
+
+    var body: some View {
+        let loader = context.source.loader
+        let params = SkillGetParams(name: name)
+        let state = skillPageState(
+            loader.state(Calls.skillGet, params), savedAt: savedAt, zone: context.zone)
+        Group {
+            if editing, case .shown(let skill) = state.skill {
+                SkillEditPage(
+                    form: forms.form(editing: skill, with: context.acts), context: context,
+                    saved: {
+                        savedAt = context.now()
+                        forms.form = nil
+                        editing = false
+                    },
+                    removed: { context.navigation.openTop(.skills) },
+                    cancel: {
+                        forms.form = nil
+                        editing = false
+                    })
+            } else {
+                shownPage(state)
+            }
+        }
+        .holdingRead(Calls.skillGet, params, in: loader)
+        // Nothing is confirmed, or sent again, on a page the owner left.
+        .onDisappear {
+            start.control?.leave()
+            goBack?.leave()
+        }
+    }
+
+    private func shownPage(_ state: SkillPageState) -> some View {
+        PlacePage(
+            title: { RecordTextView(RecordText(name.rawValue), role: .pageTitle) },
+            back: {
+                SkillsBack(
+                    words: SkillsWords.skills, route: .skills, navigation: context.navigation)
+            },
+            action: {
+                if context.acts != nil, case .shown = state.skill {
+                    Button(action: { editing = true }) { Text(verbatim: SkillsWords.edit.text) }
+                        .buttonStyle(.canvas(.line))
+                }
+            },
+            lead: {
+                if case .shown(let skill) = state.skill {
+                    MarkedTextView(
+                        skill.description, role: .lead, outsideLabel: ShellWords.fromOutside)
+                }
+            }
+        ) {
+            SkillsShown(read: state.skill, tryAgain: tryAgain) { skill in
+                if let saved = skill.saved {
+                    SkillSavedNotice(
+                        words: saved, name: name, to: skill.goBackTo, goBack: goBack,
+                        zone: context.zone)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    CodeBox {
+                        ForEach(Array(skill.lines.enumerated()), id: \.offset) { _, line in
+                            SkillsChangeLine(line: line)
+                        }
+                    }
+                    Phrase(skill.note, .note)
+                }
+                if context.acts != nil {
+                    SkillChatBox(start: start, zone: context.zone)
+                }
+            }
+        }
+    }
+
+    private func tryAgain() {
+        let loader = context.source.loader
+        let params = SkillGetParams(name: name)
+        Task { await loader.tryAgain(Calls.skillGet, params) }
+    }
+}
+
+/// What tells two skill pages apart: the skill, and the source drawn from.
+private struct SkillPageId: Hashable {
+    let name: SkillName
+    let source: ObjectIdentifier
+}
+
+/// The form of an edit, made once when the edit begins.
+@MainActor private final class SkillFormHolder {
+    var form: SkillForm?
+
+    func form(editing skill: SkillShown, with acts: ActRunner?) -> SkillForm {
+        if let form { return form }
+        let made = SkillForm(editing: skill, with: acts)
+        form = made
+        return made
+    }
+}
+
+/// A time a fixture writes for what only the view holds.
+private func skillsLocalDate(_ value: Json?) -> Date? {
+    guard case .string(let text) = value else { return nil }
+    return ISO8601DateFormatter().date(from: text)
+}
+
+/// After a save: what the page says about it, and the press that puts the
+/// earlier text back.
+private struct SkillSavedNotice: View {
+    let words: AppWords
+    let name: SkillName
+    let to: Rev?
+    let goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
+    let zone: DrawingZone
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Notice(words) {
+                if let to, let goBack {
+                    ActButton(
+                        SkillsWords.goBackToEarlier, kind: .line, height: .small,
+                        state: skillsButtonState(goBack)
+                    ) { press(goBack, to: to) }
+                }
+            }
+            if let to, let goBack {
+                SkillsActAfter(control: goBack, zone: zone) { press(goBack, to: to) }
+            }
+        }
+    }
+
+    private func press(_ goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>, to: Rev) {
+        Task { await goBack.press(SkillGoBackParams(name: name, to: to)) }
+    }
+}
+
+/// The box whose message starts a chat with the skill named, the skill's
+/// chip beside its round button, and the lines after the start.
+private struct SkillChatBox: View {
+    @Bindable var start: SkillChatStart
+    let zone: DrawingZone
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Composer(
+                SkillsWords.message, prompt: SkillsWords.usePrompt, text: $start.draft,
+                onReturn: send,
+                controls: {
+                    RecordTextView(RecordText(start.skill.rawValue), role: .said)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .overlay(Capsule().strokeBorder(Palette.line))
+                },
+                send: {
+                    SendButton(.send, SkillsWords.send, action: send)
+                        .disabled(!start.hasMessage || skillsButtonState(start.control) == .sending)
+                })
+            if let control = start.control {
+                SkillsActAfter(
+                    control: control, zone: zone, confirm: { await start.confirm() },
+                    tryAgain: { await start.tryAgain() }
+                ) { send() }
+            }
+        }
+    }
+
+    private func send() {
+        Task { await start.send() }
+    }
+}

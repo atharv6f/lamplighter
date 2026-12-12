@@ -7,7 +7,9 @@
 // (`skills`) with the stage of each one being tried (`improvement`).
 // "Improvement" makes only calls of `improvement`. The versions page lists
 // the versions (`configs`) and goes back (`improvement`); the experiments
-// page reads only the book (`experiments`).
+// page reads only the book (`experiments`). A skill's page reads, saves and
+// goes back on skills (`skills`) and starts a chat (`sessions`); writing a
+// new one only saves a skill.
 
 /// The skills and improvement area's lines.
 public enum SkillsRoutes {
@@ -15,6 +17,10 @@ public enum SkillsRoutes {
     public static let lines: [RouteLine] = [
         RouteLine(
             route: .skills, screens: ["Skills"], needs: ["link", "watch", "skills", "improvement"]),
+        RouteLine(
+            route: .skill, screens: ["Skill", "SkillEdit", "SkillUse"],
+            needs: ["link", "watch", "skills", "sessions"]),
+        RouteLine(route: .newSkill, screens: ["SkillWrite"], needs: ["link", "watch", "skills"]),
         RouteLine(
             route: .improvement, screens: ["Improvement", "ImprovementLocal"],
             needs: ["link", "watch", "improvement"]),

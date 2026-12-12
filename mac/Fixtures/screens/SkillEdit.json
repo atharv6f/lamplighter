@@ -1,0 +1,392 @@
+{
+  "screen": "SkillEdit",
+  "route": {
+    "skill": {
+      "skill": "invoice-names"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "models",
+      "skills",
+      "improvement"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [
+      {
+        "id": "ses_made_up_1",
+        "session_kind": "chat",
+        "name": "Invoices for 2026",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:59:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_2",
+        "session_kind": "chat",
+        "name": "Larkspur release",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:55:00Z",
+        "state": "asking",
+        "folder": "fld_made_up_1",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "ses_made_up_3",
+        "session_kind": "coding",
+        "name": "Fix the failing date test",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:51:00Z",
+        "state": "asking",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "ses_made_up_4",
+        "session_kind": "chat",
+        "name": "Dinner on Friday",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:47:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_5",
+        "session_kind": "chat",
+        "name": "Tax papers",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": true,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:43:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_6",
+        "session_kind": "chat",
+        "name": "Evening notes",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:39:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_7",
+        "session_kind": "review",
+        "name": "Review of pull request 42",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:35:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_1"
+      },
+      {
+        "id": "ses_made_up_8",
+        "session_kind": "chat",
+        "name": "GitHub notifications",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:31:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_9",
+        "session_kind": "chat",
+        "name": "Landlord mail",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:27:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_10",
+        "session_kind": "chat",
+        "name": "Meeting summaries",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:23:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_11",
+        "session_kind": "chat",
+        "name": "Lisbon trip",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:19:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      }
+    ],
+    "folders": [
+      {
+        "id": "fld_made_up_1",
+        "name": "Larkspur",
+        "sessions": 2
+      },
+      {
+        "id": "fld_made_up_2",
+        "name": "Home",
+        "sessions": 4
+      }
+    ],
+    "attention": [
+      {
+        "id": "att_made_up_1",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Larkspur release asks to push to main",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_2",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "att_made_up_2",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Fix the failing date test asks to run the tests",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_3",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "att_made_up_3",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "morning-notes asks to send to your phone",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "morning-notes",
+        "question": "qst_made_up_3"
+      },
+      {
+        "id": "att_made_up_4",
+        "kind": "failed_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "release-watch failed at 09:00",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "release-watch",
+        "run": "run_made_up_1"
+      },
+      {
+        "id": "att_made_up_5",
+        "kind": "unchecked_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A run could not be checked",
+          "cut": false,
+          "unseen": []
+        },
+        "run": "run_made_up_2"
+      },
+      {
+        "id": "att_made_up_6",
+        "kind": "candidate_ready",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A skill finished its trial",
+          "cut": false,
+          "unseen": []
+        },
+        "candidate": "cfg_made_up_1"
+      },
+      {
+        "id": "att_made_up_7",
+        "kind": "held_fact",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A fact waits for your yes",
+          "cut": false,
+          "unseen": []
+        },
+        "memory": "mem_made_up_1"
+      },
+      {
+        "id": "att_made_up_8",
+        "kind": "connector_held_back",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A connector was held back",
+          "cut": false,
+          "unseen": []
+        },
+        "connector": "made-up-connector"
+      }
+    ]
+  },
+  "app": {
+    "width": 1440,
+    "height": 1000
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "at_pos": 40,
+          "rev": "made-up-rev",
+          "settings": {
+            "day_follows_zone": true,
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": 6006,
+            "trace_viewer_up": true,
+            "zone": "Europe/London"
+          }
+        }
+      }
+    },
+    {
+      "method": "skill.get",
+      "params": {
+        "name": "invoice-names"
+      },
+      "answer": {
+        "result": {
+          "skill": {
+            "name": "invoice-names",
+            "description": {
+              "source": "model",
+              "text": "How to name an invoice file: date, sender, amount.",
+              "cut": false,
+              "unseen": []
+            },
+            "author": "lamplighter",
+            "state": "in_use",
+            "not_measured": false,
+            "read_outside": false,
+            "skill_rev": "rev_made_up_invoice-names",
+            "in_use_since": "2026-11-23T09:00:00Z",
+            "loaded": 6
+          },
+          "text": {
+            "source": "model",
+            "text": "Name the file as date, sender, amount: 2026-03-14 Brightwater 84.20.pdf\nTake the date from the invoice itself, not from the day the file was saved.\nWrite the sender as the invoice does, without Ltd or Inc.\nIf the amount cannot be read, leave it out and say which file.\nNever rename a file that is not an invoice.",
+            "cut": false,
+            "unseen": []
+          },
+          "versions": [],
+          "at_pos": 40
+        }
+      }
+    }
+  ],
+  "local": {
+    "skills.editing": true
+  }
+}

@@ -90,6 +90,54 @@ public enum SkillsWords {
     public static let before: AppWords = "Before"
     /// A task's result after.
     public static let after: AppWords = "after"
+    /// The press that opens a skill's form.
+    public static let edit: AppWords = "Edit"
+    /// Before the skill's name, in the title of its form.
+    public static let editTitle: AppWords = "Edit "
+    /// The page of a skill written by hand.
+    public static let writeTitle: AppWords = "Write a skill"
+    /// The form's fields.
+    public static let name: AppWords = "Name"
+    /// The description's field.
+    public static let description: AppWords = "Description"
+    /// The instructions' field.
+    public static let instructions: AppWords = "Instructions"
+    /// Under a name that cannot change.
+    public static let nameStays: AppWords =
+        "The name stays. To rename a skill, make a new one and remove this one."
+    /// Under a new skill's name.
+    public static let nameRule: AppWords = "Small letters, digits and hyphens."
+    /// The new name's field while it is empty.
+    public static let namePrompt: AppWords = "for example trip-plans"
+    /// Under the description.
+    public static let descriptionRule: AppWords =
+        "One line. Lamplighter reads it at every run to decide whether the skill fits."
+    /// The press that removes a skill.
+    public static let removeSkill: AppWords = "Remove this skill"
+    /// Under the presses of an edit.
+    public static let editFoot: AppWords =
+        "Saving puts your words in use from the next run, and keeps the earlier text so you can go back. Removing takes it out of use and keeps it in the history. Your own words only: skills written by someone else are not supported yet."
+    /// Under the presses of a new skill.
+    public static let writeFoot: AppWords =
+        "Your own words only. Skills written by someone else are not supported yet."
+    /// The press that takes out the characters the owner cannot see.
+    public static let removeThem: AppWords = "Remove them"
+    /// The press that puts the earlier text of a skill back.
+    public static let goBackToEarlier: AppWords = "Go back to the earlier text"
+    /// What the box on a skill's page calls its field.
+    public static let message: AppWords = "Message"
+    /// The words in the box on a skill's page while it is empty.
+    public static let usePrompt: AppWords = "Use this skill on something, or ask for a change to it"
+    /// What the round button sends.
+    public static let send: AppWords = "Send"
+
+    /// How many characters in the form the owner cannot see.
+    public static func unseen(_ count: Int) -> AppWords {
+        count == 1
+            ? "1 character here cannot be seen, and it would be saved with your words."
+            : "\(countWords(count)) characters here cannot be seen, and they would be saved with your words."
+    }
+
     /// A promotion that waits for the owner, beside its dot.
     public static let waitsForYou: AppWords = "Waits for you"
 

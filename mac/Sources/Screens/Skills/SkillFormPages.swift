@@ -1,0 +1,168 @@
+// The form for a skill written by hand, and its two pages: editing a skill in
+// use, and writing a new one. Saving and removing are presses: the owner's
+// own words are not outside text, and the earlier text is kept.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The page of an edit: the skill's form under "Edit" and its name.
+struct SkillEditPage: View {
+    let form: SkillForm
+    let context: ScreenContext
+    let saved: () -> Void
+    let removed: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        PlacePage(
+            title: {
+                HStack(spacing: 0) {
+                    PageTitle(SkillsWords.editTitle)
+                    RecordTextView(RecordText(form.name), role: .pageTitle)
+                }
+            },
+            back: {
+                SkillsBack(
+                    words: SkillsWords.skills, route: .skills, navigation: context.navigation)
+            }
+        ) {
+            SkillFormView(
+                form: form, foot: SkillsWords.editFoot, zone: context.zone, saved: saved,
+                cancel: cancel, removed: removed)
+        }
+        .onDisappear {
+            form.save?.leave()
+            form.remove?.leave()
+        }
+    }
+}
+
+/// The page of a new skill written by hand. Once saved, its own page opens.
+struct SkillWritePage: View {
+    let context: ScreenContext
+    @State private var form: SkillForm
+
+    /// The route's view line. A new source gets a page of its own, since its
+    /// act runner is another.
+    static let line = ViewLine(route: .newSkill) { _, _, context in
+        AnyView(SkillWritePage(context: context).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext) {
+        self.context = context
+        _form = State(initialValue: SkillForm(writingWith: context.acts))
+    }
+
+    var body: some View {
+        let navigation = context.navigation
+        PlacePage(
+            SkillsWords.writeTitle,
+            back: { SkillsBack(words: SkillsWords.skills, route: .skills, navigation: navigation) }
+        ) {
+            SkillFormView(
+                form: form, foot: SkillsWords.writeFoot, zone: context.zone,
+                saved: { navigation.open(.skill(SkillName(rawValue: form.name))) },
+                cancel: { navigation.canGoBack ? navigation.back() : navigation.openTop(.skills) },
+                removed: {})
+        }
+        .onDisappear { form.save?.leave() }
+    }
+}
+
+/// The form's fields, the count of characters the owner cannot see, and its
+/// presses with the lines after each act.
+private struct SkillFormView: View {
+    @Bindable var form: SkillForm
+    let foot: AppWords
+    let zone: DrawingZone
+    let saved: () -> Void
+    let cancel: () -> Void
+    let removed: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            nameField
+            LabelledPart(SkillsWords.description) {
+                TextField(text: $form.description) { Text(verbatim: SkillsWords.description.text) }
+                    .fieldLook()
+                // The rule until something is typed, then what breaks it.
+                Phrase(
+                    form.description.isEmpty
+                        ? SkillsWords.descriptionRule
+                        : form.descriptionProblem ?? SkillsWords.descriptionRule, .note)
+            }
+            LabelledPart(SkillsWords.instructions) {
+                TextEditor(text: $form.instructions)
+                    .textAreaLook(lines: 9)
+                    .accessibilityLabel(Text(verbatim: SkillsWords.instructions.text))
+            }
+            if form.unseenCount > 0 {
+                HStack(spacing: 12) {
+                    Phrase(SkillsWords.unseen(form.unseenCount), .note)
+                    TextLink(SkillsWords.removeThem) { form.removeUnseen() }
+                }
+            }
+        }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                if let save = form.save {
+                    ActButton(
+                        SkillsWords.save, kind: .ink, state: skillsButtonState(save),
+                        action: pressSave
+                    )
+                    .disabled(!form.maySave)
+                }
+                Button(action: cancel) { Text(verbatim: SkillsWords.cancel.text) }
+                    .buttonStyle(.canvas(.line))
+                Spacer(minLength: 0)
+                if let remove = form.remove {
+                    ActButton(
+                        SkillsWords.removeSkill, kind: .line, state: skillsButtonState(remove),
+                        action: pressRemove)
+                }
+            }
+            Phrase(foot, .note)
+            if let save = form.save {
+                SkillsActAfter(control: save, zone: zone, pressAgain: pressSave)
+            }
+            if let remove = form.remove {
+                SkillsActAfter(control: remove, zone: zone, pressAgain: pressRemove)
+            }
+        }
+    }
+
+    @ViewBuilder private var nameField: some View {
+        LabelledPart(SkillsWords.name) {
+            if form.nameIsFixed {
+                RecordTextView(RecordText(form.name), role: .itemTitle)
+                Phrase(SkillsWords.nameStays, .note)
+            } else {
+                TextField(text: $form.name, prompt: Text(verbatim: SkillsWords.namePrompt.text)) {
+                    Text(verbatim: SkillsWords.name.text)
+                }
+                .fieldLook()
+                Phrase(
+                    form.name.isEmpty
+                        ? SkillsWords.nameRule : form.nameProblem ?? SkillsWords.nameRule,
+                    .note)
+            }
+        }
+    }
+
+    private func pressSave() {
+        Task {
+            await form.pressSave()
+            if form.save?.state == .done { saved() }
+        }
+    }
+
+    private func pressRemove() {
+        Task {
+            await form.pressRemove()
+            if form.remove?.state == .done { removed() }
+        }
+    }
+}
