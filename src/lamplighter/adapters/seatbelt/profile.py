@@ -102,8 +102,10 @@ _CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
 # /dev/ttysN, which is yours to read, and the keys you type wait there: a
 # read of its data would take them, so every one is shut. The one exception
 # is a terminal the walled command opened itself, which the system marks
-# with the pty extension; only a wall that allows making terminals has one,
-# and a plain deny here would stop it reading its own. /dev/tty needs no
+# with the pty extension; only a wall that allows making terminals has one.
+# The exception lives inside the deny because on a Mac a plain deny here
+# beat a later allow for marked terminals, though the last rule matching
+# should decide, and the wall could not open its own. /dev/tty needs no
 # rule, as a walled process starts in a session of its own and has none.
 TERMINALS_SHUT = (
     '(deny file-read-data (require-all (regex #"^/dev/ttys[0-9]+$")'
