@@ -7,6 +7,7 @@ from lamplighter.adapters.seatbelt import server_wall
 from lamplighter.adapters.seatbelt.profile import (
     CONNECTOR_SERVER,
     PROFILES,
+    TERMINALS_SHUT,
     connector_server_text,
 )
 
@@ -53,7 +54,7 @@ def test_the_server_s_profile_is_not_one_of_the_wall_s() -> None:
 def test_the_server_reads_no_terminal_s_data() -> None:
     # A program downloaded as a server must not take the keys you type.
     lines = CONNECTOR_SERVER.splitlines()
-    shut = lines.index('(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))')
+    shut = lines.index(TERMINALS_SHUT)
     assert shut > lines.index("(allow file-read*)")
     assert not any("ttys" in line for line in lines[shut + 1 :])
 
