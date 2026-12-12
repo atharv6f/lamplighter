@@ -90,10 +90,7 @@ private struct MemoryHeldView: View {
                 if let source = page.source {
                     // Drawn in the box for outside text whatever its source
                     // says: this is the text the fact came after.
-                    OutsideBox(from: page.sourceLabel) {
-                        MarkedTextView(
-                            inRow: source, role: .pairValue, outsideLabel: page.sourceLabel)
-                    }
+                    MarkedTextView(boxed: source, role: .pairValue, outsideLabel: page.sourceLabel)
                 } else {
                     Phrase(MemoryWords.sourceNotKept, .note)
                 }
