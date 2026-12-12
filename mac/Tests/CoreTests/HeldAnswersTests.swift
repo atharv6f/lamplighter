@@ -1,6 +1,6 @@
 // Answers held for reads, as a picture holds them: a read one fits is never
-// sent, its screens have the answer at once, and a read that fills the store
-// is not held.
+// sent, its screens have the answer at once, a read that fills the store is
+// not held, and a list that fills the store is held as where it ends.
 
 import Core
 import Foundation
@@ -100,4 +100,36 @@ private func held(_ answer: HeldAnswer.Answer, params: [String: Json] = ["run": 
     await farEnd.write(resultLine(callNumber(call), answer))
     await opened
     #expect(rig.store.sessions[SessionId(rawValue: "s1")] != nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aHeldListThatFillsTheStoreSaysWhereItEndsAndIsNeverSent() async {
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    let params = NoticeListParams()
+    rig.loader.holdAnswers([
+        HeldAnswer(
+            method: "notice.list", params: [:],
+            answer: .result(.object(["notices": .array([]), "next": .null])))
+    ])
+    #expect(
+        rig.loader.list(Calls.noticeList, params)
+            == .loaded(PagedList(pages: [InTheStore()], more: .end)))
+    await rig.loader.openList(Calls.noticeList, params)
+    // The next read sent is another: the held list was not.
+    let other = SessionGetParams(session: SessionId(rawValue: "s1"))
+    async let opened: Void = rig.loader.open(Calls.sessionGet, other)
+    let call = await sentCall(farEnd)
+    #expect(call["method"] == .string("session.get"))
+    await farEnd.write(
+        resultLine(callNumber(call), SessionGetReturns(session: MadeUp.session("s1"), atPos: 4)))
+    await opened
+    rig.loader.holdAnswers([
+        HeldAnswer(
+            method: "notice.list", params: [:],
+            answer: .result(.object(["notices": .array([]), "next": .string("c2")])))
+    ])
+    #expect(
+        rig.loader.list(Calls.noticeList, params)
+            == .loaded(PagedList(pages: [InTheStore()], more: .ready)))
 }
