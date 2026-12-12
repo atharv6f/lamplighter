@@ -57,21 +57,8 @@ struct ActivityScreen: View {
                 open: open,
                 tryAgain: { Task { await loader.tryAgain(Calls.activityBoard, params) } })
         }
-        .overlayPreferenceValue(ActivityDayPickPlace.self) { place in
-            if choosingDay, let place {
-                GeometryReader { proxy in
-                    let pick = proxy[place]
-                    ActivityDayMenu(choices: choices, day: shown.day) { chosen in
-                        picked = chosen == choices.first?.day ? nil : chosen
-                        choosingDay = false
-                    } close: {
-                        choosingDay = false
-                    }
-                    .fixedSize()
-                    // The list's right edge under the choice's.
-                    .offset(x: pick.maxX - 264, y: pick.maxY + 6)
-                }
-            }
+        .activityDayMenu(choices, shown: shown.day, choosing: $choosingDay) { chosen in
+            picked = chosen == choices.first?.day ? nil : chosen
         }
         .overlay(alignment: .trailing) {
             if case .loaded(let board) = read, let opened {
@@ -110,6 +97,32 @@ struct ActivityScreen: View {
     }
 }
 
+extension View {
+    /// The list of days under the day's choice while the owner chooses.
+    /// Choosing a day, or closing the list, puts it away.
+    func activityDayMenu(
+        _ choices: [ActivityDayChoice], shown: Day, choosing: Binding<Bool>,
+        choose: @escaping (Day) -> Void
+    ) -> some View {
+        overlayPreferenceValue(ActivityDayPickPlace.self) { place in
+            if choosing.wrappedValue, let place {
+                GeometryReader { proxy in
+                    let pick = proxy[place]
+                    ActivityDayMenu(choices: choices, day: shown) { chosen in
+                        choose(chosen)
+                        choosing.wrappedValue = false
+                    } close: {
+                        choosing.wrappedValue = false
+                    }
+                    .fixedSize()
+                    // The list's right edge under the choice's.
+                    .offset(x: pick.maxX - 264, y: pick.maxY + 6)
+                }
+            }
+        }
+    }
+}
+
 /// Where the day's choice stands, so its list opens under it.
 private struct ActivityDayPickPlace: PreferenceKey {
     static var defaultValue: Anchor<CGRect>? { nil }
@@ -119,8 +132,8 @@ private struct ActivityDayPickPlace: PreferenceKey {
     }
 }
 
-/// The choice of the board's day: the day it shows, and a list under it.
-private struct ActivityDayPick: View {
+/// The choice of the day shown: the day, and a list under it.
+struct ActivityDayPick: View {
     let words: AppWords
     @Binding var choosing: Bool
 

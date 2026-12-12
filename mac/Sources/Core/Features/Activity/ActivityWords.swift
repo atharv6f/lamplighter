@@ -134,6 +134,14 @@ public enum ActivityWords {
         .failed: "failed", .deliveryFailed: "reply not delivered", .refused: "not run",
         .skipped: "skipped", .expired: "closed unanswered",
     ])
+    /// A due time that ran, when nothing more is known of its run.
+    public static let ran: AppWords = "Ran"
+    /// A due time whose run asked the owner and waits.
+    public static let waitingForYou: AppWords = "Waiting for your answer"
+    /// A due time whose run is at work now.
+    public static let runningNow: AppWords = "Running"
+    /// The line at now on the day hour by hour.
+    public static let now: AppWords = "now"
     /// A due time that ran after its time.
     public static let ranLate: AppWords = "ran late"
     /// The title of the page of what did not run.
