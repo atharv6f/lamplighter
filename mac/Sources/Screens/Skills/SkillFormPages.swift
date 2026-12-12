@@ -108,20 +108,22 @@ private struct SkillFormView: View {
         }
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                if let save = form.save {
-                    ActButton(
-                        SkillsWords.save, kind: .ink, state: skillsButtonState(save),
-                        action: pressSave
-                    )
-                    .disabled(!form.maySave)
-                }
+                // Drawn for the reader too, off, so the form keeps its shape.
+                ActButton(
+                    SkillsWords.save, kind: .ink, state: skillsButtonState(form.save),
+                    action: pressSave
+                )
+                .disabled(form.save == nil || !form.maySave)
                 Button(action: cancel) { Text(verbatim: SkillsWords.cancel.text) }
                     .buttonStyle(.canvas(.line))
                 Spacer(minLength: 0)
-                if let remove = form.remove {
+                // Only a skill that is saved can be removed.
+                if form.nameIsFixed {
                     ActButton(
-                        SkillsWords.removeSkill, kind: .line, state: skillsButtonState(remove),
-                        action: pressRemove)
+                        SkillsWords.removeSkill, kind: .line,
+                        state: skillsButtonState(form.remove), action: pressRemove
+                    )
+                    .disabled(form.remove == nil)
                 }
             }
             Phrase(foot, .note)
