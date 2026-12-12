@@ -35,6 +35,15 @@ public func pieces(of text: MarkedText) -> [TextPiece] {
     return result.filter { $0 != .shown("") }
 }
 
+/// How many characters of a marked text a reader cannot see: the code
+/// points in its unseen ranges, merged and cut to the text first, so none is
+/// counted twice.
+public func unseenCount(in text: MarkedText) -> Int {
+    merged(text.unseen, length: text.text.unicodeScalars.count).reduce(0) {
+        $0 + $1.end - $1.start
+    }
+}
+
 /// The pieces of a plain record string, by the app's own table: each
 /// control character, character that changes the direction of text,
 /// character with no width, tag character, and line or paragraph separator
