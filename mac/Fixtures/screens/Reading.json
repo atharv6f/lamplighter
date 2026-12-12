@@ -14,7 +14,8 @@
       "sessions",
       "folders",
       "jobs",
-      "models"
+      "models",
+      "audit"
     ],
     "limits": {
       "frame_bytes": 1048576,

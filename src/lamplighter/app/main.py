@@ -1791,6 +1791,7 @@ def tests_runner(
         tests_walls(config, clock),
         SeatbeltWallProcesses(clock),
         code.uv,
+        code.git,
         copy_path(code),
         SystemIds(),
         clock,
