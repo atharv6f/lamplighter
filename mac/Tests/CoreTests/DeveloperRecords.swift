@@ -11,8 +11,36 @@ func developerRecord<Record: Decodable>(_ json: String) throws -> Record {
     try JSONDecoder().decode(Record.self, from: Data(json.utf8))
 }
 
+/// A text the app did not write, as the service sends it.
+func developerMarked(_ text: String, source: String = "harness") -> String {
+    #"{"source": "\#(source)", "text": "\#(text)", "cut": false, "unseen": []}"#
+}
+
 /// The owner's zone in the tests: London, which is UTC in December.
 let developerZone = DrawingZone(ownerZone: "Europe/London")
 
 /// 14:16 on 9 December 2026, in London and in UTC.
 let developerNow = Date(timeIntervalSince1970: 1_796_825_760)
+
+/// A run that began at the time given, on 9 December 2026 unless another
+/// day is given, of a job when one is named.
+func developerRun(
+    _ id: String, session: String = "s1", began: String, day: String = "2026-12-09",
+    job: String? = nil, steps: Int? = nil
+) -> Run {
+    var fields: [String: Json] = [
+        "started_at": .string("\(day)T\(began):00Z"), "state": .string("ended"),
+    ]
+    if let job {
+        fields["job"] = .object(
+            ["job": .string(job), "private": .bool(false), "rehearsal": .bool(false)])
+    }
+    if let steps {
+        fields["totals"] = .object([
+            "steps": .int(steps), "tokens_in": .int(0), "tokens_out": .int(0),
+            "tool_calls": .int(0), "models": .array([]), "skills": .array([]),
+            "moved_up": .bool(false), "cost_at_least": .int(0),
+        ])
+    }
+    return MadeUp.run(id, session: session, with: fields)
+}

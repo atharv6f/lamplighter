@@ -94,6 +94,7 @@ public let readFeedRows: [ReadFeedRow] = [
         case .marksMoved, .statusSignal, .notice: return false
         }
     },
+    .marks("record.day", [], anyRun: true),
     .marks("machinery.get", [], anyRun: true),
     ReadFeedRow(read: "record.decisions") { arrival, _, _ in
         // A tool call's decision and a mode change are each saved as an
