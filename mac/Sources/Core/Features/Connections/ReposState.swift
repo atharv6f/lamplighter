@@ -75,7 +75,8 @@ private func repoRow(_ repo: Repo) -> RepoRow {
     public private(set) var problem: MarkedText?
     /// Whether the folder could not be read at all.
     public private(set) var couldNotLook = false
-    /// "Name".
+    /// "Name". A repository the owner has keeps its own: the service saves
+    /// by name, so a new one would add a second repository, not rename it.
     public var name = ""
     /// "Remote", which a push goes to; empty for none.
     public var remote = ""
@@ -150,7 +151,7 @@ private func repoRow(_ repo: Repo) -> RepoRow {
         // cannot be typed here, which the page says.
         let command = testCommand.split(whereSeparator: \.isWhitespace).map(String.init)
         return Repo(
-            name: name.trimmingCharacters(in: .whitespaces), path: folder,
+            name: editing ?? name.trimmingCharacters(in: .whitespaces), path: folder,
             defaultBranch: looked.defaultBranch, remote: remote.isEmpty ? nil : remote,
             github: remote == (looked.remote ?? "") ? looked.github : nil,
             testCommand: command, testSeconds: testMinutes * 60)
