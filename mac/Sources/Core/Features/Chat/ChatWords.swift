@@ -180,7 +180,7 @@ public enum ChatWords {
         }
     }
     /// After the first changes the panel names.
-    static func andMore(_ count: Int) -> AppWords { "and \(countWords(count)) more" }
+    public static func andMore(_ count: Int) -> AppWords { "and \(countWords(count)) more" }
     /// The links under what changed.
     public static let beforeAndAfter: AppWords = "Before and after"
     /// The last step of a run that replied.

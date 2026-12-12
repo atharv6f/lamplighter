@@ -39,8 +39,7 @@ struct ChatUndoPanel: View {
             case .done(let words, let left):
                 Phrase(words, .chatDetailText)
                 if !left.isEmpty {
-                    ChatUndoGroupView(
-                        group: ChatUndoGroup(heading: ChatWords.notPutBack, lines: left))
+                    ChatUndoGroupView(heading: ChatWords.notPutBack, lines: left)
                 }
                 TextLink(ChatWords.closePanel, action: close)
             }
@@ -53,7 +52,7 @@ struct ChatUndoPanel: View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(Array(plan.groups.enumerated()), id: \.offset) { index, group in
                 if index > 0 { Rectangle().fill(Palette.line).frame(height: 1) }
-                ChatUndoGroupView(group: group)
+                ChatUndoGroupView(heading: group.heading, lines: group.lines)
             }
         }
         if context.opens(.runChanges(session, run)) {
@@ -81,16 +80,17 @@ struct ChatUndoPanel: View {
 /// One group of the plan: its heading and count, then each action with
 /// why it is there.
 private struct ChatUndoGroupView: View {
-    let group: ChatUndoGroup
+    let heading: AppWords
+    let lines: [ChatUndoLine]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Phrase(group.heading, .result)
+                Phrase(heading, .result)
                 Spacer()
-                Text(verbatim: countWords(group.lines.count).text).role(.stepAside)
+                Text(verbatim: countWords(lines.count).text).role(.stepAside)
             }
-            ForEach(group.lines, id: \.effect) { line in
+            ForEach(lines, id: \.effect) { line in
                 VStack(alignment: .leading, spacing: 2) {
                     MarkedTextView(
                         inRow: line.target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
