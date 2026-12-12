@@ -12,7 +12,8 @@ import Words
 struct SkillEditPage: View {
     let form: SkillForm
     let context: ScreenContext
-    let saved: () -> Void
+    /// Takes the mark the save answered with.
+    let saved: (Rev) -> Void
     let removed: () -> Void
     let cancel: () -> Void
 
@@ -64,7 +65,7 @@ struct SkillWritePage: View {
         ) {
             SkillFormView(
                 form: form, foot: SkillsWords.writeFoot, zone: context.zone,
-                saved: { navigation.open(.skill(SkillName(rawValue: form.name))) },
+                saved: { _ in navigation.open(.skill(SkillName(rawValue: form.name))) },
                 cancel: { navigation.canGoBack ? navigation.back() : navigation.openTop(.skills) },
                 removed: {})
         }
@@ -78,7 +79,7 @@ private struct SkillFormView: View {
     @Bindable var form: SkillForm
     let foot: AppWords
     let zone: DrawingZone
-    let saved: () -> Void
+    let saved: (Rev) -> Void
     let cancel: () -> Void
     let removed: () -> Void
 
@@ -134,6 +135,14 @@ private struct SkillFormView: View {
                 SkillsActAfter(control: remove, zone: zone, pressAgain: pressRemove)
             }
         }
+        // Each act is done however it got there: at once, after its card,
+        // or by "Try again". Only then does the page move on.
+        .onChange(of: form.save?.state == .done) { _, isDone in
+            if isDone, let answer = form.save?.result { saved(answer.skill.skillRev) }
+        }
+        .onChange(of: form.remove?.state == .done) { _, isDone in
+            if isDone { removed() }
+        }
     }
 
     @ViewBuilder private var nameField: some View {
@@ -155,16 +164,10 @@ private struct SkillFormView: View {
     }
 
     private func pressSave() {
-        Task {
-            await form.pressSave()
-            if form.save?.state == .done { saved() }
-        }
+        Task { await form.pressSave() }
     }
 
     private func pressRemove() {
-        Task {
-            await form.pressRemove()
-            if form.remove?.state == .done { removed() }
-        }
+        Task { await form.pressRemove() }
     }
 }

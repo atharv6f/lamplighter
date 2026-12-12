@@ -25,8 +25,15 @@ private func answer(_ text: MarkedText, skill: Skill = madeUpSkill("invoice-name
         atPos: 7)
 }
 
-private func shown(_ read: ReadState<SkillGetReturns>, savedAt: Date? = nil) throws -> SkillShown {
-    let state = skillPageState(read, savedAt: savedAt, zone: skillsLondon)
+/// The owner's save, answered with the mark `madeUpSkill` gives.
+private func save(rev: String = "rev-invoice-names") -> SkillSaved {
+    SkillSaved(at: skillsAt("2026-12-09T14:20:00Z"), skillRev: Rev(rawValue: rev))
+}
+
+private func shown(_ read: ReadState<SkillGetReturns>, saved: SkillSaved? = nil) throws
+    -> SkillShown
+{
+    let state = skillPageState(read, saved: saved, zone: skillsLondon)
     guard case .shown(let shown) = state.skill else {
         Issue.record("the skill is not shown: \(state)")
         throw CancellationError()
@@ -46,6 +53,21 @@ private func shown(_ read: ReadState<SkillGetReturns>, savedAt: Date? = nil) thr
     #expect(page.saved == nil)
     #expect(page.goBackTo == nil)
     #expect(page.skillRev == Rev(rawValue: "rev-invoice-names"))
+    #expect(page.mayEdit)
+}
+
+@Test func aTextOfWhichOnlyTheStartCameCannotBeEdited() throws {
+    let page = try shown(.loaded(answer(modelText("Name the file", cut: true))))
+    #expect(!page.mayEdit)
+}
+
+@Test func theSaveIsSaidOnlyOnceTheAnswerHoldsWhatItSaved() throws {
+    let edited = modelText("Name the file by its date.\nRename a file once at most.")
+    // The answer from before the save, or after a later change.
+    let other = try shown(.loaded(answer(edited)), saved: save(rev: "rev-saved-later"))
+    #expect(other.saved == nil)
+    #expect(other.goBackTo == nil)
+    #expect(other.lines.map(\.mark) == [.same, .same])
 }
 
 @Test func theNoteSaysWhoWroteItSinceWhenAndHowOftenItWasLoaded() throws {
@@ -60,7 +82,7 @@ private func shown(_ read: ReadState<SkillGetReturns>, savedAt: Date? = nil) thr
 
 @Test func afterASaveTheChangedLineIsMarkedAndTheEarlierTextCanComeBack() throws {
     let edited = modelText("Name the file by its date.\nRename a file once at most.")
-    let page = try shown(.loaded(answer(edited)), savedAt: skillsAt("2026-12-09T14:20:00Z"))
+    let page = try shown(.loaded(answer(edited)), saved: save())
     #expect(page.lines.map(\.mark) == [.same, .removed, .added])
     #expect(
         page.saved
@@ -70,8 +92,8 @@ private func shown(_ read: ReadState<SkillGetReturns>, savedAt: Date? = nil) thr
 }
 
 @Test func aSkillThatIsLoadingOrUnreadableSaysSo() {
-    #expect(skillPageState(.loading, savedAt: nil, zone: skillsLondon).skill == .loading)
+    #expect(skillPageState(.loading, saved: nil, zone: skillsLondon).skill == .loading)
     #expect(
-        skillPageState(.failed(.notReadable), savedAt: nil, zone: skillsLondon).skill
+        skillPageState(.failed(.notReadable), saved: nil, zone: skillsLondon).skill
             == .failed(.notReadable))
 }
