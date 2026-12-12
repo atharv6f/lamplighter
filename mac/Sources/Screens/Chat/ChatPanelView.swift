@@ -35,6 +35,9 @@ struct ChatPanelView: View {
                 step: step, place: place, session: session, context: context, close: close)
         case .undo:
             ChatUndoPanel(session: session, run: place.run, context: context, close: close)
+        case .changes(let page):
+            ChatChangesPanel(
+                page: page, session: session, run: place.run, context: context, close: close)
         }
     }
 
@@ -43,6 +46,7 @@ struct ChatPanelView: View {
         case .details: ChatWords.details
         case .step: ChatWords.steps
         case .undo: ChatWords.undo
+        case .changes: ChatWords.beforeAndAfter
         }
     }
 
@@ -86,6 +90,8 @@ private struct ChatPanelReads: ViewModifier {
         case .undo(let run):
             content.holdingRead(
                 Calls.undoPlan, UndoPlanParams(session: session, run: run), in: loader)
+        case .changes(let run):
+            content.holdingRead(Calls.runChanges, RunChangesParams(run: run), in: loader)
         }
     }
 }

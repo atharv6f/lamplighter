@@ -136,3 +136,17 @@ private struct FixtureNotAChat: Error {}
     #expect(plan.groups.map(\.lines.count) == [7, 2, 0])
     #expect(plan.yes == "Undo 7 changes")
 }
+
+@MainActor @Test func chatChangesListsEachActionWithItsPaths() throws {
+    guard case .changes(.shown(let rows)) = try panel("ChatChanges") else {
+        Issue.record("no changes")
+        return
+    }
+    #expect(rows.count == 9)
+    guard case .shown(let paths, _) = rows.first?.paths else {
+        Issue.record("no paths")
+        return
+    }
+    #expect(paths.map(\.what) == ["Changed"])
+    #expect(paths.first?.before != nil)
+}
