@@ -2,21 +2,21 @@
  "plan": {
   "faults": [
    {
-    "at": 6659,
+    "at": 6662,
     "kind": "kill",
     "side": "after",
     "size": 5974.937309861409,
     "target": "jobs.record_tick"
    },
    {
-    "at": 9884,
+    "at": 9905,
     "kind": "kill",
     "side": "before",
     "size": 3324.925630975167,
     "target": "jobs.record_tick"
    },
    {
-    "at": 10676,
+    "at": 10700,
     "kind": "kill",
     "side": "before",
     "size": 6462.689469314862,
