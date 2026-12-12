@@ -54,3 +54,11 @@ func developerOperation(_ id: String, state: String, result: String? = nil) thro
         #"{"id": "\#(id)", "state": "\#(state)", "started_by": "made-up","#
             + #" "started_at": "2026-12-09T14:16:00Z"\#(resultField)}"#)
 }
+
+/// A store whose operations are these, as a read of them leaves it.
+@MainActor func developerStore(holding operations: [LinkOperation]) -> Store {
+    let store = Store()
+    store.applyRead(
+        OperationListReturns(operations: operations, rev: Rev(rawValue: "r"), atPos: 4))
+    return store
+}
