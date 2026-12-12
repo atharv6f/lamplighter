@@ -14,12 +14,18 @@ attach to it, do the same, and leave, as with `lamplighter chat --session`.
 
 Each question shown is handed to `asked`, which gives the lines you type
 for it: at once, later, or none.
+
+When the service dies, your chat reads what it wrote before it died, as
+`lamplighter chat` reads a socket to its end: `read_left` does so, since
+a death stops the loop your terminal runs in too.
 """
 
 import asyncio
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import cast
 
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.socket_client import write_frame
@@ -33,6 +39,7 @@ from tests.service_table.scripted_terminal import (
     say_hello,
     waiting_sessions,
 )
+from tests.sim.memory_terminal import unread_lines
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,13 +63,15 @@ class YouAtTerminal:
     first. `shown` is told of each `show` frame and the session it came
     in. `asked` is given each question shown, with its session, and gives
     what you type for it. `session_id` is your own session, once the
-    service has given it.
+    service has given it. `open_chat` is the reader of the chat you have
+    open now, with its session.
     """
 
     to_type: list[Typed]
     shown: Callable[[str, Frame], None]
     asked: Callable[[str, Frame], list[Typed]]
     session_id: str | None = None
+    open_chat: tuple[asyncio.StreamReader, str] | None = None
     lines: int = 0
     typed: list[Typed] = field(default_factory=list[Typed])
 
@@ -80,6 +89,8 @@ class YouAtTerminal:
 
 async def use_terminal(connect: Connect, clock: Clock, you: YouAtTerminal) -> None:
     """Open a chat at once, every ten minutes after and when a line is due."""
+    # A chat of a process that ended is gone, with whatever it held.
+    you.open_chat = None
     while True:
         await _open_chats(connect, clock, you)
         await clock.sleep(_until_next(clock, you))
@@ -100,9 +111,11 @@ async def _open_chats(connect: Connect, clock: Clock, you: YouAtTerminal) -> Non
         return
     reader, writer, first = attached
     you.session_id = str(first["session"])
+    you.open_chat = (reader, you.session_id)
     await _talk(reader, writer, clock, you, None)
     for frame in await leave(reader, writer, clock):
         _read(frame, you, str(you.session_id))
+    you.open_chat = None
     others = waiting_sessions(first)
     others += [
         str(each.session)
@@ -120,9 +133,28 @@ async def _in_session(
     if attached is None:
         return
     reader, writer, _ = attached
+    you.open_chat = (reader, session_id)
     await _talk(reader, writer, clock, you, session_id)
     for frame in await leave(reader, writer, clock):
         _read(frame, you, session_id)
+    you.open_chat = None
+
+
+def read_left(you: YouAtTerminal) -> None:
+    """Read what the service wrote to your open chat before it died, if one is open.
+
+    Only what it showed is read: a line whose ack is left unread you type
+    again at your next chat, as you would not know it was taken.
+    """
+    if you.open_chat is None:
+        return
+    reader, session_id = you.open_chat
+    you.open_chat = None
+    for line in unread_lines(reader):
+        frame = json.loads(line)
+        if isinstance(frame, dict):
+            # JSON gives only text keys and JSON values.
+            _read(cast(Frame, frame), you, session_id)
 
 
 async def _attached(
