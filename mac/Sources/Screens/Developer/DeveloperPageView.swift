@@ -17,7 +17,8 @@ struct DeveloperPage: View {
         Held({
             developerPageState(
                 day: loader.state(Calls.recordDay, day),
-                settings: loader.state(Calls.settingsGet, SettingsGetParams()), trial: nil)
+                settings: loader.state(Calls.settingsGet, SettingsGetParams()),
+                trial: context.trial?.state)
         }) { state in
             PlacePage(
                 DeveloperWords.title, lead: { Phrase(DeveloperWords.Page.lead, .lead) }
@@ -27,6 +28,15 @@ struct DeveloperPage: View {
                         Text(verbatim: DeveloperWords.Page.traces.text)
                     } detail: {
                         Text(verbatim: DeveloperWords.Page.tracesDetail.text)
+                    } trailing: {
+                        // The trial app and a picture have no opener, so
+                        // there the link opens nothing.
+                        if let phoenix = state.phoenix {
+                            OutLink(DeveloperWords.Page.openPhoenix) {
+                                guard let opener = context.opener else { return }
+                                Task { _ = await opener.open(phoenix) }
+                            }
+                        }
                     }
                     runRow(
                         DeveloperWords.Page.sent, detail: DeveloperWords.Page.sentDetail,
@@ -59,7 +69,7 @@ struct DeveloperPage: View {
                     goRow(
                         DeveloperWords.Page.parts, detail: DeveloperWords.Page.partsDetail,
                         to: .parts)
-                    DeveloperTrialRowView(row: state.trial, open: {})
+                    DeveloperTrialRowView(row: state.trial) { context.trial?.open() }
                 }
             }
         }
@@ -97,13 +107,13 @@ struct DeveloperPage: View {
 /// cannot be opened from here.
 private struct DeveloperTrialRowView: View {
     let row: DeveloperTrialRow
-    let open: @MainActor () async -> Void
+    let open: @MainActor () -> Void
 
     var body: some View {
         switch row {
         case .opens:
             GoRow(DeveloperWords.Page.trial, detail: DeveloperWords.Page.trialDetail) {
-                Task { await open() }
+                open()
             }
         case .opening:
             ListRow {
@@ -116,7 +126,7 @@ private struct DeveloperTrialRowView: View {
         case .couldNotOpen(let problem):
             VStack(alignment: .leading, spacing: 6) {
                 GoRow(DeveloperWords.Page.trial, detail: DeveloperWords.Page.trialDetail) {
-                    Task { await open() }
+                    open()
                 }
                 DeveloperTrialProblemView(problem: problem)
             }
