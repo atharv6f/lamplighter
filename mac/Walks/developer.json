@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"start_chat": "List three made-up names for a houseplant"},
+    {"open": "developer"},
+    {"open": "safetyRecord"},
+    {"open": "machinery"},
+    {"open": "recordCompare"},
+    {"open": "killTests"},
+    {"open": "parts"},
+    {"open": "words"}
+  ]
+}
