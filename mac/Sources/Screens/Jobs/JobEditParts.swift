@@ -6,6 +6,7 @@ import Core
 import Design
 import LinkRecords
 import SwiftUI
+import Words
 
 /// Which page of a job's edit is shown. The window's seed may name one, as a
 /// picture does.
