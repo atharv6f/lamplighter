@@ -2,7 +2,9 @@
 // command where the build says, the steps asking the watcher whether the app
 // is set up, and an act runner for the main source and the trial copy only,
 // each sending only while its own source may, and the Mac's sleep reaching
-// the watcher and both runners.
+// the watcher and both runners; the receipts of each source that takes acts,
+// the switches as the Mac keeps them, and the notifications told of the
+// place in front and bringing the window forward where a click points.
 
 @testable import Core
 import Foundation
@@ -40,9 +42,12 @@ private struct NoHomeFolder: FileFacts {
     let tree: MadeUpTree
     let transport = PipeTransport(listeningOn: [trialSocket])
     let events = HandFiredEvents()
+    let settings = SettingsTable()
+    let notifier = NotificationList()
     let app: OwnersApp
 
-    init(commandThere: Bool = true) {
+    init(commandThere: Bool = true, showsDeveloper: Bool = false) {
+        settings.set(.showDeveloper, to: showsDeveloper)
         tree = MadeUpTree(userNumber: 501, home: home, temporary: "/private/tmp/made-up")
         for path in [checkout, checkout + "/.venv", checkout + "/.venv/bin"] {
             tree.add(folder(path))
@@ -63,7 +68,7 @@ private struct NoHomeFolder: FileFacts {
             ports: AppPorts(
                 transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
                 commands: commands, files: tree, presence: ScriptedPresence(),
-                signer: KeysInMemory(), events: events),
+                signer: KeysInMemory(), events: events, settings: settings, notifier: notifier),
             built: built)
     }
 }
@@ -199,4 +204,91 @@ private struct NoHomeFolder: FileFacts {
     #expect(trialControl.sleptSincePress)
     running.cancel()
     following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func eachSourceThatTakesActsHasItsOwnReceipts() async {
+    let rig = AppRig()
+    let mainReceipts = rig.app.receipts(for: rig.app.main)
+    #expect(mainReceipts != nil)
+    #expect(rig.app.receipts(for: rig.app.main) === mainReceipts)
+    let reader = Source(
+        role: .reader, transport: rig.transport, clock: rig.clock, log: LogList(),
+        appVersion: "0.0.1")
+    #expect(rig.app.receipts(for: reader) == nil)
+    async let opened: Void = rig.app.trial.open()
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: "trial")))
+    await opened
+    guard let trial = rig.app.trial.source else {
+        Issue.record("The trial copy did not open: \(rig.app.trial.state)")
+        return
+    }
+    let trialReceipts = rig.app.receipts(for: trial)
+    #expect(trialReceipts != nil)
+    #expect(trialReceipts !== mainReceipts)
+    #expect(rig.app.receipts(for: trial) === trialReceipts)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theMacsEventsReachTheRowsSeen() async {
+    let rig = AppRig()
+    let store = rig.app.main.store
+    _ = store.applySnapshot(MadeUp.snapshot(head: 1, status: MadeUp.status("serving")))
+    store.applyCaughtUp(WatchCaughtUpParams(pos: 1))
+    let outId = OutId(rawValue: "made-up-out")
+    rig.app.seen.rowsOnScreen([DrawnRow(outId: outId, source: rig.app.main, place: .mainWindow)])
+    let following = Task { await rig.app.followMacEvents() }
+    // The row counts as seen only once macOS says the window can be seen.
+    await rig.events.fire(.windowCanBeSeen)
+    await waitUntil { rig.clock.waitCount > 0 }
+    rig.clock.advance(by: 1)
+    await waitUntil { rig.app.seen.isSeen(outId, from: rig.app.main) }
+    #expect(rig.app.seen.isSeen(outId, from: rig.app.main))
+    following.cancel()
+}
+
+@MainActor @Test func theSwitchesStartAsTheMacKeepsThem() {
+    #expect(AppRig(showsDeveloper: true).app.switches.value(of: .showDeveloper))
+    #expect(!AppRig().app.switches.value(of: .showDeveloper))
+    let rig = AppRig()
+    rig.app.switches.set(.showDeveloper, to: true)
+    #expect(rig.settings.value(of: .showDeveloper))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theNotificationsKnowThePlaceInFront() async {
+    let rig = AppRig()
+    rig.app.navigation.openTop(.jobs)
+    let following = Task { await rig.app.followMacEvents() }
+    let moving = Task { await rig.app.followFront() }
+    await rig.events.fire(.windowCameToFront)
+    await waitUntil { rig.app.alerting.front == .jobs }
+    rig.app.navigation.openTop(.memory)
+    await waitUntil { rig.app.alerting.front == .memory }
+    await rig.events.fire(.windowLeftFront)
+    await waitUntil { rig.app.alerting.front == nil }
+    #expect(rig.app.alerting.front == nil)
+    following.cancel()
+    moving.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aClickBringsTheWindowForwardWhereItPoints() async {
+    let rig = AppRig()
+    var broughtForward = 0
+    rig.app.bringWindowForward = { broughtForward += 1 }
+    rig.app.navigation.openTop(.jobs)
+    let alerting = rig.app.alerting
+    let running = Task { await alerting.run() }
+    // A token of an earlier run of the app points home.
+    await rig.notifier.click("a-token-of-an-earlier-run")
+    await waitUntil { broughtForward == 1 }
+    #expect(rig.app.navigation.current == .home)
+    running.cancel()
+}
+
+/// Yields until the condition holds; the test's time limit ends a wait that
+/// never does.
+@MainActor private func waitUntil(_ condition: @MainActor () -> Bool) async {
+    while !condition(), !Task.isCancelled {
+        await Task.yield()
+    }
 }
