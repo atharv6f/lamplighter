@@ -4,7 +4,7 @@
 /// The status area's view lines.
 enum StatusViews {
     /// Its view lines.
-    @MainActor static let lines: [ViewLine] = []
+    @MainActor static let lines: [ViewLine] = [StatusPage.line]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
 }

@@ -1,0 +1,183 @@
+// The status page: how the service is and since when, each program it needs
+// and whether it answers, the heartbeat, the day's use against its caps, and
+// the latest notices. "Status" and "StatusLocal" are this page; the second is
+// the page while only the model on this Mac does the work, where no money is
+// spent and nothing is said to be missing.
+
+import Foundation
+import LinkRecords
+import Words
+
+/// What the status page draws.
+public struct StatusState: Sendable, Equatable {
+    /// "Lamplighter is running", by the status's state.
+    public let heading: AppWords
+    /// "Since 13:21 today."
+    public let since: AppWords
+    /// The programs the service watches, in the service's order.
+    public let programs: [StatusProgram]
+    /// The heartbeat's row.
+    public let heartbeat: StatusHeartbeat
+    /// The day's use against the caps.
+    public let today: StatusToday
+    /// The latest three notices, newest first. Nil when the service lists
+    /// no `notices`, so the part is left out.
+    public let notices: [NoticeRow]?
+}
+
+/// A program the service watches.
+public struct StatusProgram: Sendable, Equatable {
+    /// Its name: the canvas's words for one the app knows, or the service's
+    /// own name for one it does not.
+    public let name: ShownValue
+    /// The line under the name.
+    public let detail: StatusProgramDetail?
+    /// Whether it answers now.
+    public let answering: Bool
+    /// "Answering", or "Not answering since 13:52".
+    public let state: AppWords
+}
+
+/// The line under a program's name.
+public enum StatusProgramDetail: Sendable, Equatable {
+    /// The app's own words.
+    case words(AppWords)
+    /// The model's name in the settings, and whether all work runs on it.
+    case model(RecordText, allWorkRunsOnIt: Bool)
+}
+
+/// The heartbeat's row: the line under its name and its state at the right.
+public struct StatusHeartbeat: Sendable, Equatable {
+    /// What it is, or that it is not set up.
+    public let detail: AppWords
+    /// "Last ping at 14:15", "No ping yet" or "Off".
+    public let state: AppWords
+}
+
+/// The day's use, on a row that opens the usage settings.
+public struct StatusToday: Sendable, Equatable {
+    /// "Today: $0.40 of $3.00, and 14 of 100 runs".
+    public let line: AppWords
+    /// The line under it: that no money is spent, or how many calls had no
+    /// price and are in no sum.
+    public let detail: AppWords?
+}
+
+/// What the status page reads besides the store's status: whether the
+/// service lists notices, the models on this Mac, and whether only the model
+/// on this Mac does the work.
+public struct StatusReads: Sendable, Equatable {
+    /// Whether the service lists `notices`.
+    public let listsNotices: Bool
+    /// The names in the settings of the models that run on this Mac, from
+    /// `model.list`. Empty until that read is in.
+    public let modelsOnThisMac: [String]
+    /// Whether only the model on this Mac does the work.
+    public let onlyThisMac: Bool
+
+    /// The reads.
+    public init(listsNotices: Bool, modelsOnThisMac: [String], onlyThisMac: Bool) {
+        self.listsNotices = listsNotices
+        self.modelsOnThisMac = modelsOnThisMac
+        self.onlyThisMac = onlyThisMac
+    }
+}
+
+extension StatusReads {
+    /// The reads as a source holds them now.
+    @MainActor public init(of source: Source) {
+        var models: [String] = []
+        if case .loaded(let answer) = source.loader.state(Calls.modelList, ModelListParams()) {
+            models = answer.models.filter(\.onThisMac).map(\.name)
+        }
+        self.init(
+            listsNotices: source.store.facts?.offers(Calls.noticeList.row.capability) == true,
+            modelsOnThisMac: models, onlyThisMac: source.loader.onlyThisMac)
+    }
+}
+
+/// How many notices the status page lists.
+private let latestNoticeCount = 3
+
+/// The status page, from the service's status, the store's notices and the
+/// reads, with times said from now in the owner's zone.
+public func statusState(
+    _ status: Status, notices: [Notice], reads: StatusReads, now: Date, zone: DrawingZone
+) -> StatusState {
+    StatusState(
+        heading: StatusWords.heading(status.state),
+        since: StatusTimes.since(status.upSince.date, now: now, zone: zone),
+        programs: status.programs.map { program($0, reads: reads, zone: zone) },
+        heartbeat: heartbeat(status.heartbeat, now: now, zone: zone),
+        today: today(status.today, onlyThisMac: reads.onlyThisMac),
+        notices: reads.listsNotices
+            ? notices.prefix(latestNoticeCount).map { NoticeRow($0, now: now, zone: zone) }
+            : nil)
+}
+
+/// A program's row. The service names its local model "Local model", or
+/// "Local model" and the model's name when it has more than one.
+private func program(_ program: Program, reads: StatusReads, zone: DrawingZone)
+    -> StatusProgram
+{
+    let state =
+        program.downSince.map {
+            StatusWords.notAnswering(since: clockTime($0.date, in: zone))
+        } ?? StatusWords.answering
+    let localPrefix = "Local model "
+    if program.name.hasPrefix(localPrefix) {
+        let model = String(program.name.dropFirst(localPrefix.count))
+        return StatusProgram(
+            name: .words("The model on this Mac"),
+            detail: .model(RecordText(model), allWorkRunsOnIt: reads.onlyThisMac),
+            answering: program.downSince == nil, state: state)
+    }
+    guard let known = StatusWords.programs[program.name] else {
+        return StatusProgram(
+            name: .notKnown(RecordText(program.name)), detail: nil,
+            answering: program.downSince == nil, state: state)
+    }
+    let detail: StatusProgramDetail? =
+        if let words = known.detail {
+            .words(words)
+        } else if program.name == "Local model", let model = reads.modelsOnThisMac.first {
+            .model(RecordText(model), allWorkRunsOnIt: reads.onlyThisMac)
+        } else {
+            nil
+        }
+    return StatusProgram(
+        name: .words(known.name), detail: detail, answering: program.downSince == nil,
+        state: state)
+}
+
+private func heartbeat(_ facts: HeartbeatFacts, now: Date, zone: DrawingZone) -> StatusHeartbeat {
+    guard facts.setUp else {
+        return StatusHeartbeat(
+            detail: StatusWords.heartbeatOff, state: StatusWords.heartbeatOffState)
+    }
+    let state =
+        facts.lastPing.map {
+            "Last ping " + StatusTimes.at($0.date, now: now, zone: zone)
+        } ?? StatusWords.noPingYet
+    return StatusHeartbeat(detail: StatusWords.heartbeatOn, state: state)
+}
+
+/// "Today: $0.40 of $3.00, and 14 of 100 runs". With only the model on this
+/// Mac there is no spend to show, since that model has no price, which is
+/// not $0.00. Calls with no price are in no sum, so the line under says how
+/// many there were rather than counting them as free.
+private func today(_ day: DayUse, onlyThisMac: Bool) -> StatusToday {
+    let runs: AppWords = "\(countWords(day.runs)) of \(countWords(day.capRuns)) runs"
+    if onlyThisMac {
+        return StatusToday(line: "Today: " + runs, detail: StatusWords.noMoneySpent)
+    }
+    let unpriced: AppWords? =
+        switch day.unpricedCalls {
+        case ...0: nil
+        case 1: "1 call had no price, so it is in no sum."
+        default: "\(countWords(day.unpricedCalls)) calls had no price, so they are in no sum."
+        }
+    return StatusToday(
+        line: "Today: " + moneyWords(day.spent) + " of " + moneyWords(day.cap) + ", and " + runs,
+        detail: unpriced)
+}
