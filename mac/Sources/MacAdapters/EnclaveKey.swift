@@ -24,6 +24,10 @@ public actor EnclaveKey: KeySigner {
     /// Counts the asks, so an ask that was taken back cannot sign after it
     /// was answered.
     private var asks = 0
+    /// Whether the chip refused to make a key, as it does where software
+    /// cannot reach it, so signing then says it is not possible rather
+    /// than that the key is not held.
+    private var chipRefused = false
 
     /// The keys of the user running the app, in its Application Support
     /// folder. The home folder comes from the user's record, never from the
@@ -49,6 +53,7 @@ public actor EnclaveKey: KeySigner {
         }
         guard handles().count < 2 else { return .twoHeld }
         guard let key = try? SecureEnclave.P256.Signing.PrivateKey(accessControl: access) else {
+            chipRefused = true
             return .notPossible
         }
         let publicKey = Array(key.publicKey.x963Representation)
@@ -62,7 +67,9 @@ public actor EnclaveKey: KeySigner {
     public func sign(_ bytes: [UInt8], withKey id: String, reason: String) async -> Signing {
         stopAsking()
         guard SecureEnclave.isAvailable, let access = Self.ownerOnly() else { return .notPossible }
-        guard let handle = handles().first(where: { $0.id == id }) else { return .keyNotHeld }
+        guard let handle = handles().first(where: { $0.id == id }) else {
+            return chipRefused ? .notPossible : .keyNotHeld
+        }
         let context = LAContext()
         asking = context
         asks += 1
