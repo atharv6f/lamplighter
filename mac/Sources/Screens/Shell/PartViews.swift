@@ -41,6 +41,6 @@ extension RouteLines {
     /// menu is on every page, so its parts are plugged in whatever route
     /// their line names.
     func sideMenuParts(offered: Set<String>) -> [PartLine] {
-        parts.filter { [.sideChats, .sideFolders].contains($0.kind) && offered.contains($0.needs) }
+        parts.filter { $0.kind.isInTheSideMenu && offered.contains($0.needs) }
     }
 }
