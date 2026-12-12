@@ -7,4 +7,6 @@ enum QuestionsViews {
     @MainActor static let lines: [ViewLine] = []
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
+    /// The bodies it plugs into the ask card.
+    @MainActor static let cardBodies: [CardBodyLine] = [pushBody]
 }

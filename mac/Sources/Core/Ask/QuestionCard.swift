@@ -20,10 +20,18 @@ public enum CardField: Sendable, Hashable, CaseIterable {
 
 /// A body a thread plugs into the card for one field. It cannot change the
 /// answers, the arming or the order of the card: it says only whether every
-/// cut text it shows has been read to its end.
+/// cut text it shows has been read to its end, and it is told when the
+/// question it draws is replaced.
 @MainActor public protocol CardPart: AnyObject {
     /// Whether every cut text the part shows is on the card whole.
     var isWhole: Bool { get }
+    /// Whether a cut text the part shows could not be read whole, so the
+    /// question cannot be answered yes in the app.
+    var cannotReadWhole: Bool { get }
+    /// The stream brought the question with a new mark of what was shown.
+    /// The part draws the new record, and a text it read whole for the old
+    /// one no longer counts.
+    func recordChanged(to question: Question)
 }
 
 /// The state of one question's card.
@@ -97,6 +105,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         if newer.shown != question.shown {
             arguments = newer.arguments
             cannotReadWhole = false
+            for part in parts.values { part.recordChanged(to: newer) }
             armed.recordChanged()
             answer.recordChanged()
         }
@@ -192,13 +201,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         return client.store.openQuestions[question.id]?.shown == shown
     }
 
-    private var fieldsSet: Set<CardField> {
-        var set: Set<CardField> = []
-        if question.changedFiles != nil || question.change != nil { set.insert(.change) }
-        if question.proposesJob != nil { set.insert(.job) }
-        if question.proposesSkill != nil { set.insert(.skill) }
-        return set
-    }
+    private var fieldsSet: Set<CardField> { question.cardFields }
 
     /// Why no answer may be pressed, if none may.
     private func closedReason(_ maySend: MaySend, now: Date) -> AnswerControl? {
@@ -211,7 +214,9 @@ public enum CardField: Sendable, Hashable, CaseIterable {
 
     /// Why the yes may not be pressed when the no may, if it may not.
     private func yesControl(_ pick: ProofPick?) -> AnswerControl? {
-        if cannotReadWhole { return .cannotReadWhole }
+        if cannotReadWhole || parts.values.contains(where: \.cannotReadWhole) {
+            return .cannotReadWhole
+        }
         if arguments.contains(where: \.value.cut) { return .notWhole }
         if !fieldsNotShown.isEmpty { return .fieldNotShown }
         if parts.values.contains(where: { !$0.isWhole }) { return .notWhole }
@@ -227,6 +232,17 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         default:
             return .needsNewerApp
         }
+    }
+}
+
+extension Question {
+    /// The fields the question carries that a part draws on its card.
+    public var cardFields: Set<CardField> {
+        var set: Set<CardField> = []
+        if changedFiles != nil || change != nil { set.insert(.change) }
+        if proposesJob != nil { set.insert(.job) }
+        if proposesSkill != nil { set.insert(.skill) }
+        return set
     }
 }
 
