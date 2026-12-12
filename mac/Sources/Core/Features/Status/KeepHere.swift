@@ -81,13 +81,6 @@ private func heldRow(
     return HeldRow(name: nil, wants: work.wants, lapses: lapses, opens: nil)
 }
 
-/// A chat's name as the side menu gives it.
-private func chatName(_ session: Session) -> SideChatName {
-    if let name = session.name { return .named(RecordText(name)) }
-    if let words = session.firstWords { return .firstWords(words) }
-    return .unnamed
-}
-
 /// The switch's act, as the keep-here page sends it.
 @MainActor @Observable public final class KeepHereSwitch {
     /// The act. None on the reader, which takes no act.

@@ -76,3 +76,10 @@ private let everyRoute = Set(RouteName.allCases)
             "made_up is not a capability",
         ])
 }
+
+@Test func onlyTheSideMenusKindsOfPartGoInTheSideMenu() {
+    #expect(
+        PartKind.allCases.filter(\.isInTheSideMenu) == [
+            .sideChats, .sideFolders, .sideChatsHeading,
+        ])
+}

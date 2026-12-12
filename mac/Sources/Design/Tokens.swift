@@ -49,7 +49,7 @@ public enum Palette {
     public static let failBg = rgb(0xFBEAE4)
     /// Text on that ground.
     public static let failInk = rgb(0x7A2A10)
-    /// The dark ground of a shown secret or of the menu bar's panel.
+    /// The dark ground of a shown secret or of a private chat.
     public static let night = rgb(0x1B1917)
     /// A raised part on the dark ground.
     public static let night2 = rgb(0x272420)
