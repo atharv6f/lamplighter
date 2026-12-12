@@ -151,6 +151,7 @@ public struct ShellWindow: View {
         ScreenContext(
             source: frame.source, acts: frame.acts, navigation: frame.navigation,
             state: frame.state, lamp: frame.lamp, zone: frame.zone, now: frame.now,
-            partViews: partViews, local: frame.local, opens: opens)
+            partViews: partViews, local: frame.local, opens: opens, macZone: frame.macZone,
+            services: frame.services)
     }
 }

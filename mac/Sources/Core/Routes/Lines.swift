@@ -49,6 +49,10 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     /// of what needs the owner, the quiet line of what did not go to plan,
     /// the local model's line, and a start of a chat of its own kind.
     case homeComposer, homeFolders, homeAttention, homeQuiet, homeLocalModel, homeStart
+    /// On the home screen, in place of its centre while a start of another
+    /// kind is chosen: the start's own title, composer or form, and links.
+    /// Each such part draws itself only while its own start is chosen.
+    case homeCentre
     /// In the menu bar's panel: the ask field and the working list, the
     /// switch that keeps all work on this Mac, and what is next.
     case panelAsk, panelKeepHere, panelNext
