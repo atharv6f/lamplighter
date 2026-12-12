@@ -62,6 +62,7 @@ private struct NoticesList: View {
     let context: ScreenContext
     let readMore: () -> Void
     let tryAgain: () -> Void
+    @State private var onScreen: [ItemId: NoticeRow] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -71,6 +72,7 @@ private struct NoticesList: View {
                 RowList {
                     ForEach(rows, id: \.id) { row in
                         NoticesPageRow(row: row, context: context)
+                            .onScreenWhenSent(row, in: $onScreen)
                             .onAppear {
                                 // The last row in view: the next page, when
                                 // the list has one.
@@ -89,6 +91,7 @@ private struct NoticesList: View {
                 EmptyView()
             }
         }
+        .tellingNoticesOnScreen(onScreen, page: "notices", context: context)
     }
 }
 

@@ -180,6 +180,7 @@ private struct KeepHereRow: View {
 private struct LatestNotices: View {
     let notices: [NoticeRow]
     let context: ScreenContext
+    @State private var onScreen: [ItemId: NoticeRow] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -189,10 +190,12 @@ private struct LatestNotices: View {
                 }
                 ForEach(notices, id: \.id) { notice in
                     StatusNoticeRow(notice: notice)
+                        .onScreenWhenSent(notice, in: $onScreen)
                 }
             }
             TextLink(StatusWords.allNotices) { context.navigation.open(.notices) }
         }
+        .tellingNoticesOnScreen(onScreen, page: "status.notices", context: context)
         .holdingList(Calls.noticeList, NoticeListParams(), in: context.source.loader)
     }
 }
