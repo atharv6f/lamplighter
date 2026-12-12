@@ -98,10 +98,14 @@ CLOSED_TO_READS = (
     "/private/var/folders",
 )
 _CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
+# A terminal you type in is yours to read, and its keys wait there to be
+# read, so a read of its data would take them: every terminal's data is
+# shut, and a coding wall opens only the ones its commands make.
 _READ_CLOSED = f"""
 (allow file-read*)
 (deny file-read*
 {_CLOSED})
+(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))
 (allow file-read-metadata (vnode-type DIRECTORY))
 """
 

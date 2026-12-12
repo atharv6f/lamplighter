@@ -304,7 +304,7 @@ def test_the_profiles_are_pinned_and_differ_only_in_writing() -> None:
     # A change to a profile changes the config id, so it must be on purpose:
     # this value changes with it.
     assert profiles_sha256(0) == (
-        "88308f1fe8cba1782117684fc5294fdad7ef4cf23429d603c3f3cb9bc1c63f31"
+        "4288d03c1f14845593c848fe17c02f371874412813e61d449eb6c9af600f965d"
     )
     read_only = PROFILES["read_only"].splitlines()
     added = [
