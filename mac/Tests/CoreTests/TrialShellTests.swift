@@ -132,3 +132,25 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
         ids: CountingIds(), log: log, presence: ScriptedPresence(), signer: KeysInMemory())
     #expect(log.events.first == LogEvent(testKitMarker))
 }
+
+@MainActor @Test func theTrialAppsScreensReachNothingOnTheMac() throws {
+    let shell = fixtureShell(try fixture(source: "main", watcher: #""serving""#))
+    let services = shell.frame.services
+    #expect(services.steps == nil)
+    #expect(services.seen == nil)
+    #expect(services.trial == nil)
+    #expect(services.alerting == nil)
+    #expect(services.opener == nil)
+    #expect(services.appVersion == "trial")
+    // The switches are the trial app's own, and stay from frame to frame.
+    shell.frame.services.switches.set(.showDeveloper, to: true)
+    #expect(shell.frame.services.switches.value(of: .showDeveloper))
+    #expect(shell.frame.services.switches === shell.switches)
+}
+
+@Test func aFixturesClockIsInTheSameZoneOnEveryMac() {
+    let clock = FixtureClock(
+        startingAt: Date(timeIntervalSince1970: 1_796_854_504),
+        counting: HandClock(startingAt: Date(), zone: "Asia/Kolkata"))
+    #expect(clock.zone() == "UTC")
+}

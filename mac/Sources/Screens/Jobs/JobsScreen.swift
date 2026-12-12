@@ -31,8 +31,10 @@ struct JobsScreen: View {
         PlacePage(
             JobsWords.jobs,
             action: {
-                Button(JobsWords.newJob.text) { context.navigation.openTop(.home) }
-                    .buttonStyle(.canvas(.line))
+                Button(JobsWords.newJob.text) {
+                    context.navigation.openHome(choosing: JobsRoutes.setUpStart)
+                }
+                .buttonStyle(.canvas(.line))
             }
         ) {
             if let problem = state.problem {
