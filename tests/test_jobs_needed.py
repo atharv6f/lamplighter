@@ -12,9 +12,19 @@ from tests.bench_kit import git
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "jobs_needed.py"
-ALL = {"python", "containers", "simulation", "bench", "mac", "mac-app-next", "mac-link"}
+ALL = {
+    "python",
+    "containers",
+    "simulation",
+    "bench",
+    "mac",
+    "mac-app-next",
+    "mac-link",
+    "mac-fixtures",
+}
 APP = {"mac", "mac-app-next"}
 LINK = "mac-link"
+FIXTURES = "mac-fixtures"
 
 
 def needed(*names: str) -> set[str]:
@@ -39,13 +49,13 @@ def test_docs_alone_need_only_the_python_checks() -> None:
 def test_the_product_and_its_tests_need_every_job_but_the_task_check_and_the_app(
     name: str,
 ) -> None:
-    assert needed(name) == ALL - {"bench", LINK} - APP
+    assert needed(name) == ALL - {"bench", LINK, FIXTURES} - APP
 
 
 def test_the_python_pins_need_every_job_but_the_task_check_and_the_newest_xcode() -> (
     None
 ):
-    assert needed("pyproject.toml") == ALL - {"bench", "mac-app-next", LINK}
+    assert needed("pyproject.toml") == ALL - {"bench", "mac-app-next", LINK, FIXTURES}
 
 
 @pytest.mark.parametrize(
@@ -57,7 +67,7 @@ def test_the_python_pins_need_every_job_but_the_task_check_and_the_newest_xcode(
     ],
 )
 def test_a_task_needs_every_job_but_the_simulation_and_the_app(name: str) -> None:
-    assert needed(name) == ALL - {"simulation", LINK} - APP
+    assert needed(name) == ALL - {"simulation", LINK, FIXTURES} - APP
 
 
 @pytest.mark.parametrize(
@@ -73,7 +83,7 @@ def test_a_task_needs_every_job_but_the_simulation_and_the_app(name: str) -> Non
     ],
 )
 def test_the_bench_needs_every_job_but_the_app(name: str) -> None:
-    assert needed(name) == ALL - {LINK} - APP
+    assert needed(name) == ALL - {LINK, FIXTURES} - APP
 
 
 @pytest.mark.parametrize(
@@ -89,7 +99,7 @@ def test_the_bench_needs_every_job_but_the_app(name: str) -> None:
 def test_the_pins_and_a_file_no_rule_knows_need_every_job_but_the_newest_xcode(
     name: str,
 ) -> None:
-    assert needed(name) == ALL - {"mac-app-next", LINK}
+    assert needed(name) == ALL - {"mac-app-next", LINK, FIXTURES}
 
 
 @pytest.mark.parametrize(
@@ -200,12 +210,23 @@ def test_what_neither_side_of_the_link_reads_leaves_the_two_sided_test_out(
     assert LINK not in needed(name)
 
 
+def test_a_fixture_needs_the_app_and_its_fixture_check() -> None:
+    # The Python tests that would also read it are left out, with the wall.
+    assert needed("mac/Fixtures/screens/Main.json") == {"mac", FIXTURES}
+
+
+def test_only_a_fixture_needs_the_fixture_check_of_its_own() -> None:
+    assert FIXTURES not in needed("mac/Sources/TestKit/Fixture.swift")
+    assert FIXTURES not in needed("mac/Gallery/screens/Main.1.png")
+
+
 def test_one_file_that_needs_a_job_is_enough_among_many_that_do_not() -> None:
     names = (
         "README.md",
         "tests/test_gate.py",
         "bench/tasks/off-by-one/task.toml",
         "mac/Package.swift",
+        "mac/Fixtures/screens/Main.json",
     )
     assert needed(*names) == ALL
 
@@ -309,7 +330,7 @@ def test_a_pull_request_is_judged_by_all_it_changes_since_it_left_main(
     # what main changed since does not.
     checkout = stack_on_main(tmp_path)
     assert printed(checkout, "pull_request") == (
-        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
+        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\nmac-fixtures=no\n"
     )
 
 
@@ -331,7 +352,7 @@ def test_a_file_moved_out_of_a_task_still_counts_as_a_change_to_the_task(
     git(checkout, "mv", "bench/tasks/made-up/check.sh", "docs/check.md")
     git(checkout, "commit", "-q", "-m", "moved")
     assert printed(checkout, "pull_request") == (
-        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\n"
+        "python=yes\ncontainers=yes\nsimulation=no\nbench=yes\nmac=no\nmac-app-next=no\nmac-link=no\nmac-fixtures=no\n"
     )
 
 
@@ -341,12 +362,12 @@ def test_a_pull_request_of_docs_alone_needs_no_job(tmp_path: Path) -> None:
     (checkout / "README.md").write_text("Made up, once more.\n")
     git(checkout, "commit", "-q", "-am", "docs")
     assert printed(checkout, "pull_request") == (
-        "python=yes\ncontainers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\n"
+        "python=yes\ncontainers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\nmac-fixtures=no\n"
     )
 
 
 def test_any_other_event_needs_every_job(tmp_path: Path) -> None:
     # A push to main is not judged by its files: the folder is no checkout.
     assert printed(tmp_path, "push") == (
-        "python=yes\ncontainers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\nmac-link=yes\n"
+        "python=yes\ncontainers=yes\nsimulation=yes\nbench=yes\nmac=yes\nmac-app-next=yes\nmac-link=yes\nmac-fixtures=yes\n"
     )

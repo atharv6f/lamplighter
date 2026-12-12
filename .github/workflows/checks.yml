@@ -43,6 +43,7 @@ jobs:
       mac: ${{ steps.needed.outputs.mac }}
       mac-app-next: ${{ steps.needed.outputs.mac-app-next }}
       mac-link: ${{ steps.needed.outputs.mac-link }}
+      mac-fixtures: ${{ steps.needed.outputs.mac-fixtures }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -237,6 +238,20 @@ jobs:
       - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests
       - run: swift build --explicit-target-dependency-import-check error
       - run: swift test --explicit-target-dependency-import-check error
+
+  # The Mac app's fixtures read with the service's strict reader: a record
+  # or answer the service could never send fails here. A change to the app
+  # alone skips the Python tests, which read them too.
+  mac-fixtures:
+    needs: changes
+    if: needs.changes.outputs.mac-fixtures != 'no'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run pytest -q tests/owner_link/test_app_fixtures.py
 
   # The whole Mac app on the Xcode the owner's Mac has: the package's build
   # and tests, then both apps through the Xcode project that XcodeGen makes,
