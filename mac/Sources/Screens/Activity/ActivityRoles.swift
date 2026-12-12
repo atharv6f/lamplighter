@@ -29,4 +29,14 @@ extension TextRole {
     static let dayNowWord = TextRole(.ui(.size12Half, .medium, line: .line18), Palette.ink)
     /// The foot of a card on the board: what it is, then when.
     static let boardCardFoot = TextRole(.ui(.size12, line: .line18), Palette.ink3)
+    /// The head of a sampled run in the audit: its name and when it ran.
+    static let auditRunHead = TextRole(.ui(.size13, .medium, line: .line20), Palette.ink3)
+    /// What started a sampled run.
+    static let auditFirstMessage = TextRole(.ui(.size15Half, line: .line25), Palette.ink)
+    /// The reply of a sampled run, in its box.
+    static let auditReply = TextRole(.ui(.size14Half, line: .line23), Palette.ink)
+    /// The question under a sampled run.
+    static let auditQuestion = TextRole(.ui(.size15, .medium, line: .line23), Palette.ink)
+    /// How many of a check's labelled passes were wrong, at a row's right.
+    static let auditCount = TextRole(.ui(.size14, line: .line22), Palette.ink3, oneLine: true)
 }

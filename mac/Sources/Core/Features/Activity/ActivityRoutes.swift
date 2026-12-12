@@ -23,6 +23,7 @@ public enum ActivityRoutes {
             needs: ["watch", "jobs", "job_edit"]),
         // The day hour by hour reads `job.day` and opens each job's page.
         RouteLine(route: .jobsDay, screens: ["JobsDay"], needs: ["watch", "jobs"]),
+        RouteLine(route: .audit, screens: ["Audit"], needs: ["watch", "audit"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []

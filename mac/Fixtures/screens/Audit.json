@@ -1,0 +1,1004 @@
+{
+  "screen": "Audit",
+  "route": "audit",
+  "now": "2026-12-09T14:16:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "folders",
+      "jobs",
+      "audit",
+      "job_edit",
+      "settings",
+      "models"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:16:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [
+      {
+        "id": "ses_made_up_1",
+        "session_kind": "chat",
+        "name": "Invoices for 2026",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:59:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_2",
+        "session_kind": "chat",
+        "name": "Larkspur release",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:55:00Z",
+        "state": "asking",
+        "folder": "fld_made_up_1",
+        "question": "qst_larkspur"
+      },
+      {
+        "id": "ses_made_up_3",
+        "session_kind": "coding",
+        "name": "Fix the failing date test",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:51:00Z",
+        "state": "asking",
+        "question": "qst_push"
+      },
+      {
+        "id": "ses_made_up_4",
+        "session_kind": "chat",
+        "name": "Dinner on Friday",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:47:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_5",
+        "session_kind": "chat",
+        "name": "Tax papers",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": true,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:43:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_6",
+        "session_kind": "chat",
+        "name": "Evening notes",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:39:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_7",
+        "session_kind": "review",
+        "name": "Review of pull request 42",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:35:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_1"
+      },
+      {
+        "id": "ses_made_up_8",
+        "session_kind": "chat",
+        "name": "GitHub notifications",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:31:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_9",
+        "session_kind": "chat",
+        "name": "Landlord mail",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:27:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_10",
+        "session_kind": "chat",
+        "name": "Meeting summaries",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:23:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_11",
+        "session_kind": "chat",
+        "name": "Lisbon trip",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:19:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_digest",
+        "session_kind": "job",
+        "name": null,
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:00:00Z",
+        "state": "working",
+        "run": "run_digest"
+      },
+      {
+        "id": "ses_rota",
+        "session_kind": "job",
+        "name": null,
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:00:00Z",
+        "state": "asking",
+        "question": "qst_rota"
+      }
+    ],
+    "folders": [
+      {
+        "id": "fld_made_up_1",
+        "name": "Larkspur",
+        "sessions": 2
+      },
+      {
+        "id": "fld_made_up_2",
+        "name": "Home",
+        "sessions": 4
+      }
+    ],
+    "questions": [
+      {
+        "kind": "question",
+        "id": "qst_push",
+        "session": "ses_made_up_3",
+        "run": "run_qst_push",
+        "step": "stp_qst_push",
+        "at": "2026-12-09T13:58:00Z",
+        "expires_at": "2026-12-09T14:38:00Z",
+        "level": "press",
+        "accepts": [],
+        "summary": {
+          "source": "harness",
+          "text": "Push this change to site-tools?",
+          "cut": false,
+          "unseen": []
+        },
+        "tool": "made-up tool",
+        "action_class": "read",
+        "arguments": [],
+        "can_undo": false,
+        "outward": false,
+        "rule": "made-up rule",
+        "rule_reason": {
+          "source": "harness",
+          "text": "Asked because it changes something",
+          "cut": false,
+          "unseen": []
+        },
+        "shown": "hash_qst_push",
+        "asked_on": "mac"
+      },
+      {
+        "kind": "question",
+        "id": "qst_larkspur",
+        "session": "ses_made_up_2",
+        "run": "run_qst_larkspur",
+        "step": "stp_qst_larkspur",
+        "at": "2026-12-09T13:58:00Z",
+        "expires_at": "2026-12-09T14:41:00Z",
+        "level": "press",
+        "accepts": [],
+        "summary": {
+          "source": "harness",
+          "text": "Read this web page?",
+          "cut": false,
+          "unseen": []
+        },
+        "tool": "made-up tool",
+        "action_class": "read",
+        "arguments": [],
+        "can_undo": false,
+        "outward": false,
+        "rule": "made-up rule",
+        "rule_reason": {
+          "source": "harness",
+          "text": "Asked because it changes something",
+          "cut": false,
+          "unseen": []
+        },
+        "shown": "hash_qst_larkspur",
+        "asked_on": "mac"
+      },
+      {
+        "kind": "question",
+        "id": "qst_rota",
+        "session": "ses_rota",
+        "run": "run_qst_rota",
+        "step": "stp_qst_rota",
+        "at": "2026-12-09T13:58:00Z",
+        "expires_at": "2026-12-09T21:00:00Z",
+        "level": "press",
+        "accepts": [],
+        "summary": {
+          "source": "harness",
+          "text": "Post this week's rota in Slack?",
+          "cut": false,
+          "unseen": []
+        },
+        "tool": "made-up tool",
+        "action_class": "read",
+        "arguments": [],
+        "can_undo": false,
+        "outward": false,
+        "rule": "made-up rule",
+        "rule_reason": {
+          "source": "harness",
+          "text": "Asked because it changes something",
+          "cut": false,
+          "unseen": []
+        },
+        "shown": "hash_qst_rota",
+        "asked_on": "mac",
+        "job": {
+          "job": "flat-rota",
+          "private": false,
+          "rehearsal": false
+        }
+      }
+    ],
+    "attention": [
+      {
+        "id": "att_push",
+        "kind": "question",
+        "since": "2026-12-09T13:58:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Push this change to site-tools?",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_3",
+        "question": "qst_push"
+      },
+      {
+        "id": "att_larkspur",
+        "kind": "question",
+        "since": "2026-12-09T14:01:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Read this web page?",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_2",
+        "question": "qst_larkspur"
+      },
+      {
+        "id": "att_rota",
+        "kind": "question",
+        "since": "2026-12-09T09:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Post this week's rota in Slack?",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_rota",
+        "question": "qst_rota",
+        "job": "flat-rota"
+      },
+      {
+        "id": "att_bills",
+        "kind": "failed_run",
+        "since": "2026-12-09T09:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Failed. 2 repairs did not fix it, and nothing was sent as done.",
+          "cut": false,
+          "unseen": []
+        },
+        "run": "run_bills",
+        "job": "bills-reminder"
+      },
+      {
+        "id": "att_watch",
+        "kind": "unchecked_run",
+        "since": "2026-12-08T21:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Could not be checked: one page did not answer.",
+          "cut": false,
+          "unseen": []
+        },
+        "run": "run_watch_tue",
+        "job": "release-watch"
+      },
+      {
+        "id": "att_notes",
+        "kind": "candidate_ready",
+        "since": "2026-12-08T16:40:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A new skill finished its trial. Promote it?",
+          "cut": false,
+          "unseen": []
+        },
+        "candidate": "cfg_release_notes"
+      },
+      {
+        "id": "att_fact",
+        "kind": "held_fact",
+        "since": "2026-12-09T12:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A fact waits for your yes",
+          "cut": false,
+          "unseen": []
+        },
+        "memory": "mem_made_up_1"
+      },
+      {
+        "id": "att_connector",
+        "kind": "connector_held_back",
+        "since": "2026-12-09T12:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A connector was held back",
+          "cut": false,
+          "unseen": []
+        },
+        "connector": "made-up-connector"
+      }
+    ]
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": false,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up"
+        }
+      }
+    },
+    {
+      "method": "audit.sample",
+      "answer": {
+        "result": {
+          "week_of": "2026-12-07",
+          "runs": [
+            {
+              "run": {
+                "id": "run_a1",
+                "session": "ses_run_a1",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-07T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-07T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims",
+                "label": "right"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Four new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              },
+              "label": "right"
+            },
+            {
+              "run": {
+                "id": "run_a2",
+                "session": "ses_run_a2",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-07T21:00:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-07T21:00:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "release-watch",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims",
+                "label": "right"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Nothing changed on the three pages.",
+                "cut": false,
+                "unseen": []
+              },
+              "label": "right"
+            },
+            {
+              "run": {
+                "id": "run_a3",
+                "session": "ses_run_a3",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-08T07:30:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-08T07:30:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "verifies",
+                  "measured": "clean",
+                  "check": "notes-open",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": [
+                    {
+                      "evidence_kind": "file",
+                      "text": {
+                        "source": "harness",
+                        "text": "All three items are in notes/open.md with yesterday's date",
+                        "cut": false,
+                        "unseen": []
+                      },
+                      "ref": "notes/open.md"
+                    }
+                  ]
+                },
+                "job": {
+                  "job": "morning-notes",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "notes-open"
+              },
+              "reply": {
+                "source": "model",
+                "text": "You left three things open: the insurance form, the reply to Jo about Saturday, and the draft of the flat rota.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Read my notes folder and tell me what I left open yesterday.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "run": {
+                "id": "run_a4",
+                "session": "ses_run_a4",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-08T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-08T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Two new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "run": {
+                "id": "run_a5",
+                "session": "ses_run_a5",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-09T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-09T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Two new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "run": {
+                "id": "run_a6",
+                "session": "ses_run_a6",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-07T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-07T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Two new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "run": {
+                "id": "run_a7",
+                "session": "ses_run_a7",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-08T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-08T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Two new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "run": {
+                "id": "run_a8",
+                "session": "ses_run_a8",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-09T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-09T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Two new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "run": {
+                "id": "run_a9",
+                "session": "ses_run_a9",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-07T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-07T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Two new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              }
+            },
+            {
+              "run": {
+                "id": "run_a10",
+                "session": "ses_run_a10",
+                "trigger": "job",
+                "attempt": 1,
+                "state": "ended",
+                "started_at": "2026-12-08T14:15:00Z",
+                "differs": false,
+                "private": false,
+                "mode": "auto",
+                "config": "cfg_made_up",
+                "code_revision": "made-up",
+                "changes": 0,
+                "can_undo": false,
+                "second_look": [],
+                "seen": false,
+                "ended_at": "2026-12-08T14:15:50Z",
+                "reason": "done",
+                "verdict": {
+                  "outcome": "pass",
+                  "strength": "necessary_only",
+                  "measured": "clean",
+                  "check": "claims",
+                  "check_hash": "made-up",
+                  "read_outside": false,
+                  "evidence": []
+                },
+                "job": {
+                  "job": "inbox-digest",
+                  "private": false,
+                  "rehearsal": false
+                },
+                "check": "claims"
+              },
+              "reply": {
+                "source": "model",
+                "text": "Two new messages, none urgent.",
+                "cut": false,
+                "unseen": []
+              },
+              "first_message": {
+                "source": "you",
+                "text": "Sum up what came in today.",
+                "cut": false,
+                "unseen": []
+              }
+            }
+          ],
+          "rates": [
+            {
+              "check": "notes-open",
+              "labelled": 8,
+              "wrong": 0,
+              "low_ppm": 0,
+              "high_ppm": 324408
+            },
+            {
+              "check": "claims",
+              "labelled": 26,
+              "wrong": 2,
+              "low_ppm": 21355,
+              "high_ppm": 241416
+            },
+            {
+              "check": "release-pages",
+              "labelled": 6,
+              "wrong": 0,
+              "low_ppm": 0,
+              "high_ppm": 390334
+            }
+          ],
+          "second_look": [],
+          "at_pos": 1
+        }
+      }
+    }
+  ],
+  "app": {
+    "width": 1440,
+    "height": 1160
+  }
+}
