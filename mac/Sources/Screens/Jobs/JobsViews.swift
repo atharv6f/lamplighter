@@ -6,7 +6,7 @@ enum JobsViews {
     /// Its view lines.
     @MainActor static let lines: [ViewLine] = [
         JobsScreen.line, JobScreen.line, JobFormScreen.line, JobCheckScreen.line,
-        JobEditScreen.line,
+        JobEditScreen.line, JobRehearseScreen.line,
     ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []

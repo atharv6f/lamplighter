@@ -53,6 +53,13 @@ public enum JobRehearsalStage: Sendable, Equatable {
         }
     }
 
+    /// Follows a rehearsal already in the store, such as the one a window
+    /// was opened at.
+    public func follow(_ operation: OperationId) {
+        guard started == nil, let work = store.operations[operation] else { return }
+        started = work
+    }
+
     /// "Rehearse it": a press. One that is going on is not started again.
     public func rehearse() async {
         guard let rehearsing, !isRehearsing else { return }

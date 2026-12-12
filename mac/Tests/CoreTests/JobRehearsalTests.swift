@@ -99,3 +99,15 @@ func aRehearsalsStateFollowsTheOperationInTheStore() async {
     #expect(jobsTook(seconds: 120) == "2 minutes")
     #expect(jobsTook(seconds: 72) == "1 min 12 s")
 }
+
+@MainActor @Test func aRehearsalAlreadyInTheStoreIsFollowed() {
+    let store = Store()
+    let rehearsing = JobRehearsing(job: tidy, store: store, acts: nil)
+    let id = OperationId(rawValue: "op_rehearse")
+    rehearsing.follow(id)
+    #expect(rehearsing.stage == .idle)
+    store.operations[id] = work("running", done: 2)
+    rehearsing.follow(id)
+    #expect(rehearsing.stage == .rehearsing(work("running", done: 2)))
+    #expect(rehearsing.rehearsing == nil)
+}
