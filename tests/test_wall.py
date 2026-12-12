@@ -1027,3 +1027,23 @@ def test_a_coding_wall_opens_no_terminal_made_outside_it(place: Place) -> None:
     finally:
         os.close(screen)
         os.close(child)
+
+
+def test_a_coding_wall_reads_no_keys_from_a_terminal_made_outside_it(
+    place: Place,
+) -> None:
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    # Keys typed in the terminal wait to be read on its other side.
+    os.write(screen, b"made-up key\n")
+    read_from = (
+        "import os, sys; os.read(os.open(sys.argv[1], os.O_RDONLY | os.O_NOCTTY), 64)"
+    )
+    try:
+        ran = walled_python(place, coding_wall(place), "-c", read_from, name)
+        assert ran not in (0, None)
+        os.set_blocking(child, False)
+        assert os.read(child, 64) == b"made-up key\n"
+    finally:
+        os.close(screen)
+        os.close(child)

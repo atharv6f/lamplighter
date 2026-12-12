@@ -18,7 +18,8 @@ from lamplighter.ports import Profile, canonical_json
 
 # What a command line program needs to start under `(deny default)`: the
 # base policy that Codex ships, with eight rules left out. Four are for a
-# terminal, which a command here does not have. The others are a system
+# terminal, which only a coding wall's command may open (`coding_wall.py`
+# adds its own rules for one). The others are a system
 # value Java writes, one device class, OpenMP's shared memory and the power
 # service, which nothing here runs yet.
 _BASE_RULES = """(version 1)

@@ -82,8 +82,9 @@ class Executor(Protocol):
       A command can serve and reach a unix socket in the work folder and
       the scratch folder, and in no other folder. With loopback, a
       command can reach and serve the Mac's own addresses but for the shut
-      ports, and nothing else. Its marker file can be read from inside
-      this wall and no other.
+      ports, and nothing else. A command can open a terminal of its own,
+      and no terminal made outside the wall. Its marker file can be read
+      from inside this wall and no other.
     - If the wall cannot be put up, nothing runs and `run` gives
       `unavailable`. No path runs a command without the wall.
     - Output is counted while the command runs, and at `capture_bytes` the
