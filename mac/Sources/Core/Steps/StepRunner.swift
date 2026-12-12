@@ -97,7 +97,8 @@ private enum Prepared {
         }
         let run = await run(command, secret: secret, timeLimit: seconds)
         logEnding(of: step, run.ending, errorBytes: run.errorByteCount, in: log)
-        return outcome(of: run)
+        // launchctl gives no result object: only how it ended says.
+        return step.row.program == .launchctl ? outcome(ofLaunchctl: run) : outcome(of: run)
     }
 
     /// Starts a step that runs long. Its standard input stays open until
