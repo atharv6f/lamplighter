@@ -1,5 +1,110 @@
 // The activity area's own words: the words of its values and of its states
 // that the shared wording does not have.
 
+import LinkRecords
+import Words
+
 /// The activity area's words.
-public enum ActivityWords {}
+public enum ActivityWords {
+    /// The page's title, which is also its place in the side menu.
+    public static let title: AppWords = "Activity"
+
+    /// The board's columns, left to right, as their heads say them.
+    public static let column = [
+        ActivityColumnKind.upNext: "Up next" as AppWords,
+        .running: "Running",
+        .needsYou: "Needs you",
+        .done: "Done",
+        .didNotRun: "Didn't run",
+    ]
+
+    /// Up next's foot, to the day hour by hour.
+    public static let upNextFoot: AppWords = "The whole day"
+    /// Needs you's foot, to the questions already answered or closed.
+    public static let needsYouFoot: AppWords = "Past questions"
+    /// Done's foot, to the weekly check of passed runs.
+    public static let doneFoot: AppWords = "Check 10 passed runs"
+    /// Didn't run's foot, to the week's times that did not run.
+    public static let didNotRunFoot: AppWords = "This week"
+
+    /// The flag on a pass that is worth a second look.
+    public static let secondLook: AppWords = "Worth a second look"
+
+    /// What a session is, on a card's foot.
+    public static let sessionKind = WordTable<SessionKind>([
+        .chat: "Chat", .coding: "Chat", .review: "Chat", .job: "Job", .helper: "Helper",
+        .service: "Lamplighter",
+    ])
+
+    /// What a thing that needs the owner is, on its card's foot, when no
+    /// session or job says it.
+    public static let attentionKind = WordTable<AttentionKind>([
+        .question: "Question", .failedRun: "Run", .uncheckedRun: "Run",
+        .candidateReady: "Improvement",
+        .heldFact: "Memory", .connectorHeldBack: "Connection", .signInEnding: "Connection",
+        .keptMessage: "Chat",
+    ])
+
+    /// The card's title when nothing names what it is about.
+    public static let unnamed: AppWords = "A chat with no words yet"
+
+    /// The title of a thing that needs the owner when no job, chat or
+    /// connector names it.
+    public static let attentionTitle: [AttentionKind: AppWords] = [
+        .question: "A question", .failedRun: "A run that failed",
+        .uncheckedRun: "A run that was not checked", .candidateReady: "A change to try",
+        .heldFact: "A fact to keep", .keptMessage: "A kept message",
+    ]
+    /// The same, for a kind this app does not know.
+    public static let somethingWaits: AppWords = "Something waits for you"
+
+    /// What a job's card is, on its foot.
+    public static let job: AppWords = "Job"
+    /// The same, for a private job.
+    public static let privateJob: AppWords = "Job, private"
+    /// The same, for a rehearsal of a job.
+    public static let rehearsal: AppWords = "Rehearsal"
+    /// After a chat's kind, when the chat is private.
+    public static let privateMark: AppWords = ", private"
+
+    /// What a due time the owner skipped says after its time.
+    public static let skippedByYou: AppWords = "Skipped by you"
+
+    /// A pass whose check verifies the result.
+    public static let verified: AppWords = "Verified"
+    /// A pass whose check could only rule things out.
+    public static let notVerified: AppWords = "Done, not verified"
+    /// A run whose check failed.
+    public static let failed: AppWords = "Failed"
+    /// A run whose check could not say.
+    public static let notChecked: AppWords = "Not checked"
+    /// The same, once the owner marked it as seen.
+    public static let notCheckedSeen: AppWords = "Not checked. Seen by you"
+    /// A run with no verdict yet.
+    public static let stillRunning: AppWords = "Still running"
+
+    /// How an occurrence of a job stood, at the head of its line.
+    public static let occurrenceState = WordTable<OccurrenceState>([
+        .running: "Running", .waiting: "Waiting for your answer", .ok: "Ran",
+        .failed: "Failed", .deliveryFailed: "Reply not delivered", .refused: "Not run",
+        .skipped: "Skipped", .expired: "Closed unanswered",
+    ])
+
+    /// Why an occurrence was skipped or not run, as a sentence. The reasons
+    /// are the contract's known values; any other is shown as its own text.
+    public static let occurrenceReason: [String: AppWords] = [
+        "collapsed": "A later time ran in its place.",
+        "overlap": "Its run before was still going.",
+        "too_late": "It was past its catch-up time.",
+        "nothing_new": "Nothing new. No run started.",
+        "check_missing": "Its check could not be read.",
+        "local_model_down": "The model on this Mac was not answering.",
+        "connector_missing": "A connection it needs is missing.",
+        "connector_held_back": "A connection it uses is held back.",
+        "sign_in_needed": "A connection it uses needs you to sign in again.",
+        "you": "You skipped it.",
+    ]
+
+    /// The words VoiceOver says for the control that stops a running card.
+    public static let stop: AppWords = "Stop"
+}
