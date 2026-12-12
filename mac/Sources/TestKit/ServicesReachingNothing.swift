@@ -1,6 +1,6 @@
 // The services the trial app and a picture hand their screens: nothing that
-// reaches the Mac, so a press there starts no program, sends no receipt,
-// raises no notification and opens nothing.
+// reaches the Mac, so a press there starts no program and no set-up, sends
+// no receipt, raises no notification and opens nothing.
 
 import Core
 import Ports
@@ -14,7 +14,8 @@ extension ShellServices {
         appVersion: String, ids: any IdSource
     ) -> ShellServices {
         ShellServices(
-            steps: nil, stepSource: .of(shell, at: route), setUpDone: {}, seen: nil,
+            steps: nil, stepSource: .of(shell, at: route), setUpDone: {}, setUp: nil,
+            seen: nil,
             trial: trial, switches: switches, alerting: nil, opener: nil,
             appVersion: appVersion, ids: ids)
     }
