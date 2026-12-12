@@ -65,16 +65,8 @@ func jobFacts(_ job: Job, now: Date, zone: DrawingZone) -> JobFacts {
         name: RecordText(job.id.rawValue), on: job.enabled, onWords: job.enabled ? "On" : "Paused",
         brief: job.brief,
         when: jobsSchedule(job, ownerZone: zone) + jobsNext(job, now: now, zone: zone),
-        mode: jobMode(job.mode),
+        mode: jobsCardMode(job.mode) + " mode",
         jobHash: job.jobHash)
-}
-
-/// The mode, as a chat's chip says it, then "mode".
-private func jobMode(_ mode: PermissionMode) -> JobsLine {
-    switch SharedWords.permissionMode.shown(mode) {
-    case .words(let words): JobsLine(words + " mode")
-    case .notKnown(let text): JobsLine([.record(text)]) + " mode"
-    }
 }
 
 private func jobRunsList(
