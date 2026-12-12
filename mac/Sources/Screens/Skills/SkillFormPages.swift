@@ -87,8 +87,12 @@ private struct SkillFormView: View {
         VStack(alignment: .leading, spacing: 24) {
             nameField
             LabelledPart(SkillsWords.description) {
-                TextField(text: $form.description) { Text(verbatim: SkillsWords.description.text) }
-                    .fieldLook()
+                TextField(
+                    text: $form.description, prompt: skillsPrompt(SkillsWords.descriptionPrompt)
+                ) {
+                    Text(verbatim: SkillsWords.description.text)
+                }
+                .fieldLook()
                 // The rule until something is typed, then what breaks it.
                 Phrase(
                     form.description.isEmpty
@@ -151,7 +155,7 @@ private struct SkillFormView: View {
                 RecordTextView(RecordText(form.name), role: .itemTitle)
                 Phrase(SkillsWords.nameStays, .note)
             } else {
-                TextField(text: $form.name, prompt: Text(verbatim: SkillsWords.namePrompt.text)) {
+                TextField(text: $form.name, prompt: skillsPrompt(SkillsWords.namePrompt)) {
                     Text(verbatim: SkillsWords.name.text)
                 }
                 .fieldLook()
@@ -170,4 +174,10 @@ private struct SkillFormView: View {
     private func pressRemove() {
         Task { await form.pressRemove() }
     }
+}
+
+/// The words in an empty field, quieter than what the owner types, so an
+/// empty field does not look filled in.
+private func skillsPrompt(_ words: AppWords) -> Text {
+    Text(verbatim: words.text).foregroundStyle(Palette.ink3)
 }
