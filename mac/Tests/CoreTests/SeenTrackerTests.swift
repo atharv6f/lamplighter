@@ -137,9 +137,10 @@ import Testing
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRowFromTheReaderOrThePanelIsNeverSeen() async {
     let rig = SeenRig()
-    rig.tracker.rowsOnScreen([
-        rig.row("o1", from: rig.reader), rig.row("o2", in: .menuBarPanel), rig.row("o3"),
-    ], drawnBy: "chat")
+    rig.tracker.rowsOnScreen(
+        [
+            rig.row("o1", from: rig.reader), rig.row("o2", in: .menuBarPanel), rig.row("o3"),
+        ], drawnBy: "chat")
     await rig.waits(1)
     await rig.advance(by: 2)
     #expect(await rig.told(1) == ["o3"])
