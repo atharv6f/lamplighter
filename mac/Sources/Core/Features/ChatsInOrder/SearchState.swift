@@ -159,7 +159,7 @@ func searchWords(_ typed: String) -> [String] {
     case .chat:
         let session = store.sessions[SessionId(rawValue: hit.id)]
         row = SearchHitRow(
-            title: .chat(session.map(ChatsInOrderWords.name(of:)) ?? .unnamed),
+            title: .chat(session.map(chatName) ?? .unnamed),
             before: session?.beganOn == .phone ? ChatsInOrderWords.startedOnPhone : nil,
             line: hit.line, day: day, isPrivate: hit.private,
             opens: .chat(SessionId(rawValue: hit.id), around: hit.item))

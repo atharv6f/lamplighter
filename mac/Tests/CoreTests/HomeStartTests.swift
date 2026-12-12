@@ -1,6 +1,7 @@
 // Starting a chat from the home page: the draft goes as the first message,
 // private or not, and the new chat opens once it is saved. A draft that did
-// not go stays, an empty one sends nothing, and the reader has no act.
+// not go stays, an empty one sends nothing, and the reader has no act. A
+// start of another kind gets the new chat once, before it opens.
 
 import Foundation
 import LinkRecords
@@ -98,4 +99,82 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     await confirmed
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
     #expect(start.draft.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theChosenModeGoesWithTheStartAndIsForgottenAfter()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.draft = "Plan the made-up trip"
+    start.mode = .readOnly
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["mode"] == .string("read_only"))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(start.mode == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func withNoModeChosenTheOwnersDefaultIsLeftToTheService()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["mode"] == nil)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+}
+
+@MainActor @Test func aStartOfAnotherKindIsChosenByNameAndLeftAgain() {
+    let start = HomeStart(acts: nil, navigation: Navigation())
+    #expect(start.chosen == nil)
+    start.choose("made-up.start")
+    #expect(start.chosen == "made-up.start")
+    start.choose(nil)
+    #expect(start.chosen == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChosenStartGetsTheNewChatOnceBeforeItOpens() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = HomeStart(acts: rig.runner, navigation: navigation)
+    var given: [SessionId] = []
+    var openWhenGiven: Route?
+    start.choose("made-up.start") { session in
+        given.append(session)
+        openWhenGiven = navigation.current
+    }
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(given == [SessionId(rawValue: "made-up-new")])
+    #expect(openWhenGiven == .home)
+    #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
+    // A later press finds the chat started, and does the work no second time.
+    await start.confirm()
+    #expect(given.count == 1)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func goingBackToAPlainChatDropsTheStartsWork() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    var given: [SessionId] = []
+    start.choose("made-up.start") { given.append($0) }
+    start.choose(nil)
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(given.isEmpty)
 }
