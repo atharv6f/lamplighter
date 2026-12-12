@@ -7,10 +7,16 @@ import Words
 
 @testable import Core
 
+/// The owner's zone in these tests: London, where December is on UTC.
+let skillsLondon = DrawingZone(ownerZone: "Europe/London")
+
 /// A moment in UTC, written as the service writes one.
 func skillsAt(_ text: String) -> Date {
     ISO8601DateFormatter().date(from: text) ?? .distantPast
 }
+
+/// Wednesday 9 December 2026, 10:00: "now" in these tests.
+let skillsNow = skillsAt("2026-12-09T10:00:00Z")
 
 /// Text as the model wrote it.
 func modelText(_ text: String, unseen: [Unseen] = [], cut: Bool = false) -> MarkedText {
@@ -44,4 +50,11 @@ func madeUpCandidate(
         readOutside: readOutside, notMeasured: false, cases: [RunId(rawValue: "run-1")],
         sharePermille: stage == .share ? 200 : nil, promoteAfter: promoteAfter.map(Time.init),
         canWait: !readOutside, candidateRev: Rev(rawValue: "rev-\(id)-\(stage.rawValue)"))
+}
+
+/// The store's entry for a promotion that waits for the owner.
+func candidateReadyEntry(_ id: String = "cfg-release-notes") -> AttentionEntry {
+    AttentionEntry(
+        id: "attention-\(id)", kind: .candidateReady, since: Time(skillsNow),
+        line: modelText("A change waits for you."), candidate: ConfigId(rawValue: id))
 }

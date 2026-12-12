@@ -17,6 +17,45 @@ public enum SkillsWords {
     /// The line of the row that opens "Improvement".
     public static let improvementRow: AppWords =
         "Every change Lamplighter has made to itself, the evidence for each, and going back"
+    /// What the page "Improvement" says under its title.
+    public static let improvementLead: AppWords =
+        "Lamplighter can suggest a change to itself, most often a skill. A change stays only if the evidence holds, and you have the last word."
+    /// The group of the changes being tried.
+    public static let beingTried: AppWords = "Being tried"
+    /// The group of the changes that ended.
+    public static let changesSoFar: AppWords = "Changes so far"
+    /// The group of the limits.
+    public static let limitsThisMonth: AppWords = "Limits on trials this month"
+    /// The group of the wait.
+    public static let puttingInUse: AppWords = "Putting changes in use"
+    /// The group of the rows that open the versions and the experiments.
+    public static let theEvidence: AppWords = "The evidence"
+    /// The wait's row.
+    public static let putInUseByTheWait: AppWords = "Put in use by the wait"
+    /// The page of versions, and the row that opens it.
+    public static let versions: AppWords = "Versions"
+    /// The line of the row that opens the versions.
+    public static let versionsRow: AppWords =
+        "Every stored set-up of Lamplighter, and what differs between two"
+    /// The page of experiments, and the row that opens it.
+    public static let experiments: AppWords = "Experiments"
+    /// The line of the row that opens the experiments.
+    public static let experimentsRow: AppWords =
+        "Two versions or two models on the same tasks, and every result so far"
+    /// The press that opens a change.
+    public static let look: AppWords = "Look"
+    /// The press that goes back from the version in use.
+    public static let goBack: AppWords = "Go back"
+    /// The press that changes a limit.
+    public static let change: AppWords = "Change"
+    /// The press that saves a form.
+    public static let save: AppWords = "Save"
+    /// The press that leaves a form unsaved.
+    public static let cancel: AppWords = "Cancel"
+    /// The field for the month's hours on this Mac.
+    public static let hoursAMonth: AppWords = "Hours a month"
+    /// What the field of hours takes.
+    public static let hoursRule: AppWords = "A whole number of hours, from 1."
     /// A promotion that waits for the owner, beside its dot.
     public static let waitsForYou: AppWords = "Waits for you"
 
@@ -35,4 +74,48 @@ public enum SkillsWords {
         .waiting: "Waits for you",
         .leftOut: "Left out",
     ])
+
+    /// Where a candidate stands, as the right of its row says it.
+    public static let candidateStage = WordTable<CandidateStage>([
+        .suggested: "Suggested",
+        .gatePassed: "Passed the gate",
+        .shadow: "In rehearsal",
+        .share: "On a share of jobs",
+        .promoted: "In use",
+        .withdrawn: "Withdrawn",
+        .reverted: "Gone back from",
+    ])
+
+    /// What kind of thing a change is to, as a candidate's title begins.
+    public static let surface = WordTable<Surface>([
+        .skill: "A skill",
+        .toolDescription: "A tool's wording",
+        .instructions: "The standing instructions",
+        .settings: "A setting",
+    ])
+
+    /// Why a stage of a trial was not within its limits, or why a candidate
+    /// was withdrawn by the rollout: the report's own reasons.
+    public static let stageWhy: [String: AppWords] = [
+        "failed": "a run failed",
+        "denied": "an action was refused",
+        "limit": "it reached a limit",
+        "cost": "it cost more than the runs it was tried beside",
+        "worse": "its runs did worse",
+        "too_few_runs": "too few runs to tell",
+    ]
+
+    /// What approved a move, as the history says it.
+    public static let approvedBy: [String: AppWords] = [
+        "you": "Promoted by you",
+        "wait": "Put in use by the wait",
+        "rule": "Put in use by a rule",
+    ]
+
+    /// A word from one of the tables of plain strings above: its words, or
+    /// for a value the app does not know, its own text in mono.
+    public static func shown(_ value: String, in table: [String: AppWords]) -> ShownValue {
+        if let known = table[value] { return .words(known) }
+        return .notKnown(RecordText(value, look: .mono))
+    }
 }
