@@ -9,6 +9,8 @@ extension TextRole {
     static let boardCardTitle = TextRole(.ui(.size14, .medium, line: .line21), Palette.ink)
     /// The line of a card on the board.
     static let boardCardLine = TextRole(.ui(.size13, line: .line20), Palette.ink2)
+    /// The title of a drawer over the board: a job's name.
+    static let activityDrawerTitle = TextRole(.drawerTitle, Palette.ink, heading: true)
     /// The foot of a card on the board: what it is, then when.
     static let boardCardFoot = TextRole(.ui(.size12, line: .line18), Palette.ink3)
 }

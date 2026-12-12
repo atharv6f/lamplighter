@@ -16,11 +16,18 @@ struct ActivityScreen: View {
     /// at midnight with the page left open.
     @State private var picked: Day?
     @State private var choosingDay = false
+    /// The drawer open over the board's right side, if any.
+    @State private var opened: ActivityOpened?
 
     /// The route's view line. A new source, such as the reader after the
     /// service stopped, gets a page of its own.
     static let line = ViewLine(route: .activity) { _, _, context in
         AnyView(ActivityScreen(context: context).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext) {
+        self.context = context
+        _opened = State(initialValue: activityOpened(context.local["activity.drawer"]))
     }
 
     var body: some View {
@@ -37,14 +44,15 @@ struct ActivityScreen: View {
     {
         let params = ActivityBoardParams(day: shown.day)
         let loader = context.source.loader
+        let read = loader.state(Calls.activityBoard, params)
         return PlacePage(
             ActivityWords.title, width: .board,
             action: { ActivityDayPick(words: shown.words, choosing: $choosingDay) }
         ) {
             ActivityBoardView(
                 state: activityBoardState(
-                    loader.state(Calls.activityBoard, params), store: context.source.store,
-                    now: now, zone: context.zone),
+                    read, store: context.source.store, now: now, zone: context.zone),
+                opened: opened,
                 context: context,
                 open: open,
                 tryAgain: { Task { await loader.tryAgain(Calls.activityBoard, params) } })
@@ -65,13 +73,33 @@ struct ActivityScreen: View {
                 }
             }
         }
+        .overlay(alignment: .trailing) {
+            if case .loaded(let board) = read, let opened {
+                drawer(opened, on: board)
+            }
+        }
         .holdingRead(Calls.activityBoard, params, in: loader)
     }
 
-    /// A card was pressed: it opens its page.
+    /// The open drawer, while the board still holds what it is about.
+    @ViewBuilder private func drawer(_ opened: ActivityOpened, on board: ActivityBoardReturns)
+        -> some View
+    {
+        switch activityDrawer(opened, on: board) {
+        case .upNext(let due):
+            ActivityUpNextDrawer(due: due, context: context) { self.opened = nil }
+                .id(opened)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    /// A card was pressed: it opens its page, or its drawer.
     private func open(_ card: ActivityBoardCard) {
-        if case .route(let route) = card.opens {
-            context.navigation.open(route)
+        switch card.opens {
+        case .route(let route): context.navigation.open(route)
+        case .dueTime(let due): opened = .upNext(job: due.job.job, at: due.at)
+        case .unchecked, .question, .nothing: break
         }
     }
 }
