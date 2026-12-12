@@ -17,11 +17,19 @@ public enum StepName: Sendable, Equatable {
 /// The words of a run's steps.
 public enum StepWords {
     /// What calls of one label, made in one model call, are called once
-    /// done: "Searched files", "Read 1 file", "Read 12 files".
+    /// done: "Searched files", "Read 12 files", "Ran 3 searches". Several
+    /// calls are counted as what is known of them: three edits may be of
+    /// one file, so they are "Made 3 edits".
     public static func done(label: String, tool: String, calls: Int = 1) -> StepName {
         guard let phrase = phrases[label] else { return .tool(RecordText(tool, look: .mono)) }
         guard calls > 1 else { return .words(phrase.doneOne) }
-        return .words(phrase.pastVerb + " " + counted(calls, phrase.thing))
+        return .words(phrase.manyVerb + " " + counted(calls, phrase.manyCalls))
+    }
+
+    /// Several calls of different labels in one model call: "Made 3 tool
+    /// calls".
+    public static func toolCalls(_ calls: Int) -> AppWords {
+        "Made " + counted(calls, ("tool call", "tool calls"))
     }
 
     /// What a call at work is called, before its target: "Editing".
@@ -90,28 +98,34 @@ public enum StepWords {
     /// shown as its tool.
     private static let phrases: [String: StepPhrase] = [
         "searched_files": StepPhrase(
-            doneOne: "Searched files", pastVerb: "Searched", atWork: "Searching",
+            doneOne: "Searched files", pastVerb: "Searched", manyVerb: "Ran",
+            manyCalls: ("search", "searches"), atWork: "Searching",
             thing: ("file", "files"), changedWord: nil, act: ("search", "searches")),
         "read_file": StepPhrase(
-            doneOne: "Read 1 file", pastVerb: "Read", atWork: "Reading",
+            doneOne: "Read 1 file", pastVerb: "Read", manyVerb: "Read",
+            manyCalls: ("file", "files"), atWork: "Reading",
             thing: ("file", "files"), changedWord: nil, act: ("read", "reads")),
         "edited_file": StepPhrase(
-            doneOne: "Edited 1 file", pastVerb: "Edited", atWork: "Editing",
+            doneOne: "Edited 1 file", pastVerb: "Edited", manyVerb: "Made",
+            manyCalls: ("edit", "edits"), atWork: "Editing",
             thing: ("file", "files"), changedWord: "edited", act: ("edit", "edits")),
         "wrote_file": StepPhrase(
-            doneOne: "Wrote 1 file", pastVerb: "Wrote", atWork: "Writing",
+            doneOne: "Wrote 1 file", pastVerb: "Wrote", manyVerb: "Made",
+            manyCalls: ("write", "writes"), atWork: "Writing",
             thing: ("file", "files"), changedWord: "written", act: ("write", "writes")),
         "ran_command": StepPhrase(
-            doneOne: "Ran 1 command", pastVerb: "Ran", atWork: "Running",
+            doneOne: "Ran 1 command", pastVerb: "Ran", manyVerb: "Ran",
+            manyCalls: ("command", "commands"), atWork: "Running",
             thing: ("command", "commands"), changedWord: nil, act: ("command", "commands")),
         "read_web_page": StepPhrase(
-            doneOne: "Read 1 web page", pastVerb: "Read", atWork: "Reading",
+            doneOne: "Read 1 web page", pastVerb: "Read", manyVerb: "Read",
+            manyCalls: ("web page", "web pages"), atWork: "Reading",
             thing: ("web page", "web pages"), changedWord: nil, act: ("read", "reads")),
     ]
 }
 
 /// "1 file", "12 files".
-func counted(_ count: Int, _ thing: (one: AppWords, many: AppWords)) -> AppWords {
+private func counted(_ count: Int, _ thing: (one: AppWords, many: AppWords)) -> AppWords {
     "\(countWords(count)) " + (count == 1 ? thing.one : thing.many)
 }
 
@@ -119,8 +133,11 @@ func counted(_ count: Int, _ thing: (one: AppWords, many: AppWords)) -> AppWords
 private struct StepPhrase: Sendable {
     /// What one call of it did, as the list of a run's steps says it.
     let doneOne: AppWords
-    /// The verb in the past, before a count or a target.
+    /// The verb in the past, before a target or a count of what was found.
     let pastVerb: AppWords
+    /// The verb, and what is counted, for several calls in one model call.
+    let manyVerb: AppWords
+    let manyCalls: (one: AppWords, many: AppWords)
     /// The verb while it works, before its target.
     let atWork: AppWords
     /// What its result's size counts, one and many.

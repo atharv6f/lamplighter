@@ -13,6 +13,20 @@ import Testing
     #expect(
         StepWords.done(label: "read_web_page", tool: "fetch", calls: 2)
             == .words("Read 2 web pages"))
+    #expect(StepWords.toolCalls(3) == "Made 3 tool calls")
+}
+
+@Test func manyCallsAreCountedAsWhatIsKnownOfThem() {
+    // Three searches say nothing of how many files were searched, and
+    // three edits may be of one file.
+    #expect(
+        StepWords.done(label: "searched_files", tool: "find", calls: 3)
+            == .words("Ran 3 searches"))
+    #expect(StepWords.done(label: "edited_file", tool: "edit", calls: 3) == .words("Made 3 edits"))
+    #expect(
+        StepWords.done(label: "wrote_file", tool: "write", calls: 2) == .words("Made 2 writes"))
+    #expect(
+        StepWords.done(label: "ran_command", tool: "run", calls: 2) == .words("Ran 2 commands"))
 }
 
 @Test func aLabelThisAppDoesNotKnowIsTheToolsOwnName() {
