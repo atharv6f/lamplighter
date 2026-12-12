@@ -193,22 +193,3 @@ struct AskCardView: View {
 private func drawsAnswers(_ control: AnswerControl) -> Bool {
     control != .notOpen && control != .leftOut
 }
-
-/// A value of a list as the core's table shows it: the app's words, or a
-/// value this app does not know as its own text.
-private struct ShownValueView: View {
-    let value: ShownValue
-    let role: TextRole
-
-    init(_ value: ShownValue, role: TextRole) {
-        self.value = value
-        self.role = role
-    }
-
-    var body: some View {
-        switch value {
-        case .words(let words): Phrase(words, role)
-        case .notKnown(let text): RecordTextView(text, role: role)
-        }
-    }
-}
