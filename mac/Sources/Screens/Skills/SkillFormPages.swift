@@ -87,12 +87,13 @@ private struct SkillFormView: View {
         VStack(alignment: .leading, spacing: 24) {
             nameField
             LabelledPart(SkillsWords.description) {
-                TextField(
-                    text: $form.description, prompt: skillsPrompt(SkillsWords.descriptionPrompt)
-                ) {
+                TextField(text: $form.description, prompt: Text(verbatim: "")) {
                     Text(verbatim: SkillsWords.description.text)
                 }
                 .fieldLook()
+                .modifier(
+                    SkillsEmptyWords(
+                        words: SkillsWords.descriptionPrompt, isEmpty: form.description.isEmpty))
                 // The rule until something is typed, then what breaks it.
                 Phrase(
                     form.description.isEmpty
@@ -155,10 +156,12 @@ private struct SkillFormView: View {
                 RecordTextView(RecordText(form.name), role: .itemTitle)
                 Phrase(SkillsWords.nameStays, .note)
             } else {
-                TextField(text: $form.name, prompt: skillsPrompt(SkillsWords.namePrompt)) {
+                TextField(text: $form.name, prompt: Text(verbatim: "")) {
                     Text(verbatim: SkillsWords.name.text)
                 }
                 .fieldLook()
+                .modifier(
+                    SkillsEmptyWords(words: SkillsWords.namePrompt, isEmpty: form.name.isEmpty))
                 Phrase(
                     form.name.isEmpty
                         ? SkillsWords.nameRule : form.nameProblem ?? SkillsWords.nameRule,
@@ -177,7 +180,22 @@ private struct SkillFormView: View {
 }
 
 /// The words in an empty field, quieter than what the owner types, so an
-/// empty field does not look filled in.
-private func skillsPrompt(_ words: AppWords) -> Text {
-    Text(verbatim: words.text).foregroundStyle(Palette.ink3)
+/// empty field does not look filled in. Drawn over the field, since the
+/// field's own prompt takes the ink of typed text.
+private struct SkillsEmptyWords: ViewModifier {
+    let words: AppWords
+    let isEmpty: Bool
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .leading) {
+            if isEmpty {
+                Text(verbatim: words.text)
+                    .textStyle(.ui(.size14Half, line: .line22))
+                    .foregroundStyle(Palette.ink3)
+                    .padding(.horizontal, 14)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
 }
