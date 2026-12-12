@@ -141,7 +141,7 @@ private struct RerunAskedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             LabelledPart(RerunWords.reply) {
-                MarkedTextView(asked.reply, role: .pairValue, outsideLabel: RerunWords.outside)
+                MarkedTextView(asked.reply, role: .pairValue, outsideLabel: ShellWords.fromOutside)
             }
             LabelledPart(RerunWords.calls) {
                 if asked.calls.isEmpty {
@@ -201,7 +201,6 @@ private enum RerunWords {
     static let sawNothing: AppWords =
         "It needed the web or an account, which a rehearsal cannot reach, so it saw nothing there."
     static let compare: AppWords = "Compare it with the first run"
-    static let outside: AppWords = "From outside"
     static let foot: AppWords =
         "Both are saved beside the first run, marked as re-runs, never mixed with real ones, and"
         + " can be compared with it step by step. Reads in a rehearsal see today's files, not the"

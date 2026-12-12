@@ -152,7 +152,7 @@ private struct RecordCompareDifferenceView: View {
         VStack(alignment: .leading, spacing: 16) {
             Phrase(difference.firstStep, .itemTitle)
             if let line = difference.line {
-                MarkedTextView(line, role: .pairValue, outsideLabel: RecordCompareWords.outside)
+                MarkedTextView(line, role: .pairValue, outsideLabel: ShellWords.fromOutside)
             }
             Phrase(difference.versions, .note)
             if !difference.parts.isEmpty {
@@ -182,12 +182,12 @@ private struct RecordComparePartView: View {
             }
             if let before = part.before {
                 LabelledPart(RecordCompareWords.before) {
-                    MarkedTextView(before, role: .exact, outsideLabel: RecordCompareWords.outside)
+                    MarkedTextView(before, role: .exact, outsideLabel: ShellWords.fromOutside)
                 }
             }
             if let after = part.after {
                 LabelledPart(RecordCompareWords.after) {
-                    MarkedTextView(after, role: .exact, outsideLabel: RecordCompareWords.outside)
+                    MarkedTextView(after, role: .exact, outsideLabel: ShellWords.fromOutside)
                 }
             }
         }
@@ -239,5 +239,4 @@ private enum RecordCompareWords {
     static let passedOn: AppWords = "Passed on"
     static let failedFirstOn: AppWords = "Failed first on"
     static let neverFailed: AppWords = "Its check has not failed under any stored config."
-    static let outside: AppWords = "From outside"
 }

@@ -141,7 +141,7 @@ private struct RecordSentRequestView: View {
                     Phrase(RecordSentWords.nothingCut, .note)
                 }
                 ForEach(Array(request.removed.enumerated()), id: \.offset) { _, line in
-                    MarkedTextView(line, role: .note, outsideLabel: RecordSentWords.outside)
+                    MarkedTextView(line, role: .note, outsideLabel: ShellWords.fromOutside)
                 }
             }
         }
@@ -167,10 +167,10 @@ private struct RecordSentPartView: View {
                 TextLink(RecordSentWords.show) { shown = true }
             } else if MarkedTextView.isOwnersOrAgents(part.text.source) {
                 CodeBox {
-                    MarkedTextView(part.text, role: .exact, outsideLabel: RecordSentWords.outside)
+                    MarkedTextView(part.text, role: .exact, outsideLabel: ShellWords.fromOutside)
                 }
             } else {
-                MarkedTextView(part.text, role: .exact, outsideLabel: RecordSentWords.outside)
+                MarkedTextView(part.text, role: .exact, outsideLabel: ShellWords.fromOutside)
             }
         }
     }
@@ -200,5 +200,4 @@ private enum RecordSentWords {
     static let show: AppWords = "Show"
     static let copy: AppWords = "Copy this text"
     static let askAgain: AppWords = "Ask the model again"
-    static let outside: AppWords = "From outside"
 }
