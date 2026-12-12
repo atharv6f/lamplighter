@@ -23,7 +23,19 @@ struct SkillsPage: View {
         let state = skillsListState(
             skills: loader.state(Calls.skillList, SkillListParams()),
             candidates: loader.state(Calls.candidateList, CandidateListParams()))
-        PlacePage(SkillsWords.skills, lead: { Phrase(SkillsWords.skillsLead, .lead) }) {
+        PlacePage(
+            SkillsWords.skills,
+            action: {
+                // A chat in which the owner says what to learn, from the home
+                // page's composer.
+                Button(action: { context.navigation.openHome(choosing: SkillsStart.name) }) {
+                    Text(verbatim: SkillsWords.newSkill.text)
+                }
+                .buttonStyle(.canvas(.line))
+                .disabled(context.acts == nil)
+            },
+            lead: { Phrase(SkillsWords.skillsLead, .lead) }
+        ) {
             SkillsShown(read: state.skills, tryAgain: tryAgain) { rows in
                 RowList {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in

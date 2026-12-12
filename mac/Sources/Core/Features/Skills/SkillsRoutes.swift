@@ -10,7 +10,8 @@
 // page reads only the book (`experiments`). A skill's page reads, saves and
 // goes back on skills (`skills`) and starts a chat (`sessions`); writing a
 // new one only saves a skill. A suggestion's page reads, tries, promotes and
-// withdraws it, all calls of `improvement`.
+// withdraws it, all calls of `improvement`. The start "New skill" draws the
+// home page's centre and starts a chat, so it needs `sessions`.
 
 /// The skills and improvement area's lines.
 public enum SkillsRoutes {
@@ -35,5 +36,11 @@ public enum SkillsRoutes {
             route: .experiments, screens: ["Experiments"], needs: ["link", "watch", "experiments"]),
     ]
     /// Its part lines.
-    public static let parts: [PartLine] = []
+    public static let parts: [PartLine] = [newSkillStart]
+
+    /// The start "New skill", drawn in the home page's centre while chosen.
+    /// The canvas draws the chat after its first message, not the start, so
+    /// it names no screen.
+    public static let newSkillStart = PartLine(
+        into: .home, kind: .homeCentre, screens: [], needs: "sessions")
 }

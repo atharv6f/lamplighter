@@ -135,6 +135,20 @@ public enum SkillsWords {
     /// What the round button sends.
     public static let send: AppWords = "Send"
 
+    /// The press on "Skills" that starts a chat to make a skill.
+    public static let newSkill: AppWords = "New skill"
+    /// The title of the home page in the start "New skill".
+    public static let newSkillTitle: AppWords = "A new skill"
+    /// The line under it.
+    public static let newSkillLead: AppWords =
+        "Say what Lamplighter should learn. It writes the skill in the chat and shows you all of it before anything is saved."
+    /// The words in the box while it is empty.
+    public static let newSkillPrompt: AppWords = "What should Lamplighter learn?"
+    /// The link to the form for a skill written by hand.
+    public static let writeItYourself: AppWords = "Write it yourself"
+    /// The link back to the home page's plain chat.
+    public static let plainChat: AppWords = "Start a plain chat instead"
+
     /// How many characters in the form the owner cannot see.
     public static func unseen(_ count: Int) -> AppWords {
         count == 1
