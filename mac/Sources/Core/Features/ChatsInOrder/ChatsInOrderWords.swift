@@ -7,6 +7,10 @@ import Words
 
 /// The chats kept in order area's words.
 public enum ChatsInOrderWords {
+    /// After a private chat's day.
+    public static let privateChat: AppWords = "Private"
+    /// After the day of a chat that began on the phone.
+    public static let beganOnPhone: AppWords = "Began on your phone"
     /// Before the words a search found in a chat that began on the phone.
     public static let startedOnPhone: AppWords = "Started on your phone."
 
@@ -53,6 +57,38 @@ public enum ChatsInOrderWords {
         case .skill: "Skills"
         }
     }
+
+    /// Under a folder's name on its page.
+    public static let folderLead: AppWords =
+        "A folder only groups chats. It gives Lamplighter no instructions, files or memory of its own."
+    /// What VoiceOver calls the folder's menu control.
+    public static let moreAboutFolder: AppWords = "More about this folder"
+    /// On the page of a folder that was removed while it was open.
+    public static let folderGone: AppWords = "This folder was removed. Its chats are in the list."
+    /// On the page of a folder with no chat in it.
+    public static let noChatsYet: AppWords = "No chats yet"
+    /// Where a chat is asking the owner something.
+    public static let needsYou: AppWords = "Needs you"
+    /// Turns the folder's title into a field.
+    public static let rename: AppWords = "Rename"
+    /// What VoiceOver calls the field a folder is renamed in.
+    public static let folderName: AppWords = "Folder name"
+    /// Removes the folder, not its chats.
+    public static let removeFolder: AppWords = "Remove folder"
+
+    /// Under "Remove folder": what happens to the chats filed in it.
+    public static func removeKeeps(chats: Int) -> AppWords {
+        switch chats {
+        case 0: "It has no chats."
+        case 1: "Its chat is kept. It goes back to the list."
+        default: "Its \(chats) chats are kept. They go back to the list."
+        }
+    }
+
+    /// The kinds of session listed as chats: the same the side menu lists. A
+    /// job's sessions are under "Jobs", and a helper under the chat that
+    /// started it.
+    static let listedKinds: Set<SessionKind> = [.chat, .coding, .review]
 
     /// The day a moment fell on, as a list of chats says it from the owner's
     /// day now: "Today", "Yesterday", the weekday within the last week, and
