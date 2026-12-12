@@ -37,6 +37,14 @@ from lamplighter.adapters.scripted_tools import (
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
 from lamplighter.adapters.terminal import TerminalChannel, shown
+from lamplighter.adapters.toml_tables import (
+    TablePath,
+    TomlPlain,
+    TomlTable,
+    with_entry,
+    with_table,
+    without_entry,
+)
 
 __all__ = [
     "AIMED_MARKER",
@@ -81,4 +89,10 @@ __all__ = [
     "ScriptedReply",
     "SystemClock",
     "local_address",
+    "TablePath",
+    "TomlPlain",
+    "TomlTable",
+    "with_entry",
+    "with_table",
+    "without_entry",
 ]
