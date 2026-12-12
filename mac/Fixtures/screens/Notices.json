@@ -483,6 +483,114 @@
           "rev": "made-up-rev"
         }
       }
+    },
+    {
+      "method": "notice.list",
+      "answer": {
+        "result": {
+          "notices": [
+            {
+              "id": "ntc_made_up_1",
+              "at": "2026-12-09T13:21:00Z",
+              "notice_kind": "was_off",
+              "text": {
+                "source": "harness",
+                "text": "Updated and restarted. One open run carried on.",
+                "cut": false,
+                "unseen": []
+              },
+              "needs_you": false,
+              "to_phone": false,
+              "out_id": "out_made_up_1"
+            },
+            {
+              "id": "ntc_made_up_2",
+              "at": "2026-12-09T10:12:00Z",
+              "notice_kind": "connector",
+              "text": {
+                "source": "harness",
+                "text": "Notion changed its tools since you approved them. It is held back until you review it.",
+                "cut": false,
+                "unseen": []
+              },
+              "needs_you": true,
+              "to_phone": true,
+              "out_id": "out_made_up_2"
+            },
+            {
+              "id": "ntc_made_up_3",
+              "at": "2026-12-08T16:40:00Z",
+              "notice_kind": "improvement",
+              "text": {
+                "source": "harness",
+                "text": "The new skill \"summarise release notes\" finished its trial on real jobs and is ready for you to look at.",
+                "cut": false,
+                "unseen": []
+              },
+              "needs_you": true,
+              "to_phone": true,
+              "out_id": "out_made_up_3"
+            },
+            {
+              "id": "ntc_made_up_4",
+              "at": "2026-12-07T09:00:00Z",
+              "notice_kind": "jobs_file",
+              "text": {
+                "source": "harness",
+                "text": "bills-reminder, due 09:00: not run, because its check could not be read.",
+                "cut": false,
+                "unseen": []
+              },
+              "needs_you": false,
+              "to_phone": false,
+              "out_id": "out_made_up_4"
+            },
+            {
+              "id": "ntc_made_up_5",
+              "at": "2026-12-06T22:05:00Z",
+              "notice_kind": "program_down",
+              "text": {
+                "source": "harness",
+                "text": "The trace viewer is not answering.",
+                "cut": false,
+                "unseen": []
+              },
+              "needs_you": false,
+              "to_phone": false,
+              "out_id": "out_made_up_5"
+            },
+            {
+              "id": "ntc_made_up_6",
+              "at": "2026-12-05T02:00:00Z",
+              "notice_kind": "program_down",
+              "text": {
+                "source": "harness",
+                "text": "tidy-downloads, due 02:00: not run, because the model on this Mac is not answering.",
+                "cut": false,
+                "unseen": []
+              },
+              "needs_you": true,
+              "to_phone": true,
+              "out_id": "out_made_up_6"
+            },
+            {
+              "id": "ntc_made_up_7",
+              "at": "2026-12-03T09:00:00Z",
+              "notice_kind": "jobs_file",
+              "text": {
+                "source": "harness",
+                "text": "The jobs file has a problem, so the last good version stays in force.",
+                "cut": false,
+                "unseen": []
+              },
+              "needs_you": false,
+              "to_phone": false,
+              "out_id": "out_made_up_7"
+            }
+          ],
+          "next": null
+        }
+      }
     }
   ]
 }
