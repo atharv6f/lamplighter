@@ -1,0 +1,261 @@
+// The page of versions: every stored set-up of Lamplighter, the one in use
+// and since when, the one going back puts in use, the owner's draft and
+// putting it in use, and what differs between any two. Going back and
+// putting the draft in use change how every later run behaves, so both take
+// the strong confirmation.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// The page of versions.
+struct ConfigsPage: View {
+    let context: ScreenContext
+    @State private var acts: ConfigsActs
+    /// The two versions the owner picked, or nil for the first pair.
+    @State private var from: String?
+    @State private var to: String?
+
+    /// The route's view line. A new source gets a page of its own, since its
+    /// act runner is another.
+    static let line = ViewLine(route: .configs) { _, _, context in
+        AnyView(ConfigsPage(context: context).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext) {
+        self.context = context
+        _acts = State(initialValue: ConfigsActs(context.acts))
+    }
+
+    var body: some View {
+        let loader = context.source.loader
+        let picked: (from: String, to: String)? =
+            if let from, let to { (from, to) } else { nil }
+        let state = configsState(
+            loader.state(Calls.configList, ConfigListParams()), pair: picked,
+            diff: { loader.state(Calls.configDiff, ConfigDiffParams(from: $0, to: $1)) },
+            zone: context.zone)
+        let compared: ConfigDiffParams? =
+            if case .shown(let page) = state.page, let compare = page.compare {
+                ConfigDiffParams(from: compare.from, to: compare.to)
+            } else {
+                nil
+            }
+        PlacePage(
+            SkillsWords.versions,
+            back: {
+                SkillsBack(
+                    words: SkillsWords.improvement, route: .improvement,
+                    navigation: context.navigation)
+            },
+            lead: { Phrase(SkillsWords.versionsLead, .lead) }
+        ) {
+            SkillsShown(read: state.page, tryAgain: tryAgain) { page in
+                ConfigsParts(page: page, acts: acts, context: context) { from, to in
+                    self.from = from
+                    self.to = to
+                }
+            }
+        }
+        .holdingRead(Calls.configList, ConfigListParams(), in: loader)
+        .task(id: compared) {
+            if let compared { await loader.holdUntilCancelled(Calls.configDiff, compared) }
+        }
+        // Nothing is confirmed, or sent again, on a page the owner left.
+        .onDisappear { acts.leave() }
+    }
+
+    private func tryAgain() {
+        let loader = context.source.loader
+        Task { await loader.tryAgain(Calls.configList, ConfigListParams()) }
+    }
+}
+
+/// The page's acts. The reader has none.
+@MainActor private final class ConfigsActs {
+    let goBack: ActControl<ImprovementGoBackParams, ImprovementGoBackReturns>?
+    let useDraft: ActControl<ConfigUseDraftParams, ConfigUseDraftReturns>?
+
+    init(_ acts: ActRunner?) {
+        goBack = acts?.control(for: Calls.improvementGoBack)
+        useDraft = acts?.control(for: Calls.configUseDraft)
+    }
+
+    func leave() {
+        goBack?.leave()
+        useDraft?.leave()
+    }
+}
+
+/// The page's parts once its read is in.
+private struct ConfigsParts: View {
+    let page: ConfigsShown
+    let acts: ConfigsActs
+    let context: ScreenContext
+    let pick: (String, String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            RowList {
+                ForEach(Array(page.rows.enumerated()), id: \.offset) { _, row in
+                    ConfigsRowView(row: row, goBack: acts.goBack, context: context)
+                }
+            }
+            if let goBack = acts.goBack,
+                let to = page.rows.first(where: { $0.control == .goBack })?.id
+            {
+                SkillsActAfter(control: goBack, zone: context.zone) {
+                    Task { await goBack.press(ImprovementGoBackParams(to: to)) }
+                }
+            }
+        }
+        if let draft = page.draft {
+            ConfigsDraftGroup(draft: draft, useDraft: acts.useDraft, zone: context.zone)
+        }
+        if let compare = page.compare {
+            ConfigsCompareView(compare: compare, pick: pick)
+        }
+    }
+}
+
+/// A version's row: its id, where it stands, and what stands at its right.
+private struct ConfigsRowView: View {
+    let row: ConfigsRow
+    let goBack: ActControl<ImprovementGoBackParams, ImprovementGoBackReturns>?
+    let context: ScreenContext
+
+    var body: some View {
+        ListRow(
+            title: { RecordTextView(RecordText(row.id.rawValue, look: .mono), role: .itemTitle) },
+            detail: { Phrase(row.detail, .itemDetail) },
+            trailing: { control })
+    }
+
+    @ViewBuilder private var control: some View {
+        switch row.control {
+        case .inUse: Phrase(SkillsWords.inUse, .said)
+        case .look:
+            if context.opens(.candidate(row.id)) {
+                TextLink(SkillsWords.look) { context.navigation.open(.candidate(row.id)) }
+            }
+        case .goBack:
+            if let goBack {
+                ActButton(
+                    SkillsWords.goBack, kind: .line, height: .small,
+                    state: skillsButtonState(goBack)
+                ) {
+                    Task { await goBack.press(ImprovementGoBackParams(to: row.id)) }
+                }
+            }
+        case .none: EmptyView()
+        }
+    }
+}
+
+/// The owner's draft: why it cannot be put in use, or the press that puts
+/// it in use.
+private struct ConfigsDraftGroup: View {
+    let draft: ConfigsDraft
+    let useDraft: ActControl<ConfigUseDraftParams, ConfigUseDraftReturns>?
+    let zone: DrawingZone
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsGroup {
+                SettingsRow(
+                    title: { Phrase(SkillsWords.yourDraft, .itemTitle) },
+                    detail: {
+                        Phrase(SkillsWords.yourDraftRow, .itemDetail)
+                        if let problem = draft.problem {
+                            MarkedTextView(
+                                problem, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
+                        }
+                    },
+                    control: {
+                        if let useDraft, let hash = draft.hash, draft.problem == nil {
+                            ActButton(
+                                SkillsWords.putIntoUse, kind: .line, height: .small,
+                                state: skillsButtonState(useDraft)
+                            ) {
+                                Task { await useDraft.press(ConfigUseDraftParams(draftHash: hash)) }
+                            }
+                        }
+                    })
+            }
+            if let useDraft, let hash = draft.hash {
+                SkillsActAfter(control: useDraft, zone: zone) {
+                    Task { await useDraft.press(ConfigUseDraftParams(draftHash: hash)) }
+                }
+            }
+        }
+    }
+}
+
+/// The two versions compared, each picked from a menu, and each part that
+/// differs between them, line by line.
+private struct ConfigsCompareView: View {
+    let compare: ConfigsCompare
+    let pick: (String, String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Phrase(SkillsWords.whatDiffers, .label)
+                ConfigsChoice(picked: compare.from, choices: compare.choices) {
+                    pick($0, compare.to)
+                }
+                Phrase(SkillsWords.and, .label)
+                ConfigsChoice(picked: compare.to, choices: compare.choices) {
+                    pick(compare.from, $0)
+                }
+            }
+            SkillsShown(read: compare.parts, tryAgain: {}) { parts in
+                if parts.isEmpty {
+                    Phrase(SkillsWords.nothingDiffers, .note)
+                } else {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                        VStack(alignment: .leading, spacing: 10) {
+                            SkillsTargetTitle(kind: part.surface, target: part.target, role: .label)
+                            CodeBox {
+                                ForEach(Array(part.lines.enumerated()), id: \.offset) { _, line in
+                                    SkillsChangeLine(line: line)
+                                }
+                            }
+                            if part.loosens { Phrase(SkillsWords.loosens, .note) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One side of the comparison: a version's id, or the draft, as a menu of
+/// every choice.
+private struct ConfigsChoice: View {
+    let picked: String
+    let choices: [String]
+    let pick: (String) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(choices, id: \.self) { choice in
+                Button(action: { pick(choice) }) { name(choice) }
+            }
+        } label: {
+            name(picked)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    @ViewBuilder private func name(_ choice: String) -> some View {
+        if choice == configsDraftName {
+            Phrase(SkillsWords.draft, .itemTitle)
+        } else {
+            RecordTextView(RecordText(choice, look: .mono), role: .itemTitle)
+        }
+    }
+}

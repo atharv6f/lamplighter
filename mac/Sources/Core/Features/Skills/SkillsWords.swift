@@ -56,6 +56,40 @@ public enum SkillsWords {
     public static let hoursAMonth: AppWords = "Hours a month"
     /// What the field of hours takes.
     public static let hoursRule: AppWords = "A whole number of hours, from 1."
+    /// What the page of versions says under its title.
+    public static let versionsLead: AppWords =
+        "A version is one complete, stored set-up of how Lamplighter behaves: its instructions, skills, models and rules. The code calls it a config. Its name is worked out from its contents, so it is the same on any Mac."
+    /// The row of the owner's draft.
+    public static let yourDraft: AppWords = "Your draft"
+    /// What the draft's row says.
+    public static let yourDraftRow: AppWords =
+        "Your own edits to the settings and instructions. They differ from the version in use."
+    /// The press that puts the draft in use.
+    public static let putIntoUse: AppWords = "Put into use"
+    /// The version in use, at the right of its row.
+    public static let inUse: AppWords = "In use"
+    /// The draft, as a side of a comparison.
+    public static let draft: AppWords = "Your draft"
+    /// The words around the two versions compared.
+    public static let whatDiffers: AppWords = "What differs between"
+    /// Between the two versions compared.
+    public static let and: AppWords = "and"
+    /// Two versions with nothing between them.
+    public static let nothingDiffers: AppWords = "Nothing differs between these two."
+    /// A part where the second allows what the first did not.
+    public static let loosens: AppWords = "The second allows something the first did not."
+    /// What the page of experiments says under its title.
+    public static let experimentsLead: AppWords =
+        "Every run on the practice tasks and every decision, in the order it happened. The list only grows. This is the evidence a change is kept on."
+    /// Under the book of experiments.
+    public static let experimentsFoot: AppWords =
+        "The rule that decides is fixed before a run. A change that does nothing is kept about once in twenty."
+    /// An opened experiment that changed no task.
+    public static let noTaskChanged: AppWords = "No task's result changed."
+    /// A task's result before and after.
+    public static let before: AppWords = "Before"
+    /// A task's result after.
+    public static let after: AppWords = "after"
     /// A promotion that waits for the owner, beside its dot.
     public static let waitsForYou: AppWords = "Waits for you"
 
@@ -93,6 +127,13 @@ public enum SkillsWords {
         .instructions: "The standing instructions",
         .settings: "A setting",
     ])
+
+    /// The gate's outcome in the book of experiments.
+    public static let experimentOutcome: [String: AppWords] = [
+        "keep": "Kept by the gate",
+        "reject": "Rejected by the gate",
+        "inconclusive": "Not clear",
+    ]
 
     /// Why a stage of a trial was not within its limits, or why a candidate
     /// was withdrawn by the rollout: the report's own reasons.

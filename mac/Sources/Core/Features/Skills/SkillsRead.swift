@@ -11,6 +11,17 @@ public enum SkillsRead<Shown: Sendable & Equatable>: Sendable, Equatable {
     case shown(Shown)
 }
 
+/// The page's state from one read: loading until it is loaded, then built.
+func skillsRead<Answer, Shown>(
+    _ read: ReadState<Answer>, _ build: (Answer) -> Shown
+) -> SkillsRead<Shown> {
+    switch read {
+    case .notAsked, .loading: .loading
+    case .failed(let failure): .failed(failure)
+    case .loaded(let answer): .shown(build(answer))
+    }
+}
+
 /// The page's state from two reads it needs both of. A failure of either is
 /// shown, the first's before the second's.
 func skillsRead<First, Second, Shown>(
