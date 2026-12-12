@@ -69,7 +69,7 @@ func skillsChangedLines(from before: MarkedText, to after: MarkedText) -> [Skill
     for i in stride(from: old.count - 1, through: 0, by: -1) {
         for j in stride(from: new.count - 1, through: 0, by: -1) {
             shared[i][j] =
-                old[i] == new[j]
+                skillsSameLine(old[i], new[j])
                 ? shared[i + 1][j + 1] + 1 : max(shared[i + 1][j], shared[i][j + 1])
         }
     }
@@ -77,7 +77,7 @@ func skillsChangedLines(from before: MarkedText, to after: MarkedText) -> [Skill
     var i = 0
     var j = 0
     while i < old.count || j < new.count {
-        if i < old.count, j < new.count, old[i] == new[j] {
+        if i < old.count, j < new.count, skillsSameLine(old[i], new[j]) {
             lines.append(SkillsLine(mark: .same, text: new[j]))
             i += 1
             j += 1
@@ -91,4 +91,11 @@ func skillsChangedLines(from before: MarkedText, to after: MarkedText) -> [Skill
         }
     }
     return lines
+}
+
+/// Whether two lines read the same: the same characters, with the same ones
+/// hidden. Who wrote them is left out, since a change the agent suggests to
+/// the owner's own skill keeps every line it did not touch.
+private func skillsSameLine(_ old: MarkedText, _ new: MarkedText) -> Bool {
+    old.text == new.text && old.unseen == new.unseen
 }

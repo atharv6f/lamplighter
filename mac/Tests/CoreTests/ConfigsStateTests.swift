@@ -28,11 +28,25 @@ private let configs = [
     config("cfg-before", since: "2026-11-01T09:00:00Z", candidate: true),
 ]
 
+/// The loop as `improvement.get` answers it, naming the way back.
+private func loop(goBackTo: String?) -> ImprovementGetReturns {
+    ImprovementGetReturns(
+        active: ConfigId(rawValue: "cfg-now"), goBackTo: goBackTo.map { ConfigId(rawValue: $0) },
+        limits: LoopLimits(
+            monthCost: 20_000_000, monthSpent: 0, heldOutUses: 4, heldOutUsed: 0,
+            onlyIdleOnPower: false),
+        wait: WaitRule(on: false, afterPromotions: 10, hours: 48, streak: 3), moves: [],
+        rev: Rev(rawValue: "i"), atPos: 2)
+}
+
 private func shown(
-    _ list: ConfigListReturns, pair: (from: String, to: String)? = nil,
+    _ list: ConfigListReturns, goBackTo: String? = "cfg-before",
+    pair: (from: String, to: String)? = nil,
     diff: @escaping (String, String) -> ReadState<ConfigDiffReturns> = { _, _ in .loading }
 ) throws -> ConfigsShown {
-    let state = configsState(.loaded(list), pair: pair, diff: diff, zone: skillsLondon)
+    let state = configsState(
+        .loaded(list), improvement: .loaded(loop(goBackTo: goBackTo)), pair: pair, diff: diff,
+        zone: skillsLondon)
     guard case .shown(let shown) = state.page else {
         Issue.record("the page is not shown: \(state)")
         throw CancellationError()
@@ -40,9 +54,30 @@ private func shown(
     return shown
 }
 
-@Test func goingBackSkipsAVersionOutOfUseAndOneOnTrialButNotAnEarlierChange() {
-    #expect(configsGoBackTarget(configs) == ConfigId(rawValue: "cfg-before"))
-    #expect(configsGoBackTarget([config("cfg-alone", inUse: true)]) == nil)
+@Test func goingBackIsOfferedOnTheVersionTheServiceNamesOnly() throws {
+    // Two earlier versions: the service names the older one.
+    let earlier = [
+        config("cfg-now", inUse: true, since: "2026-11-23T09:00:00Z"),
+        config("cfg-mid", since: "2026-11-10T09:00:00Z"),
+        config("cfg-before", since: "2026-11-01T09:00:00Z"),
+    ]
+    let list = ConfigListReturns(configs: earlier, draftDiffers: false, atPos: 2)
+    let named = try shown(list, goBackTo: "cfg-before")
+    #expect(named.rows.map(\.control) == [.inUse, .none, .goBack])
+    let none = try shown(list, goBackTo: nil)
+    #expect(none.rows.map(\.control) == [.inUse, .none, .none])
+}
+
+@Test func thePageWaitsForTheLoopAndShowsItsFailure() {
+    let list = ReadState<ConfigListReturns>.loaded(
+        ConfigListReturns(configs: configs, draftDiffers: false, atPos: 2))
+    let waiting = configsState(
+        list, improvement: .loading, pair: nil, diff: { _, _ in .loading }, zone: skillsLondon)
+    #expect(waiting.page == .loading)
+    let failed = configsState(
+        list, improvement: .failed(.notReadable), pair: nil, diff: { _, _ in .loading },
+        zone: skillsLondon)
+    #expect(failed.page == .failed(.notReadable))
 }
 
 @Test func eachRowSaysWhereItStandsAndWhatStandsAtItsRight() throws {

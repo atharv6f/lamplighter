@@ -77,15 +77,17 @@ public struct ConfigsPart: Sendable, Equatable {
     public let loosens: Bool
 }
 
-/// The page from its reads. `pair` is the two versions the owner picked, or
-/// nil for the version before the one in use, and the one in use.
+/// The page from its reads. `improvement` names the version going back puts
+/// in use, as the service works it out. `pair` is the two versions the owner
+/// picked, or nil for that version and the one in use.
 public func configsState(
-    _ list: ReadState<ConfigListReturns>, pair: (from: String, to: String)?,
+    _ list: ReadState<ConfigListReturns>, improvement: ReadState<ImprovementGetReturns>,
+    pair: (from: String, to: String)?,
     diff: (String, String) -> ReadState<ConfigDiffReturns>, zone: DrawingZone
 ) -> ConfigsState {
     ConfigsState(
-        page: skillsRead(list) { answer in
-            let back = configsGoBackTarget(answer.configs)
+        page: skillsRead(list, improvement) { answer, loop in
+            let back = loop.goBackTo
             let compared = pair ?? configsFirstPair(answer.configs, goBack: back)
             return ConfigsShown(
                 rows: answer.configs.map { configsRow($0, goBack: back, zone: zone) },
@@ -103,14 +105,6 @@ public func configsState(
 
 /// What `config.diff` calls the owner's draft.
 public let configsDraftName = "draft"
-
-/// The version going back puts in use: the newest one that was in use
-/// before the one in use and is not out of use for good. A change still
-/// being tried was never in use, so it has no time since.
-func configsGoBackTarget(_ configs: [StoredConfig]) -> ConfigId? {
-    guard let current = configs.firstIndex(where: \.inUse) else { return nil }
-    return configs[(current + 1)...].first { !$0.outOfUse && $0.since != nil }?.id
-}
 
 /// The pair compared at first: the version going back would put in use, and
 /// the one in use. Nil with nothing to compare.
