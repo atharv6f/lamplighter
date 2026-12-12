@@ -61,7 +61,7 @@ struct SkillsActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: 
 }
 
 /// Whether a control's act is on its way, as its button draws it.
-func skillsButtonState<Params, Returns>(_ control: ActControl<Params, Returns>?)
+@MainActor func skillsButtonState<Params, Returns>(_ control: ActControl<Params, Returns>?)
     -> ActButtonState
 {
     control?.state.isAtAnEnd == false ? .sending : .ready
