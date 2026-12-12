@@ -32,15 +32,37 @@ public struct SkillShown: Sendable, Equatable {
     public let goBackTo: Rev?
     /// The mark of the text as the page shows it, which an edit carries.
     public let skillRev: Rev
+    /// Whether an edit may start from the text: not when only its start
+    /// came, since saving would put the start in place of the whole.
+    public let mayEdit: Bool
 }
 
-/// The page from its read. `savedAt` is when the owner's save of this page
-/// was done, or nil when the page has not saved.
+/// The owner's save of this page: when it was done, and the mark of the
+/// text it saved.
+public struct SkillSaved: Sendable, Equatable {
+    /// When the save was done.
+    public let at: Date
+    /// The mark the save answered with.
+    public let skillRev: Rev
+
+    /// The save from its time and its mark.
+    public init(at: Date, skillRev: Rev) {
+        self.at = at
+        self.skillRev = skillRev
+    }
+}
+
+/// The page from its read. `saved` is the owner's save of this page, or nil
+/// when the page has not saved. The save is said, and the earlier text
+/// offered back, only while the answer holds the text the save made: an
+/// answer from before it names another earlier text, and one from after a
+/// later change marks lines against the wrong one.
 public func skillPageState(
-    _ read: ReadState<SkillGetReturns>, savedAt: Date?, zone: DrawingZone
+    _ read: ReadState<SkillGetReturns>, saved: SkillSaved?, zone: DrawingZone
 ) -> SkillPageState {
     SkillPageState(
         skill: skillsRead(read) { answer in
+            let savedAt = saved.flatMap { $0.skillRev == answer.skill.skillRev ? $0.at : nil }
             let earlier = answer.versions.first
             return SkillShown(
                 name: answer.skill.name,
@@ -52,7 +74,8 @@ public func skillPageState(
                     skillSavedWords(at: $0, hasEarlier: earlier != nil, zone: zone)
                 },
                 goBackTo: savedAt == nil ? nil : earlier?.skillRev,
-                skillRev: answer.skill.skillRev)
+                skillRev: answer.skill.skillRev,
+                mayEdit: !answer.text.cut)
         })
 }
 

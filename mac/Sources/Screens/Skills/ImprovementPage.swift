@@ -239,14 +239,16 @@ private struct ImprovementHoursForm: View {
             Phrase(SkillsWords.hoursRule, .note)
             SkillsActAfter(control: set, zone: zone) { save() }
         }
+        // Done however the act got there: at once, after its card, or by
+        // "Try again".
+        .onChange(of: set.state == .done) { _, isDone in
+            if isDone { done() }
+        }
     }
 
     private func save() {
         guard let number else { return }
-        Task {
-            await set.press(ImprovementSetParams(machineHours: number))
-            if set.state == .done { done() }
-        }
+        Task { await set.press(ImprovementSetParams(machineHours: number)) }
     }
 }
 

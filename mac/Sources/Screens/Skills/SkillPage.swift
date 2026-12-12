@@ -3,7 +3,8 @@
 // a chat with the skill named. "Edit" turns the page into the skill's form;
 // once saved, the page says so, marks what changed and offers the earlier
 // text back. Which of these the page shows is the view's own, so a picture
-// takes it from its fixture's `skills.editing` and `skills.saved_at`.
+// takes it from its fixture's `skills.editing`, `skills.saved_at` and
+// `skills.saved_rev`.
 
 import Core
 import Design
@@ -17,7 +18,7 @@ struct SkillPage: View {
     let name: SkillName
     let context: ScreenContext
     @State private var editing: Bool
-    @State private var savedAt: Date?
+    @State private var saved: SkillSaved?
     @State private var start: SkillChatStart
     @State private var goBack: ActControl<SkillGoBackParams, SkillGoBackReturns>?
     /// The form of the edit, made from the skill as the page showed it when
@@ -37,7 +38,7 @@ struct SkillPage: View {
         self.name = name
         self.context = context
         _editing = State(initialValue: context.local["skills.editing"] == .bool(true))
-        _savedAt = State(initialValue: skillsLocalDate(context.local["skills.saved_at"]))
+        _saved = State(initialValue: skillsLocalSave(context.local))
         _start = State(
             initialValue: SkillChatStart(
                 skill: name, acts: context.acts, navigation: context.navigation))
@@ -48,13 +49,13 @@ struct SkillPage: View {
         let loader = context.source.loader
         let params = SkillGetParams(name: name)
         let state = skillPageState(
-            loader.state(Calls.skillGet, params), savedAt: savedAt, zone: context.zone)
+            loader.state(Calls.skillGet, params), saved: saved, zone: context.zone)
         Group {
             if editing, case .shown(let skill) = state.skill {
                 SkillEditPage(
                     form: forms.form(editing: skill, with: context.acts), context: context,
-                    saved: {
-                        savedAt = context.now()
+                    saved: { skillRev in
+                        saved = SkillSaved(at: context.now(), skillRev: skillRev)
                         forms.form = nil
                         editing = false
                     },
@@ -84,10 +85,10 @@ struct SkillPage: View {
             },
             action: {
                 // The reader's page draws its controls too, turned off.
-                if case .shown = state.skill {
+                if case .shown(let skill) = state.skill {
                     Button(action: { editing = true }) { Text(verbatim: SkillsWords.edit.text) }
                         .buttonStyle(.canvas(.line))
-                        .disabled(context.acts == nil)
+                        .disabled(context.acts == nil || !skill.mayEdit)
                 }
             },
             lead: {
@@ -142,10 +143,14 @@ private struct SkillPageId: Hashable {
     }
 }
 
-/// A time a fixture writes for what only the view holds.
-private func skillsLocalDate(_ value: Json?) -> Date? {
-    guard case .string(let text) = value else { return nil }
-    return ISO8601DateFormatter().date(from: text)
+/// A save a fixture writes for what only the view holds: its time and its
+/// mark.
+private func skillsLocalSave(_ local: [String: Json]) -> SkillSaved? {
+    guard case .string(let time) = local["skills.saved_at"],
+        case .string(let rev) = local["skills.saved_rev"],
+        let at = ISO8601DateFormatter().date(from: time)
+    else { return nil }
+    return SkillSaved(at: at, skillRev: Rev(rawValue: rev))
 }
 
 /// After a save: what the page says about it, and the press that puts the

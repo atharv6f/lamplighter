@@ -19,7 +19,7 @@ private func shownSkill() -> SkillShown {
         name: SkillName(rawValue: "invoice-names"),
         description: modelText("How to name an invoice file."), lines: [],
         note: "Written by Lamplighter.", text: modelText("Name the file by its date."),
-        saved: nil, goBackTo: nil, skillRev: Rev(rawValue: "rev-shown"))
+        saved: nil, goBackTo: nil, skillRev: Rev(rawValue: "rev-shown"), mayEdit: true)
 }
 
 @Test func aNameIsSmallLettersDigitsAndHyphensUpTo64() {

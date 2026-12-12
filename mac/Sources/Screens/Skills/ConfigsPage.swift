@@ -34,7 +34,8 @@ struct ConfigsPage: View {
         let picked: (from: String, to: String)? =
             if let from, let to { (from, to) } else { nil }
         let state = configsState(
-            loader.state(Calls.configList, ConfigListParams()), pair: picked,
+            loader.state(Calls.configList, ConfigListParams()),
+            improvement: loader.state(Calls.improvementGet, ImprovementGetParams()), pair: picked,
             diff: { loader.state(Calls.configDiff, ConfigDiffParams(from: $0, to: $1)) },
             zone: context.zone)
         let compared: ConfigDiffParams? =
@@ -53,13 +54,15 @@ struct ConfigsPage: View {
             lead: { Phrase(SkillsWords.versionsLead, .lead) }
         ) {
             SkillsShown(read: state.page, tryAgain: tryAgain) { page in
-                ConfigsParts(page: page, acts: acts, context: context) { from, to in
+                ConfigsParts(page: page, acts: acts, context: context, retryDiff: retryDiff) {
+                    from, to in
                     self.from = from
                     self.to = to
                 }
             }
         }
         .holdingRead(Calls.configList, ConfigListParams(), in: loader)
+        .holdingRead(Calls.improvementGet, ImprovementGetParams(), in: loader)
         .task(id: compared) {
             if let compared { await loader.holdUntilCancelled(Calls.configDiff, compared) }
         }
@@ -67,9 +70,19 @@ struct ConfigsPage: View {
         .onDisappear { acts.leave() }
     }
 
+    /// Reads the two versions compared again, after their read failed.
+    private func retryDiff(_ compare: ConfigsCompare) {
+        let loader = context.source.loader
+        let params = ConfigDiffParams(from: compare.from, to: compare.to)
+        Task { await loader.tryAgain(Calls.configDiff, params) }
+    }
+
     private func tryAgain() {
         let loader = context.source.loader
-        Task { await loader.tryAgain(Calls.configList, ConfigListParams()) }
+        Task {
+            await loader.tryAgain(Calls.configList, ConfigListParams())
+            await loader.tryAgain(Calls.improvementGet, ImprovementGetParams())
+        }
     }
 }
 
@@ -94,6 +107,7 @@ private struct ConfigsParts: View {
     let page: ConfigsShown
     let acts: ConfigsActs
     let context: ScreenContext
+    let retryDiff: (ConfigsCompare) -> Void
     let pick: (String, String) -> Void
 
     var body: some View {
@@ -115,7 +129,7 @@ private struct ConfigsParts: View {
             ConfigsDraftGroup(draft: draft, useDraft: acts.useDraft, zone: context.zone)
         }
         if let compare = page.compare {
-            ConfigsCompareView(compare: compare, pick: pick)
+            ConfigsCompareView(compare: compare, tryAgain: { retryDiff(compare) }, pick: pick)
         }
     }
 }
@@ -143,7 +157,7 @@ private struct ConfigsRowView: View {
         case .goBack:
             // Drawn for the reader too, off, so the row keeps its shape.
             ActButton(
-                SkillsWords.goBack, kind: .line, height: .small,
+                SkillsWords.goBackWithTouchID, kind: .line, height: .small,
                 state: skillsButtonState(goBack)
             ) {
                 Task { await goBack?.press(ImprovementGoBackParams(to: row.id)) }
@@ -200,6 +214,7 @@ private struct ConfigsDraftGroup: View {
 /// differs between them, line by line.
 private struct ConfigsCompareView: View {
     let compare: ConfigsCompare
+    let tryAgain: () -> Void
     let pick: (String, String) -> Void
 
     var body: some View {
@@ -214,7 +229,7 @@ private struct ConfigsCompareView: View {
                     pick(compare.from, $0)
                 }
             }
-            SkillsShown(read: compare.parts, tryAgain: {}) { parts in
+            SkillsShown(read: compare.parts, tryAgain: tryAgain) { parts in
                 if parts.isEmpty {
                     Phrase(SkillsWords.nothingDiffers, .note)
                 } else {

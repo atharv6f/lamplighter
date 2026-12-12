@@ -46,6 +46,8 @@ public enum SkillsWords {
     public static let look: AppWords = "Look"
     /// The press that goes back from the version in use.
     public static let goBack: AppWords = "Go back"
+    /// The same press on the page of versions, as the canvas words it.
+    public static let goBackWithTouchID: AppWords = "Go back, with Touch ID"
     /// The press that changes a limit.
     public static let change: AppWords = "Change"
     /// The press that saves a form.

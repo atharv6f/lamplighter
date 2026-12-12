@@ -399,6 +399,7 @@
     }
   ],
   "local": {
-    "skills.saved_at": "2026-12-09T14:20:00Z"
+    "skills.saved_at": "2026-12-09T14:20:00Z",
+    "skills.saved_rev": "rev_made_up_invoice-names"
   }
 }
