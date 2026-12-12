@@ -7,6 +7,9 @@ import Words
 public enum RuleTryWords {
     /// The page's title.
     public static let title: AppWords = "Try a rule"
+    /// On the page opened with no rule to try.
+    public static let noRule: AppWords =
+        "There is no rule to try. Add one from Permissions, with \"Add a rule\"."
     /// The rule's label.
     public static let theRule: AppWords = "The rule"
     /// The label over the counts, with how many questions were looked at.

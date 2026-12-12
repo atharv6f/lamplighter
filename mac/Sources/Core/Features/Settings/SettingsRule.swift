@@ -30,7 +30,7 @@ public struct SettingsRuleTried: Sendable, Hashable {
 extension SettingsRuleTried {
     /// A rule the service offered, to try as it was offered. Nil for one
     /// that matches by none of the three, which the app cannot draw.
-    init?(offered rule: Rule) {
+    public init?(offered rule: Rule) {
         guard let match = SettingsRuleMatch(rule) else { return nil }
         self.init(id: rule.id, decision: rule.decision, match: match)
     }
