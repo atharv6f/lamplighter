@@ -183,3 +183,18 @@ private func line(_ line: JobsLine) -> String {
     #expect(facts.used == "Used 9 steps and 48 seconds, and no money")
     #expect(facts.refused == "It would have made 1 change or outward action, and it was refused.")
 }
+
+@MainActor @Test func theLimitsPictureSetsEachLimitBesideTheMostARunUsed() throws {
+    let fixture = try screenFixture("JobUse")
+    #expect(fixture.local["jobs.edit_part"] == .string("limits"))
+    let frame = fixture.pictureFrame()
+    let read = JobUseParams(job: JobId(rawValue: "release-watch"))
+    guard case .loaded(let use) = frame.source.loader.state(Calls.jobUse, read) else {
+        Issue.record("The picture has no record of use")
+        return
+    }
+    let facts = jobUseFacts(use)
+    #expect(facts.steps == "Its largest run used 9")
+    #expect(facts.fitted == JobLimits(steps: 15, seconds: 120, cost: 50_000))
+    #expect(try screenFixture("JobMore").local["jobs.edit_part"] == .string("more"))
+}

@@ -113,7 +113,10 @@ struct JobFormFields<Safeguards: View>: View {
                 title: { title(JobFormWords.ifMissed) },
                 detail: { title(JobFormWords.ifMissedDetail) }
             ) {
-                JobFormPick(value: $flow.values.catchUpHours, choices: jobsCatchUpChoices)
+                JobFormPick(
+                    value: $flow.values.catchUpHours,
+                    choices: jobsChoices(
+                        jobsCatchUpChoices, holding: flow.values.catchUpHours, words: jobsCatchUp))
             }
         }
         SettingsGroup(JobFormWords.theReply) {
@@ -242,7 +245,7 @@ private struct JobFormScheduleControl: View {
 }
 
 /// A pick that opens its list of choices.
-private struct JobFormPick<Value: Sendable & Equatable>: View {
+struct JobFormPick<Value: Sendable & Equatable>: View {
     @Binding var value: Value
     let choices: [JobsChoice<Value>]
 

@@ -82,7 +82,7 @@ func jobsWordList(_ words: [AppWords]) -> AppWords {
 }
 
 /// The same list for lines: "07:30", "07:30 and 18:00".
-func jobsList(_ lines: [JobsLine]) -> JobsLine {
+public func jobsList(_ lines: [JobsLine]) -> JobsLine {
     guard let last = lines.last else { return JobsLine([]) }
     guard lines.count > 1 else { return last }
     return JobsLine.joined(Array(lines.dropLast()), separator: ", ") + " and " + last
