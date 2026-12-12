@@ -16,9 +16,8 @@ struct CandidatePage: View {
     let id: ConfigId
     let context: ScreenContext
     @State private var acts: CandidateActs
-    /// The change's whole text, once read, when the answer held only its
-    /// start.
-    @State private var whole: MarkedText?
+    /// The texts whole, once read, where the answer held only their start.
+    @State private var whole = CandidateWhole()
 
     /// The route's view line. A new source gets a page of its own, since its
     /// act runner is another.
@@ -42,8 +41,14 @@ struct CandidatePage: View {
         let state = candidateState(
             read, whole: whole, attention: source.store.attention, now: context.now(),
             zone: context.zone)
-        let cut: MarkedText? =
+        let cutAfter: MarkedText? =
             if case .loaded(let answer) = read, answer.after.cut { answer.after } else { nil }
+        let cutBefore: MarkedText? =
+            if case .loaded(let answer) = read, let before = answer.before, before.cut {
+                before
+            } else {
+                nil
+            }
         PlacePage(
             title: {
                 if case .shown(let page) = state.candidate {
@@ -70,7 +75,8 @@ struct CandidatePage: View {
         ) {
             SkillsShown(read: state.candidate, tryAgain: tryAgain) { page in
                 if let wait = page.wait {
-                    CandidateWaitBand(wait: wait, withdraw: { acts.pressWithdraw(page) })
+                    CandidateWaitBand(
+                        wait: wait, withdraw: acts.withdraw, press: { acts.pressWithdraw(page) })
                 }
                 CandidateChange(page: page)
                 if !page.evidence.isEmpty {
@@ -84,13 +90,17 @@ struct CandidatePage: View {
                     }
                 }
                 if let wanted = page.wanted { Phrase(wanted, .note) }
-                CandidatePresses(page: page, acts: acts, zone: context.zone)
+                CandidatePressRow(page: page, acts: acts, zone: context.zone)
             }
         }
         .holdingRead(Calls.candidateGet, params, in: source.loader)
-        .task(id: cut?.whole) {
-            guard let cut else { return }
-            whole = await candidateWholeChange(cut, from: source)
+        .task(id: cutAfter?.whole) {
+            guard let cutAfter else { return }
+            whole.after = await candidateWholeChange(cutAfter, from: source)
+        }
+        .task(id: cutBefore?.whole) {
+            guard let cutBefore else { return }
+            whole.before = await candidateWholeChange(cutBefore, from: source)
         }
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear { acts.leave() }
@@ -156,7 +166,8 @@ private struct CandidatePageId: Hashable {
 /// "Withdraw" beside it.
 private struct CandidateWaitBand: View {
     let wait: CandidateWait
-    let withdraw: () -> Void
+    let withdraw: ActControl<CandidateWithdrawParams, CandidateWithdrawReturns>?
+    let press: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
@@ -166,8 +177,10 @@ private struct CandidateWaitBand: View {
                 Phrase(wait.why, .itemDetail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: withdraw) { Text(verbatim: SkillsWords.withdraw.text) }
-                .buttonStyle(.canvas(.line))
+            ActButton(SkillsWords.withdraw, kind: .line, state: skillsButtonState(withdraw)) {
+                press()
+            }
+            .disabled(withdraw == nil)
         }
         .padding(.vertical, 18)
         .padding(.horizontal, 22)
@@ -198,7 +211,7 @@ private struct CandidateChange: View {
 
 /// The presses its stage allows, the note under them, and the lines after
 /// each act.
-private struct CandidatePresses: View {
+private struct CandidatePressRow: View {
     let page: CandidateShown
     let acts: CandidateActs
     let zone: DrawingZone

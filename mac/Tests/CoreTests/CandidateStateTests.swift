@@ -11,7 +11,7 @@ import Words
 @testable import Core
 
 private func shown(
-    _ answer: CandidateGetReturns = madeUpCandidateAnswer(), whole: MarkedText? = nil,
+    _ answer: CandidateGetReturns = madeUpCandidateAnswer(), whole: CandidateWhole = .init(),
     attention: [AttentionEntry] = []
 ) throws -> CandidateShown {
     let state = candidateState(
@@ -157,9 +157,25 @@ private func shown(
         start.changeNote
             == "2 lines. No character in it is hidden. A skill the agent writes for itself is 40 lines at most. Only its start could be read, so read the rest before you promote it."
     )
-    let whole = try shown(madeUpCandidateAnswer(after: cut), whole: releaseNotesText)
+    let whole = try shown(
+        madeUpCandidateAnswer(after: cut), whole: CandidateWhole(after: releaseNotesText))
     #expect(whole.change.count == 7)
     #expect(whole.change.allSatisfy { $0.mark == .added })
+}
+
+@Test func aCutVersionInUseIsComparedWholeOnceRead() throws {
+    let before = modelText("Keep this.\nOld line.", cut: true)
+    let wholeBefore = modelText("Keep this.\nOld line.\nKeep that.")
+    let after = modelText("Keep this.\nNew line.\nKeep that.")
+    let answer = madeUpCandidateAnswer(after: after, before: before)
+    let start = try shown(answer)
+    #expect(
+        start.changeNote.text.hasSuffix(
+            "Only the start of the version in use could be read, so the lines past it show as added."
+        ))
+    let whole = try shown(answer, whole: CandidateWhole(before: wholeBefore))
+    #expect(whole.change.map(\.mark) == [.same, .removed, .added, .same])
+    #expect(!whole.changeNote.text.contains("version in use could be read"))
 }
 
 @Test func hiddenCharactersAreSaidInTheNote() throws {
@@ -180,9 +196,9 @@ private func shown(
 
 @Test func aCandidateIsLoadingThenFailsAsItsReadDoes() {
     let loading = candidateState(
-        .loading, whole: nil, attention: [], now: skillsNow, zone: skillsLondon)
+        .loading, whole: .init(), attention: [], now: skillsNow, zone: skillsLondon)
     #expect(loading.candidate == .loading)
     let failed = candidateState(
-        .failed(.notReadable), whole: nil, attention: [], now: skillsNow, zone: skillsLondon)
+        .failed(.notReadable), whole: .init(), attention: [], now: skillsNow, zone: skillsLondon)
     #expect(failed.candidate == .failed(.notReadable))
 }

@@ -142,10 +142,10 @@ public enum SkillsWords {
 
     /// Starts a suggestion's trial.
     public static let tryIt: AppWords = "Try it"
-    /// Puts a suggestion in use.
-    public static let promote: AppWords = "Promote"
-    /// Puts a suggestion in use before the wait does.
-    public static let promoteNow: AppWords = "Promote now"
+    /// Puts a suggestion in use, as the canvas words it.
+    public static let promote: AppWords = "Promote, with Touch ID"
+    /// Puts a suggestion in use before the wait does, as the canvas words it.
+    public static let promoteNow: AppWords = "Promote now, with Touch ID"
     /// Takes a suggestion out of its trial.
     public static let withdraw: AppWords = "Withdraw"
     /// A promotion that waits for the owner, beside its dot.

@@ -83,11 +83,11 @@ public enum CandidatePresses: Sendable, Equatable {
     case none
 }
 
-/// The page from its read. `whole` is the change's whole text once read,
-/// when the answer held only its start. `attention` is the store's one list
+/// The page from its read. `whole` is the change's texts whole once read,
+/// where the answer held only their start. `attention` is the store's one list
 /// of what needs the owner, which says whether a promotion waits for them.
 public func candidateState(
-    _ read: ReadState<CandidateGetReturns>, whole: MarkedText?, attention: [AttentionEntry],
+    _ read: ReadState<CandidateGetReturns>, whole: CandidateWhole, attention: [AttentionEntry],
     now: Date, zone: DrawingZone
 ) -> CandidateState {
     CandidateState(
@@ -96,31 +96,31 @@ public func candidateState(
                 $0.kind == .candidateReady && $0.candidate == answer.candidate.id
             }
             return candidateShown(
-                answer, after: whole ?? answer.after, waitsForYou: waitsForYou, now: now,
-                zone: zone)
+                answer, before: whole.before ?? answer.before, after: whole.after ?? answer.after,
+                waitsForYou: waitsForYou, now: now, zone: zone)
         })
 }
 
 /// The page once the change's text is known as far as it can be read.
 private func candidateShown(
-    _ answer: CandidateGetReturns, after: MarkedText, waitsForYou: Bool, now: Date,
-    zone: DrawingZone
+    _ answer: CandidateGetReturns, before: MarkedText?, after: MarkedText, waitsForYou: Bool,
+    now: Date, zone: DrawingZone
 ) -> CandidateShown {
     let candidate = answer.candidate
     let presses = candidatePresses(candidate)
     return CandidateShown(
-        title: candidateTitle(candidate.surface, isNew: answer.before == nil),
+        title: candidateTitle(candidate.surface, isNew: before == nil),
         target: RecordText(candidate.target),
         proposed: candidateProposed(candidate, moves: answer.moves, now: now, zone: zone),
         reason: candidate.reason,
         lead: candidateLead(
             candidate, reports: answer.reports, waitsForYou: waitsForYou, now: now, zone: zone),
         wait: presses == .promoteNowOrWithdraw ? candidateWait(candidate, zone: zone) : nil,
-        changeLabel: answer.before == nil
+        changeLabel: before == nil
             ? "The exact change: one new file" : "The exact change, against the version in use",
-        change: answer.before.map { skillsChangedLines(from: $0, to: after) }
+        change: before.map { skillsChangedLines(from: $0, to: after) }
             ?? skillsAddedLines(after),
-        changeNote: candidateChangeNote(candidate, after: after),
+        changeNote: candidateChangeNote(candidate, before: before, after: after),
         evidence: answer.gate.map(candidateGateRow)
             + answer.reports.map { candidateReportRow($0, candidate: candidate) },
         wanted: candidateWanted(answer.reports),
@@ -211,7 +211,9 @@ private func candidateWait(_ candidate: Candidate, zone: DrawingZone) -> Candida
 
 /// "7 lines. No character in it is hidden." with the limit on a skill the
 /// agent wrote, and a word when only the start could be read.
-private func candidateChangeNote(_ candidate: Candidate, after: MarkedText) -> AppWords {
+private func candidateChangeNote(_ candidate: Candidate, before: MarkedText?, after: MarkedText)
+    -> AppWords
+{
     let count = skillsLines(of: after).count
     var parts: [AppWords] = [
         count == 1 ? "1 line." : countWords(count) + " lines.",
@@ -224,6 +226,11 @@ private func candidateChangeNote(_ candidate: Candidate, after: MarkedText) -> A
     }
     if after.cut {
         parts.append("Only its start could be read, so read the rest before you promote it.")
+    }
+    if before?.cut == true {
+        parts.append(
+            "Only the start of the version in use could be read, so the lines past it show as added."
+        )
     }
     return AppWords.joined(parts, separator: " ")
 }
@@ -309,7 +316,22 @@ private func candidateFoot(_ presses: CandidatePresses) -> AppWords? {
     }
 }
 
-/// The whole of a suggestion's change when the answer held only its start,
+/// A suggestion's two texts whole, where the answer held only their start
+/// and the rest has been read. Nil where nothing more was read.
+public struct CandidateWhole: Sendable, Equatable {
+    /// The version in use's text.
+    public var before: MarkedText?
+    /// The change's text.
+    public var after: MarkedText?
+
+    /// Nothing read yet.
+    public init(before: MarkedText? = nil, after: MarkedText? = nil) {
+        self.before = before
+        self.after = after
+    }
+}
+
+/// The whole of a suggestion's text when the answer held only its start,
 /// read through the source's link. Nil when it cannot be read whole.
 @MainActor public func candidateWholeChange(_ cut: MarkedText, from source: Source) async
     -> MarkedText?
