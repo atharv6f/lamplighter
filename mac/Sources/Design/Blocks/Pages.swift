@@ -14,6 +14,8 @@ public enum PageWidth: CGFloat, Sendable {
     case regular = 720
     /// A wider column, for a page that sets a table side by side.
     case wide = 820
+    /// The widest column, for a board that sets its columns side by side.
+    case board = 1120
 }
 
 /// A page outside the chat with only its content: the frame's room and

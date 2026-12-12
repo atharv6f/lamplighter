@@ -121,9 +121,19 @@ private func at(_ minute: Int) -> Json {
 @MainActor @Test func eachPageLightsItsRow() {
     let rows: [(Route, SideRow?)] = [
         (.home, .newChat), (.search, .search), (.status, .brand), (.notices, .brand),
-        (.settings(.privacy), .settings), (.jobForm, .place(.jobs)), (.audit, .place(.activity)),
-        (.memoryTest, .place(.memory)), (.experiments, .place(.skills)),
-        (.repos, .place(.connections)), (.machinery, .place(.developer)), (.menuBar, nil),
+        (
+            .runDetails(SessionId(rawValue: "s1"), RunId(rawValue: "r1")),
+            .chat(SessionId(rawValue: "s1"))
+        ),
+        (.keepHere, .brand), (.leaveSafeMode, .brand), (.settings(.privacy), .settings),
+        (.settings(.secretAdd(name: "github_token")), .settings),
+        (.jobForm(draft: nil), .place(.jobs)), (.jobForm(draft: "made-up-draft"), .place(.jobs)),
+        (.audit, .place(.activity)), (.memoryTest, .place(.memory)),
+        (.experiments, .place(.skills)), (.candidate(ConfigId(rawValue: "c1")), .place(.skills)),
+        (.repos, .place(.connections)), (.repoForm(name: nil), .place(.connections)),
+        (.repoForm(name: "site-tools"), .place(.connections)), (.machinery, .place(.developer)),
+        (.rerun(RunId(rawValue: "r1"), step: 3), .place(.developer)),
+        (.recordCompare(first: nil, second: nil), .place(.developer)), (.menuBar, nil),
     ]
     for (route, row) in rows {
         #expect(state(Store(), route: route).here == row, "\(route)")
