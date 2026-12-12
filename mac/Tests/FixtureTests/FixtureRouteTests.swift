@@ -48,6 +48,8 @@ private func route(_ json: String) throws -> Route {
         try route(#"{"settings": {"page": "secretAdd", "name": "anthropic"}}"#)
             == .settings(.secretAdd(name: "anthropic")))
     #expect(throws: DecodingError.self) { try route(#"{"settings": {"page": "nowhere"}}"#) }
+    // A page's own route name is not a second way to write it.
+    #expect(throws: DecodingError.self) { try route(#""settingsSecrets""#) }
 }
 
 @Test func aStepIsANumberFromOne() {

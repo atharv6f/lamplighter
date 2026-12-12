@@ -163,3 +163,24 @@ public struct UnseenMark: View {
             .padding(.horizontal, 4)
     }
 }
+
+/// A box on the side menu's ground, set apart from the page's white: what is
+/// happening now in a job's run, or on the activity board's card.
+public struct SideBox<Content: View>: View {
+    let content: Content
+
+    /// The box around its parts.
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    /// The box.
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) { content }
+            .padding(.top, 20)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.side))
+    }
+}

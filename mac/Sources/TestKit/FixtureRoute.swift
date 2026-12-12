@@ -33,6 +33,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         throws -> Route
     {
         let field = Fields(fields: fields, decoder: decoder)
+        // Every settings page is written under one name, with its page.
+        if name == "settings" { return .settings(try field.settingsPage()) }
         guard let routeName = RouteName(rawValue: name) else {
             throw field.problem("No route is named \(name)")
         }
@@ -88,7 +90,11 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .status: return .status
         case .notices: return .notices
         case .keepHere: return .keepHere
-        case .settings: return .settings(try field.settingsPage())
+        case .settingsGeneral, .settingsModels, .settingsModelTest, .settingsPermissions,
+            .settingsRuleTry, .settingsUsage, .settingsLimits, .settingsPrivacy,
+            .settingsPrivacyLeft, .settingsProtections, .settingsSignedConfirmation,
+            .settingsSecrets, .settingsSecretAdd, .settingsPhone, .settingsDeveloper:
+            throw field.problem(#"A settings page is written {"settings": {"page": ...}}"#)
         case .developer: return .developer
         case .recordSent: return .recordSent(RunId(rawValue: try field["run"]))
         case .recordCompare:
