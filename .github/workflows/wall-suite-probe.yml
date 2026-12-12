@@ -1,0 +1,28 @@
+name: wall-suite-probe
+
+# A probe, never merged: the test files that failed in the tests wall on a
+# Mac, run once more in the tests wall, each failure with its first error.
+on:
+  push:
+    branches: [claude/project-thread-1jnjqg-wall-suite-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  wall-suite:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    env:
+      UV_PYTHON: /opt/homebrew/opt/python@3.13/bin/python3.13
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: brew install python@3.13 sqlite git uv
+      - run: /opt/homebrew/bin/uv sync --locked
+      - name: copies are made from main, so main is this commit
+        run: git branch -f main HEAD && git status --short
+      - name: the files in the tests wall
+        run: PYTHONPATH=. /opt/homebrew/bin/uv run python diag_wall_files.py $(cat wall_files.txt)
