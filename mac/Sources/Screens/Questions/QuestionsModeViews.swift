@@ -143,19 +143,37 @@ private struct QuestionsModeRow: View {
 }
 
 /// The mode chip in the home page's composer: the mode the new chat will
-/// start in, which is the owner's default until another is picked. Picking
-/// one sends nothing; the start sends it with the first message.
+/// start in. Picking one sends nothing; the start sends it with the first
+/// message.
 struct QuestionsHomeModePart: View {
     let context: ScreenContext
     @Environment(\.homeStartState) private var start
+
+    var body: some View {
+        if let start {
+            QuestionsNewChatMode(
+                mode: Binding {
+                    start.mode
+                } set: {
+                    start.mode = $0
+                }, context: context)
+        }
+    }
+}
+
+/// The mode chip of a chat not yet started: the mode picked, or the owner's
+/// default until one is, once it is read.
+struct QuestionsNewChatMode: View {
+    @Binding var mode: PermissionMode?
+    let context: ScreenContext
     @State private var isOpen = false
 
     var body: some View {
         Group {
-            if let start, let inUse = start.mode ?? ownersDefault {
+            if let inUse = mode ?? ownersDefault {
                 QuestionsModeControl(
                     menu: questionsModeMenu(inUse: inUse, readOutside: false), isOpen: $isOpen,
-                    pick: { start.mode = $0 },
+                    pick: { mode = $0 },
                     openPermissions: questionsOpener(.settings(.permissions), context: context))
             }
         }
