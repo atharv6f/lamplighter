@@ -94,6 +94,12 @@ public let readFeedRows: [ReadFeedRow] = [
         case .marksMoved, .statusSignal, .notice: return false
         }
     },
+    ReadFeedRow(read: "record.decisions") { arrival, _, _ in
+        // A tool call's decision and a mode change are each saved as an
+        // event that gives an item change.
+        guard case .item = arrival else { return false }
+        return true
+    },
     ReadFeedRow(read: "protection.list") { arrival, _, _ in
         guard case .notice(let notice) = arrival else { return false }
         return notice.noticeKind == .keyEnrolled || notice.noticeKind == .keyRemoved
