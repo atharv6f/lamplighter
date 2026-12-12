@@ -43,7 +43,9 @@ final class JobsUITests: XCTestCase {
     }
 
     /// Audits the page that holds the element: the scroll view across whose
-    /// width it sits. An issue elsewhere on the window is another part's.
+    /// width it sits. An issue elsewhere on the window is another part's, and
+    /// so is one on an element wider than the page, such as the window's own
+    /// content, which holds the side menu too.
     @MainActor private func auditThePage(holding element: XCUIElement, in app: XCUIApplication)
         throws
     {
@@ -54,7 +56,10 @@ final class JobsUITests: XCTestCase {
         let frame = page.frame
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
             guard let element = issue.element else { return false }
-            return !frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+            let acrossThePageOnly =
+                frame.minX <= element.frame.minX && element.frame.maxX <= frame.maxX
+            return !acrossThePageOnly
+                || !frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
         }
     }
 }
