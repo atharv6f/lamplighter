@@ -1,0 +1,21 @@
+// The services the trial app and a picture hand their screens: nothing that
+// reaches the Mac, so a press there starts no program, sends no receipt,
+// raises no notification and opens nothing.
+
+import Core
+import Ports
+
+extension ShellServices {
+    /// Services with no step runner, no rows seen, no notifications and no
+    /// opener, the switches given, and the trial entry given. A step pressed
+    /// would run as the shell drawn at the route.
+    @MainActor public static func reachingNothing(
+        shell: ShellSource, at route: Route, trial: TrialEntry?, switches: AppSwitches,
+        appVersion: String, ids: any IdSource
+    ) -> ShellServices {
+        ShellServices(
+            steps: nil, stepSource: .of(shell, at: route), setUpDone: {}, seen: nil,
+            trial: trial, switches: switches, alerting: nil, opener: nil,
+            appVersion: appVersion, ids: ids)
+    }
+}
