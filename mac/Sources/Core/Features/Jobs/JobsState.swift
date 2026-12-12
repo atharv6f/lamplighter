@@ -1,0 +1,98 @@
+// The list of jobs: each job with when it runs, what is next, and how it
+// stands today, a job that needs the owner or failed first. A draft the owner
+// filled in and left before reading its check stays here, not saved. The list
+// has no controls of its own: pausing is on the job's page.
+
+import Foundation
+import LinkRecords
+import Words
+
+/// What the list of jobs draws.
+public struct JobsState: Sendable, Equatable {
+    /// What is wrong with the jobs file, when it did not load. The jobs of
+    /// its last good read stay in force and are listed under it.
+    public let problem: MarkedText?
+    /// The list, or where its read stands.
+    public let list: JobsList
+}
+
+/// The list's rows, or where its read stands.
+public enum JobsList: Sendable, Equatable {
+    case loading
+    case failed(ReadFailure)
+    /// The jobs and the drafts. Both empty is a list with nothing in it yet.
+    case loaded(jobs: [JobsRow], drafts: [JobsDraftRow])
+}
+
+/// A job as the list shows it.
+public struct JobsRow: Sendable, Equatable {
+    /// The job, which the row opens.
+    public let job: JobId
+    /// Its name.
+    public let name: RecordText
+    /// When it runs, whether it is private, and what is next.
+    public let detail: JobsLine
+    /// How it stands today, when there is something to say.
+    public let outcome: JobsOutcome?
+}
+
+/// A draft not saved yet, as the list shows it.
+public struct JobsDraftRow: Sendable, Equatable {
+    /// The draft's id, which the row opens.
+    public let draft: String
+    /// The name the job would have.
+    public let name: RecordText
+    /// Why it is not in force.
+    public let words: AppWords
+}
+
+/// The list of jobs from `job.list`, how each stands from today's page of
+/// `job.runs`, and what needs the owner and what is working from the store.
+@MainActor public func jobsState(
+    list: ReadState<JobListReturns>, today: ReadState<PagedList<JobRunsReturns>>,
+    store: Store, now: Date, zone: DrawingZone
+) -> JobsState {
+    switch list {
+    case .notAsked, .loading:
+        return JobsState(problem: nil, list: .loading)
+    case .failed(let failure):
+        return JobsState(problem: nil, list: .failed(failure))
+    case .loaded(let answer):
+        let facts = JobsTodayFacts(
+            today: today, attention: store.attention, working: store.status?.working ?? [])
+        let rows = answer.jobs.map { job in
+            JobsRow(
+                job: job.id, name: RecordText(job.id.rawValue),
+                detail: jobsDetail(job, now: now, zone: zone),
+                outcome: facts.outcome(of: job))
+        }
+        return JobsState(
+            problem: answer.problem,
+            list: .loaded(
+                jobs: jobsFirstWhatNeedsTheOwner(rows), drafts: answer.drafts.map(jobsDraftRow)))
+    }
+}
+
+/// "Every day at 02:00. Private. Next: tomorrow 02:00", or "Paused" in place
+/// of what is next.
+func jobsDetail(_ job: Job, now: Date, zone: DrawingZone) -> JobsLine {
+    var line = jobsSchedule(job, ownerZone: zone)
+    if job.private { line = line + ". Private" }
+    guard job.enabled else { return line + ". Paused" }
+    guard let next = job.nextDue else { return line }
+    return line + ". Next: " + jobsWhen(next.date, now: now, zone: zone)
+}
+
+/// The rows of jobs that need the owner or failed, then the rest, each part
+/// in the jobs file's order.
+func jobsFirstWhatNeedsTheOwner(_ rows: [JobsRow]) -> [JobsRow] {
+    let first = rows.filter { [.needs, .fail].contains($0.outcome?.mark) }
+    return first + rows.filter { ![.needs, .fail].contains($0.outcome?.mark) }
+}
+
+private func jobsDraftRow(_ draft: JobDraft) -> JobsDraftRow {
+    JobsDraftRow(
+        draft: draft.draft, name: RecordText(draft.job.id.rawValue),
+        words: draft.checkText == nil
+            ? "Not saved: its check is being drafted" : "Not saved: check not read yet")
+}

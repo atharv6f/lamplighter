@@ -30,6 +30,13 @@ func jobsDaysApart(from start: Date, to end: Date, in zone: DrawingZone) -> Int 
     return calendar.dateComponents([.day], from: first, to: second).day ?? 0
 }
 
+/// The start of the owner's day that holds the moment.
+public func jobsStartOfDay(_ moment: Date, in zone: DrawingZone) -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone.zone
+    return calendar.startOfDay(for: moment)
+}
+
 /// The day of the week in full: "Wednesday".
 private func jobsWeekdayName(_ moment: Date, in zone: DrawingZone) -> AppWords {
     let names: [AppWords] = [
