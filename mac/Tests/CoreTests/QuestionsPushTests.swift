@@ -94,9 +94,12 @@ private let wholeChange = MarkedText(
     await seen
     #expect(body.cannotReadWhole)
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .cannotReadWhole)
-    // A new record is drawn from its start, and may be read again.
+    // A new record is drawn from its start, and may be read again, so the
+    // failed read no longer refuses the yes.
     card.update(push(["shown": .string("made-up-new-hash")]))
     #expect(!body.cannotReadWhole)
+    await rig.arm(card)
+    #expect(card.controls(.yes, pick: nil, now: beforeItCloses).yes == .notWhole)
 }
 
 @Test func questionsChangeLinesTellTheKindsApartAsGitDiffWritesThem() {

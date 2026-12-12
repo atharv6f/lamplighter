@@ -29,6 +29,10 @@ struct CardBody {
 /// The bodies of a question's fields, made for its card, from the lines the
 /// gate let in on the page. A field with no body plugged in is left to the
 /// card, which says it cannot show all of the question.
+///
+/// A page makes the bodies once, with the card, and keeps them beside it for
+/// as long as it keeps the card: a body holds what was read whole, so bodies
+/// made again on each drawing would forget it and turn the yes off again.
 @MainActor func cardBodies(
     for question: Question, client: LinkClient, plugged: [PartLine],
     lines: [CardBodyLine] = ShellLines.cardBodies

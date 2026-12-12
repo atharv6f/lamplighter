@@ -29,8 +29,9 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     /// question cannot be answered yes in the app.
     var cannotReadWhole: Bool { get }
     /// The stream brought the question with a new mark of what was shown.
-    /// The part draws the new record, and a text it read whole for the old
-    /// one no longer counts.
+    /// The part draws the new record from its start: a text it read whole for
+    /// the old one no longer counts, and `cannotReadWhole` is false again, so
+    /// a failed read never refuses the yes on the record that replaced it.
     func recordChanged(to question: Question)
 }
 
