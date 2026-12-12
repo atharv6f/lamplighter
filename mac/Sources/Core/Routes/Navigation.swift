@@ -78,4 +78,11 @@ extension Route {
         default: nil
         }
     }
+
+    /// Whether the route is one of the set-up pages, which the window draws
+    /// whole, with no side menu or bands.
+    public var isSetUpPage: Bool {
+        if case .setUp = self { return true }
+        return false
+    }
 }
