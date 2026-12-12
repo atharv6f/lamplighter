@@ -20,9 +20,8 @@ public enum QuestionsRoutes {
     public static let homeStarts = PartLine(
         into: .home, kind: .homeStart, screens: [], needs: "coding")
 
-    /// The chosen start of the two, drawn in the home page's centre. The
-    /// screens it draws, "MainCode" and "MainReview", are named here once
-    /// their pictures can hold their reads.
+    /// The chosen start of the two, drawn in the home page's centre:
+    /// "MainCode" and "MainReview".
     public static let homeCentre = PartLine(
-        into: .home, kind: .homeCentre, screens: [], needs: "coding")
+        into: .home, kind: .homeCentre, screens: ["MainCode", "MainReview"], needs: "coding")
 }
