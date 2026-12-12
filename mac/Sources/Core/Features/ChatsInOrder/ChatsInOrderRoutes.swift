@@ -20,5 +20,8 @@ public enum ChatsInOrderRoutes {
         // route they name.
         PartLine(into: .home, kind: .sideChatsHeading, screens: ["FolderNew"], needs: "folders"),
         PartLine(into: .home, kind: .sideFolders, screens: ["FolderNew"], needs: "folders"),
+        // Where "New chat" on a folder's page files the home page's next
+        // chat. It is a state of the home page, pictured as one.
+        PartLine(into: .home, kind: .homeAttention, screens: [], needs: "manage_sessions"),
     ]
 }

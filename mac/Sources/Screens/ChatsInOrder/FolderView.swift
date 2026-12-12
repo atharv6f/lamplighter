@@ -1,6 +1,6 @@
 // A folder's own page, drawn from the sessions and folders the shell
 // already reads to the end for the side menu: its name as the title, its
-// menu at the right, the line that says a folder only groups
+// menu and "New chat" at the right, the line that says a folder only groups
 // chats, then its chats, newest first, each opening its chat. "Rename" in
 // the menu turns the title into a field, saved with Return and dropped with
 // Escape. "Remove folder" removes only the folder, after the service's card
@@ -88,12 +88,23 @@ struct FolderView: View {
         }
     }
 
-    /// The menu's dots, with the menu under them while it is open. The
-    /// reader takes no act, so it has no menu.
+    /// The menu's dots, with the menu under them while it is open, then "New
+    /// chat". The reader takes no act, so it has neither.
     @ViewBuilder private func actions(_ page: FolderState) -> some View {
         if edits.rename != nil {
-            IconButton(.dots, ChatsInOrderWords.moreAboutFolder) { menuOpen.toggle() }
-                .anchorPreference(key: FolderMenuPlace.self, value: .bounds) { $0 }
+            HStack(spacing: 8) {
+                IconButton(.dots, ChatsInOrderWords.moreAboutFolder) { menuOpen.toggle() }
+                    .anchorPreference(key: FolderMenuPlace.self, value: .bounds) { $0 }
+                Button {
+                    // The home page's next chat is filed here once it starts.
+                    ChatsInOrderWindow.of(context.navigation, local: context.local)
+                        .newChatIn = folder
+                    context.navigation.openTop(.home)
+                } label: {
+                    Text(verbatim: ShellWords.newChat.text)
+                }
+                .buttonStyle(.canvas(.line, height: .regular))
+            }
         }
     }
 
