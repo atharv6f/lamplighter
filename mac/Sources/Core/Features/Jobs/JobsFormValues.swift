@@ -1,6 +1,7 @@
 // What the owner fills in on a job's form, new or a change, and the form the
-// service drafts from it. A field left as it was sends nothing, so the
-// service's own default stands.
+// service drafts from it. On a new job a field left as it was sends nothing,
+// so the service's own default stands. A change starts from the job, every
+// field filled in, so a field the page does not show goes back as it was.
 
 import LinkRecords
 
@@ -23,6 +24,18 @@ public struct JobsFormValues: Sendable, Equatable {
     public var mode = PermissionMode.ask
     /// Its own limits for one run, or the usual.
     public var limits: JobLimits?
+    /// How long a run waits on a question, or the usual.
+    public var waitHours: Int?
+    /// When it tells the owner, or the usual.
+    public var telling: Telling?
+    /// The account tools it may use, or none.
+    public var connectorTools: [String]?
+    /// The repository of a coding job.
+    public var repo: String?
+    /// The branch a coding job starts from.
+    public var base: String?
+    /// Where it looks for a change before a run starts.
+    public var firstLookAddresses: [String]?
 
     /// An empty form for a new job.
     public init() {}
@@ -32,7 +45,9 @@ public struct JobsFormValues: Sendable, Equatable {
         JobForm(
             id: job, brief: brief, times: schedule.times, days: schedule.days,
             everyMinutes: schedule.everyMinutes, once: schedule.once, replyPlace: replyPlace,
-            private: isPrivate, catchUpHours: catchUpHours, limits: limits, mode: mode)
+            private: isPrivate, catchUpHours: catchUpHours, waitHours: waitHours, limits: limits,
+            mode: mode, telling: telling, connectorTools: connectorTools, repo: repo, base: base,
+            firstLookAddresses: firstLookAddresses)
     }
 
     /// Whether there is something to draft: a brief with more than spaces.
@@ -91,5 +106,11 @@ extension JobsFormValues {
         isPrivate = job.private
         mode = job.mode
         limits = job.limits
+        waitHours = job.waitHours
+        telling = job.telling
+        connectorTools = job.connectorTools
+        repo = job.repo
+        base = job.base
+        firstLookAddresses = job.firstLook?.addresses
     }
 }

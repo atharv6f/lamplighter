@@ -70,7 +70,7 @@ enum JobsMadeUp {
     /// A draft of a job, with its check drafted or not.
     static func draft(
         _ id: String, job: String, checkDrafted: Bool, jobFields: [String: Json] = [:],
-        planted: [(wrong: Bool, caught: Bool)] = []
+        planted: [(wrong: Bool, caught: Bool)] = [], replaces: String? = nil
     ) -> JobDraft {
         let check: Json =
             checkDrafted
@@ -82,6 +82,7 @@ enum JobsMadeUp {
             draftBase,
             [
                 "draft": .string(id), "check_text": check,
+                "replaces": replaces.map(Json.string) ?? .null,
                 "job": encoded(Self.job(job, jobFields)),
                 "planted": .array(
                     planted.enumerated().map { index, planted in
@@ -187,7 +188,7 @@ private let draftBase = """
     """
 
 /// Made-up words the service wrote, as a marked text.
-private func jobsMarked(_ text: String) -> Json {
+func jobsMarked(_ text: String) -> Json {
     .object([
         "source": .string("harness"), "text": .string(text), "cut": .bool(false),
         "unseen": .array([]),
