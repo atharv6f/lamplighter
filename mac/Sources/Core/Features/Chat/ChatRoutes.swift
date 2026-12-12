@@ -15,6 +15,9 @@ public enum ChatRoutes {
                 "ChatResumed", "ChatPrivate", "ChatSkill", "ChatDiffers",
             ],
             needs: ["link", "watch", "sessions"]),
+        // The stretch a search hit opens is the chat's page read around the
+        // item found, so it names no screen of its own.
+        RouteLine(route: .chatAround, screens: [], needs: ["link", "watch", "sessions"]),
         RouteLine(
             route: .runDetails, screens: ["ChatDetails"], needs: ["link", "watch", "sessions"]),
         RouteLine(

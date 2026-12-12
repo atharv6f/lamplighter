@@ -49,6 +49,20 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Whether this is the row of the item.
+    func shows(_ item: ItemId) -> Bool {
+        switch self {
+        case .message(let row): row.id == item.rawValue
+        case .reply(let row): row.id == item
+        case .notice(let row): row.id == item.rawValue
+        case .divider(let id, _), .undone(let id, _): id == item
+        case .asked(let row): row.id == item
+        case .question(let question): question.id.rawValue == item.rawValue
+        case .handedOn(let shown): shown.idText == item.rawValue
+        case .runLine, .stepsAtWork, .privateWrote: false
+        }
+    }
+
     /// The outbox row of a reply or notice the service sent, whose receipt
     /// goes once the owner has seen it.
     public var outId: OutId? {

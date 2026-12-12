@@ -54,6 +54,21 @@ import Observation
             store: source.store)
     }
 
+    /// The page as the stretch read around one item, as a search hit opens
+    /// it. The screen holds that read.
+    public func stretch(around item: ItemId) -> ChatPage {
+        chatStretchPage(
+            ChatInputs(
+                session: session,
+                sessionRead: source.loader.state(
+                    Calls.sessionGet, SessionGetParams(session: session)),
+                timelineRead: timeline.newest, sends: [], leftAlone: leftAlone),
+            around: item,
+            read: source.loader.state(
+                Calls.sessionTimeline, SessionTimelineParams(session: session, around: item)),
+            store: source.store)
+    }
+
     /// Whether the draft holds anything to send.
     public var hasDraft: Bool {
         draft.contains { !$0.isWhitespace }
