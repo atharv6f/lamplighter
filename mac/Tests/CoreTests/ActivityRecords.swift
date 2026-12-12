@@ -69,12 +69,14 @@ enum ActivityMadeUp {
             """#
     }
 
+    /// A due time; `fields` first so they win over the filled-in ones.
     static func occurrence(
-        _ key: String, job: String, due: String, state: String, reason: String?
+        _ key: String, job: String, due: String, state: String, reason: String?,
+        fields: String = ""
     ) -> String {
         let why = reason.map { #""\#($0)""# } ?? "null"
         return #"""
-            {"key": "\#(key)", "job": \#(jobName(job)), "due_at": "\#(due)",
+            {\#(fields) "key": "\#(key)", "job": \#(jobName(job)), "due_at": "\#(due)",
              "state": "\#(state)", "reason": \#(why), "late": false, "tries": 0,
              "claimed_at": "\#(due)"}
             """#
