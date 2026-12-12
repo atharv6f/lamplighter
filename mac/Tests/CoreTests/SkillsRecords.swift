@@ -58,3 +58,48 @@ func candidateReadyEntry(_ id: String = "cfg-release-notes") -> AttentionEntry {
         id: "attention-\(id)", kind: .candidateReady, since: Time(skillsNow),
         line: modelText("A change waits for you."), candidate: ConfigId(rawValue: id))
 }
+
+/// The seven lines of the suggested skill.
+let releaseNotesText = modelText(
+    """
+    name: release-notes
+    description: How to summarise release notes.
+
+    Find the newest release by its date, not by its place on the page.
+    Name the version number exactly as the page writes it.
+    List what was fixed, then what was removed. Leave out thanks and links.
+    If two pages disagree about the newest release, say so and name both.
+    """)
+
+/// The suggested skill with the evidence of a finished trial: both gates
+/// passed, a rehearsal beside 5 runs and a fifth of 20 jobs.
+func madeUpCandidateAnswer(
+    _ candidate: Candidate = madeUpCandidate(), after: MarkedText = releaseNotesText,
+    before: MarkedText? = nil
+) -> CandidateGetReturns {
+    let runs = { (count: Int) in (1...count).map { RunId(rawValue: "run-\($0)") } }
+    return CandidateGetReturns(
+        candidate: candidate, before: before, after: after,
+        gate: [
+            GateDecision(
+                experiment: "exp-1", set: "dev", outcome: "keep", why: "better", up: 4, down: 0,
+                same: 14),
+            GateDecision(
+                experiment: "exp-2", set: "held_out", outcome: "keep", why: "better", up: 6,
+                down: 0, same: 0),
+        ],
+        reports: [
+            StageReport(
+                stage: "shadow", at: Time(skillsAt("2026-12-07T15:00:00Z")), withinLimits: true,
+                runs: runs(5), numbers: .object([:]), wanted: 1),
+            StageReport(
+                stage: "share", at: Time(skillsAt("2026-12-08T16:40:00Z")), withinLimits: true,
+                runs: runs(20), numbers: .object([:]), wanted: 0),
+        ],
+        moves: [
+            Move(
+                at: Time(skillsAt("2026-12-06T11:00:00Z")), stage: .suggested,
+                candidate: candidate.id, approved: WhoApproved(by: "agent"))
+        ],
+        atPos: 40)
+}

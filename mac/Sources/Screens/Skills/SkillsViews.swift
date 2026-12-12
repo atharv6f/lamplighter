@@ -5,7 +5,8 @@
 enum SkillsViews {
     /// Its view lines.
     @MainActor static let lines: [ViewLine] = [
-        SkillsPage.line, SkillPage.line, SkillWritePage.line, ImprovementPage.line,
+        SkillsPage.line, SkillPage.line, SkillWritePage.line, CandidatePage.line,
+        ImprovementPage.line,
         ConfigsPage.line, ExperimentsPage.line,
     ]
     /// The views of its part lines.

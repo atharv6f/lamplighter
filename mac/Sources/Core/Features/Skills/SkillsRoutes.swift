@@ -9,7 +9,8 @@
 // the versions (`configs`) and goes back (`improvement`); the experiments
 // page reads only the book (`experiments`). A skill's page reads, saves and
 // goes back on skills (`skills`) and starts a chat (`sessions`); writing a
-// new one only saves a skill.
+// new one only saves a skill. A suggestion's page reads, tries, promotes and
+// withdraws it, all calls of `improvement`.
 
 /// The skills and improvement area's lines.
 public enum SkillsRoutes {
@@ -21,6 +22,9 @@ public enum SkillsRoutes {
             route: .skill, screens: ["Skill", "SkillEdit", "SkillUse"],
             needs: ["link", "watch", "skills", "sessions"]),
         RouteLine(route: .newSkill, screens: ["SkillWrite"], needs: ["link", "watch", "skills"]),
+        RouteLine(
+            route: .candidate, screens: ["Candidate", "CandidateWait"],
+            needs: ["link", "watch", "improvement"]),
         RouteLine(
             route: .improvement, screens: ["Improvement", "ImprovementLocal"],
             needs: ["link", "watch", "improvement"]),
