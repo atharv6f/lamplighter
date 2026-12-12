@@ -1,6 +1,8 @@
-// What this area keeps for one window and shares between its parts: the
-// "New folder" mark beside the side menu's Chats heading turns naming on, and
-// the field among the folders draws while it is on. Each window has its own,
+// What this area keeps for one window and shares between its parts and
+// pages: the "New folder" mark beside the side menu's Chats heading turns
+// naming on, and the field among the folders draws while it is on; "New
+// chat" on a folder's page names the folder the home page's next chat goes
+// in. Each window has its own,
 // found by the window's navigation, and a picture starts it from its
 // fixture's `local`.
 
@@ -11,6 +13,9 @@ import Observation
 @MainActor @Observable public final class ChatsInOrderWindow {
     /// Whether a new folder is being named in the side menu.
     public var namingFolder: Bool
+    /// The folder the home page's next chat is filed in, from "New chat" on
+    /// the folder's page, until the chat starts or the owner moves on.
+    public var newChatIn: FolderId?
 
     init(namingFolder: Bool) {
         self.namingFolder = namingFolder
@@ -26,6 +31,9 @@ import Observation
         kept = kept.filter { $0.value.navigation != nil }
         if let found = kept[ObjectIdentifier(navigation)]?.window { return found }
         let window = ChatsInOrderWindow(namingFolder: local["folders.naming"] == .bool(true))
+        if case .string(let folder) = local["folders.new_chat_in"] {
+            window.newChatIn = FolderId(rawValue: folder)
+        }
         kept[ObjectIdentifier(navigation)] = Kept(navigation: navigation, window: window)
         return window
     }

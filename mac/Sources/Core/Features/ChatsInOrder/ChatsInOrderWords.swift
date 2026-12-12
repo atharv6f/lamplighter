@@ -76,6 +76,12 @@ public enum ChatsInOrderWords {
     /// Removes the folder, not its chats.
     public static let removeFolder: AppWords = "Remove folder"
 
+    /// On the home page, before the folder's name, when its next chat is
+    /// filed there.
+    public static let newChatGoesIn: AppWords = "This chat goes in"
+    /// Drops the folder the home page's next chat goes in.
+    public static let notInAFolder: AppWords = "Not in a folder"
+
     /// What VoiceOver calls the mark beside the side menu's "Chats" that
     /// makes a folder.
     public static let newFolder: AppWords = "New folder"

@@ -19,3 +19,10 @@ import Testing
     let picture = ChatsInOrderWindow.of(Navigation(), local: ["folders.naming": .bool(true)])
     #expect(picture.namingFolder)
 }
+
+@MainActor @Test func aPictureStartsWithTheFolderTheNextChatGoesIn() {
+    let picture = ChatsInOrderWindow.of(
+        Navigation(), local: ["folders.new_chat_in": .string("fld_made_up_1")])
+    #expect(picture.newChatIn == FolderId(rawValue: "fld_made_up_1"))
+    #expect(ChatsInOrderWindow.of(Navigation(), local: [:]).newChatIn == nil)
+}
