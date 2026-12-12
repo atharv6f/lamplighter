@@ -26,11 +26,11 @@ public struct SetGeneralState: Sendable, Equatable {
     /// The version this copy was built from: the checkout's short revision.
     public let version: RecordText
     /// "Check now", which updates Lamplighter from the checkout.
-    public let update: SetGeneralStep
+    public let update: SettingsStepControl
     /// Whether "Set it up again" is drawn: the set-up opens in this build.
     public let setUpAgain: Bool
     /// "Uninstall".
-    public let uninstall: SetGeneralStep
+    public let uninstall: SettingsStepControl
 }
 
 /// The time zone's row: what it shows, and its one choice.
@@ -58,14 +58,6 @@ public enum SetGeneralZoneShown: Sendable, Equatable {
     case couldNotRead
 }
 
-/// A row's control that runs a step.
-public enum SetGeneralStep: Sendable, Equatable {
-    /// Not drawn: the source that drew the page may not run the step.
-    case leftOut
-    /// Drawn, at this stage.
-    case drawn(SettingsStepStage)
-}
-
 /// What the general page is built from beyond the store.
 public struct SetGeneralInputs: Sendable {
     /// The main source's state.
@@ -78,22 +70,19 @@ public struct SetGeneralInputs: Sendable {
     public let macZone: String?
     /// The checkout's short revision the app was built from.
     public let version: String
-    /// The source the page was drawn from, for its steps.
-    public let source: StepSource
     /// Whether the gate opens the set-up.
     public let setUpOpens: Bool
 
     /// Gathers the inputs.
     public init(
         state: WatcherState, settings: ReadState<SettingsGetReturns>, facts: LinkFacts?,
-        macZone: String?, version: String, source: StepSource, setUpOpens: Bool
+        macZone: String?, version: String, setUpOpens: Bool
     ) {
         self.state = state
         self.settings = settings
         self.facts = facts
         self.macZone = macZone
         self.version = version
-        self.source = source
         self.setUpOpens = setUpOpens
     }
 }
@@ -103,23 +92,17 @@ public struct SetGeneralInputs: Sendable {
 @MainActor public func setGeneralState(
     _ inputs: SetGeneralInputs, switches: any AppSettings, presses: SetGeneralPresses
 ) -> SetGeneralState {
-    let notSetUp = isNotSetUp(inputs.state)
-    return SetGeneralState(
-        keepsRunning: !notSetUp,
+    SetGeneralState(
+        keepsRunning: !inputs.state.isNotSetUp,
         showInMenuBar: switches.value(of: .showInMenuBar),
         notifyMe: switches.value(of: .notifyMe),
         notifyRefused: presses.notifyAnswer.flatMap(SetGeneralWords.notifyRefused),
         zone: zoneRow(inputs, act: presses.zone?.state ?? .ready),
         version: RecordText(inputs.version, look: .mono),
-        update: stepRow(.serviceUpdate, presses.update, inputs.source, notSetUp: notSetUp),
+        update: presses.update.control(inputs.state),
         setUpAgain: inputs.setUpOpens,
-        uninstall: stepRow(.serviceUninstall, presses.uninstall, inputs.source, notSetUp: notSetUp)
+        uninstall: presses.uninstall.control(inputs.state)
     )
-}
-
-private func isNotSetUp(_ state: WatcherState) -> Bool {
-    if case .notSetUp = state { return true }
-    return false
 }
 
 private func zoneRow(_ inputs: SetGeneralInputs, act: ActState) -> SetGeneralZone {
@@ -144,10 +127,4 @@ private func zoneRow(_ inputs: SetGeneralInputs, act: ActState) -> SetGeneralZon
     }
     let pick = picks ? inputs.state.maySend(Calls.settingsSet.row, offered: inputs.facts) : .leftOut
     return SetGeneralZone(shown: shown, pick: pick, act: act)
-}
-
-@MainActor private func stepRow(
-    _ step: Step, _ press: SettingsStepPress, _ source: StepSource, notSetUp: Bool
-) -> SetGeneralStep {
-    step.mayRun(from: source, notSetUp: notSetUp) ? .drawn(press.stage) : .leftOut
 }

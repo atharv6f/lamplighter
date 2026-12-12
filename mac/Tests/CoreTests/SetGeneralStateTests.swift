@@ -24,21 +24,21 @@ private func settings(zone: String?) -> ReadState<SettingsGetReturns> {
 
 private func inputs(
     state: WatcherState = .serving, settings read: ReadState<SettingsGetReturns>? = nil,
-    macZone: String? = "Europe/Lisbon", source: StepSource = .main
+    macZone: String? = "Europe/Lisbon"
 ) -> SetGeneralInputs {
     SetGeneralInputs(
         state: state, settings: read ?? settings(zone: "Europe/Lisbon"), facts: everything,
-        macZone: macZone, version: "a1b2c3d", source: source, setUpOpens: true)
+        macZone: macZone, version: "a1b2c3d", setUpOpens: true)
 }
 
 @MainActor private func page(
     _ inputs: SetGeneralInputs, presses: SetGeneralPresses? = nil,
-    switches: SettingsTable = SettingsTable()
+    switches: SettingsTable = SettingsTable(), source: StepSource = .main
 ) -> SetGeneralState {
     let presses =
         presses
         ?? SetGeneralPresses(
-            acts: nil, steps: nil, source: inputs.source, switches: switches, alerting: nil)
+            acts: nil, steps: nil, source: source, switches: switches, alerting: nil)
     return setGeneralState(inputs, switches: switches, presses: presses)
 }
 
@@ -66,11 +66,11 @@ private func inputs(
 }
 
 @MainActor @Test func theStepsAreDrawnOnlyWhereTheirSourceMayRunThem() {
-    let fromMain = page(inputs(source: .main))
+    let fromMain = page(inputs(), source: .main)
     #expect(fromMain.update == .drawn(.atRest))
     #expect(fromMain.uninstall == .drawn(.atRest))
     for source in [StepSource.trial, .reader] {
-        let other = page(inputs(source: source))
+        let other = page(inputs(), source: source)
         #expect(other.update == .leftOut)
         #expect(other.uninstall == .leftOut)
     }

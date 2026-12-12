@@ -19,6 +19,30 @@ public enum SettingsStepStage: Sendable, Equatable {
     case ended(StepOutcome)
 }
 
+/// A control that runs a step, as a page's state holds it.
+public enum SettingsStepControl: Sendable, Equatable {
+    /// Not drawn: the source that drew the page may not run the step.
+    case leftOut
+    /// Drawn, at this stage.
+    case drawn(SettingsStepStage)
+}
+
+extension SettingsStepPress {
+    /// The control as drawn from a source, in the main source's state:
+    /// left out where that source may not run the step.
+    func control(_ state: WatcherState) -> SettingsStepControl {
+        step.mayRun(from: source, notSetUp: state.isNotSetUp) ? .drawn(stage) : .leftOut
+    }
+}
+
+extension WatcherState {
+    /// Whether Lamplighter is not set up.
+    var isNotSetUp: Bool {
+        if case .notSetUp = self { return true }
+        return false
+    }
+}
+
 /// One step a settings page runs, and where its control is.
 @MainActor @Observable public final class SettingsStepPress {
     /// Where the control is.
@@ -49,11 +73,11 @@ public enum SettingsStepStage: Sendable, Equatable {
         stage = .atRest
     }
 
-    /// The card's second press: the step runs, and only from the card.
-    /// Returns once the step ended.
-    public func confirm() async {
+    /// The card's second press: the step runs with its arguments, and only
+    /// from the card. Returns once the step ended.
+    public func confirm(_ arguments: [StepArgument] = []) async {
         guard stage == .asking else { return }
-        await runNow([], secret: nil)
+        await runNow(arguments, secret: nil)
     }
 
     /// The press of a control that runs its step with no card. The secret,
