@@ -34,4 +34,9 @@ public struct FixtureClock: Clock {
     public func wait(seconds: Double) async -> Bool {
         await counting.wait(seconds: seconds)
     }
+
+    /// A fixed zone, so a fixture draws the same on every Mac.
+    public func zone() -> String {
+        "UTC"
+    }
 }

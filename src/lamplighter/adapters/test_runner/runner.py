@@ -1,7 +1,8 @@
 """Running a repository's tests on a fresh export of one snapshot, behind a wall.
 
 Each run gets a folder of its own, `checks/<id>`, with the export in
-`tree` and the run's scratch beside it, and a wall marker `walls/<id>`.
+`tree`, a scratch folder `lamplighter-tests-<id>` in a folder with a short
+path, and a wall marker `walls/<id>`.
 A uv repository's venv is synced offline in one wall, then the tests
 run in a second wall that cannot change that venv. Whatever the tests
 leave running is killed, the recorder's records are read, and the folder
@@ -12,6 +13,7 @@ import asyncio
 import contextlib
 import os
 import shutil
+import stat
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +52,8 @@ _SOURCE = "TestRunner"
 RECORDER = str(Path(__file__).with_name("sitecustomize.py"))
 # The most of the tests' output kept, and the most of it a report holds.
 _CAPTURE_BYTES = 4 * 1024 * 1024
+# A run's scratch is this and the run's id, in the folder of scratches.
+SCRATCH_PREFIX = "lamplighter-tests-"
 TAIL_CHARS = 16_000
 
 
@@ -58,15 +62,12 @@ class _Place:
     """The folders and the marker of one run."""
 
     folder: str
+    scratch: str
     marker: str
 
     @property
     def tree(self) -> str:
         return os.path.join(self.folder, "tree")
-
-    @property
-    def scratch(self) -> str:
-        return os.path.join(self.folder, "scratch")
 
     @property
     def recorder(self) -> str:
@@ -99,6 +100,7 @@ class WallTestRunner:
     def __init__(
         self,
         root: str,
+        scratches: str,
         workspace: Workspace,
         walls: TestsWalls,
         processes: WallProcesses,
@@ -109,11 +111,15 @@ class WallTestRunner:
     ) -> None:
         """Keep runs under `root`, exporting from `workspace`.
 
-        `uv` is the program the sync runs, and `path` the PATH every
-        command gets after the venv's folder. `processes` kills what the
-        tests leave behind their wall.
+        Each run's scratch folder is made in `scratches`, which must have a
+        short path. The tests' temp folder lies in the scratch, and a test
+        that serves a unix socket in it fails when the socket's path passes
+        the 103 bytes a Mac allows. `uv` is the program the sync runs, and
+        `path` the PATH every command gets after the venv's folder.
+        `processes` kills what the tests leave behind their wall.
         """
         self._root = root
+        self._scratches = scratches
         self._workspace = workspace
         self._walls = walls
         self._processes = processes
@@ -171,6 +177,7 @@ class WallTestRunner:
     def _place(self, name: str) -> _Place:
         return _Place(
             os.path.join(self._root, "checks", name),
+            os.path.join(self._scratches, f"{SCRATCH_PREFIX}{name}"),
             os.path.join(self._root, "walls", name),
         )
 
@@ -285,18 +292,18 @@ class WallTestRunner:
         }
 
     async def _clear(self, place: _Place) -> str | None:
-        """End what the run left, then remove its wall files and folder.
+        """End what the run left, then remove its wall files, scratch and folder.
 
-        Gives what could not be cleared. With processes still running, the
-        folder is kept, since they could write in it while it is removed;
+        Gives what could not be cleared. With processes still running, all
+        is kept, since they could write in it while it is removed;
         `clear_left` tries again at the service's next start.
         """
         left = await self._processes.end(place.marker)
         if left is not None:
             return _left_message(left)
-        # The wall files go first: `clear_left` finds a run by its folder,
-        # so a kill between the two leaves a folder it clears at the next
-        # start, and never wall files no start would find.
+        # The folder goes last: `clear_left` finds a run by its folder, so a
+        # kill between any two removals leaves a folder it clears at the
+        # next start, and never wall files or a scratch no start would find.
         walls = Path(place.marker).parent
         # The profiles a wall wrote beside the marker, then the marker.
         for path in [*walls.glob(f"{Path(place.marker).name}.*"), Path(place.marker)]:
@@ -304,6 +311,10 @@ class WallTestRunner:
                 path.unlink(missing_ok=True)
             except OSError as error:
                 return f"The wall's file {path} could not be removed: {error.strerror}."
+        # The scratch goes before the folder, which is how a start finds it.
+        problem = _remove_scratch(place.scratch)
+        if problem is not None:
+            return problem
         if not remove_tree(place.folder):
             return f"The tests' folder {place.folder} could not be removed."
         return None
@@ -320,10 +331,36 @@ def _recorded(job: TestJob) -> list[str]:
     ]
 
 
+def _remove_scratch(path: str) -> str | None:
+    """Remove a run's scratch folder, if it is a folder of this user's.
+
+    The scratch may lie in a folder every user can write, such as
+    `/Users/Shared`. There another user may put a link or a folder of their
+    own at a scratch's name once the scratch is gone, and the removal must
+    follow neither. A folder of this user's, in a folder whose sticky bit
+    lets no other user rename or remove what is in it, cannot be swapped
+    while it is removed.
+    """
+    try:
+        found = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return f"The tests' scratch {path} could not be read: {error.strerror}."
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid():
+        return f"The tests' scratch {path} is not a folder of yours, so it was left."
+    if not remove_tree(path):
+        return f"The tests' scratch {path} could not be removed."
+    return None
+
+
 def _make_place(place: _Place, listed: Sequence[str]) -> str | None:
     """Make the run's folders and marker, and the recorder when it watches files."""
     try:
         os.makedirs(place.tree)
+        # Made new and for this user alone: a folder or link of that name
+        # already there, maybe another user's, stops the run.
+        os.mkdir(place.scratch, 0o700)
         for name in ("home", "tmp", "recorder", "recorder-out"):
             os.makedirs(os.path.join(place.scratch, name))
         os.makedirs(os.path.dirname(place.marker), exist_ok=True)
