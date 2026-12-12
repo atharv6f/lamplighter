@@ -8,6 +8,8 @@ public enum DeveloperRoutes {
     /// it cannot be drawn without: the two pages about one run read the run
     /// itself, which `sessions` gives. "Words" reads nothing.
     public static let lines: [RouteLine] = [
+        RouteLine(
+            route: .recordCompare, screens: ["RecordCompare"], needs: ["developer", "reruns"]),
         RouteLine(route: .safetyRecord, screens: ["SafetyRecord"], needs: ["developer"]),
         RouteLine(route: .machinery, screens: ["SetMachinery"], needs: ["developer"]),
         RouteLine(route: .words, screens: ["Words"], needs: []),
