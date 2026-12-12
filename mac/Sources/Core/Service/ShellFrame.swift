@@ -26,13 +26,17 @@ import Ports
     /// A picture takes it from its fixture; in the apps it is empty, and
     /// each view starts from its own state.
     public let local: [String: Json]
-    /// The app's clock, for what a page says about the time of day.
+    /// The app's services a screen may use.
+    public let services: ShellServices
+    /// The app's clock, for what a page says about the time of day and the
+    /// Mac's zone.
     private let clock: any Clock
 
     /// Gathers the facts.
     public init(
         source: Source, shell: ShellSource, state: WatcherState, main: Source, acts: ActRunner?,
-        navigation: Navigation, clock: any Clock, local: [String: Json] = [:]
+        navigation: Navigation, clock: any Clock, services: ShellServices,
+        local: [String: Json] = [:]
     ) {
         self.source = source
         self.shell = shell
@@ -41,6 +45,7 @@ import Ports
         self.acts = acts
         self.navigation = navigation
         self.clock = clock
+        self.services = services
         self.local = local
     }
 
@@ -58,6 +63,11 @@ import Ports
     /// The time now, on the app's clock.
     public func now() -> Date {
         clock.now()
+    }
+
+    /// The Mac's time zone now, by its name.
+    public func macZone() -> String {
+        clock.zone()
     }
 
     /// The zone every time on the page is drawn in, from the source shown.
@@ -95,7 +105,20 @@ extension OwnersApp {
         let (source, shell) = drawn
         return ShellFrame(
             source: source, shell: shell, state: watcher.state, main: main,
-            acts: acts(for: source), navigation: navigation, clock: ports.clock)
+            acts: acts(for: source), navigation: navigation, clock: ports.clock,
+            services: services(for: shell))
+    }
+
+    /// The services of the owner's app, for the shell drawn.
+    func services(for shell: ShellSource) -> ShellServices {
+        ShellServices(
+            steps: steps, stepSource: .of(shell, at: navigation.current),
+            setUpDone: { [watcher] in watcher.setUpDone() },
+            seen: shell == .main || shell == .trial ? seen : nil,
+            trial: TrialEntry(
+                state: trial.state, open: { [trial] in Task { await trial.open() } }),
+            switches: switches, alerting: alerting, opener: ports.opener,
+            appVersion: built.appVersion, ids: ports.ids)
     }
 }
 

@@ -4,7 +4,8 @@
 // each sending only while its own source may, and the Mac's sleep reaching
 // the watcher and both runners; the receipts of each source that takes acts,
 // the switches as the Mac keeps them, and the notifications told of the
-// place in front and bringing the window forward where a click points.
+// place in front and bringing the window forward where a click points; and
+// the services each screen is handed.
 
 @testable import Core
 import Foundation
@@ -38,12 +39,14 @@ private struct NoHomeFolder: FileFacts {
 }
 
 @MainActor private final class AppRig {
-    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let clock = HandClock(
+        startingAt: Date(timeIntervalSince1970: 1_796_854_504), zone: "Europe/Lisbon")
     let tree: MadeUpTree
     let transport = PipeTransport(listeningOn: [trialSocket])
     let events = HandFiredEvents()
     let settings = SettingsTable()
     let notifier = NotificationList()
+    let opener = OpenList(settingsFile: built.settingsFile)
     let app: OwnersApp
 
     init(commandThere: Bool = true, showsDeveloper: Bool = false) {
@@ -68,7 +71,8 @@ private struct NoHomeFolder: FileFacts {
             ports: AppPorts(
                 transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
                 commands: commands, files: tree, presence: ScriptedPresence(),
-                signer: KeysInMemory(), events: events, settings: settings, notifier: notifier),
+                signer: KeysInMemory(), events: events, settings: settings, notifier: notifier,
+                opener: opener),
             built: built)
     }
 }
@@ -282,6 +286,79 @@ private struct NoHomeFolder: FileFacts {
     await rig.notifier.click("a-token-of-an-earlier-run")
     await waitUntil { broughtForward == 1 }
     #expect(rig.app.navigation.current == .home)
+    running.cancel()
+}
+
+@MainActor @Test func eachScreenIsHandedTheOwnersAppsServices() async {
+    let rig = AppRig()
+    let frame = rig.app.frame
+    let services = frame.services
+    #expect(services.steps === rig.app.steps)
+    #expect(services.seen === rig.app.seen)
+    #expect(services.switches === rig.app.switches)
+    #expect(services.alerting === rig.app.alerting)
+    #expect(services.appVersion == "0.0.1")
+    #expect(services.ids.newId().hasPrefix("made-up-id-"))
+    #expect(frame.macZone() == "Europe/Lisbon")
+    #expect(await services.opener?.showSettingsFile() == .opened)
+    #expect(await rig.opener.opened == ["/Users/made-up/Lamplighter/lamplighter.toml"])
+}
+
+@MainActor @Test func theReaderIsHandedNoRowsSeen() {
+    let rig = AppRig()
+    let since = Time(Date(timeIntervalSince1970: 1_796_854_504))
+    #expect(rig.app.services(for: .reader(lastAlive: since)).seen == nil)
+    #expect(rig.app.services(for: .trial).seen === rig.app.seen)
+}
+
+@MainActor @Test func aStepRunsAsTheShellDrawnAndAsSetUpOnItsPages() {
+    let since = Time(Date(timeIntervalSince1970: 1_796_854_504))
+    #expect(StepSource.of(.main, at: .home) == .main)
+    #expect(StepSource.of(.main, at: .setUp(.welcome)) == .setUp)
+    #expect(StepSource.of(.reader(lastAlive: since), at: .setUp(.welcome)) == .reader)
+    #expect(StepSource.of(.trial, at: .setUp(.welcome)) == .trial)
+    let rig = AppRig()
+    rig.app.navigation.openTop(.setUp(.welcome))
+    #expect(rig.app.frame.services.stepSource == .setUp)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theTrialEntrySaysWhereTheTrialCopyIsAndOpensIt()
+    async
+{
+    let rig = AppRig()
+    guard let entry = rig.app.frame.services.trial else {
+        Issue.record("The owner's app gave no trial entry")
+        return
+    }
+    #expect(entry.state == .off)
+    entry.open()
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: "trial")))
+    await waitUntil { rig.app.trial.state == .linked }
+    #expect(rig.app.frame.services.trial?.state == .linked)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func setUpDoneSendsTheWatcherToLookAgain() async {
+    let rig = AppRig(commandThere: false)
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.watcher.state != .connecting }
+    guard case .notSetUp = rig.app.watcher.state else {
+        Issue.record("The watcher found the command: \(rig.app.watcher.state)")
+        return
+    }
+    rig.tree.add(
+        PathFacts(
+            path: built.commandPath, kind: .file, ownerNumber: 501, permissions: 0o755,
+            accessListAllowsWriting: false))
+    rig.app.frame.services.setUpDone()
+    await waitUntil {
+        if case .notSetUp = rig.app.watcher.state { return false }
+        return true
+    }
+    if case .notSetUp = rig.app.watcher.state {
+        Issue.record("The watcher stayed not set up")
+    }
     running.cancel()
 }
 

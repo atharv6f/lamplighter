@@ -2,7 +2,8 @@
 // source and its watcher, the reader it starts while the service is not
 // running, the trial copy the owner may open, the step runner, an act runner
 // for each source that may send acts, the receipts of the rows seen, the
-// app's switches, its notifications, and the shell's place in the window.
+// app's switches, its notifications, the shell's place in the window, and
+// the services each screen is handed.
 
 import LinkRecords
 import Observation
@@ -32,13 +33,15 @@ public struct AppPorts {
     public let settings: any AppSettings
     /// The Mac's notifications.
     public let notifier: any Notifier
+    /// Opens a trace address in the browser and the settings file in Finder.
+    public let opener: any Opener
 
     /// Gathers the adapters.
     public init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
         commands: any CommandRunner, files: any FileFacts, presence: any PresenceCheck,
         signer: any KeySigner, events: any MacEvents, settings: any AppSettings,
-        notifier: any Notifier
+        notifier: any Notifier, opener: any Opener
     ) {
         self.transport = transport
         self.clock = clock
@@ -51,6 +54,7 @@ public struct AppPorts {
         self.events = events
         self.settings = settings
         self.notifier = notifier
+        self.opener = opener
     }
 }
 
@@ -70,6 +74,9 @@ public struct BuiltWith: Sendable, Equatable {
 
     /// The checkout's `lamplighter` command, where `uv sync` puts it.
     public var commandPath: String { checkoutFolder + "/.venv/bin/lamplighter" }
+
+    /// The checkout's settings file, the one file the opener may show.
+    public var settingsFile: String { checkoutFolder + "/lamplighter.toml" }
 }
 
 /// The owner's app's core.
@@ -110,6 +117,8 @@ public struct BuiltWith: Sendable, Equatable {
 
     /// The ports `main` built; the frame reads the clock.
     let ports: AppPorts
+    /// What the app was built with; the screens read its version.
+    let built: BuiltWith
     /// The trial copy's act runner, made for the source it was opened with.
     private var trialActs: (source: Source, runner: ActRunner)?
     /// The main source's receipts.
@@ -126,6 +135,7 @@ public struct BuiltWith: Sendable, Equatable {
     /// as the user's record gives it.
     public init(ports: AppPorts, built: BuiltWith) {
         self.ports = ports
+        self.built = built
         let main = Source(
             role: .service, transport: ports.transport, clock: ports.clock, log: ports.log,
             appVersion: built.appVersion)
