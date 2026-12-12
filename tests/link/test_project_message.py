@@ -201,9 +201,11 @@ def test_a_waiting_message_has_the_id_its_saved_message_will_have() -> None:
 
 def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None:
     row = _row(private=True)
-    waiting = waiting_message(row, new_fold(SESSION, Outside()), "auto")
+    # Shown in your default mode while it waits, and saved in it when routed.
+    waiting = waiting_message(row, new_fold(SESSION, Outside()), "ask")
     log = Log()
-    started = replace(log.started(), payload=session_started(row, at(1)).payload)
+    saved = session_started(row, at(1), "ask")
+    started = replace(log.started(), payload=saved.payload)
     said = replace(
         log.own(USER_MESSAGE, user_message_payload(row), run_id="run-1"),
         event_id=inbound_event_id(row.channel, row.native_id),

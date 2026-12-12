@@ -790,5 +790,17 @@ def mode_follows_parent(was: str, to: str) -> str:
     )
 
 
+def mode_change_asked(was: str, to: str) -> str:
+    """Say in a challenge which change of mode a yes makes."""
+    return f"Change this session's mode from {_MODE_WORDS[was]} to {_MODE_WORDS[to]}."
+
+
+def helpers_follow(count: int, to: str) -> str:
+    """Say in a challenge how many helpers at work change to the mode too."""
+    if count == 1:
+        return f"1 helper at work changes to {_MODE_WORDS[to]} too."
+    return f"{count} helpers at work change to {_MODE_WORDS[to]} too."
+
+
 # The mark in a session's timeline where it first read outside text.
 READ_OUTSIDE = "This session read outside text. From now on every outward action asks."

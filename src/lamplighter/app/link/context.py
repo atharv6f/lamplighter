@@ -6,9 +6,9 @@ from typing import Any
 
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.signals import SignalHub
-from lamplighter.core import ReplyPlaces
+from lamplighter.core import ReplyPlaces, auto_mode
 from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
-from lamplighter.ports.owner_records import Status
+from lamplighter.ports.owner_records import PermissionMode, Status
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,8 @@ class LinkContext:
     session in a lane's line, how many sessions are ahead of it.
     `outbox` holds every message to you, and `places` gives the place
     each is shown in now. `clock` gives the time a change is saved at.
+    `default_mode` gives your default permission mode now, which a new
+    chat starts in.
     """
 
     log: EventLog
@@ -36,6 +38,7 @@ class LinkContext:
     outbox: Outbox
     places: ReplyPlaces
     clock: Clock
+    default_mode: Callable[[], PermissionMode] = auto_mode
 
 
 # A read's handler: the context and the call's params, already read into

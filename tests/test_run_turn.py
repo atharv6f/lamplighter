@@ -187,7 +187,7 @@ CHOSEN = {
 }
 EXPECTED: list[tuple[object, ...]] = [
     (1, "session_started", {"channel": "terminal", "conversation": SESSION,
-                         "mode": None},
+                         "mode": "auto"},
      None, None, None, None, FIRST_AT),
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,

@@ -17,6 +17,11 @@ from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMo
 # Who changes a mode: you, or you through the helper's parent.
 _CHANGED_BY = ("you", "parent")
 
+# How much each mode lets a session do with nobody asked: read only lets
+# no change through, ask lets one through after a yes, and auto lets the
+# owner's rules decide alone.
+_POWER: dict[PermissionMode, int] = {"read_only": 0, "ask": 1, "auto": 2}
+
 
 def mode_in_force(
     session_id: str, session_events: Sequence[Event], side_events: Sequence[Event]
@@ -40,9 +45,9 @@ def mode_change(payload: JsonObject, session_id: str) -> PermissionMode | None:
     if payload.get("session") != session_id or payload.get("by") not in _CHANGED_BY:
         return None
     was = payload.get("was")
-    if was is not None and _mode(was) is None:
+    if was is not None and as_mode(was) is None:
         return None
-    return _mode(payload.get("to"))
+    return as_mode(payload.get("to"))
 
 
 def in_force(
@@ -65,11 +70,27 @@ def _changed(session_id: str, side_events: Sequence[Event]) -> PermissionMode | 
 def _started(session_events: Sequence[Event]) -> PermissionMode | None:
     if not session_events or session_events[0].type != SESSION_STARTED:
         return None
-    return _mode(session_events[0].payload.get("mode"))
+    return as_mode(session_events[0].payload.get("mode"))
 
 
-def _mode(value: object) -> PermissionMode | None:
+def as_mode(value: object) -> PermissionMode | None:
+    """Give the value as a mode, or None when it is none a session can have."""
     for mode in PERMISSION_MODE_VALUES:
         if value == mode:
             return mode
     return None
+
+
+def looser(after: PermissionMode, before: PermissionMode) -> bool:
+    """Say whether a move from `before` to `after` gives the session more power."""
+    return _POWER[after] > _POWER[before]
+
+
+def strictest(modes: Sequence[PermissionMode]) -> PermissionMode:
+    """Give the mode of the list that lets the fewest changes through."""
+    return min(modes, key=_POWER.__getitem__)
+
+
+def auto_mode() -> PermissionMode:
+    """Give `auto`, the default mode where no owner file sets one."""
+    return "auto"

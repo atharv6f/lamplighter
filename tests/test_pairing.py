@@ -363,6 +363,7 @@ def test_a_file_of_the_first_version_is_read_with_the_defaults(tmp_path: Path) -
         Owner(),
         Owner(zone="Asia/Kolkata", notices_to_phone=False),
         Owner(telegram_user_id=7, notices_to_phone=False),
+        Owner(default_mode="read_only"),
     ],
 )
 def test_settings_with_no_phone_or_no_zone_are_read_back(
@@ -378,7 +379,7 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
     assert not isinstance(found, Failure)
     write_owner(tmp_path, found)
     assert (tmp_path / OWNER_FILE).read_text() == (
-        'v = 2\nzone = "UTC"\nnotices_to_phone = true\n\n'
+        'v = 2\nzone = "UTC"\ndefault_mode = "auto"\nnotices_to_phone = true\n\n'
         "[phone]\ntelegram_user_id = 5\n"
     )
 
@@ -397,6 +398,8 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         "v = 2\n[phone]\ntelegram_user_id = 5\nzone = 'UTC'\n",
         "v = 2\n[phone]\ntelegram_user_id = 0\n",
         "v = 2\nzone = 'Mars/Olympus'\n",
+        "v = 2\ndefault_mode = 'everything'\n",
+        "v = 2\ndefault_mode = 1\n",
         'telegram_user_id = 5\nzone = "UTC"\n',
         'v = 1\ntelegram_user_id = 0\nzone = "UTC"\n',
         f'v = 1\ntelegram_user_id = {2**52 + 1}\nzone = "UTC"\n',

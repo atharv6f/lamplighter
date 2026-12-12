@@ -4,22 +4,20 @@ from collections.abc import Callable
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
+from lamplighter.app.link.session_now import starting_mode_shown
 from lamplighter.app.link.stream import LinkWatch
 from lamplighter.core.link import (
     SessionFold,
     is_waiting,
     now_of,
     question_as_sent,
+    session_mode,
     waiting_as_sent,
     waiting_message,
 )
 from lamplighter.ports import Failure
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Watch
-
-# The mode a waiting message's new session shows. The lane saves no mode
-# when it starts a session, and a session that names none runs as `auto`.
-NEW_SESSION_MODE: records.PermissionMode = "auto"
 
 
 async def open_watch(
@@ -126,7 +124,14 @@ async def _waiting(
         if isinstance(found, Failure):
             return found
         built[session_id] = found
-        made = waiting_message(entry.inbound, found, NEW_SESSION_MODE)
+        if found.session is None:
+            mode = await starting_mode_shown(context, entry, head)
+            if isinstance(mode, Failure):
+                return mode
+        else:
+            # Its own mode is shown; this one is not read.
+            mode = session_mode(found)
+        made = waiting_message(entry.inbound, found, mode)
         session = made.session if found.session is None else found.session
         folds.append(found)
         messages.append(records.WaitingMessage(session=session, message=made.message))

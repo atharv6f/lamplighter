@@ -19,6 +19,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.core import Deps, Observers, RunningSessions, secret_shape
+from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.ports import (
     Clock,
@@ -36,6 +37,7 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
 )
+from lamplighter.ports.owner_records import PermissionMode
 from tests.model_by_request import Choose
 from tests.run_history import MAX_RECORD_BYTES, MODEL_NAME, SESSION, stop
 from tests.stub_tools import StubTools
@@ -61,6 +63,7 @@ class Loop:
     running: RunningSessions
     observers: Observers = Observers()
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
+    default_mode: Callable[[], PermissionMode] = auto_mode
 
     @property
     def deps(self) -> Deps:
@@ -80,6 +83,7 @@ class Loop:
             running=self.running,
             looks_secret=secret_shape,
             out_of_use=self.out_of_use,
+            default_mode=self.default_mode,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:
