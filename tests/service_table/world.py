@@ -179,6 +179,7 @@ from tests.service_table.scenarios import (
     your_texts,
 )
 from tests.service_table.scripted_link import LinkClient, use_link
+from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
@@ -236,8 +237,10 @@ class ServiceWorld:
     `terminal` is you at the terminal, when the scenario has you there,
     `shown_at_terminal` each message shown there, and `terminal_wrong`
     each way your terminal's task, or an app's, failed. `apps` are you at
-    the owner link, in each app the scenario names, and `asker` you asking
-    for long work there, when the scenario has you do so. `folder` is the
+    the owner link, in each app the scenario names, `asker` you asking
+    for long work there, and `changer` you tightening your chat's mode
+    there, when the scenario has you do so. `held_press` is your answer
+    to a question, held until you have tightened the mode. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
     `check` answers the scenario's check or wake test, when it has one, and
     `wake_wrong` holds each time the test ran again for a message after its
@@ -268,6 +271,8 @@ class ServiceWorld:
     terminal_wrong: list[str] = field(default_factory=list[str])
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
+    changer: ModeChanger | None = None
+    held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
     wake_wrong: list[str] = field(default_factory=list[str])
@@ -409,6 +414,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
     if scenario.asks_long_work:
         world.asker = WorkAsker()
+    if scenario.tightens_mode:
+        world.changer = ModeChanger()
     if scenario.at_terminal:
         world.terminal = TerminalYou(
             lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
@@ -505,12 +512,24 @@ def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
         for button in row
     }
     if scenario.answer in buttons:
-        world.api.press(buttons[scenario.answer], message_id, at)
+        press = partial(world.api.press, buttons[scenario.answer], message_id, at)
+        changer = world.changer
+        if changer is None or changer.read_only:
+            press()
+        else:
+            world.held_press = press
         return
     # A question that only its code may say yes to has no Yes button: you
     # type its code, made from the question's id that the No button carries.
     approval_id = buttons["no"].partition(":")[2]
     world.api.message(approval_code(approval_id), at)
+
+
+def _pressed(world: ServiceWorld) -> None:
+    # You have tightened the mode: you now press the answer you held.
+    press, world.held_press = world.held_press, None
+    if press is not None:
+        press()
 
 
 def _asked(world: ServiceWorld, request: ModelRequest) -> None:
@@ -571,7 +590,7 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     counter = Counter(hook=moving, hook_at_once=hook.at_once)
     parts = _parts(world, clock, counter, tracked, lambda: not hook.dead)
     try:
-        with _given_long_work(world):
+        with _given_capabilities(world):
             ended = loop.run_until_complete(_process(world, clock, parts))
         assert ended == 0, f"the service ended with exit code {ended}"
         end_what_is_left(loop)
@@ -594,18 +613,25 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
 
 
 @contextmanager
-def _given_long_work(world: ServiceWorld) -> Generator[None]:
-    # The service has no act that starts long work yet, so a scenario that
-    # asks for it gives the service a made-up one, and offers its
-    # capability, for the length of the process.
-    if world.asker is None:
+def _given_capabilities(world: ServiceWorld) -> Generator[None]:
+    # The service lists a capability only once all it needs is built, and
+    # builds no act that starts long work yet. So a scenario whose app
+    # uses one has the service list it, and gives it a made-up act for
+    # long work, for the length of the process.
+    added: tuple[str, ...] = ()
+    acts = dict(service.ACTS)
+    if world.asker is not None:
+        acts[TRY] = made_up_try(lambda: world.clock)
+        added += ("checks",)
+    if world.changer is not None:
+        added += ("modes",)
+    if not added:
         yield
         return
-    acts = {**service.ACTS, TRY: made_up_try(lambda: world.clock)}
     listed = service.listed_capabilities
     with (
         patch.object(service, "ACTS", acts),
-        patch.object(service, "listed_capabilities", lambda: (*listed(), "checks")),
+        patch.object(service, "listed_capabilities", lambda: (*listed(), *added)),
     ):
         yield
 
@@ -1050,7 +1076,13 @@ def _users(
     asking: tuple[_Use, ...] = (
         () if asker is None else (partial(ask_for_work, owner_link, clock, asker),)
     )
-    return (*at_terminal, *apps, *asking)
+    changer = world.changer
+    changing: tuple[_Use, ...] = (
+        ()
+        if changer is None
+        else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
+    )
+    return (*at_terminal, *apps, *asking, *changing)
 
 
 class _YouAtTheSocket(SocketTerminals):

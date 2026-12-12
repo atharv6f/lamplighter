@@ -21,19 +21,28 @@ from collections.abc import Iterator, Sequence
 import pytest
 
 from lamplighter.core.button_answers import TYPED_NOTICE
-from lamplighter.core.event_types import NOTICE_SAVED
+from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
+from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.undo_plan import UNDO_TOOL
-from lamplighter.ports import Effect, Failure, service_session_id, session_id_for
+from lamplighter.ports import (
+    Effect,
+    Event,
+    Failure,
+    service_session_id,
+    session_id_for,
+    side_log_id,
+)
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
-from tests.invariants import Saved, problems
+from tests.invariants import Saved, of, problems
 from tests.real_folder import snapshot
 from tests.service_table.scenarios import (
     CODING,
     JOB_ON_TIME,
     LONG_RUN,
     NEW_SESSION,
+    NOTES,
     NOTICE_IN_SAFE_MODE,
     NOTICE_SHOWN,
     NOTICE_TOLD,
@@ -43,6 +52,7 @@ from tests.service_table.scenarios import (
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
+    TIGHTENED,
     TWICE_AND_LONG,
     TYPED_YES,
     UNDONE_AT_THE_TERMINAL,
@@ -73,9 +83,56 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     apps = [line for app in world.apps for line in app.wrong]
     if world.asker is not None:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
+    if world.changer is not None:
+        apps += world.changer.wrong + yes_ran_a_change(saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def yes_ran_a_change(saved: Saved) -> list[str]:
+    """Each call a yes let run where you say yes only after a move to read only.
+
+    You answer a question only once the move is saved, so the first result
+    of each call you said yes to must be the mode's refusal. A call may
+    still run with no question at all, when a kill kept you from seeing
+    the helper in time.
+    """
+    wrong: list[str] = []
+    for session_id, events in sorted(saved.events.items()):
+        wrong += [
+            f"{session_id}: the call {call_id} ran after a yes"
+            for at, call_id in _said_yes_to(events)
+            if _ran_after(events, at, call_id)
+        ]
+    return wrong
+
+
+def _said_yes_to(events: Sequence[Event]) -> list[tuple[int, str]]:
+    # The seq of each yes, and the call its question asked about.
+    asked = {
+        str(e.payload["approval_id"]): str(e.payload["call_id"])
+        for e in of(events, "approval_asked")
+    }
+    return [
+        (e.seq, asked[str(e.payload["approval_id"])])
+        for e in of(events, "approval_answered")
+        if e.payload["answer"] == "yes"
+    ]
+
+
+def _ran_after(events: Sequence[Event], at: int, call_id: str) -> bool:
+    # Whether the call's first result after `at` is anything but the
+    # mode's refusal. A kill may leave it with no result at all.
+    first = next(
+        (
+            e
+            for e in of(events, "tool_result")
+            if e.seq > at and e.payload["call_id"] == call_id
+        ),
+        None,
+    )
+    return first is not None and first.payload.get("rule_id") != MODE_READ_ONLY
 
 
 def folder_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -397,6 +454,36 @@ def test_a_yes_typed_to_a_question_with_buttons_runs_nothing() -> None:
     world = calm(TYPED_YES)
     assert TYPED_NOTICE in [out.text for out in world.shown]
     assert world.made.started == []
+
+
+def test_a_yes_after_a_move_to_read_only_runs_nothing() -> None:
+    world = calm(TIGHTENED)
+    saved = world.saved()
+    chat, helper = _chat_and_helper(saved)
+    assert _moves(saved, chat) == [("ask", "you"), ("read_only", "you")]
+    assert _moves(saved, helper) == [("ask", "parent")]
+    answered = [
+        e.payload["answer"] for e in of(saved.events[chat], "approval_answered")
+    ]
+    assert answered == ["yes"]
+    results = of(saved.events[chat], "tool_result")
+    assert [e.payload.get("rule_id") for e in results] == [None, "mode_read_only"]
+    assert world.folder is not None
+    assert NOTES not in snapshot(world.folder.root)
+
+
+def _chat_and_helper(saved: Saved) -> tuple[str, str]:
+    # The chat's helper names its parent's call in its first event.
+    sessions = [s for s in saved.events if of(saved.events[s], "session_started")]
+    helpers = [s for s in sessions if "parent" in saved.events[s][0].payload]
+    chats = [s for s in sessions if s not in helpers]
+    assert len(chats) == 1 and len(helpers) == 1, sessions
+    return chats[0], helpers[0]
+
+
+def _moves(saved: Saved, session_id: str) -> list[tuple[object, object]]:
+    events = saved.events.get(side_log_id(session_id), [])
+    return [(e.payload["to"], e.payload["by"]) for e in of(events, MODE_CHANGED)]
 
 
 @pytest.mark.parametrize(

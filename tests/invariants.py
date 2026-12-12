@@ -645,6 +645,11 @@ def _reader_child(events: Sequence[Event]) -> bool:
     return isinstance(parent, dict) and parent.get("kind") == "read_pages"
 
 
+def _child(events: Sequence[Event]) -> bool:
+    # A child's first event names its parent's call.
+    return bool(events) and isinstance(events[0].payload.get("parent"), dict)
+
+
 def config_named(saved: Saved) -> list[str]:
     """Every run names the config id and the code revision it runs under.
 
@@ -674,7 +679,10 @@ def private_stays_local(saved: Saved, seen: Seen) -> list[str]:
 
 
 def shown(saved: Saved, seen: Seen) -> list[str]:
-    """Every reply not held has an outbox row and was shown. A second says it may be."""
+    """Every reply not held has an outbox row and was shown. A second says it may be.
+
+    A helper's reply is its parent's report, and nobody is sent it.
+    """
     wrong: list[str] = []
     rows = {row.out.out_id: row for row in saved.outbox}
     times = Tally(out.out_id for out in seen.shown)
@@ -687,16 +695,27 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
             wrong.append(f"a second showing of {out.out_id} does not say it may be one")
         firsts.add(out.out_id)
     for session_id, events in sorted(saved.events.items()):
-        for ready in of(events, "reply_ready"):
-            out_id = out_id_for(session_id, ready.seq)
-            if ready.payload.get("held") is True:
-                continue
-            if out_id not in rows:
-                wrong.append(
-                    f"{session_id}: the reply at {ready.seq} has no outbox row"
-                )
-            elif times[out_id] == 0:
-                wrong.append(f"{session_id}: the reply at {ready.seq} was never shown")
+        if not _child(events):
+            wrong += _replies_shown(session_id, events, rows, times)
+    return wrong
+
+
+def _replies_shown(
+    session_id: str,
+    events: Sequence[Event],
+    rows: Mapping[str, OutboxRow],
+    times: Tally[str],
+) -> list[str]:
+    # Each reply of one session not held has an outbox row, and was shown.
+    wrong: list[str] = []
+    for ready in of(events, "reply_ready"):
+        out_id = out_id_for(session_id, ready.seq)
+        if ready.payload.get("held") is True:
+            continue
+        if out_id not in rows:
+            wrong.append(f"{session_id}: the reply at {ready.seq} has no outbox row")
+        elif times[out_id] == 0:
+            wrong.append(f"{session_id}: the reply at {ready.seq} was never shown")
     return wrong
 
 
