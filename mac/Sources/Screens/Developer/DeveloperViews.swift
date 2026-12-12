@@ -11,6 +11,9 @@ enum DeveloperViews {
         ViewLine(route: .safetyRecord) { _, _, context in
             AnyView(SafetyRecordPage(context: context))
         },
+        ViewLine(route: .machinery) { _, _, context in
+            AnyView(SetMachineryPage(context: context))
+        },
         ViewLine(route: .words) { _, _, context in AnyView(WordsPage(context: context)) },
     ]
     /// The views of its part lines.
