@@ -240,4 +240,31 @@ public enum ChatWords {
     public static let shown: AppWords = "Open"
     /// And closed.
     public static let closed: AppWords = "Closed"
+
+    // The undo panel. Its title is the run line's link, "Undo".
+
+    /// Above the plan.
+    public static let readThePlan: AppWords =
+        "Read the plan first. Nothing changes until you agree."
+    /// The plan's scope: the run's own changes.
+    public static let thisRun: AppWords = "This run"
+    /// The plan's groups.
+    static let willBeUndone: AppWords = "Will be undone"
+    static let leftAlone: AppWords = "Left alone"
+    static let cannotBeUndone: AppWords = "Cannot be undone"
+    /// The yes, with how many it puts back.
+    static func undoChanges(_ count: Int) -> AppWords {
+        count == 1 ? "Undo 1 change" : "Undo \(countWords(count)) changes"
+    }
+    /// The no, which closes the panel.
+    public static let keepEverything: AppWords = "Keep everything"
+    /// The link to the changes before and after.
+    public static let seeEachFile: AppWords = "See each file, before and after"
+    /// Beside an action put right by a second action.
+    static let putRightBySecondAction: AppWords =
+        "Put right by a second action, not by restoring files."
+    /// Beside an action whose earlier state is not known for sure.
+    static let notKnownForSure: AppWords = "What it was before is not known for sure."
+    /// Over what the undo could not put back.
+    public static let notPutBack: AppWords = "Not put back"
 }

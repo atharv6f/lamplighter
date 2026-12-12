@@ -120,3 +120,19 @@ private struct FixtureNotAChat: Error {}
     #expect(step.result?.cut == true)
     #expect(step.next?.words == "Step 2")
 }
+
+@MainActor @Test func chatUndoShowsThePlanInItsThreeGroups() throws {
+    let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent("ChatUndo.json"))
+    let frame = fixture.pictureFrame()
+    guard case .undoPlan(let session, let run) = frame.navigation.current else {
+        Issue.record("ChatUndo opens no undo")
+        return
+    }
+    let undo = ChatUndo(session: session, run: run, loader: frame.source.loader, acts: nil)
+    guard case .plan(let plan) = undo.page else {
+        Issue.record("no plan")
+        return
+    }
+    #expect(plan.groups.map(\.lines.count) == [7, 2, 0])
+    #expect(plan.yes == "Undo 7 changes")
+}
