@@ -15,13 +15,16 @@ extension View {
     }
 
     /// Tells the tracker of the sent rows on screen each time they change,
-    /// and that none are once the page goes.
-    func tellingRowsOnScreen(_ onScreen: [String: OutId], context: ScreenContext) -> some View {
+    /// and that none are once the page goes. `page` is the page's own key,
+    /// so the page that comes next keeps its rows whichever is told first.
+    func tellingRowsOnScreen(
+        _ onScreen: [String: OutId], page: AnyHashable, context: ScreenContext
+    ) -> some View {
         self
             .onChange(of: onScreen, initial: true) { _, rows in
-                tell(rows.values, context: context)
+                tell(rows.values, page: page, context: context)
             }
-            .onDisappear { tell([], context: context) }
+            .onDisappear { tell([], page: page, context: context) }
     }
 }
 
@@ -46,7 +49,10 @@ private struct SentRowOnScreen: ViewModifier {
     }
 }
 
-@MainActor private func tell(_ outIds: some Collection<OutId>, context: ScreenContext) {
+@MainActor private func tell(
+    _ outIds: some Collection<OutId>, page: AnyHashable, context: ScreenContext
+) {
     context.seen?.rowsOnScreen(
-        outIds.map { DrawnRow(outId: $0, source: context.source, place: .mainWindow) })
+        outIds.map { DrawnRow(outId: $0, source: context.source, place: .mainWindow) },
+        drawnBy: page)
 }

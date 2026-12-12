@@ -71,7 +71,7 @@ struct ChatView: View {
             )
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .task { await chat.timeline.open() }
-            .tellingRowsOnScreen(sentOnScreen, context: context)
+            .tellingRowsOnScreen(sentOnScreen, page: ObjectIdentifier(chat), context: context)
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear { chat.close() }
             .environment(
