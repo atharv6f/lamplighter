@@ -1,5 +1,6 @@
 // When a row that carries an `out_id` counts as seen: each condition, the
-// second it must last, and the rows that never count.
+// second it must last, the rows that never count, and each page's rows kept
+// apart from another's.
 
 import Core
 import Foundation
@@ -66,7 +67,7 @@ import Testing
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRowIsSeenAfterOneSecond() async {
     let rig = SeenRig()
-    rig.tracker.rowsOnScreen([rig.row("o1")])
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
     await rig.waits(1)
     await rig.advance(by: 0.5)
     #expect(rig.told.outIds.isEmpty)
@@ -89,7 +90,7 @@ import Testing
     for (name, take) in missing {
         let rig = SeenRig()
         if name != "off screen" {
-            rig.tracker.rowsOnScreen([rig.row("o1")])
+            rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
         }
         take(rig)
         try? await Task.sleep(for: .milliseconds(20))
@@ -106,7 +107,7 @@ import Testing
     ]
     for (gone, back) in lost {
         let rig = SeenRig()
-        rig.tracker.rowsOnScreen([rig.row("o1")])
+        rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
         await rig.waits(1)
         await rig.advance(by: 0.5)
         rig.tracker.macEvent(gone)
@@ -123,7 +124,7 @@ import Testing
 @MainActor @Test(.timeLimit(.minutes(1))) func aSourceThatCatchesUpStartsTheSecond() async {
     let rig = SeenRig()
     rig.main.store.applyConnectionLost()
-    rig.tracker.rowsOnScreen([rig.row("o1")])
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
     rig.main.store.applyCaughtUp(WatchCaughtUpParams(pos: 2))
     await rig.waits(1)
     await rig.advance(by: 1)
@@ -136,9 +137,10 @@ import Testing
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRowFromTheReaderOrThePanelIsNeverSeen() async {
     let rig = SeenRig()
-    rig.tracker.rowsOnScreen([
-        rig.row("o1", from: rig.reader), rig.row("o2", in: .menuBarPanel), rig.row("o3"),
-    ])
+    rig.tracker.rowsOnScreen(
+        [
+            rig.row("o1", from: rig.reader), rig.row("o2", in: .menuBarPanel), rig.row("o3"),
+        ], drawnBy: "chat")
     await rig.waits(1)
     await rig.advance(by: 2)
     #expect(await rig.told(1) == ["o3"])
@@ -146,15 +148,15 @@ import Testing
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRowIsToldAgainOnlyAfterItStoppedBeingSeen() async {
     let rig = SeenRig()
-    rig.tracker.rowsOnScreen([rig.row("o1")])
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
     await rig.waits(1)
     await rig.advance(by: 1)
-    rig.tracker.rowsOnScreen([rig.row("o1"), rig.row("o2")])
+    rig.tracker.rowsOnScreen([rig.row("o1"), rig.row("o2")], drawnBy: "chat")
     await rig.waits(1)
     await rig.advance(by: 1)
     #expect(await rig.told(2) == ["o1", "o2"])
-    rig.tracker.rowsOnScreen([rig.row("o2")])
-    rig.tracker.rowsOnScreen([rig.row("o1"), rig.row("o2")])
+    rig.tracker.rowsOnScreen([rig.row("o2")], drawnBy: "chat")
+    rig.tracker.rowsOnScreen([rig.row("o1"), rig.row("o2")], drawnBy: "chat")
     await rig.waits(1)
     await rig.advance(by: 1)
     #expect(await rig.told(3) == ["o1", "o2", "o1"])
@@ -162,7 +164,7 @@ import Testing
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theWindowIsNotSeenUntilMacOSSaysSo() async {
     let rig = SeenRig(windowSeen: false)
-    rig.tracker.rowsOnScreen([rig.row("o1")])
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
     try? await Task.sleep(for: .milliseconds(20))
     #expect(rig.clock.waitCount == 0)
     rig.tracker.macEvent(.windowCanBeSeen)
@@ -174,16 +176,51 @@ import Testing
 @MainActor @Test(.timeLimit(.minutes(1))) func aSecondThatEndsAsTheRowComesBackDoesNotCount() async
 {
     let rig = SeenRig()
-    rig.tracker.rowsOnScreen([rig.row("o1")])
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
     await rig.waits(1)
     // In one turn: the second ends, and the row leaves and comes back before
     // the ended wait runs. Its second starts again.
     rig.clock.advance(by: 1)
-    rig.tracker.rowsOnScreen([])
-    rig.tracker.rowsOnScreen([rig.row("o1")])
+    rig.tracker.rowsOnScreen([], drawnBy: "chat")
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
     try? await Task.sleep(for: .milliseconds(20))
     #expect(rig.told.outIds.isEmpty)
     await rig.waits(1)
     await rig.advance(by: 1)
     #expect(await rig.told(1) == ["o1"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPageThatLeavesDropsOnlyItsOwnRows() async {
+    let rig = SeenRig()
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "first chat")
+    // The new page reports its rows before the old one's leaving runs, in
+    // the order SwiftUI may take.
+    rig.tracker.rowsOnScreen([rig.row("o2")], drawnBy: "second chat")
+    rig.tracker.rowsOnScreen([], drawnBy: "first chat")
+    await rig.waits(1)
+    await rig.advance(by: 1)
+    #expect(await rig.told(1) == ["o2"])
+    try? await Task.sleep(for: .milliseconds(20))
+    #expect(rig.told.outIds == ["o2"])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRowTwoPagesDrawStaysUntilBothLeave() async {
+    let rig = SeenRig()
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "notices")
+    await rig.waits(1)
+    rig.tracker.rowsOnScreen([], drawnBy: "chat")
+    await rig.advance(by: 1)
+    #expect(await rig.told(1) == ["o1"])
+    rig.tracker.rowsOnScreen([], drawnBy: "notices")
+    #expect(!rig.tracker.isSeen(OutId(rawValue: "o1"), from: rig.main))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theRowsOfEveryPageCountTogether() async {
+    let rig = SeenRig()
+    rig.tracker.rowsOnScreen([rig.row("o1")], drawnBy: "chat")
+    rig.tracker.rowsOnScreen([rig.row("o2")], drawnBy: "notices")
+    await rig.waits(2)
+    await rig.advance(by: 1)
+    #expect(await rig.told(2).sorted() == ["o1", "o2"])
 }
