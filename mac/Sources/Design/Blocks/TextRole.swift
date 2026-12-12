@@ -121,6 +121,24 @@ public struct TextRole: Sendable {
     public static let sideNote = TextRole(.ui(.size13Half, line: .line20), Palette.ink3)
     /// The link back to the page above.
     public static let back = TextRole(.ui(.size13Half, line: .line20), Palette.ink3)
+    /// The sentence that explains a part of a chat's details.
+    public static let detailText = TextRole(.ui(.size14, line: .line22), Palette.ink2)
+    /// What one step did, at the head of its panel.
+    public static let stepTitle = TextRole(
+        .ui(.size15, .medium, line: .line23), Palette.ink, heading: true)
+    /// When a step ran, and a quiet note in its panel.
+    public static let stepWhen = TextRole(.ui(.size13Half, line: .line21), Palette.ink3)
+    /// A saved line in a code box: a call, an argument, a result.
+    public static let codeLine = TextRole(.mono(.size13, line: .line20), Palette.ink)
+    /// The tool's name at the top of a saved call.
+    public static let codeTool = TextRole(.mono(.size13, .medium, line: .line20), Palette.ink)
+    /// An argument's name beside its value, quieter.
+    public static let codeName = TextRole(.mono(.size13, line: .line20), Palette.ink3)
+    /// The title of a part that opens only when asked.
+    public static let closedTitle = TextRole(
+        .ui(.size13Half, .medium, line: .line21), Palette.ink, oneLine: true)
+    /// The quiet words beside it, on what the part is.
+    public static let closedNote = TextRole(.ui(.size13, line: .line20), Palette.ink3)
 }
 
 extension View {

@@ -117,4 +117,127 @@ public enum ChatWords {
     public static let newBelow: AppWords = "New below"
     /// At the top of the list while an older page is read.
     public static let readingOlder: AppWords = "Reading earlier messages"
+
+    // The details panel.
+
+    /// The part of the panel on how the check judged the run. The panel's
+    /// title is the run line's link, "Details".
+    public static let result: AppWords = "Result"
+    /// The part on what the run changed.
+    public static let whatChanged: AppWords = "What changed"
+    /// The part that lists the run's steps.
+    public static let steps: AppWords = "Steps"
+    /// The part with the run's facts.
+    public static let runHeading: AppWords = "Run"
+    /// The fact of the models the run called.
+    public static let model: AppWords = "Model"
+    /// The fact of the permission mode it ran under.
+    public static let mode: AppWords = "Mode"
+    /// The fact of how long it took.
+    public static let took: AppWords = "Took"
+    /// The fact of what it cost.
+    public static let cost: AppWords = "Cost"
+    /// The fact of what left this Mac.
+    public static let leftThisMac: AppWords = "Left this Mac"
+    /// The fact of the code that ran.
+    public static let version: AppWords = "Version"
+    /// The model on this Mac, by where it runs.
+    public static let onThisMac: AppWords = "On this Mac"
+    /// Nothing left this Mac.
+    public static let nothing: AppWords = "Nothing"
+    /// The cost of a run on the model on this Mac alone.
+    public static let noPriceHere: AppWords = "Nothing. The model on this Mac has no price"
+    /// The cost of a run that called a model with no price and a priced one.
+    static func atLeast(_ sum: Money) -> AppWords {
+        "At least \(moneyWords(sum)). The model on this Mac has no price"
+    }
+    /// What left this Mac: the paid model's calls, and steps that send.
+    static let paidModelCalls: AppWords = "Its calls to a paid model"
+    static func outwardSteps(_ count: Int) -> AppWords {
+        count == 1
+            ? "1 step that sends off this Mac" : "\(countWords(count)) steps that send off this Mac"
+    }
+    /// How long the run took, and its model calls.
+    static func took(seconds: Double, steps: Int) -> AppWords {
+        duration(seconds: seconds) + ", " + (steps == 1 ? "1 step" : "\(countWords(steps)) steps")
+    }
+    /// A length of time: "under a second", "41 seconds", "3 minutes",
+    /// "2 hours". Whole units, rounded down, so a run never reads longer
+    /// than it was.
+    static func duration(seconds: Double) -> AppWords {
+        let whole = Int(max(seconds, 0))
+        switch whole {
+        case 0: return "under a second"
+        case 1: return "1 second"
+        case 2..<60: return "\(whole) seconds"
+        case 60..<120: return "1 minute"
+        case 120..<3_600: return "\(whole / 60) minutes"
+        case 3_600..<7_200: return "1 hour"
+        default: return "\(countWords(whole / 3_600)) hours"
+        }
+    }
+    /// After the first changes the panel names.
+    static func andMore(_ count: Int) -> AppWords { "and \(countWords(count)) more" }
+    /// The links under what changed.
+    public static let beforeAndAfter: AppWords = "Before and after"
+    /// The last step of a run that replied.
+    static let wroteTheReply: AppWords = "Wrote the reply"
+    /// What the result says of the check that gave it, after its evidence.
+    static let claimsOnly: AppWords =
+        "The built-in check looks only at whether each action happened. Nothing tested whether the work itself is right."
+    static let necessaryOnly: AppWords =
+        "This check looks only for what is plainly wrong. The work may still be wrong."
+    static let verifies: AppWords = "This check tested the work itself."
+    static let notJudged: AppWords = "No check judged this run."
+    static let missedPlanted: AppWords = "When it was tested, this check missed a planted mistake."
+    static let notTested: AppWords = "This check has not been tested on planted mistakes."
+    /// When a run's items are older than the chat has read, the panel
+    /// counts its steps instead of listing them.
+    static func stepsCounted(steps: Int, calls: Int) -> AppWords {
+        (steps == 1 ? "1 step" : "\(countWords(steps)) steps") + ", "
+            + (calls == 1 ? "1 tool call" : "\(countWords(calls)) tool calls")
+    }
+
+    // One step in full.
+
+    /// The step panel's title.
+    static func stepOf(_ step: Int, _ steps: Int) -> AppWords {
+        "Step \(countWords(step)) of \(countWords(steps))"
+    }
+    /// When a call ran, and how long it took when its result is saved.
+    static func ranAt(_ time: AppWords, seconds: Double?) -> AppWords {
+        guard let seconds else { return "At " + time + "." }
+        return "At " + time + ". It took " + duration(seconds: seconds) + "."
+    }
+    /// The step panel's part with the saved call.
+    public static let callAsSaved: AppWords = "The call, as saved"
+    /// Its part on whether the owner was asked.
+    public static let wasItAsked: AppWords = "Was it asked?"
+    /// Its part with the saved result.
+    public static let resultAsSaved: AppWords = "Its result, as saved"
+    /// Its closed part with the model's own words.
+    public static let whatTheModelWrote: AppWords = "What the model wrote"
+    /// Whether the owner was asked, by what the rules decided.
+    static let decision = WordTable<Decision>([
+        .allow: "No.",
+        .ask: "Yes.",
+        .deny: "No. It was refused.",
+        .skipped: "No. It did not run.",
+    ])
+    /// Beside the model's words, which nothing checked.
+    static let ownWordsNotChecked: AppWords = "its own words, not checked"
+    static let summaryNotChecked: AppWords = "a summary of its thinking, not checked"
+    /// Under a result the tool reported as a failure.
+    public static let toolFailed: AppWords = "The tool reported a failure."
+    /// The control that opens the next call.
+    static let nextCall: AppWords = "Next call"
+    static func stepNumbered(_ step: Int) -> AppWords { "Step \(countWords(step))" }
+    /// The control that goes back to the run's steps.
+    public static let allSteps: AppWords = "All steps"
+    /// What VoiceOver calls a panel's close control.
+    public static let closePanel: AppWords = "Close"
+    /// What VoiceOver says of a part that opens only when asked, open.
+    public static let shown: AppWords = "Open"
+    /// And closed.
+    public static let closed: AppWords = "Closed"
 }

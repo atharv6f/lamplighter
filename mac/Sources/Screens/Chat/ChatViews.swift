@@ -6,7 +6,7 @@ import SwiftUI
 /// The chat area's view lines.
 enum ChatViews {
     /// Its view lines.
-    @MainActor static let lines: [ViewLine] = [ChatView.line]
+    @MainActor static let lines: [ViewLine] = ChatView.lines
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
 }

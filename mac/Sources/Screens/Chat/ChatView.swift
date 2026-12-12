@@ -18,18 +18,26 @@ struct ChatView: View {
     @State private var chat: OpenChat
     @State private var menuOpen = false
 
-    /// The route's view line. A new chat, or a new source, gets a page of
-    /// its own, since its reads and its acts are another's.
-    static let line = ViewLine(route: .chat) { route, parts, context in
-        guard case .chat(let session) = route else { return AnyView(EmptyView()) }
-        return AnyView(
-            ChatView(context: context, parts: parts, session: session)
+    let panel: ChatPanelPlace?
+
+    /// The view lines of the chat and of the chat beside one of its panels.
+    /// A new chat, or a new source, gets a page of its own, since its reads
+    /// and its acts are another's; opening a panel keeps the page.
+    static let lines = [RouteName.chat, .runDetails, .runStep].map { name in
+        ViewLine(route: name) { route, parts, context in
+            guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
+            return AnyView(
+                ChatView(
+                    context: context, parts: parts, session: session, panel: ChatPanelPlace(route)
+                )
                 .id(ChatPageKey(source: ObjectIdentifier(context.source), session: session)))
+        }
     }
 
-    init(context: ScreenContext, parts: [PartLine], session: SessionId) {
+    init(context: ScreenContext, parts: [PartLine], session: SessionId, panel: ChatPanelPlace?) {
         self.context = context
         self.parts = parts
+        self.panel = panel
         // Made here rather than when the page appears, so the first frame
         // already draws the chat. A picture's fixture may hold what the
         // owner had typed.
@@ -105,7 +113,11 @@ struct ChatView: View {
                 PartsHost(kind: .chatComposerList, plugged: parts, context: context)
             }
         } panel: {
-            PartsHost(kind: .chatPanel, plugged: parts, context: context)
+            if let panel {
+                ChatPanelView(place: panel, session: state.session, context: context)
+            } else {
+                PartsHost(kind: .chatPanel, plugged: parts, context: context)
+            }
         }
     }
 }
