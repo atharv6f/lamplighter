@@ -16,24 +16,29 @@ enum JobsMadeUp {
 
     /// An occurrence of a job, due at the time given.
     static func occurrence(
-        _ job: String, due: String, state: String, run: String? = nil, late: Bool = false
+        _ job: String, due: String, state: String, run: String? = nil, late: Bool = false,
+        reason: String? = nil, tries: Int = 1, rehearsal: Bool = false
     ) -> Occurrence {
         record(
             occurrenceBase,
             [
                 "key": .string("\(job)@\(due)"), "due_at": .string(due), "claimed_at": .string(due),
                 "state": .string(state), "run": run.map(Json.string) ?? .null, "late": .bool(late),
+                "reason": reason.map(Json.string) ?? .null, "tries": .int(tries),
                 "job": .object([
-                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(false),
+                    "job": .string(job), "private": .bool(false), "rehearsal": .bool(rehearsal),
                 ]),
             ])
     }
 
     /// A run that ended with a check's verdict.
-    static func run(_ id: String, outcome: String, strength: String = "verifies") -> Run {
+    static func run(
+        _ id: String, outcome: String, strength: String = "verifies", detail: String? = nil
+    ) -> Run {
         MadeUp.run(
             id, session: "ses_\(id)",
             with: [
+                "detail": detail.map(jobsMarked) ?? .null,
                 "state": .string("ended"), "reason": .string("done"),
                 "verdict": .object([
                     "outcome": .string(outcome), "strength": .string(strength),
@@ -108,6 +113,14 @@ private let draftBase = """
     {"draft_hash": "made-up-draft-hash", "changed": [], "planted": [], "level": "strong",
      "made_at": "2026-12-09T14:00:00Z"}
     """
+
+/// Made-up words the service wrote, as a marked text.
+private func jobsMarked(_ text: String) -> Json {
+    .object([
+        "source": .string("harness"), "text": .string(text), "cut": .bool(false),
+        "unseen": .array([]),
+    ])
+}
 
 /// The base object, written as JSON, with the fields given laid over it,
 /// decoded as a record.

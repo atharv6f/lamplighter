@@ -76,11 +76,16 @@ public struct JobsDraftRow: Sendable, Equatable {
 /// "Every day at 02:00. Private. Next: tomorrow 02:00", or "Paused" in place
 /// of what is next.
 func jobsDetail(_ job: Job, now: Date, zone: DrawingZone) -> JobsLine {
-    var line = jobsSchedule(job, ownerZone: zone)
-    if job.private { line = line + ". Private" }
-    guard job.enabled else { return line + ". Paused" }
-    guard let next = job.nextDue else { return line }
-    return line + ". Next: " + jobsWhen(next.date, now: now, zone: zone)
+    let line = jobsSchedule(job, ownerZone: zone)
+    return (job.private ? line + ". Private" : line) + jobsNext(job, now: now, zone: zone)
+}
+
+/// What a line about a job ends with: ". Next: tomorrow 14:15", ". Paused",
+/// or nothing when no time is due.
+func jobsNext(_ job: Job, now: Date, zone: DrawingZone) -> AppWords {
+    guard job.enabled else { return ". Paused" }
+    guard let next = job.nextDue else { return "" }
+    return ". Next: " + jobsWhen(next.date, now: now, zone: zone)
 }
 
 /// The rows of jobs that need the owner or failed, then the rest, each part
