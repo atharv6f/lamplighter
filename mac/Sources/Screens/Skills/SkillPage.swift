@@ -83,9 +83,11 @@ struct SkillPage: View {
                     words: SkillsWords.skills, route: .skills, navigation: context.navigation)
             },
             action: {
-                if context.acts != nil, case .shown = state.skill {
+                // The reader's page draws its controls too, turned off.
+                if case .shown = state.skill {
                     Button(action: { editing = true }) { Text(verbatim: SkillsWords.edit.text) }
                         .buttonStyle(.canvas(.line))
+                        .disabled(context.acts == nil)
                 }
             },
             lead: {
@@ -109,9 +111,8 @@ struct SkillPage: View {
                     }
                     Phrase(skill.note, .note)
                 }
-                if context.acts != nil {
-                    SkillChatBox(start: start, zone: context.zone)
-                }
+                SkillChatBox(start: start, zone: context.zone)
+                    .disabled(context.acts == nil)
             }
         }
     }
@@ -159,11 +160,14 @@ private struct SkillSavedNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Notice(words) {
-                if let to, let goBack {
+                if let to {
                     ActButton(
                         SkillsWords.goBackToEarlier, kind: .line, height: .small,
                         state: skillsButtonState(goBack)
-                    ) { press(goBack, to: to) }
+                    ) {
+                        if let goBack { press(goBack, to: to) }
+                    }
+                    .disabled(goBack == nil)
                 }
             }
             if let to, let goBack {
