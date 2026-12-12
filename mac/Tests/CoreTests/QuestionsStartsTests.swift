@@ -158,7 +158,8 @@ private let newSession = MadeUp.session("made-up-new")
 @MainActor @Test func aPullRequestsNumberIsDigitsAboveZeroOnly() {
     let review = QuestionsReviewStart(acts: nil, navigation: Navigation())
     for (typed, number) in [
-        ("42", 42), ("042", 42), ("", nil), ("0", nil), ("4 2", nil), ("-4", nil), ("+42", nil), ("#42", nil),
+        ("42", 42), ("042", 42), ("", nil), ("0", nil), ("4 2", nil), ("-4", nil), ("+42", nil),
+        ("#42", nil),
         ("\u{0664}\u{0662}", nil),
     ] as [(String, Int?)] {
         review.pullTyped = typed
