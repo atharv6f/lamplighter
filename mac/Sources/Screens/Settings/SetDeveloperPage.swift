@@ -134,7 +134,7 @@ private struct SetDeveloperTraces: View {
     @ViewBuilder private func open(_ opening: @escaping @MainActor () async -> Void) -> some View {
         if state.opens {
             Button(SetDeveloperWords.openPhoenix.text) { Task { await opening() } }
-            .buttonStyle(.canvas(.line, height: .small))
+                .buttonStyle(.canvas(.line, height: .small))
         }
     }
 
