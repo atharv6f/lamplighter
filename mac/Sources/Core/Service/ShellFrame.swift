@@ -134,7 +134,7 @@ extension OwnersApp {
             trial: TrialEntry(
                 state: trial.state, open: { [trial] in Task { await trial.open() } }),
             switches: switches, alerting: alerting, opener: ports.opener,
-            appVersion: built.appVersion, ids: ports.ids)
+            appVersion: built.appVersion, ids: ports.ids, homeFolder: homeFolder)
     }
 }
 
