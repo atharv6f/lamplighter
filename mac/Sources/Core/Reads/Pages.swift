@@ -52,7 +52,9 @@ extension ReadLoader {
     public func openList<Params: PagedParams, Returns: PagedReturns>(
         _ call: Call<Params, Returns>, _ params: Params
     ) async {
-        guard heldAnswer(call, params) == nil else { return }
+        // A list a picture holds is never sent, whether or not it fills the
+        // store.
+        guard heldAnswerFitting(call, params) == nil else { return }
         await hold(ReadKey(call.row.name, params)) { [weak self] entry in
             await self?.sendFirstPage(call, params, entry)
         }
@@ -73,7 +75,10 @@ extension ReadLoader {
     public func list<Params: PagedParams, Returns: PagedReturns & StoreFilling>(
         _ call: Call<Params, Returns>, _ params: Params
     ) -> ReadState<PagedList<InTheStore>> {
-        listState(of: ReadKey(call.row.name, params))
+        if let held = heldAnswerFitting(call, params) {
+            return held.storeListState()
+        }
+        return listState(of: ReadKey(call.row.name, params))
     }
 
     /// The owner scrolled near the end of the list: its next page is read,
