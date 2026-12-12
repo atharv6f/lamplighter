@@ -71,3 +71,25 @@ public enum JobsFormSchedule: Sendable, Equatable {
         return nil
     }
 }
+
+extension JobsFormValues {
+    /// The form filled in from a job, as a new job's form: a change sets
+    /// `job` too. None when the job's words came cut: a form of their
+    /// start would save a job that does less than the owner asked.
+    public init?(_ job: Job) {
+        guard !job.brief.cut else { return nil }
+        brief = job.brief.text
+        if let minutes = job.everyMinutes {
+            schedule = .every(minutes: minutes)
+        } else if let once = job.once {
+            schedule = .once(once)
+        } else {
+            schedule = .atTimes(job.times ?? [], days: job.days)
+        }
+        catchUpHours = job.catchUpHours
+        replyPlace = job.replyPlace
+        isPrivate = job.private
+        mode = job.mode
+        limits = job.limits
+    }
+}

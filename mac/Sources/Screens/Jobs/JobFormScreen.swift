@@ -1,0 +1,261 @@
+// A new job from a form: every setting a job has on one page, then "Draft its
+// check", which is long work in the service. Once the draft is ready the page
+// turns into its review. A draft left earlier opens straight at its review.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+
+/// The form for a new job, and its review.
+struct JobFormScreen: View {
+    let context: ScreenContext
+    /// The draft left earlier that the page opens at, if any.
+    let draft: String?
+    @State private var flow: JobsFormFlow
+
+    static let line = ViewLine(route: .jobForm) { route, _, context in
+        guard case .jobForm(let draft) = route else { return AnyView(EmptyView()) }
+        return AnyView(
+            JobFormScreen(context: context, draft: draft).id(ObjectIdentifier(context.source)))
+    }
+
+    init(context: ScreenContext, draft: String?) {
+        self.context = context
+        self.draft = draft
+        let flow = JobsFormFlow(
+            store: context.source.store, acts: context.acts, navigation: context.navigation)
+        // A draft the jobs' read already has opens at once, so the first
+        // frame is its review; one read later opens when it arrives.
+        if let left = Self.leftEarlier(draft, in: context) { flow.reopen(left) }
+        _flow = State(initialValue: flow)
+    }
+
+    /// The draft left earlier, once the jobs' read has it.
+    private static func leftEarlier(_ draft: String?, in context: ScreenContext) -> JobDraft? {
+        guard let draft,
+            case .loaded(let list) = context.source.loader.state(Calls.jobList, JobListParams())
+        else { return nil }
+        return list.drafts.first { $0.draft == draft }
+    }
+
+    var body: some View {
+        Group {
+            if case .review(let draft) = flow.stage {
+                JobFormReviewView(flow: flow, draft: draft, context: context)
+            } else {
+                JobFormView(flow: flow, context: context)
+            }
+        }
+        .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
+        .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
+            if let left { flow.reopen(left) }
+        }
+        // Nothing is confirmed, or sent again, on a page the owner left.
+        .onDisappear {
+            flow.drafting?.leave()
+            flow.saving?.leave()
+        }
+    }
+}
+
+/// The form itself.
+private struct JobFormView: View {
+    @Bindable var flow: JobsFormFlow
+    let context: ScreenContext
+
+    var body: some View {
+        PlacePage(
+            JobsWords.newJob,
+            back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
+            lead: { Phrase(JobFormWords.lead, .lead) }
+        ) {
+            LabelledPart(JobFormWords.whatToDo) {
+                TextEditor(text: $flow.values.brief)
+                    .textAreaLook(lines: 3)
+                    .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
+            }
+            SettingsGroup(JobFormWords.when) {
+                SettingsRow(title: { title(JobFormWords.runs) }) {
+                    JobFormScheduleControl(schedule: $flow.values.schedule)
+                }
+                SettingsRow(
+                    title: { title(JobFormWords.ifMissed) },
+                    detail: { title(JobFormWords.ifMissedDetail) }
+                ) {
+                    JobFormPick(value: $flow.values.catchUpHours, choices: jobsCatchUpChoices)
+                }
+            }
+            SettingsGroup(JobFormWords.theReply) {
+                SettingsRow(title: { title(JobFormWords.replyTo) }) {
+                    JobFormPick(value: $flow.values.replyPlace, choices: jobsReplyChoices)
+                }
+                SettingsRow(
+                    title: { title(JobFormWords.private) },
+                    detail: { title(JobFormWords.privateDetail) }
+                ) {
+                    Toggle(isOn: $flow.values.isPrivate) {
+                        Text(verbatim: JobFormWords.private.text)
+                    }
+                    .toggleStyle(.canvasSwitch)
+                }
+            }
+            SettingsGroup(JobFormWords.safeguards) {
+                SettingsRow(
+                    title: { title(JobFormWords.mode) },
+                    detail: { title(JobFormWords.modeDetail) }
+                ) {
+                    JobFormPick(value: $flow.values.mode, choices: jobsModeChoices)
+                }
+                SettingsRow(
+                    title: { title(JobFormWords.limits) },
+                    detail: { title(JobFormWords.limitsDetail) }
+                ) {
+                    Phrase(JobFormWords.theUsual, .pairValue)
+                }
+            }
+            JobFormDraftingView(stage: flow.stage)
+            FlowRow(spacing: 10) {
+                ActButton(
+                    JobFormWords.draftItsCheck, kind: .ink,
+                    state: flow.drafting?.state == .sending || isDrafting ? .sending : .ready
+                ) {
+                    Task { await flow.draftItsCheck() }
+                }
+                .disabled(!flow.values.canDraft || flow.drafting == nil)
+                Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
+                    .buttonStyle(.canvas(.line))
+            }
+        }
+    }
+
+    private var isDrafting: Bool {
+        if case .drafting = flow.stage { return true }
+        return false
+    }
+
+    private func title(_ words: AppWords) -> Text {
+        Text(verbatim: words.text)
+    }
+}
+
+/// While the check is drafted, what the long work is doing; after a failed
+/// drafting, why.
+private struct JobFormDraftingView: View {
+    let stage: JobsFormStage
+
+    var body: some View {
+        switch stage {
+        case .drafting(let work):
+            VStack(alignment: .leading, spacing: 6) {
+                Outcome(.work, JobFormWords.drafting)
+                if let line = work.line {
+                    MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
+                }
+            }
+        case .draftFailed(let failure):
+            VStack(alignment: .leading, spacing: 6) {
+                Outcome(.fail, JobFormWords.draftFailed)
+                if let failure {
+                    MarkedTextView(
+                        failure.message, role: .note, outsideLabel: JobsWords.fromTheService)
+                }
+            }
+        case .filling, .review:
+            EmptyView()
+        }
+    }
+}
+
+/// When the job runs: the days or how often, from a list, and the time of
+/// day for a job that runs at one.
+private struct JobFormScheduleControl: View {
+    @Binding var schedule: JobsFormSchedule
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Menu {
+                ForEach(Array(jobsDayChoices.enumerated()), id: \.offset) { _, choice in
+                    Button(choice.words.text) { schedule = .atTimes(time, days: choice.value) }
+                }
+                Divider()
+                ForEach(Array(jobsEveryChoices.enumerated()), id: \.offset) { _, choice in
+                    Button(choice.words.text) { schedule = .every(minutes: choice.value) }
+                }
+            } label: {
+                Text(JobsLineView.drawn(jobsFormWhen(scheduleShown)))
+            }
+            .menuStyle(.button)
+            .buttonStyle(.pick)
+            .fixedSize()
+            if case .atTimes(let times, let days) = schedule {
+                TextField(
+                    JobFormWords.timeOfDay.text,
+                    text: Binding(
+                        get: { times.first ?? "" },
+                        set: { schedule = .atTimes([$0], days: days) })
+                )
+                .fieldLook()
+                .frame(width: 84)
+            }
+        }
+    }
+
+    /// The days part only, as the pick shows it; the time is in its field.
+    private var scheduleShown: JobsFormSchedule {
+        if case .atTimes(_, let days) = schedule { return .atTimes([], days: days) }
+        return schedule
+    }
+
+    private var time: [String] {
+        if case .atTimes(let times, _) = schedule, !times.isEmpty { return times }
+        return ["09:00"]
+    }
+}
+
+/// A pick that opens its list of choices.
+private struct JobFormPick<Value: Sendable & Equatable>: View {
+    @Binding var value: Value
+    let choices: [JobsChoice<Value>]
+
+    var body: some View {
+        Menu {
+            ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in
+                Button(choice.words.text) { value = choice.value }
+            }
+        } label: {
+            Text(verbatim: jobsChosen(value, in: choices)?.text ?? "")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.pick)
+        .fixedSize()
+    }
+}
+
+/// The form's own words.
+enum JobFormWords {
+    static let lead: AppWords =
+        "Every setting a job has, on one page, the same as Edit. After you fill it in, Lamplighter drafts the job's check, and nothing is saved until you have read it."
+    static let whatToDo: AppWords = "What to do"
+    static let when: AppWords = "When"
+    static let runs: AppWords = "Runs"
+    static let timeOfDay: AppWords = "Time"
+    static let ifMissed: AppWords = "If a time is missed"
+    static let ifMissedDetail: AppWords = "For example while the Mac sleeps"
+    static let theReply: AppWords = "The reply"
+    static let replyTo: AppWords = "Reply to"
+    static let `private`: AppWords = "Private"
+    static let privateDetail: AppWords =
+        "Only the model on this Mac, no accounts, and replies stay here."
+    static let safeguards: AppWords = "Safeguards"
+    static let mode: AppWords = "Permission mode"
+    static let modeDetail: AppWords = "How much it may do without asking. Nobody watches a job run."
+    static let limits: AppWords = "Limits for one run"
+    static let limitsDetail: AppWords =
+        "The usual limits. A job's own are set from what its runs use."
+    static let theUsual: AppWords = "The usual"
+    static let draftItsCheck: AppWords = "Draft its check"
+    static let cancel: AppWords = "Cancel"
+    static let drafting: AppWords = "Drafting its check and trying it on planted answers"
+    static let draftFailed: AppWords = "The check could not be drafted"
+}

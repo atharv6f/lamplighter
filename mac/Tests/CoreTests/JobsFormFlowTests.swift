@@ -130,3 +130,50 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     #expect(form.everyMinutes == 120 && form.times == nil && form.days == nil && form.once == nil)
     #expect(form.mode == .ask && form.catchUpHours == nil && form.limits == nil)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let flow = JobsFormFlow(
+        store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
+    flow.reopen(drafted)
+    #expect(flow.stage == .review(drafted))
+    async let back: Void = flow.backToTheForm()
+    let discard = await sentCall(farEnd)
+    #expect(params(discard)["draft"] == .string("draft_1"))
+    await farEnd.write(resultLine(callNumber(discard), JobDiscardDraftReturns(atPos: 3)))
+    await back
+    #expect(flow.stage == .filling)
+    #expect(flow.values.brief == "Made-up words of a job.")
+    #expect(flow.values.schedule == .atTimes(["14:15"], days: nil))
+    #expect(flow.values.job == nil)
+    flow.reopen(drafted)
+    #expect(flow.stage == .filling)
+}
+
+@Test func aJobWhoseWordsCameCutMakesNoForm() throws {
+    var fields = try JSONDecoder().decode(
+        [String: Json].self, from: JSONEncoder().encode(JobsMadeUp.job("inbox-digest")))
+    fields["brief"] = .object([
+        "source": .string("you"), "text": .string("Made-up words, their start"),
+        "cut": .bool(true), "unseen": .array([]),
+    ])
+    let cut = try JSONDecoder().decode(Job.self, from: JSONEncoder().encode(Json.object(fields)))
+    #expect(JobsFormValues(cut) == nil)
+    #expect(JobsFormValues(JobsMadeUp.job("inbox-digest"))?.brief == "Made-up words of a job.")
+}
+
+@Test func eachPickShowsWhatWasChosen() {
+    #expect(jobsChosen([Weekday.sat, .sun], in: jobsDayChoices) == "Weekends")
+    #expect(jobsChosen([Weekday.sun], in: jobsDayChoices) == "Sundays")
+    #expect(jobsChosen(12, in: jobsCatchUpChoices) == "Run up to 12 hours late")
+    #expect(jobsChosen(nil, in: jobsCatchUpChoices) == "The usual")
+    #expect(jobsChosen(PermissionMode.auto, in: jobsModeChoices) == "Auto")
+    #expect(jobsChosen(7, in: jobsEveryChoices) == nil)
+    let sundays = jobsFormWhen(.atTimes(["18:00"], days: [.sun]))
+    #expect(sundays.pieces.count == 3)
+    #expect(sundays.pieces.first == .words("Sundays"))
+    #expect(sundays.pieces.last == .record(RecordText("18:00")))
+    #expect(jobsFormWhen(.every(minutes: 120)) == JobsLine("Every 2 hours"))
+}

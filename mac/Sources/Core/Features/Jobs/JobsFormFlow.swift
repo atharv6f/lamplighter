@@ -44,6 +44,11 @@ public enum JobsReviewCard {
     @ObservationIgnored private let navigation: Navigation
     /// The long work of the drafting the page waits on, as its act gave it.
     private var started: LinkOperation?
+    /// A draft left earlier and opened again from the jobs.
+    private var reopened: JobDraft?
+    /// Whether the owner went back to the form, after which no draft left
+    /// earlier opens again on this page.
+    private var wentBack = false
 
     /// The form of the source whose store and act runner these are.
     public init(store: Store, acts: ActRunner?, navigation: Navigation) {
@@ -57,6 +62,7 @@ public enum JobsReviewCard {
     /// Where the form stands: the long work as the store now has it, which
     /// the stream keeps up to date, or as the act gave it until then.
     public var stage: JobsFormStage {
+        if let reopened { return .review(reopened) }
         guard let started else { return .filling }
         let work = store.operations[started.id] ?? started
         switch work.state {
@@ -78,9 +84,18 @@ public enum JobsReviewCard {
         return .drafted(jobsCardLines(draft, zone: zone))
     }
 
+    /// Opens a draft left earlier at its review, with the form filled in
+    /// from it for "Back to the form".
+    public func reopen(_ draft: JobDraft) {
+        guard started == nil, reopened == nil, !wentBack else { return }
+        reopened = draft
+        values = JobsFormValues(draft.job) ?? values
+        values.job = draft.replaces == nil ? nil : draft.job.id
+    }
+
     /// "Draft its check": sends the form, and waits on the long work.
     public func draftItsCheck() async {
-        guard let drafting, values.canDraft, started == nil else { return }
+        guard let drafting, values.canDraft, started == nil, reopened == nil else { return }
         await drafting.press(JobDraftParams(form: values.form))
         started = drafting.result?.operation
     }
@@ -107,6 +122,8 @@ public enum JobsReviewCard {
         await discardTheDraft()
         saving?.cancel()
         started = nil
+        reopened = nil
+        wentBack = true
     }
 
     /// "Cancel": throws away a draft that was made, and goes back to the
