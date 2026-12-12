@@ -97,3 +97,23 @@ struct SkillsOutcome: View {
         }
     }
 }
+
+/// One line of a text compared with another: its sign, then the line as the
+/// record holds it.
+struct SkillsChangeLine: View {
+    let line: SkillsLine
+
+    var body: some View {
+        ChangeLine(kind) {
+            MarkedTextView(line.text, role: .exact, outsideLabel: ShellWords.fromOutside)
+        }
+    }
+
+    private var kind: ChangeKind {
+        switch line.mark {
+        case .same: .kept
+        case .added: .added
+        case .removed: .removed
+        }
+    }
+}
