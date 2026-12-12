@@ -12,12 +12,33 @@ struct SkillsActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: 
     let zone: DrawingZone
     /// Presses the control again, with the params the page shows now.
     let pressAgain: @MainActor () -> Void
+    /// What confirming and trying again do, where the page does more than
+    /// the control: a start that opens its chat once saved.
+    var confirm: (@MainActor () async -> Void)?
+    var tryAgain: (@MainActor () async -> Void)?
+
+    init(
+        control: ActControl<Params, Returns>, zone: DrawingZone,
+        confirm: (@MainActor () async -> Void)? = nil,
+        tryAgain: (@MainActor () async -> Void)? = nil,
+        pressAgain: @escaping @MainActor () -> Void
+    ) {
+        self.control = control
+        self.zone = zone
+        self.confirm = confirm
+        self.tryAgain = tryAgain
+        self.pressAgain = pressAgain
+    }
 
     var body: some View {
         if let card = control.card {
             ChallengeCardView(
                 card: card, state: control.state, zone: zone,
-                confirm: { Task { await control.pressConfirming() } },
+                confirm: {
+                    Task {
+                        if let confirm { await confirm() } else { await control.pressConfirming() }
+                    }
+                },
                 cancel: { control.cancel() })
         }
         if let after = actAfter(
@@ -27,7 +48,10 @@ struct SkillsActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: 
             ActAfterLines(after, drawing: [.pressAgain, .tryAgain, .seeWhatWasSaved]) { offer in
                 switch offer {
                 case .pressAgain: pressAgain()
-                case .tryAgain: Task { await control.tryAgain() }
+                case .tryAgain:
+                    Task {
+                        if let tryAgain { await tryAgain() } else { await control.tryAgain() }
+                    }
                 case .seeWhatWasSaved: control.seeWhatWasSaved()
                 case .openWorkingChat: break
                 }

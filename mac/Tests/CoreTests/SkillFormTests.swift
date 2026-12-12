@@ -1,0 +1,96 @@
+// The form for a skill written by hand: each field's rule, the characters
+// the owner cannot see counted and taken out, and the save that carries the
+// mark of the text the edit started from.
+
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+@testable import Core
+
+private func params(_ line: [String: Json]) -> [String: Json] {
+    guard case .object(let params) = line["params"] else { return [:] }
+    return params
+}
+
+private func shownSkill() -> SkillShown {
+    SkillShown(
+        name: SkillName(rawValue: "invoice-names"),
+        description: modelText("How to name an invoice file."), lines: [],
+        note: "Written by Lamplighter.", text: modelText("Name the file by its date."),
+        saved: nil, goBackTo: nil, skillRev: Rev(rawValue: "rev-shown"), mayEdit: true)
+}
+
+@Test func aNameIsSmallLettersDigitsAndHyphensUpTo64() {
+    #expect(skillNameProblem("") == "A skill needs a name.")
+    #expect(skillNameProblem("trip-plans-2") == nil)
+    #expect(skillNameProblem("Trip plans") == "Small letters, digits and hyphens only.")
+    #expect(skillNameProblem(String(repeating: "a", count: 64)) == nil)
+    #expect(
+        skillNameProblem(String(repeating: "a", count: 65)) == "A name is at most 64 characters.")
+}
+
+@Test func theOneLineSaysSomethingOnOneLine() {
+    #expect(skillDescriptionProblem("  ") == "A skill needs its one line.")
+    #expect(skillDescriptionProblem("How to plan.\nAnd more.") == "One line only.")
+    #expect(skillDescriptionProblem(String(repeating: "a", count: 1_024)) == nil)
+    #expect(
+        skillDescriptionProblem(String(repeating: "a", count: 1_025))
+            == "One line is at most 1,024 characters.")
+}
+
+@MainActor @Test func anEditStartsFromTheSkillsWordsWithItsNameFixed() {
+    let form = SkillForm(editing: shownSkill(), with: nil)
+    #expect(form.nameIsFixed)
+    #expect(form.name == "invoice-names")
+    #expect(form.description == "How to name an invoice file.")
+    #expect(form.instructions == "Name the file by its date.")
+    #expect(form.maySave)
+    form.instructions = " \n"
+    #expect(!form.maySave)
+}
+
+@MainActor @Test func hiddenCharactersAreCountedAndTakenOutButLineBreaksStay() {
+    let form = SkillForm(writingWith: nil)
+    form.description = "How\u{200B} to plan."
+    form.instructions = "Plan\u{202E} it.\n\tThen go."
+    #expect(form.unseenCount == 2)
+    form.removeUnseen()
+    #expect(form.unseenCount == 0)
+    #expect(form.description == "How to plan.")
+    #expect(form.instructions == "Plan it.\n\tThen go.")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anEditsSaveCarriesTheMarkOfTheTextItStartedFrom()
+    async
+{
+    let rig = ActRig(capabilities: ["link", "skills"])
+    let farEnd = await rig.link.connect()
+    let form = SkillForm(editing: shownSkill(), with: rig.runner)
+    form.instructions = "Name the file by its date and sender."
+    async let saved: Void = form.pressSave()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("skill.save"))
+    #expect(params(line)["name"] == .string("invoice-names"))
+    #expect(params(line)["text"] == .string("Name the file by its date and sender."))
+    #expect(params(line)["skill_rev"] == .string("rev-shown"))
+    await farEnd.write(
+        resultLine(
+            callNumber(line), SkillSaveReturns(skill: madeUpSkill("invoice-names"), atPos: 9)))
+    await saved
+    #expect(form.save?.result != nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFormThatBreaksARuleSendsNothing() async {
+    let rig = ActRig(capabilities: ["link", "skills"])
+    let farEnd = await rig.link.connect()
+    let form = SkillForm(writingWith: rig.runner)
+    form.name = "Trip plans"
+    form.description = "How to plan a trip."
+    form.instructions = "Book the train first."
+    #expect(!form.maySave)
+    await form.pressSave()
+    #expect(form.save?.state == .ready)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
