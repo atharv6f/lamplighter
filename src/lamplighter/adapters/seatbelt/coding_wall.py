@@ -1,6 +1,7 @@
-"""What a coding session's wall adds to a profile: frozen paths, loopback, a marker.
+"""What a coding session's wall adds to a profile: frozen paths, sockets, a marker.
 
-A copy's protected files can be read and not changed, the tests may use
+A copy's protected files can be read and not changed, its commands may
+serve and reach unix sockets in their own two folders, the tests may use
 the Mac's own addresses but for the ports the harness serves on, and a
 marker file and its twin path, which only this wall may read, let the
 harness find its processes.
@@ -46,6 +47,7 @@ def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     """
     marker, twin = _string(wall.marker), _string(marker_twin(wall.marker))
     lines = [f"(allow file-read* (literal {marker}) (literal {twin}))"]
+    lines.extend(_socket_rules(roots))
     lines.extend(_frozen_rule(rule, roots[0]) for rule in wall.frozen)
     lines.extend(
         f"(deny file-write-create file-write-unlink (literal {_string(folder)}))"
@@ -65,6 +67,22 @@ def marker_twin(marker: str) -> str:
     not this file, so a process that may read both is behind the wall.
     """
     return f"{marker}.twin"
+
+
+def _socket_rules(roots: Sequence[str]) -> list[str]:
+    # A test suite may serve a unix socket and reach it from another of its
+    # processes. A socket in the wall's own folders reaches only what the
+    # wall itself serves there, so it opens no way out. The service's socket
+    # and every other stay shut. One rule names one folder: on a Mac, a
+    # second folder in the same rule was not opened.
+    lines: list[str] = []
+    for root in roots:
+        folder = _string(root)
+        lines.append(f"(allow network-bind (local unix-socket (subpath {folder})))")
+        lines.append(
+            f"(allow network-outbound (remote unix-socket (subpath {folder})))"
+        )
+    return lines
 
 
 def _frozen_rule(rule: FrozenPath, work: str) -> str:
