@@ -422,18 +422,24 @@ def before_modes_saved(expected: Sequence[object]) -> list[object]:
 
     The first four parts are the sessions' events and the tail. A first
     event of that time names no mode, which reads as `auto`, the mode
-    these chats start in today.
+    these chats start in today. A message of that time names no channel,
+    which the fold reads as the channel its session began on.
     """
     events = [
-        tuple(
-            dataclasses.replace(event, payload={**event.payload, "mode": None})
-            if event.type == "session_started"
-            else event
-            for event in cast(tuple[Event, ...], part)
-        )
+        tuple(_before_the_link(event) for event in cast(tuple[Event, ...], part))
         for part in expected[:4]
     ]
     return [*events, *expected[4:]]
+
+
+def _before_the_link(event: Event) -> Event:
+    # The fields a session's first event and a message gained with the
+    # owner link, as code before it wrote them.
+    if event.type == "session_started":
+        return dataclasses.replace(event, payload={**event.payload, "mode": None})
+    if event.type == "user_message":
+        return dataclasses.replace(event, payload={**event.payload, "channel": None})
+    return event
 
 
 def test_the_frozen_tool_store_with_the_hash_reads_back_what_its_rows_hold(

@@ -22,6 +22,7 @@ from lamplighter.core.link.confirm_level import (
     LevelRow,
     level_of,
 )
+from lamplighter.core.link.day_cap import cap_ends_its_run
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import marked
@@ -75,6 +76,7 @@ __all__ = [
     "attention_mark",
     "attention_of",
     "built",
+    "cap_ends_its_run",
     "error_of",
     "fold",
     "is_waiting",

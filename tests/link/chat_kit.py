@@ -1,0 +1,225 @@
+"""A bench for the chat's acts: real SQLite stores on one file, and made-up parts.
+
+The act store, the log and the inbox share one connection, as in the
+service, so an act's inbox row and its request are saved in one
+transaction, and the handler reads what the act saved.
+"""
+
+import asyncio
+import sqlite3
+from collections.abc import Coroutine, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteEventLog,
+    SqliteInbox,
+    SqliteOutbox,
+)
+from lamplighter.app.link import (
+    PROOFS,
+    ActRow,
+    ActRunner,
+    Feed,
+    FeedParts,
+    LinkContext,
+    RunnerParts,
+    SignalHub,
+)
+from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.core import JobSessions, ReplyPlaces, Wake
+from lamplighter.core.day_tally import DayCount
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.link import LEVELS, Challenges, Outside, ServiceNow
+from lamplighter.ports import Event, Failure, NewEvent, utc_text
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.owner_records import Status
+from tests.fake_clock import FakeClock
+from tests.link.feeds import StillClock
+from tests.link.no_operations import no_long_work
+from tests.link.settings_kit import settings_parts
+from tests.sqlite.helpers import opened
+
+LIMIT = 200_000
+CLIENT = "Made-up Mac app"
+# The caps of the made-up day: five dollars, and ten runs.
+CAPS = (5_000_000, 10)
+
+
+def run[T](call: Coroutine[Any, Any, T]) -> T:
+    """Run one coroutine to its end, on a new loop."""
+    return asyncio.run(call)
+
+
+@dataclass
+class MadeUpDay:
+    """Today's use, as a test sets it."""
+
+    micro_dollars: int = 0
+    runs: int = 0
+    caps: tuple[int, int] = CAPS
+
+    async def used(self) -> DayCount | Failure:
+        """Give what the test set, as today's count."""
+        return DayCount("2026-11-26", self.micro_dollars, self.runs, 0, "UTC")
+
+
+@dataclass
+class MadeUpService:
+    """What the service holds now, as a test sets it."""
+
+    safe: bool = False
+    local_model_up: bool = True
+    woken: list[str] = field(default_factory=list[str])
+
+
+class CountingHub(SignalHub):
+    """A hub that also counts each time it is told a message started to wait."""
+
+    def __init__(self) -> None:
+        """Start with nothing told."""
+        super().__init__()
+        self.waiting_told = 0
+
+    def waiting_changed(self) -> None:
+        """Count it, then tell the watches as the hub does."""
+        self.waiting_told += 1
+        super().waiting_changed()
+
+
+async def _no_status() -> Status | Failure:
+    raise AssertionError("the chat's acts read no status")
+
+
+@dataclass
+class ChatBench:
+    """The stores, the made-up service, and a runner with the acts under test."""
+
+    clock: FakeClock
+    log: SqliteEventLog
+    inbox: SqliteInbox
+    acts: SqliteActStore
+    context: LinkContext
+    parts: ChatParts
+    service: MadeUpService
+    day: MadeUpDay
+    hub: CountingHub
+    connection: sqlite3.Connection
+
+    def runner(self, rows: Mapping[str, ActRow]) -> ActRunner:
+        """Give a runner of `rows`, with the safe mode the test set."""
+        parts = RunnerParts(
+            acts=self.acts,
+            challenges=Challenges(self.clock, CountingIds("ch")),
+            clock=self.clock,
+            safe=self.service.safe,
+            reading=lambda: False,
+            saved=lambda: None,
+            lock=asyncio.Lock(),
+            ids=CountingIds("op"),
+        )
+        return ActRunner(self.context, parts, rows, LEVELS)
+
+    def save(self, stream: str, kind: str, payload: JsonObject, **more: Any) -> Event:
+        """Save one made-up event at the end of a stream, and give it back."""
+        held = run(self.log.read(stream, 0))
+        assert not isinstance(held, Failure), held
+        at = utc_text(self.clock.now())
+        event = NewEvent(kind, READ_VERSION.get(kind, 1), payload, at, **more)
+        appended = run(self.log.append(stream, [event], len(held)))
+        assert not isinstance(appended, Failure), appended
+        found = run(self.log.read(stream, 0))
+        assert not isinstance(found, Failure), found
+        return found[-1]
+
+    def started(self, session_id: str, channel: str = "mac") -> None:
+        """Begin a made-up chat, as a lane does at its first message."""
+        payload: dict[str, JsonValue] = {
+            "channel": channel,
+            "conversation": session_id,
+            "mode": "auto",
+        }
+        self.save(session_id, SESSION_STARTED, payload)
+
+    def events(self, stream: str) -> Sequence[Event]:
+        """Give every event of a stream."""
+        found = run(self.log.read(stream, 0))
+        assert not isinstance(found, Failure), found
+        return found
+
+    def rows(self) -> list[tuple[str, str, str]]:
+        """Give each waiting inbox row's channel, conversation and text."""
+        pending = run(self.inbox.pending())
+        assert not isinstance(pending, Failure), pending
+        return [
+            (row.inbound.channel, row.inbound.conversation, row.inbound.text)
+            for row in pending
+        ]
+
+    def requests(self) -> int:
+        """Count the acts the store remembers."""
+        (count,) = self.connection.execute(
+            "SELECT COUNT(*) FROM act_requests"
+        ).fetchone()
+        return int(count)
+
+
+def chat_bench(tmp_path: Path) -> ChatBench:
+    """Give a bench on a new store file in `tmp_path`."""
+    connection = opened(tmp_path / "state.db")
+    clock = FakeClock()
+    log = SqliteEventLog(connection, {}, LIMIT)
+    inbox = SqliteInbox(connection, LIMIT)
+    hub = CountingHub()
+    service = MadeUpService()
+    day = MadeUpDay()
+
+    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
+        return Outside()
+
+    async def service_now() -> ServiceNow:
+        return ServiceNow(
+            safe=service.safe,
+            waiting=frozenset(),
+            carried=frozenset(),
+            proofs=PROOFS,
+        )
+
+    feed = Feed(
+        FeedParts(
+            log=log,
+            wake=Wake(),
+            clock=StillClock(),
+            outside=outside,
+            service_now=service_now,
+            folded=lambda: None,
+        ),
+        0,
+    )
+    context = LinkContext(
+        log=log,
+        status=_no_status,
+        inbox=inbox,
+        feed=feed,
+        signals=hub,
+        ahead=lambda: {},
+        outbox=SqliteOutbox(connection, clock, LIMIT),
+        places=ReplyPlaces(log, JobSessions(InMemoryJobLedger())),
+        clock=clock,
+        settings=settings_parts(),
+        operations=no_long_work(hub),
+    )
+    parts = ChatParts(
+        wake_lanes=lambda: service.woken.append("lanes"),
+        day=day,
+        local_model_up=lambda: service.local_model_up,
+        max_record_bytes=LIMIT,
+    )
+    acts = SqliteActStore(connection, clock, LIMIT)
+    return ChatBench(
+        clock, log, inbox, acts, context, parts, service, day, hub, connection
+    )

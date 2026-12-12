@@ -5,9 +5,10 @@ from dataclasses import dataclass
 
 from lamplighter.ports import Inbound
 
-# The channels where you are waiting at the screen. A message from one of
-# them goes before anything else, even in a job's session.
-_CHAT_CHANNELS = ("telegram", "terminal", "mac")
+# The channels where you are waiting at the screen: the ones you type into.
+# A message from one of them goes before anything else, even in a job's
+# session.
+CHAT_CHANNELS = ("telegram", "terminal", "mac")
 UNDO = 0
 CHAT = 1
 OTHER = 2
@@ -38,7 +39,7 @@ def place_of(rows: Sequence[Inbound], due_at: str | None, ready_at: str) -> Plac
     None for any other session. `ready_at` is when the session became
     ready, which places a session with no pending row.
     """
-    if rows and rows[0].channel in _CHAT_CHANNELS:
+    if rows and rows[0].channel in CHAT_CHANNELS:
         return Place(CHAT, rows[0].received_at)
     if due_at is not None:
         return Place(JOB, due_at)
