@@ -198,3 +198,27 @@ private func line(_ line: JobsLine) -> String {
     #expect(facts.fitted == JobLimits(steps: 15, seconds: 120, cost: 50_000))
     #expect(try screenFixture("JobMore").local["jobs.edit_part"] == .string("more"))
 }
+
+@MainActor @Test func theLivePictureFollowsTheRunAgainstItsLimits() throws {
+    let frame = try screenFixture("JobLive").pictureFrame()
+    let loader = frame.source.loader
+    let job = JobId(rawValue: "inbox-digest")
+    guard let working = frame.source.store.status?.working.first(where: { $0.job?.job == job }),
+        case .loaded(let read) = loader.state(Calls.jobGet, JobGetParams(job: job)),
+        case .loaded(let timeline) = loader.state(
+            Calls.sessionTimeline, SessionTimelineParams(session: working.session))
+    else {
+        Issue.record("The picture has no run at work with its timeline")
+        return
+    }
+    let facts = jobLiveFacts(
+        working, job: read.job, items: timeline.items, runs: timeline.runs, now: frame.now(),
+        zone: frame.zone)
+    #expect(facts.since == "Running now, since 14:15")
+    #expect(
+        facts.steps.map { line($0.line) } == [
+            "Searched work/mail: 12 files", "Read work/mail/new-since-yesterday.mbox",
+            "Writing work/inbox-digest.md", "Then its check",
+        ])
+    #expect(facts.used == "Step 3 of 10. 1 minute of its 5. No money spent.")
+}

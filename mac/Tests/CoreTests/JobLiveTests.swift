@@ -1,0 +1,94 @@
+// A job's run followed while it works: its calls in the app's own words,
+// the one at work, its check still to come, and what it has used.
+
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+import Words
+
+@testable import Core
+
+private let london = DrawingZone(ownerZone: "Europe/London")
+private let now = Time(text: "2026-12-09T14:16:30Z")!.date
+private let job = JobsMadeUp.job(
+    "inbox-digest", ["limits": .object(["steps": .int(10), "seconds": .int(300), "cost": .int(0)])])
+private let working = JobsMadeUp.working("inbox-digest", step: 3)
+private let running = MadeUp.run("run_live", session: "ses_working", state: "working")
+
+private func lines(_ facts: JobLiveFacts) -> [String] {
+    facts.steps.map { step in
+        let words = step.line.pieces.map { piece in
+            switch piece {
+            case .words(let words): words.text
+            case .record(let text):
+                text.drawnPieces.map { piece in
+                    if case .shown(let characters) = piece { return characters }
+                    return "?"
+                }.joined()
+            }
+        }.joined()
+        return "\(step.state): \(words)"
+    }
+}
+
+@Test func theRunsCallsAreSaidInTheAppsWordsThenItsCheck() {
+    let items = [
+        JobsMadeUp.step(
+            "item_1", run: "run_live", label: "searched_files", target: "work/mail", size: 12),
+        JobsMadeUp.step("item_2", run: "run_live", label: "read_file", target: "work/mail/a.txt"),
+        JobsMadeUp.step(
+            "item_old", run: "run_before", label: "read_file", target: "work/mail/old.txt"),
+        JobsMadeUp.step(
+            "item_3", run: "run_live", label: "edited_file", target: "work/digest.md",
+            state: "running"),
+    ]
+    let facts = jobLiveFacts(
+        working, job: job, items: items, runs: [running], now: now, zone: london)
+    #expect(
+        lines(facts) == [
+            "done: Searched work/mail: 12 files",
+            "done: Read work/mail/a.txt",
+            "now: Editing work/digest.md",
+            "next: Then its check",
+        ])
+    #expect(facts.since == "Running now, since 14:15")
+    #expect(facts.run == RunId(rawValue: "run_live"))
+}
+
+@Test func aLabelTheAppDoesNotKnowIsShownAsItsTool() {
+    let items = [
+        JobsMadeUp.step("item_1", run: "run_live", label: "made_up_label", tool: "made_up_tool")
+    ]
+    let facts = jobLiveFacts(
+        working, job: job, items: items, runs: [running], now: now, zone: london)
+    #expect(
+        lines(facts) == [
+            "done: made_up_tool", "now: Working out the next step", "next: Then its check",
+        ])
+}
+
+@Test func whatItUsedIsSaidAgainstTheJobsLimits() {
+    #expect(
+        jobLiveUsed(working, limits: job.limits, cost: 0, now: now)
+            == "Step 3 of 10. 1 minute of its 5. No money spent.")
+    let early = Time(text: "2026-12-09T14:15:40Z")!.date
+    #expect(
+        jobLiveUsed(working, limits: job.limits, cost: 20_000, now: early)
+            == "Step 3 of 10. Under a minute of its 5. $0.02 spent.")
+    let later = Time(text: "2026-12-09T14:18:00Z")!.date
+    #expect(
+        jobLiveUsed(working, limits: job.limits, cost: nil, now: later)
+            == "Step 3 of 10. 3 minutes of its 5.")
+}
+
+@Test func aCallThatWaitsOnTheOwnerIsWhatTheRunDoesNow() {
+    let items = [
+        JobsMadeUp.step(
+            "item_1", run: "run_live", label: "read_file", target: "work/mail/private.txt",
+            state: "asking")
+    ]
+    let facts = jobLiveFacts(
+        working, job: job, items: items, runs: [running], now: now, zone: london)
+    #expect(lines(facts) == ["now: Reading work/mail/private.txt", "next: Then its check"])
+}
