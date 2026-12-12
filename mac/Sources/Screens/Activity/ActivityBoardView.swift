@@ -205,16 +205,21 @@ private struct ActivityCardGround: View {
 private struct ActivityFootView: View {
     let foot: ActivityFoot
 
+    /// ", 14:02" after what the card is, or nothing.
+    private var when: String { foot.when.text.isEmpty ? "" : ", " + foot.when.text }
+
     var body: some View {
-        HStack(spacing: 0) {
+        Group {
             switch foot.kind {
             case .words(let words):
-                Text(verbatim: words.text)
+                // One text, so a foot too long for its line wraps as a
+                // sentence does rather than in two columns.
+                Text(verbatim: words.text + when)
             case .notKnown(let text):
-                RecordTextView(text, role: .boardCardFoot)
-            }
-            if !foot.when.text.isEmpty {
-                Text(verbatim: ", " + foot.when.text)
+                HStack(spacing: 0) {
+                    RecordTextView(text, role: .boardCardFoot)
+                    Text(verbatim: when)
+                }
             }
         }
         .role(.boardCardFoot)
