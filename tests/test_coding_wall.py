@@ -161,8 +161,8 @@ def test_the_rules_go_after_the_writes_and_before_the_store_and_protected(
     profile: Profile,
 ) -> None:
     added = '(deny file-write* (literal "/made/up/x"))'
-    text = coding_profile_text(profile, 2, added)  # type: ignore[arg-type]
-    plain = profile_text(profile, 2)  # type: ignore[arg-type]
+    text = coding_profile_text(profile, 2, added)
+    plain = profile_text(profile, 2)
     lines = text.splitlines()
     at = lines.index(added)
     state = '(deny file-read* file-write* (subpath (param "STATE")))'
