@@ -215,3 +215,18 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
             role: .service, store: rig.link.store, setUp: KeySetUpFacts(), zone: utc,
             now: quarterPast) == .reading)
 }
+
+@Test func aPictureGivesTheSetUpByNamesLedByTheArea() {
+    let facts = KeySetUpFacts(pictured: [
+        "signed_confirmation.step": .string("offered"),
+        "signed_confirmation.new_key": .string(madeUpId),
+        "signed_confirmation.held": .array([.string(madeUpId)]),
+        "signed_confirmation.removal_shown": .bool(true),
+    ])
+    #expect(
+        facts
+            == KeySetUpFacts(
+                step: .offered, newKey: madeUpId, held: [madeUpId],
+                removal: KeyRemoval(sending: false)))
+    #expect(KeySetUpFacts(pictured: [:]) == KeySetUpFacts())
+}

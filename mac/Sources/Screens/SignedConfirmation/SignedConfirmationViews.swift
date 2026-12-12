@@ -4,7 +4,7 @@
 /// The signed confirmation area's view lines.
 enum SignedConfirmationViews {
     /// Its view lines.
-    @MainActor static let lines: [ViewLine] = []
+    @MainActor static let lines: [ViewLine] = [SignedConfirmationPage.line]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
 }
