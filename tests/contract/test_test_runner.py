@@ -61,8 +61,10 @@ def _wall(root: Path) -> RunnerKind:
     def walls(wall: CopyWall, loopback: bool) -> Executor:
         return DirectExecutor(Path(wall.work), SystemClock())
 
+    (root / "scratches").mkdir()
     runner = WallTestRunner(
         str(root / "code"),
+        str(root / "scratches"),
         workspace,
         walls,
         FakeWallProcesses(),
@@ -74,7 +76,7 @@ def _wall(root: Path) -> RunnerKind:
     )
 
     def left() -> list[str]:
-        places = [root / "code" / "checks", root / "code" / "walls"]
+        places = [root / "code" / "checks", root / "code" / "walls", root / "scratches"]
         return sorted(
             str(p) for place in places if place.exists() for p in place.iterdir()
         )
