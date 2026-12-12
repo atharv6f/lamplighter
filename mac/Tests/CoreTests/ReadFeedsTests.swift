@@ -169,5 +169,5 @@ private func boardAnswer(_ id: Int, at place: Pos) -> [UInt8] {
     #expect(names.count == Set(names).count)
     #expect(Set(names).isSubset(of: reads))
     #expect(Set(names).isDisjoint(with: collectionRows.map(\.read)))
-    #expect(names.count == 22)
+    #expect(names.count == 25)
 }

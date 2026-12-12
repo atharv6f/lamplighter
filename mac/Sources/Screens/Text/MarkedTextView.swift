@@ -58,6 +58,12 @@ struct MarkedTextView: View {
         [.you, .model, .harness].contains(source)
     }
 
+    /// The text as a copy gives it, the way a selection of the whole of it
+    /// copies: each unseen character spelled out as its name in brackets.
+    static func copy(of text: MarkedText) -> String {
+        ShownText.copy(of: ShownText(pieces(of: text), role: .exact).drawn)
+    }
+
     /// The text as one row's line: its pieces, led by where it came from when
     /// it is not the owner's, the agent's or the app's.
     static func rowLine(_ text: MarkedText, outsideLabel: AppWords) -> AttributedString {
