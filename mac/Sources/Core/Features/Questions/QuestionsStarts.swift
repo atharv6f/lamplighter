@@ -8,6 +8,7 @@
 import Foundation
 import LinkRecords
 import Observation
+import Words
 
 /// The names a home start of this area is chosen by.
 public enum QuestionsStartNames {
@@ -201,4 +202,81 @@ public func questionsCopiesToCarryOn(_ copies: [Copy]) -> [Copy] {
 extension Character {
     /// Whether it is one of the ten ASCII digits, and no other kind of digit.
     fileprivate var isASCIIDigit: Bool { ("0"..."9").contains(self) }
+}
+
+/// The words of the home page's starts on a repository.
+public enum QuestionsStartWords {
+    /// The pill under the home page's composer, and the title of its start.
+    public static let code: AppWords = "Work on a repository"
+    /// Under the title.
+    public static let codeLead: AppWords =
+        "Lamplighter works in a copy. Your repository is not touched, and nothing is pushed without your yes."
+    /// In the empty composer. The repository's name is on its chip, since
+    /// the app's words never hold a record's text.
+    public static let codePrompt: AppWords = "What should change in this repository?"
+    /// What VoiceOver calls the composer's field.
+    public static let message: AppWords = "Message"
+    /// What VoiceOver calls the round button.
+    public static let send: AppWords = "Send"
+    /// The private switch.
+    public static let privateChat: AppWords = "Private"
+    /// What VoiceOver calls the repository's chip.
+    public static let repositoryChip: AppWords = "Repository"
+    /// Before the branch or commit on its chip: "from main".
+    public static let from: AppWords = "from"
+    /// What VoiceOver calls the chip of where the copy starts.
+    public static let startFromChip: AppWords = "Where the copy starts"
+    /// Over the list of where the copy starts.
+    public static let startFrom: AppWords = "Start the copy from"
+    /// The repository's default branch, before its name.
+    public static let defaultBranch: AppWords = "Its default branch,"
+    /// The field for another branch or commit.
+    public static let branchOrCommit: AppWords = "A branch or a commit"
+    /// Takes what was typed in that field.
+    public static let use: AppWords = "Use it"
+    /// The link under the composer that opens the copies to carry on in.
+    public static let carryOn: AppWords = "Carry on in a copy from before"
+    /// The link to the review's start, and the pill and title of that start.
+    public static let review: AppWords = "Review a pull request"
+    /// The link to the repositories in the settings.
+    public static let addRepository: AppWords = "Add a repository"
+    /// Over the list of copies to carry on in.
+    public static let carryOnHeading: AppWords = "Carry on in a copy"
+    /// In that list with nothing in it.
+    public static let noCopies: AppWords = "No copy is waiting to be carried on in."
+    /// Beside a copy that has read outside text.
+    public static let readOutside: AppWords = "Has read outside text"
+    /// Beside a private copy.
+    public static let privateCopy: AppWords = "Private"
+    /// The chip of the copy being carried on in, before its name.
+    public static let inCopy: AppWords = "in the copy"
+    /// Leaves the copy, for a new one.
+    public static let newCopy: AppWords = "Start a new copy instead"
+    /// Under the composer while a private copy is picked.
+    public static let privateHeld: AppWords =
+        "A private copy is carried on only in a private chat."
+    /// In place of the composer with no repository in the settings.
+    public static let noRepositories: AppWords =
+        "Lamplighter codes only in the repositories in your settings, and there are none yet."
+    /// Under the title of a review.
+    public static let reviewLead: AppWords =
+        "A review reads the change and reports what would break. It changes nothing, and posts nothing unless you ask."
+    /// The row of the repository in the review's form.
+    public static let repository: AppWords = "Repository"
+    /// The row of the pull request's number.
+    public static let pullRequest: AppWords = "Pull request"
+    /// What VoiceOver calls that field, and the words in it while empty.
+    public static let pullNumber: AppWords = "Pull request number"
+    /// The row of the branch the change is compared with.
+    public static let against: AppWords = "Against"
+    /// The line under that row's title.
+    public static let againstDetail: AppWords =
+        "The repository's default branch, unless you name another"
+    /// Over the list of branches to compare with.
+    public static let compareWith: AppWords = "Compare the change with"
+    /// The review's button.
+    public static let startReview: AppWords = "Start the review"
+    /// In place of the form with no repository that can be reviewed.
+    public static let noReviewable: AppWords =
+        "A review needs a repository with its name on GitHub, and none of yours has one yet."
 }
