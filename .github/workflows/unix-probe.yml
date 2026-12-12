@@ -31,3 +31,9 @@ jobs:
           git diff --stat
           uv run pytest -q -p no:cacheprovider -m sandbox -k "terminal" tests/test_wall.py || echo "=== BREAK H CAUGHT"
           git checkout src
+      - name: break I, no deny on terminal data in the base read rules
+        run: |
+          sed -i '' '/^(deny file-read-data (regex #"\^\/dev\/ttys\[0-9\]+\$"))$/d' src/lamplighter/adapters/seatbelt/profile.py
+          git diff --stat
+          uv run pytest -q -p no:cacheprovider -m sandbox -k "keys_from_a_terminal" tests/test_wall.py || echo "=== BREAK I CAUGHT"
+          git checkout src
