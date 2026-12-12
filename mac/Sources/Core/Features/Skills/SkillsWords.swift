@@ -142,6 +142,14 @@ public enum SkillsWords {
             : "\(countWords(count)) characters here cannot be seen, and they would be saved with your words."
     }
 
+    /// Starts a suggestion's trial.
+    public static let tryIt: AppWords = "Try it"
+    /// Puts a suggestion in use, as the canvas words it.
+    public static let promote: AppWords = "Promote, with Touch ID"
+    /// Puts a suggestion in use before the wait does, as the canvas words it.
+    public static let promoteNow: AppWords = "Promote now, with Touch ID"
+    /// Takes a suggestion out of its trial.
+    public static let withdraw: AppWords = "Withdraw"
     /// A promotion that waits for the owner, beside its dot.
     public static let waitsForYou: AppWords = "Waits for you"
 
@@ -179,6 +187,14 @@ public enum SkillsWords {
         .instructions: "The standing instructions",
         .settings: "A setting",
     ])
+
+    /// The gate's outcome, as an evidence row's word says it. "Kept by the
+    /// gate" is how the gate names a pass on the canvas's "Experiments".
+    public static let gateOutcome: [String: AppWords] = [
+        "keep": "Passed",
+        "reject": "Rejected by the gate",
+        "inconclusive": "Not clear",
+    ]
 
     /// The gate's outcome in the book of experiments.
     public static let experimentOutcome: [String: AppWords] = [
