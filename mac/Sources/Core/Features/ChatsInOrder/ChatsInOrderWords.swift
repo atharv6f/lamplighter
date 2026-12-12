@@ -76,6 +76,14 @@ public enum ChatsInOrderWords {
     /// Removes the folder, not its chats.
     public static let removeFolder: AppWords = "Remove folder"
 
+    /// What VoiceOver calls the mark beside the side menu's "Chats" that
+    /// makes a folder.
+    public static let newFolder: AppWords = "New folder"
+    /// What VoiceOver calls the field a new folder is named in.
+    public static let newFolderName: AppWords = "Name of the new folder"
+    /// Under the field a new folder is named in.
+    public static let namingHint: AppWords = "Return to save. Esc to cancel."
+
     /// Under "Remove folder": what happens to the chats filed in it.
     public static func removeKeeps(chats: Int) -> AppWords {
         switch chats {

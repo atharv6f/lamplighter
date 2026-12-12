@@ -6,5 +6,5 @@ enum ChatsInOrderViews {
     /// Its view lines.
     @MainActor static let lines = [SearchView.line, SafeModeResumeView.line, FolderView.line]
     /// The views of its part lines.
-    @MainActor static let parts: [PartViewLine] = []
+    @MainActor static let parts = [FolderNewMark.line, FolderNewField.line]
 }
