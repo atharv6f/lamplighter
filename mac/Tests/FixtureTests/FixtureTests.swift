@@ -1,6 +1,7 @@
 // Every fixture reads into the contract's records and names a screen the app
-// knows, under a file of the same name; and a screen a line names with no
-// fixture is found, as is none among every area's lines.
+// knows, under a file of the same name, or of the screen's name and a state
+// of it; and a screen a line names with no fixture is found, as is none
+// among every area's lines.
 
 import Core
 import Foundation
@@ -20,15 +21,28 @@ private func fixtureFiles() -> [String] {
     return found.compactMap { $0 as? String }.filter { $0.hasSuffix(".json") }.sorted()
 }
 
+/// The screen a fixture file holds, by its name: "Memory.json" holds
+/// "Memory", and so does "Memory.adding.json", a second state of the same
+/// screen that only `local` sets, such as a form open that the canvas does
+/// not draw.
+private func screen(ofFile file: String) -> String {
+    let name = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
+    return String(name.prefix(while: { $0 != "." }))
+}
+
+@Test func aSecondStateOfAScreenIsNamedAfterTheScreen() {
+    #expect(screen(ofFile: "screens/Memory.json") == "Memory")
+    #expect(screen(ofFile: "screens/Memory.adding.json") == "Memory")
+    #expect(screen(ofFile: "states/needs_newer.json") == "needs_newer")
+}
+
 @Test func everyFixtureReadsAndNamesAScreenTheAppKnows() {
     for file in fixtureFiles() {
         let url = fixturesFolder.appendingPathComponent(file)
         do {
             let fixture = try Fixture(contentsOf: url)
             #expect(isKnownScreen(fixture.screen), "\(file) names \(fixture.screen)")
-            #expect(
-                url.deletingPathExtension().lastPathComponent == fixture.screen,
-                "\(file) holds \(fixture.screen)")
+            #expect(screen(ofFile: file) == fixture.screen, "\(file) holds \(fixture.screen)")
         } catch {
             Issue.record("\(file) does not read: \(error)")
         }
@@ -53,8 +67,6 @@ private func fixtureFiles() -> [String] {
 
 @Test func everyScreenTheAreasLinesNameHasAFixture() {
     let screens = Set(
-        fixtureFiles().filter { $0.hasPrefix("screens/") }.map {
-            URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
-        })
+        fixtureFiles().filter { $0.hasPrefix("screens/") }.map(screen(ofFile:)))
     #expect(screensWithoutFixtures(areaLines, fixtures: screens).isEmpty)
 }
