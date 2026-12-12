@@ -13,6 +13,9 @@ public struct FolderState: Sendable, Equatable {
     public let id: FolderId
     /// Its name, the page's title.
     public let name: RecordText
+    /// The name as saved, which the rename field starts from and compares
+    /// a new name with. Drawn only inside the owner's own field.
+    public let savedName: String
     /// Its chats, the most recent first. Empty draws "No chats yet".
     public let chats: [FolderChat]
     /// How many chats the service says are filed in it: the number the
@@ -46,7 +49,7 @@ public struct FolderChat: Sendable, Equatable {
         ($0.lastAt, $0.id.rawValue) > ($1.lastAt, $1.id.rawValue)
     }
     return FolderState(
-        id: folder, name: RecordText(held.name),
+        id: folder, name: RecordText(held.name), savedName: held.name,
         chats: newestFirst.map { folderChat($0, now: now, zone: zone) },
         filed: held.sessions)
 }
