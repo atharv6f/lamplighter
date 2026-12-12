@@ -3,13 +3,14 @@
 import asyncio
 
 from lamplighter.adapters.socket_terminal import TerminalConnection
+from lamplighter.app.socket_client import write_frame
 from lamplighter.ports import JsonValue
 from tests.hex_ids import HexIds
 from tests.service_table.scripted_terminal import OPEN_EVERY_S, Frame
 from tests.sim.clock import START, SimClock
 from tests.sim.loop import LoopTime, VirtualLoop
 from tests.sim.memory_terminal import MemoryTerminals
-from tests.sim.you_at_terminal import Typed, YouAtTerminal, use_terminal
+from tests.sim.you_at_terminal import Typed, YouAtTerminal, read_left, use_terminal
 
 SESSION = "made-up-session"
 WAITING = (
@@ -147,3 +148,50 @@ def test_a_message_shown_as_you_leave_is_seen() -> None:
 
     asyncio.run(whole(), loop_factory=lambda: VirtualLoop(time))
     assert seen == [(SESSION, late), ("made-up-job", late)]
+
+
+def test_your_open_chat_reads_what_the_service_wrote_before_it_died() -> None:
+    # A death stops the loop your terminal runs in, so what the service
+    # wrote that you had not read is read then: each message shown, and
+    # each question, whose answer you type at your next chat.
+    time = LoopTime()
+    clock = SimClock(time)
+    seen: list[tuple[str, Frame]] = []
+    answer = Typed(START, SESSION, {"type": "line", "id": "line-9", "text": "yes"})
+    you = YouAtTerminal(
+        [], lambda session, frame: seen.append((session, frame)), lambda s, f: [answer]
+    )
+    reply: Frame = {"type": "show", "kind": "reply", "text": "A made-up reply."}
+    question: Frame = {
+        "type": "show",
+        "kind": "approval_request",
+        "text": "A made-up question.",
+    }
+    ack: Frame = {"type": "ack", "id": "line-1"}
+    written = asyncio.Event()
+
+    async def handle(connection: TerminalConnection) -> None:
+        await connection.read_frame()
+        await connection.attach(SESSION, False, ())
+        for frame in (reply, ack, question):
+            await connection.write(frame)
+        written.set()
+        await asyncio.Event().wait()
+
+    async def whole() -> None:
+        terminals = MemoryTerminals(clock, HexIds())
+        assert await terminals.open(handle) is None
+        reader, writer = await terminals.connect()
+        await write_frame(writer, {"v": 1, "type": "hello", "session": SESSION})
+        await written.wait()
+        you.open_chat = (reader, SESSION)
+        read_left(you)
+        await terminals.close()
+
+    asyncio.run(whole(), loop_factory=lambda: VirtualLoop(time))
+    assert seen == [(SESSION, reply), (SESSION, question)]
+    assert you.to_type == [answer]
+    assert you.open_chat is None
+    # With no chat open, there is nothing to read.
+    read_left(you)
+    assert len(seen) == 2
