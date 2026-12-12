@@ -93,6 +93,46 @@ enum JobsMadeUp {
             ])
     }
 
+    /// A try of a failed run: its attempt, its check's verdict with one line
+    /// of evidence, and what it cost.
+    static func attempt(
+        _ id: String, attempt: Int, started: String, outcome: String, found: String,
+        cost: Int?, movedUp: Bool = false, changes: Int = 0
+    ) -> Run {
+        MadeUp.run(
+            id, session: "ses_failed",
+            with: [
+                "attempt": .int(attempt), "started_at": .string(started), "state": .string("ended"),
+                "reason": .string("done"), "changes": .int(changes),
+                "verdict": .object([
+                    "outcome": .string(outcome), "strength": .string("verifies"),
+                    "measured": .string("clean"), "check": .string("made-up-check"),
+                    "check_hash": .string("made-up-hash"), "read_outside": .bool(false),
+                    "evidence": .array([
+                        .object([
+                            "evidence_kind": .string("made_up"), "text": jobsMarked(found),
+                        ])
+                    ]),
+                ]),
+                "totals": .object([
+                    "steps": .int(3), "tool_calls": .int(2), "tokens_in": .int(100),
+                    "tokens_out": .int(20), "cost": cost.map(Json.int) ?? .null,
+                    "cost_at_least": .int(cost ?? 0), "models": .array([]),
+                    "moved_up": .bool(movedUp), "skills": .array([]),
+                ]),
+            ])
+    }
+
+    /// A reply in a failed run's chat.
+    static func reply(_ text: String, run: String) -> Item {
+        let object: Json = .object([
+            "kind": .string("reply"), "id": .string("item_\(run)"), "run": .string(run),
+            "at": .string("2026-12-09T09:04:00Z"), "reply_kind": .string("reply"),
+            "text": jobsMarked(text), "held": .bool(false), "maybe_repeat": .bool(false),
+        ])
+        return decoded(Item.self, from: encode(object))
+    }
+
     /// The first page of a list of occurrences, with the runs given.
     static func page(_ occurrences: [Occurrence], runs: [Run] = []) -> JobRunsReturns {
         JobRunsReturns(

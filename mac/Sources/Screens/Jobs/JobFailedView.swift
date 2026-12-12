@@ -1,0 +1,118 @@
+// On a job's page whose last run failed, under the head: the service's notice
+// with "Run it again", each try with its check's verdict and what they cost,
+// the reply that reached the owner marked as failed, and a link to the check.
+// The tries are the runs of that run's own chat, read from its timeline.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// What a job's last run tried, when it failed.
+struct JobFailedView: View {
+    let context: ScreenContext
+    let job: JobId
+    let occurrence: Occurrence
+    let session: SessionId
+    @State private var again: ActControl<RunAgainParams, RunAgainReturns>?
+
+    init(context: ScreenContext, job: JobId, occurrence: Occurrence, session: SessionId) {
+        self.context = context
+        self.job = job
+        self.occurrence = occurrence
+        self.session = session
+        _again = State(initialValue: context.acts?.control(for: Calls.runAgain))
+    }
+
+    private var timeline: SessionTimelineParams { SessionTimelineParams(session: session) }
+
+    var body: some View {
+        let loader = context.source.loader
+        VStack(alignment: .leading, spacing: 28) {
+            switch loader.state(Calls.sessionTimeline, timeline) {
+            case .notAsked, .loading:
+                EmptyView()
+            case .failed(let failure):
+                JobsReadFailedView(failure) {
+                    Task { await loader.tryAgain(Calls.sessionTimeline, timeline) }
+                }
+            case .loaded(let answer):
+                drawn(
+                    jobFailedFacts(
+                        occurrence, items: answer.items, runs: answer.runs, now: context.now(),
+                        zone: context.zone))
+            }
+        }
+        .holdingRead(Calls.sessionTimeline, timeline, in: loader)
+        // Nothing is sent again from a page the owner left.
+        .onDisappear { again?.leave() }
+    }
+
+    @ViewBuilder private func drawn(_ facts: JobFailedFacts) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            notice(facts.notice)
+            if let again,
+                let after = actAfter(
+                    again.state, canTryAgain: again.canTryAgain,
+                    proofNotPossible: again.proofNotPossible)
+            {
+                ActAfterLines(after, drawing: [.tryAgain]) { _ in
+                    Task { await again.tryAgain() }
+                }
+            }
+        }
+        RowGroup(facts.heading, note: facts.cost) {
+            ForEach(Array(facts.tries.enumerated()), id: \.offset) { _, row in
+                JobTryRowView(row: row)
+            }
+        }
+        if let reply = facts.reply {
+            VStack(alignment: .leading, spacing: 10) {
+                Phrase(JobsWords.replyMarkedFailed, .label)
+                OutsideBox(from: JobsWords.checkDidNotAccept) {
+                    MarkedTextView(reply, role: .jobsReply, outsideLabel: JobsWords.fromOutside)
+                }
+            }
+        }
+        if context.opens(.jobCheck(job)) {
+            TextLink(JobsWords.itsCheck) { context.navigation.open(.jobCheck(job)) }
+        }
+    }
+
+    /// The notice, with "Run it again" where the source takes acts and the
+    /// run is known.
+    @ViewBuilder private func notice(_ words: AppWords) -> some View {
+        if let again, let run = occurrence.run {
+            Notice(words) {
+                Button(JobsWords.runItAgain.text) {
+                    Task { await again.press(RunAgainParams(run: run)) }
+                }
+                .buttonStyle(.canvas(.line, height: .small))
+                .disabled(!again.state.isAtAnEnd)
+            }
+        } else {
+            Notice(words)
+        }
+    }
+}
+
+/// One try: when it started, who made it and what its check found, and the
+/// check's verdict.
+private struct JobTryRowView: View {
+    let row: JobTryRow
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            When(row.when, width: 96)
+            VStack(alignment: .leading, spacing: 2) {
+                Phrase(row.who, .jobsTryWho)
+                if let text = row.text {
+                    MarkedTextView(text, role: .jobsTryText, outsideLabel: JobsWords.fromOutside)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            JobsOutcomeView(row.outcome)
+        }
+    }
+}
