@@ -91,9 +91,17 @@ private struct RepoFormFields: View {
             } detail: {
                 Phrase(ConnectionsWords.nameLine, .itemDetail)
             } control: {
-                TextField(text: $form.name) { Text(verbatim: ConnectionsWords.nameLabel.text) }
+                // A repository the owner has keeps its name: the service
+                // saves by name.
+                if let editing = form.editing {
+                    RecordTextView(RecordText(editing, look: .mono), role: .itemDetail)
+                } else {
+                    TextField(text: $form.name) {
+                        Text(verbatim: ConnectionsWords.nameLabel.text)
+                    }
                     .monoFieldLook()
                     .frame(width: 320)
+                }
             }
             if let branch = form.looked?.defaultBranch {
                 SettingsRow {
@@ -170,7 +178,13 @@ private struct RepoFormFoot: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                if case .loaded(let answer) = list {
+                if case .failed = list {
+                    MemoryReadFailed {
+                        Task {
+                            await context.source.loader.tryAgain(Calls.repoList, RepoListParams())
+                        }
+                    }
+                } else if case .loaded(let answer) = list {
                     MemoryActButton(
                         form.editing == nil ? ConnectionsWords.addRepoShort : MemoryWords.save,
                         kind: .ink, maySend: context.memoryMaySend(Calls.repoSave),
