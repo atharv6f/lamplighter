@@ -1,0 +1,101 @@
+// Starting a chat from the home page: the draft goes as the first message,
+// private or not, and the new chat opens once it is saved. A draft that did
+// not go stays, an empty one sends nothing, and the reader has no act.
+
+import Foundation
+import LinkRecords
+import TestKit
+import Testing
+
+@testable import Core
+
+private let started = SessionStartReturns(
+    session: MadeUp.session("made-up-new"), message: ItemId(rawValue: "made-up-message"),
+    kept: false, atPos: 4)
+
+private func params(_ line: [String: Json]) -> [String: Json] {
+    guard case .object(let params) = line["params"] else { return [:] }
+    return params
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theDraftStartsAPrivateChatAndOpensIt() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = HomeStart(acts: rig.runner, navigation: navigation)
+    start.draft = "Plan the made-up trip"
+    start.isPrivate = true
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("session.start"))
+    #expect(params(line)["text"] == .string("Plan the made-up trip"))
+    #expect(params(line)["private"] == .bool(true))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
+    #expect(start.draft.isEmpty)
+    #expect(!start.isPrivate)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRefusedStartKeepsTheDraftAndStaysHome() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = HomeStart(acts: rig.runner, navigation: navigation)
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    let refused = madeUpRefusal("bad_request", kind: .invalidInput)
+    await farEnd.write(refusalLine(callNumber(line), refused))
+    await sent
+    #expect(navigation.current == .home)
+    #expect(start.draft == "Plan the made-up trip")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aDraftOfOnlySpacesSendsNothing() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.draft = "  \n "
+    #expect(!start.hasMessage)
+    await start.send()
+    #expect(start.control?.state == .ready)
+    #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test func theReaderHasNoActToStartAChat() async {
+    let start = HomeStart(acts: nil, navigation: Navigation())
+    start.draft = "Plan the made-up trip"
+    #expect(start.control == nil)
+    await start.send()
+    #expect(start.draft == "Plan the made-up trip")
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aChallengedStartOpensTheChatOnceConfirmed() async {
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let navigation = Navigation()
+    let start = HomeStart(acts: rig.runner, navigation: navigation)
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let first = await sentCall(farEnd)
+    await farEnd.write(
+        refusalLine(
+            callNumber(first),
+            madeUpRefusal(
+                "confirmation_needed", kind: .needsUser, challenge: madeUpChallenge(.press))))
+    await sent
+    #expect(navigation.current == .home)
+    #expect(start.draft == "Plan the made-up trip")
+    guard let card = start.control?.card else {
+        Issue.record("no card")
+        return
+    }
+    await rig.arm(card)
+    async let confirmed: Void = start.confirm()
+    let second = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(second), started))
+    await confirmed
+    #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
+    #expect(start.draft.isEmpty)
+}

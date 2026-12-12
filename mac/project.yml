@@ -1,7 +1,7 @@
-# The Xcode project for the two apps, as text. XcodeGen turns it into
-# Lamplighter.xcodeproj, which is not checked in: `make mac-project` makes
-# it. The apps' code lives in the Swift package beside this file. Each app
-# target holds only its `main` file and its Info.plist.
+# The Xcode project for the two apps and the UI test, as text. XcodeGen
+# turns it into Lamplighter.xcodeproj, which is not checked in: `make
+# mac-project` makes it. The apps' code lives in the Swift package beside
+# this file. Each app target holds only its `main` file and its Info.plist.
 name: Lamplighter
 
 options:
@@ -23,9 +23,15 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     DEVELOPMENT_TEAM: ""
-    # The app is not sandboxed: it must run the `lamplighter` command.
-    ENABLE_APP_SANDBOX: NO
+    # The app is not sandboxed: it must run the `lamplighter` command. The
+    # sandbox's setting is left unset, which is off, so nothing about the
+    # sandbox can reach the owner's app's entitlements, which must be empty.
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+# The apps' code is the Swift package beside this file.
+packages:
+  Lamplighter:
+    path: .
 
 targets:
   Lamplighter:
@@ -38,6 +44,19 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Lamplighter.entitlements
+        # Signed for this Mac only, Xcode would add the entitlement that lets
+        # a debugger attach to the running app. The owner's app has none.
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        # The checkout's folder, written into the app's Info.plist when it is
+        # built: the folder above this file. The app takes the ".." out.
+        LAMPLIGHTER_CHECKOUT: $(SRCROOT)/..
+    dependencies:
+      - package: Lamplighter
+        product: Core
+      - package: Lamplighter
+        product: Screens
+      - package: Lamplighter
+        product: MacAdapters
     scheme: {}
 
   LamplighterTrial:
@@ -49,4 +68,31 @@ targets:
         PRODUCT_NAME: Lamplighter Trial
         PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.trial
         INFOPLIST_FILE: TrialApp/Info.plist
-    scheme: {}
+    dependencies:
+      - package: Lamplighter
+        product: Core
+      - package: Lamplighter
+        product: Screens
+      - package: Lamplighter
+        product: MacAdapters
+      - package: Lamplighter
+        product: TestKit
+    # The UI test drives the trial app, so it runs from the trial app's scheme.
+    scheme:
+      testTargets: [LamplighterUITests]
+
+  # The UI test: XCTest drives the trial app on a fixture. Its runner loads
+  # the test bundle, signed for this Mac alone, and the hardened runtime
+  # checks who signed the code a program loads, so the runtime is off for
+  # this target only. It is test code and ships in neither app.
+  LamplighterUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - target: LamplighterTrial

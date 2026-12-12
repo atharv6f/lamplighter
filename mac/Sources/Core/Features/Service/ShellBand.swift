@@ -1,0 +1,110 @@
+// The bands across the top of a shell's page: what the service's state means
+// for what the page shows. A shell drawn from the reader always carries the
+// reader's band, and one drawn from the trial copy the trial copy's, so
+// neither is ever taken for the owner's own live Lamplighter.
+
+import LinkRecords
+import Words
+
+/// One band over the page.
+public enum ShellBand: Sendable, Equatable {
+    /// launchd runs the process and its socket does not open yet.
+    case starting
+    /// The service reads the runs a kill left open, this many, before it
+    /// answers messages.
+    case reading(runs: Int)
+    /// The service keeps messages and runs nothing: since when, and how
+    /// many it kept, when the status says.
+    case safeMode(SafeModeFacts?)
+    /// The page shows the reader's saved history. The service was last
+    /// alive at this time.
+    case reader(lastAlive: Time)
+    /// A link dropped and the page shows what was held. Not drawn.
+    case reconnecting
+    /// Linked, and the stream has not caught up. Not drawn.
+    case catchingUp
+    /// The status holds a state this app does not know, which the band
+    /// shows as it is. Not drawn.
+    case notKnown(ServiceState)
+    /// A change could not be read, so the store was read again from now.
+    /// Not drawn.
+    case readAgain
+    /// The page shows the trial copy, with its own caps for a day.
+    case trial(cap: Money, capRuns: Int)
+}
+
+/// Which source a shell is drawn from.
+public enum ShellSource: Sendable, Equatable {
+    /// The owner's own service.
+    case main
+    /// The reader, while the service is not running since a time.
+    case reader(lastAlive: Time)
+    /// The trial copy.
+    case trial
+}
+
+/// The bands over a shell's page, top first, from the main source's state,
+/// the source the shell is drawn from, and that source's store.
+@MainActor public func shellBands(
+    state: WatcherState, source: ShellSource, store: Store
+) -> [ShellBand] {
+    let drawnFrom: [ShellBand]
+    switch source {
+    case .reader(let lastAlive): return [.reader(lastAlive: lastAlive)]
+    case .trial:
+        drawnFrom =
+            store.status.map { [.trial(cap: $0.today.cap, capRuns: $0.today.capRuns)] } ?? []
+    case .main: drawnFrom = mainBands(state, status: store.status)
+    }
+    return drawnFrom + (store.readAgainAfterBreaches ? [.readAgain] : [])
+}
+
+private func mainBands(_ state: WatcherState, status: Status?) -> [ShellBand] {
+    switch state {
+    case .starting: return [.starting]
+    case .reconnecting: return [.reconnecting]
+    case .catchingUp: return [.catchingUp]
+    case .reading: return [.reading(runs: status?.working.count ?? 0)]
+    case .safeMode: return [.safeMode(status?.safeMode)]
+    case .notKnown(let value): return [.notKnown(value)]
+    default: return []
+    }
+}
+
+extension ShellBand {
+    /// What the band says, in the canvas's words where the canvas draws
+    /// the case, with times in the zone given.
+    public func words(in zone: DrawingZone) -> AppWords {
+        switch self {
+        case .starting: "Lamplighter is starting. This takes a few seconds."
+        case .reading(let runs):
+            "Lamplighter is back. It is checking "
+                + (runs == 1 ? "1 run that was" : "\(countWords(runs)) runs that were")
+                + " cut off, so that nothing is done twice."
+                + " Your messages are kept and answered after that."
+        case .safeMode(let facts):
+            "Safe mode. Lamplighter takes your messages but does no work."
+                + (facts.map { keptWords($0, zone: zone) } ?? "")
+        case .reader(let lastAlive):
+            "Lamplighter is not running. It was last alive at "
+                + clockTime(lastAlive.date, in: zone) + ". You are reading saved history."
+        case .reconnecting: "Reconnecting"
+        case .catchingUp: "Catching up"
+        // The state's own text follows, as the service wrote it.
+        case .notKnown: "Lamplighter is in a state this app does not know:"
+        case .readAgain:
+            "A change could not be read. What this app shows was read again from Lamplighter."
+        case .trial(let cap, let capRuns):
+            "Trial copy. Its own data, chats and caps: " + moneyWords(cap) + " and "
+                + countWords(capRuns) + " runs a day. Nothing here touches your real Lamplighter."
+        }
+    }
+
+    /// What safe mode's band adds when the status says since when and how
+    /// many messages it kept.
+    private func keptWords(_ facts: SafeModeFacts, zone: DrawingZone) -> AppWords {
+        " Since " + clockTime(facts.since.date, in: zone) + " it has kept "
+            + (facts.keptMessages == 1
+                ? "1 message" : "\(countWords(facts.keptMessages)) messages") + "."
+    }
+}

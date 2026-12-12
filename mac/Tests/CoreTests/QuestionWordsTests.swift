@@ -1,0 +1,139 @@
+// The ask card's words: picked from the question's fields, with the canvas's
+// sentences and answers where it draws them, and the answers in the order
+// of the level.
+
+import Core
+import Foundation
+import LinkRecords
+import Testing
+import TestKit
+
+private let london = DrawingZone(ownerZone: "Europe/London")
+private let madeUpText: Json = .object([
+    "source": .string("harness"), "text": .string("made-up text"), "cut": .bool(false),
+    "unseen": .array([]),
+])
+
+private let madeUpJob =
+    (try? JSONDecoder().decode(
+        Json.self,
+        from: Data(
+            #"""
+            {"changed": ["made-up text"], "check_text": {"cut": false, "source": "harness", "text": "made-up text", "unseen": []}, "draft": "made-up text", "draft_hash": "made-up Hash", "first_look_script": {"cut": false, "source": "harness", "text": "made-up text", "unseen": []}, "job": {"base": "made-up text", "brief": {"cut": false, "source": "harness", "text": "made-up text", "unseen": []}, "catch_up_hours": 7, "check": "made-up text", "connector_tools": ["made-up text"], "days": ["sun"], "enabled": true, "every_minutes": 7, "first_look": {"addresses": ["made-up text"], "script": {"cut": false, "source": "harness", "text": "made-up text", "unseen": []}}, "id": "made-up-job", "job_hash": "made-up Hash", "limits": {"cost": 7, "seconds": 7, "steps": 7}, "mode": "auto", "next_due": "2026-12-09T22:15:04Z", "once": "made-up text", "private": true, "read_outside": true, "reply_place": "phone", "repo": "made-up text", "telling": "news_or_problem", "times": ["made-up text"], "wait_hours": 7, "zone": "made-up text"}, "level": "strong", "made_at": "2026-12-09T22:15:04Z", "planted": [{"caught": true, "name": "made-up text", "wrong": true}]}
+            """#.utf8))) ?? .null
+
+private func asked(_ fields: [String: Json]) -> Question {
+    MadeUp.question(
+        "q1", session: "s1",
+        with: fields.merging(["expires_at": .string("2026-12-09T14:41:00Z")]) { given, _ in given })
+}
+
+@Test func anOutwardReadAsksForOnePressWithTheYesFirst() {
+    let words = askWords(
+        for: asked(["action_class": .string("read"), "outward": .bool(true)]), in: london)
+    #expect(
+        words.sentence.text
+            == "A read that sends something off this Mac: the other side sees what is asked for."
+            + " Nothing on your Mac changes, so one press is enough. No answer by 14:41 means no.")
+    #expect(words.yes.text == "Allow once")
+    #expect(words.no.text == "Don't allow")
+    #expect(words.yesFirst)
+}
+
+@Test func aPushThatCannotBeUndoneNeedsTheStrongerConfirmationWithTheNoFirst() {
+    let words = askWords(
+        for: asked([
+            "action_class": .string("irreversible"), "outward": .bool(true),
+            "level": .string("strong"),
+            "why_strong": .string("cannot_undo"), "change": madeUpText,
+        ]), in: london)
+    #expect(
+        words.sentence.text
+            == "A push cannot be undone, so this yes needs the stronger confirmation. No answer"
+            + " by 14:41 means no.")
+    #expect(words.yes.text == "Push, with Touch ID")
+    #expect(words.no.text == "Don't push")
+    #expect(!words.yesFirst)
+}
+
+@Test func eachKindOfQuestionHasTheCanvasAnswers() {
+    let strong: [String: Json] = [
+        "level": .string("strong"), "why_strong": .string("standing_change"),
+    ]
+    let job = askWords(
+        for: asked(strong.merging(["proposes_job": madeUpJob]) { $1 }), in: london)
+    let skill = askWords(
+        for: asked(strong.merging(["proposes_skill": madeUpText]) { $1 }), in: london)
+    let post = askWords(
+        for: asked([
+            "action_class": .string("external_message"), "level": .string("strong"),
+            "why_strong": .string("cannot_undo"),
+        ]), in: london)
+    let write = askWords(for: asked(["action_class": .string("reversible_write")]), in: london)
+    #expect([job.yes.text, job.no.text] == ["Set up, with Touch ID", "Don't"])
+    #expect([skill.yes.text, skill.no.text] == ["Keep and try it, with Touch ID", "Don't"])
+    #expect([post.yes.text, post.no.text] == ["Post, with Touch ID", "Don't post"])
+    #expect([write.yes.text, write.no.text] == ["Allow once", "Don't allow"])
+    #expect(job.sentence.text.hasPrefix("A job runs without you"))
+    #expect(skill.sentence.text.hasPrefix("A skill Lamplighter wrote outlasts this chat"))
+    #expect(post.sentence.text.hasPrefix("A post cannot be unsent"))
+}
+
+@Test func aStrongQuestionOfNoKnownKindAllowsWithTouchID() {
+    let words = askWords(
+        for: asked([
+            "action_class": .string("compensable"), "level": .string("strong"),
+            "why_strong": .string("adds_power"),
+        ]),
+        in: london)
+    #expect(words.yes.text == "Allow, with Touch ID")
+    #expect(
+        words.sentence.text
+            == "This lets Lamplighter do more than it could, so this yes needs the stronger"
+            + " confirmation. No answer by 14:41 means no.")
+}
+
+@Test func aPressSaysWhetherAnUndoCanPutItBack() {
+    let undone = askWords(
+        for: asked(["action_class": .string("reversible_write"), "can_undo": .bool(true)]),
+        in: london)
+    let kept = askWords(
+        for: asked(["action_class": .string("compensable"), "can_undo": .bool(false)]), in: london)
+    #expect(
+        undone.sentence.text
+            == "An undo can put it back, so one press is enough. No answer by 14:41 means no.")
+    #expect(
+        kept.sentence.text
+            == "It cannot be undone. One press is enough for it. No answer by 14:41 means no.")
+}
+
+@Test func outsideTextAndAMissingReasonHaveTheirOwnWords() {
+    let outside = askWords(
+        for: asked([
+            "action_class": .string("read"), "level": .string("strong"),
+            "why_strong": .string("outside_text"),
+        ]),
+        in: london)
+    let none = askWords(
+        for: asked(["action_class": .string("compensable"), "level": .string("strong")]), in: london
+    )
+    #expect(
+        outside.sentence.text
+            == "A read that stays on this Mac. Lamplighter read text from outside before it asked,"
+            + " so this yes needs the stronger confirmation. No answer by 14:41 means no.")
+    #expect(
+        none.sentence.text
+            == "This yes needs the stronger confirmation. No answer by 14:41 means no.")
+}
+
+@Test func anOutwardActOfNoNamedKindSaysItLeavesThisMac() {
+    let words = askWords(
+        for: asked([
+            "action_class": .string("reversible_write"), "outward": .bool(true),
+            "can_undo": .bool(true),
+        ]), in: london)
+    #expect(
+        words.sentence.text
+            == "It sends something off this Mac. An undo can put it back, so one press is enough."
+            + " No answer by 14:41 means no.")
+}

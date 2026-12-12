@@ -1,0 +1,77 @@
+// The bands across the top of a shell's page, drawn from the core's list, in
+// the canvas's words where the canvas draws the case. Each band's control is
+// handed in by the shell, or moves the shell to a page.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// What the bands' controls do that the shell itself must do.
+struct BandActions {
+    /// Runs `service_start`, from the reader's band.
+    let startService: @MainActor () -> Void
+    /// Leaves the trial copy for the owner's own shell.
+    let backToMine: @MainActor () -> Void
+    /// Tries the owner's service again at once.
+    let tryAgain: @MainActor () -> Void
+}
+
+/// The bands over the page, top first.
+struct ShellBands: View {
+    let bands: [ShellBand]
+    let zone: DrawingZone
+    let navigation: Navigation
+    let actions: BandActions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(bands.enumerated()), id: \.offset) { _, band in
+                bandView(band)
+            }
+        }
+    }
+
+    @ViewBuilder private func bandView(_ band: ShellBand) -> some View {
+        switch band {
+        case .reading:
+            Band(.calm, band.words(in: zone)) {
+                TextLink(BandWords.whichRuns) { navigation.openTop(.activity) }
+            }
+        case .safeMode:
+            Band(.safe, band.words(in: zone)) {
+                TextLink(BandWords.whatHappened) { navigation.openTop(.notices) }
+            }
+        case .reader:
+            Band(.down, band.words(in: zone)) {
+                bandButton(BandWords.startLamplighter, action: actions.startService)
+            }
+        case .trial:
+            Band(.calm, band.words(in: zone)) {
+                TextLink(BandWords.backToMine, action: actions.backToMine)
+            }
+        case .notKnown(let value):
+            Band(.calm, band.words(in: zone)) {
+                RecordTextView(RecordText(value.rawValue), role: .exact)
+            }
+        case .starting, .reconnecting, .catchingUp, .readAgain:
+            Band(.calm, band.words(in: zone))
+        }
+    }
+
+    private func bandButton(_ words: AppWords, action: @escaping @MainActor () -> Void)
+        -> some View
+    {
+        Button(action: action) { Text(verbatim: words.text) }
+            .buttonStyle(.canvas(.ink, height: .small))
+    }
+}
+
+/// The bands' words.
+enum BandWords {
+    static let whichRuns: AppWords = "Which runs"
+    static let whatHappened: AppWords = "What happened"
+    static let startLamplighter: AppWords = "Start Lamplighter"
+    static let backToMine: AppWords = "Back to mine"
+}

@@ -1,0 +1,68 @@
+// The view that draws a marked text: words the service sent with who wrote
+// them and where its unseen characters are. It is one of the two views that
+// may take a text's characters out, and it draws them character for
+// character, never formatted. Text from outside is always drawn in the box
+// for outside text, and so is a text whose source this app does not know, so
+// no screen can forget to set it apart.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// A marked text in a role: selectable, or on one line inside a row.
+struct MarkedTextView: View {
+    let text: MarkedText
+    let role: TextRole
+    /// Where an outside text came from, as the box's label says it.
+    let outsideLabel: AppWords
+    private let inRow: Bool
+
+    /// The text, selectable, in a role. `outsideLabel` names where it came
+    /// from, should it come from outside.
+    init(_ text: MarkedText, role: TextRole, outsideLabel: AppWords) {
+        self.text = text
+        self.role = role
+        self.outsideLabel = outsideLabel
+        inRow = false
+    }
+
+    /// The text on one line inside a row a press must reach, such as a
+    /// chat's first words in the side menu: not selectable, and a text from
+    /// outside led by where it came from, since a row has no room for the box.
+    init(inRow text: MarkedText, role: TextRole, outsideLabel: AppWords) {
+        self.text = text
+        self.role = role
+        self.outsideLabel = outsideLabel
+        inRow = true
+    }
+
+    var body: some View {
+        if inRow {
+            Text(Self.rowLine(text, outsideLabel: outsideLabel)).role(role)
+        } else if Self.isOwnersOrAgents(text.source) {
+            selectable
+        } else {
+            OutsideBox(from: outsideLabel) { selectable }
+        }
+    }
+
+    private var selectable: SelectableText {
+        SelectableText(shown: ShownText(pieces(of: text), role: role))
+    }
+
+    /// Whether the text is drawn as the owner's, the agent's or the app's
+    /// plain words. Any other source is drawn as outside.
+    static func isOwnersOrAgents(_ source: TextSource) -> Bool {
+        [.you, .model, .harness].contains(source)
+    }
+
+    /// The text as one row's line: its pieces, led by where it came from when
+    /// it is not the owner's, the agent's or the app's.
+    static func rowLine(_ text: MarkedText, outsideLabel: AppWords) -> AttributedString {
+        let drawn = RecordTextView.drawn(pieces(of: text))
+        guard !isOwnersOrAgents(text.source) else { return drawn }
+        return AttributedString(outsideLabel.text + ": ") + drawn
+    }
+}
