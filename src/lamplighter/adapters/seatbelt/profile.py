@@ -3,7 +3,8 @@
 The language is Apple's sandbox profile language, which Apple does not
 document. In it the last rule that matches decides, so the order below is
 the meaning: reads are allowed, closed under the home folders and the temp
-folders, opened again for the two folders, and the store and then the
+folders, closed to every pseudo-terminal's data, opened again for the two
+folders, and the store and then the
 protected paths are closed last.
 The wall's three profiles have no rule about the network, so under
 `(deny default)` every connection is refused. The connector server's
@@ -98,9 +99,10 @@ CLOSED_TO_READS = (
     "/private/var/folders",
 )
 _CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
-# A terminal you type in is yours to read, and its keys wait there to be
-# read, so a read of its data would take them: every terminal's data is
-# shut, and a coding wall opens only the ones its commands make.
+# A terminal window, ssh and tmux each give you a pseudo-terminal,
+# /dev/ttysN, which is yours to read, and the keys you type wait there: a
+# read of its data would take them, so every one is shut. /dev/tty needs no
+# rule, as a walled process starts in a session of its own and has none.
 _READ_CLOSED = f"""
 (allow file-read*)
 (deny file-read*
