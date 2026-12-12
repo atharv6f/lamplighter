@@ -207,12 +207,19 @@ private struct NoticeRowView: View {
                 }
                 Button(ChatWords.leaveIt.text) { chat.leave(run) }
                     .buttonStyle(.canvas(.line, height: .small))
-            case .capReached?:
+            case .capReached(let run)?:
                 if context.opens(.settings(.usage)) {
                     Button(ChatWords.raiseTheCap.text) {
                         context.navigation.open(.settings(.usage))
                     }
                     .buttonStyle(.canvas(.line, height: .small))
+                }
+                if let again = chat.carryOnHere {
+                    Button(ChatWords.carryOnHere.text) {
+                        Task { await chat.carryOnOnThisMac(run) }
+                    }
+                    .buttonStyle(.canvas(.line, height: .small))
+                    .disabled(!again.state.isAtAnEnd)
                 }
             case nil:
                 EmptyView()

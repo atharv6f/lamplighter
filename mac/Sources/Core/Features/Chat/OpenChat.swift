@@ -17,6 +17,9 @@ import Observation
     public let sends: ChatSends?
     /// The act of the composer's stop. Nil where no act can go.
     public let stop: ActControl<SessionStopParams, SessionStopReturns>?
+    /// The act of "Carry on with the model on this Mac" at the day's cap.
+    /// Nil where no act can go.
+    public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
     /// What the owner typed and has not sent.
     public var draft: String
     /// The runs whose ending the owner left as it is, with "Leave it".
@@ -36,6 +39,7 @@ import Observation
             }
         }
         stop = acts?.control(for: Calls.sessionStop)
+        carryOnHere = acts?.control(for: Calls.runAgain)
         draft = typed
     }
 
@@ -79,6 +83,13 @@ import Observation
         leftAlone.insert(run)
     }
 
+    /// The owner pressed "Carry on with the model on this Mac" under a run
+    /// stopped at the day's cap: the run is done again as a new run, with
+    /// only the model on this Mac, which has no price.
+    public func carryOnOnThisMac(_ run: RunId) async {
+        await carryOnHere?.press(RunAgainParams(run: run, onThisMac: true))
+    }
+
     /// The owner pressed the composer's stop while a run works.
     public func stopRun(_ run: RunId) async {
         await stop?.press(SessionStopParams(session: session, run: run))
@@ -89,6 +100,7 @@ import Observation
         timeline.close()
         sends?.leave()
         stop?.leave()
+        carryOnHere?.leave()
     }
 
     /// Puts a text the service did not save back into the composer, unless

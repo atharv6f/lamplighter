@@ -33,9 +33,7 @@ struct ChatUndoPanel: View {
             case .reading:
                 EmptyView()
             case .failed(let failure):
-                ChatUndoNotRead(failure: failure) {
-                    Task { await context.source.loader.tryAgain(Calls.undoPlan, undo.plan) }
-                }
+                ChatUndoNotRead(failure: failure) { Task { await undo.readPlanAgain() } }
             case .plan(let plan):
                 planParts(plan)
             case .done(let words, let left):
@@ -126,7 +124,9 @@ private struct ChatUndoAfter: View {
             ActAfterLines(after, drawing: [.tryAgain, .seeWhatWasSaved]) { offer in
                 switch offer {
                 case .tryAgain: Task { await undo.tryAgain() }
-                case .seeWhatWasSaved: apply.seeWhatWasSaved()
+                case .seeWhatWasSaved:
+                    apply.seeWhatWasSaved()
+                    Task { await undo.readPlanAgain() }
                 case .pressAgain, .openWorkingChat: break
                 }
             }

@@ -9,7 +9,11 @@ public enum ChatRoutes {
     /// in full needs the run's record too, and an undo the undo's calls.
     public static let lines = [
         RouteLine(
-            route: .chat, screens: ["Chat", "ChatWorking", "ChatWaiting"],
+            route: .chat,
+            screens: [
+                "Chat", "ChatWorking", "ChatWaiting", "ChatStopped", "ChatFailed", "ChatCap",
+                "ChatResumed", "ChatPrivate", "ChatSkill", "ChatDiffers",
+            ],
             needs: ["link", "watch", "sessions"]),
         RouteLine(
             route: .runDetails, screens: ["ChatDetails"], needs: ["link", "watch", "sessions"]),

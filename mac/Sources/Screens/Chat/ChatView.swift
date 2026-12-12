@@ -102,7 +102,7 @@ struct ChatView: View {
                     .environment(\.chatParts, parts)
             }
         } above: {
-            ChatAbove(sends: chat.sends)
+            ChatAbove(chat: chat, zone: context.source.loader.ownerZone)
             PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
         } composer: {
             ChatComposerView(
@@ -167,13 +167,37 @@ private struct ChatNotRead: View {
 /// Above the composer: the refusal's message of the last send that saved
 /// nothing.
 private struct ChatAbove: View {
-    let sends: ChatSends?
+    let chat: OpenChat
+    let zone: DrawingZone
     @Environment(\.ground) private var ground
 
     var body: some View {
-        if let refusal = sends?.refusal {
+        if let refusal = chat.sends?.refusal {
             MarkedTextView(
                 refusal, role: TextRole.note.on(ground), outsideLabel: ShellWords.fromOutside)
+        }
+        if let again = chat.carryOnHere {
+            // The card of an act the chat's own rows started sits at the end
+            // of the list, above the composer.
+            if let card = again.card {
+                ChallengeCardView(
+                    card: card, state: again.state, zone: zone,
+                    confirm: { Task { await again.confirm() } }, cancel: { again.cancel() })
+            }
+            if let after = actAfter(
+                again.state, canTryAgain: again.canTryAgain,
+                proofNotPossible: again.proofNotPossible)
+            {
+                ActAfterLines(after, drawing: [.tryAgain, .seeWhatWasSaved]) { offer in
+                    switch offer {
+                    case .tryAgain: Task { await again.tryAgain() }
+                    case .seeWhatWasSaved:
+                        again.seeWhatWasSaved()
+                        Task { await chat.timeline.readAgain() }
+                    case .pressAgain, .openWorkingChat: break
+                    }
+                }
+            }
         }
     }
 }
