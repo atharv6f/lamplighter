@@ -240,6 +240,16 @@ private let withAPaidModel = StatusReads(
     #expect(gate(.status, lines: lines, offered: ["link"], built: everyRoute) == .needsNewer)
 }
 
+@Test func theNoticesPageOpensOnlyOnAServiceThatListsNotices() {
+    let lines = RouteLines(routes: StatusRoutes.lines, parts: StatusRoutes.parts)
+    let everyRoute = Set(RouteName.allCases)
+    #expect(
+        gate(.notices, lines: lines, offered: ["link", "watch", "notices"], built: everyRoute)
+            == .opens(parts: []))
+    #expect(
+        gate(.notices, lines: lines, offered: ["link", "watch"], built: everyRoute) == .needsNewer)
+}
+
 @Test func whatTheStatusPageReadsBeyondItsNeedsItLeavesOutWhenNotListed() {
     #expect(
         routeLineProblems(RouteLines(routes: StatusRoutes.lines, parts: StatusRoutes.parts)) == [

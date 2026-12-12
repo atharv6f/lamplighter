@@ -12,6 +12,15 @@ public enum StatusWords {
     public static let latestNotices: AppWords = "Latest notices"
     /// The link to every notice.
     public static let allNotices: AppWords = "All notices"
+    /// The notices page's title.
+    public static let notices: AppWords = "Notices"
+    /// What the notices page says it holds.
+    public static let noticesLead: AppWords =
+        "What Lamplighter told you itself, outside any chat. Each one is saved before it is shown, so none is lost."
+    /// The status page's name, on the link back to it.
+    public static let status: AppWords = "Status"
+    /// Under a notice a copy of which went to the phone.
+    public static let alsoToPhone: AppWords = "Also sent to your phone"
     /// In place of the notices while the service has told nothing yet.
     public static let noNoticesYet: AppWords = "Nothing yet."
     /// The heartbeat's row.

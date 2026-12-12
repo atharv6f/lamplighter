@@ -12,7 +12,8 @@
 public enum StatusRoutes {
     /// Its route lines.
     public static let lines: [RouteLine] = [
-        RouteLine(route: .status, screens: ["Status", "StatusLocal"], needs: ["link", "watch"])
+        RouteLine(route: .status, screens: ["Status", "StatusLocal"], needs: ["link", "watch"]),
+        RouteLine(route: .notices, screens: ["Notices"], needs: ["link", "watch", "notices"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []
