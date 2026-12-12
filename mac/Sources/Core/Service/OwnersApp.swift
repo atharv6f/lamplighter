@@ -113,6 +113,9 @@ public struct BuiltWith: Sendable, Equatable {
         },
         thisMacsZone: { [ports] in ports.clock.zone() },
         setUpDone: { [watcher] in watcher.setUpDone() })
+    /// The main source's keep-here switch, one for the run, so the panel
+    /// and the pages share its act and its card.
+    public private(set) lazy var keepHere = KeepHereSwitch(acts: acts, loader: main.loader)
     /// The main source's notifications. A click brings the window forward
     /// at the place it points to.
     public private(set) lazy var alerting = Alerting(

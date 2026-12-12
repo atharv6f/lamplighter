@@ -23,9 +23,12 @@ struct KeepHerePage: View {
 
     init(context: ScreenContext) {
         self.context = context
-        // Made here so the first frame has its act; SwiftUI keeps the first.
+        // The main source's switch is the app's, shared with the menu bar's
+        // panel; another source's is made here, so the first frame has its
+        // act. SwiftUI keeps the first.
         _keepSwitch = State(
-            initialValue: KeepHereSwitch(acts: context.acts, loader: context.source.loader))
+            initialValue: context.keepHere
+                ?? KeepHereSwitch(acts: context.acts, loader: context.source.loader))
     }
 
     var body: some View {

@@ -173,3 +173,48 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(
         gate(.keepHere, lines: lines, offered: ["link", "watch"], built: everyRoute) == .needsNewer)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func switchingOffInThePanelSendsNothingAndOpensTheKeepHerePage() async {
+    let rig = ActRig(capabilities: ["link", "privacy"])
+    _ = await rig.link.connect()
+    let keepSwitch = KeepHereSwitch(acts: rig.runner, loader: rig.link.loader)
+    var opened: [Route] = []
+    await keepSwitch.switchedInPanel(to: false) { opened.append($0) }
+    #expect(opened == [.keepHere])
+    #expect(keepSwitch.control?.state == .ready)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aChallengeToSwitchingOnInThePanelOpensTheKeepHerePage() async {
+    let rig = ActRig(capabilities: ["link", "privacy"])
+    let farEnd = await rig.link.connect()
+    let keepSwitch = KeepHereSwitch(acts: rig.runner, loader: rig.link.loader)
+    var opened: [Route] = []
+    async let pressed: Void = keepSwitch.switchedInPanel(to: true) { opened.append($0) }
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("privacy.set_keep_here"))
+    await farEnd.write(
+        refusalLine(
+            callNumber(line),
+            madeUpRefusal(
+                "confirmation_needed", kind: .needsUser, challenge: madeUpChallenge(.press))))
+    await pressed
+    // The card is the shared switch's, so the page draws it.
+    #expect(keepSwitch.control?.card != nil)
+    #expect(opened == [.keepHere])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func switchingOnInThePanelWithNoChallengeStaysThere()
+    async
+{
+    let rig = ActRig(capabilities: ["link", "privacy"])
+    let farEnd = await rig.link.connect()
+    let keepSwitch = KeepHereSwitch(acts: rig.runner, loader: rig.link.loader)
+    var opened: [Route] = []
+    async let pressed: Void = keepSwitch.switchedInPanel(to: true) { opened.append($0) }
+    let line = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(line), PrivacySetKeepHereReturns(atPos: 8)))
+    await pressed
+    #expect(opened.isEmpty)
+}

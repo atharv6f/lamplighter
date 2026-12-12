@@ -32,6 +32,10 @@ import Ports
     /// The set-up's presses, in the owner's app only: the trial app and a
     /// picture have no set-up to run.
     public let setUp: SetUpFlow?
+    /// The main source's keep-here switch, one for the run, so a challenge
+    /// to a press in the menu bar's panel is drawn on the keep-here page.
+    /// None for another source, whose pages make their own.
+    public let keepHere: KeepHereSwitch?
     /// When each reply or notice row drawn counts as seen. None on the
     /// reader, which takes no receipt, in the trial app and in a picture.
     public let seen: SeenTracker?
@@ -53,13 +57,15 @@ import Ports
     /// Gathers the services.
     public init(
         steps: StepRunner?, stepSource: StepSource, setUpDone: @escaping @MainActor () -> Void,
-        setUp: SetUpFlow?, seen: SeenTracker?, trial: TrialEntry?, switches: AppSwitches,
+        setUp: SetUpFlow?, keepHere: KeepHereSwitch?, seen: SeenTracker?, trial: TrialEntry?,
+        switches: AppSwitches,
         alerting: Alerting?, opener: (any Opener)?, appVersion: String, ids: any IdSource
     ) {
         self.steps = steps
         self.stepSource = stepSource
         self.setUpDone = setUpDone
         self.setUp = setUp
+        self.keepHere = keepHere
         self.seen = seen
         self.trial = trial
         self.switches = switches
