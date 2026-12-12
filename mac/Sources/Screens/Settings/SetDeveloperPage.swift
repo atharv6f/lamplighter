@@ -117,12 +117,12 @@ private struct SetDeveloperTraces: View {
         case .answering(let address):
             HStack(spacing: 12) {
                 Outcome(.pass, SetDeveloperWords.answering)
-                open(address)
+                open { await presses.openViewer(address) }
             }
         case .notAnswering(let address):
             HStack(spacing: 12) {
                 Outcome(.fail, SetDeveloperWords.notAnswering)
-                open(address)
+                open { await presses.openViewer(address) }
             }
         case .off: Phrase(SetDeveloperWords.tracesOff, .said)
         case .couldNotRead: Phrase(ReadWords.couldNotRead, .said)
@@ -130,11 +130,10 @@ private struct SetDeveloperTraces: View {
         }
     }
 
-    @ViewBuilder private func open(_ address: TraceAddress) -> some View {
+    /// "Open Phoenix", where the app can open anything outside it.
+    @ViewBuilder private func open(_ opening: @escaping @MainActor () async -> Void) -> some View {
         if state.opens {
-            Button(SetDeveloperWords.openPhoenix.text) {
-                Task { await presses.openViewer(address) }
-            }
+            Button(SetDeveloperWords.openPhoenix.text) { Task { await opening() } }
             .buttonStyle(.canvas(.line, height: .small))
         }
     }
