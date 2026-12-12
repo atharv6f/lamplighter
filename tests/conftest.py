@@ -10,7 +10,6 @@ import logging
 import os
 import shutil
 import sys
-import tempfile
 import zlib
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,6 +19,7 @@ import pytest
 from lamplighter.app import config, main
 from tests.closed_at_end import close_all
 from tests.own_folder_guard import guarded_own_context
+from tests.short_folder import short_folder
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -140,11 +140,8 @@ def _kits_closed() -> Iterator[None]:
 def short_tmp() -> Iterator[Path]:
     """Give a new folder with a short path, for a store with a socket in it.
 
-    A socket's path is at most 103 bytes on macOS, where the temporary
-    folder is long, so the folder is made in /tmp and removed after. Its
-    path is resolved, since /tmp is a link there and the tool folders take
-    no link.
+    It is removed after.
     """
-    folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="ll", dir="/tmp")))
+    folder = short_folder()
     yield folder
     shutil.rmtree(folder)

@@ -99,3 +99,42 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(navigation.current == .chat(SessionId(rawValue: "made-up-new")))
     #expect(start.draft.isEmpty)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theChosenModeGoesWithTheStartAndIsForgottenAfter()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.draft = "Plan the made-up trip"
+    start.mode = .readOnly
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["mode"] == .string("read_only"))
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(start.mode == nil)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func withNoModeChosenTheOwnersDefaultIsLeftToTheService()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    #expect(params(line)["mode"] == nil)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+}
+
+@MainActor @Test func aStartOfAnotherKindIsChosenByNameAndLeftAgain() {
+    let start = HomeStart(acts: nil, navigation: Navigation())
+    #expect(start.chosen == nil)
+    start.choose("made-up.start")
+    #expect(start.chosen == "made-up.start")
+    start.choose(nil)
+    #expect(start.chosen == nil)
+}

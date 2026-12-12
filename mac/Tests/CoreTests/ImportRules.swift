@@ -49,7 +49,9 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     "SystemIds.swift": ("SystemIds", []),
     // The Mac's own log, the unified log, is written through the `os` module.
     "SystemLog.swift": ("SystemLog", ["os"]),
-    "TouchPresence.swift": ("TouchPresence", []),
+    // LocalAuthentication shows the Mac's own prompt, and Security makes the
+    // access control that says which proof may answer it.
+    "TouchPresence.swift": ("TouchPresence", ["LocalAuthentication", "Security"]),
     "UserNotifier.swift": ("UserNotifier", []),
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
