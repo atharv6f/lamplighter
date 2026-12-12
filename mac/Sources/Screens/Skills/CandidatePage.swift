@@ -208,11 +208,10 @@ private struct CandidatePresses: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     first
-                    if let withdraw = acts.withdraw {
-                        ActButton(
-                            SkillsWords.withdraw, kind: .line, state: skillsButtonState(withdraw)
-                        ) { acts.pressWithdraw(page) }
-                    }
+                    ActButton(
+                        SkillsWords.withdraw, kind: .line, state: skillsButtonState(acts.withdraw)
+                    ) { acts.pressWithdraw(page) }
+                    .disabled(acts.withdraw == nil)
                 }
                 if let foot = page.foot { Phrase(foot, .note) }
                 if let tryIt = acts.tryIt {
@@ -228,22 +227,21 @@ private struct CandidatePresses: View {
         }
     }
 
+    // The reader's page draws its presses too, turned off.
     @ViewBuilder private var first: some View {
         switch page.presses {
         case .tryOrWithdraw:
-            if let tryIt = acts.tryIt {
-                ActButton(SkillsWords.tryIt, kind: .ink, state: skillsButtonState(tryIt)) {
-                    acts.pressTry(page)
-                }
+            ActButton(SkillsWords.tryIt, kind: .ink, state: skillsButtonState(acts.tryIt)) {
+                acts.pressTry(page)
             }
+            .disabled(acts.tryIt == nil)
         case .promoteOrWithdraw, .promoteNowOrWithdraw:
-            if let promote = acts.promote {
-                ActButton(
-                    page.presses == .promoteNowOrWithdraw
-                        ? SkillsWords.promoteNow : SkillsWords.promote,
-                    kind: .ink, state: skillsButtonState(promote)
-                ) { acts.pressPromote(page) }
-            }
+            ActButton(
+                page.presses == .promoteNowOrWithdraw
+                    ? SkillsWords.promoteNow : SkillsWords.promote,
+                kind: .ink, state: skillsButtonState(acts.promote)
+            ) { acts.pressPromote(page) }
+            .disabled(acts.promote == nil)
         case .none: EmptyView()
         }
     }
