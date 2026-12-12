@@ -21,10 +21,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: brew install python@3.13 sqlite
       - run: uv sync --locked
-      - name: as they are, with every coding-wall sandbox test
-        run: uv run pytest -q -p no:cacheprovider -m sandbox -k "coding_wall" tests/test_wall.py
-      - name: the kernel's process state, outside a wall
-        run: uv run pytest -q -p no:cacheprovider tests/test_process_state.py
+      - name: the terminal tests as they are
+        run: uv run pytest -q -p no:cacheprovider -m sandbox -k "terminal" tests/test_wall.py
       - name: break D, no terminal rules
         run: |
           sed -i '' 's/    lines.extend(_TERMINAL_RULES)/    pass/' src/lamplighter/adapters/seatbelt/coding_wall.py
@@ -42,4 +40,10 @@ jobs:
           sed -i '' 's/    "(allow file-read\* file-write\* file-ioctl",/    "(allow file-read* file-write*",/' src/lamplighter/adapters/seatbelt/coding_wall.py
           git diff --stat
           uv run pytest -q -p no:cacheprovider -m sandbox -k "terminal" tests/test_wall.py || echo "=== BREAK F CAUGHT"
+          git checkout src
+      - name: break G, the pty device without its controls
+        run: |
+          sed -i '' "s|'(allow file-read\* file-write\* file-ioctl (literal|'(allow file-read* file-write* (literal|" src/lamplighter/adapters/seatbelt/coding_wall.py
+          git diff --stat
+          uv run pytest -q -p no:cacheprovider -m sandbox -k "terminal" tests/test_wall.py || echo "=== BREAK G CAUGHT"
           git checkout src
