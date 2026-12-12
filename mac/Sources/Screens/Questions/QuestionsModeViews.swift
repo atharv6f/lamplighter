@@ -110,13 +110,14 @@ private struct QuestionsModeRow: View {
     var body: some View {
         Button(action: pick) {
             HStack(alignment: .top, spacing: 10) {
-                Group {
-                    if entry.isInUse {
-                        IconView(.check, size: .size14).foregroundStyle(Palette.ink)
-                    }
-                }
-                .frame(width: 16, alignment: .leading)
-                .padding(.top, 4)
+                // The tick's column keeps its width on every row, so the
+                // names stand in one line, as the canvas draws them.
+                IconView(.check, size: .size14)
+                    .foregroundStyle(Palette.ink)
+                    .opacity(entry.isInUse ? 1 : 0)
+                    .accessibilityHidden(true)
+                    .frame(width: 16, alignment: .leading)
+                    .padding(.top, 4)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: entry.name.text)
                         .textStyle(.ui(.size14Half, .medium, line: .line22))
