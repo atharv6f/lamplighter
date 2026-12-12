@@ -236,11 +236,9 @@ private struct ConnectorReviewView: View {
             }
             ForEach(page.newWords) { tool in
                 LabelledPart(ConnectionsWords.ownWordsOfTheNewTool) {
-                    OutsideBox(from: ConnectionsWords.serversDescription) {
-                        MarkedTextView(
-                            inRow: tool.words, role: .pairValue,
-                            outsideLabel: ConnectionsWords.serversDescription)
-                    }
+                    MarkedTextView(
+                        boxed: tool.words, role: .pairValue,
+                        outsideLabel: ConnectionsWords.serversDescription)
                 }
             }
             if !page.unchanged.isEmpty {
@@ -308,16 +306,12 @@ private struct ReviewRowView: View {
                 }
             }
             if open, let wordings = row.wordings {
-                OutsideBox(from: ConnectionsWords.approvedWording) {
-                    MarkedTextView(
-                        inRow: wordings.approved, role: .pairValue,
-                        outsideLabel: ConnectionsWords.approvedWording)
-                }
-                OutsideBox(from: ConnectionsWords.wordingNow) {
-                    MarkedTextView(
-                        inRow: wordings.now, role: .pairValue,
-                        outsideLabel: ConnectionsWords.wordingNow)
-                }
+                MarkedTextView(
+                    boxed: wordings.approved, role: .pairValue,
+                    outsideLabel: ConnectionsWords.approvedWording)
+                MarkedTextView(
+                    boxed: wordings.now, role: .pairValue, outsideLabel: ConnectionsWords.wordingNow
+                )
             }
         }
     }
