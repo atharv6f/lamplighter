@@ -96,6 +96,8 @@ import Words
     #expect(form.repo?.github == "example/made-up")
     form.remote = "https://example.org/other.git"
     #expect(form.repo?.github == nil, "a new remote's GitHub name is not known")
+    form.name = "renamed"
+    #expect(form.repo?.name == "garden", "a repository the owner has keeps its name")
     form.remote = "  "
     #expect(form.repo?.remote == nil)
     form.name = " "
