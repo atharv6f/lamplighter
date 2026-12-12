@@ -14,6 +14,7 @@ import Testing
 /// its step, or, with none, held up until it is taken back.
 private final class PresencePromptBook: Sendable {
     private struct Pages {
+        var made = 0
         var shown: [PresenceStep] = []
         var reasons: [String] = []
         var takenBack = 0
@@ -25,6 +26,7 @@ private final class PresencePromptBook: Sendable {
         self.script = script
     }
 
+    var made: Int { pages.withLock { $0.made } }
     var shown: [PresenceStep] { pages.withLock { $0.shown } }
     var reasons: [String] { pages.withLock { $0.reasons } }
     var takenBack: Int { pages.withLock { $0.takenBack } }
@@ -38,6 +40,10 @@ private final class PresencePromptBook: Sendable {
             let ends = script[step] ?? []
             return earlier < ends.count ? ends[earlier] : nil
         }
+    }
+
+    func noteMade() {
+        pages.withLock { $0.made += 1 }
     }
 
     func noteTakenBack() {
@@ -79,7 +85,10 @@ private final class ScriptedPresencePrompt: PresencePrompt {
 }
 
 private func check(_ book: PresencePromptBook) -> TouchPresence {
-    TouchPresence { ScriptedPresencePrompt(book: book) }
+    TouchPresence {
+        book.noteMade()
+        return ScriptedPresencePrompt(book: book)
+    }
 }
 
 @Test(.timeLimit(.minutes(1))) func thePresenceCheckPassesThePresenceChecks() async {
@@ -133,34 +142,50 @@ private func check(_ book: PresencePromptBook) -> TouchPresence {
     #expect(await presence.ask(reason: "First") == .confirmedByTouchID)
     #expect(await presence.ask(reason: "Second") == .confirmedByTouchID)
     #expect(book.shown == [.touchID, .touchID])
+    #expect(book.made == 2, "a prompt was used for two asks")
 }
 
-@Test(.timeLimit(.minutes(1))) func aStopBetweenThePromptsShowsNoPassword() async {
-    // The Touch ID prompt is held up, then stopped; a late "use password"
-    // from it must not bring up the second prompt.
-    let book = PresencePromptBook([.password: [.confirmed]])
-    let presence = check(book)
+@Test(.timeLimit(.minutes(1))) func aStoppedTouchIDPromptShowsNoPassword() async {
+    // The Touch ID prompt is up, then stopped, and its "use password" was
+    // already on its way: it must not bring up the second prompt.
+    let made = Mutex(0)
+    let presence = TouchPresence {
+        made.withLock { $0 += 1 }
+        return LatePresencePrompt(lateEnd: .passwordInstead)
+    }
     let asking = Task { await presence.ask(reason: "Made-up reason") }
-    await book.untilShown(1)
+    while made.withLock({ $0 }) == 0 {
+        await Task.yield()
+    }
     await presence.stopAsking()
     #expect(await asking.value == .cancelled)
-    #expect(book.shown == [.touchID])
-    #expect(book.takenBack == 1)
+    #expect(made.withLock { $0 } == 1, "a second prompt was shown")
 }
 
-/// A prompt that answers "confirmed" only after it was taken back, as a
-/// reply already on its way when the stop came would.
+/// A Touch ID prompt that answers only after it was taken back, as a reply
+/// already on its way when the stop came would: "confirmed" unless told
+/// otherwise. A password prompt, which should never be shown after a stop,
+/// confirms at once, so a test that shows one fails rather than waits.
 private final class LatePresencePrompt: PresencePrompt {
+    private let lateEnd: PresencePromptEnd
     private var held: (@Sendable (PresencePromptEnd) -> Void)?
+
+    init(lateEnd: PresencePromptEnd = .confirmed) {
+        self.lateEnd = lateEnd
+    }
 
     func show(
         _ step: PresenceStep, reason: String, reply: @escaping @Sendable (PresencePromptEnd) -> Void
     ) {
-        held = reply
+        if step == .password {
+            reply(.confirmed)
+        } else {
+            held = reply
+        }
     }
 
     func takeBack() {
-        held?(.confirmed)
+        held?(lateEnd)
         held = nil
     }
 }

@@ -56,12 +56,12 @@ public actor TouchPresence: PresenceCheck {
         takeBack()
     }
 
-    /// Shows one prompt for the ask, unless the ask was stopped first. A
-    /// prompt whose ask was stopped while it was up ends `.cancelled`, also
-    /// if it came back confirmed.
+    /// Shows one prompt for the ask. A prompt whose ask was stopped while it
+    /// was up ends `.cancelled`, also if it came back confirmed or asking for
+    /// the password, so a stopped ask shows no second prompt. Nothing waits
+    /// between the two prompts of one ask, so no stop can come between them.
     private func show(_ step: PresenceStep, reason: String, for ask: Int) async -> PresencePromptEnd
     {
-        guard ask == asks else { return .cancelled }
         // A new prompt each time, so a touch given for one ask is never
         // counted for the next.
         let prompt = makePrompt()
