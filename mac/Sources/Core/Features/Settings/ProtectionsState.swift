@@ -68,6 +68,12 @@ public struct ProtectionsDrill: Sendable, Equatable {
     public let act: ActState
     /// The drill, while this page started one.
     public let work: SettingsWork<DrillResult>?
+
+    /// Whether the drill this page started still runs: a second drill waits
+    /// until it ends.
+    public var running: Bool {
+        if case .running = work { true } else { false }
+    }
 }
 
 /// What "How you are protected" is built from beyond its presses.

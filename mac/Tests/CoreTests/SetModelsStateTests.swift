@@ -114,7 +114,8 @@ private let comparison = ModelComparison(
 
 @MainActor @Test func theNewestComparisonIsPickedAndReadMeasureByMeasure() {
     let shown = testPage(compared([comparison]))
-    #expect(shown.choices == [RecordText("made-up-local"), RecordText("made-up-second")])
+    #expect(
+        shown.choices.map(\.shown) == [RecordText("made-up-local"), RecordText("made-up-second")])
     #expect(shown.picked == 1)
     guard case .shown(let last) = shown.comparison else {
         Issue.record("no comparison")
@@ -132,7 +133,7 @@ private let comparison = ModelComparison(
 
 @MainActor @Test func aModelNeverComparedSaysSo() {
     let presses = ModelTestPresses(acts: nil)
-    presses.picked = "made-up-local"
+    presses.pick(testPage(compared([comparison])).choices[0])
     #expect(testPage(compared([comparison]), presses: presses).comparison == .none)
     #expect(testPage(.loading).comparison == .loading)
 }
@@ -141,7 +142,8 @@ private let comparison = ModelComparison(
     let rig = ActRig(capabilities: ["link", "models", "operations"])
     let farEnd = await rig.link.connect()
     let presses = ModelTestPresses(acts: rig.runner)
-    async let started: Void = presses.start("made-up-second")
+    let second = testPage(compared([comparison]), presses: presses).choices[1]
+    async let started: Void = presses.start(second)
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("model.compare"))
     let id = OperationId(rawValue: "made-up-op")

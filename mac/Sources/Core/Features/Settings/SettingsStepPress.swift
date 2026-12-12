@@ -115,20 +115,7 @@ extension WatcherState {
         case .running(let long):
             running = long
             defer { running = nil }
-            var result: [String: Json]?
-            while true {
-                switch await long.next() {
-                case .line(let fields) where fields["ok"] != nil: result = fields
-                case .line, .badLine: continue
-                case .ended(let ending):
-                    guard let result else {
-                        return .failed(
-                            StepFailure(
-                                reason: StepReason.badOutput, message: nil, ending: ending))
-                    }
-                    return outcome(ofResult: result, ending: ending)
-                }
-            }
+            return await long.untilEnded()
         }
     }
 }

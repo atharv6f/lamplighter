@@ -128,6 +128,8 @@ public enum PrivacyLeftWords {
     public static let chat: AppWords = "The chat"
     /// Before the rule that allowed it.
     public static let allowedBy: AppWords = "Allowed by"
+    /// The control that reads the next page.
+    public static let more: AppWords = "Show more"
     /// While nothing left in the period.
     public static let nothing: AppWords = "Nothing left this Mac in this time."
 }

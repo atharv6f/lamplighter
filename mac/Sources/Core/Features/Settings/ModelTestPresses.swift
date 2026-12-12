@@ -8,7 +8,7 @@ import Observation
 /// The page's presses, kept while the page is open.
 @MainActor @Observable public final class ModelTestPresses {
     /// The model the owner picked, by name: nil until the owner picks one.
-    public var picked: String?
+    public private(set) var picked: String?
     /// The act that starts a comparison. None on a source that takes no act.
     public let compare: ActControl<ModelCompareParams, ModelCompareReturns>?
     /// The act that stops it.
@@ -20,10 +20,15 @@ import Observation
         cancel = acts?.control(for: Calls.operationCancel)
     }
 
+    /// The owner picked a model from the menu.
+    public func pick(_ choice: ModelTestChoice) {
+        picked = choice.name
+    }
+
     /// The owner pressed the control that compares the model with the one
     /// in use.
-    public func start(_ model: String) async {
-        await compare?.press(ModelCompareParams(model: model))
+    public func start(_ choice: ModelTestChoice) async {
+        await compare?.press(ModelCompareParams(model: choice.name))
     }
 
     /// The owner pressed "Stop" on the comparison this page started.

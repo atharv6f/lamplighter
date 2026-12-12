@@ -24,6 +24,8 @@ public enum SetPhoneWords {
     public static let sendCode: AppWords = "Send this code to the bot from your phone:"
     /// Under it, while a pairing is open, before the time left.
     public static let endsIn: AppWords = "It ends in"
+    /// The link to the page that adds the bot's token, while it is missing.
+    public static let addToken: AppWords = "Add the bot's token"
     /// The control that opens a pairing.
     public static let pair: AppWords = "Pair"
     /// The control that ends the pairing.

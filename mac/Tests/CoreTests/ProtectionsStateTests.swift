@@ -91,7 +91,9 @@ private func listed(_ state: ProtectionsState) -> ProtectionsListed? {
         operations: [drill.id: drill])
     #expect(shown.drill.act == .done)
     #expect(shown.drill.work == SettingsWork(drill))
+    #expect(shown.drill.running)
     #expect(page(protections(signed: false), presses: presses).drill.work == nil)
+    #expect(!page(protections(signed: false), presses: presses).drill.running)
 }
 
 @Test func theLimitsAreTheThreatModelsOwnList() {

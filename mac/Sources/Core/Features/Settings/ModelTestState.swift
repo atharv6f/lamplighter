@@ -9,8 +9,8 @@ import Words
 
 /// The page "Try another model".
 public struct ModelTestState: Sendable, Equatable {
-    /// The models the owner can pick, by name.
-    public let choices: [RecordText]
+    /// The models the owner can pick.
+    public let choices: [ModelTestChoice]
     /// The model picked, by its place in `choices`: nil with none to pick.
     public let picked: Int?
     /// The last comparison of the model picked.
@@ -23,6 +23,19 @@ public struct ModelTestState: Sendable, Equatable {
     public let work: SettingsWork<ModelComparison>?
     /// Whether "Stop" may be pressed while it runs.
     public let stop: MaySend
+}
+
+/// A model the owner can pick: its name as the settings write it, drawn as
+/// the record's text, and kept for the presses.
+public struct ModelTestChoice: Sendable, Equatable {
+    /// The name, drawn.
+    public let shown: RecordText
+    let name: String
+
+    init(_ name: String) {
+        self.name = name
+        shown = RecordText(name)
+    }
 }
 
 /// The last comparison of the model picked, as the read has it.
@@ -112,7 +125,7 @@ public struct ModelTestInputs: Sendable {
         stop = inputs.state.maySend(Calls.operationCancel.row, offered: inputs.facts)
     }
     return ModelTestState(
-        choices: names.map { RecordText($0) },
+        choices: names.map(ModelTestChoice.init),
         picked: picked.flatMap { names.firstIndex(of: $0) },
         comparison: comparison(of: picked, inputs),
         run: picked == nil
