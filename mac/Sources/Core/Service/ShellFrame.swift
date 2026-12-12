@@ -21,13 +21,18 @@ import Ports
     public let acts: ActRunner?
     /// Where the shell is in the window.
     public let navigation: Navigation
+    /// What only the views hold, such as typed text or an open menu, by
+    /// names each led by its area's: `chat.typed`, `shell.shows_developer`.
+    /// A picture takes it from its fixture; in the apps it is empty, and
+    /// each view starts from its own state.
+    public let local: [String: Json]
     /// The app's clock, for what a page says about the time of day.
     private let clock: any Clock
 
     /// Gathers the facts.
     public init(
         source: Source, shell: ShellSource, state: WatcherState, main: Source, acts: ActRunner?,
-        navigation: Navigation, clock: any Clock
+        navigation: Navigation, clock: any Clock, local: [String: Json] = [:]
     ) {
         self.source = source
         self.shell = shell
@@ -36,6 +41,7 @@ import Ports
         self.acts = acts
         self.navigation = navigation
         self.clock = clock
+        self.local = local
     }
 
     /// Whether the counts and dots are current: while the service shown is
