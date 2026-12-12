@@ -39,7 +39,8 @@ struct LamplighterApp: App {
             log: SystemLog(subsystem: "io.github.atharv6f.lamplighter"),
             commands: ProcessRunner(), files: DiskFacts(), presence: TouchPresence(),
             signer: EnclaveKey(), events: WorkspaceEvents.fromThisMac(),
-            settings: DefaultsSettings(suite: nil), notifier: UserNotifier())
+            settings: DefaultsSettings(suite: nil), notifier: UserNotifier(),
+            opener: WorkspaceOpener(settingsFile: built.settingsFile))
         return OwnersApp(ports: ports, built: built)
     }
 }

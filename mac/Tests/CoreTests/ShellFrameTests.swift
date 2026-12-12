@@ -22,7 +22,10 @@ import Testing
 {
     ShellFrame(
         source: shown, shell: shell, state: state, main: main, acts: nil, navigation: Navigation(),
-        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)))
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+        services: .reachingNothing(
+            shell: shell, at: .home, trial: nil, switches: AppSwitches(settings: SettingsTable()),
+            appVersion: "0.0.1", ids: CountingIds()))
 }
 
 @MainActor @Test func theCountsAreCurrentOnlyWhileTheServiceShownIsUp() {
