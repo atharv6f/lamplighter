@@ -51,11 +51,14 @@ struct MemoryAddForm: View {
 /// The field under "Correct it": the fact as it should be. The new fact is
 /// about the same thing as the old one, and as private.
 struct MemoryCorrectionForm: View {
-    @Bindable var acts: MemoryFactActs
+    let acts: MemoryFactActs
 
     var body: some View {
+        // The form is a constant of the page's presses; its text is what
+        // the field binds.
+        @Bindable var correcting = acts.correcting
         VStack(alignment: .leading, spacing: 14) {
-            MemoryFactField(words: MemoryWords.correctionField, text: $acts.correcting.text)
+            MemoryFactField(words: MemoryWords.correctionField, text: $correcting.text)
             MemoryFormButtons(
                 adding: acts.correcting, saveWords: MemoryWords.save,
                 save: { Task { await acts.saveCorrection() } },

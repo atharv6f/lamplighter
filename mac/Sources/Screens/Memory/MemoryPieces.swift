@@ -99,8 +99,9 @@ struct MemoryActButton: View {
 }
 
 // Named for the area, since every area adds to the same context and two
-// members of one name would not build together.
-extension ScreenContext {
+// members of one name would not build together. The source is the main
+// actor's, as every view is.
+@MainActor extension ScreenContext {
     /// What a control that sends the act does in the main source's state.
     func memoryMaySend<Params, Returns>(_ act: Call<Params, Returns>) -> MaySend {
         state.maySend(act.row, offered: source.store.facts)
