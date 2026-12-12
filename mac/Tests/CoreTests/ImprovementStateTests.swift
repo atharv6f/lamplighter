@@ -65,8 +65,10 @@ private func page(
     ]
     let shown = try page([inUse, withdrawn], loop: loop(moves: moves))
     #expect(shown.changes.map(\.id) == [withdrawn.id, inUse.id])
-    #expect(shown.changes[0].detail == "Withdrawn on 1 December. It went no further.")
-    #expect(shown.changes[0].outcome == .words("its runs did worse"))
+    #expect(
+        shown.changes[0].detail
+            == "Withdrawn on 1 December: its runs did worse. It went no further.")
+    #expect(shown.changes[0].outcome == .words("Withdrawn"))
     #expect(shown.changes[0].verdict == .failed)
     #expect(shown.changes[1].detail == "In use since 23 November.")
     #expect(shown.changes[1].outcome == .words("Put in use by the wait"))

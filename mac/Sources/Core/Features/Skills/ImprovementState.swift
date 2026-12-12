@@ -142,10 +142,12 @@ private func improvementEndedRow(
         outcome = SkillsWords.shown(move?.approved.by ?? "you", in: SkillsWords.approvedBy)
         verdict = .passed
     case .withdrawn:
-        detail = "Withdrawn on " + since + ". It went no further."
+        // The reason is part of a sentence, so it goes in the detail, and
+        // only when the app has words for it.
         let move = loop.moves.first { $0.candidate == candidate.id && $0.stage == .withdrawn }
-        outcome =
-            move?.why.map { SkillsWords.shown($0, in: SkillsWords.stageWhy) } ?? .words("Withdrawn")
+        let why = move?.why.flatMap { SkillsWords.stageWhy[$0] }
+        detail = "Withdrawn on " + since + (why.map { ": " + $0 } ?? "") + ". It went no further."
+        outcome = .words("Withdrawn")
         verdict = .failed
     default:
         detail = "In use until " + since + ", when Lamplighter went back from it."
