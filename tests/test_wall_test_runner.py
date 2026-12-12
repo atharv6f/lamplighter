@@ -3,6 +3,8 @@
 import asyncio
 import dataclasses
 import json
+import os
+import shutil
 import stat
 import sys
 from collections.abc import Callable
@@ -75,6 +77,7 @@ class Bench:
     def runner(self) -> WallTestRunner:
         return WallTestRunner(
             str(self.root),
+            str(self.scratches),
             self.workspace,
             self.walls,
             self.processes,
@@ -93,6 +96,14 @@ class Bench:
         return self.root / "checks" / "run-0001"
 
     @property
+    def scratches(self) -> Path:
+        return self.root.parent / "scratches"
+
+    @property
+    def scratch(self) -> Path:
+        return self.scratches / "lamplighter-tests-run-0001"
+
+    @property
     def marker(self) -> str:
         return str(self.root / "walls" / "run-0001")
 
@@ -104,6 +115,7 @@ def bench(tmp_path: Path, edits: dict[str, str] | None = None) -> Bench:
         Path(handle.folder, path).write_text(text)
     commit = saved(run(workspace.diff("w1", NOW))).commit
     assert commit is not None
+    (tmp_path / "scratches").mkdir()
     return Bench(tmp_path / "code", workspace, Walls(), FakeWallProcesses(), commit)
 
 
@@ -153,7 +165,7 @@ def test_the_tests_run_behind_a_wall_that_freezes_the_recorder_and_venv(
 ) -> None:
     shop = bench(tmp_path)
     shop.run(rules("pass", loopback=True))
-    scratch = shop.place / "scratch"
+    scratch = shop.scratch
     assert shop.walls.made == [
         (
             CopyWall(
@@ -181,7 +193,7 @@ def test_the_tests_get_the_run_s_own_variables_and_none_of_yours(
 ) -> None:
     shop = bench(tmp_path)
     shop.run(rules("pass"))
-    scratch = shop.place / "scratch"
+    scratch = shop.scratch
     (command,) = shop.walls.commands
     assert dict(command.env) == {
         "PATH": f"{scratch}/venv/bin:/usr/bin:/bin",
@@ -206,7 +218,7 @@ def test_the_recorder_watches_only_changed_python_files_under_record(
     changed = ("SHOP/prices.py", "tests/test_prices.py", "shop/new\nline.py")
     report = shop.run(rules(show, record=("shop",)), changed)
     assert report.output_tail == "SHOP/prices.py\n\n"
-    scratch = shop.place / "scratch"
+    scratch = shop.scratch
     (command,) = shop.walls.commands
     assert {name: command.env[name] for name in command.env if "RECORD" in name} == {
         "LAMPLIGHTER_RECORD_ROOT": str(shop.place / "tree"),
@@ -259,7 +271,7 @@ def test_a_uv_repository_syncs_its_venv_from_a_clone_of_the_cache(
     report = shop.run(rules("print('the tests ran')", env="uv"))
     assert report.output_tail == "the tests ran\n"
     sync, test = shop.walls.commands
-    scratch = shop.place / "scratch"
+    scratch = shop.scratch
     assert sync.argv == (shop.uv, "sync", "--frozen", "--offline")
     assert sync.cwd == str(shop.place / "tree")
     assert sync.env["UV_CACHE_DIR"] == str(scratch / "uv-cache")
@@ -310,13 +322,46 @@ def test_a_cache_that_cannot_be_copied_could_not_run(
 
 def test_the_run_s_folder_and_wall_files_are_removed(tmp_path: Path) -> None:
     shop = bench(tmp_path)
-    profile = (
-        "import os\nopen(os.environ['HOME'] + '/../../../../walls/run-0001.x.sb', 'w')"
-    )
+    walls = shop.root / "walls"
+    profile = f"open('{walls}/run-0001.x.sb', 'w')"
     report = shop.run(rules(profile))
     assert report.ended == "exited", report.output_tail
     assert list((shop.root / "checks").iterdir()) == []
     assert list((shop.root / "walls").iterdir()) == []
+    assert list(shop.scratches.iterdir()) == []
+
+
+def test_the_scratch_is_made_for_you_alone_in_the_scratches_folder(
+    tmp_path: Path,
+) -> None:
+    shop = bench(tmp_path)
+    show = (
+        "import os\n"
+        "scratch = os.path.dirname(os.environ['TMPDIR'])\n"
+        "print(scratch, oct(os.stat(scratch).st_mode & 0o777))\n"
+    )
+    report = shop.run(rules(show))
+    assert report.output_tail == f"{shop.scratch} 0o700\n"
+
+
+def test_a_link_at_the_scratch_s_name_stops_the_run_and_is_left(
+    tmp_path: Path,
+) -> None:
+    # Another user may make a link where a run's scratch will be. Neither
+    # the run nor its clearing follows it.
+    shop = bench(tmp_path)
+    yours = tmp_path / "yours"
+    yours.mkdir()
+    (yours / "notes.txt").write_text("made up\n")
+    shop.scratch.symlink_to(yours)
+    report = shop.run(rules("print('the tests ran')"))
+    assert report.ended == "could_not_run"
+    assert report.output_tail == (
+        f"The tests' scratch {shop.scratch} is not a folder of yours, so it was left."
+    )
+    assert shop.walls.commands == []
+    assert shop.scratch.is_symlink()
+    assert sorted(p.name for p in yours.iterdir()) == ["notes.txt"]
 
 
 def test_processes_left_running_keep_the_folder_and_say_so(tmp_path: Path) -> None:
@@ -329,6 +374,25 @@ def test_processes_left_running_keep_the_folder_and_say_so(tmp_path: Path) -> No
         "Processes the tests started could not be ended: "
     )
     assert report.seen is None
+    assert shop.place.exists()
+    assert shop.scratch.exists()
+
+
+def test_the_scratch_is_removed_before_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # So a kill between the two leaves the folder, by which a start finds
+    # the run, and never a scratch alone.
+    shop = bench(tmp_path)
+    remove = runner_module.remove_tree
+
+    def keep_the_folder(path: str) -> bool:
+        return False if path == str(shop.place) else remove(path)
+
+    monkeypatch.setattr(runner_module, "remove_tree", keep_the_folder)
+    report = shop.run(rules("print('the tests ran')"))
+    assert report.output_tail == f"The tests' folder {shop.place} could not be removed."
+    assert not shop.scratch.exists()
     assert shop.place.exists()
 
 
@@ -442,10 +506,13 @@ def test_a_record_the_tests_forged_changes_only_the_lines_seen(
 
 
 def left_run(shop: Bench, name: str) -> Path:
-    """Make the folder and marker of a run a kill of the service cut off."""
+    """Make the folder, scratch and marker of a run a kill of the service cut off."""
     folder = shop.root / "checks" / name
     (folder / "tree").mkdir(parents=True)
     (folder / "tree" / "half.txt").write_text("an export cut off\n")
+    scratch = shop.scratches / f"lamplighter-tests-{name}"
+    (scratch / "tmp").mkdir(parents=True)
+    (scratch / "tmp" / "half.txt").write_text("a test cut off\n")
     (shop.root / "walls").mkdir(exist_ok=True)
     (shop.root / "walls" / name).touch()
     (shop.root / "walls" / f"{name}.made-up.sb").write_text("(version 1)\n")
@@ -458,6 +525,7 @@ def test_runs_a_stopped_service_left_are_cleared(tmp_path: Path) -> None:
     first, second = left_run(shop, "left-1"), left_run(shop, "left-2")
     assert run(shop.runner().clear_left()) == ()
     assert not first.exists() and not second.exists()
+    assert list(shop.scratches.iterdir()) == []
     assert list((shop.root / "walls").iterdir()) == []
     walls = shop.root / "walls"
     assert shop.processes.ends == [str(walls / "left-1"), str(walls / "left-2")]
@@ -475,13 +543,42 @@ def test_a_left_run_whose_processes_live_on_keeps_its_folder(tmp_path: Path) -> 
 
 
 def test_a_left_run_whose_wall_files_went_first_is_cleared(tmp_path: Path) -> None:
-    # A kill between the removal of the wall files and that of the folder.
+    # A kill between the removal of the wall files and that of the scratch.
     shop = bench(tmp_path)
     folder = left_run(shop, "left-1")
     for path in (shop.root / "walls").iterdir():
         path.unlink()
     assert run(shop.runner().clear_left()) == ()
     assert not folder.exists()
+    assert list(shop.scratches.iterdir()) == []
+
+
+def test_a_left_run_whose_scratch_went_too_is_cleared(tmp_path: Path) -> None:
+    # A kill between the removal of the scratch and that of the folder.
+    shop = bench(tmp_path)
+    folder = left_run(shop, "left-1")
+    for path in (shop.root / "walls").iterdir():
+        path.unlink()
+    shutil.rmtree(shop.scratches / "lamplighter-tests-left-1")
+    assert run(shop.runner().clear_left()) == ()
+    assert not folder.exists()
+
+
+def test_a_left_scratch_that_is_not_yours_is_left_and_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shop = bench(tmp_path)
+    folder = left_run(shop, "left-1")
+    scratch = shop.scratches / "lamplighter-tests-left-1"
+    someone_else = os.getuid() + 1
+    monkeypatch.setattr(runner_module.os, "getuid", lambda: someone_else)
+    (problem,) = run(shop.runner().clear_left())
+    assert problem == (
+        f"The tests' scratch {scratch} is not a folder of yours, so it was left."
+    )
+    assert (scratch / "tmp" / "half.txt").exists()
+    # The folder stays too, so the next start tries the run again.
+    assert folder.exists()
 
 
 def test_with_no_run_ever_made_there_is_nothing_to_clear(tmp_path: Path) -> None:
