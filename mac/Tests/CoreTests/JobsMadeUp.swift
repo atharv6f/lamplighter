@@ -123,6 +123,28 @@ enum JobsMadeUp {
             ])
     }
 
+    /// A check with its planted cases, each named, planted wrong or right,
+    /// and caught or not.
+    static func check(
+        _ id: String, strength: String = "necessary_only", measured: String = "missed",
+        planted: [(name: String, wrong: Bool, caught: Bool)] = []
+    ) -> Check {
+        let object: Json = .object([
+            "id": .string(id), "check_hash": .string("made-up-hash-\(planted.count)"),
+            "text": jobsMarked("def check(run): return 'made-up'"),
+            "strength": .string(strength), "measured": .string(measured),
+            "planted": .array(
+                planted.map {
+                    .object([
+                        "name": .string($0.name), "wrong": .bool($0.wrong),
+                        "caught": .bool($0.caught),
+                    ])
+                }),
+            "jobs": .array([.string("bills-reminder")]),
+        ])
+        return decoded(Check.self, from: encode(object))
+    }
+
     /// A reply in a failed run's chat.
     static func reply(_ text: String, run: String) -> Item {
         let object: Json = .object([

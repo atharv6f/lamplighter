@@ -4,7 +4,9 @@
 /// The jobs area's view lines.
 enum JobsViews {
     /// Its view lines.
-    @MainActor static let lines: [ViewLine] = [JobsScreen.line, JobScreen.line, JobFormScreen.line]
+    @MainActor static let lines: [ViewLine] = [
+        JobsScreen.line, JobScreen.line, JobFormScreen.line, JobCheckScreen.line,
+    ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
 }

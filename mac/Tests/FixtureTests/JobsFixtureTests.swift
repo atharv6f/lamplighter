@@ -128,3 +128,21 @@ private func line(_ line: JobsLine) -> String {
     #expect(facts.reply?.source == .model)
     #expect(facts.notice.text.hasPrefix("Today's run failed after 2 repairs."))
 }
+
+@MainActor @Test func theCheckPictureSaysWhatItCaughtAndWhatAPassIsWorth() throws {
+    let frame = try screenFixture("JobCheck").pictureFrame()
+    let loader = frame.source.loader
+    let job = JobId(rawValue: "bills-reminder")
+    guard case .loaded(let read) = loader.state(Calls.jobGet, JobGetParams(job: job)),
+        case .loaded(let answer) = loader.state(
+            Calls.checkGet, CheckGetParams(check: read.job.check))
+    else {
+        Issue.record("The picture has no check")
+        return
+    }
+    let facts = jobCheckFacts(answer.check, job: job)
+    #expect(facts.wrongNote == "4 of 5 caught")
+    #expect(facts.rightNote == "2 of 2 passed")
+    #expect(facts.wrong.last?.outcome == JobsOutcome(.fail, "Missed"))
+    #expect(facts.lead.text.hasPrefix("It caught 4 of 5 planted wrong answers"))
+}

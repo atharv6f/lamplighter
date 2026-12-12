@@ -77,11 +77,17 @@ func jobsCardMode(_ mode: PermissionMode) -> JobsLine {
 /// How far its check is: being drafted, not tried yet, or what it caught.
 func jobsCardCheck(_ draft: JobDraft) -> AppWords {
     guard draft.checkText != nil else { return "Being drafted" }
-    let wrong = draft.planted.filter(\.wrong)
-    let right = draft.planted.filter { !$0.wrong }
-    guard !draft.planted.isEmpty else {
-        return "Drafted with the job. Not tried on planted answers yet"
-    }
+    return jobsPlantedLine(draft.planted)
+        ?? "Drafted with the job. Not tried on planted answers yet"
+}
+
+/// What a check's last try on planted answers found: "It caught 4 of 5
+/// planted wrong answers and passed 2 of 2 right ones.", or nil before any
+/// try.
+func jobsPlantedLine(_ planted: [PlantedCase]) -> AppWords? {
+    let wrong = planted.filter(\.wrong)
+    let right = planted.filter { !$0.wrong }
+    guard !planted.isEmpty else { return nil }
     var words: AppWords =
         "It caught " + countWords(wrong.filter(\.caught).count) + " of "
         + countWords(wrong.count) + " planted wrong answers"
