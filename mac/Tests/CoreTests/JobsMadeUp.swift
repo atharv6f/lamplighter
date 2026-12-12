@@ -68,7 +68,10 @@ enum JobsMadeUp {
     }
 
     /// A draft of a job, with its check drafted or not.
-    static func draft(_ id: String, job: String, checkDrafted: Bool) -> JobDraft {
+    static func draft(
+        _ id: String, job: String, checkDrafted: Bool, jobFields: [String: Json] = [:],
+        planted: [(wrong: Bool, caught: Bool)] = []
+    ) -> JobDraft {
         let check: Json =
             checkDrafted
             ? .object([
@@ -79,7 +82,14 @@ enum JobsMadeUp {
             draftBase,
             [
                 "draft": .string(id), "check_text": check,
-                "job": encoded(Self.job(job)),
+                "job": encoded(Self.job(job, jobFields)),
+                "planted": .array(
+                    planted.enumerated().map { index, planted in
+                        .object([
+                            "name": .string("Made-up case \(index)"), "wrong": .bool(planted.wrong),
+                            "caught": .bool(planted.caught),
+                        ])
+                    }),
             ])
     }
 

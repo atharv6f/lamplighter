@@ -1,0 +1,83 @@
+// The lines of a job that is about to be set up, as its card and the
+// form's review say them.
+
+import Foundation
+import LinkRecords
+import Testing
+import Words
+
+@testable import Core
+
+private let london = DrawingZone(ownerZone: "Europe/London")
+
+private func shown(_ lines: [JobsCardLine]) -> [String] {
+    lines.map { line in
+        let value =
+            switch line.value {
+            case .marked(let text): text.text
+            case .line(let line): plain(line)
+            }
+        return line.name.text + ": " + value
+    }
+}
+
+private func plain(_ line: JobsLine) -> String {
+    line.pieces.map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let text):
+            text.drawnPieces.map { piece in
+                if case .shown(let characters) = piece { return characters }
+                return "?"
+            }.joined()
+        }
+    }.joined()
+}
+
+@Test func aDraftSaysWhatItDoesWhenWhereInWhichModeAndHowItsCheckDid() {
+    let draft = JobsMadeUp.draft(
+        "draft_1", job: "garden-water", checkDrafted: true,
+        jobFields: [
+            "days": .array([.string("sun")]), "times": .array([.string("18:00")]),
+            "private": .bool(true),
+        ],
+        planted: [
+            (wrong: true, caught: true), (wrong: true, caught: true), (wrong: true, caught: false),
+            (wrong: false, caught: true),
+        ])
+    #expect(
+        shown(jobsCardLines(draft, zone: london)) == [
+            "Does: Made-up words of a job.",
+            "When: Sundays at 18:00, up to 12 hours late",
+            "Replies to: This Mac. Private",
+            "Mode: Auto",
+            "Check: It caught 2 of 3 planted wrong answers and passed 1 of 1 right ones.",
+        ])
+}
+
+@Test func whatAJobMayUseAndWhereItLooksFirstAreListed() {
+    let draft = JobsMadeUp.draft(
+        "draft_1", job: "release-watch", checkDrafted: true,
+        jobFields: [
+            "reply_place": .string("phone"), "catch_up_hours": .int(1),
+            "connector_tools": .array([.string("gmail.search"), .string("gmail.read")]),
+            "first_look": .object([
+                "addresses": .array([.string("example.org"), .string("example.net")])
+            ]),
+        ])
+    #expect(
+        shown(jobsCardLines(draft, zone: london)) == [
+            "Does: Made-up words of a job.",
+            "When: Every day at 14:15, when a page has changed, up to 1 hour late",
+            "Replies to: Your phone",
+            "Mode: Auto",
+            "May use: gmail.search and gmail.read",
+            "Looks first at: example.org and example.net",
+            "Check: Drafted with the job. Not tried on planted answers yet",
+        ])
+}
+
+@Test func aCheckNotDraftedYetSaysSo() {
+    let draft = JobsMadeUp.draft("draft_1", job: "inbox-digest", checkDrafted: false)
+    #expect(jobsCardCheck(draft) == "Being drafted")
+}

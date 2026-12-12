@@ -1,0 +1,94 @@
+// What a job that is about to be set up says, line by line, on the card that
+// asks for the owner's yes and on the form's review: what it does, when, where
+// its reply goes, its mode, what it may use, and how its check did on the
+// planted answers. Its check and first-look script are drawn whole beside
+// these lines, since saving the job gives it standing power.
+
+import Foundation
+import LinkRecords
+import Words
+
+/// One line of a job's card: a name, and its value.
+public struct JobsCardLine: Sendable, Equatable {
+    /// "Does", "When", "Replies to", ...
+    public let name: AppWords
+    /// What it says.
+    public let value: JobsCardValue
+}
+
+/// The value of a line of a job's card.
+public enum JobsCardValue: Sendable, Equatable {
+    /// The app's words, perhaps with the job's own strings among them.
+    case line(JobsLine)
+    /// A text the service sent, drawn as it came.
+    case marked(MarkedText)
+}
+
+/// The lines of a drafted job's card.
+public func jobsCardLines(_ draft: JobDraft, zone: DrawingZone) -> [JobsCardLine] {
+    let job = draft.job
+    var lines = [
+        JobsCardLine(name: "Does", value: .marked(job.brief)),
+        JobsCardLine(name: "When", value: .line(jobsCardWhen(job, zone: zone))),
+        JobsCardLine(name: "Replies to", value: .line(jobsCardReply(job))),
+        JobsCardLine(name: "Mode", value: .line(jobsCardMode(job.mode))),
+    ]
+    if !job.connectorTools.isEmpty {
+        let tools = job.connectorTools.map { JobsLine([.record(RecordText($0, look: .mono))]) }
+        lines.append(JobsCardLine(name: "May use", value: .line(jobsList(tools))))
+    }
+    if let addresses = job.firstLook?.addresses, !addresses.isEmpty {
+        let pages = addresses.map { JobsLine([.record(RecordText($0, look: .host))]) }
+        lines.append(JobsCardLine(name: "Looks first at", value: .line(jobsList(pages))))
+    }
+    lines.append(JobsCardLine(name: "Check", value: .line(JobsLine(jobsCardCheck(draft)))))
+    return lines
+}
+
+/// When it runs, and how late a missed time may still run.
+private func jobsCardWhen(_ job: Job, zone: DrawingZone) -> JobsLine {
+    let schedule = jobsSchedule(job, ownerZone: zone)
+    switch job.catchUpHours {
+    case ...0: return schedule
+    case 1: return schedule + ", up to 1 hour late"
+    default: return schedule + ", up to " + countWords(job.catchUpHours) + " hours late"
+    }
+}
+
+/// Where its reply goes, and whether it is private.
+private func jobsCardReply(_ job: Job) -> JobsLine {
+    let place: JobsLine =
+        switch job.replyPlace {
+        case .mac: JobsLine("This Mac")
+        case .phone: JobsLine("Your phone")
+        default: JobsLine([.record(RecordText(job.replyPlace.rawValue, look: .mono))])
+        }
+    return job.private ? place + ". Private" : place
+}
+
+/// The mode, as a chat's chip says it.
+func jobsCardMode(_ mode: PermissionMode) -> JobsLine {
+    switch SharedWords.permissionMode.shown(mode) {
+    case .words(let words): JobsLine(words)
+    case .notKnown(let text): JobsLine([.record(text)])
+    }
+}
+
+/// How far its check is: being drafted, not tried yet, or what it caught.
+func jobsCardCheck(_ draft: JobDraft) -> AppWords {
+    guard draft.checkText != nil else { return "Being drafted" }
+    let wrong = draft.planted.filter(\.wrong)
+    let right = draft.planted.filter { !$0.wrong }
+    guard !draft.planted.isEmpty else {
+        return "Drafted with the job. Not tried on planted answers yet"
+    }
+    var words: AppWords =
+        "It caught " + countWords(wrong.filter(\.caught).count) + " of "
+        + countWords(wrong.count) + " planted wrong answers"
+    if !right.isEmpty {
+        words =
+            words + " and passed " + countWords(right.filter(\.caught).count) + " of "
+            + countWords(right.count) + " right ones"
+    }
+    return words + "."
+}
