@@ -22,6 +22,7 @@ from lamplighter.ports import (
 from lamplighter.ports import (
     TestRunner as Runner,
 )
+from tests.contract.made_up_git import GIT
 from tests.direct_executor import DirectExecutor
 from tests.workspace_kit import CODE_RULES, NOW, REPOS, code_request, made, run, saved
 
@@ -68,6 +69,7 @@ def _wall(root: Path) -> RunnerKind:
         walls,
         FakeWallProcesses(),
         "/made/up/uv",
+        GIT,
         "/usr/bin:/bin",
         CountingIds("run"),
         SystemClock(),
