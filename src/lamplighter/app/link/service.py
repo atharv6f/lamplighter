@@ -68,12 +68,13 @@ class LinkService:
         context: LinkContext,
         facts: HelloFacts,
         offered: Collection[str],
-        runner: ActRunner,
+        runner: ActRunner | None,
     ) -> None:
         """Serve the capabilities in `offered`, and run acts through `runner`.
 
         The service offers the listed capabilities. A test may offer every
         built one, so a handler whose need is not built yet can be called.
+        The reader has no runner, and every act on it is refused.
         """
         self.context = context
         self.facts = facts

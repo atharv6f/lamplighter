@@ -374,7 +374,7 @@ public struct OwnerFacts: Codable, Sendable, Equatable {
 
 /// Everything the status says, gathered at one moment. It follows the code's `StatusFacts`.
 public struct Status: Codable, Sendable, Equatable {
-    /// Over the link: `reading`, `serving` or `safe_mode`.
+    /// Over the link: `reading`, `serving` or `safe_mode`, and `not_running` from the reader.
     public let state: ServiceState
 
     /// When this was gathered.

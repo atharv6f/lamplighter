@@ -940,7 +940,8 @@ class Status:
     """Everything the status says, gathered at one moment. It follows the code's
     `StatusFacts`."""
 
-    # Over the link: `reading`, `serving` or `safe_mode`.
+    # Over the link: `reading`, `serving` or `safe_mode`, and `not_running` from the
+    # reader.
     state: ServiceState
 
     # When this was gathered.

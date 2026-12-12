@@ -252,9 +252,21 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
+from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
+from lamplighter.app.reader import (
+    STORE_IN_USE,
+    STORE_IN_USE_TEXT,
+    STORE_UNREADABLE,
+    ReaderFacts,
+    ReaderStores,
+    input_closed,
+    reader_link,
+    serve_reader,
+    service_holds,
+)
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
@@ -311,6 +323,7 @@ from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
+from lamplighter.app.terminal_link import other_version
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.trace_address import (
     viewer_port,
@@ -667,6 +680,12 @@ def _parser() -> argparse.ArgumentParser:
     job_steps = jobs.add_subparsers(dest="action", required=True)
     job_steps.add_parser("list", help="list the jobs in force and the last runs")
     job_steps.add_parser("check", help="read jobs.toml as the service would")
+    reader = commands.add_parser(
+        "reader", help="answer the app from the store while the service is down"
+    )
+    reader.add_argument(
+        "--socket", type=Path, required=True, help="the socket to answer on"
+    )
     service = commands.add_parser("service", help="the service that runs all day")
     service.set_defaults(json=False)
     service_steps = service.add_subparsers(dest="action", required=True)
@@ -3137,7 +3156,60 @@ def _label(config: Config, ledger: FileLedger) -> int:
 
 # The commands that read no key, and open no store database or only read
 # one. Each loads the settings it needs itself.
+def _reader(args: argparse.Namespace) -> int:
+    # The app reads the first line on standard output as data. The reader
+    # takes no lock and reads no key: every value was scrubbed when saved.
+    config = load_config(args.config)
+    store = Path(config.store.dir)
+    if service_holds(store):
+        sys.stdout.write(failed(STORE_IN_USE, STORE_IN_USE_TEXT))
+        return 1
+    connection = open_read_only(store / "state.db", STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        sys.stdout.write(failed(STORE_UNREADABLE, connection.message))
+        return 1
+    try:
+        return asyncio.run(_read_until_closed(args.socket, config, connection))
+    finally:
+        connection.close()
+
+
+async def _read_until_closed(
+    path: Path, config: Config, connection: sqlite3.Connection
+) -> int:
+    clock, limit = SystemClock(), config.store.max_record_bytes
+    stores = ReaderStores(
+        log=SqliteEventLog(connection, UPCASTERS, limit),
+        inbox=SqliteInbox(connection, limit),
+        outbox=SqliteOutbox(connection, clock, limit),
+        jobs=SqliteJobLedger(connection),
+        operations=SqliteOperationStore(connection, limit),
+    )
+    owner = read_owner(Path(config.store.dir))
+    facts = ReaderFacts(
+        # An owner file that does not read is taken as the defaults, as the
+        # service takes it.
+        owner=Owner() if isinstance(owner, Failure) else owner,
+        daily_dollars=config.service.daily_dollars,
+        daily_runs=config.service.daily_runs,
+        code_revision=code_revision(REPO_ROOT),
+        other_version=other_version(config.service.instance),
+        trace_setting=config.traces.phoenix_url,
+    )
+    link = await reader_link(stores, facts, clock)
+    if isinstance(link, Failure):
+        sys.stdout.write(failed(STORE_UNREADABLE, link.message))
+        return 1
+    socket = SocketTerminals(
+        path, clock, SystemIds(), os.getuid(), owner_link=link.connect
+    )
+    return await serve_reader(
+        socket, path, sys.stdout, input_closed(sys.stdin.fileno())
+    )
+
+
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "reader": _reader,
     "models": _models,
     "screen": _screen,
     "checks": _checks,
