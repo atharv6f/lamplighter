@@ -72,6 +72,12 @@ public struct SetPermissionsRuleRef: Sendable, Equatable {
     let rule: Rule
     let before: String?
     let draftHash: Hash
+
+    /// Whether the rules read now are still the draft this rule was drawn
+    /// from, so a change sent with it is a change to what the owner saw.
+    public func isDrawn(from rules: RuleListReturns) -> Bool {
+        rules.draftHash == draftHash
+    }
 }
 
 /// The standing instructions, as the read has them.

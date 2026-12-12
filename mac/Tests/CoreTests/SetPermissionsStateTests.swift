@@ -232,3 +232,15 @@ private func trial(refused: MarkedText? = nil) -> ReadState<RuleTryReturns> {
     await added
     #expect(tryPage(trial(), presses: presses).act == .done)
 }
+
+@MainActor @Test func aRuleIsStillAsDrawnOnlyWhileTheDraftIsTheSame() {
+    guard let first = listed(page())?.rules.first, case .loaded(let now) = rules else {
+        Issue.record("no rule")
+        return
+    }
+    #expect(first.ref.isDrawn(from: now))
+    let changed = RuleListReturns(
+        rules: now.rules, fixed: now.fixed, questionMinutes: 30, suggested: [],
+        draftHash: Hash(rawValue: "made-up-other-draft"), atPos: 4)
+    #expect(!first.ref.isDrawn(from: changed))
+}

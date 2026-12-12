@@ -32,6 +32,8 @@ public enum SetSecretsWords {
         + "you add it again."
     /// While the removal runs.
     public static let removing: AppWords = "Removing"
+    /// When the removal ended well.
+    public static let removed: AppWords = "Removed from the Keychain."
     /// The control under the rows.
     public static let addSecret: AppWords = "Add a secret"
     /// The scan's control.

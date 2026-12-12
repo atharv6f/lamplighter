@@ -7,6 +7,7 @@
 import Core
 import Foundation
 import LinkRecords
+import Ports
 import TestKit
 import Testing
 import Words
@@ -187,4 +188,75 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         presses: SetPhonePresses(acts: nil))
     #expect(state.pairing == .paired)
     #expect(state.sendsNotices == true)
+}
+
+@MainActor @Test func generalShowsTheOwnersZoneAndTheTwoSwitches() throws {
+    let frame = try frame("SetGeneral")
+    let services = frame.services
+    let presses = SetGeneralPresses(
+        acts: nil, steps: services.steps, source: services.stepSource,
+        switches: services.switches, alerting: services.alerting)
+    let state = setGeneralState(
+        SetGeneralInputs(
+            state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
+            facts: frame.source.store.facts, macZone: frame.macZone(),
+            version: services.appVersion, setUpOpens: true),
+        switches: services.switches, presses: presses)
+    #expect(state.zone.shown == .named(RecordText("Europe/London")))
+    #expect(state.showInMenuBar)
+    #expect(!state.notifyMe)
+}
+
+@MainActor @Test func developerShowsTheViewerAnsweringAndOpensNothingInAPicture() throws {
+    let frame = try frame("SetDeveloper")
+    let services = frame.services
+    let state = setDeveloperState(
+        state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
+        facts: frame.source.store.facts, developerOpens: true, switches: services.switches,
+        presses: SetDeveloperPresses(
+            acts: nil, switches: services.switches, opener: services.opener))
+    #expect(state.viewer == .answering(TraceAddress(port: 6006, path: "/")))
+    #expect(state.port.saved == 6006)
+    #expect(!state.opens)
+}
+
+@MainActor @Test func permissionsListTheRulesTheFixedRulesAndTheInstructions() throws {
+    let frame = try frame("SetPermissions")
+    let loader = frame.source.loader
+    let state = setPermissionsState(
+        SetPermissionsInputs(
+            state: frame.state, settings: loader.state(Calls.settingsGet, .init()),
+            rules: loader.state(Calls.ruleList, .init()),
+            instructions: loader.state(Calls.instructionsGet, .init()),
+            facts: frame.source.store.facts, ruleTryOpens: true),
+        presses: SetPermissionsPresses(acts: nil, ids: frame.services.ids))
+    guard case .listed(let listed) = state.rules else {
+        Issue.record("SetPermissions drew \(state.rules)")
+        return
+    }
+    #expect(listed.rules.count == 3)
+    #expect(listed.fixed.count == 3)
+    guard case .shown = state.instructions.text else {
+        Issue.record("The instructions drew \(state.instructions.text)")
+        return
+    }
+}
+
+@MainActor @Test func secretsListTheFourSecretsAndTheFormOpensOnTheOneNamed() throws {
+    let secrets = try frame("SetSecrets")
+    let services = secrets.services
+    let state = setSecretsState(
+        SetSecretsInputs(
+            state: secrets.state, secrets: secrets.source.loader.state(Calls.secretList, .init()),
+            facts: secrets.source.store.facts, operations: [:], zone: secrets.zone,
+            connectionsOpen: true),
+        presses: SetSecretsPresses(acts: nil, steps: services.steps, source: services.stepSource))
+    guard case .listed(let rows) = state.rows else {
+        Issue.record("SetSecrets drew \(state.rows)")
+        return
+    }
+    #expect(rows.map(\.secret) == SettingsSecret.allCases.map(SetSecretsName.known))
+    #expect(rows.allSatisfy { $0.checked?.works == true })
+    let add = try frame("SecretAdd")
+    #expect(add.navigation.current == .settings(.secretAdd(name: "anthropic")))
 }

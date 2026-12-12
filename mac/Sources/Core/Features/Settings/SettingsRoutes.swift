@@ -1,9 +1,7 @@
 // The settings area's route lines and part lines. The gate reads them with
 // every other area's. Each page needs the capability its own reads come
-// from, so a service without usage still opens the privacy page. A page
-// whose screens have not landed yet is the frame's empty page and names no
-// screen. The signed confirmation's page is that area's own, with its own
-// line.
+// from, so a service without usage still opens the privacy page. The
+// signed confirmation's page is that area's own, with its own line.
 
 /// The settings area's lines.
 public enum SettingsRoutes {
@@ -28,7 +26,12 @@ private func screens(_ page: SettingsPage) -> [String] {
     case .privacyLeft: ["PrivacyLeft"]
     case .protections: ["Protections"]
     case .phone: ["SetPhone"]
-    case .general, .permissions, .signedConfirmation, .secrets, .secretAdd, .developer: []
+    case .general: ["SetGeneral"]
+    case .permissions: ["SetPermissions"]
+    case .secrets: ["SetSecrets"]
+    case .secretAdd: ["SecretAdd"]
+    case .developer: ["SetDeveloper"]
+    case .signedConfirmation: []
     }
 }
 

@@ -76,6 +76,12 @@ public struct SetSecretsScan: Sendable, Equatable {
     public let act: ActState
     /// The scan the act started, while it runs and once it ended.
     public let progress: SettingsWork<ScanResult>?
+
+    /// Whether the scan this page started still runs: a second waits until
+    /// it ends.
+    public var running: Bool {
+        if case .running = progress { true } else { false }
+    }
 }
 
 /// What the secrets page is built from beyond its presses.

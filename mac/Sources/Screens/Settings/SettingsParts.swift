@@ -128,3 +128,82 @@ struct SettingsPicker<Value: Hashable>: View {
         .zIndex(open ? 1 : 0)
     }
 }
+
+/// What a settings control that runs a Mac step says at each stage.
+struct SettingsStepWords {
+    /// The card's words, asked before the step runs.
+    let card: AppWords
+    /// The card's control that runs the step.
+    let confirm: AppWords
+    /// While it runs.
+    let running: AppWords
+    /// When it ended well.
+    let done: AppWords
+}
+
+/// A control that runs a Mac step behind a card: the first press shows the
+/// card, and only the card's own control runs the step.
+struct SettingsStepButton: View {
+    let words: AppWords
+    let stage: SettingsStepStage
+    /// The first press: the card asks for the second.
+    let ask: @MainActor () -> Void
+
+    var body: some View {
+        Button(words.text) { ask() }
+            .buttonStyle(.canvas(.line, height: .small))
+            .disabled(stage == .asking || stage == .running)
+    }
+}
+
+/// Under a step's row: its card while it asks, then the step while it runs
+/// and how it ended.
+struct SettingsStepAfter: View {
+    let stage: SettingsStepStage
+    let words: SettingsStepWords
+    /// The card's control: the step runs.
+    let confirm: @MainActor () async -> Void
+    /// The card's other control: nothing runs.
+    let cancel: @MainActor () -> Void
+
+    var body: some View {
+        switch stage {
+        case .atRest: EmptyView()
+        case .asking:
+            VStack(alignment: .leading, spacing: 12) {
+                Phrase(words.card, .note)
+                HStack(spacing: 10) {
+                    Button(words.confirm.text) { Task { await confirm() } }
+                        .buttonStyle(.canvas(.ink, height: .small))
+                    TextLink(SettingsWords.cancel) { cancel() }
+                }
+            }
+            .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Radius.r12).fill(Palette.fill))
+        case .running:
+            Phrase(words.running, .note)
+        case .ended(let outcome):
+            switch outcome.saying {
+            case nil: Outcome(.pass, words.done)
+            case .words(let said)?: Outcome(.fail, said)
+            case .message(let message)?:
+                HStack(spacing: 6) {
+                    Dot(.fail, size: .size8)
+                    RecordTextView(message, role: .note)
+                }
+            }
+        }
+    }
+}
+
+/// The values a picker offers, each with the app's words for it. A value
+/// the table has no words for is not offered.
+func pickerChoices<Value>(_ values: [Value], _ table: WordTable<Value>)
+    -> [(value: Value, words: AppWords)]
+{
+    values.compactMap { value -> (value: Value, words: AppWords)? in
+        guard case .words(let words) = table.shown(value) else { return nil }
+        return (value, words)
+    }
+}

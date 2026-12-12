@@ -135,6 +135,7 @@ private func rows(_ state: SetSecretsState) -> [SetSecretsRow] {
     await started
     let shown = page(listed([]), presses: presses, operations: [id: running])
     #expect(shown.scan.progress == .running(part: 0.25, line: nil))
+    #expect(shown.scan.running)
     let done = LinkOperation(
         id: id, startedBy: "secret.scan", state: .done,
         startedAt: Time(Date(timeIntervalSince1970: 1_796_854_504)),
@@ -144,4 +145,5 @@ private func rows(_ state: SetSecretsState) -> [SetSecretsRow] {
     #expect(
         page(listed([]), presses: presses, operations: [id: done]).scan.progress
             == .done(ScanResult(lookedIn: ["log"], hits: 0, lines: [])))
+    #expect(!page(listed([]), presses: presses, operations: [id: done]).scan.running)
 }
