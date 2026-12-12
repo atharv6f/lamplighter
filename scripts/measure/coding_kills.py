@@ -128,8 +128,6 @@ POINTS = (
     "child",
     "review preparation",
 )
-# The calls the harness saves the copy before.
-SAVING_CALLS = ("run_tests", "review_change")
 KILLED = "killed"
 PASSED = "passed before it was seen"
 LEFT = "left its step before the kill"
@@ -303,12 +301,22 @@ def save_due(events: Sequence[Event]) -> bool:
     intended = {str(e.payload.get("call_id")) for e in after if e.type == TOOL_INTENT}
     since = results[-1] + 1 if results else 0
     saved = any(e.type == WORKSPACE_SAVED for e in after[since:])
-    return not saved and any(
-        call.name in SAVING_CALLS
-        and call.id not in intended
-        and {earlier.id for earlier in calls[:place]} <= answered
-        for place, call in enumerate(calls)
+    return (
+        not saved
+        and any(
+            call.name in SAVES_FIRST
+            # A call answered with no intent, such as one with bad arguments,
+            # never had its save.
+            and call.id not in intended | answered
+            and {earlier.id for earlier in calls[:place]} <= answered
+            for place, call in enumerate(calls)
+        )
     )
+
+
+def a_save_due(sessions: Sessions) -> bool:
+    """Say whether a session with a copy is due a save; a child has no copy."""
+    return any(save_due(sessions[root]) for root in roots(sessions))
 
 
 def copies(code_dir: Path) -> set[str]:
@@ -326,12 +334,18 @@ def being_made(code_dir: Path, before: set[str]) -> bool:
 
 
 def exported(code_dir: Path) -> bool:
-    """Say whether a tests' exported tree with something in it is there."""
+    """Say whether a tests run's exported tree with something in it is there.
+
+    Only a tests run has a wall marker of its name: the fill of a uv cache
+    exports into `checks` too, outside any wall.
+    """
     checks = code_dir / "checks"
     if not checks.is_dir():
         return False
     return any(
-        (checks / name / "tree").is_dir() and any((checks / name / "tree").iterdir())
+        (code_dir / "walls" / name).exists()
+        and (checks / name / "tree").is_dir()
+        and any((checks / name / "tree").iterdir())
         for name in os.listdir(checks)
     )
 
@@ -569,12 +583,9 @@ def coding_points(service: Service) -> tuple[dict[str, str], list[Point]]:
     def made(sessions: Sessions) -> bool:
         return being_made(code_dir, set())
 
-    def save(sessions: Sessions) -> bool:
-        return any(save_due(events) for events in sessions.values())
-
     points = (
         Point("create", made, made),
-        Point("save", save, save),
+        Point("save", a_save_due, a_save_due),
         Point("child", reviewer_working, reviewer_working),
         export_point(code_dir),
     )
@@ -622,6 +633,14 @@ def review_points(
     return went, unseen
 
 
+def carried_to_review(unseen: Sequence[Point]) -> list[Point]:
+    """Give the points the chat never came to that the review may come to.
+
+    The review's preparation runs the tests on an export, as `run_tests` does.
+    """
+    return [point for point in unseen if point.name == EXPORT]
+
+
 def joined_kills(
     coding: Mapping[str, str], review: Mapping[str, str], unseen: Sequence[Point]
 ) -> dict[str, str]:
@@ -662,8 +681,7 @@ def measured(own: Own, pull: int) -> tuple[dict[str, str], Sessions, Left]:
     try:
         ready(own, service.process)
         coding, unseen = coding_points(service)
-        # The review's preparation runs the tests on an export too.
-        carried = [point for point in unseen if point.name == EXPORT]
+        carried = carried_to_review(unseen)
         review, still = review_points(service, pull, carried)
         kills = joined_kills(coding, review, [*unseen, *still])
     finally:

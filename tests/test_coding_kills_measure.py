@@ -49,7 +49,9 @@ from scripts.measure.coding_kills import (
     Point,
     Service,
     Sessions,
+    a_save_due,
     being_made,
+    carried_to_review,
     ended,
     exported,
     joined_kills,
@@ -215,6 +217,19 @@ def test_a_save_is_due_before_a_review_too() -> None:
     assert not save_due([reply(1, ("call-1", "write_file"))])
 
 
+def test_only_a_root_session_is_due_a_save() -> None:
+    asks = reply(2, ("call-1", "run_tests"))
+    assert a_save_due({"code": (ROOT, asks)})
+    # A child has no copy: a call it names is never saved for.
+    assert not a_save_due({"child": (child_of("review"), asks)})
+
+
+def test_a_saving_call_answered_with_no_intent_has_no_save_due() -> None:
+    # As a call with bad arguments is answered, never run.
+    asks = reply(1, ("call-1", "review_change"))
+    assert not save_due([asks, result(2, "call-1")])
+
+
 def test_a_save_waits_for_the_calls_before_it_in_the_reply() -> None:
     asks = reply(1, ("call-1", "write_file"), ("call-2", "run_tests"))
     writing = [asks, intent(2, "write_file")]
@@ -246,9 +261,19 @@ def test_an_exported_tree_is_seen_once_it_holds_a_file(tmp_path: Path) -> None:
     tree = tmp_path / "checks" / "made-up" / "tree"
     assert not exported(tmp_path)
     tree.mkdir(parents=True)
+    (tmp_path / "walls").mkdir()
+    (tmp_path / "walls" / "made-up").touch()
     assert not exported(tmp_path)
     (tree / "shop.py").write_text("")
     assert exported(tmp_path)
+
+
+def test_a_cache_fill_s_export_is_not_a_tests_run(tmp_path: Path) -> None:
+    # A fill exports into checks too, but outside a wall, with no marker.
+    tree = tmp_path / "checks" / "fill-shop" / "tree"
+    tree.mkdir(parents=True)
+    (tree / "shop.py").write_text("")
+    assert not exported(tmp_path)
 
 
 def test_a_question_is_found_by_its_summary() -> None:
@@ -456,6 +481,14 @@ def test_every_point_is_watched_at_once_and_killed_in_the_order_seen(
         for process in (first, *started):
             process.kill()
             process.wait()
+
+
+def test_only_the_export_is_carried_to_the_review() -> None:
+    def point(name: str) -> Point:
+        return Point(name, lambda _: False, lambda _: False)
+
+    save, export, child = point("save"), point(EXPORT), point("child")
+    assert carried_to_review([save, export, child]) == [export]
 
 
 def test_a_point_the_chat_missed_may_be_killed_in_the_review() -> None:
