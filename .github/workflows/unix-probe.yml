@@ -23,19 +23,3 @@ jobs:
       - run: uv sync --locked
       - name: diag pty rule variants
         run: PYTHONPATH=. uv run python diag_pty.py
-      - name: the terminal tests as they are
-        run: uv run pytest -q -p no:cacheprovider -m sandbox -k "terminal" tests/test_wall.py
-      - name: the whole coding wall sandbox set
-        run: uv run pytest -q -p no:cacheprovider -m sandbox tests/test_wall.py
-      - name: break H, no deny on terminal data
-        run: |
-          sed -i '' "/'(deny file-read-data (regex #\"\^\/dev\/ttys\[0-9\]+\$\"))',/d" src/lamplighter/adapters/seatbelt/coding_wall.py
-          git diff --stat
-          uv run pytest -q -p no:cacheprovider -m sandbox -k "terminal" tests/test_wall.py || echo "=== BREAK H CAUGHT"
-          git checkout src
-      - name: break I, no deny on terminal data in the base read rules
-        run: |
-          sed -i '' '/^(deny file-read-data (regex #"\^\/dev\/ttys\[0-9\]+\$"))$/d' src/lamplighter/adapters/seatbelt/profile.py
-          git diff --stat
-          uv run pytest -q -p no:cacheprovider -m sandbox -k "keys_from_a_terminal" tests/test_wall.py || echo "=== BREAK I CAUGHT"
-          git checkout src

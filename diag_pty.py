@@ -56,7 +56,7 @@ for label, rules in VARIANTS.items():
         out.write(base + "\n" + "\n".join(rules) + "\n")
     for code, args in ((OWN, []), (OUTSIDE, [name])):
         ran = subprocess.run(
-            ["/usr/bin/sandbox-exec", "-f", path, f"-DWORK={work}", f"-DSCRATCH={scratch}", f"-DSTATE={state}", sys.executable, "-c", code, *args],
+            ["/usr/bin/sandbox-exec", "-f", path, f"-DWORK={work}", f"-DSCRATCH={scratch}", f"-DSTATE={state}", os.path.realpath(sys.executable), "-I", "-c", code, *args],
             cwd=work, capture_output=True, text=True, timeout=30,
         )
         print(f"== {label} | {'own' if code is OWN else 'outside'} | exit {ran.returncode}")
