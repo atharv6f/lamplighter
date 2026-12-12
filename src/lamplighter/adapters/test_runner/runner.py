@@ -5,9 +5,8 @@ Each run gets a folder of its own, `checks/<id>`, with the export in
 The export is made a git repository of one commit behind a wall, as many
 tests read their own repository. A uv repository's venv is synced offline
 in a second wall, then the tests run in a third that cannot change that
-venv. Whatever the tests
-leave running is killed, the recorder's records are read, and the folder
-is removed, also when the run is stopped.
+venv. Whatever the tests leave running is killed, the recorder's records
+are read, and the folder is removed, also when the run is stopped.
 """
 
 import asyncio

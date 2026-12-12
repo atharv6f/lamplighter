@@ -29,7 +29,16 @@ from lamplighter.ports import (
 )
 from tests.contract.made_up_git import GIT
 from tests.direct_executor import DirectExecutor
-from tests.workspace_kit import CODE_RULES, NOW, REPOS, code_request, made, run, saved
+from tests.workspace_kit import (
+    CODE_RULES,
+    NOW,
+    REPOS,
+    SHOP_MAIN,
+    code_request,
+    made,
+    run,
+    saved,
+)
 
 PYTHON = sys.executable
 
@@ -235,8 +244,8 @@ def test_the_commit_holds_protected_files_as_the_base_has_them(
     shop = bench(tmp_path, {"tests/test_prices.py": "made up by the agent\n"})
     show = git_answer("show", "HEAD:tests/test_prices.py")
     report = shop.run(rules(show))
-    assert report.ended == "exited", report.output_tail
-    assert report.output_tail and "made up" not in report.output_tail
+    assert (report.ended, report.exit_code) == ("exited", 0), report.output_tail
+    assert report.output_tail == SHOP_MAIN["tests/test_prices.py"].decode()
 
 
 def test_the_commit_holds_ignored_files_and_reads_no_attribute(
@@ -446,7 +455,9 @@ def cancel_once(
 
     async def cancelled() -> TestReport:
         task = asyncio.ensure_future(runner.run(job))
-        while not ready():
+        # A run that ends before `ready` holds gives its report, so the
+        # test fails on it rather than waiting for ever.
+        while not ready() and not task.done():
             await asyncio.sleep(0.01)
         task.cancel()
         return await task
@@ -462,6 +473,21 @@ def test_a_cancel_while_the_run_is_cleared_still_clears_it_and_stops(
     job = TestJob("w1", shop.commit, rules("pass"), ())
     report = cancel_once(shop.runner(), job, lambda: len(processes.ends) == 2)
     assert report.ended == "stopped"
+    assert not shop.place.exists()
+
+
+def test_a_cancel_while_the_repository_is_made_stops_and_clears(
+    tmp_path: Path,
+) -> None:
+    shop = bench(tmp_path)
+    slow_git = tmp_path / "slow-git"
+    slow_git.write_text("#!/bin/sh\nexec sleep 30\n")
+    slow_git.chmod(stat.S_IRWXU)
+    shop.git = str(slow_git)
+    job = TestJob("w1", shop.commit, rules("print('the tests ran')"), ())
+    report = cancel_once(shop.runner(), job, lambda: len(shop.walls.commands) == 1)
+    assert report.ended == "stopped"
+    assert len(shop.walls.commands) == 1
     assert not shop.place.exists()
 
 
