@@ -13,6 +13,7 @@ public func checkClock(_ clock: any Clock, passTime: @escaping @Sendable (Double
     await aWaitOfNothingEndsAtOnce(clock)
     await aWaitEndsOnceItsTimeHasPassed(clock, passTime: passTime)
     await aCancelledWaitEndsAndSaysSo(clock)
+    theZoneIsOneTheZoneDatabaseKnows(clock)
 }
 
 private func elapsedNeverGoesBack(_ clock: any Clock, passTime: (Double) async -> Void) async {
@@ -40,4 +41,8 @@ private func aCancelledWaitEndsAndSaysSo(_ clock: any Clock) async {
     let waiting = Task { await clock.wait(seconds: 3600) }
     waiting.cancel()
     #expect(await waiting.value == false)
+}
+
+private func theZoneIsOneTheZoneDatabaseKnows(_ clock: any Clock) {
+    #expect(TimeZone(identifier: clock.zone()) != nil)
 }
