@@ -141,14 +141,14 @@ private struct ConfigsRowView: View {
                 TextLink(SkillsWords.look) { context.navigation.open(.candidate(row.id)) }
             }
         case .goBack:
-            if let goBack {
-                ActButton(
-                    SkillsWords.goBack, kind: .line, height: .small,
-                    state: skillsButtonState(goBack)
-                ) {
-                    Task { await goBack.press(ImprovementGoBackParams(to: row.id)) }
-                }
+            // Drawn for the reader too, off, so the row keeps its shape.
+            ActButton(
+                SkillsWords.goBack, kind: .line, height: .small,
+                state: skillsButtonState(goBack)
+            ) {
+                Task { await goBack?.press(ImprovementGoBackParams(to: row.id)) }
             }
+            .disabled(goBack == nil)
         case .none: EmptyView()
         }
     }
@@ -174,13 +174,16 @@ private struct ConfigsDraftGroup: View {
                         }
                     },
                     control: {
-                        if let useDraft, let hash = draft.hash, draft.problem == nil {
+                        if let hash = draft.hash, draft.problem == nil {
                             ActButton(
                                 SkillsWords.putIntoUse, kind: .line, height: .small,
                                 state: skillsButtonState(useDraft)
                             ) {
-                                Task { await useDraft.press(ConfigUseDraftParams(draftHash: hash)) }
+                                Task {
+                                    await useDraft?.press(ConfigUseDraftParams(draftHash: hash))
+                                }
                             }
+                            .disabled(useDraft == nil)
                         }
                     })
             }
