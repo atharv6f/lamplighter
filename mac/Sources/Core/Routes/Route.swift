@@ -106,9 +106,38 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case copyChanges
     case skills, skill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
-    case settings
+    // Each settings page has a name of its own, so one page can have its own
+    // line, with its own needs, in the area that draws it.
+    case settingsGeneral, settingsModels, settingsModelTest, settingsPermissions
+    case settingsRuleTry, settingsUsage, settingsLimits, settingsPrivacy, settingsPrivacyLeft
+    case settingsProtections, settingsSignedConfirmation, settingsSecrets, settingsSecretAdd
+    case settingsPhone, settingsDeveloper
     case developer, recordSent, recordCompare, rerun, words, killTests, parts, machinery
     case safetyRecord
+}
+
+extension SettingsPage {
+    /// The page's route name. The switch has no default, so a new page
+    /// without a name does not build.
+    public var routeName: RouteName {
+        switch self {
+        case .general: .settingsGeneral
+        case .models: .settingsModels
+        case .modelTest: .settingsModelTest
+        case .permissions: .settingsPermissions
+        case .ruleTry: .settingsRuleTry
+        case .usage: .settingsUsage
+        case .limits: .settingsLimits
+        case .privacy: .settingsPrivacy
+        case .privacyLeft: .settingsPrivacyLeft
+        case .protections: .settingsProtections
+        case .signedConfirmation: .settingsSignedConfirmation
+        case .secrets: .settingsSecrets
+        case .secretAdd: .settingsSecretAdd
+        case .phone: .settingsPhone
+        case .developer: .settingsDeveloper
+        }
+    }
 }
 
 extension Route {
@@ -158,7 +187,7 @@ extension Route {
         case .status: .status
         case .notices: .notices
         case .keepHere: .keepHere
-        case .settings: .settings
+        case .settings(let page): page.routeName
         case .developer: .developer
         case .recordSent: .recordSent
         case .recordCompare: .recordCompare
