@@ -63,12 +63,13 @@ public struct ShellWindow: View {
     /// The shell as a saved picture draws it, with the lines and views
     /// given: every route counts as built, so the picture does not change
     /// on the day another area's views merge, and its controls do nothing.
+    /// The developer's place shows when the fixture's `local` says so.
     init(
         picturing frame: ShellFrame, lines: RouteLines, views: [ViewLine],
         partViews: [PartViewLine]
     ) {
         self.frame = frame
-        showsDeveloper = false
+        showsDeveloper = frame.local["shell.shows_developer"] == .bool(true)
         actions = BandActions(startService: {}, backToMine: {}, tryAgain: {})
         self.lines = lines
         self.views = views
@@ -92,7 +93,8 @@ public struct ShellWindow: View {
                 ShellBands(
                     bands: shellBands(
                         state: frame.state, source: frame.shell, store: frame.source.store),
-                    zone: frame.zone, navigation: frame.navigation, actions: actions)
+                    zone: frame.zone, navigation: frame.navigation, actions: actions,
+                    opens: opens)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -102,10 +104,6 @@ public struct ShellWindow: View {
     /// The settings' own side menu while a settings page is shown, and the
     /// main one otherwise.
     @ViewBuilder private func sideMenu(offered: Set<String>) -> some View {
-        let opens = { (route: Route) in
-            gate(route.name, lines: lines, offered: offered, built: built)
-                != .needsNewer
-        }
         if case .settings(let page) = frame.navigation.current {
             SettingsSideMenu(
                 state: settingsMenuState(page: page, opens: opens),
@@ -140,11 +138,19 @@ public struct ShellWindow: View {
         }
     }
 
+    /// Whether the gate opens a route, with what the source shown offers.
+    var opens: (Route) -> Bool {
+        let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
+        return { [lines, built] route in
+            gate(route.name, lines: lines, offered: offered, built: built) != .needsNewer
+        }
+    }
+
     /// What every view of the window is handed.
-    private var context: ScreenContext {
+    var context: ScreenContext {
         ScreenContext(
             source: frame.source, acts: frame.acts, navigation: frame.navigation,
             state: frame.state, lamp: frame.lamp, zone: frame.zone, now: frame.now,
-            partViews: partViews)
+            partViews: partViews, local: frame.local, opens: opens)
     }
 }

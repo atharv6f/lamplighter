@@ -1,5 +1,6 @@
 // A route as a fixture writes it: the route's name alone, such as "jobs", or
-// the name with what it shows, such as {"chat": {"session": "ses_1"}}.
+// the name with what it shows, such as {"chat": {"session": "ses_1"}}. A
+// field a route may go without, such as a job form's draft, is left out.
 
 import Core
 import LinkRecords
@@ -10,8 +11,9 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
     public let route: Route
 
     /// Reads the route's name, and what it shows from the fields that name
-    /// it: `session`, `run`, `item`, `folder`, `job`, `memory`, `server`,
-    /// `workspace`, `skill` and `page`.
+    /// it: `session`, `run`, `item`, `folder`, `job`, `draft`, `memory`,
+    /// `server`, `workspace`, `name`, `skill`, `candidate`, `first`, `second`,
+    /// `step` (its number, written as a string of digits) and `page`.
     public init(from decoder: any Decoder) throws {
         if let name = try? decoder.singleValueContainer().decode(String.self) {
             route = try Self.route(named: name, with: [:], decoder: decoder)
@@ -31,6 +33,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         throws -> Route
     {
         let field = Fields(fields: fields, decoder: decoder)
+        // Every settings page is written under one name, with its page.
+        if name == "settings" { return .settings(try field.settingsPage()) }
         guard let routeName = RouteName(rawValue: name) else {
             throw field.problem("No route is named \(name)")
         }
@@ -47,10 +51,14 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .runChanges:
             return .runChanges(
                 SessionId(rawValue: try field["session"]), RunId(rawValue: try field["run"]))
+        case .runDetails:
+            return .runDetails(
+                SessionId(rawValue: try field["session"]), RunId(rawValue: try field["run"]))
         case .undoPlan:
             return .undoPlan(
                 SessionId(rawValue: try field["session"]), RunId(rawValue: try field["run"]))
         case .folder: return .folder(FolderId(rawValue: try field["folder"]))
+        case .leaveSafeMode: return .leaveSafeMode
         case .activity: return .activity
         case .activityMissed: return .activityMissed
         case .questionHistory: return .questionHistory
@@ -61,7 +69,7 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .jobEdit: return .jobEdit(JobId(rawValue: try field["job"]))
         case .jobCheck: return .jobCheck(JobId(rawValue: try field["job"]))
         case .jobRehearse: return .jobRehearse(JobId(rawValue: try field["job"]))
-        case .jobForm: return .jobForm
+        case .jobForm: return .jobForm(draft: field.fields["draft"])
         case .memory: return .memory
         case .memoryFact: return .memoryFact(MemoryId(rawValue: try field["memory"]))
         case .memoryTest: return .memoryTest
@@ -69,22 +77,31 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .connector: return .connector(server: try field["server"])
         case .sites: return .sites
         case .repos: return .repos
+        case .repoForm: return .repoForm(name: field.fields["name"])
         case .copies: return .copies
         case .copyChanges: return .copyChanges(WorkspaceId(rawValue: try field["workspace"]))
         case .skills: return .skills
         case .skill: return .skill(SkillName(rawValue: try field["skill"]))
         case .newSkill: return .newSkill
-        case .candidate: return .candidate(SkillName(rawValue: try field["skill"]))
+        case .candidate: return .candidate(ConfigId(rawValue: try field["candidate"]))
         case .improvement: return .improvement
         case .configs: return .configs
         case .experiments: return .experiments
         case .status: return .status
         case .notices: return .notices
-        case .settings: return .settings(try field.page(SettingsPage.self))
+        case .keepHere: return .keepHere
+        case .settingsGeneral, .settingsModels, .settingsModelTest, .settingsPermissions,
+            .settingsRuleTry, .settingsUsage, .settingsLimits, .settingsPrivacy,
+            .settingsPrivacyLeft, .settingsProtections, .settingsSignedConfirmation,
+            .settingsSecrets, .settingsSecretAdd, .settingsPhone, .settingsDeveloper:
+            throw field.problem(#"A settings page is written {"settings": {"page": ...}}"#)
         case .developer: return .developer
         case .recordSent: return .recordSent(RunId(rawValue: try field["run"]))
-        case .recordCompare: return .recordCompare
-        case .rerun: return .rerun(RunId(rawValue: try field["run"]))
+        case .recordCompare:
+            return .recordCompare(
+                first: field.fields["first"].map(RunId.init(rawValue:)),
+                second: field.fields["second"].map(RunId.init(rawValue:)))
+        case .rerun: return .rerun(RunId(rawValue: try field["run"]), step: try field.step())
         case .words: return .words
         case .killTests: return .killTests
         case .parts: return .parts
@@ -113,7 +130,48 @@ private struct Fields {
         return page
     }
 
+    /// A settings page by its name; the secret's form takes the secret's
+    /// `name` too, or none.
+    func settingsPage() throws -> SettingsPage {
+        let name = try self["page"]
+        guard let page = SettingsPage.allCases.first(where: { pageName($0) == name }) else {
+            throw problem("No page is named \(name)")
+        }
+        if case .secretAdd = page { return .secretAdd(name: fields["name"]) }
+        return page
+    }
+
+    /// A step's number, from 1.
+    func step() throws -> Int {
+        guard let step = Int(try self["step"]), step >= 1 else {
+            throw problem("A step is a number from 1, not \(fields["step"] ?? "")")
+        }
+        return step
+    }
+
     func problem(_ words: String) -> DecodingError {
         .dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: words))
+    }
+}
+
+/// A settings page's name in a fixture. The switch has no default, so a new
+/// page without a name does not build.
+private func pageName(_ page: SettingsPage) -> String {
+    switch page {
+    case .general: "general"
+    case .models: "models"
+    case .modelTest: "modelTest"
+    case .permissions: "permissions"
+    case .ruleTry: "ruleTry"
+    case .usage: "usage"
+    case .limits: "limits"
+    case .privacy: "privacy"
+    case .privacyLeft: "privacyLeft"
+    case .protections: "protections"
+    case .signedConfirmation: "signedConfirmation"
+    case .secrets: "secrets"
+    case .secretAdd: "secretAdd"
+    case .phone: "phone"
+    case .developer: "developer"
     }
 }

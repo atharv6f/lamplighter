@@ -72,7 +72,8 @@ private let run = RunId(rawValue: "made-up-run")
 @Test func eachRouteThatShowsASessionNamesIt() {
     let item = ItemId(rawValue: "made-up-item")
     for route: Route in [
-        .chat(chat), .runStep(chat, run, item), .runChanges(chat, run), .undoPlan(chat, run),
+        .chat(chat), .runStep(chat, run, item), .runChanges(chat, run), .runDetails(chat, run),
+        .undoPlan(chat, run),
     ] {
         #expect(route.session == chat, "\(route)")
     }
