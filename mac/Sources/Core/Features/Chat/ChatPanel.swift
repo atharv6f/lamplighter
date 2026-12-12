@@ -1,0 +1,122 @@
+// The chat's side panel: which one the route opens, and what it shows from
+// the store and the reads it holds.
+
+import LinkRecords
+
+/// Which side panel a route opens beside its chat.
+public enum ChatPanelPlace: Sendable, Equatable {
+    /// A run's details.
+    case details(RunId)
+    /// One step of a run in full.
+    case step(RunId, ItemId)
+
+    /// The panel of a route, when the route opens one.
+    public init?(_ route: Route) {
+        switch route {
+        case .runDetails(_, let run): self = .details(run)
+        case .runStep(_, let run, let item): self = .step(run, item)
+        default: return nil
+        }
+    }
+
+    /// The run the panel is about.
+    public var run: RunId {
+        switch self {
+        case .details(let run), .step(let run, _): run
+        }
+    }
+}
+
+/// The chat a route shows: the chat itself, or the chat beside one of its
+/// panels.
+public func chatSession(of route: Route) -> SessionId? {
+    switch route {
+    case .chat(let session), .runDetails(let session, _), .runStep(let session, _, _): session
+    default: nil
+    }
+}
+
+/// What a side panel shows.
+public enum ChatPanel: Sendable, Equatable {
+    /// What it needs is being read.
+    case reading
+    /// What it needs could not be read.
+    case failed(ReadFailure)
+    /// A run's details.
+    case details(ChatDetails)
+    /// One step in full.
+    case step(ChatStepPanel)
+}
+
+/// The panel at its place, from the store and the loader's reads. The run
+/// is the store's while the chat's timeline holds it, which the stream keeps
+/// current, and otherwise `run.get`'s answer.
+@MainActor public func chatPanel(
+    _ place: ChatPanelPlace, session: SessionId, loader: ReadLoader
+) -> ChatPanel {
+    let store = loader.store
+    let runRead = loader.state(Calls.runGet, RunGetParams(run: place.run))
+    guard let run = store.runs[place.run] ?? runRead.loaded?.run else {
+        if case .failed(let failure) = runRead { return .failed(failure) }
+        return .reading
+    }
+    let items = store.timelines[session]?.items ?? []
+    switch place {
+    case .details:
+        let kind = store.sessions[session]?.sessionKind ?? .chat
+        let input = ChatDetailsInput(
+            items: items,
+            ledger: store.facts?.offers("run_record") == true
+                ? loader.state(Calls.runChanges, RunChangesParams(run: run.id)) : nil,
+            models: loader.state(Calls.modelList, ModelListParams()).loaded?.models ?? [])
+        return .details(chatDetails(run, kind: kind, input: input))
+    case .step(_, let item):
+        switch loader.state(Calls.runStep, RunStepParams(session: session, step: item)) {
+        case .notAsked, .loading: return .reading
+        case .failed(let failure): return .failed(failure)
+        case .loaded(let answer):
+            let steps = items.compactMap { item -> StepItem? in
+                guard case .step(let step) = item, step.run == run.id else { return nil }
+                return step
+            }
+            let input = ChatStepInput(
+                steps: steps, modelCalls: run.totals?.steps, zone: loader.ownerZone)
+            return .step(chatStepPanel(answer, input: input))
+        }
+    }
+}
+
+extension ReadState {
+    /// The answer, once it is in.
+    fileprivate var loaded: Answer? {
+        guard case .loaded(let answer) = self else { return nil }
+        return answer
+    }
+}
+
+extension Navigation {
+    /// Opens a panel beside the chat in place of the panel open now, so
+    /// moving from step to step leaves one page to go back from.
+    public func openChatPanel(_ route: Route) {
+        dropChatPanels()
+        open(route)
+    }
+
+    /// Closes the chat's panel and shows the chat. A panel opened from
+    /// another page, such as a run on the board, leaves its chat in its
+    /// place, so "Back" still leads to that page.
+    public func closeChatPanel(of session: SessionId) {
+        dropChatPanels()
+        if current != .chat(session) { open(.chat(session)) }
+    }
+
+    private func dropChatPanels() {
+        while ChatPanelPlace(current) != nil, canGoBack { back() }
+    }
+}
+
+/// The whole of a step's cut result, read through `record.blob`. Nil when
+/// it cannot be read, and the panel keeps its start.
+@MainActor public func chatWholeText(_ cut: MarkedText, client: LinkClient) async -> MarkedText? {
+    await readWhole(cut, client: client)
+}

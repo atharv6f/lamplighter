@@ -71,3 +71,52 @@ private struct FixtureNotAChat: Error {}
     #expect(message.moment == .waiting(.job(RecordText("inbox-digest"))))
     #expect(state.composer.prompt == "Add to this while it waits")
 }
+
+/// The side panel a fixture's route opens beside its chat.
+@MainActor private func panel(_ screen: String) throws -> ChatPanel {
+    let fixture = try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json"))
+    let frame = fixture.pictureFrame()
+    let route = frame.navigation.current
+    guard let place = ChatPanelPlace(route), let session = chatSession(of: route) else {
+        Issue.record("\(screen) opens no panel")
+        throw FixtureNotAChat()
+    }
+    return chatPanel(place, session: session, loader: frame.source.loader)
+}
+
+@MainActor @Test func chatDetailsListsTheRunAsTheRecordHasIt() throws {
+    guard case .details(let details) = try panel("ChatDetails") else {
+        Issue.record("no details")
+        return
+    }
+    #expect(details.verdict == "Done, not verified")
+    #expect(details.evidence?.text == "All 9 edits went through.")
+    guard case .shown(let first, let more) = details.changes else {
+        Issue.record("no changes")
+        return
+    }
+    #expect(first.count == 3)
+    #expect(more == 6)
+    guard case .listed(let steps) = details.steps else {
+        Issue.record("no steps")
+        return
+    }
+    #expect(
+        steps.map(\.what) == [
+            .words("Searched files"), .words("Read 12 files"), .words("Made 9 edits"),
+            .words("Wrote the reply"),
+        ])
+    #expect(
+        details.facts.map(\.name) == ["Model", "Mode", "Took", "Cost", "Left this Mac", "Version"])
+}
+
+@MainActor @Test func chatStepShowsTheCallAndItsResultAsSaved() throws {
+    guard case .step(let step) = try panel("ChatStep") else {
+        Issue.record("no step")
+        return
+    }
+    #expect(step.title == "Step 1 of 4")
+    #expect(step.arguments.count == 3)
+    #expect(step.result?.cut == true)
+    #expect(step.next?.words == "Step 2")
+}
