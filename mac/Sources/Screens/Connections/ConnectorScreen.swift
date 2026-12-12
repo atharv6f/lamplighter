@@ -162,6 +162,9 @@ private struct ConnectorSignInView: View {
     var body: some View {
         let listed = listedServers(
             context.source.loader.state(Calls.connectorList, ConnectorListParams()))
+        // With no step runner, in the trial app and a picture, a sign-in is
+        // drawn off; while a window is open no second one starts.
+        let mayStep = context.steps != nil && acts.signIn.stage != .waiting
         VStack(alignment: .leading, spacing: 16) {
             SettingsGroup {
                 SettingsRow {
@@ -175,14 +178,14 @@ private struct ConnectorSignInView: View {
                             maySend: context.memoryMaySend(Calls.connectorSignOut),
                             state: acts.signOut?.state
                         ) { Task { await acts.signOutNow() } }
-                    } else if context.steps != nil {
+                    } else {
                         Button {
                             Task { await acts.signInNow(listed: listed) }
                         } label: {
                             Text(verbatim: ConnectionsWords.signIn.text)
                         }
                         .buttonStyle(.canvas(.ink, height: .small))
-                        .disabled(acts.signIn.stage == .waiting)
+                        .disabled(!mayStep)
                     }
                 }
             }
@@ -192,11 +195,11 @@ private struct ConnectorSignInView: View {
                     TextLink(ConnectionsWords.checkIt) { Task { await acts.checkIt() } }
                         .disabled(!context.memoryMaySend(Calls.connectorCheck).sends)
                 }
-                if page.signIn.signedIn, context.steps != nil {
+                if page.signIn.signedIn {
                     TextLink(ConnectionsWords.signInAgain) {
                         Task { await acts.signInNow(listed: listed) }
                     }
-                    .disabled(acts.signIn.stage == .waiting)
+                    .disabled(!mayStep)
                 }
             }
             if let found = acts.check?.result?.line {

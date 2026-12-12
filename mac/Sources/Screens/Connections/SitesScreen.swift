@@ -84,14 +84,16 @@ private struct SiteRowView: View {
                         maySend: context.memoryMaySend(Calls.siteSignOut),
                         state: acts.signOuts[row.host]?.state
                     ) { Task { await acts.signOut(row.host) } }
-                } else if context.steps != nil {
+                } else {
+                    // With no step runner, in the trial app and a picture,
+                    // the sign-in is drawn off.
                     Button {
                         Task { await acts.signIn(row.host, listed: listed) }
                     } label: {
                         Text(verbatim: ConnectionsWords.signIn.text)
                     }
                     .buttonStyle(.canvas(.line, height: .small))
-                    .disabled(acts.signIns[row.host]?.stage == .waiting)
+                    .disabled(context.steps == nil || acts.signIns[row.host]?.stage == .waiting)
                 }
             }
             MemoryAfter(control: acts.signOuts[row.host])
