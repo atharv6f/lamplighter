@@ -13,18 +13,24 @@ COMMON = [
     "(allow pseudo-tty)",
     '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))',
 ]
+ALLOW = f"(allow file-read* file-write* file-ioctl (require-all (regex {TTY}) {EXT}))"
 VARIANTS = {
-    "no deny": [*COMMON, f"(allow file-read* file-write* file-ioctl (require-all (regex {TTY}) {EXT}))"],
-    "deny then ext allow": [*COMMON, f"(deny file-read-data (regex {TTY}))", f"(allow file-read* file-write* file-ioctl (require-all (regex {TTY}) {EXT}))"],
-    "deny without ext": [*COMMON, f"(deny file-read-data (require-all (regex {TTY}) (require-not {EXT})))", f"(allow file-read* file-write* file-ioctl (require-all (regex {TTY}) {EXT}))"],
-    "ext allow then deny": [*COMMON, f"(allow file-read* file-write* file-ioctl (require-all (regex {TTY}) {EXT}))", f"(deny file-read-data (regex {TTY}))"],
-    "deny file-read* then ext allow": [*COMMON, f"(deny file-read* (regex {TTY}))", f"(allow file-read* file-write* file-ioctl (require-all (regex {TTY}) {EXT}))"],
+    "no deny (control)": [*COMMON, ALLOW],
+    "deny data then ext allow": [*COMMON, f"(deny file-read-data (regex {TTY}))", ALLOW],
+    "deny data unless ext, then ext allow": [*COMMON, f"(deny file-read-data (require-all (regex {TTY}) (require-not {EXT})))", ALLOW],
+    "ext allow then deny data unless ext": [*COMMON, ALLOW, f"(deny file-read-data (require-all (regex {TTY}) (require-not {EXT})))"],
+    "allow file-read* on ttys after deny, no ext": [*COMMON, f"(deny file-read-data (regex {TTY}))", f"(allow file-read-data file-write* file-ioctl (regex {TTY}))"],
 }
 OWN = """
 import fcntl, os, struct, termios, traceback
 try:
-    screen, child = os.openpty()
-    print("opened", os.ttyname(child))
+    screen = os.posix_openpt(os.O_RDWR | os.O_NOCTTY)
+    print("ptmx ok")
+    os.grantpt(screen); print("grant ok")
+    os.unlockpt(screen); print("unlock ok")
+    name = os.ptsname(screen); print("name", name)
+    child = os.open(name, os.O_WRONLY | os.O_NOCTTY); print("slave write-only open ok"); os.close(child)
+    child = os.open(name, os.O_RDWR | os.O_NOCTTY); print("slave rdwr open ok")
     termios.tcsetattr(child, termios.TCSANOW, termios.tcgetattr(child))
     fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
     os.write(child, b"hi")
@@ -46,7 +52,10 @@ root = tempfile.mkdtemp(dir=home, prefix="diag-pty-")
 work, scratch, state = (os.path.join(root, n) for n in ("work", "scratch", "state"))
 for f in (work, scratch, state):
     os.makedirs(f)
-base = profile_text("workspace_write", 0)
+base = profile_text("workspace_write", 0).replace(
+    '(deny file-read-data (regex #"^/dev/ttys[0-9]+$"))\n', ""
+)
+assert "ttys" not in base
 screen, child = os.openpty()
 name = os.ttyname(child)
 for label, rules in VARIANTS.items():
