@@ -6,7 +6,7 @@ import Testing
 @testable import Core
 
 @Test func theJobsPartsOnTheHomePageAreItsStartAndItsCentre() {
-    #expect(JobsRoutes.parts.map(\.kind) == [.homeStart, .homeCentre])
+    #expect(JobsRoutes.parts.map(\.kind) == [.homeStart, .homeCentre, .homeQuiet])
     #expect(JobsRoutes.parts.allSatisfy { $0.into == .home && $0.needs == "jobs" })
 }
 

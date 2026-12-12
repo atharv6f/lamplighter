@@ -25,7 +25,8 @@ struct RecordTextView: View {
     }
 
     /// A record's string as SwiftUI's text, for a line that sets it among
-    /// the app's own words.
+    /// the app's own words. Only its characters: the caller sets the look,
+    /// mono included, which this view's own body takes from the text.
     static func drawn(_ text: RecordText) -> AttributedString {
         drawn(text.drawnPieces)
     }

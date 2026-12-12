@@ -9,5 +9,7 @@ enum JobsViews {
         JobEditScreen.line, JobRehearseScreen.line,
     ]
     /// The views of its part lines.
-    @MainActor static let parts: [PartViewLine] = [JobsSetUpStart.line, JobsSetUpCentre.line]
+    @MainActor static let parts: [PartViewLine] = [
+        JobsSetUpStart.line, JobsSetUpCentre.line, JobsPrivateWaiting.line,
+    ]
 }

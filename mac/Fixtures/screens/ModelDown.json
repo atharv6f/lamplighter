@@ -363,6 +363,218 @@
           "at_pos": 120
         }
       }
+    },
+    {
+      "method": "job.list",
+      "answer": {
+        "result": {
+          "jobs": [
+            {
+              "id": "flat-rota",
+              "job_hash": "hash-flat-rota",
+              "brief": {
+                "source": "you",
+                "text": "Say whose turn it is for each chore in the flat this week.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-flat-rota",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "09:00"
+              ],
+              "days": [
+                "wed"
+              ],
+              "next_due": "2026-12-16T09:00:00Z"
+            },
+            {
+              "id": "bills-reminder",
+              "job_hash": "hash-bills-reminder",
+              "brief": {
+                "source": "you",
+                "text": "Remind me of each invoice in work/invoices that is due this week.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-bills-reminder",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "09:00"
+              ],
+              "days": [
+                "mon",
+                "wed"
+              ],
+              "next_due": "2026-12-14T09:00:00Z"
+            },
+            {
+              "id": "inbox-digest",
+              "job_hash": "hash-inbox-digest",
+              "brief": {
+                "source": "you",
+                "text": "List my new mail and say which ones need an answer.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-inbox-digest",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "14:15"
+              ],
+              "next_due": "2026-12-10T14:15:00Z"
+            },
+            {
+              "id": "release-watch",
+              "job_hash": "hash-release-watch",
+              "brief": {
+                "source": "you",
+                "text": "Look at the three Larkspur release pages. If one changed, say which release is new and what changed in it.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-release-watch",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "every_minutes": 120,
+              "first_look": {
+                "addresses": [
+                  "https://larkspur.example.org/releases",
+                  "https://larkspur.example.org/news",
+                  "https://larkspur.example.org/changelog"
+                ]
+              },
+              "next_due": "2026-12-09T15:00:00Z"
+            },
+            {
+              "id": "morning-notes",
+              "job_hash": "hash-morning-notes",
+              "brief": {
+                "source": "you",
+                "text": "Read yesterday's notes and say what is planned for today.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": false,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-morning-notes",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "07:30"
+              ],
+              "days": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ],
+              "next_due": "2026-12-10T07:30:00Z"
+            },
+            {
+              "id": "tidy-downloads",
+              "job_hash": "hash-tidy-downloads",
+              "brief": {
+                "source": "you",
+                "text": "List the files in the work folder's inbox that are older than a week.",
+                "cut": false,
+                "unseen": []
+              },
+              "zone": "Europe/London",
+              "reply_place": "mac",
+              "private": true,
+              "read_outside": false,
+              "catch_up_hours": 12,
+              "wait_hours": 12,
+              "limits": {
+                "steps": 40,
+                "seconds": 1200,
+                "cost": 1000000
+              },
+              "enabled": true,
+              "check": "check-tidy-downloads",
+              "connector_tools": [],
+              "mode": "auto",
+              "telling": "always",
+              "times": [
+                "02:00"
+              ],
+              "next_due": "2026-12-10T02:00:00Z"
+            }
+          ],
+          "drafts": [],
+          "problem": null,
+          "rev": "made-up-jobs",
+          "at_pos": 120
+        }
+      }
     }
   ],
   "app": {
