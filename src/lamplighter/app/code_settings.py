@@ -53,7 +53,8 @@ _PROTECTED = (
     "tox.ini",
     "Makefile",
 )
-_CODE_DEFAULTS: dict[str, Any] = {
+# What the `[code]` table takes when it leaves a key out.
+CODE_DEFAULTS: Mapping[str, Any] = {
     "dir": "~/lamplighter-code",
     "git": "/opt/homebrew/bin/git",
     "uv": "/opt/homebrew/bin/uv",
@@ -68,7 +69,8 @@ _CODE_DEFAULTS: dict[str, Any] = {
 }
 # The files the test runner or Python loads on their own, by default.
 RUNNER_FILES = ("conftest.py", "sitecustomize.py", "usercustomize.py")
-_REPO_DEFAULTS: dict[str, Any] = {
+# What a repository entry takes when it leaves a key out.
+REPO_DEFAULTS: Mapping[str, Any] = {
     "default_branch": "main",
     "remote": None,
     "github": None,
@@ -149,7 +151,7 @@ def read_code(
     """
     if table is None:
         return None
-    code = _filled("code", table, _CODE_DEFAULTS, ())
+    code = _filled("code", table, CODE_DEFAULTS, ())
     listed = _listed(code.pop("repos"))
     code["max_micro_dollars"] = _micro_dollars(code.pop("max_dollars"))
     settings = _from("code", CodeSettings, {**code, "repos": []})
@@ -212,7 +214,7 @@ def _filled(
 
 
 def _repo(n: int, table: object) -> dict[str, Any]:
-    return _filled(f"code.repos[{n}]", table, _REPO_DEFAULTS, _REPO_REQUIRED)
+    return _filled(f"code.repos[{n}]", table, REPO_DEFAULTS, _REPO_REQUIRED)
 
 
 def _from[T](where: str, record: type[T], plain: dict[str, Any]) -> T:
@@ -287,9 +289,9 @@ def _checked_repo(repo: CodeRepo, home: Path) -> CodeRepo:
     _check_not_synced(f"{where} path", path, home)
     if not is_branch_name(repo.default_branch):
         raise ValueError(f"{where}: {repo.default_branch!r} is not a branch name")
-    if repo.remote is not None and not _is_remote(repo.remote):
+    if repo.remote is not None and not is_remote(repo.remote):
         raise ValueError(f"{where}: remote must be https:// with no user and no port")
-    if repo.github is not None and not _is_github(repo.github):
+    if repo.github is not None and not is_github(repo.github):
         raise ValueError(f"{where}: github must be owner/name")
     _check_paths(where, "protected", repo.protected, 100)
     _check_paths(where, "record", repo.record, 20)
@@ -298,12 +300,14 @@ def _checked_repo(repo: CodeRepo, home: Path) -> CodeRepo:
     return dataclasses.replace(repo, path=str(path))
 
 
-def _is_github(name: str) -> bool:
+def is_github(name: str) -> bool:
+    """Say whether `name` is a repository's name on GitHub, as `owner/name`."""
     plain = _GITHUB.fullmatch(name) is not None
     return plain and name.split("/")[1] not in (".", "..")
 
 
-def _is_remote(url: str) -> bool:
+def is_remote(url: str) -> bool:
+    """Say whether `url` is a remote a push may go to: https, with no user or port."""
     # `urlsplit` drops a tab or a line break before it reads the address,
     # so they are refused first, or the setting would keep them.
     if any(c.isspace() or unicodedata.category(c) in _UNSEEN for c in url):
