@@ -21,7 +21,20 @@ OWNER_FILE = "owner.toml"
 # Telegram's docs say an id fits in 52 bits.
 MOST_USER_ID = 2**52
 _SOURCE = "Owner"
-_KEYS = frozenset({"v", "zone", "default_mode", "notices_to_phone", "phone"})
+_UTC = ZoneInfo("UTC")
+_KEYS = frozenset(
+    {
+        "v",
+        "zone",
+        "default_mode",
+        "notices_to_phone",
+        "day_follows_zone",
+        "trace_port",
+        "phone",
+    }
+)
+# The ports a TCP address can name.
+LARGEST_PORT = 65_535
 _PHONE_KEYS = frozenset({"telegram_user_id"})
 
 
@@ -32,13 +45,18 @@ class Owner:
     `telegram_user_id` is None when no phone is paired. `zone` is None when
     you have not set one, and times are then UTC. `notices_to_phone` says
     a notice that needs you is copied to the paired phone. `default_mode`
-    is the permission mode a new chat starts in.
+    is the permission mode a new chat starts in. `day_follows_zone` says
+    the spending day turns at your midnight rather than at UTC's.
+    `trace_port` is the trace viewer's port on this Mac, or None for the
+    one the settings file names.
     """
 
     telegram_user_id: int | None = None
     zone: str | None = None
     notices_to_phone: bool = True
     default_mode: PermissionMode = "auto"
+    day_follows_zone: bool = False
+    trace_port: int | None = None
 
 
 def zone_of(name: str) -> ZoneInfo | Failure:
@@ -51,6 +69,25 @@ def zone_of(name: str) -> ZoneInfo | Failure:
     if not is_zone(name):
         return _invalid(f"{name!r} is not a time zone name, such as Europe/Lisbon.")
     return ZoneInfo(name)
+
+
+def zone_in_use(owner: Owner) -> ZoneInfo:
+    """Give the zone your times are shown in: yours, or UTC when you set none."""
+    if owner.zone is None:
+        return _UTC
+    zone = zone_of(owner.zone)
+    # read_owner has checked the name, so this is a zone.
+    assert not isinstance(zone, Failure), zone
+    return zone
+
+
+def day_zone(owner: Owner) -> ZoneInfo:
+    """Give the zone whose midnight starts the spending day.
+
+    It is yours only when you ask the day to follow it, and UTC otherwise,
+    as it was before the setting.
+    """
+    return zone_in_use(owner) if owner.day_follows_zone else _UTC
 
 
 def read_owner(folder: Path) -> Owner | Failure:
@@ -97,9 +134,15 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
     notices_to_phone = data.get("notices_to_phone", True)
     if not isinstance(notices_to_phone, bool):
         return _invalid(f"{path} must have notices_to_phone true or false.")
+    day_follows_zone = data.get("day_follows_zone", False)
+    if not isinstance(day_follows_zone, bool):
+        return _invalid(f"{path} must have day_follows_zone true or false.")
     default_mode = _default_mode(path, data.get("default_mode", "auto"))
     if isinstance(default_mode, Failure):
         return default_mode
+    trace_port = _trace_port(path, data.get("trace_port"))
+    if isinstance(trace_port, Failure):
+        return trace_port
     user_id = _user_id(path, phone.get("telegram_user_id"))
     zone = _zone(path, data.get("zone"))
     if isinstance(user_id, Failure):
@@ -111,7 +154,18 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         zone=zone,
         notices_to_phone=notices_to_phone,
         default_mode=default_mode,
+        day_follows_zone=day_follows_zone,
+        trace_port=trace_port,
     )
+
+
+def _trace_port(path: Path, found: JsonValue | None) -> int | None | Failure:
+    if found is None:
+        return None
+    # A TOML true is a bool, which Python counts as an int: it is no port.
+    if type(found) is not int or not 1 <= found <= LARGEST_PORT:
+        return _invalid(f"{path} must have trace_port, from 1 to {LARGEST_PORT}.")
+    return found
 
 
 def _default_mode(path: Path, found: JsonValue) -> PermissionMode | Failure:
@@ -149,10 +203,17 @@ def owner_text(owner: Owner) -> str:
     if owner.zone is not None:
         lines.append(f'zone = "{owner.zone}"')
     lines.append(f'default_mode = "{owner.default_mode}"')
-    lines.append(f"notices_to_phone = {'true' if owner.notices_to_phone else 'false'}")
+    lines.append(f"notices_to_phone = {_toml_bool(owner.notices_to_phone)}")
+    lines.append(f"day_follows_zone = {_toml_bool(owner.day_follows_zone)}")
+    if owner.trace_port is not None:
+        lines.append(f"trace_port = {owner.trace_port}")
     if owner.telegram_user_id is not None:
         lines += ["", "[phone]", f"telegram_user_id = {owner.telegram_user_id}"]
     return "\n".join(lines) + "\n"
+
+
+def _toml_bool(value: bool) -> str:
+    return "true" if value else "false"
 
 
 def write_owner(folder: Path, owner: Owner) -> None | Failure:

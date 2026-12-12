@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import getpass
 import importlib.metadata
+import io
 import logging
 import os
 import re
@@ -26,7 +27,7 @@ from collections.abc import (
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
-from typing import TextIO, cast
+from typing import NoReturn, TextIO, cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -108,6 +109,7 @@ from lamplighter.adapters.redacting import (
     RedactingEventLog,
     RedactingInbox,
     RedactingMemoryStore,
+    RedactingOperationStore,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
@@ -133,6 +135,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
     SqliteJobLedger,
+    SqliteOperationStore,
     SqliteOutbox,
     delete_session,
     export_session,
@@ -227,8 +230,15 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.json_line import failed, worked
 from lamplighter.app.keep_awake import keep_awake
-from lamplighter.app.launchd import AGENT_NAMES, Ran, kickstart_line, run_program
+from lamplighter.app.launchd import (
+    AGENT_NAMES,
+    Ran,
+    kickstart_line,
+    run_program,
+    unit,
+)
 from lamplighter.app.link import SignalHub
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
@@ -242,9 +252,21 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
+from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
+from lamplighter.app.reader import (
+    STORE_IN_USE,
+    STORE_IN_USE_TEXT,
+    STORE_UNREADABLE,
+    ReaderFacts,
+    ReaderStores,
+    input_closed,
+    reader_link,
+    serve_reader,
+    service_holds,
+)
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
@@ -282,10 +304,12 @@ from lamplighter.app.service_commands import (
     install,
     install_trial,
     local_model,
+    refused,
     restart,
     resume,
     start,
     status,
+    status_fields,
     stop,
     uninstall,
     update,
@@ -299,7 +323,14 @@ from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
+from lamplighter.app.terminal_link import other_version
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.trace_address import (
+    viewer_port,
+    your_trace_port,
+    your_trace_url,
+)
+from lamplighter.app.trace_viewer import start_viewer
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
@@ -342,6 +373,7 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     ModelClient,
+    OperationStore,
     Screen,
     Secret,
     SecretStore,
@@ -372,6 +404,9 @@ STORE_TIMEOUT_S = 5.0
 # other user may rename or remove what is yours.
 TESTS_SCRATCHES = "/Users/Shared"
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_UNINSTALL = "stop the agents and remove them"
+_RESTART = "kill the service and start it again"
+_UPDATE = "pull the clone, sync it, and restart"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
     "lamplighter code --workspace takes only --private: the workspace names"
@@ -451,14 +486,23 @@ def needs_key(config: Config) -> bool:
 
 
 def trace_sink(config: Config, clock: Clock) -> PhoenixSink:
-    """Build the sink for the trace store the settings name.
+    """Build the sink for the trace store the settings name, on your port.
+
+    The port is read from your owner file now, once: a command's sink
+    lives no longer than the command.
+    """
+    return trace_sinks(config, clock)(your_trace_url(config))
+
+
+def trace_sinks(config: Config, clock: Clock) -> Callable[[str], PhoenixSink]:
+    """Give what builds the sink for a trace store's address, all on one client.
 
     The client takes no proxy from the environment, so spans for an
     address on this Mac can never be routed through another machine.
     """
     http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
-    traces = config.traces
-    return PhoenixSink(traces.phoenix_url, traces.project, http, clock)
+    project = config.traces.project
+    return lambda address: PhoenixSink(address, project, http, clock)
 
 
 def trace_cursor(config: Config) -> FileTraceCursor:
@@ -467,7 +511,9 @@ def trace_cursor(config: Config) -> FileTraceCursor:
     The target holds the address the loopback rule gives back, or none.
     The setting itself never goes in: one that fails the rule may hold any
     text. With no address, every command refuses the sink first, so that
-    cursor is never read or written.
+    cursor is never read or written. Your trace port is not in it: a port
+    you set moves the same viewer, with the same folder of spans, so the
+    spans it holds are not sent again.
     """
     address = local_address(config.traces.phoenix_url) or ""
     target = canonical_json([address, config.traces.project, SPAN_LAYOUT])
@@ -530,6 +576,8 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
         )
     if args.command != "traces":
         return None
+    if args.action == "viewer":
+        return _trace_viewer(config)
     # Refused before the cursor is touched, so none is ever kept for an
     # address off this Mac.
     if trace_sink(config, SystemClock()).leaves_this_mac:
@@ -539,6 +587,13 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
         cursor = trace_cursor(config)
         return asyncio.run(reset_cursor(cursor, sys.stdout, sys.stderr))
     return None
+
+
+def _trace_viewer(config: Config) -> NoReturn:
+    # The viewer starts only once the settings file loads, as the service
+    # does; launchd tries again until it does.
+    port = viewer_port(config.traces.phoenix_url, your_trace_port(config))
+    start_viewer(REPO_ROOT / "scripts" / "phoenix" / "start.sh", port)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -607,6 +662,7 @@ def _parser() -> argparse.ArgumentParser:
     steps = traces.add_subparsers(dest="action", required=True)
     steps.add_parser("export", help="send every span not yet sent")
     steps.add_parser("reset", help="send every span again at the next export")
+    steps.add_parser("viewer", help="start the trace viewer on the port in force")
     report = commands.add_parser("report", help="report one day from the log")
     report.add_argument("--day", type=_day, help="the day in UTC, as YYYY-MM-DD")
     keys = commands.add_parser("secrets", help="check the key, or scan the store")
@@ -628,20 +684,31 @@ def _parser() -> argparse.ArgumentParser:
     job_steps = jobs.add_subparsers(dest="action", required=True)
     job_steps.add_parser("list", help="list the jobs in force and the last runs")
     job_steps.add_parser("check", help="read jobs.toml as the service would")
+    reader = commands.add_parser(
+        "reader", help="answer the app from the store while the service is down"
+    )
+    reader.add_argument(
+        "--socket", type=Path, required=True, help="the socket to answer on"
+    )
     service = commands.add_parser("service", help="the service that runs all day")
+    service.set_defaults(json=False)
     service_steps = service.add_subparsers(dest="action", required=True)
     service_steps.add_parser("run", help="run the service, as launchd does")
     setup = service_steps.add_parser("install", help="write the agents and start them")
     setup.add_argument("--model", help="also run this local model entry")
     setup.add_argument("--weights", type=Path, help="the local model's weights")
-    service_steps.add_parser("uninstall", help="stop the agents and remove them")
+    stepped = [setup, service_steps.add_parser("uninstall", help=_UNINSTALL)]
     for verb in ("stop", "start"):
         each = service_steps.add_parser(verb, help=f"{verb} one agent, or all")
         each.add_argument("agent", nargs="?", choices=AGENT_NAMES)
-    service_steps.add_parser("restart", help="kill the service and start it again")
-    service_steps.add_parser("status", help="show the service's status")
-    service_steps.add_parser("update", help="pull the clone, sync it, and restart")
+        stepped.append(each)
+    stepped.append(service_steps.add_parser("restart", help=_RESTART))
+    stepped.append(service_steps.add_parser("status", help="show the service's status"))
+    stepped.append(service_steps.add_parser("update", help=_UPDATE))
     service_steps.add_parser("resume", help="leave safe mode, and restart")
+    # The steps the app runs: each prints one line of JSON for it.
+    for step in stepped:
+        step.add_argument("--json", action="store_true", help="print one JSON line")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     add_loop_parts(
         commands.add_parser("loop", help="read the failure cases, and propose changes")
@@ -1199,16 +1266,25 @@ def with_screen_jobs(
 
 
 def _service_command(args: argparse.Namespace, config: Config) -> int:
-    mac = Mac(
+    if args.json:
+        return _service_json(args, config)
+    return _service_step(args, config, _mac(config, sys.stdout, sys.stderr))
+
+
+def _mac(config: Config, out: TextIO, err: TextIO) -> Mac:
+    return Mac(
         Path.home(),
         REPO_ROOT,
         os.getuid(),
         run_program,
         time.sleep,
-        sys.stdout,
-        sys.stderr,
+        out,
+        err,
         config.service.instance,
     )
+
+
+def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
     store = Path(config.store.dir)
     if args.action == "install" and mac.instance == "trial":
         return _install_trial(mac, store, args)
@@ -1231,34 +1307,54 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
     return steps[args.action](mac)
 
 
+def _service_json(args: argparse.Namespace, config: Config) -> int:
+    # The app reads one line of JSON on standard output. The words for a
+    # person go to standard error, for the log. A status never asks the
+    # service: the app asks for it only when the socket does not open.
+    words = io.StringIO()
+    mac = _mac(config, words, words)
+    store = Path(config.store.dir)
+    if args.action == "status":
+        sys.stdout.write(worked(status_fields(mac, store)))
+        return 0
+    ended = _service_step(args, config, mac)
+    sys.stderr.write(words.getvalue())
+    if ended != 0:
+        reason, message = mac.failures[0]
+        sys.stdout.write(failed(reason, message))
+        return ended
+    # The app reads where a service it started will listen, the trial's too.
+    socket = str((store / SOCKET_FILE).absolute())
+    sys.stdout.write(worked({"socket": socket} if args.action == "start" else {}))
+    return 0
+
+
 def _install(mac: Mac, config: Config, args: argparse.Namespace) -> int:
     if (args.model is None) != (args.weights is None):
-        print("--model and --weights go together.", file=sys.stderr)
+        refused(mac, "bad_request", "--model and --weights go together.")
         return 2
     if args.model is None:
         return install(mac, None)
     model = local_model(config, args.config, args.model, args.weights)
     if isinstance(model, str):
-        print(model, file=sys.stderr)
-        return 1
+        return refused(mac, "bad_request", model)
     return install(mac, model)
 
 
 def _install_trial(mac: Mac, store: Path, args: argparse.Namespace) -> int:
     if args.model is not None or args.weights is not None:
-        print(
-            "The trial shares your instance's model: install it there.", file=sys.stderr
-        )
+        why = "The trial shares your instance's model: install it there."
+        refused(mac, "bad_request", why)
         return 2
     return install_trial(mac, args.config, store)
 
 
-def _phoenix(config: Config) -> PhoenixHealth | None:
+def _phoenix(config: Config) -> Callable[[str], PhoenixHealth] | None:
     # Watched only on this Mac, where its launchd agent keeps it running.
     if local_address(config.traces.phoenix_url) is None:
         return None
     http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
-    return PhoenixHealth(config.traces.phoenix_url, http)
+    return lambda address: PhoenixHealth(address, http)
 
 
 def _read(secrets: SecretStore, name: str) -> Secret | None:
@@ -1310,11 +1406,14 @@ def service_parts(
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             act_store_on(connection, config, clock, redaction),
+            operation_store_on(connection, config, redaction),
             feed_flag,
             signals,
         )
 
-    def telegram(token: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+    def telegram(
+        token: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+    ) -> TelegramChannel:
         return TelegramChannel(token, user_id, zone, clock)
 
     ids = SystemIds()
@@ -1352,7 +1451,8 @@ def service_parts(
         terminals=terminals,
         ping=_ping(ping_url),
         phoenix=_phoenix(config),
-        sink=trace_sink(config, clock),
+        sink=trace_sinks(config, clock),
+        restart_viewer=viewer_restart(config),
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),
@@ -1808,7 +1908,11 @@ def tests_walls(config: Config, clock: Clock) -> TestsWalls:
     """
 
     def walls(wall: CopyWall, loopback: bool) -> Executor:
-        shut = shut_ports(config, listening_now) if loopback else None
+        shut = (
+            shut_ports(config, your_trace_port(config), listening_now)
+            if loopback
+            else None
+        )
         return copy_executor(config, clock, wall, shut)
 
     return walls
@@ -1876,7 +1980,9 @@ def copy_tooling(
         asks = rules[handle.repo].loopback and (
             handle.mode == "code" or handle.head_is_own
         )
-        shut = shut_ports(config, listening_now) if asks else None
+        shut = (
+            shut_ports(config, your_trace_port(config), listening_now) if asks else None
+        )
         executor = copy_executor(config, clock, workspace.wall_of(handle), shut)
         skills = config.own.loadable()
         try:
@@ -2377,6 +2483,14 @@ def act_store_on(
     return RedactingActStore(acts, redaction)
 
 
+def operation_store_on(
+    connection: sqlite3.Connection, config: Config, redaction: Redaction
+) -> OperationStore:
+    """Build the store of long work's rows, which scrubs out `redaction`."""
+    operations = SqliteOperationStore(connection, config.store.max_record_bytes)
+    return RedactingOperationStore(operations, redaction)
+
+
 def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
     """Give the rule that keeps a secret out of memory: one in use, or its shape.
 
@@ -2722,6 +2836,27 @@ def read_adapters(home: Path) -> tuple[KeptAdapter, ...] | Failure:
     return asyncio.run(kept_adapters(home, ledger))
 
 
+def viewer_restart(config: Config) -> Callable[[], Awaitable[None]] | None:
+    """Build what starts your trace viewer's agent again, or None for the trial's.
+
+    The trial shares your viewer, so its service never starts it again.
+    """
+    if config.service.instance != "main":
+        return None
+    uid = os.getuid()
+
+    async def restart() -> None:
+        # A kill waits for the viewer to stop, so it runs off the loop.
+        line = kickstart_line(uid, unit("main", "phoenix"))
+        ran = await asyncio.to_thread(run_program, line, None, BOOTOUT_S)
+        if ran.status != 0:
+            # The health watch tells you once the viewer stays down on its
+            # new port; the log says why it was not started.
+            _log.warning("The trace viewer did not start again: %s", ran.output)
+
+    return restart
+
+
 def screen_agents(place: Place) -> ScreenAgents:
     """Build what keeps the screen's launchd agents serving the configs in use."""
     rollout = rollout_ledger(place.store.dir)
@@ -3033,7 +3168,60 @@ def _label(config: Config, ledger: FileLedger) -> int:
 
 # The commands that read no key, and open no store database or only read
 # one. Each loads the settings it needs itself.
+def _reader(args: argparse.Namespace) -> int:
+    # The app reads the first line on standard output as data. The reader
+    # takes no lock and reads no key: every value was scrubbed when saved.
+    config = load_config(args.config)
+    store = Path(config.store.dir)
+    if service_holds(store):
+        sys.stdout.write(failed(STORE_IN_USE, STORE_IN_USE_TEXT))
+        return 1
+    connection = open_read_only(store / "state.db", STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        sys.stdout.write(failed(STORE_UNREADABLE, connection.message))
+        return 1
+    try:
+        return asyncio.run(_read_until_closed(args.socket, config, connection))
+    finally:
+        connection.close()
+
+
+async def _read_until_closed(
+    path: Path, config: Config, connection: sqlite3.Connection
+) -> int:
+    clock, limit = SystemClock(), config.store.max_record_bytes
+    stores = ReaderStores(
+        log=SqliteEventLog(connection, UPCASTERS, limit),
+        inbox=SqliteInbox(connection, limit),
+        outbox=SqliteOutbox(connection, clock, limit),
+        jobs=SqliteJobLedger(connection),
+        operations=SqliteOperationStore(connection, limit),
+    )
+    owner = read_owner(Path(config.store.dir))
+    facts = ReaderFacts(
+        # An owner file that does not read is taken as the defaults, as the
+        # service takes it.
+        owner=Owner() if isinstance(owner, Failure) else owner,
+        daily_dollars=config.service.daily_dollars,
+        daily_runs=config.service.daily_runs,
+        code_revision=code_revision(REPO_ROOT),
+        other_version=other_version(config.service.instance),
+        trace_setting=config.traces.phoenix_url,
+    )
+    link = await reader_link(stores, facts, clock)
+    if isinstance(link, Failure):
+        sys.stdout.write(failed(STORE_UNREADABLE, link.message))
+        return 1
+    socket = SocketTerminals(
+        path, clock, SystemIds(), os.getuid(), owner_link=link.connect
+    )
+    return await serve_reader(
+        socket, path, sys.stdout, input_closed(sys.stdin.fileno())
+    )
+
+
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "reader": _reader,
     "models": _models,
     "screen": _screen,
     "checks": _checks,

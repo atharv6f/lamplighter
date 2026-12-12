@@ -983,6 +983,16 @@ def test_the_runs_cap_leaves_a_run_that_has_called_the_model_going() -> None:
     assert move(history, caps=TOO_MANY) == CallModel()
 
 
+def test_a_day_that_turns_at_your_midnight_names_your_zone() -> None:
+    spent = dataclasses.replace(SPENT, zone="Asia/Kolkata")
+    too_many = dataclasses.replace(TOO_MANY, zone="Asia/Kolkata")
+    yours = "It resets at midnight, Asia/Kolkata time."
+    spend = SPEND_NOTICE.replace("It resets at 00:00 UTC.", yours)
+    runs = RUNS_NOTICE.replace("It resets at 00:00 UTC.", yours)
+    assert move(opened(), caps=spent) == ended("limit", "daily_cap", spend)
+    assert move(opened(), caps=too_many) == ended("limit", "daily_cap", runs)
+
+
 def test_with_both_caps_reached_the_spend_is_named() -> None:
     both = CapsReached(micro_dollars=3_000_000, runs=100, half_spent=True)
     assert move(opened(), caps=both) == ended("limit", "daily_cap", SPEND_NOTICE)

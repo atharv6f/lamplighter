@@ -6,15 +6,43 @@ from this table and the contract's own rows, never kept by hand.
 
 from collections.abc import Mapping
 
-from lamplighter.app.link import delivery, link, modes, notices
+from lamplighter.app.link import (
+    attention,
+    delivery,
+    link,
+    modes,
+    notices,
+    operations,
+    settings,
+)
 from lamplighter.app.link.act_runner import ActRow
-from lamplighter.app.link.context import ReadHandler
+from lamplighter.app.link.context import AttentionSource, MarkOf, ReadHandler
 from lamplighter.core.link import built, listed
-from lamplighter.ports.owner_records import CAPABILITIES
+from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
-READS: Mapping[str, ReadHandler] = {**link.READS, **notices.READS}
+READS: Mapping[str, ReadHandler] = {
+    **attention.READS,
+    **link.READS,
+    **notices.READS,
+    **operations.READS,
+    **settings.READS,
+}
 
-ACTS: Mapping[str, ActRow] = {**delivery.ACTS, **modes.ACTS}
+ACTS: Mapping[str, ActRow] = {
+    **delivery.ACTS,
+    **modes.ACTS,
+    **operations.ACTS,
+    **settings.ACTS,
+}
+
+MARKS: Mapping[CollectionName, MarkOf] = {
+    **attention.MARKS,
+    **operations.MARKS,
+    **settings.MARKS,
+}
+
+# The source of each kind of attention entry built so far.
+ATTENTION: tuple[AttentionSource, ...] = (attention.open_questions,)
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.

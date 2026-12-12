@@ -9,12 +9,14 @@ a failed store anywhere else.
 
 import asyncio
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 from lamplighter.app.link.act_runner import ActRunner
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.dispatcher import PROTOCOL, LinkConnection
+from lamplighter.app.link.marks import marks_of
+from lamplighter.app.link.operations import operation_now
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.link.watch import waiting_now
 from lamplighter.ports import Failure, owner_records
@@ -45,15 +47,16 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class HelloFacts:
-    """What `link.hello` says that the service knows at its start.
+    """What `link.hello` says of the service and of you.
 
-    `other_version` is the sentence a client of another version is
-    refused with, which says what to run.
+    `owner` gives your facts as they are now, which you may change while
+    the service runs. `other_version` is the sentence a client of another
+    version is refused with, which says what to run.
     """
 
     role: LinkRole
     code_revision: str
-    owner: OwnerFacts
+    owner: Callable[[], OwnerFacts]
     other_version: str
 
 
@@ -65,12 +68,13 @@ class LinkService:
         context: LinkContext,
         facts: HelloFacts,
         offered: Collection[str],
-        runner: ActRunner,
+        runner: ActRunner | None,
     ) -> None:
         """Serve the capabilities in `offered`, and run acts through `runner`.
 
         The service offers the listed capabilities. A test may offer every
         built one, so a handler whose need is not built yet can be called.
+        The reader has no runner, and every act on it is refused.
         """
         self.context = context
         self.facts = facts
@@ -92,28 +96,35 @@ class LinkService:
             limits=LinkLimits(
                 frame_bytes=FRAME_BYTES, page=PAGE, text_chars=TEXT_CHARS
             ),
-            owner=self.facts.owner,
+            owner=self.facts.owner(),
             proofs=PROOFS,
             code_revision=self.facts.code_revision,
         )
 
     async def until_failed(self) -> Failure:
-        """Run the feed and the signal hub until the link fails, and give the failure.
+        """Run the feed, the hub and long work until the link fails; give the failure.
 
-        The link fails when a handler meets a failed store, or when a read
-        of the feed or the hub fails. An exception in a handler, the feed
-        or the hub is raised here instead, so the service ends on it as a
-        crash. The feed and the hub stop when this ends or is cancelled.
+        The link fails when a handler meets a failed store, when a read of
+        the feed or the hub fails, or when long work's save does. An
+        exception in a handler, the feed, the hub or a piece of long work
+        is raised here instead, so the service ends on it as a crash. The
+        feed, the hub and every piece of long work stop when this ends or
+        is cancelled.
         """
         context = self.context
         signal_parts = SignalParts(
             status=context.status,
             waiting=lambda: waiting_now(context),
             ahead=context.ahead,
+            collections=tuple(context.marks),
+            marks=lambda names: marks_of(context, names),
+            running=context.operations.running,
+            operation=lambda operation_id: operation_now(context, operation_id),
         )
         tasks = (
             asyncio.ensure_future(context.feed.run()),
             asyncio.ensure_future(context.signals.run(signal_parts)),
+            asyncio.ensure_future(context.operations.until_failed()),
         )
         failed = self._failure()
         try:

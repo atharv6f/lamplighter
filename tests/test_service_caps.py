@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import replace
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.core import TurnEnd, run_turn
@@ -65,7 +66,9 @@ class Capped:
         self.clock = JumpingClock()
         self.model = model
         self.loop: Loop = in_memory(model, self.clock)
-        caps = DailyCaps(self.loop.log, self.clock, dollars, runs)
+        caps = DailyCaps(
+            self.loop.log, self.clock, dollars, runs, lambda: ZoneInfo("UTC")
+        )
         self.deps = replace(self.loop.deps, daily_cap=caps)
 
     async def turn(self, native_id: str, session: str) -> TurnEnd:

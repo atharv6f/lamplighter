@@ -39,7 +39,7 @@ from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.link import SignalHub
-from lamplighter.app.main import act_store_on, stores_on
+from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
@@ -254,11 +254,14 @@ def served(
             SqliteConversations(connection),
             SqliteJobLedger(connection),
             act_store_on(connection, config, clock, redaction),
+            operation_store_on(connection, config, redaction),
             flag,
             signals,
         )
 
-    def telegram(secret: Secret, user_id: int, zone: ZoneInfo) -> TelegramChannel:
+    def telegram(
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+    ) -> TelegramChannel:
         return TelegramChannel(secret, user_id, zone, clock, api.transport)
 
     ids = CountingIds()
@@ -289,7 +292,7 @@ def served(
         terminals=terminals,
         ping=None,
         phoenix=None,
-        sink=InMemoryTraceSink(),
+        sink=lambda _: InMemoryTraceSink(),
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,

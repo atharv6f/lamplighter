@@ -23,7 +23,7 @@ ARGUMENTS: JsonObject = {
 
 
 def jobs(store: Path) -> JobProposals:
-    return JobProposals(store, "Pacific/Auckland", LIMITS, InMemoryJobLedger())
+    return JobProposals(store, lambda: "Pacific/Auckland", LIMITS, InMemoryJobLedger())
 
 
 def test_the_entries_of_both_are_listed_by_name(tmp_path: Path) -> None:

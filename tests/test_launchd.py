@@ -4,7 +4,9 @@
 touches launchd. The home folder is a temporary one.
 """
 
+import dataclasses
 import io
+import json
 import plistlib
 import stat
 from collections.abc import Sequence
@@ -38,6 +40,7 @@ from lamplighter.app.service_commands import (
     GONE_WAIT_S,
     NOT_LOADED,
     OUTSIDE,
+    REASONS,
     SYNC_S,
     LocalModel,
     Mac,
@@ -47,6 +50,7 @@ from lamplighter.app.service_commands import (
     resume,
     start,
     status,
+    status_fields,
     stop,
     uninstall,
     update,
@@ -193,7 +197,7 @@ def test_the_other_agents_differ_only_in_label_program_and_log() -> None:
         "screen-candidate": screen_program(CLONE, "candidate"),
     }
     assert programs == {
-        "phoenix": ["/bin/sh", f"{CLONE}/scripts/phoenix/start.sh"],
+        "phoenix": [f"{CLONE}/.venv/bin/lamplighter", "traces", "viewer"],
         "model": [
             "/bin/sh",
             f"{CLONE}/scripts/local_model.sh",
@@ -493,6 +497,63 @@ def test_status_with_no_answer_shows_the_heartbeat_and_each_agent(
     )
 
 
+def test_status_fields_say_what_launchd_runs_and_when_the_service_was_alive(
+    scene: Scene,
+) -> None:
+    store = scene.home / ".lamplighter"
+    store.mkdir()
+    socket = str(store / "service.sock")
+    assert status_fields(scene.mac(), store) == {
+        "running": False,
+        "heartbeat_at": None,
+        "socket": socket,
+        "installed": False,
+        "weights_on_mac": False,
+    }
+    weights = scene.home / "made-up.gguf"
+    model = LocalModel(scene.clone / "lamplighter.toml", "local", weights)
+    assert install(scene.mac(), model) == 0
+    assert write_heartbeat(store, START) is None
+    fields = status_fields(scene.mac(), store)
+    assert fields["heartbeat_at"] == "2026-11-26T07:35:12.345Z"
+    assert (fields["running"], fields["installed"]) == (True, True)
+    # The model's agent names weights that are not on this Mac yet.
+    assert fields["weights_on_mac"] is False
+    weights.write_bytes(b"made-up weights")
+    assert status_fields(scene.mac(), store)["weights_on_mac"] is True
+    scene.launchd.stopped.add(label("service"))
+    assert status_fields(scene.mac(), store)["running"] is False
+
+
+def test_each_failure_keeps_its_reason_and_the_words_it_wrote(scene: Scene) -> None:
+    # Each command's first failure, as the JSON form gives it.
+    mac = scene.mac()
+    scene.launchd.refused["launchctl kickstart"] = Ran(113, "")
+    assert restart(mac) == 1
+    assert stop(mac, "phoenix") == 1
+    scene.launchd.refused.clear()
+    assert install(mac, None) == 0
+    scene.launchd.lingering[label("service")] = 1_000
+    assert uninstall(mac) == 1
+    # The service is still loaded, so its restart's failure is launchctl's.
+    scene.launchd.refused["launchctl kickstart"] = Ran(37, "")
+    assert restart(mac) == 1
+    scene.launchd.changes = " M made_up.py\n"
+    assert update(mac) == 1
+    assert update(dataclasses.replace(mac, instance="trial")) == 1
+    assert [reason for reason, _ in mac.failures] == [
+        "not_loaded",
+        "not_installed",
+        "still_loaded",
+        "program_failed",
+        "clone_changed",
+        "not_this_instance",
+    ]
+    assert all(reason in REASONS for reason, _ in mac.failures)
+    # The words of each are the ones written for a person.
+    assert "".join(f"{words}\n" for _, words in mac.failures) in scene.err.getvalue()
+
+
 def test_update_pulls_syncs_and_restarts_in_the_clone(scene: Scene) -> None:
     assert update(scene.mac()) == 0
     assert scene.lines() == [
@@ -618,6 +679,32 @@ def test_the_commands_from_the_command_line(
     assert capsys.readouterr().err == (
         "screen is not installed: lamplighter service install.\n"
     )
+    # The app's form: one line of JSON on standard output, words on error.
+    assert main([*given, "status", "--json"]) == 0
+    printed = capsys.readouterr()
+    assert json.loads(printed.out) == {
+        "ok": True,
+        "running": False,
+        "heartbeat_at": None,
+        "socket": str(tmp_path / ".lamplighter" / "service.sock"),
+        "installed": False,
+        "weights_on_mac": False,
+    }
+    assert printed.out.count("\n") == 1
+    assert main([*given, "stop", "phoenix", "--json"]) == 1
+    printed = capsys.readouterr()
+    assert json.loads(printed.out) == {
+        "ok": False,
+        "reason": "not_installed",
+        "message": "phoenix is not installed: lamplighter service install.",
+    }
+    assert printed.err == "phoenix is not installed: lamplighter service install.\n"
+    # A start gives where the service will listen; nothing is installed here.
+    assert main([*given, "start", "--json"]) == 0
+    socket = str(tmp_path / ".lamplighter" / "service.sock")
+    assert json.loads(capsys.readouterr().out) == {"ok": True, "socket": socket}
+    assert main([*given, "install", "--model", "local", "--json"]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "bad_request"
     # Each screen agent is started and stopped only with the other.
     with pytest.raises(SystemExit):
         main([*given, "stop", "screen-candidate"])

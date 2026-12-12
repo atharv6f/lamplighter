@@ -66,7 +66,13 @@ def _disagreements(session: str, events: Sequence[Event]) -> list[str]:
     return wrong
 
 
-@pytest.mark.parametrize("scenario", SCENARIOS, ids=[s.name for s in SCENARIOS])
+# Long work saves no session, so it has nothing to fold.
+_WITH_SESSIONS = [s for s in SCENARIOS if not s.asks_long_work]
+
+
+@pytest.mark.parametrize(
+    "scenario", _WITH_SESSIONS, ids=[s.name for s in _WITH_SESSIONS]
+)
 def test_the_fold_agrees_with_the_workers_view(scenario: ServiceScenario) -> None:
     world = played(scenario)
     try:

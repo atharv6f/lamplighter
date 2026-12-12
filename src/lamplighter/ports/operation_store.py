@@ -77,6 +77,9 @@ class OperationStore(Protocol):
     - `fail_running` moves every `running` row to `failed`, with a failure
       of the kind `cancelled`, and gives how many. A new process calls it
       at its start: no work outlives the process that ran it.
+    - `drop_ended_before` removes every row that ended before a time, and
+      gives how many. A running row stays, however old. A time not in the
+      saved form is `invalid_input`.
     - An id never saved is `invalid_input` for `progress` and `end`. A count
       below 0, more parts done than there are, or an end that breaks
       `OperationEnd`'s rule is `invalid_input`; a value over the size limit
@@ -104,4 +107,8 @@ class OperationStore(Protocol):
 
     async def fail_running(self, at: str) -> int | Failure:
         """Fail every piece of work still running, as a new process's start does."""
+        ...
+
+    async def drop_ended_before(self, at: str) -> int | Failure:
+        """Remove the rows of work that ended before `at`; give how many went."""
         ...

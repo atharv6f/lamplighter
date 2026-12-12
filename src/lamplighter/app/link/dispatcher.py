@@ -28,6 +28,11 @@ from lamplighter.ports.owner_records import (
 
 # The one major version of the protocol this service speaks.
 PROTOCOL = 1
+# What the reader says of an act: it reads a store no service runs on.
+READER_TEXT = (
+    "The service is not running, so this can only be read. Start the service"
+    " to change it."
+)
 
 if TYPE_CHECKING:
     # Only for the type: the service imports this file to make connections.
@@ -88,8 +93,11 @@ class LinkConnection:
         if isinstance(gated, Refusal):
             return gated
         service = self._service
+        runner = service.runner
+        # The gate refused every act of a link with no runner.
+        assert runner is not None
         try:
-            result = await service.runner.run(call, gated, self._client)
+            result = await runner.run(call, gated, self._client)
         except Exception as fault:
             # The act may have been saved before the bug: the client repeats
             # it with the same request id once the service is back.
@@ -140,6 +148,10 @@ class LinkConnection:
             return refusal(
                 "bad_request", "The first call on a connection is link.hello."
             )
+        if kind == "act" and self._service.runner is None:
+            # The reader: nothing it serves may change a store, so every act
+            # is refused before its call is looked up.
+            return refusal("read_only_reader", READER_TEXT)
         row = owner_records.CALLS.get(call)
         if (
             row is None
