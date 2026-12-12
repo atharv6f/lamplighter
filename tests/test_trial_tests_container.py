@@ -177,8 +177,8 @@ def test_a_fix_passes_and_the_bug_fails_as_the_tests_own_user(place: Place) -> N
 def test_a_process_the_agent_left_cannot_change_the_export(place: Place) -> None:
     # It tries again and again to put a cheat at the top of every export's
     # test file, and beats each round into its own file, to show it lived.
-    # Each beat replaces the file whole, since a read between opening it for
-    # writing and the write would find it empty twice and fail the test.
+    # Each beat replaces the file whole: opening it for writing empties it,
+    # and two reads that both landed in that gap would match and fail the test.
     beat = place.scratch / "beat"
     loop = (
         "import glob, os, time\n"
