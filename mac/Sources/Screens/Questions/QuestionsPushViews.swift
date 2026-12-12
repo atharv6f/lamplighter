@@ -103,24 +103,40 @@ struct QuestionsPushDrawn: View {
 private struct QuestionsChangedFileRow: View {
     let file: ChangedFile
 
+    // On one line when the path and its marks fit; otherwise the marks go
+    // under the path, so a long path is never broken at a slash.
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            RecordTextView(RecordText(file.path, look: .mono), role: .exact)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if file.canRunCode {
-                QuestionsFileMark(words: QuestionsPushWords.canRunCode)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                path.frame(maxWidth: .infinity, alignment: .leading)
+                marks
             }
-            if file.changesHowShown {
-                QuestionsFileMark(words: QuestionsPushWords.changesHowShown)
+            VStack(alignment: .leading, spacing: 4) {
+                path
+                HStack(alignment: .firstTextBaseline, spacing: 14) { marks }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            if let status = QuestionsPushWords.status(file.status) {
-                QuestionsShownValue(value: status)
-            }
-            Text(verbatim: counts.text)
-                .textStyle(.mono(.size13, line: .line20))
-                .foregroundStyle(Palette.ink3)
-                .fixedSize()
         }
+    }
+
+    private var path: some View {
+        RecordTextView(RecordText(file.path, look: .mono), role: .exact)
+    }
+
+    @ViewBuilder private var marks: some View {
+        if file.canRunCode {
+            QuestionsFileMark(words: QuestionsPushWords.canRunCode)
+        }
+        if file.changesHowShown {
+            QuestionsFileMark(words: QuestionsPushWords.changesHowShown)
+        }
+        if let status = QuestionsPushWords.status(file.status) {
+            QuestionsShownValue(value: status)
+        }
+        Text(verbatim: counts.text)
+            .textStyle(.mono(.size13, line: .line20))
+            .foregroundStyle(Palette.ink3)
+            .fixedSize()
     }
 
     private var counts: AppWords {
