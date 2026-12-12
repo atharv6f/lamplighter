@@ -23,6 +23,16 @@ public struct StatusState: Sendable, Equatable {
     /// The latest three notices, newest first. Nil when the service lists
     /// no `notices`, so the part is left out.
     public let notices: [NoticeRow]?
+    /// The keep-here switch, as the status says it is.
+    public let keepHere: KeepHereCard
+}
+
+/// The keep-here switch on the status page, a row that opens its page.
+public struct KeepHereCard: Sendable, Equatable {
+    /// Whether it is on.
+    public let on: Bool
+    /// The line under it.
+    public let line: AppWords
 }
 
 /// A program the service watches.
@@ -112,7 +122,10 @@ public func statusState(
         today: today(status.today, onlyThisMac: reads.onlyThisMac),
         notices: reads.listsNotices
             ? notices.prefix(latestNoticeCount).map { NoticeRow($0, now: now, zone: zone) }
-            : nil)
+            : nil,
+        keepHere: KeepHereCard(
+            on: status.keepHere,
+            line: status.keepHere ? KeepHereWords.onCardLine : KeepHereWords.offLine))
 }
 
 /// A program's row. The service names its local model "Local model", or

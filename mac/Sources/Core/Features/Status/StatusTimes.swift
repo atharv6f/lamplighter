@@ -1,5 +1,5 @@
 // The times the status area draws: when a notice was saved, at the start of
-// its row, and since when the service has run. Each is said by how far back
+// its row, since when the service has run, and when work was held. Each is said by how far back
 // it is on the owner's own days, so a row reads "Today 13:21" or "Tue 16:40"
 // rather than a full date.
 
@@ -36,6 +36,15 @@ public enum StatusTimes {
             return "at " + clockTime(date, in: zone)
         }
         return "on " + dayAndTime(date, in: zone)
+    }
+
+    /// "14:10" on the owner's day, and "9 Dec, 14:10" on any other, before
+    /// or after it.
+    static func short(_ date: Date, now: Date, zone: DrawingZone) -> AppWords {
+        if daysBack(from: date, to: now, in: zone) == 0 {
+            return clockTime(date, in: zone)
+        }
+        return dayAndTime(date, in: zone)
     }
 
     /// How many of the owner's days lie between the two moments: 0 on the same
