@@ -21,6 +21,7 @@ from lamplighter.app.launchd import (
     LAUNCHCTL_S,
     Ran,
     agent_plist,
+    agents_of,
     label,
     model_program,
     phoenix_program,
@@ -29,6 +30,7 @@ from lamplighter.app.launchd import (
     screen_program,
     service_program,
     state_in,
+    unit,
 )
 from lamplighter.app.main import main
 from lamplighter.app.safe_mode import STARTS_FILE, count_start
@@ -707,3 +709,11 @@ def test_the_commands_from_the_command_line(
     with pytest.raises(SystemExit):
         main([*given, "stop", "screen-candidate"])
     assert not (tmp_path / "Library").exists()
+
+
+def test_the_model_server_s_label_is_the_same_for_every_instance() -> None:
+    # The Mac app starts the model again by this label, written into it,
+    # since the trial shares your model server and installs none of its own.
+    assert label(unit("main", "model")) == "local.lamplighter.model"
+    assert "model" in agents_of("main")
+    assert "model" not in agents_of("trial")
