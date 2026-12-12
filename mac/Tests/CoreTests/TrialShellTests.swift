@@ -138,6 +138,7 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     let services = shell.frame.services
     #expect(services.steps == nil)
     #expect(services.setUp == nil)
+    #expect(services.keepHere == nil)
     #expect(services.seen == nil)
     #expect(services.trial == nil)
     #expect(services.alerting == nil)

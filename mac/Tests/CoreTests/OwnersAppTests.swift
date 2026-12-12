@@ -300,6 +300,7 @@ private struct NoHomeFolder: FileFacts {
     #expect(services.switches === rig.app.switches)
     #expect(services.alerting === rig.app.alerting)
     #expect(services.setUp === rig.app.setUp)
+    #expect(services.keepHere === rig.app.keepHere)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
     #expect(frame.macZone() == "Europe/Lisbon")
@@ -312,6 +313,9 @@ private struct NoHomeFolder: FileFacts {
     let since = Time(Date(timeIntervalSince1970: 1_796_854_504))
     #expect(rig.app.services(for: .reader(lastAlive: since)).seen == nil)
     #expect(rig.app.services(for: .trial).seen === rig.app.seen)
+    // Only the main source's pages share the app's keep-here switch.
+    #expect(rig.app.services(for: .reader(lastAlive: since)).keepHere == nil)
+    #expect(rig.app.services(for: .trial).keepHere == nil)
 }
 
 @MainActor @Test func aStepRunsAsTheShellDrawnAndAsSetUpOnItsPages() {
@@ -436,6 +440,7 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     #expect(panel.services.seen == nil)
     #expect(panel.services.steps === rig.app.steps)
     #expect(panel.services.setUp === rig.app.setUp)
+    #expect(panel.services.keepHere === rig.app.keepHere)
     #expect(panel.services.stepSource == .main)
 }
 

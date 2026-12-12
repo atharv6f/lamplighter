@@ -129,6 +129,14 @@ private func heldRow(
         await turnOn()
     }
 
+    /// The switch in the menu bar's panel was pressed: as away from its
+    /// page, and a challenge, which the panel never draws, opens the
+    /// keep-here page in the main window, where its card is drawn.
+    public func switchedInPanel(to on: Bool, open: (Route) -> Void) async {
+        await switchedAway(to: on, open: open)
+        if control?.card != nil { open(.keepHere) }
+    }
+
     /// The owner pressed the confirming control of the service's challenge.
     public func confirm() async {
         await control?.pressConfirming()
