@@ -239,7 +239,7 @@ private func sideRow(of route: Route) -> SideRow? {
     case .home: return .newChat
     case .search: return .search
     case .folder(let folder): return .folder(folder)
-    case .status, .notices: return .brand
+    case .status, .notices, .keepHere, .leaveSafeMode: return .brand
     case .settings: return .settings
     default: return sidePlace(of: route.name).map(SideRow.place)
     }
@@ -252,7 +252,7 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     case .jobs, .jobsDay, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact, .memoryTest: .memory
     case .skills, .skill, .newSkill, .candidate, .improvement, .configs, .experiments: .skills
-    case .connections, .connector, .sites, .repos, .copies, .copyChanges: .connections
+    case .connections, .connector, .sites, .repos, .repoForm, .copies, .copyChanges: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
         .safetyRecord:
         .developer

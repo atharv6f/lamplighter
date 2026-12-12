@@ -19,6 +19,7 @@ import Testing
     #expect(SettingsPage.ruleTry.entry == .permissions)
     #expect(SettingsPage.limits.entry == .privacy)
     #expect(SettingsPage.signedConfirmation.entry == .privacy)
+    #expect(SettingsPage.secretAdd(name: "anthropic").entry == .privacy)
 }
 
 @Test func aPageReachedFromAnotherGoesBackToIt() {
@@ -28,7 +29,7 @@ import Testing
     #expect(
         back.map(\.0) == [
             .modelTest, .ruleTry, .limits, .privacyLeft, .protections, .signedConfirmation,
-            .secrets,
+            .secrets, .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
         // A page goes back to a page of its own entry, never across.
@@ -36,10 +37,14 @@ import Testing
         #expect(from != page)
         if let entry = SettingsEntry.allCases.first(where: { $0.page == from }) {
             #expect(words == entry.words)
+        } else if from == .protections {
+            #expect(words == "How you are protected")
         } else {
-            #expect(from == .protections && words == "How you are protected")
+            #expect(from == .secrets && words == "Secrets")
         }
     }
+    // The form goes back to the secrets whichever secret it was opened on.
+    #expect(SettingsPage.secretAdd(name: "anthropic").reachedFrom?.page == .secrets)
 }
 
 @Test func theMenuMarksThePagesEntryAndDisablesWhatTheGateRefuses() {

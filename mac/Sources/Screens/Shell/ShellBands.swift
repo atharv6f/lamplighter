@@ -24,6 +24,9 @@ struct ShellBands: View {
     let zone: DrawingZone
     let navigation: Navigation
     let actions: BandActions
+    /// Whether the gate opens a route: a control that leads to one it
+    /// refuses is not drawn.
+    let opens: (Route) -> Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,6 +44,9 @@ struct ShellBands: View {
             }
         case .safeMode:
             Band(.safe, band.words(in: zone)) {
+                if opens(.leaveSafeMode) {
+                    bandButton(BandWords.leaveSafeMode) { navigation.openTop(.leaveSafeMode) }
+                }
                 TextLink(BandWords.whatHappened) { navigation.openTop(.notices) }
             }
         case .reader:
@@ -72,6 +78,7 @@ struct ShellBands: View {
 enum BandWords {
     static let whichRuns: AppWords = "Which runs"
     static let whatHappened: AppWords = "What happened"
+    static let leaveSafeMode: AppWords = "Leave safe mode"
     static let startLamplighter: AppWords = "Start Lamplighter"
     static let backToMine: AppWords = "Back to mine"
 }
