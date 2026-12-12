@@ -4,8 +4,14 @@
 
 /// The connections area's lines.
 public enum ConnectionsRoutes {
-    /// Its route lines.
-    public static let lines: [RouteLine] = []
+    /// Its route lines: the connectors, one connector (its tools or its
+    /// review), and the web sites.
+    public static let lines: [RouteLine] = [
+        RouteLine(route: .connections, screens: ["Connections"], needs: ["connectors"]),
+        RouteLine(
+            route: .connector, screens: ["Connector", "ConnectorReview"], needs: ["connectors"]),
+        RouteLine(route: .sites, screens: ["ConnSites"], needs: ["sites"]),
+    ]
     /// Its part lines.
     public static let parts: [PartLine] = []
 }
