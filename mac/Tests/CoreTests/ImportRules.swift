@@ -46,7 +46,8 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // The Mac's own log, the unified log, is written through the `os` module.
     "SystemLog.swift": ("SystemLog", ["os"]),
     "TouchPresence.swift": ("TouchPresence", []),
-    "UserNotifier.swift": ("UserNotifier", []),
+    // The Mac's notification centre is the UserNotifications framework's.
+    "UserNotifier.swift": ("UserNotifier", ["UserNotifications"]),
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
     "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),
