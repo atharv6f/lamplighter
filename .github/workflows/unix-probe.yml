@@ -21,5 +21,28 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: brew install python@3.13 sqlite
       - run: uv sync --locked
-      - name: diag pty rule variants
-        run: PYTHONPATH=. uv run python diag_pty.py
+      - name: terminal tests as they are
+        run: uv run pytest -q -p no:cacheprovider tests/test_wall.py tests/test_coding_wall.py -k terminal
+      - name: "break A: no terminal deny in the base (outside reads must fail the tests)"
+        run: |
+          sed -i '' 's/^{TERMINALS_SHUT}$//' src/lamplighter/adapters/seatbelt/profile.py
+          ! uv run pytest -q -p no:cacheprovider tests/test_wall.py -k "keys_from_a_terminal"
+          git checkout -- src
+      - name: "break B: plain walls may make terminals (the plain-wall test must fail)"
+        run: |
+          python3 - <<'PY'
+          p = "src/lamplighter/adapters/seatbelt/profile.py"
+          s = open(p).read().replace("{TERMINALS_SHUT}\n", "{TERMINALS_SHUT}\n(allow pseudo-tty)\n(allow file-read* file-write* file-ioctl (literal \"/dev/ptmx\"))\n(allow file-read* file-write* file-ioctl (require-all (regex #\"^/dev/ttys[0-9]+$\") (extension \"com.apple.sandbox.pty\")))\n", 1)
+          open(p, "w").write(s)
+          PY
+          ! uv run pytest -q -p no:cacheprovider tests/test_wall.py -k "plain_wall_cannot_open_a_terminal"
+          git checkout -- src
+      - name: "break C: the old plain deny (the coding wall's own terminal must fail)"
+        run: |
+          python3 - <<'PY'
+          p = "src/lamplighter/adapters/seatbelt/profile.py"
+          s = open(p).read().replace("{TERMINALS_SHUT}\n", "(deny file-read-data (regex #\"^/dev/ttys[0-9]+$\"))\n", 1)
+          open(p, "w").write(s)
+          PY
+          ! uv run pytest -q -p no:cacheprovider tests/test_wall.py -k "opens_a_terminal_of_its_own"
+          git checkout -- src
