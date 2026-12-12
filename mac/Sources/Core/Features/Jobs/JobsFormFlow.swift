@@ -1,9 +1,11 @@
-// A new job from a form: the owner fills it in, the service drafts the job's
+// A new job, or a change to one, from a form: the owner fills it in, the service drafts the job's
 // check and tries it on planted answers, which is long work, and the review
 // shows the draft before anything is saved. Saving takes the service's
 // confirmation, whose lines then stand on the card in place of the page's
 // own. "Back to the form" throws that draft away and keeps what the owner
-// typed; "Cancel" throws it away and leaves.
+// typed; "Cancel" throws it away and leaves. A change carries the mark of the
+// job as the page drew it: only a draft of that job is saved, and a job that
+// changes in the service while the owner edits it fills the form in again.
 
 import Foundation
 import LinkRecords
@@ -49,6 +51,13 @@ public enum JobsReviewCard {
     /// Whether the owner went back to the form, after which no draft left
     /// earlier opens again on this page.
     private var wentBack = false
+    /// The job the form changes, as the page drew it. None for a new job.
+    public private(set) var editing: Job?
+    /// Whether the job changed in the service while the owner edited it, so
+    /// the form now shows it as it is.
+    public private(set) var changedWhileEditing = false
+    /// Whether the job's words came cut, so no form of them can be saved.
+    public private(set) var cannotEdit = false
 
     /// The form of the source whose store and act runner these are.
     public init(store: Store, acts: ActRunner?, navigation: Navigation) {
@@ -93,6 +102,36 @@ public enum JobsReviewCard {
         values.job = draft.replaces == nil ? nil : draft.job.id
     }
 
+    /// Fills the form in from the job to change, the first time it is read.
+    public func startEditing(_ job: Job) {
+        guard editing == nil else { return }
+        fill(from: job)
+    }
+
+    /// The job to change, as each read gives it. One with another mark
+    /// changed in the service: any draft of the job as it was is thrown away,
+    /// a card up for it is taken back, and the form shows the job as it is.
+    public func jobRead(_ job: Job) async {
+        guard let editing else { return startEditing(job) }
+        guard editing.jobHash != job.jobHash else { return }
+        await discardTheDraft()
+        // The card was for the job as it was: a prompt that is up is taken
+        // back, and a card waiting on its press is put away.
+        saving?.recordChanged()
+        saving?.cancel()
+        started = nil
+        changedWhileEditing = true
+        fill(from: job)
+    }
+
+    private func fill(from job: Job) {
+        editing = job
+        let filled = JobsFormValues(job)
+        cannotEdit = filled == nil
+        values = filled ?? JobsFormValues()
+        values.job = job.id
+    }
+
     /// "Draft its check": sends the form, and waits on the long work.
     public func draftItsCheck() async {
         guard let drafting, values.canDraft, started == nil, reopened == nil else { return }
@@ -102,11 +141,15 @@ public enum JobsReviewCard {
 
     /// "Set up": saves the draft as it is shown. The service answers with
     /// its confirmation, whose card the page draws.
+    /// A change is saved only when the draft replaces the job as the page
+    /// drew it.
     public func setUp() async {
-        guard let saving, case .review(let draft) = stage else { return }
+        guard let saving, case .review(let draft) = stage, isOfTheJobShown(draft) else { return }
         await saving.press(
             JobSaveParams(draft: draft.draft, draftHash: draft.draftHash),
-            stillAsShown: { [weak self] in self?.shownHash == draft.draftHash })
+            stillAsShown: { [weak self] in
+                self?.shownHash == draft.draftHash && self?.isOfTheJobShown(draft) == true
+            })
         openIfSaved()
     }
 
@@ -131,6 +174,12 @@ public enum JobsReviewCard {
     public func cancel() async {
         await discardTheDraft()
         navigation.openTop(.jobs)
+    }
+
+    /// Whether a draft is of the job the page drew: a new job for a new
+    /// one, or a change replacing the job with the mark drawn.
+    private func isOfTheJobShown(_ draft: JobDraft) -> Bool {
+        draft.replaces == editing?.jobHash
     }
 
     /// The draft the page shows now, by its hash.

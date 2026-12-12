@@ -13,7 +13,9 @@
     "minor": 0,
     "role": "service",
     "capabilities": [
+      "checks",
       "folders",
+      "job_edit",
       "jobs",
       "link",
       "models",

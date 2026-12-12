@@ -14,6 +14,7 @@ public enum JobsRoutes {
     public static let lines: [RouteLine] = [
         RouteLine(route: .jobs, screens: ["Jobs"], needs: ["jobs"]),
         RouteLine(route: .job, screens: ["Job", "JobFailed"], needs: ["jobs"]),
+        RouteLine(route: .jobEdit, screens: ["JobEdit"], needs: ["jobs", "job_edit"]),
         RouteLine(route: .jobCheck, screens: ["JobCheck"], needs: ["jobs", "checks"]),
         RouteLine(
             route: .jobForm, screens: ["JobForm", "JobFormReview"], needs: ["jobs", "job_edit"]),

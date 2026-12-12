@@ -146,3 +146,21 @@ private func line(_ line: JobsLine) -> String {
     #expect(facts.wrong.last?.outcome == JobsOutcome(.fail, "Missed"))
     #expect(facts.lead.text.hasPrefix("It caught 4 of 5 planted wrong answers"))
 }
+
+@MainActor @Test func theEditPictureFillsTheFormInFromTheJob() throws {
+    let frame = try screenFixture("JobEdit").pictureFrame()
+    let job = JobId(rawValue: "release-watch")
+    guard case .loaded(let answer) = frame.source.loader.state(Calls.jobGet, JobGetParams(job: job))
+    else {
+        Issue.record("The picture has no job")
+        return
+    }
+    let flow = JobsFormFlow(store: frame.source.store, acts: nil, navigation: frame.navigation)
+    flow.startEditing(answer.job)
+    #expect(flow.values.job == job)
+    #expect(flow.values.schedule == .every(minutes: 120))
+    #expect(flow.values.firstLookAddresses?.count == 3)
+    #expect(flow.values.mode == .auto)
+    #expect(!flow.cannotEdit)
+    #expect(frame.source.store.facts?.offers("job_edit") == true)
+}

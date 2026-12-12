@@ -11,17 +11,18 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The review of a drafted job.
+/// The review of a drafted job, new or a change.
 struct JobFormReviewView: View {
     let flow: JobsFormFlow
     let draft: JobDraft
     let context: ScreenContext
+    let words: JobReviewWords
 
     var body: some View {
         PlacePage(
-            JobFormReviewWords.title,
-            back: { BackLink(JobsWords.newJob) { Task { await flow.backToTheForm() } } },
-            lead: { Phrase(JobFormReviewWords.lead, .lead) }
+            words.title,
+            back: { BackLink(words.back) { Task { await flow.backToTheForm() } } },
+            lead: { Phrase(words.lead, .lead) }
         ) {
             JobFormPlantedView(planted: draft.planted.filter(\.wrong), wrong: true)
             JobFormPlantedView(planted: draft.planted.filter { !$0.wrong }, wrong: false)
@@ -58,19 +59,19 @@ struct JobFormReviewView: View {
         AskCard {
             Text(
                 JobsLineView.drawn(
-                    JobsLine(JobFormReviewWords.setUpTheJob)
+                    JobsLine(words.asks)
                         + JobsLine([.record(RecordText(draft.job.id.rawValue))]) + "?"))
         } exact: {
             JobsCardView(draft: draft, zone: context.zone)
         } why: {
-            Text(verbatim: JobFormReviewWords.why.text)
+            Text(verbatim: words.why.text)
         } actions: {
             FlowRow(spacing: 10) {
                 ActButton(JobFormReviewWords.backToTheForm, kind: .line, state: .ready) {
                     Task { await flow.backToTheForm() }
                 }
                 ActButton(
-                    JobFormReviewWords.setUp, kind: .ink,
+                    draft.level == .press ? words.saveByPress : words.save, kind: .ink,
                     state: flow.saving?.state == .sending ? .sending : .ready
                 ) {
                     Task { await flow.setUp() }
@@ -114,6 +115,33 @@ private struct JobFormPlantedView: View {
     }
 }
 
+/// The words of a review that differ between a new job and a change.
+struct JobReviewWords {
+    let title: AppWords
+    let back: AppWords
+    let lead: AppWords
+    /// The card's question, before the job's name.
+    let asks: AppWords
+    let why: AppWords
+    /// The saving button, when saving takes the stronger confirmation.
+    let save: AppWords
+    /// The saving button, when it takes only a press.
+    let saveByPress: AppWords
+
+    /// A new job's review.
+    static let newJob = JobReviewWords(
+        title: JobFormReviewWords.title, back: JobsWords.newJob, lead: JobFormReviewWords.lead,
+        asks: JobFormReviewWords.setUpTheJob, why: JobFormReviewWords.why,
+        save: JobFormReviewWords.setUp, saveByPress: JobFormReviewWords.setUpByPress)
+
+    /// A change's review.
+    static let change = JobReviewWords(
+        title: JobFormReviewWords.changeTitle, back: JobFormReviewWords.backToTheForm,
+        lead: JobFormReviewWords.changeLead, asks: JobFormReviewWords.changeTheJob,
+        why: JobFormReviewWords.changeWhy, save: JobFormReviewWords.save,
+        saveByPress: JobFormReviewWords.saveByPress)
+}
+
 /// The review's own words.
 enum JobFormReviewWords {
     static let title: AppWords = "Read its check"
@@ -130,4 +158,13 @@ enum JobFormReviewWords {
         "A job runs without you, so setting one up needs the stronger confirmation, whether it came from a chat or a form. You can pause or remove it at any time with a press."
     static let backToTheForm: AppWords = "Back to the form"
     static let setUp: AppWords = "Set up, with Touch ID"
+    static let setUpByPress: AppWords = "Set up"
+    static let changeTitle: AppWords = "Read the change"
+    static let changeLead: AppWords =
+        "Lamplighter drafted the job as it would be, and tried its check again on planted answers. Nothing changes until you save it."
+    static let changeTheJob: AppWords = "Change the job "
+    static let changeWhy: AppWords =
+        "A change to what a job does, when, what it reaches, where it replies or its limits takes the stronger confirmation. A change that only takes power away is a press."
+    static let save: AppWords = "Save, with Touch ID"
+    static let saveByPress: AppWords = "Save"
 }
