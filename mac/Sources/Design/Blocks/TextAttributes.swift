@@ -22,28 +22,32 @@ extension TextRole {
     }
 }
 
+extension TextRole {
+    /// The same role in the heavier weight of its typeface, as a formatted
+    /// reply's bold words are set: semibold for the interface's typeface,
+    /// medium for the mono.
+    public var heavier: TextRole {
+        let weight: Weight = style.family == .mono ? .medium : .semibold
+        return TextRole(
+            TextStyle(
+                family: style.family, weight: weight, size: style.size,
+                lineHeight: style.lineHeight, tracking: style.tracking),
+            colour, night: nightColour, oneLine: oneLine, heading: heading)
+    }
+}
+
 extension NSAttributedString {
-    /// The same text in the bold of its typefaces, as a formatted reply's
-    /// bold words are set.
-    public func inBold() -> NSAttributedString {
-        withTrait(.boldFontMask)
-    }
-
-    /// The same text in the italic of its typefaces, as a formatted reply's
-    /// italic words are set.
-    public func inItalic() -> NSAttributedString {
-        withTrait(.italicFontMask)
-    }
-
-    private func withTrait(_ trait: NSFontTraitMask) -> NSAttributedString {
+    /// The same text slanted, as a formatted reply's italic words are set.
+    /// The carried typefaces have no italic face, so the slant is drawn.
+    public func slanted() -> NSAttributedString {
         let changed = NSMutableAttributedString(attributedString: self)
-        enumerateAttribute(.font, in: NSRange(location: 0, length: length)) { value, range, _ in
-            guard let font = value as? NSFont else { return }
-            changed.addAttribute(
-                .font, value: NSFontManager.shared.convert(font, toHaveTrait: trait), range: range)
-        }
+        changed.addAttribute(
+            .obliqueness, value: Self.slant, range: NSRange(location: 0, length: length))
         return changed
     }
+
+    /// How far the slant leans, as AppKit measures it.
+    private static let slant = 0.16
 }
 
 /// The look of a mark inside a text: a small amber box around the name of a

@@ -110,9 +110,9 @@ private struct ReplyTable: View {
 }
 
 extension ShownText {
-    /// Lines of runs, one under another, each run in its look: bold and
-    /// italic change the role's typeface, and inline code and an address are
-    /// set in the mono. An unseen character keeps its mark whatever the look.
+    /// Lines of runs, one under another, each run in its look: bold sets it
+    /// heavier, italic slants it, and inline code and an address are set in
+    /// the mono.
     init(lines: [InlineText], role: TextRole) {
         let drawn = NSMutableAttributedString()
         for (number, line) in lines.enumerated() {
@@ -126,10 +126,11 @@ extension ShownText {
 
     private static func run(_ span: Span, role: TextRole) -> NSAttributedString {
         let mono = span.style.contains(.code) || span.style.contains(.address)
-        var run = ShownText([span.piece], role: mono ? role.inMono : role).drawn
-        guard case .shown = span.piece else { return run }
-        if span.style.contains(.bold) { run = run.inBold() }
-        if span.style.contains(.italic) { run = run.inItalic() }
-        return run
+        var look = mono ? role.inMono : role
+        // An unseen character keeps its mark whatever the look around it.
+        guard case .shown = span.piece else { return ShownText([span.piece], role: look).drawn }
+        if span.style.contains(.bold) { look = look.heavier }
+        let run = ShownText([span.piece], role: look).drawn
+        return span.style.contains(.italic) ? run.slanted() : run
     }
 }

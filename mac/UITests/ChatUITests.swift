@@ -41,14 +41,19 @@ final class ChatUITests: XCTestCase {
         picture.lifetime = .keepAlways
         add(picture)
 
-        // The chat's page is audited here: what lies beside it, the side
-        // menu, is left to that menu's own audit. Contrast is left to the
-        // Design tests' contrast check, which reads the colours the page
-        // draws; the audit judges contrast from smoothed pixels.
-        let page = message.frame.minX - 60
+        // The chat's page is audited here: an element counts when it lies
+        // within the page, right of the side menu. What holds the page, such
+        // as the window and the menu bar, is left to the shell's audits, and
+        // the side menu to its own. Contrast is left to the Design tests'
+        // contrast check, which reads the colours the page draws; the audit
+        // judges contrast from smoothed pixels.
+        let window = app.windows.firstMatch.frame
+        let left = message.frame.minX - 60
+        let page = CGRect(
+            x: left, y: window.minY, width: window.maxX - left, height: window.height)
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
             guard let element = issue.element else { return false }
-            return element.frame.midX < page
+            return !page.contains(element.frame)
         }
     }
 }
