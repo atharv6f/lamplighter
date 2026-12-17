@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.marks import every_mark
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_records import StatusGetParams, StatusGetReturns
 
@@ -10,7 +11,7 @@ from lamplighter.ports.owner_records import StatusGetParams, StatusGetReturns
 async def status_get(
     context: LinkContext, params: StatusGetParams
 ) -> StatusGetReturns | Failure:
-    """Give the status now, and the place in the log it was read at."""
+    """Give the status now, every collection's mark, and the place read at."""
     # Taken before the status is read, so a client that applies every
     # change after it misses none that the status left out.
     at_pos = await context.log.head()
@@ -19,8 +20,10 @@ async def status_get(
     status = await context.status()
     if isinstance(status, Failure):
         return status
-    # No collection has a mark yet, so none is named.
-    return StatusGetReturns(status=status, revs={}, at_pos=at_pos)
+    revs = await every_mark(context)
+    if isinstance(revs, Failure):
+        return revs
+    return StatusGetReturns(status=status, revs=revs, at_pos=at_pos)
 
 
 READS: Mapping[str, ReadHandler] = {"status.get": status_get}
