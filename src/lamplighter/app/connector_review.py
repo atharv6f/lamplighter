@@ -9,13 +9,11 @@ the cursor, hide a line or look like the question.
 """
 
 import asyncio
-import hashlib
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-from lamplighter.adapters import replace_flushed
 from lamplighter.adapters.mcp import LiveTools, ServerLink
 from lamplighter.adapters.mcp_wire import MODERN, SessionFailure
 from lamplighter.app.connector_approval import (
@@ -31,6 +29,7 @@ from lamplighter.app.connector_file import (
     mapping_bytes,
     read_mapping,
 )
+from lamplighter.app.connector_save import rows_new_since, save_approval
 from lamplighter.core import CLASS_WORDS, escaped
 from lamplighter.ports import (
     Clock,
@@ -44,7 +43,6 @@ from lamplighter.ports import (
     ServerTransport,
     SignIn,
     UndoRule,
-    definition_hash,
     saved_json,
     utc_text,
 )
@@ -94,15 +92,33 @@ async def review_command(server: str, parts: ReviewParts) -> int:
         return 1
     mapping, record, live, definitions = checked
     old = _old_copy(parts.store_dir, server)
+    new_rows = rows_new_since(old, mapping, parts.limits)
     for line in review_lines(mapping, record, text, old, live, definitions):
         parts.say(line)
+    if new_rows:
+        parts.say("")
+        parts.say(new_rows_line(new_rows))
     parts.say(f"Type yes to approve {server}, or anything else to leave it.")
     if parts.ask().strip() != YES:
         parts.say(NOTHING)
         return 1
-    _write_copy(server, text, live.revision, definitions, parts)
+    approved_at = utc_text(parts.clock.now())
+    unsaved = save_approval(
+        parts.store_dir, server, text, live.revision, definitions, approved_at, new_rows
+    )
+    if unsaved is not None:
+        parts.say(f"{unsaved}. {NOTHING}")
+        return 1
     parts.say(f"{server} is approved. The service uses it after its next start.")
     return 0
+
+
+def new_rows_line(new_rows: frozenset[str]) -> str:
+    """Give the line that names the rows an approval saves off."""
+    return (
+        "New since the copy you approved, so saved off until you switch it on"
+        f" in the Mac app: {', '.join(sorted(new_rows))}."
+    )
 
 
 type Checked = tuple[MappingFile, ConnectorServer, LiveTools, dict[str, JsonObject]]
@@ -437,27 +453,3 @@ def _says_read_only(hints: object) -> bool:
 
 def _json_line(value: object) -> str:
     return escaped(saved_json(cast(Any, value)))
-
-
-def _write_copy(
-    server: str,
-    text: bytes,
-    revision: str,
-    definitions: Mapping[str, JsonObject],
-    parts: ReviewParts,
-) -> None:
-    copy = {
-        "v": 1,
-        "server": server,
-        "file_sha256": hashlib.sha256(text).hexdigest(),
-        "approved_at": utc_text(parts.clock.now()),
-        "revision": revision,
-        "file_text": text.decode("utf-8"),
-        "definitions": dict(definitions),
-        "hashes": {name: definition_hash(tool) for name, tool in definitions.items()},
-    }
-    path = copy_path(parts.store_dir, server)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # The rename inside is the yes taking effect: a kill before it leaves
-    # the old copy, and after it the new one, read whole or not at all.
-    replace_flushed(path, saved_json(cast(Any, copy)).encode("utf-8"))

@@ -1,11 +1,12 @@
 """What the capability `connectors` is given: your folder, the store, the sign-ins."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from lamplighter.adapters.broker import SignInWritten
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.connector_review import LinkFor
 from lamplighter.app.link.own_parts import WireSources
@@ -14,6 +15,14 @@ from lamplighter.ports import CredentialBroker, Failure, JsonObject
 
 class FolderBroker(CredentialBroker, Protocol):
     """The sign-ins of every server of your folder, as its files are now."""
+
+    async def sign_out(self, server: str) -> SignInWritten | Failure:
+        """Remove the sign-in of a server whose file reads, and end its grant."""
+        ...
+
+    async def sign_out_unread(self, server: str) -> SignInWritten | Failure:
+        """Remove the sign-in of a server whose file does not read."""
+        ...
 
     async def saved_end(self, server: str) -> datetime | None | Failure:
         """Give when the server's saved sign-in ends, None for no end, or why not.
@@ -95,7 +104,9 @@ class ConnectorParts:
 
     `live` holds each server's live tools as `connector.get` last read
     them, until its next read: an approval writes what was shown, never
-    what the server says later.
+    what the server says later. `changed()` builds the service's
+    connectors again after an act changed one, for the runs that start
+    from then on.
     """
 
     own_dir: str
@@ -103,18 +114,29 @@ class ConnectorParts:
     sources: ConnectorSources
     ends: SignInEnds
     live: dict[str, LiveRead]
+    changed: Callable[[], Awaitable[None]]
 
 
 def wire_connectors(sources: WireSources) -> ConnectorParts | None:
-    """Give the parts on the sources `app/main.py` built, or None with none."""
+    """Give the parts on the sources `app/main.py` built, or None with none.
+
+    The reader gets them too, with no service to build again: it refuses
+    every act.
+    """
     built = sources.built.find(ConnectorSources)
     if built is None:
         return None
-    config = sources.config
+    config, service = sources.config, sources.service
     return ConnectorParts(
         config.context.own_dir,
         config.store.dir,
         built,
         SignInEnds(built.brokers),
         {},
+        _nothing_built if service is None else service.connectors_changed,
     )
+
+
+async def _nothing_built() -> None:
+    # The reader has no connectors to build.
+    return None

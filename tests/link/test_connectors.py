@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import FakeBroker
+from lamplighter.adapters.broker import SignInWritten
 from lamplighter.adapters.mcp_wire import MODERN
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_switches import write_switched_off
@@ -51,6 +52,21 @@ class EndsBroker(FakeBroker):
         self.ends: dict[str, datetime | None | Failure] = {"notes": ENDS}
         self.reads = 0
         self.opened = 0
+        self.signed_out: list[str] = []
+        self.refusal: Failure | None = None
+
+    async def sign_out(self, server: str) -> SignInWritten | Failure:
+        return self._removed(f"read {server}")
+
+    async def sign_out_unread(self, server: str) -> SignInWritten | Failure:
+        return self._removed(f"unread {server}")
+
+    def _removed(self, what: str) -> SignInWritten | Failure:
+        self.signed_out.append(what)
+        if self.refusal is not None:
+            return self.refusal
+        self.ends.pop(what.split()[1], None)
+        return SignInWritten(note=None)
 
     async def saved_end(self, server: str) -> datetime | None | Failure:
         self.reads += 1
@@ -68,6 +84,7 @@ class Bench:
     broker: EndsBroker
     link: Linked
     parts: ConnectorParts
+    rebuilt: list[str]
 
     def listed(self) -> list[Connector]:
         found = run(connector_list(self.link.context, ConnectorListParams()))
@@ -92,22 +109,31 @@ class Bench:
         return {tool.name: tool.change for tool in self.got().tools}
 
 
-@pytest.fixture
-def bench(tmp_path: Path) -> Bench:
+def made_bench(tmp_path: Path) -> Bench:
+    """Give the notes server in your folder, with no copy, and a link reading it."""
     review = Review(tmp_path)
     broker = EndsBroker()
+    rebuilt: list[str] = []
 
     @asynccontextmanager
     async def brokers() -> AsyncGenerator[FolderBroker]:
         broker.opened += 1
         yield broker
 
+    async def changed() -> None:
+        rebuilt.append("built again")
+
     sources = ConnectorSources(brokers, review.link_for, review.limits)
     parts = ConnectorParts(
-        str(review.own), str(review.store), sources, SignInEnds(brokers), {}
+        str(review.own), str(review.store), sources, SignInEnds(brokers), {}, changed
     )
     link = linked(tmp_path / "link", FakeClock(), parts)
-    return Bench(review, broker, link, parts)
+    return Bench(review, broker, link, parts, rebuilt)
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Bench:
+    return made_bench(tmp_path)
 
 
 def test_a_server_with_no_copy_is_not_approved(bench: Bench) -> None:

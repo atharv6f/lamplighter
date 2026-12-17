@@ -27,17 +27,21 @@ from lamplighter.app.connector_approval import (
     read_copy,
 )
 from lamplighter.app.connector_file import (
+    SERVER_NAME,
     FileLimits,
     MappedRow,
     MappingFile,
     mapping_bytes,
     read_mapping,
+    server_names,
 )
+from lamplighter.app.connector_save import rows_before
 from lamplighter.app.connector_switches import read_switched_off
-from lamplighter.core import CLASS_WORDS
+from lamplighter.core import CLASS_WORDS, escaped
 from lamplighter.core.link import marked
 from lamplighter.ports import Failure, JsonObject, canonical_json, utc_text
 from lamplighter.ports import definition_hash as tool_hash
+from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     Connector,
     ConnectorState,
@@ -80,6 +84,15 @@ def server_files(
     return ServerFiles(
         server, found[0], found[1], _copy(store_dir, server), _off(store_dir, server)
     )
+
+
+def named_files(
+    own_dir: str, store_dir: str, server: str, limits: FileLimits
+) -> ServerFiles | Refusal:
+    """Read the files of the server a call names, or refuse a name no file has."""
+    if SERVER_NAME.fullmatch(server) is None or server not in server_names(own_dir):
+        return refusal("no_such", f"No connector is named {escaped(server)}.")
+    return server_files(own_dir, store_dir, server, limits)
 
 
 def connector_state(
@@ -156,7 +169,7 @@ def tool_records(
     if not isinstance(mapping, MappingFile):
         return ()
     copy = files.copy if isinstance(files.copy, ApprovedCopy) else None
-    before = _rows_before(copy, limits)
+    before = rows_before(files.copy, limits)
     now = copy_definitions(files) if live is None else live
     off: frozenset[str] = frozenset() if isinstance(files.off, str) else files.off
     return tuple(
@@ -182,7 +195,7 @@ def _tool(
         can_undo=row.undo is not None,
         on=row.model_name not in off,
         change=change,
-        allows=marked(_allows(row), "harness"),
+        allows=marked(allows_line(row), "harness"),
         description=marked(said, "outside"),
         approved_description=None
         if was is None or was == said
@@ -210,19 +223,8 @@ def _change(
     return "same"
 
 
-def _rows_before(
-    copy: ApprovedCopy | None, limits: FileLimits
-) -> Mapping[str, MappedRow] | None:
-    # The rows of the file you approved, read as your file is read now.
-    if copy is None:
-        return None
-    mapping = read_mapping(copy.server, copy.file_text.encode("utf-8"), limits)
-    if isinstance(mapping, str):
-        return None
-    return {row.model_name: row for row in mapping.rows}
-
-
-def _allows(row: MappedRow) -> str:
+def allows_line(row: MappedRow) -> str:
+    """Give what having the row on allows, in the harness's own words."""
     seen = "seen by others" if row.seen_by_others else "not seen by others"
     undo = (
         "your file gives a way to put it back" if row.undo else "nothing puts it back"

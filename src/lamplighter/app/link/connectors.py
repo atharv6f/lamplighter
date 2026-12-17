@@ -23,14 +23,14 @@ from lamplighter.app.link.connector_shown import (
     connector_record,
     connector_state,
     copy_definitions,
+    named_files,
     server_files,
     tool_records,
 )
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.wire_connectors import ConnectorParts, LiveRead, SignInEnd
-from lamplighter.core import escaped
 from lamplighter.ports import Failure, canonical_json
-from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     Connector,
     ConnectorGetParams,
@@ -80,13 +80,12 @@ async def connector_get(
     writes exactly what this answer showed.
     """
     parts = context.own.get(ConnectorParts)
-    server = params.server
-    if SERVER_NAME.fullmatch(server) is None or server not in server_names(
-        parts.own_dir
-    ):
-        return refusal("no_such", f"No connector is named {escaped(server)}.")
-    files = server_files(parts.own_dir, parts.store_dir, server, parts.sources.limits)
-    end = (await _ends(parts, [files])).get(server)
+    files = named_files(
+        parts.own_dir, parts.store_dir, params.server, parts.sources.limits
+    )
+    if isinstance(files, Refusal):
+        return files
+    end = (await _ends(parts, [files])).get(files.server)
     state = connector_state(files, end, context.clock.now())
     read = await _read_live(parts, files)
     if isinstance(read, NotListed):

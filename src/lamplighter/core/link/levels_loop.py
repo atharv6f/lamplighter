@@ -15,7 +15,7 @@ from lamplighter.ports.owner_records import ConfirmLevel
 
 
 def switched_on_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a switch that lets the loop act alone: on is strong, off is done."""
+    """Class a switch that lets the service act alone: on is strong, off is done."""
     del facts
     return "strong" if difference.after is True else "none"
 

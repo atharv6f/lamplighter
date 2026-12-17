@@ -11,6 +11,7 @@ from lamplighter.app.link import (
     candidate_moves,
     candidate_try,
     candidates,
+    connector_acts,
     connectors,
     delivery,
     improvement,
@@ -43,6 +44,7 @@ READS: Mapping[str, ReadHandler] = {
 ACTS: Mapping[str, ActRow] = {
     **candidate_moves.ACTS,
     **candidate_try.ACTS,
+    **connector_acts.ACTS,
     **delivery.ACTS,
     **improvement.ACTS,
     **modes.ACTS,
