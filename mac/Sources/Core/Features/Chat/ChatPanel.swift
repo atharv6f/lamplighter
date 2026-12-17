@@ -37,8 +37,8 @@ public enum ChatPanelPlace: Sendable, Equatable {
 /// panels.
 public func chatSession(of route: Route) -> SessionId? {
     switch route {
-    case .chat(let session), .runDetails(let session, _), .runStep(let session, _, _),
-        .undoPlan(let session, _), .runChanges(let session, _):
+    case .chat(let session), .chatAround(let session, _), .runDetails(let session, _),
+        .runStep(let session, _, _), .undoPlan(let session, _), .runChanges(let session, _):
         session
     default: nil
     }
@@ -146,7 +146,7 @@ extension Navigation {
     /// place, so "Back" still leads to that page.
     public func closeChatPanel(of session: SessionId) {
         dropChatPanels()
-        if current != .chat(session) { open(.chat(session)) }
+        if chatSession(of: current) != session { open(.chat(session)) }
     }
 
     private func dropChatPanels() {

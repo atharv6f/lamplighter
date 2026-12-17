@@ -83,6 +83,9 @@ public enum ChatWords {
     public static func undoThe(_ count: Int) -> AppWords { "Undo the \(countWords(count))" }
     /// Takes the controls away. Nothing is sent.
     public static let leaveIt: AppWords = "Leave it"
+    /// Leaves a stretch read around a search hit for the chat's newest
+    /// items.
+    public static let goToNewest: AppWords = "Go to the newest"
     /// What "Carry on" sends, as the owner's own message.
     public static let carryOnMessage: AppWords = "Carry on."
     /// The controls under a run that stopped at the day's cap.

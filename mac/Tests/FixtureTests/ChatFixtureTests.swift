@@ -224,3 +224,24 @@ private struct FixtureNotAChat: Error {}
     #expect(line.differs)
     #expect(line.facts.first?.standsOut == true)
 }
+
+@MainActor @Test func aSearchHitOpensTheStretchAroundItWithTheNewestLeftOut() throws {
+    let fixture = try Fixture(
+        contentsOf: screensFolder.appendingPathComponent("Chat.around.json"))
+    let frame = fixture.pictureFrame()
+    guard case .chatAround(let session, let item) = frame.navigation.current else {
+        Issue.record("Chat.around is not a stretch")
+        return
+    }
+    let open = OpenChat(session: session, source: frame.source, acts: nil)
+    guard case .shown(let state) = open.stretch(around: item) else {
+        Issue.record("Chat.around does not draw its stretch")
+        return
+    }
+    #expect(
+        state.rows.map(\.id) == [
+            "message:itm_made_up_o0", "reply:itm_made_up_o0r", "run:run_made_up_00",
+            "message:itm_made_up_o1", "reply:itm_made_up_o3", "run:run_made_up_0",
+        ])
+    #expect(state.stretch?.found == "message:itm_made_up_o1")
+}
