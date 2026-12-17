@@ -31,13 +31,35 @@ public enum ActivityDrawer: Sendable, Equatable {
 }
 
 /// The drawer to draw, while the board still has what it is about. Once a
-/// due time ran or was skipped the board moves it, and the drawer closes.
+/// due time ran the board no longer lists it, and the drawer closes. A time
+/// the owner skipped stays in Up next, so its drawer stays.
 public func activityDrawer(_ opened: ActivityOpened, on board: ActivityBoardReturns)
     -> ActivityDrawer?
 {
     switch opened {
     case .upNext(let job, let at):
         board.upNext.first { $0.job.job == job && $0.at.date == at.date }.map { .upNext($0) }
+    }
+}
+
+/// The drawer to draw now. While the board is read again, or could not be
+/// read, `board` is nil, and the drawer drawn last stays if it is still the
+/// one open, so an act on its way keeps its card and can say a refusal.
+public func activityDrawerShown(
+    _ opened: ActivityOpened?, on board: ActivityBoardReturns?, last: ActivityDrawer?
+) -> ActivityDrawer? {
+    guard let opened else { return nil }
+    guard let board else { return last.flatMap { $0.isOpen(opened) ? $0 : nil } }
+    return activityDrawer(opened, on: board)
+}
+
+extension ActivityDrawer {
+    /// Whether this is the drawer of what the board has open.
+    func isOpen(_ opened: ActivityOpened) -> Bool {
+        switch (self, opened) {
+        case (.upNext(let due), .upNext(let job, let at)):
+            due.job.job == job && due.at.date == at.date
+        }
     }
 }
 
