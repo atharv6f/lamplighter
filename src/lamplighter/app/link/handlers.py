@@ -17,6 +17,7 @@ from lamplighter.app.link import (
     run_record,
     sessions,
     settings,
+    undo,
 )
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import AttentionSource, MarkOf, ReadHandler
@@ -32,6 +33,7 @@ READS: Mapping[str, ReadHandler] = {
     **run_record.READS,
     **sessions.READS,
     **settings.READS,
+    **undo.READS,
 }
 
 ACTS: Mapping[str, ActRow] = {
@@ -41,6 +43,7 @@ ACTS: Mapping[str, ActRow] = {
     **operations.ACTS,
     **sessions.ACTS,
     **settings.ACTS,
+    **undo.ACTS,
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {

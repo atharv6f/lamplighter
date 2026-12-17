@@ -350,7 +350,13 @@ from lamplighter.core.tool_descriptions import described
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.core.typed_answer import typed_answer
-from lamplighter.core.undo_offer import cut_off_finished, undo_offered, undone_at_yes
+from lamplighter.core.undo_offer import (
+    cut_off_finished,
+    undo_offered,
+    undo_planned,
+    undone_as_planned,
+    undone_at_yes,
+)
 from lamplighter.core.undo_plan import UndoPlan, UndoScope
 from lamplighter.core.undo_saved import plan_hash
 from lamplighter.core.undo_step import UndoDeps, undo_deps
@@ -584,6 +590,8 @@ __all__ = [
     "plan_text",
     "undo_deps",
     "undo_offered",
+    "undo_planned",
+    "undone_as_planned",
     "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",

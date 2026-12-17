@@ -10,8 +10,11 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
+from lamplighter.app.link.shown_plans import ShownPlans
+from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.core.day_tally import DailyCaps
 from tests.loop_kit import Loop
 from tests.owner_link.no_folders import folder_parts
@@ -36,6 +39,12 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     # No work folder on the tests' link, so no path of a change is known.
     lambda loop: RunRecordParts(
         effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()
+    ),
+    # No lane runs on the tests' link, so work runs at once.
+    lambda loop: QuietLanes(workers=lambda: None, working=tuple, clock=loop.clock),
+    # No work folder either, so no undo can be worked out.
+    lambda loop: UndoParts(
+        service=lambda: None, own=None, shown=ShownPlans(loop.clock)
     ),
 )
 

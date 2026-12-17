@@ -13,7 +13,9 @@ lock:
    forbids.
 3. Ask the handler for its plan: what the act would change, and the mark
    of the state it read. A handler that finds the act's end state already
-   holds says so, and only the request is saved, with its result.
+   holds says so, and only the request is saved, with its result. An act
+   that must not run beside a turn first waits for both lanes, and holds
+   them until its change in 6 is made.
 4. Check the mark the client passed back against that state.
 5. Work out how much a yes takes. Make a challenge, or check the one the
    client confirmed and use it.
@@ -30,10 +32,12 @@ import asyncio
 import dataclasses
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Protocol, cast
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.long_work import Work
+from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.core.link import (
     ChallengeAsk,
     Challenges,
@@ -222,12 +226,16 @@ class ActRow:
     and gives the answer. It runs after a saved refusal too, given the
     refusal's wire form under `refusal`, and what it gives is dropped: the
     client gets the saved refusal. `on_repeat` answers a repeat in place
-    of the saved result.
+    of the saved result. `quiet_lanes` holds both lanes from the plan to
+    the change, for an act that must not run beside a turn: it waits for
+    a turn going on, and is refused with `work_going_on` with nothing
+    saved when the turn goes on too long.
     """
 
     handler: ActHandler | Prepared
     after_save: AfterSave | None = None
     on_repeat: AfterSave | None = None
+    quiet_lanes: bool = False
 
 
 class _ActParams(Protocol):
@@ -295,7 +303,9 @@ class ActRunner:
         if isinstance(handler, Refusal | Failure):
             return handler
         async with self._parts.lock:
-            outcome = await self._under_lock(call, handler, asked, client, args_hash)
+            outcome = await self._under_lock(
+                call, row, handler, asked, client, args_hash
+            )
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
         if isinstance(outcome, _RefusalSaved):
@@ -340,6 +350,7 @@ class ActRunner:
     async def _under_lock(
         self,
         call: str,
+        row: ActRow,
         handler: ActHandler,
         asked: _ActParams,
         client: str,
@@ -349,11 +360,12 @@ class ActRunner:
         found = await self._parts.acts.find(asked.request_id)
         if found is not None:
             return found
-        return await self._first_time(call, handler, asked, client, args_hash)
+        return await self._first_time(call, row, handler, asked, client, args_hash)
 
     async def _first_time(
         self,
         call: str,
+        row: ActRow,
         handler: ActHandler,
         asked: _ActParams,
         client: str,
@@ -362,6 +374,20 @@ class ActRunner:
         refused = self._state_refusal(call)
         if refused is not None:
             return refused
+        done = partial(self._planned_and_done, call, handler, asked, client, args_hash)
+        if not row.quiet_lanes:
+            return await done()
+        lanes = self._context.own.get(QuietLanes)
+        return await lanes.held(self._context, done)
+
+    async def _planned_and_done(
+        self,
+        call: str,
+        handler: ActHandler,
+        asked: _ActParams,
+        client: str,
+        args_hash: str,
+    ) -> "_Answered | _RefusalSaved | Refusal | Failure":
         plan = await handler(self._context, asked, client)
         if isinstance(plan, Unchanged):
             return await self._unchanged(call, plan, asked, args_hash)

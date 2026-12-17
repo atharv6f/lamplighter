@@ -27,16 +27,19 @@ def wire_run_record(sources: WireSources) -> RunRecordParts:
     return RunRecordParts(
         effects=effects,
         blobs=blobs,
-        undoer=_undoer(sources, blobs),
+        undoer=work_folder_undoer(sources, blobs),
         # Claude models never give their thinking itself: the text of a
         # thinking block is a summary, or empty.
         summarized_by=frozenset({ANTHROPIC}),
     )
 
 
-def _undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:
-    # A work folder that cannot be opened leaves the paths of each change
-    # unknown, and the rest of the record is still served.
+def work_folder_undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:
+    """Give an undoer on the work folder, or None when it cannot be opened.
+
+    The folder's handle is held for as long as the process runs. A folder
+    that cannot be opened is logged, and what needs it says it is not known.
+    """
     work_dir = sources.config.tools.work_dir
     try:
         folder = open_work_folder(work_dir)

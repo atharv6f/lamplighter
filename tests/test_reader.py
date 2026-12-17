@@ -31,6 +31,8 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
     SOCKET_FAILED,
@@ -440,3 +442,39 @@ def test_the_reader_wires_the_folders_on_its_store(
     assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
     [context] = contexts
     assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)
+
+
+def test_the_reader_works_an_undo_out_on_its_own_parts_with_no_lane(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    # Not in the settings file's folder, which a work folder may not be.
+    work = short_tmp / "work"
+    work.mkdir()
+    text = Path(path).read_text()
+    Path(path).write_text(text.replace('"~/lamplighter-work"', f'"{work}"'))
+    contexts: list[LinkContext] = []
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    monkeypatch.setattr(reader_module, "LinkService", linked)
+
+    async def hello_only(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+        finally:
+            await link.close()
+
+    assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
+    [context] = contexts
+    undo = context.own.get(UndoParts)
+    # No service carries an undo out here, so a plan is the reader's own.
+    assert undo.service() is None
+    assert undo.own is not None and undo.planner() is undo.own
+    assert context.own.get(QuietLanes).workers() is None

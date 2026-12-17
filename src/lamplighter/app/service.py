@@ -316,7 +316,10 @@ class RunningService:
     config in use are made after the link is built, and made again later,
     so each is given as a function that gives it as it is now: `workers`
     gives None in safe mode and before they are made. `wake_lanes` wakes
-    the sender and the workers, as a message saved for them does.
+    the sender and the workers, as a message saved for them does. `undo`
+    gives what the service's undo works with, made with the workers, so
+    None in safe mode, before they are made, and when its tools cannot
+    put files back.
     """
 
     parts: ServiceParts
@@ -335,6 +338,7 @@ class RunningService:
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
     wake_lanes: Callable[[], None]
+    undo: Callable[[], UndoDeps | None]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -710,6 +714,7 @@ class _Service:
             coding=lambda: self._coding,
             connectors=self._chat_connectors,
             wake_lanes=self._woken,
+            undo=lambda: self._undo,
         )
 
     async def _owner_link_service(self, safe: bool) -> LinkService | Failure:
