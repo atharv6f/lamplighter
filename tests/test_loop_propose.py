@@ -80,8 +80,6 @@ USAGE = Usage(input_uncached=1_000, cache_read=200, cache_write=0, output=500)
 COST = 14_040
 AT = "2026-11-29T10:00:00.000Z"
 VERSION = "0.0.0-made-up"
-# A made-up code revision, saved on the rows the loop writes.
-REVISION = "0" * 40
 
 
 def sha256(text: str) -> str:
@@ -923,16 +921,12 @@ def test_the_loops_models_read_the_key_from_the_store_given(tmp_path: Path) -> N
     bench = load_bench_settings(BENCH / "bench.toml", tmp_path / "home")
     assert not isinstance(bench, Failure)
     config = load_config(settings)
-    missing = loop_parts(
-        settings, bench_parts(bench, VERSION, FakeSecrets({})), REVISION
-    )
+    missing = loop_parts(settings, bench_parts(bench, VERSION, FakeSecrets({})))
     found = missing.models(config)
     assert isinstance(found, Failure)
     assert found.message.endswith(ADD_KEY)
     keyed = loop_parts(
-        settings,
-        bench_parts(bench, VERSION, FakeSecrets({KEY_NAME: "made-up-key"})),
-        REVISION,
+        settings, bench_parts(bench, VERSION, FakeSecrets({KEY_NAME: "made-up-key"}))
     )
     models = keyed.models(config)
     assert not isinstance(models, Failure)
@@ -954,7 +948,7 @@ def test_the_key_is_not_read_for_a_config_with_only_models_on_this_mac(
     settings = settings_file(tmp_path, text)
     bench = load_bench_settings(BENCH / "bench.toml", tmp_path / "home")
     assert not isinstance(bench, Failure)
-    parts = loop_parts(settings, bench_parts(bench, VERSION, NeverRead()), REVISION)
+    parts = loop_parts(settings, bench_parts(bench, VERSION, NeverRead()))
     models = parts.models(load_config(settings))
     assert not isinstance(models, Failure)
     assert set(models.clients) == {"local"}

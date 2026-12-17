@@ -1130,19 +1130,16 @@ def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    bench = bench_parts(settings, version, secrets)
-    parts = loop_parts(args.config, bench, code_revision(REPO_ROOT))
+    parts = loop_parts(args.config, bench_parts(settings, version, secrets))
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_built(settings: Path, secrets: SecretStore, revision: str) -> LoopBuilt:
+def loop_built(settings: Path, secrets: SecretStore) -> LoopBuilt:
     """Build what the improvement calls run the `loop` commands' work on.
 
     The bench's settings and Harbor's version are read at each call, as
     `lamplighter loop` reads them at each start, so a change of either is
-    taken up with no restart. `revision` is the code the service started
-    on, which its experiments must run at; it is not read again from the
-    checkout, as a mark is worked out at every tick.
+    taken up with no restart.
     """
 
     def loop() -> LoopParts | Failure:
@@ -1152,16 +1149,15 @@ def loop_built(settings: Path, secrets: SecretStore, revision: str) -> LoopBuilt
         version = harbor_version(BENCH / "harbor" / "uv.lock")
         if isinstance(version, Failure):
             return version
-        return loop_parts(settings, bench_parts(bench, version, secrets), revision)
+        return loop_parts(settings, bench_parts(bench, version, secrets))
 
     return LoopBuilt(loop)
 
 
-def loop_parts(settings: Path, bench: BenchParts, revision: str) -> LoopParts:
+def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
     """Build the `loop` commands on the ledgers, the store, the bench and terminal.
 
-    `settings` is the settings file the command was given, and `revision`
-    the code's, saved on each row. Nothing is made
+    `settings` is the settings file the command was given. Nothing is made
     in the store. The key is read from the bench's store of secrets only
     when a command builds a config's models, and only when one of them is
     on Anthropic's API, or when `loop try` runs the bench, which reads it
@@ -1200,7 +1196,7 @@ def loop_parts(settings: Path, bench: BenchParts, revision: str) -> LoopParts:
         bench=bench,
         clock=clock,
         ids=SystemIds(),
-        revision=revision,
+        revision=code_revision(REPO_ROOT),
         ask=_terminal_question if sys.stdin.isatty() else None,
         read_log=read_log,
         out=sys.stdout,
@@ -1276,8 +1272,7 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    loop = loop_built(settings, secrets, parts.code_revision)
-    wiring = LinkWiring(settings, WIRES, OwnParts([loop]))
+    wiring = LinkWiring(settings, WIRES, OwnParts([loop_built(settings, secrets)]))
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)

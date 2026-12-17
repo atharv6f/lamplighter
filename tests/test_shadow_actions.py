@@ -17,7 +17,7 @@ from tests.question_kit import Scene, acted, asks, put, scene_of, send, with_rul
 from tests.rollout_kit import gate_passed, in_share, report, withdrawn
 from tests.run_history import SESSION
 from tests.test_loop_promote import ready
-from tests.test_loop_propose import REVISION, VERSION
+from tests.test_loop_propose import VERSION
 from tests.test_loop_revert import Back
 from tests.test_loop_try import NeverRead
 from tests.test_shadow_run import note, rehearsed
@@ -264,7 +264,7 @@ def test_the_loop_reads_the_store_s_log_beside_the_service(tmp_path: Path) -> No
     bench = load_bench_settings(BENCH / "bench.toml", tmp_path / "home")
     assert not isinstance(bench, Failure)
     parts = loop_parts(
-        Path(settings(tmp_path)), bench_parts(bench, VERSION, NeverRead()), REVISION
+        Path(settings(tmp_path)), bench_parts(bench, VERSION, NeverRead())
     )
 
     async def read() -> Sequence[Event] | Failure:
