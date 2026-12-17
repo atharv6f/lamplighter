@@ -7,6 +7,8 @@ What a handler expects to fail, and what each becomes:
   copy itself was found.
 - The blob of the whole change cannot be looked for: a fault, as any
   store's failure.
+- A discard fails part way: `not_ready`, with the workspace's own words
+  and how far it went as the refusal's effect.
 """
 
 import hashlib
@@ -16,6 +18,7 @@ from lamplighter.app.copy_info import info_of
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.code_starts import code_carry_on, code_review, code_start
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
+from lamplighter.app.link.copy_discard import copy_discard
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
@@ -224,6 +227,8 @@ ACTS: Mapping[str, ActRow] = {
     "code.start": ActRow(handler=code_start),
     "code.review": ActRow(handler=code_review),
     "code.carry_on": ActRow(handler=code_carry_on),
+    # Both lanes are held, so no turn works in the copy as it goes.
+    "copy.discard": ActRow(handler=copy_discard, quiet_lanes=True),
 }
 
 READS: Mapping[str, ReadHandler] = {
