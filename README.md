@@ -188,6 +188,7 @@ Each job has an `id` that is never used again, a `brief`, and exactly one of `ti
 | `channel` | `telegram` | Where the reply goes: `phone` or `telegram` for Telegram, `mac` or `terminal` for this Mac |
 | `private` | false | Runs only on the model on this Mac. Needs `channel = "mac"` or `"terminal"` |
 | `permission_mode` | `auto` | The mode each of its runs starts in: `auto`, `ask` (asks before each change) or `read_only` (refuses every change) |
+| `telling` | `always` | Whether a run is pushed to your phone: `always`, or `news_or_problem` (a run that passed with nothing to look at again, of a job with no first look, stays on the Mac) |
 | `outside` | false | The brief holds text from outside, so the run starts as having read it |
 | `catch_up_hours` | 12 | How late a missed occurrence may still run |
 | `wait_hours` | 12 | How long a question of the run waits for your yes |

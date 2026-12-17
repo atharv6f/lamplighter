@@ -20,7 +20,7 @@ from zoneinfo import available_timezones
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
-from lamplighter.ports.owner_records import PermissionMode
+from lamplighter.ports.owner_records import PermissionMode, Telling
 from lamplighter.ports.value_rules import is_branch_name, is_job_id
 from lamplighter.ports.verdict import CLAIMS, is_check_name
 
@@ -36,6 +36,7 @@ _CHANNELS: Mapping[str, DeliverTo] = {
     "phone": "telegram",
 }
 _MODES: tuple[PermissionMode, ...] = ("auto", "ask", "read_only")
+_TELLINGS: tuple[Telling, ...] = ("always", "news_or_problem")
 
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MOST_BRIEF_CHARS = 4_000
@@ -97,6 +98,8 @@ class ScheduledJob:
     job works in, and `base` the branch its copy starts from, None for the
     repository's default branch. Both are None for a job that does not code.
     `permission_mode` is the mode each of its sessions starts in.
+    `telling` says whether a run that passed with nothing to look at again
+    is still pushed to you.
     """
 
     id: str
@@ -121,6 +124,7 @@ class ScheduledJob:
     code: str | None = None
     base: str | None = None
     permission_mode: PermissionMode = "auto"
+    telling: Telling = "always"
 
 
 # The keys a job's JSON text gained with checks. A text written before
@@ -132,7 +136,9 @@ _CHECK_DEFAULTS: dict[str, Any] = {
 }
 # The keys `job_json` leaves out of a job that has none of them, or has
 # their default.
-_LEFT_OUT_WHEN_EMPTY = frozenset({"connector_tools", "code", "base", "permission_mode"})
+_LEFT_OUT_WHEN_EMPTY = frozenset(
+    {"connector_tools", "code", "base", "permission_mode", "telling"}
+)
 # The keys of a job's JSON text: its fields, and the zone of its times.
 _JSON_KEYS = frozenset(field.name for field in dataclasses.fields(ScheduledJob)) | {
     "zone"
@@ -163,8 +169,8 @@ def job_json(job: ScheduledJob, zone: str) -> str:
     job's times are read in, so a row of the run ledger holds the whole job
     as it was when it was written. `connector_tools` is left out when there
     are none, `code` and `base` when the job does not code, and
-    `permission_mode` at its default, so such a job has the text and hash
-    it had before jobs could name them.
+    `permission_mode` and `telling` at their defaults, so such a job has
+    the text and hash it had before jobs could name them.
     """
     fields: dict[str, object] = {
         "id": job.id,
@@ -196,6 +202,8 @@ def job_json(job: ScheduledJob, zone: str) -> str:
         fields["base"] = job.base
     if job.permission_mode != "auto":
         fields["permission_mode"] = job.permission_mode
+    if job.telling != "always":
+        fields["telling"] = job.telling
     return canonical_json(fields)
 
 
@@ -384,6 +392,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         code=cast(str | None, item.get("code")),
         base=cast(str | None, item.get("base")),
         permission_mode=cast(PermissionMode, item.get("permission_mode", "auto")),
+        telling=cast(Telling, item.get("telling", "always")),
     )
 
 
@@ -492,6 +501,13 @@ def _check_mode(value: object, limits: JobLimits) -> str | None:
     if value in _MODES:
         return None
     return "permission_mode must be auto, ask or read_only"
+
+
+def _check_telling(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if value in _TELLINGS:
+        return None
+    return "telling must be always or news_or_problem"
 
 
 def _flag(key: str) -> _Check:
@@ -620,6 +636,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("wake_test", _check_wake_test),
     ("wake_on_change", _check_wake_urls),
     ("permission_mode", _check_mode),
+    ("telling", _check_telling),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "brief"})

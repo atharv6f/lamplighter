@@ -63,8 +63,7 @@ def job_record(
         repo=job.code,
         base=job.base,
         mode=job.permission_mode,
-        # Every run of a job is told to you.
-        telling="always",
+        telling=job.telling,
         next_due=None if due is None else utc_text(due),
     )
 

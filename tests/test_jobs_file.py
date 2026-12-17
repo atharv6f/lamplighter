@@ -324,6 +324,11 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "permission_mode must be auto, ask or read_only",
         ),
         (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'telling = "never"'),
+            'job "a"',
+            "telling must be always or news_or_problem",
+        ),
+        (
             (
                 'id = "a"',
                 'times = ["07:30"]',
@@ -895,9 +900,9 @@ def test_a_private_job_to_the_mac_reads() -> None:
     assert found.jobs[0].channel == "terminal"
 
 
-def test_a_job_s_mode_defaults_to_auto() -> None:
+def test_a_job_s_mode_and_telling_default_to_auto_and_always() -> None:
     job = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
-    assert job.permission_mode == "auto"
+    assert (job.permission_mode, job.telling) == ("auto", "always")
 
 
 def test_a_job_at_the_defaults_has_the_text_it_had_before_modes() -> None:
@@ -911,23 +916,27 @@ def test_a_job_at_the_defaults_has_the_text_it_had_before_modes() -> None:
             'brief = "x"',
             'permission_mode = "auto"',
             'channel = "phone"',
+            'telling = "always"',
         )
     ).jobs[0]
     assert job_json(named, "UTC") == job_json(bare, "UTC")
     assert "permission_mode" not in job_json(bare, "UTC")
+    assert "telling" not in job_json(bare, "UTC")
 
 
-def test_a_job_s_own_mode_is_in_its_text_and_read_back() -> None:
+def test_a_job_s_own_mode_and_telling_are_in_its_text_and_read_back() -> None:
     job = read(
         one_job(
             'id = "a"',
             'times = ["07:30"]',
             'brief = "x"',
             'permission_mode = "read_only"',
+            'telling = "news_or_problem"',
         )
     ).jobs[0]
     text = job_json(job, "UTC")
     assert json.loads(text)["permission_mode"] == "read_only"
+    assert json.loads(text)["telling"] == "news_or_problem"
     assert job_from_json(text) == (job, "UTC")
     bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
     assert job_hash(text) != job_hash(job_json(bare, "UTC"))
