@@ -1273,8 +1273,12 @@ def _service(
         config_readers(browsers),
     )
     wiring = LinkWiring(settings, WIRES)
-    # The memory test's runs scrub the secrets the service's own stores do.
-    probe = probe_parts(key, redaction, clock)
+    # The memory test's runs scrub the secrets the service's own stores do,
+    # and ask the models with the key held now, so a new key is used at once.
+    held_key = parts.held.key
+    probe = probe_parts(
+        lambda each: models_with_held_key(each, held_key, clock), redaction, clock
+    )
     parts = dataclasses.replace(parts, wiring=wiring, memory_probe=probe)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
@@ -1650,14 +1654,18 @@ def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
             results=args.out,
             budget_micro_dollars=round(args.budget_dollars * 1_000_000),
         )
-        parts = probe_parts(key, guarded(key), SystemClock())
+        clock = SystemClock()
+        models = functools.partial(build_models, key=key, clock=clock)
+        parts = probe_parts(models, guarded(key), clock)
         return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
 
 
-def probe_parts(key: Secret | None, redaction: Redaction, clock: Clock) -> ProbeParts:
-    """Build what a probe run is built from: new stores, the wall, the models.
+def probe_parts(
+    models: Callable[[Config], ModelSet], redaction: Redaction, clock: Clock
+) -> ProbeParts:
+    """Build what a probe run is built from: new stores, the wall, `models`.
 
     Each attempt's stores are a chat's, with each secret of `redaction`
     scrubbed from every value, and its web access is closed: a fetch
@@ -1677,7 +1685,7 @@ def probe_parts(key: Secret | None, redaction: Redaction, clock: Clock) -> Probe
         tooling=lambda config: builtin_tooling(
             config, clock, closed_web(), SharedWorkFolder(config.tools.work_dir)
         ),
-        models=lambda config: build_models(config, key, clock),
+        models=models,
         memory_at=FileMemoryStore,
         out=sys.stdout,
         errors=sys.stderr,
