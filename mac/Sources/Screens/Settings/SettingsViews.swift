@@ -27,7 +27,9 @@ enum SettingsViews {
     @MainActor static let parts: [PartViewLine] = []
 
     /// The pages built so far.
-    @MainActor private static let built: [ViewLine] = [SetGeneralPage.line, SetDeveloperPage.line]
+    @MainActor private static let built: [ViewLine] = [
+        SetGeneralPage.line, SetPhonePage.line, SetDeveloperPage.line,
+    ]
 }
 
 /// A settings page with nothing on it yet.

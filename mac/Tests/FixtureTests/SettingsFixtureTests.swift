@@ -22,6 +22,19 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json")).pictureFrame()
 }
 
+@MainActor @Test func thePhoneIsPairedAndSendsWhatNeedsTheOwner() throws {
+    let frame = try frame("SetPhone")
+    let loader = frame.source.loader
+    let state = setPhoneState(
+        SetPhoneInputs(
+            state: frame.state, phone: loader.state(Calls.phoneGet, .init()),
+            settings: loader.state(Calls.settingsGet, .init()), facts: frame.source.store.facts,
+            now: frame.now()),
+        presses: SetPhonePresses(acts: nil))
+    #expect(state.pairing == .paired)
+    #expect(state.sendsNotices == true)
+}
+
 @MainActor @Test func generalShowsTheOwnersZoneAndTheTwoSwitches() throws {
     let frame = try frame("SetGeneral")
     let services = frame.services
