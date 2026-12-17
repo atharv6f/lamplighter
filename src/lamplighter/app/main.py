@@ -224,6 +224,7 @@ from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
+from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
@@ -373,6 +374,7 @@ from lamplighter.ports import (
     Check,
     ChildStart,
     Clock,
+    Compensator,
     ConfirmRule,
     ConnectorServer,
     CopyWall,
@@ -1528,6 +1530,8 @@ def service_parts(
         configs=configs,
         place=place,
         reader=readers,
+        swap_connectors=connectors.swap,
+        connector_swaps=connectors.swaps,
     )
 
 
@@ -2088,7 +2092,7 @@ def copy_tooling(
 
 
 class ProcessConnectors:
-    """Your connectors, built once for the process and shared by every config's tools.
+    """Your connectors, shared by every config's tools, and built again on a change.
 
     A chat or the service builds the tools of each config a run takes. The
     first config built starts the links to your servers, and every later
@@ -2097,6 +2101,12 @@ class ProcessConnectors:
     over the sessions the runs used. Your servers come from your own
     folder, which is this Mac's and not a config's, so the first config's
     output cap is the one their files are read under.
+
+    `swap` reads your folder again after you approved, switched or signed
+    out of a connector, so the runs that start from then on are given the
+    new links with no restart. Each swap is one more generation. The old
+    links are closed at the swap; a run that began before it and calls
+    one again opens it again, and the end closes it with the rest.
 
     The broker reads each sign-in from the Keychain when a call needs it,
     and `on_new_secret` hears of each before it is sent.
@@ -2107,31 +2117,93 @@ class ProcessConnectors:
     ) -> None:
         self._secrets = secrets
         self._on_new_secret = on_new_secret
-        self._made: tuple[McpToolProvider | None, Connectors] | None = None
+        # The config the first tools were built on, whose limits a swap
+        # reads your files under too.
+        self._config: Config | None = None
+        self._now: _Generation | None = None
+        self._before: list[_Generation] = []
+        self._first_given = False
+        self._compensator = CurrentCompensator(self._compensator_now)
 
     def joined(self, config: Config, tooling: Tooling) -> Tooling:
         """Give `tooling` with the rows of every server that passed its checks."""
-        if self._made is None:
-            self._made = self._first(config)
-            provider, connectors = self._made
-        else:
-            provider, owned = self._made
-            # Only the first config's tools end the shared sessions, once,
-            # when the chat or the service ends.
-            connectors = dataclasses.replace(owned, close=_closed_by_the_first)
+        if self._now is None:
+            self._config = config
+            self._now = self._built(config)
+        connectors = self._given()
+        provider = self._now.provider
         if provider is None:
             return dataclasses.replace(tooling, connectors=connectors)
         return dataclasses.replace(
             tooling, tools=JoinedTools(tooling.tools, provider), connectors=connectors
         )
 
-    def _first(self, config: Config) -> tuple[McpToolProvider | None, Connectors]:
+    async def swap(self) -> Connectors | None:
+        """Build your connectors again from your folder.
+
+        It gives the connectors as the next tools built hold them, or None
+        when no tools were built yet: the first build reads the
+        folder as it is then.
+        """
+        if self._now is None or self._config is None:
+            return None
+        old = self._now
+        self._now = self._built(self._config)
+        self._before.append(old)
+        await old.close_links()
+        return self._given()
+
+    def swaps(self) -> int:
+        """Give how many times the connectors were built again."""
+        return len(self._before)
+
+    def _given(self) -> Connectors:
+        # The connectors as one config's tools hold them. Only the first
+        # tools given end the sessions of every generation, once, when the
+        # chat or the service ends; any tools kill every generation's.
+        assert self._now is not None
+        now = self._now.connectors
+        close = _closed_by_the_first if self._first_given else self._close_all
+        self._first_given = True
+        # Undo goes to the generation of the time it runs, as a run that
+        # began before a swap undoes over the links of now.
+        compensator = None if now.compensator is None else self._compensator
+        return dataclasses.replace(
+            now, close=close, kill=self._kill_all, compensator=compensator
+        )
+
+    def _compensator_now(self) -> Compensator | None:
+        return None if self._now is None else self._now.connectors.compensator
+
+    async def _close_all(self) -> None:
+        for generation in (*self._before, *(() if self._now is None else (self._now,))):
+            await generation.connectors.close()
+
+    def _kill_all(self) -> None:
+        for generation in (*self._before, *(() if self._now is None else (self._now,))):
+            generation.connectors.kill()
+
+    def _built(self, config: Config) -> "_Generation":
         ready = ready_servers(
             config.context.own_dir, config.store.dir, connector_limits(config)
         )
         if not ready.servers:
-            return None, Connectors(left_out=ready.left_out)
+            return _Generation(None, Connectors(left_out=ready.left_out), _no_links)
         return _connectors_of(config, self._secrets, self._on_new_secret, ready)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Generation:
+    # One build of your connectors: the tools on its links, what the tools
+    # hold of them, and the close of its links alone, which leaves the
+    # client of its sign-ins open for a run that still calls one.
+    provider: McpToolProvider | None
+    connectors: Connectors
+    close_links: Callable[[], Awaitable[None]]
+
+
+async def _no_links() -> None:
+    return None
 
 
 async def _closed_by_the_first() -> None:
@@ -2143,7 +2215,7 @@ def _connectors_of(
     secrets: SecretStore,
     on_new_secret: Callable[[Secret], None],
     ready: ReadyServers,
-) -> tuple[McpToolProvider, Connectors]:
+) -> _Generation:
     """Build the links of the ready servers, and the provider and compensator on them.
 
     Both share the links, so one server never runs as two processes.
@@ -2167,12 +2239,15 @@ def _connectors_of(
         for s in ready.servers
     }
 
-    async def close() -> None:
+    async def close_links() -> None:
         # Together, since each local program may take seconds to end.
+        async with asyncio.TaskGroup() as closing:
+            for link in links.values():
+                closing.create_task(link.close())
+
+    async def close() -> None:
         try:
-            async with asyncio.TaskGroup() as closing:
-                for link in links.values():
-                    closing.create_task(link.close())
+            await close_links()
         finally:
             await http.aclose()
 
@@ -2190,7 +2265,8 @@ def _connectors_of(
         signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
         compensator=McpCompensator(ready.servers, links, broker, clock),
     )
-    return McpToolProvider(ready.servers, links, broker, clock), connectors
+    provider = McpToolProvider(ready.servers, links, broker, clock)
+    return _Generation(provider, connectors, close_links)
 
 
 @contextlib.contextmanager
@@ -2224,7 +2300,7 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         if not ready.servers:
             return Connectors(left_out=ready.left_out)
         # The undo makes no tool call, so the provider is left unused.
-        return _connectors_of(config, secrets, redaction.add, ready)[1]
+        return _connectors_of(config, secrets, redaction.add, ready).connectors
 
     def undoer(blobs: BlobStore) -> contextlib.AbstractContextManager[Undoer] | Failure:
         try:

@@ -228,6 +228,10 @@ class ServiceStores:
     signals: SignalHub
 
 
+async def _no_swap() -> Connectors | None:
+    return None
+
+
 @dataclass(frozen=True)
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
@@ -266,7 +270,11 @@ class ServiceParts:
     for the owner link (see `app/link/wiring.py`), or is None in a service
     a test builds, whose link holds no such parts. `loop_waits()` says
     whether the settings switch the rollout's wait on now; a service a test
-    builds with no settings file has it off.
+    builds with no settings file has it off. `swap_connectors()` builds
+    your connectors again after you changed one, and gives them as the
+    next tools built hold them, or None when no tools hold them yet;
+    `connector_swaps()` counts the swaps. A service a test builds has
+    connectors that never change.
     """
 
     models: Callable[[Config], ModelSet]
@@ -297,6 +305,8 @@ class ServiceParts:
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     loop_waits: Callable[[], bool] = lambda: False
+    swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
+    connector_swaps: Callable[[], int] = lambda: 0
 
 
 @dataclass(frozen=True)
@@ -315,8 +325,10 @@ class RunningService:
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
     so each is given as a function that gives it as it is now: `workers`
-    gives None in safe mode and before they are made. `wake_lanes` wakes
-    the sender and the workers, as a message saved for them does.
+    gives None in safe mode and before they are made. `connectors_changed`
+    builds your connectors again after a change to one, for the runs that
+    start from then on. `wake_lanes` wakes the sender and the workers, as
+    a message saved for them does.
     """
 
     parts: ServiceParts
@@ -334,6 +346,7 @@ class RunningService:
     workers: Callable[[], WorkerLanes | None]
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
+    connectors_changed: Callable[[], Awaitable[None]]
     wake_lanes: Callable[[], None]
 
 
@@ -710,6 +723,7 @@ class _Service:
             workers=lambda: self._workers,
             coding=lambda: self._coding,
             connectors=self._chat_connectors,
+            connectors_changed=self._connectors_changed,
             wake_lanes=self._woken,
         )
 
@@ -1161,8 +1175,9 @@ class _Service:
 
             return made
 
-        shown = CopyToolings(with_store(coding.tooling, (jobs, skills)))
-        private = CopyToolings(with_store(coding.private_tooling, (jobs,)))
+        swaps = self._parts.connector_swaps
+        shown = CopyToolings(with_store(coding.tooling, (jobs, skills)), swaps)
+        private = CopyToolings(with_store(coding.private_tooling, (jobs,)), swaps)
         return shown, private
 
     def _copy_parts(
@@ -1453,6 +1468,18 @@ class _Service:
 
     def _chat_connectors(self) -> Connectors:
         return self._connectors
+
+    async def _connectors_changed(self) -> None:
+        # Your connectors built again: the job ticker checks against them at
+        # once, and each config's tools, a copy's too, are built on them at
+        # its next run. A run under way keeps the tools it was given.
+        swapped = await self._parts.swap_connectors()
+        if swapped is None:
+            return
+        swapped.held_back.send_to(self._held_back)
+        self._connectors = swapped
+        if self._config_parts_of is not None:
+            self._config_parts_of.forget()
 
     def _held_back(self, text: str) -> None:
         # A connector says it from inside a call, which cannot wait for the
