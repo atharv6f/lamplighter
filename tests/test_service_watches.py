@@ -23,7 +23,7 @@ from lamplighter.app.heartbeat_watch import LOG_EVERY_S, PING_EVERY_S, Heartbeat
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import run_service
 from lamplighter.app.ticker import TICK_S
-from lamplighter.core import Health
+from lamplighter.core import Health, Held
 from lamplighter.ports import Failure, service_session_id
 from tests.fake_clock import START, FakeClock
 from tests.fake_telling import FakeTelling
@@ -65,7 +65,7 @@ def watch(
     unwell: Callable[[], bool] = lambda: False,
 ) -> tuple[HeartbeatWatch, Web, FakeClock]:
     web, clock = Web(), FakeClock()
-    ping = HeartbeatPing(made_up(), httpx.MockTransport(web.handle))
+    ping = HeartbeatPing(Held(made_up()).get, httpx.MockTransport(web.handle))
     return HeartbeatWatch(ping, clock, unwell), web, clock
 
 
@@ -182,7 +182,7 @@ def test_a_failed_save_of_a_notice_is_given_to_the_ticker() -> None:
 
 def watched(made: Served, web: Web, phoenix: Program) -> Served:
     """The same service, with its ping on the fake web and Phoenix as given."""
-    ping = HeartbeatPing(made_up(), httpx.MockTransport(web.handle))
+    ping = HeartbeatPing(Held(made_up()).get, httpx.MockTransport(web.handle))
 
     def at(address: str) -> Program:
         # Phoenix as given, wherever the trace port puts it.
