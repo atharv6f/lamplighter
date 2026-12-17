@@ -10,18 +10,17 @@ from typing import TextIO
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.config_files import changed_files, config_files, files_diff
 from lamplighter.app.config_record import read_draft, refused_config
+from lamplighter.app.draft_in_use import VersionStores, put_in_use
 from lamplighter.app.folder_writes import write_owed
 from lamplighter.app.stored_configs import LEAST_PREFIX, stored_id
 from lamplighter.core import typed_answer
 from lamplighter.ports import (
-    Approval,
     Clock,
     ConfigStore,
     Failure,
     IdSource,
     JsonObject,
     MoveRow,
-    OverrideBody,
     OverrideRow,
     RolloutLedger,
     RolloutRow,
@@ -29,7 +28,6 @@ from lamplighter.ports import (
     config_record_id,
     last_made_active,
     rollout_state,
-    utc_text,
 )
 
 NEEDS_TERMINAL = "config use asks for your yes, so it needs a terminal."
@@ -219,29 +217,24 @@ async def diff_configs(parts: ConfigParts, old: str, new: str) -> int:
 async def _put_in_use(
     parts: ConfigParts, draft: JsonObject, previous: str | None, reason: str
 ) -> int:
-    config_id = await parts.configs.put(draft)
+    config_id = await put_in_use(_stores(parts), draft, previous, reason)
     if isinstance(config_id, Failure):
         return _failed(parts, config_id)
-    row = OverrideRow(
-        kind="override",
-        row_id=parts.ids.new_id(),
-        at=utc_text(parts.clock.now()),
-        by="you",
-        code_revision=parts.revision,
-        body=OverrideBody(
-            config=config_id,
-            previous=previous,
-            candidate=None,
-            reason=reason,
-            unmeasured=False,
-            approved_by=Approval(kind="you", rule=None),
-        ),
-    )
-    refused = await parts.rollout.append(row)
-    if refused is not None:
-        return _failed(parts, refused)
     parts.out.write(f"Config {config_id} is in use.\n")
     return 0
+
+
+def _stores(parts: ConfigParts) -> VersionStores:
+    return VersionStores(
+        settings=parts.settings,
+        own_dir=parts.own_dir,
+        writes_done=parts.writes_done,
+        configs=parts.configs,
+        rollout=parts.rollout,
+        ids=parts.ids,
+        clock=parts.clock,
+        revision=parts.revision,
+    )
 
 
 def _draft(parts: ConfigParts) -> JsonObject | str:
