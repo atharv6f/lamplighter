@@ -9,7 +9,6 @@ fail on it, and a test that cannot fail shows nothing.
 import asyncio
 import os
 import signal
-import subprocess
 import time
 from collections.abc import Callable, Coroutine, Iterator
 from dataclasses import dataclass, replace
@@ -30,6 +29,7 @@ from lamplighter.ports import (
 )
 from tests.container_kit import RunningContainer, started_container
 from tests.direct_executor import DirectExecutor
+from tests.process_state import is_running
 
 PATH = {"PATH": "/usr/bin:/bin"}
 DONE = ExecResult(0, None, b"", False, False, False)
@@ -41,18 +41,10 @@ def run[T](call: Coroutine[Any, Any, T]) -> T:
 
 def is_alive_here(pid: int) -> bool:
     # A process that is gone may stay a zombie for a moment, until its new
-    # parent reaps it. A zombie runs nothing. `ps` is asked, not /proc,
-    # because macOS has no /proc and a check that cannot see a process
-    # would pass there for ever.
+    # parent reaps it.
     deadline = time.monotonic() + 2.0
     while time.monotonic() < deadline:
-        state = subprocess.run(
-            ["ps", "-o", "stat=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout.strip()
-        if not state or state.startswith("Z"):
+        if not is_running(pid):
             return False
         time.sleep(0.01)
     return True

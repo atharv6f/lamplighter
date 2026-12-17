@@ -12,6 +12,7 @@ from scripts.measure.coding_leftovers import (
     left_files,
     left_processes,
     named_in,
+    run_scratches,
     working_in,
 )
 
@@ -101,3 +102,15 @@ def test_a_copy_keeps_its_files_and_nothing_else_may_stay(tmp_path: Path) -> Non
 
 def test_no_folders_leave_nothing(tmp_path: Path) -> None:
     assert left_files(tmp_path) == []
+
+
+def test_each_tests_run_left_beside_the_copies_names_its_scratch(
+    tmp_path: Path,
+) -> None:
+    assert run_scratches(tmp_path) == []
+    for name in ("b2", "a1"):
+        (tmp_path / "checks" / name).mkdir(parents=True)
+    assert run_scratches(tmp_path) == [
+        Path("/Users/Shared/lamplighter-tests-a1"),
+        Path("/Users/Shared/lamplighter-tests-b2"),
+    ]

@@ -115,6 +115,9 @@ class EventLog(Protocol):
     - `head` gives the newest position the log has given out, 0 before the
       first event. It never goes back, not even when events are removed,
       so `tail` after it gives only events saved later.
+    - `session_of_run` gives the session whose `run_started` names the run,
+      or None when no saved run has that id. A run starts in one session,
+      so the answer never changes once given.
     - Every method returns a whole tuple and never a cursor that reads later.
     """
 
@@ -142,4 +145,8 @@ class EventLog(Protocol):
 
     async def head(self) -> int | Failure:
         """Give the newest position given out so far, or 0."""
+        ...
+
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        """Give the session a run started in, or None for a run never saved."""
         ...

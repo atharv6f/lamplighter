@@ -11,10 +11,8 @@ answer. `README.md` beside the files gives their line format.
 
 import asyncio
 import json
-import os
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 from lamplighter.adapters.owner_rpc import line_of
@@ -23,6 +21,7 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import FRAME_BYTES
 from tests.owner_link.fake import FakeService
 from tests.owner_link.served import served
+from tests.short_folder import short_folder
 
 FOLDER = Path(__file__).resolve().parent / "conversations"
 CLIENT = {"name": "test", "version": "0.0.1"}
@@ -77,8 +76,8 @@ async def _played(path: Path, script: list[tuple[str, JsonObject]]) -> list[byte
 
 def conversation(name: str) -> bytes:
     """Give the file of one conversation, as the fake answers it now."""
-    # A socket's path must be short, so the folder is made in /tmp.
-    folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="ll", dir="/tmp")))
+    # A socket's path must be short, and so the folder's.
+    folder = short_folder()
     try:
         with served(folder, FakeService().connect) as path:
             return b"".join(asyncio.run(_played(path, SCRIPTS[name])))

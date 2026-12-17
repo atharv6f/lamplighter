@@ -197,3 +197,44 @@ private actor LimitsKept: CommandRunner {
     #expect(kept.map(\.timeLimit) == cases.map(\.2))
     #expect(kept.allSatisfy { $0.cap == 1_048_576 })
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aLongStepEndsWithWhatItsLastResultLineSays() async {
+    let lines =
+        "{\"done_bytes\": 10}\nnot json\n{\"ok\": false, \"reason\": \"early\"}\n"
+        + "{\"done_bytes\": 20}\n{\"ok\": true, \"version\": \"made-up\"}\n"
+    let done = LongRig(.exits(code: 0, output: Array(lines.utf8), errorBytes: 0))
+    guard let step = await done.start(.modelDownload, fetch) else { return }
+    #expect(await step.untilEnded() == .done(["version": .string("made-up")]))
+
+    let failed = "{\"ok\": false, \"reason\": \"no_space\", \"message\": \"made-up\"}\n"
+    let failing = LongRig(.exits(code: 1, output: Array(failed.utf8), errorBytes: 0))
+    guard let failedStep = await failing.start(.modelDownload, fetch) else { return }
+    #expect(
+        await failedStep.untilEnded()
+            == .failed(
+                StepFailure(reason: "no_space", message: "made-up", ending: .exited(code: 1))))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aLongStepWithNoResultLineGaveNothingToRead() async {
+    let progress = Array("{\"done_bytes\": 10}\n".utf8)
+    let rig = LongRig(.exits(code: 0, output: progress, errorBytes: 0))
+    guard let step = await rig.start(.modelDownload, fetch) else { return }
+    #expect(
+        await step.untilEnded()
+            == .failed(
+                StepFailure(reason: StepReason.badOutput, message: nil, ending: .exited(code: 0))))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aLongStepThatRunsOutOfTimeTookTooLong() async {
+    let rig = LongRig(.hangs)
+    guard let step = await rig.start(.modelDownload, fetch) else { return }
+    while rig.clock.waitCount == 0, !Task.isCancelled {
+        await Task.yield()
+    }
+    async let outcome = step.untilEnded()
+    rig.clock.advance(by: 6 * 3600)
+    #expect(
+        await outcome
+            == .failed(
+                StepFailure(reason: StepReason.tookTooLong, message: nil, ending: .tookTooLong)))
+}
