@@ -8,6 +8,12 @@ cuts the client off when a line does not go out within its bound. Once cut
 off it still takes every line queued for it, so no task that waits to queue
 one is ever held.
 
+No line goes out longer than the frame `link.hello` gives. A handler keeps
+its answer inside it, by its page and its cut texts, so a longer one is a
+bug: the client gets `too_large` in its place, with what the call changed,
+and the log says which call it was. A stream message that long ends the
+connection as a fault, since nothing could be answered in its place.
+
 The watch is held here, because it belongs to the connection: `watch.open`
 starts a task that copies the stream's messages to the writer, and
 `watch.close` or the end of the connection ends it. A stream that ends on
@@ -20,6 +26,7 @@ It ends the connection, and `serve` raises it once the connection is shut.
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
 from typing import cast
 
@@ -37,15 +44,22 @@ from lamplighter.adapters.owner_rpc import (
 from lamplighter.adapters.stream_lines import read_line, within_bound
 from lamplighter.ports import Clock, owner_records, owner_wire
 from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.owner_link import OwnerLink, Watch, refusal
+from lamplighter.ports.owner_link import (
+    FRAME_BYTES,
+    OwnerLink,
+    Refusal,
+    Watch,
+    refusal,
+)
+from lamplighter.ports.owner_records import FailureEffect
 
 # How many reads of one connection may be at work at once. A ninth waits.
 READS_AT_ONCE = 8
 # How many lines may wait for the writer. A full queue holds the stream's
 # copy task back, so the stream's own queue fills and drops signals.
 WAITING_LINES = 64
-# The end of the writer's queue.
-_DONE: JsonObject = {}
+# The end of the writer's queue. Every real line ends in a line feed.
+_DONE = b""
 _log = logging.getLogger(__name__)
 
 
@@ -64,7 +78,7 @@ class OwnerConnection:
         self._writer = writer
         self._link = link
         self._clock = clock
-        self._lines: asyncio.Queue[JsonObject] = asyncio.Queue(WAITING_LINES)
+        self._lines: asyncio.Queue[bytes] = asyncio.Queue(WAITING_LINES)
         self._acts: asyncio.Queue[Request | None] = asyncio.Queue()
         self._read_slots = asyncio.Semaphore(READS_AT_ONCE)
         self._reads: set[asyncio.Task[None]] = set()
@@ -100,7 +114,7 @@ class OwnerConnection:
         if isinstance(found, Unreadable):
             return False
         if isinstance(found, NotARequest):
-            await self._lines.put(not_a_request(found))
+            await self._lines.put(line_of(not_a_request(found)))
             return True
         if isinstance(found, Notification):
             # The link takes no notification from a client. It is passed over
@@ -111,7 +125,7 @@ class OwnerConnection:
             first = refusal(
                 "bad_request", "The first call on a connection is link.hello."
             )
-            await self._lines.put(error(found.id, first))
+            await self._lines.put(line_of(error(found.id, first)))
             return False
         await self._hand_on(found)
         return True
@@ -136,25 +150,32 @@ class OwnerConnection:
             open_one = refusal(
                 "already_watching", "This connection already has a watch open."
             )
-            await self._lines.put(error(request.id, open_one))
+            await self._lines.put(line_of(error(request.id, open_one)))
             return
         # `watch.close` passes the link's gates like any call, and closes
         # the watch only when the link gives a result.
         answered = await answer(self._link, request)
+        line, whole = _answer_line(request, answered.message, "none")
+        # What the client is told is what the connection keeps: a result
+        # refused as too large greets nothing and closes or opens no watch.
+        took = whole and "result" in answered.message
         if request.method == "link.hello":
-            self._greeted = self._greeted or "result" in answered.message
-        if request.method == "watch.close" and "result" in answered.message:
+            self._greeted = self._greeted or took
+        if request.method == "watch.close" and took:
             await self._close_watch()
         # The snapshot is queued before its stream is copied, so a client
         # always has the snapshot before the first change.
-        await self._lines.put(answered.message)
-        if answered.watch is not None:
+        await self._lines.put(line)
+        if answered.watch is not None and not took:
+            await answered.watch.stream.close()
+        elif answered.watch is not None:
             self._watch = answered.watch
             self._copying = asyncio.create_task(self._copy(answered.watch))
 
     async def _read_one(self, request: Request) -> None:
         try:
-            await self._lines.put((await answer(self._link, request)).message)
+            answered = await answer(self._link, request)
+            await self._lines.put(_answer_line(request, answered.message, "none")[0])
         except Exception as fault:
             self._failed(fault)
         finally:
@@ -163,7 +184,10 @@ class OwnerConnection:
     async def _act_all(self) -> None:
         while (request := await self._acts.get()) is not None:
             try:
-                await self._lines.put((await answer(self._link, request)).message)
+                answered = await answer(self._link, request)
+                # A result means the act was saved, whatever its size.
+                line = _answer_line(request, answered.message, "done")[0]
+                await self._lines.put(line)
             except Exception as fault:
                 # The acts behind it are dropped when the connection ends.
                 self._failed(fault)
@@ -174,9 +198,13 @@ class OwnerConnection:
             while (message := await watch.stream.next()) is not None:
                 method = _METHODS[type(message)]
                 params = cast(JsonObject, owner_wire.to_wire(message))
-                await self._lines.put(
-                    {"jsonrpc": "2.0", "method": method, "params": params}
-                )
+                line = line_of({"jsonrpc": "2.0", "method": method, "params": params})
+                if len(line) > FRAME_BYTES + 1:
+                    raise ValueError(
+                        f"A {method} message is {len(line) - 1} bytes, over the "
+                        f"frame of {FRAME_BYTES}."
+                    )
+                await self._lines.put(line)
         except Exception as fault:
             self._failed(fault)
             return
@@ -208,9 +236,9 @@ class OwnerConnection:
         self._writer.transport.abort()
 
     async def _write_all(self) -> None:
-        while (message := await self._lines.get()) is not _DONE:
+        while (line := await self._lines.get()) != _DONE:
             # Once cut off, `_write` finds the socket closing and writes nothing.
-            if not await self._write(line_of(message)):
+            if not await self._write(line):
                 self._shut()
 
     async def _write(self, line: bytes) -> bool:
@@ -240,3 +268,40 @@ class OwnerConnection:
 _METHODS: dict[type, str] = {
     record: name for name, record in owner_records.MESSAGES.items()
 }
+
+
+def _answer_line(
+    request: Request, message: JsonObject, effect_of_result: FailureEffect
+) -> tuple[bytes, bool]:
+    """Give the line of an answer, and whether it is the answer itself.
+
+    An answer over the frame is refused as `too_large` in its place. A
+    result's effect is `effect_of_result`; a refusal keeps its own.
+    """
+    line = line_of(message)
+    # The frame does not count the line's feed.
+    if len(line) <= FRAME_BYTES + 1:
+        return line, True
+    _log.error(
+        "The answer to %.80r is %d bytes, over the frame of %d; it was refused.",
+        request.method,
+        len(line) - 1,
+        FRAME_BYTES,
+    )
+    effect = effect_of_result if "result" in message else _refused_effect(message)
+    return line_of(error(request.id, _too_large(len(line) - 1, effect))), False
+
+
+def _refused_effect(message: JsonObject) -> FailureEffect:
+    # Every error that reaches here is a refusal, whose data is `ErrorData`.
+    data = cast(JsonObject, cast(JsonObject, message["error"])["data"])
+    return cast(FailureEffect, data["effect"])
+
+
+def _too_large(size: int, effect: FailureEffect) -> Refusal:
+    done = "It was done, but its answer" if effect == "done" else "The answer"
+    text = (
+        f"{done} is {size:,} bytes, over the {FRAME_BYTES:,} a line may hold. "
+        "Ask for a smaller page."
+    )
+    return dataclasses.replace(refusal("too_large", text), effect=effect)

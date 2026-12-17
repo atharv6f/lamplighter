@@ -26,10 +26,12 @@ from lamplighter.app.link import (
     LinkContext,
     LinkService,
     Plan,
+    Prepared,
     RunnerParts,
     Saved,
     SavedRefusal,
     SignalHub,
+    Unchanged,
     Written,
 )
 from lamplighter.core.link import Challenges, Difference, LevelRow
@@ -896,3 +898,198 @@ def test_a_failed_lookup_is_a_failure_and_nothing_runs(bench: Bench) -> None:
     bench.acts.find_fails = True
     assert bench.act("folder.create", name="Trips", request_id="r-1") == MADE_UP
     assert bench.world.handled == []
+
+
+# An act whose end state already holds.
+
+
+def _unchanged(context: LinkContext, params: Any, client: str) -> Any:
+    async def handle() -> Unchanged:
+        return Unchanged(JobPauseReturns(at_pos=0), session_id="s-1")
+
+    return handle()
+
+
+def test_an_act_that_changes_nothing_needs_no_yes_and_saves_only_its_request(
+    bench: Bench,
+) -> None:
+    # A strong act, repeated after a kill with a challenge that died with
+    # the process: its end state holds, so it gets the answer.
+    bench.with_row("job.resume", ActRow(handler=_unchanged))
+    every_changed = cast(CountingHub, bench.context.signals).every_changed
+    found = _answer(
+        bench.act(
+            "job.resume",
+            job="j-1",
+            job_hash="h-1",
+            request_id="r-1",
+            confirm={"challenge": "ch-from-before", "proof": TOUCH},
+        )
+    )
+    assert found == {"at_pos": asyncio.run(bench.log.head())}
+    saved = asyncio.run(bench.acts.find("r-1"))
+    assert isinstance(saved, SavedAct)
+    assert (saved.proof, saved.session_id) == (None, "s-1")
+    # Nothing changed: no event for the feed, no mark moved.
+    assert bench.saves == []
+    assert cast(CountingHub, bench.context.signals).every_changed == every_changed
+
+
+def test_an_act_that_changes_nothing_reads_no_shown_mark(bench: Bench) -> None:
+    bench.with_row("job.save", ActRow(handler=_unchanged))
+    _answer(bench.act("job.save", draft="x", draft_hash="d-old", request_id="r-1"))
+
+
+def test_an_act_that_changes_nothing_is_given_again_as_saved(bench: Bench) -> None:
+    bench.with_row("job.resume", ActRow(handler=_unchanged))
+    first = bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
+    before = bench.dump()
+    again = bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
+    assert again == first
+    assert bench.dump() == before
+
+
+def test_an_act_that_changes_nothing_with_a_failed_note_is_a_failure(
+    bench: Bench,
+) -> None:
+    bench.with_row("job.resume", ActRow(handler=_unchanged))
+    bench.acts.note_fails = True
+    found = bench.act("job.resume", job="j-1", job_hash="h-1", request_id="r-1")
+    assert found == MADE_UP
+
+
+# An act with a slow step before the lock.
+
+
+@dataclass
+class Slow:
+    """A slow step that records what it was asked, and what its handler got."""
+
+    steps: list[str] = field(default_factory=list[str])
+    handled: list[str] = field(default_factory=list[str])
+    refuse: bool = False
+
+
+def _prepared(slow: Slow, during: Callable[[], Any] | None = None) -> ActRow:
+    async def prepare(context: LinkContext, params: Any, client: str) -> Any:
+        slow.steps.append(params.name)
+        if during is not None:
+            await during()
+        if slow.refuse:
+            return refusal("no_such", "The made-up server has no such thing.")
+        found = f"checked {params.name}"
+
+        async def handle(context: LinkContext, params: Any, client: str) -> Plan:
+            slow.handled.append(found)
+            row = FolderRow("f-1", params.name, "2026-11-26T07:35:12.345Z")
+            result = FolderCreateReturns(
+                folder=Folder(id=row.folder_id, name=row.name, sessions=0), at_pos=0
+            )
+            return Plan(Saved(ActChange(folders=(row,)), result), state="")
+
+        return handle
+
+    return ActRow(handler=Prepared(prepare))
+
+
+def test_a_slow_step_runs_outside_the_lock_and_gives_its_handler_what_it_found(
+    bench: Bench,
+) -> None:
+    async def another_act() -> None:
+        # Bounded: run under the lock, this act would wait for ever.
+        inner = bench.runner.run(
+            "job.pause", _params("job.pause", job="j-9", request_id="r-9"), "test"
+        )
+        await asyncio.wait_for(inner, 5)
+
+    slow = Slow()
+    bench.with_row("folder.create", _prepared(slow, another_act))
+    found = _answer(bench.act("folder.create", name="Trips", request_id="r-1"))
+    assert found["folder"] == {"id": "f-1", "name": "Trips", "sessions": 0}
+    assert slow.handled == ["checked Trips"]
+    assert bench.world.paused == ["j-9"]
+
+
+def test_a_slow_step_is_not_run_for_a_repeat(bench: Bench) -> None:
+    slow = Slow()
+    bench.with_row("folder.create", _prepared(slow))
+    first = bench.act("folder.create", name="Trips", request_id="r-1")
+    again = bench.act("folder.create", name="Trips", request_id="r-1")
+    assert again == first
+    assert slow.steps == ["Trips"]
+
+
+def test_a_slow_step_s_refusal_saves_nothing_and_is_not_remembered(
+    bench: Bench,
+) -> None:
+    slow = Slow(refuse=True)
+    bench.with_row("folder.create", _prepared(slow))
+    before = bench.dump()
+    _refused(bench.act("folder.create", name="Trips", request_id="r-1"), "no_such")
+    assert bench.dump() == before
+    slow.refuse = False
+    _answer(bench.act("folder.create", name="Trips", request_id="r-1"))
+    assert slow.steps == ["Trips", "Trips"]
+
+
+def test_a_slow_step_is_not_run_for_an_act_safe_mode_refuses(tmp_path: Path) -> None:
+    bench = _bench(tmp_path, safe=True)
+    slow = Slow()
+    bench.with_row("job.run_now", _prepared(slow))
+    _refused(bench.act("job.run_now", job="j-1", request_id="r-1"), "safe_mode")
+    assert slow.steps == []
+
+
+def test_a_repeat_saved_while_a_slow_step_ran_wins(bench: Bench) -> None:
+    async def same_request_saved() -> None:
+        # The same request, sent again by the client, is saved meanwhile
+        # through a row with no slow step.
+        bench.rows["folder.create"] = _row(_folder, bench.world)
+        bench.runner = ActRunner(bench.context, bench.parts, bench.rows, LEVELS)
+        record = _params("folder.create", name="Trips", request_id="r-1")
+        saved.append(await bench.runner.run("folder.create", record, "test"))
+
+    saved: list[object] = []
+    slow = Slow()
+    row = _prepared(slow, same_request_saved)
+    runner = ActRunner(bench.context, bench.parts, {"folder.create": row}, LEVELS)
+    record = _params("folder.create", name="Trips", request_id="r-1")
+    found = asyncio.run(runner.run("folder.create", record, "test"))
+    assert found == saved[0]
+    # The slow step's handler was never run: the saved act answered.
+    assert slow.handled == []
+
+
+def test_a_failed_lookup_before_a_slow_step_runs_nothing(bench: Bench) -> None:
+    slow = Slow()
+    bench.with_row("folder.create", _prepared(slow))
+    bench.acts.find_fails = True
+    assert bench.act("folder.create", name="Trips", request_id="r-1") == MADE_UP
+    assert slow.steps == []
+
+
+def test_after_save_runs_after_a_saved_refusal_and_the_refusal_is_given(
+    bench: Bench,
+) -> None:
+    heard: list[JsonObject] = []
+
+    async def after(context: LinkContext, params: Any, answer: JsonObject) -> Failure:
+        heard.append(answer)
+        # Whatever the step gives, the client gets the saved refusal.
+        return MADE_UP
+
+    bench.with_row(
+        "session.send",
+        dataclasses.replace(bench.rows["session.send"], after_save=after),
+    )
+    first = _refused(
+        bench.act("session.send", session="s-1", text="Hello", request_id="r-1"),
+        "cap_reached",
+    )
+    assert first.effect == "done"
+    [answer] = heard
+    assert answer == {"refusal": owner_wire.to_wire(first)}
+    # A repeat gives the saved refusal and runs no last step again.
+    again = bench.act("session.send", session="s-1", text="Hello", request_id="r-1")
+    assert again == first
+    assert len(heard) == 1

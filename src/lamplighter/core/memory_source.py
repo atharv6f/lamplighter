@@ -39,18 +39,41 @@ def _said_line(quote: str | None, before: Sequence[Event]) -> str:
     return "Said: no message of theirs before the call holds the quote."
 
 
+def outside_text(item: MemoryItem, events: Sequence[Event]) -> str | None:
+    """Give the newest outside text before a tainted item's reply, whole, or None.
+
+    `events` are the log of the item's session. An item that came after no
+    outside text, or that no `remember` call made, has none. A tainted
+    item whose log holds no outside text before it gives an empty text,
+    as the terminal's line says "none found".
+    """
+    if not item.tainted or item.via != "remember" or item.reply_seq is None:
+        return None
+    before = [event for event in events if event.seq < item.reply_seq]
+    last = _last_outside(before)
+    return "" if last is None else _text_of(last)
+
+
 def _outside_line(before: Sequence[Event]) -> str:
-    tainting = [event for event in before if holds_outside_text(event)]
-    if not tainting:
+    last = _last_outside(before)
+    if last is None:
         return "Outside text before it: none found in the log."
-    last = tainting[-1]
-    text = last.payload.get("text")
-    if last.type == RUN_STARTED:
-        # A run that starts with sets loaded holds their servers' words.
-        sets = last.payload.get("preloaded_sets")
-        text = f"the sets {', '.join(map(str, sets))}" if isinstance(sets, list) else ""
-    shown = text[:MOST_OUTSIDE_CHARS] if isinstance(text, str) else ""
+    shown = _text_of(last)[:MOST_OUTSIDE_CHARS]
     return f"Outside text before it: {_kind(last, before)}: {shown}"
+
+
+def _last_outside(before: Sequence[Event]) -> Event | None:
+    tainting = [event for event in before if holds_outside_text(event)]
+    return tainting[-1] if tainting else None
+
+
+def _text_of(event: Event) -> str:
+    text = event.payload.get("text")
+    if event.type == RUN_STARTED:
+        # A run that starts with sets loaded holds their servers' words.
+        sets = event.payload.get("preloaded_sets")
+        text = f"the sets {', '.join(map(str, sets))}" if isinstance(sets, list) else ""
+    return text if isinstance(text, str) else ""
 
 
 def _kind(event: Event, before: Sequence[Event]) -> str:
