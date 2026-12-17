@@ -178,7 +178,7 @@ private struct KeepHereRow: View {
 /// The latest notices, with the link to all of them. While it is shown it
 /// holds the first page of `notice.list`, which fills the store.
 private struct LatestNotices: View {
-    let notices: [NoticeRow]
+    let notices: [SavedNoticeRow]
     let context: ScreenContext
 
     var body: some View {
@@ -229,7 +229,7 @@ private struct StatusProgramRow: View {
 
 /// A notice on the status page: when, then what it says.
 private struct StatusNoticeRow: View {
-    let notice: NoticeRow
+    let notice: SavedNoticeRow
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
