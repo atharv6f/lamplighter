@@ -247,7 +247,7 @@ from lamplighter.app.link import (
     WireSources,
     wired,
 )
-from lamplighter.app.link.wire_improvement import LoopBuilt
+from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
@@ -1134,24 +1134,32 @@ def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_built(settings: Path, secrets: SecretStore) -> LoopBuilt:
-    """Build what the improvement calls run the `loop` commands' work on.
+def loop_built(settings: Path, store_dir: str, clock: Clock) -> LoopBuilt:
+    """Build where the improvement calls read the loop from.
 
-    The bench's settings and Harbor's version are read at each call, as
-    `lamplighter loop` reads them at each start, so a change of either is
-    taken up with no restart.
+    The bench's settings are read at each call, as `lamplighter loop`
+    reads them at each start, so a change of its folder is taken up with
+    no restart. Only files are read: no key, no git and no new folder, so
+    the reader may build it too.
     """
 
-    def loop() -> LoopParts | Failure:
+    def read() -> LoopRead | Failure:
         bench = load_bench_settings(BENCH / "bench.toml", Path.home())
         if isinstance(bench, Failure):
             return bench
-        version = harbor_version(BENCH / "harbor" / "uv.lock")
-        if isinstance(version, Failure):
-            return version
-        return loop_parts(settings, bench_parts(bench, version, secrets))
+        folder = Path(bench.dir)
+        # A book is read in its folder, and reading it makes no folder.
+        ledger = FileLedger(folder / "ledger.jsonl") if folder.is_dir() else None
+        return LoopRead(
+            rollout=rollout_ledger(store_dir),
+            configs=config_store(store_dir),
+            ledger=ledger,
+            rule_file=REPO_ROOT / ROLLOUT_RULE,
+            settings_file=settings,
+            clock=clock,
+        )
 
-    return LoopBuilt(loop)
+    return LoopBuilt(read)
 
 
 def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
@@ -1272,7 +1280,8 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    wiring = LinkWiring(settings, WIRES, OwnParts([loop_built(settings, secrets)]))
+    loop = loop_built(settings, config.store.dir, clock)
+    wiring = LinkWiring(settings, WIRES, OwnParts([loop]))
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)
@@ -3245,9 +3254,10 @@ async def _read_until_closed(
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
     )
-    # The reader builds no part for a wire: what it serves needs none.
+    # The reader reads the loop where the service would.
+    loop = loop_built(settings, config.store.dir, clock)
     sources = WireSources(
-        config, settings, folder, clock, revision, stores, None, OwnParts()
+        config, settings, folder, clock, revision, stores, None, OwnParts([loop])
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):

@@ -1,10 +1,10 @@
 """The loop at a glance, and its own settings: `improvement.get` and `improvement.set`.
 
-Both read what the `loop` commands read, built afresh at each call: the
-rollout's rows, the bench's book, the rollout rule in the checkout and
-the `[loop]` table of the settings file. Nothing of the loop is held in
-memory, so a change of the table, by this call or by hand, is in force
-at the loop's next step with no restart.
+Both read what the `loop` commands read, from where `LoopRead` says,
+built afresh at each call: the rollout's rows, the bench's book, the
+rollout rule in the checkout and the `[loop]` table of the settings file.
+Nothing of the loop is held in memory, so a change of the table, by this
+call or by hand, is in force at the loop's next step with no restart.
 
 What a handler expects to fail, and what each becomes:
 - The bench's settings, its book, the rollout rule or the `[loop]` table
@@ -22,8 +22,9 @@ import hashlib
 import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
-from lamplighter.app.bench_settings import ROLLOUT_RULE, read_rollout_rule
+from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.candidate_records import (
     all_moves,
     candidate_evidence,
@@ -31,8 +32,7 @@ from lamplighter.app.candidate_records import (
 )
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
-from lamplighter.app.link.wire_improvement import ImprovementParts
-from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.link.wire_improvement import ImprovementParts, LoopRead
 from lamplighter.app.loop_settings import (
     MICRO_DOLLARS,
     LoopSettings,
@@ -79,12 +79,12 @@ _HOUR_SECONDS = 3600
 
 @dataclass(frozen=True)
 class LoopNow:
-    """What the loop's calls read: the parts, both ledgers, the rule and settings.
+    """What the loop's calls read: where from, both ledgers, the rule and settings.
 
     `month` is the UTC month now, as `YYYY-MM`, which the limits count in.
     """
 
-    parts: LoopParts
+    read: LoopRead
     rows: Sequence[RolloutRow]
     ledger: Sequence[LedgerRow]
     rule: RolloutRule
@@ -94,23 +94,23 @@ class LoopNow:
 
 async def loop_now(parts: ImprovementParts) -> LoopNow | Refusal | Failure:
     """Read what the loop is now, or say which part of it does not read."""
-    loop = parts.loop()
-    if isinstance(loop, Failure):
-        return _unreadable(loop.message)
-    rows = await loop.rollout.rows()
+    read = parts.read()
+    if isinstance(read, Failure):
+        return _unreadable(read.message)
+    rows = await read.rollout.rows()
     if isinstance(rows, Failure):
         return rows
-    ledger = await loop.bench.ledger.rows()
+    ledger = () if read.ledger is None else await read.ledger.rows()
     if isinstance(ledger, Failure):
         return _unreadable(ledger.message)
-    rule = read_rollout_rule(loop.bench.root / ROLLOUT_RULE)
+    rule = read_rollout_rule(read.rule_file)
     if isinstance(rule, Failure):
         return _unreadable(rule.message)
-    settings = read_loop_settings(loop.settings_file)
+    settings = read_loop_settings(read.settings_file)
     if isinstance(settings, str):
         return _unreadable(settings)
-    month = month_of(utc_text(loop.clock.now()))
-    return LoopNow(loop, rows, ledger, rule, settings, month)
+    month = month_of(utc_text(read.clock.now()))
+    return LoopNow(read, rows, ledger, rule, settings, month)
 
 
 def improvement_mark(now: LoopNow) -> str:
@@ -214,7 +214,9 @@ async def improvement_set(
     asked = _asked(was, params)
     differences = _differences(was, asked)
     return Plan(
-        way=Written(_writer(now.parts, asked) if differences else _unchanged),
+        way=Written(
+            _writer(now.read.settings_file, asked) if differences else _unchanged
+        ),
         state=_hashed(to_plain(was)),
         differences=differences,
         statement=loop_lines(differences),
@@ -263,13 +265,12 @@ async def _unchanged() -> ImprovementSetReturns:
 
 
 def _writer(
-    parts: LoopParts, asked: LoopSettings
+    path: Path, asked: LoopSettings
 ) -> Callable[[], Awaitable[ImprovementSetReturns | Refusal | Failure]]:
     # The write the act makes: the settings file's `[loop]` table, read
     # again at the write so a hand edit of another table since the plan is
     # kept.
     async def write() -> ImprovementSetReturns | Refusal | Failure:
-        path = parts.settings_file
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as error:

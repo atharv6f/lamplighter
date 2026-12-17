@@ -1,39 +1,66 @@
-"""What the capability `improvement` is given: the `loop` commands' parts, per call."""
+"""What the capability `improvement` is given: where to read the loop from, per call."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from lamplighter.app.link.own_parts import WireSources
-from lamplighter.app.loop_parts import LoopParts
-from lamplighter.ports import Failure
+from lamplighter.ports import (
+    Clock,
+    ConfigStore,
+    ExperimentLedger,
+    Failure,
+    RolloutLedger,
+)
+
+
+@dataclass(frozen=True)
+class LoopRead:
+    """Where one read of the loop reads from, as the `loop` commands read it.
+
+    `rollout` is the rollout's ledger, `configs` the stored configs,
+    `ledger` the bench's book of experiments, or None while the bench's
+    folder is not there, as before its first run, `rule_file` the rollout
+    rule in the checkout, and `settings_file` the settings file whose
+    `[loop]` table says what the loop may use. `clock` gives the month the
+    limits count in.
+    """
+
+    rollout: RolloutLedger
+    configs: ConfigStore
+    ledger: ExperimentLedger | None
+    rule_file: Path
+    settings_file: Path
+    clock: Clock
 
 
 @dataclass(frozen=True)
 class LoopBuilt:
     """What `app/main.py` builds for the improvement calls.
 
-    `loop()` builds the parts the `loop` commands run on, or says why it
-    cannot, such as a bench settings file that does not read. It is built
-    again at each call, as each command builds it at its start.
+    `read()` gives where to read the loop from, or says why it cannot,
+    such as a bench settings file that does not read. It is built again
+    at each call, as each `loop` command reads the bench's settings at its
+    start, so a change of them is taken up with no restart.
     """
 
-    loop: Callable[[], LoopParts | Failure]
+    read: Callable[[], LoopRead | Failure]
 
 
 @dataclass(frozen=True)
 class ImprovementParts:
-    """The improvement calls' parts: the `loop` commands' own, built at each call."""
+    """The improvement calls' parts: where to read the loop from, built at each call."""
 
-    loop: Callable[[], LoopParts | Failure]
+    read: Callable[[], LoopRead | Failure]
 
 
 def wire_improvement(sources: WireSources) -> ImprovementParts | None:
-    """Give the parts in the running service that `app/main.py` built them for.
+    """Give the parts wherever `app/main.py` built them, the reader included.
 
-    The reader serves no improvement call: its acts all write, and its
-    reads come with the service.
+    The reader serves the reads alone: it refuses every act before a
+    handler is looked up.
     """
     built = sources.built.find(LoopBuilt)
-    if sources.service is None or built is None:
+    if built is None:
         return None
-    return ImprovementParts(built.loop)
+    return ImprovementParts(built.read)

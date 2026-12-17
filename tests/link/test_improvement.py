@@ -31,7 +31,7 @@ class Glance:
     def __init__(self, tmp_path: Path) -> None:
         self.kit = Trying(tmp_path)
         self.link: Linked = linked(
-            tmp_path, self.kit.bench.clock, ImprovementParts(self.kit.parts)
+            tmp_path, self.kit.bench.clock, ImprovementParts(self.kit.read)
         )
 
     def get(self) -> ImprovementGetReturns:
@@ -227,3 +227,16 @@ def test_trials_only_while_idle_and_on_power_are_not_offered_yet(
     assert "idle and on power is not built yet" in found.message.text
     off = ImprovementSetParams(only_idle_on_power=False, request_id="r2")
     assert glance.set(off) == {"at_pos": 0}
+
+
+def test_a_bench_with_no_book_yet_reads_as_no_experiments(glance: Glance) -> None:
+    kit = glance.kit
+    link = linked(
+        kit.store.parent,
+        kit.bench.clock,
+        ImprovementParts(lambda: dataclasses.replace(kit.read(), ledger=None)),
+    )
+    found = run(improvement_get(link.context, ImprovementGetParams()))
+    assert isinstance(found, ImprovementGetReturns), found
+    assert (found.limits.held_out_used, found.limits.machine_hours_used) == (0, 0)
+    assert found.active == kit.active

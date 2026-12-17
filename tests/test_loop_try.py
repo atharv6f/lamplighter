@@ -16,9 +16,11 @@ from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryRolloutLedger
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_parts import NOT_CLEAN
 from lamplighter.app.bench_run import run_experiment
+from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_record
+from lamplighter.app.link.wire_improvement import LoopRead
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import (
     AT_SERVICE_REVISION,
@@ -236,6 +238,17 @@ class Trying:
         )
         assert asyncio.run(planned) == 0
         assert asyncio.run(run_experiment(parts, name, self.settings)) == 0
+
+    def read(self) -> LoopRead:
+        """Give where the improvement calls read this loop from."""
+        return LoopRead(
+            rollout=self.rollout,
+            configs=config_store(str(self.store)),
+            ledger=self.bench.ledger,
+            rule_file=self.bench.parts().root / ROLLOUT_RULE,
+            settings_file=self.settings,
+            clock=self.bench.clock,
+        )
 
     def parts(self) -> LoopParts:
         running = self.service_at()

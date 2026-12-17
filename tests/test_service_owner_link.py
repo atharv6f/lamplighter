@@ -689,7 +689,7 @@ def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
     with patch.object(service, "LinkService", linked):
         assert asyncio.run(scene()) == 0
     [context] = contexts
-    assert context.own.get(ImprovementParts).loop is built.loop
+    assert context.own.get(ImprovementParts).read is built.read
 
 
 def test_a_service_with_no_wiring_gives_its_handlers_no_parts(

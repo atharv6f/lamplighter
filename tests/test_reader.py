@@ -1,7 +1,6 @@
 """The reader: the owner link on a store the service left, to read only."""
 
 import asyncio
-import dataclasses
 import hashlib
 import io
 import json
@@ -26,12 +25,15 @@ from lamplighter.app.config import load_config
 from lamplighter.app.link import (
     LinkContext,
     LinkService,
-    OwnParts,
     WireSources,
     listed_capabilities,
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
-from lamplighter.app.link.wire_improvement import LoopBuilt, wire_improvement
+from lamplighter.app.link.wire_improvement import (
+    ImprovementParts,
+    LoopBuilt,
+    wire_improvement,
+)
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
     SOCKET_FAILED,
@@ -374,11 +376,6 @@ class _MadeUpParts:
     folder: Path
 
 
-_NO_BENCH = Failure(
-    kind="invalid_input", effect="none", message="Made up.", source="bench"
-)
-
-
 def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_parts(
     tmp_path: Path,
     short_tmp: Path,
@@ -417,10 +414,16 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert sources.settings_file == Path(path)
     assert sources.folder == tmp_path / "store"
     assert sources.config == load_config(Path(path))
-    # The reader builds no part for a wire.
-    assert sources.built.find(LoopBuilt) is None
-    # Nor would the improvement calls be served there, were one built.
-    loop = OwnParts([LoopBuilt(lambda: _NO_BENCH)])
-    assert wire_improvement(dataclasses.replace(sources, built=loop)) is None
+    # The reader reads the loop where the service would, so the improvement
+    # calls' reads are served there too.
+    built = sources.built.get(LoopBuilt)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    read = built.read()
+    assert not isinstance(read, Failure), read
+    assert read.settings_file == Path(path)
+    # The made-up home has no bench folder yet, and reading makes none.
+    assert read.ledger is None
+    assert not (tmp_path / "home").exists()
+    assert wire_improvement(sources) == ImprovementParts(built.read)
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")
