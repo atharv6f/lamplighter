@@ -61,6 +61,9 @@ struct ChatView: View {
         _chat = State(
             initialValue: OpenChat(
                 session: session, source: context.source, acts: context.acts, typed: typed))
+        // A picture's fixture may also hold the head's menu open, so the
+        // menu's entries, which other areas plug in, can be drawn.
+        _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
     }
 
     var body: some View {
