@@ -1121,7 +1121,7 @@
           "tool": "run_command",
           "label": "ran_command",
           "target": {
-            "text": "a command that renames 9 files",
+            "text": "python3 name_invoices.py work/invoices/2026",
             "source": "model",
             "unseen": [],
             "cut": false
