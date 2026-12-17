@@ -451,6 +451,9 @@ class FailingLog:
     async def head(self) -> int | Failure:
         return await self.inner.head()
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        return await self.inner.session_of_run(run_id)
+
 
 def test_a_failing_append_is_returned_and_the_next_call_carries_on() -> None:
     async def scenario() -> None:
