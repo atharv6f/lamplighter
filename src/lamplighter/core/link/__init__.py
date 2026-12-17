@@ -23,6 +23,19 @@ from lamplighter.core.link.confirm_level import (
     level_of,
 )
 from lamplighter.core.link.due_times import day_span, due_times
+from lamplighter.core.link.fact_record import (
+    FORGOTTEN_IN_APP,
+    MOST_LOOK_AGAIN,
+    SHOWN_FIRST,
+    after_cursor,
+    cursor_of,
+    fact_of,
+    held_fact_entry,
+    listed_in_order,
+    look_again,
+    memory_mark,
+)
+from lamplighter.core.link.fact_uses import MOST_USES, FactUses, FactUseTally
 from lamplighter.core.link.job_records import job_record, jobs_mark
 from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
@@ -57,6 +70,19 @@ __all__ = [
     "occurrence_record",
     "job_record",
     "jobs_mark",
+    "FORGOTTEN_IN_APP",
+    "MOST_LOOK_AGAIN",
+    "MOST_USES",
+    "SHOWN_FIRST",
+    "FactUseTally",
+    "FactUses",
+    "after_cursor",
+    "cursor_of",
+    "fact_of",
+    "held_fact_entry",
+    "listed_in_order",
+    "look_again",
+    "memory_mark",
     "ENDED_SHOWN",
     "LEVELS",
     "SIDE_LOG_TYPES",
