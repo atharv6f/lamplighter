@@ -20,6 +20,9 @@ public enum DotKind: Sendable, CaseIterable {
     case idle
     /// Working now, with a halo.
     case work
+    /// The step happening now in a list of steps, with a fainter, wider
+    /// ring.
+    case now
     /// The light ring on the dark ground.
     case nightLight
     /// The lamp while Lamplighter runs well.
@@ -69,7 +72,7 @@ public struct Dot: View {
         case .unknown: Circle().strokeBorder(Palette.ink3, lineWidth: 2)
         case .needs, .lampNeeds: Circle().fill(Palette.amber)
         case .idle: Circle().fill(Palette.soft)
-        case .work: Circle().fill(Palette.ink)
+        case .work, .now: Circle().fill(Palette.ink)
         case .nightLight: Circle().strokeBorder(Palette.ntext2, lineWidth: 2)
         }
     }
@@ -78,6 +81,7 @@ public struct Dot: View {
     @ViewBuilder private var halo: some View {
         switch kind {
         case .work: Circle().fill(Palette.workHalo).padding(-3)
+        case .now: Circle().fill(Palette.nowHalo).padding(-4)
         case .lamp: Circle().fill(Palette.lampHalo).padding(-4)
         case .lampNeeds: Circle().fill(Palette.lampNeedsHalo).padding(-4)
         case .lampHold:

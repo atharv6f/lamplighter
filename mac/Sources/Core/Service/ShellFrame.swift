@@ -21,13 +21,22 @@ import Ports
     public let acts: ActRunner?
     /// Where the shell is in the window.
     public let navigation: Navigation
-    /// The app's clock, for what a page says about the time of day.
+    /// What only the views hold, such as typed text or an open menu, by
+    /// names each led by its area's: `chat.typed`, `shell.shows_developer`.
+    /// A picture takes it from its fixture; in the apps it is empty, and
+    /// each view starts from its own state.
+    public let local: [String: Json]
+    /// The app's services a screen may use.
+    public let services: ShellServices
+    /// The app's clock, for what a page says about the time of day and the
+    /// Mac's zone.
     private let clock: any Clock
 
     /// Gathers the facts.
     public init(
         source: Source, shell: ShellSource, state: WatcherState, main: Source, acts: ActRunner?,
-        navigation: Navigation, clock: any Clock
+        navigation: Navigation, clock: any Clock, services: ShellServices,
+        local: [String: Json] = [:]
     ) {
         self.source = source
         self.shell = shell
@@ -36,6 +45,8 @@ import Ports
         self.acts = acts
         self.navigation = navigation
         self.clock = clock
+        self.services = services
+        self.local = local
     }
 
     /// Whether the counts and dots are current: while the service shown is
@@ -52,6 +63,11 @@ import Ports
     /// The time now, on the app's clock.
     public func now() -> Date {
         clock.now()
+    }
+
+    /// The Mac's time zone now, by its name.
+    public func macZone() -> String {
+        clock.zone()
     }
 
     /// The zone every time on the page is drawn in, from the source shown.
@@ -89,7 +105,36 @@ extension OwnersApp {
         let (source, shell) = drawn
         return ShellFrame(
             source: source, shell: shell, state: watcher.state, main: main,
-            acts: acts(for: source), navigation: navigation, clock: ports.clock)
+            acts: acts(for: source), navigation: navigation, clock: ports.clock,
+            services: services(for: shell))
+    }
+
+    /// The menu bar panel's frame: the main source's, whatever the window
+    /// shows, at the panel's own place. A row in the panel gives no receipt,
+    /// so its screens get no rows seen.
+    public func panelFrame(navigation: Navigation) -> ShellFrame {
+        ShellFrame(
+            source: main, shell: .main, state: watcher.state, main: main, acts: acts,
+            navigation: navigation, clock: ports.clock,
+            services: services(stepSource: .main, seen: nil))
+    }
+
+    /// The services of the owner's app, for the shell drawn. The reader
+    /// takes no receipt, so its screens get no rows seen.
+    func services(for shell: ShellSource) -> ShellServices {
+        services(
+            stepSource: .of(shell, at: navigation.current),
+            seen: shell == .main || shell == .trial ? seen : nil)
+    }
+
+    private func services(stepSource: StepSource, seen: SeenTracker?) -> ShellServices {
+        ShellServices(
+            steps: steps, stepSource: stepSource,
+            setUpDone: { [watcher] in watcher.setUpDone() }, seen: seen,
+            trial: TrialEntry(
+                state: trial.state, open: { [trial] in Task { await trial.open() } }),
+            switches: switches, alerting: alerting, opener: ports.opener,
+            appVersion: built.appVersion, ids: ports.ids, homeFolder: homeFolder)
     }
 }
 
