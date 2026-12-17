@@ -7,7 +7,7 @@ import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
+from typing import TextIO, cast
 
 import pytest
 
@@ -29,6 +29,7 @@ from lamplighter.app.link.wire_improvement import (
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import (
     AT_SERVICE_REVISION,
+    STOPPED,
     experiment_names,
     guard_experiment_name,
     try_candidate,
@@ -261,7 +262,17 @@ class Trying:
         folder = OwnFolder(
             own_dir=Path(place.own_dir), done_file=writes_done_file(place.store.dir)
         )
-        return ImprovementParts(self.read, folder, self.ids, self.bench.revision())
+        return ImprovementParts(
+            self.read, folder, self.ids, self.trying, self.bench.revision()
+        )
+
+    def trying(self, out: TextIO, stop_asked: Callable[[], bool]) -> LoopParts:
+        """Give what a try runs on, saying each line to `out`."""
+        parts = self.parts()
+        bench = dataclasses.replace(parts.bench, out=out, errors=out)
+        return dataclasses.replace(
+            parts, bench=bench, out=out, errors=out, stop_asked=stop_asked
+        )
 
     def parts(self) -> LoopParts:
         running = self.service_at()
@@ -423,6 +434,25 @@ def test_the_experiments_are_named_by_the_candidate_and_the_revision() -> None:
         "loop-abababababab-12345678-dev",
         "loop-abababababab-12345678-held",
     )
+
+
+def test_a_try_you_asked_to_stop_stops_before_its_next_experiment(
+    kit: Trying,
+) -> None:
+    dev, held_out = kit.names()
+    jobs = kit.bench.jobs
+    # You ask once the dev set's two run sets have run.
+    start = len(jobs.jobs)
+    parts = dataclasses.replace(
+        kit.parts(), stop_asked=lambda: len(jobs.jobs) >= start + 2
+    )
+    assert asyncio.run(try_candidate(parts, kit.candidate[:8])) == 1
+    assert kit.said() == STOPPED + "\n"
+    assert kit.experiments() == [EARLIER, dev]
+    assert not any(isinstance(r, MoveRow) for r in kit.rows())
+    # Tried again, it carries on from what ran.
+    assert kit.tried() == 0, kit.said()
+    assert kit.experiments() == [EARLIER, dev, kit.guard_name(), held_out]
 
 
 def test_a_try_cut_part_way_carries_on_where_it_stopped(kit: Trying) -> None:

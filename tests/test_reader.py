@@ -425,7 +425,7 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert read.ledger is None
     assert not (tmp_path / "home").exists()
     assert wire_improvement(sources) == ImprovementParts(
-        built.read, built.folder, built.ids, sources.code_revision
+        built.read, built.folder, built.ids, built.trying, sources.code_revision
     )
     # A move would write your folder where the settings put it.
     assert built.folder.own_dir == Path(sources.config.context.own_dir)

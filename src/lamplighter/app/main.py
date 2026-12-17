@@ -1134,13 +1134,16 @@ def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_built(settings: Path, config: Config, clock: Clock) -> LoopBuilt:
+def loop_built(
+    settings: Path, config: Config, clock: Clock, secrets: SecretStore
+) -> LoopBuilt:
     """Build where the improvement calls read the loop from, and write your folder.
 
     The bench's settings are read at each call, as `lamplighter loop`
     reads them at each start, so a change of its folder is taken up with
     no restart. Only files are read: no key, no git and no new folder, so
-    the reader may build it too.
+    the reader may build it too. A try is built at its start, on the key
+    in `secrets`, as `lamplighter loop try` builds it.
     """
     store_dir = config.store.dir
 
@@ -1164,7 +1167,22 @@ def loop_built(settings: Path, config: Config, clock: Clock) -> LoopBuilt:
         own_dir=Path(config.context.own_dir),
         done_file=writes_done_file(store_dir),
     )
-    return LoopBuilt(read, folder, SystemIds())
+
+    def trying(out: TextIO, stop_asked: Callable[[], bool]) -> LoopParts | Failure:
+        bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+        if isinstance(bench, Failure):
+            return bench
+        version = harbor_version(BENCH / "harbor" / "uv.lock")
+        if isinstance(version, Failure):
+            return version
+        built = bench_parts(bench, version, secrets)
+        # Every line of the try and of its bench goes to the one stream.
+        parts = loop_parts(settings, dataclasses.replace(built, out=out, errors=out))
+        return dataclasses.replace(
+            parts, ask=None, out=out, errors=out, stop_asked=stop_asked
+        )
+
+    return LoopBuilt(read, folder, SystemIds(), trying)
 
 
 def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
@@ -1285,7 +1303,7 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    loop = loop_built(settings, config, clock)
+    loop = loop_built(settings, config, clock, secrets)
     wiring = LinkWiring(settings, WIRES, OwnParts([loop]))
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
@@ -3259,8 +3277,9 @@ async def _read_until_closed(
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
     )
-    # The reader reads the loop where the service would.
-    loop = loop_built(settings, config, clock)
+    # The reader reads the loop where the service would. It refuses every
+    # act, so it never tries a candidate and never reads the key.
+    loop = loop_built(settings, config, clock, KeychainSecrets())
     sources = WireSources(
         config, settings, folder, clock, revision, stores, None, OwnParts([loop])
     )

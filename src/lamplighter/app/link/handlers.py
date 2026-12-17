@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from lamplighter.app.link import (
     attention,
     candidate_moves,
+    candidate_try,
     candidates,
     delivery,
     improvement,
@@ -37,6 +38,7 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **candidate_moves.ACTS,
+    **candidate_try.ACTS,
     **delivery.ACTS,
     **improvement.ACTS,
     **modes.ACTS,

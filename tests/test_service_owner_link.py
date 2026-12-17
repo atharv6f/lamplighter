@@ -61,6 +61,7 @@ from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.greeted import HELLO
+from tests.owner_link.own_parts import no_try
 from tests.service_kit import (
     REAL_BOUND_S,
     REVISION,
@@ -676,6 +677,7 @@ def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
         lambda: gone,
         OwnFolder(made.folder / "own", made.folder / "folder_written"),
         CountingIds("loop"),
+        no_try,
     )
     wiring = LinkWiring(made.folder / "settings.toml", WIRES, OwnParts([built]))
     parts = dataclasses.replace(made.parts, wiring=wiring)

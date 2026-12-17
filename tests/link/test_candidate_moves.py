@@ -35,6 +35,7 @@ from lamplighter.ports.owner_records import (
     ImprovementGoBackParams,
 )
 from tests.link.act_kit import Linked, asked, linked, present, refused, run
+from tests.owner_link.own_parts import no_try
 from tests.rollout_kit import (
     REVISION,
     candidate,
@@ -66,6 +67,7 @@ class Moves:
             self.read,
             OwnFolder(self.own.own, self.own.done_file),
             CountingIds("move"),
+            no_try,
             REVISION,
         )
         self.link: Linked = linked(tmp_path, self.clock, parts)

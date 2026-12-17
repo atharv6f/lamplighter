@@ -6,6 +6,7 @@ from lamplighter.ports.owner_records import (
     CandidateListParams,
     CandidateListReturns,
     CandidatePromoteParams,
+    CandidateTryParams,
     CandidateWithdrawParams,
     ImprovementGetParams,
     ImprovementGetReturns,
@@ -44,13 +45,16 @@ def test_the_fake_loop_has_no_candidate_yet() -> None:
     assert isinstance(one, Refusal) and one.reason == "no_such"
 
 
-def test_the_fake_loop_has_nothing_to_promote_withdraw_or_go_back_to() -> None:
+def test_the_fake_loop_has_nothing_to_try_promote_withdraw_or_go_back_to() -> None:
     service = FakeService()
     asks = {
         "candidate.promote": CandidatePromoteParams(
             candidate="c", candidate_rev="r", not_measured=False, request_id="r1"
         ),
         "candidate.withdraw": CandidateWithdrawParams(candidate="c", request_id="r2"),
+        "candidate.try": CandidateTryParams(
+            candidate="c", candidate_rev="r", request_id="r4"
+        ),
         "improvement.go_back": ImprovementGoBackParams(to="c", request_id="r3"),
     }
     reasons = {}
@@ -61,6 +65,7 @@ def test_the_fake_loop_has_nothing_to_promote_withdraw_or_go_back_to() -> None:
     assert reasons == {
         "candidate.promote": "no_such",
         "candidate.withdraw": "no_such",
+        "candidate.try": "no_such",
         "improvement.go_back": "changed_since_shown",
     }
     assert service.world.changes == []

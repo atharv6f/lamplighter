@@ -103,6 +103,11 @@ UNTYPED = "Give it a type that has bench tasks first, or promote it with --unmea
 _HOUR_SECONDS = 3600
 # How much of an id a message shows, as `loop failures` shows it.
 SHOWN = 12
+# What a try says when you asked it to stop, before its next experiment.
+STOPPED = (
+    "The try stopped as you asked. The experiments that ran are kept, and"
+    " trying it again carries on from them."
+)
 # How much of the code revision an experiment's name holds.
 _REVISION_CHARS = 8
 # What a guard experiment's name holds after its try's stem, and then its
@@ -397,6 +402,8 @@ async def _step(
     # try carried on after it stopped then only says its outcome again.
     # A changed checkout is refused by `bench plan` and `bench run`
     # themselves, before they write a row.
+    if parts.stop_asked():
+        return parts.refuse(STOPPED)
     read = await _read(parts)
     if isinstance(read, str):
         return parts.refuse(read)

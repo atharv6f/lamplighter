@@ -3,8 +3,10 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TextIO
 
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.loop_parts import LoopParts
 from lamplighter.ports import (
     Clock,
     ConfigStore,
@@ -47,6 +49,12 @@ class OwnFolder:
     done_file: Path
 
 
+# Builds what `loop try` runs on, writing each line it says to the stream,
+# and looking at the function for whether you asked it to stop; or says
+# why it cannot, such as a bench settings file that does not read.
+type TryBuild = Callable[[TextIO, Callable[[], bool]], LoopParts | Failure]
+
+
 @dataclass(frozen=True)
 class LoopBuilt:
     """What `app/main.py` builds for the improvement calls.
@@ -56,12 +64,15 @@ class LoopBuilt:
     at each call, as each `loop` command reads the bench's settings at its
     start, so a change of them is taken up with no restart. `folder` is
     where a move writes your folder, and `ids` names each row a move
-    appends and the temporary files its writes go through.
+    appends and the temporary files its writes go through. `trying`
+    builds what a try runs on, at its start, as `lamplighter loop try`
+    builds it.
     """
 
     read: Callable[[], LoopRead | Failure]
     folder: OwnFolder
     ids: IdSource
+    trying: TryBuild
 
 
 @dataclass(frozen=True)
@@ -69,13 +80,15 @@ class ImprovementParts:
     """The improvement calls' parts: where to read the loop from, built at each call.
 
     `folder` is where a move of the config in use writes your folder,
-    `ids` names each row and temporary file, and `revision` is the code
-    the process runs, saved on each row it writes.
+    `ids` names each row and temporary file, `trying` builds what a try
+    runs on, and `revision` is the code the process runs, saved on each
+    row it writes.
     """
 
     read: Callable[[], LoopRead | Failure]
     folder: OwnFolder
     ids: IdSource
+    trying: TryBuild
     revision: str
 
 
@@ -88,4 +101,6 @@ def wire_improvement(sources: WireSources) -> ImprovementParts | None:
     built = sources.built.find(LoopBuilt)
     if built is None:
         return None
-    return ImprovementParts(built.read, built.folder, built.ids, sources.code_revision)
+    return ImprovementParts(
+        built.read, built.folder, built.ids, built.trying, sources.code_revision
+    )
