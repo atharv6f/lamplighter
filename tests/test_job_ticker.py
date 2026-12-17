@@ -15,7 +15,6 @@ from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryEventLog,
     InMemoryInbox,
-    InMemoryJobLedger,
     InMemoryOutbox,
 )
 from lamplighter.app.chat import Connectors, run_spec
@@ -60,6 +59,7 @@ from tests.fake_telling import FakeTelling
 from tests.kill_kit import Killed
 from tests.run_history import History
 from tests.service_kit import service_config
+from tests.skipping_ledger import SkippingLedger
 from tests.stub_tools import StubTools
 from tests.test_coding_build import coded
 from tests.test_job_runs import row_of as job_row
@@ -119,22 +119,6 @@ class Broker:
     ) -> FreshnessReport:
         self.asked.append((server, needed_until))
         return FreshnessReport(self.state, None, "x")
-
-
-class SkippingLedger(InMemoryJobLedger):
-    """The in-memory ledger, holding the due times a test says you skipped.
-
-    The real store saves a skip with the act that asks for it, which the
-    in-memory ledger cannot take.
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.skipped: tuple[JobSkip, ...] | Failure = ()
-
-    async def skips(self) -> tuple[JobSkip, ...] | Failure:
-        found = await super().skips()
-        return found if isinstance(found, Failure) else self.skipped
 
 
 class Jobs:

@@ -153,18 +153,10 @@ class JobTicker:
     async def begin(self) -> Failure | None:
         """Read the jobs in force at start: the file, or else its last good copy."""
         folder = self._parts.folder
-        limits = self._parts.limits
         data = self._read(folder / JOBS_FILE)
         last_good = self._read(folder / LAST_GOOD_FILE)
-        kept = None if isinstance(last_good, OSError) else last_good
-        if isinstance(data, OSError):
-            # A file that cannot be read is not a file with no jobs: the
-            # last good copy is in force until it can be, and is not saved
-            # again from itself.
-            outcome = first_reading(kept, None, limits)
-            return await self._took(outcome, from_file=False)
-        outcome = first_reading(data, kept, limits)
-        return await self._took(outcome, from_file=True)
+        outcome = start_outcome(data, last_good, self._parts.limits)
+        return await self._took(outcome, from_file=not isinstance(data, OSError))
 
     async def tick(self) -> Failure | None:
         """Read the file, write the tick's rows, then start and settle each open row."""
@@ -486,6 +478,21 @@ class JobTicker:
             return error
         self._unreadable.pop(path, None)
         return data
+
+
+def start_outcome(
+    data: bytes | None | OSError, last_good: bytes | None | OSError, limits: JobLimits
+) -> ReadOutcome:
+    """Give the jobs a start puts in force: the file's, or else its last good copy's.
+
+    Each is None when missing, or why it could not be read. A file that
+    cannot be read is not a file with no jobs: the last good copy is in
+    force until it can be, and is not saved again from itself.
+    """
+    kept = None if isinstance(last_good, OSError) else last_good
+    if isinstance(data, OSError):
+        return first_reading(kept, None, limits)
+    return first_reading(data, kept, limits)
 
 
 def _loaded(reading: JobsReading) -> bool:

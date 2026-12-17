@@ -22,6 +22,7 @@ from lamplighter.core.link.confirm_level import (
     LevelRow,
     level_of,
 )
+from lamplighter.core.link.job_records import job_record, jobs_mark
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import marked
@@ -48,6 +49,8 @@ from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
 
 __all__ = [
+    "job_record",
+    "jobs_mark",
     "ENDED_SHOWN",
     "LEVELS",
     "SIDE_LOG_TYPES",

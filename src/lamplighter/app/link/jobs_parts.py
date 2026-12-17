@@ -1,0 +1,23 @@
+"""The parts the jobs' handlers read."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from lamplighter.core import JobsReading
+from lamplighter.ports import JobLedger
+
+
+@dataclass(frozen=True)
+class JobsParts:
+    """What the jobs' handlers read.
+
+    `ledger` holds a row for every time a job was due, and names the job
+    each job's session runs. `reading()` gives the jobs in force now, and
+    the problem of a file that fails. `folder` is the store's, which holds
+    the checks folder a job's first look is read from.
+    """
+
+    ledger: JobLedger
+    reading: Callable[[], JobsReading]
+    folder: Path

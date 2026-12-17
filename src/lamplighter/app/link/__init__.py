@@ -19,6 +19,7 @@ from lamplighter.app.link.handlers import (
     built_capabilities,
     listed_capabilities,
 )
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import PROGRESS_EVERY_S, LongWork, Progress, Work
 from lamplighter.app.link.marks import MOVED_BY_EVENTS
 from lamplighter.app.link.own_parts import (
@@ -40,7 +41,6 @@ from lamplighter.app.link.tell import (
     Told,
     notice_change,
 )
-from lamplighter.app.link.wire_jobs import JobsParts, wire_jobs
 
 __all__ = [
     "ACTS",
@@ -82,6 +82,5 @@ __all__ = [
     "built_capabilities",
     "listed_capabilities",
     "notice_change",
-    "wire_jobs",
     "wired",
 ]

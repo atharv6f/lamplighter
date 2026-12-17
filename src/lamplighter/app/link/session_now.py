@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
-from lamplighter.app.link.wire_jobs import JobsParts
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.core import job_mode, saves_no_mode
 from lamplighter.core.link import (
     SessionFold,

@@ -6,6 +6,7 @@ import inspect
 import random
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -31,7 +32,7 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link import stream as stream_module
-from lamplighter.core import Wake
+from lamplighter.core import NO_JOBS, Wake
 from lamplighter.core.link import Outside, ServiceNow, status_record
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
@@ -113,7 +114,15 @@ class Bench:
             marks=MARKS,
             attention=ATTENTION,
             operations=no_long_work(self.signals),
-            own=OwnParts([JobsParts(ledger=self.jobs)]),
+            own=OwnParts(
+                [
+                    JobsParts(
+                        ledger=self.jobs,
+                        reading=lambda: NO_JOBS,
+                        folder=Path("made-up-store"),
+                    )
+                ]
+            ),
         )
         facts = HelloFacts(
             role="service",
@@ -241,7 +250,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert snapshot.status.state == "serving"
     assert (snapshot.questions, snapshot.attention) == ((), ())
     # Only the collections whose capability is built have a mark.
-    assert set(snapshot.revs) == {"attention", "operations", "settings"}
+    assert set(snapshot.revs) == {"attention", "jobs", "operations", "settings"}
     # A typed answer is not a waiting message.
     [waiting] = snapshot.waiting
     assert waiting.message.text.text == "Plan my week."
