@@ -11,8 +11,8 @@ job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
 refused and its notice read at a terminal, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
-its own limit, and a notice with a copy for the phone, while serving and
-in safe mode.
+its own limit, a notice with a copy for the phone, while serving and
+in safe mode, and a rule put from the app.
 """
 
 import dataclasses
@@ -142,7 +142,9 @@ class ServiceScenario:
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
     it has a helper at work, then to `read_only` once it asks you, and
-    you answer the question only after that.
+    you answer the question only after that. With `puts_rule` you add a
+    rule from the app that allows a tool, while a promotion still owes
+    your own folder a skill.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -171,6 +173,7 @@ class ServiceScenario:
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
+    puts_rule: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -672,6 +675,18 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+# You add a rule from the app, which puts your whole draft in use at once.
+# Before the first start, a promotion was put in use and killed before it
+# wrote its skill into your folder.
+RULE_PUT = ServiceScenario(
+    name="a rule put from the app, with a skill still owed to your folder",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    puts_rule=True,
+    reaches=frozenset({"acts.note", "config.put", "rollout.append"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -693,4 +708,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    RULE_PUT,
 )

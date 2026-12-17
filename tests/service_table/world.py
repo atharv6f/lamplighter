@@ -58,6 +58,7 @@ from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryRepoRemote,
+    InMemoryRolloutLedger,
     InMemoryTestRunner,
     InMemoryTraceSink,
     InMemoryWorkspace,
@@ -81,7 +82,8 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import LinkWiring, SignalHub
+from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
@@ -148,6 +150,7 @@ from tests.port_counter import (
     CountedActs,
     CountedBlobs,
     CountedCheck,
+    CountedConfigs,
     CountedConversations,
     CountedCursor,
     CountedExecutor,
@@ -158,6 +161,7 @@ from tests.port_counter import (
     CountedModel,
     CountedOperations,
     CountedOutbox,
+    CountedRollout,
     CountedSink,
     CountedTestRunner,
     CountedTools,
@@ -171,6 +175,7 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
+from tests.service_table.owed_skill import SkillOwed, skill_owed
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     CheckFile,
@@ -179,6 +184,7 @@ from tests.service_table.scenarios import (
 )
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
+from tests.service_table.scripted_rules import RulePutter, put_rule
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
@@ -239,7 +245,8 @@ class ServiceWorld:
     each way your terminal's task, or an app's, failed. `apps` are you at
     the owner link, in each app the scenario names, `asker` you asking
     for long work there, and `changer` you tightening your chat's mode
-    there, when the scenario has you do so. `held_press` is your answer
+    there, when the scenario has you do so, and `putter` you adding a
+    rule there. `held_press` is your answer
     to a question, held until you have tightened the mode. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
     `check` answers the scenario's check or wake test, when it has one, and
@@ -249,7 +256,10 @@ class ServiceWorld:
     `spun` says the last process was ended for making port calls with no
     time passing, without end. `copies` are the copies of your made-up
     repository, which outlive every process as the disk would, when the
-    scenario's settings have a `[code]` table.
+    scenario's settings have a `[code]` table. `configs` and `rollout`
+    are the stored configs and the rollout's rows, which outlive every
+    process as the disk would, and `owed` your draft and what the
+    rollout's rows left owed, when the scenario puts a rule.
     """
 
     root: Path
@@ -272,6 +282,8 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
+    putter: RulePutter | None = None
+    owed: SkillOwed | None = None
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
@@ -279,6 +291,10 @@ class ServiceWorld:
     fetched: list[str] = field(default_factory=list[str])
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
+    configs: InMemoryConfigStore = field(
+        default_factory=lambda: InMemoryConfigStore(refused_config)
+    )
+    rollout: InMemoryRolloutLedger = field(default_factory=InMemoryRolloutLedger)
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -371,6 +387,7 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    put = world.putter is None or world.putter.done
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -383,6 +400,7 @@ def is_done(world: ServiceWorld) -> bool:
         and undone
         and shown
         and worked
+        and put
         and nothing_left(saved)
     )
 
@@ -411,11 +429,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
-    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
-    if scenario.asks_long_work:
-        world.asker = WorkAsker()
-    if scenario.tightens_mode:
-        world.changer = ModeChanger()
+    _with_apps(world, scenario)
+    _with_versions(world, scenario)
     if scenario.at_terminal:
         world.terminal = TerminalYou(
             lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
@@ -425,6 +440,30 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # You in each app at the owner link, and what you do there.
+    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
+    if scenario.asks_long_work:
+        world.asker = WorkAsker()
+    if scenario.tightens_mode:
+        world.changer = ModeChanger()
+    if scenario.puts_rule:
+        world.putter = RulePutter()
+
+
+def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # The settings' config is the one in use, but where you put a rule: your
+    # draft is a settings file of its own then, and its config is in use.
+    if not scenario.puts_rule:
+        world.rollout = in_use(world.config)
+        return
+    owed = skill_owed(world.root, world.config.context.own_dir)
+    # The rows and configs are kept in memory, where the service keeps them
+    # in the store's loop folder, beside the mark of the folder's writes.
+    (world.store / "loop").mkdir(mode=0o700)
+    world.owed, world.configs, world.rollout = owed, owed.configs, owed.rollout
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -625,6 +664,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.putter is not None:
+        added += ("rules",)
     if not added:
         yield
         return
@@ -973,10 +1014,8 @@ def _parts(
             close=folder.close,
         )
 
-    # The settings' config is the one in use, and no scenario stores
-    # another, so every run takes the same models and tools.
-    rollout = in_use(config)
-    configs = InMemoryConfigStore(refused_config)
+    rollout = CountedRollout(world.rollout, counter)
+    configs = CountedConfigs(world.configs, counter)
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
@@ -1005,7 +1044,17 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        wiring=_wiring(world),
     )
+
+
+def _wiring(world: ServiceWorld) -> LinkWiring | None:
+    # Your draft and the version in use have parts of their own, which only
+    # a scenario that puts a rule wires.
+    owed = world.owed
+    if owed is None:
+        return None
+    return LinkWiring(owed.settings, (wire_version,))
 
 
 # What every tests run in a copy gives.
@@ -1082,7 +1131,11 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
-    return (*at_terminal, *apps, *asking, *changing)
+    putter = world.putter
+    putting: tuple[_Use, ...] = (
+        () if putter is None else (partial(put_rule, owner_link, putter),)
+    )
+    return (*at_terminal, *apps, *asking, *changing, *putting)
 
 
 class _YouAtTheSocket(SocketTerminals):
