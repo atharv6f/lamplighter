@@ -6,6 +6,7 @@ transaction.
 """
 
 import asyncio
+import dataclasses
 import hashlib
 import sqlite3
 from collections.abc import Coroutine, Sequence
@@ -25,10 +26,10 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
 from lamplighter.app.link.own_parts import OwnParts
-from lamplighter.app.link.safe_mode_messages import SafeModeParts
+from lamplighter.app.link.safe_mode_messages import SafeModeParts, kept_messages
 from lamplighter.core import JobSessions, ReplyPlaces
 from lamplighter.core.event_types import MESSAGE_TAKEN_BACK, READ_VERSION
-from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.core.link import KEPT_LINE, LEVELS, Challenges
 from lamplighter.ports import (
     USER_MESSAGE,
     Accepted,
@@ -39,6 +40,7 @@ from lamplighter.ports import (
     inbound_event_id,
     side_log_id,
 )
+from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -148,10 +150,10 @@ class Bench:
     service: Service
     asked: list[int]
 
-    def runner(self, inbox: SqliteInbox | StaleInbox | None = None) -> ActRunner:
-        """Give a runner over the stores, with the service's parts as they are now."""
+    def context(self, inbox: SqliteInbox | StaleInbox | None = None) -> LinkContext:
+        """Give the link's context, with the service's parts as they are now."""
         hub = SignalHub()
-        context = LinkContext(
+        return LinkContext(
             log=self.log,
             status=_no_status,
             inbox=self.inbox if inbox is None else inbox,
@@ -165,6 +167,10 @@ class Bench:
             operations=no_long_work(hub),
             own=OwnParts([self.service.parts()]),
         )
+
+    def runner(self, inbox: SqliteInbox | StaleInbox | None = None) -> ActRunner:
+        """Give a runner over the stores, with the service's parts as they are now."""
+        context = self.context(inbox)
         parts = RunnerParts(
             acts=SqliteActStore(self.connection, self.clock, LIMIT),
             challenges=Challenges(self.clock, CountingIds("ch")),
@@ -425,3 +431,37 @@ def test_a_repeat_after_the_restart_gives_the_answer_alone(bench: Bench) -> None
     answer = bench.resume([item_of(FIRST)], [item_of(FIRST)], request_id="req-leave")
     assert answer == {"at_pos": bench.head()}
     assert (bench.service.cleared, bench.service.ended) == (1, 1)
+
+
+# The attention list.
+
+
+def test_each_message_safe_mode_keeps_needs_you_until_taken_back(
+    bench: Bench,
+) -> None:
+    bench.keep(FIRST, stop("s1", session=CHAT), ELSEWHERE)
+    bench.take_back(OTHER, item_of(ELSEWHERE))
+    entries = run(kept_messages(bench.context()))
+    assert entries == (
+        records.AttentionEntry(
+            id=f"kept_message:{item_of(FIRST)}",
+            kind="kept_message",
+            since=FIRST.received_at,
+            line=records.MarkedText(
+                text=KEPT_LINE, source="harness", unseen=(), cut=False
+            ),
+            session=CHAT,
+        ),
+    )
+
+
+def test_out_of_safe_mode_no_message_is_kept(bench: Bench) -> None:
+    bench.service.safe = False
+    bench.keep(FIRST)
+    assert run(kept_messages(bench.context())) == ()
+
+
+def test_a_link_with_no_parts_of_its_own_keeps_none(bench: Bench) -> None:
+    bench.keep(FIRST)
+    context = dataclasses.replace(bench.context(), own=OwnParts())
+    assert run(kept_messages(context)) == ()

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext
-from lamplighter.core.link import is_waiting
+from lamplighter.core.link import is_waiting, kept_entry
 from lamplighter.core.link.taken_back import taken_back_event
 from lamplighter.ports import (
     ActChange,
@@ -31,6 +31,7 @@ from lamplighter.ports import (
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    AttentionEntry,
     ServiceResumeParams,
     ServiceResumeReturns,
     SessionTakeBackParams,
@@ -169,6 +170,24 @@ async def resume_again(
     if isinstance(pos, Failure):
         return pos
     return await leave_safe_mode(context, params, {**saved, "at_pos": pos})
+
+
+async def kept_messages(
+    context: LinkContext,
+) -> tuple[AttentionEntry, ...] | Failure:
+    """Give an entry for each message safe mode keeps, until it is taken back.
+
+    Out of safe mode a lane takes each message soon, so none is kept, and
+    a link with no parts of this capability, such as the reader's, keeps
+    none either.
+    """
+    parts = context.own.find(SafeModeParts)
+    if parts is None or not parts.safe:
+        return ()
+    waiting = await _waiting(context)
+    if isinstance(waiting, Failure):
+        return waiting
+    return tuple(kept_entry(row.inbound) for row in waiting)
 
 
 async def _waiting(context: LinkContext) -> list[InboxEntry] | Failure:
