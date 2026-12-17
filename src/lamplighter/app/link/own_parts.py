@@ -5,11 +5,13 @@ its store, its file's path, a part of the running service. Each capability
 writes a frozen record of its parts and a wire that builds it from what
 the process holds, in its own `wire_<capability>.py`. The wires are listed
 once, in `wiring.py`, and the service and the reader each run them all
-when they build the link, so a capability adds nothing to either.
+when they build the link, so a capability adds nothing to either. A part
+that needs an adapter the process does not hold is built by `app/main.py`,
+the only place that builds adapters, and handed to the wires as `built`.
 """
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -86,7 +88,9 @@ class WireSources:
     `settings_file`, and `folder` the store's folder. `code_revision` is
     the code the process runs. `service` is what only the running service
     has, and None in the reader, which serves reads alone while the
-    service is down.
+    service is down. `built` holds the parts `app/main.py` built for the
+    capabilities, found by type: a wire uses `built.find`, as a process
+    may build none.
     """
 
     config: Config
@@ -96,6 +100,7 @@ class WireSources:
     code_revision: str
     stores: LinkStores
     service: "RunningService | None"
+    built: OwnParts
 
 
 # A capability's wire: its parts, or None where it cannot serve, such as
@@ -105,10 +110,14 @@ type Wire = Callable[[WireSources], object | None]
 
 @dataclass(frozen=True)
 class LinkWiring:
-    """The wires a process runs as it builds the link, and the settings file it read."""
+    """The wires a process runs as it builds the link, and the settings file it read.
+
+    `built` holds the parts `app/main.py` built for the wires to use.
+    """
 
     settings_file: Path
     wires: Sequence[Wire]
+    built: OwnParts = field(default_factory=OwnParts)
 
 
 def wired(wires: Sequence[Wire], sources: WireSources) -> OwnParts:

@@ -46,7 +46,7 @@ from lamplighter.adapters.sqlite import (
     open_read_only,
 )
 from lamplighter.app.config import load_config
-from lamplighter.app.link import LinkStores, WireSources, wired
+from lamplighter.app.link import LinkStores, OwnParts, WireSources, wired
 from lamplighter.app.link.marks import every_mark
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.owner import Owner, read_owner
@@ -284,7 +284,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
     try:
         # The wires the reader runs, so the marks are the reader's own.
         sources = WireSources(
-            config, settings, store, clock, "measure", stores, service=None
+            config, settings, store, clock, "measure", stores, None, OwnParts()
         )
         link = await reader_link(stores, facts, clock, wired(WIRES, sources))
         if isinstance(link, Failure):

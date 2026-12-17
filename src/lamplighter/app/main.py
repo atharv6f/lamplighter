@@ -242,6 +242,7 @@ from lamplighter.app.launchd import (
 from lamplighter.app.link import (
     LinkStores,
     LinkWiring,
+    OwnParts,
     SignalHub,
     WireSources,
     wired,
@@ -3220,8 +3221,9 @@ async def _read_until_closed(
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
     )
+    # The reader builds no part for a wire: what it serves needs none.
     sources = WireSources(
-        config, settings, folder, clock, revision, stores, service=None
+        config, settings, folder, clock, revision, stores, None, OwnParts()
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):
