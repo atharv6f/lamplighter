@@ -9,9 +9,10 @@ import pytest
 from lamplighter.app.link import ActRunner
 from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
 from lamplighter.app.link.sessions import ACTS, session_get
-from lamplighter.core.event_types import MODE_CHANGED
+from lamplighter.core.event_types import MODE_CHANGED, SESSION_NAMED
 from lamplighter.ports import (
     Failure,
+    FolderRow,
     inbound_event_id,
     session_id_for,
     side_log_id,
@@ -23,6 +24,7 @@ from lamplighter.ports.owner_wire import to_wire
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 
 TEXT = "Plan the made-up trip."
+AT = "2026-11-26T07:00:00.000Z"
 # The session a start with request `req-1` makes.
 STARTED = session_id_for("mac", "req-1")
 
@@ -181,10 +183,28 @@ def test_a_chat_that_is_not_private_does_not_need_the_local_model(
     assert _answer(_start(bench))["kept"] is False
 
 
-def test_a_chat_to_be_filed_in_a_folder_is_refused_for_now(bench: ChatBench) -> None:
+def _start_filed(bench: ChatBench, folder: str) -> object:
     params = records.SessionStartParams(
-        text=TEXT, private=False, folder="fold-1", request_id="req-1"
+        text=TEXT, private=False, folder=folder, request_id="req-1"
     )
-    found = run(bench.runner(ACTS).run("session.start", params, CLIENT))
-    _refused(found, "bad_request")
+    return run(bench.runner(ACTS).run("session.start", params, CLIENT))
+
+
+def test_a_chat_filed_in_a_folder_is_saved_with_it(bench: ChatBench) -> None:
+    folder = FolderRow(folder_id="fold-1", name="Made-up trips", created_at=AT)
+    bench.service.folders.append(folder)
+    assert _session(_start_filed(bench, "fold-1"))["folder"] == "fold-1"
+    side = bench.events(side_log_id(STARTED))
+    assert [event.payload for event in side if event.type == SESSION_NAMED] == [
+        {"session": STARTED, "folder": "fold-1"}
+    ]
+    found = run(session_get(bench.context, records.SessionGetParams(session=STARTED)))
+    assert not isinstance(found, Refusal | Failure), found
+    assert found.session.folder == "fold-1"
+
+
+def test_a_chat_filed_in_a_folder_that_is_not_there_is_refused(
+    bench: ChatBench,
+) -> None:
+    _refused(_start_filed(bench, "fold-1"), "no_such")
     assert bench.rows() == [] and bench.requests() == 0

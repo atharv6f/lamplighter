@@ -32,6 +32,7 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.folders import FolderParts
 from lamplighter.core import JobSessions, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
@@ -43,7 +44,7 @@ from lamplighter.core.link import (
     is_waiting,
     status_record,
 )
-from lamplighter.ports import Event, Failure, NewEvent, utc_text
+from lamplighter.ports import Event, Failure, FolderRow, NewEvent, utc_text
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import Program, ProofKind, Status
 from tests.fake_clock import FakeClock
@@ -88,6 +89,8 @@ class MadeUpService:
     woken: list[str] = field(default_factory=list[str])
     # The kinds of proof a yes to a strong question is taken with now.
     proofs: tuple[ProofKind, ...] = PROOFS
+    # The folders you made.
+    folders: list[FolderRow] = field(default_factory=list[FolderRow])
     # Each session whose lane was asked to stop its run, in order.
     stops_asked: list[str] = field(default_factory=list[str])
 
@@ -101,6 +104,21 @@ class MadeUpService:
         if self.second_local_model:
             programs.append(Program(name="Local model second"))
         return replace(SERVING, programs=tuple(programs))
+
+
+@dataclass
+class MadeUpFolders:
+    """The service's folders, as a test sets them, with none filed. A FolderStore."""
+
+    service: MadeUpService
+
+    async def all(self) -> tuple[FolderRow, ...] | Failure:
+        """Give the folders the test made."""
+        return tuple(self.service.folders)
+
+    async def filed(self) -> Mapping[str, str] | Failure:
+        """Give no session filed."""
+        return {}
 
 
 class CountingHub(SignalHub):
@@ -253,7 +271,9 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         clock=clock,
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([parts]),
+        own=OwnParts(
+            [parts, FolderParts(store=MadeUpFolders(service), ids=CountingIds("f"))]
+        ),
     )
     acts = SqliteActStore(connection, clock, LIMIT)
     return ChatBench(
