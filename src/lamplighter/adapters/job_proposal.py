@@ -17,7 +17,7 @@ import fcntl
 import math
 import os
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -163,12 +163,17 @@ _SPEC = ToolSpec(
 class JobProposals:
     """The one tool that proposes a job. Satisfies ToolProvider.
 
-    `store` is the store's folder, which holds jobs.toml. `zone` starts a
-    file that does not exist yet, and None means no zone is known.
+    `store` is the store's folder, which holds jobs.toml. `zone` gives the
+    zone that starts a file that does not exist yet, as you set it now,
+    and None means no zone is known.
     """
 
     def __init__(
-        self, store: Path, zone: str | None, limits: JobLimits, ledger: JobLedger
+        self,
+        store: Path,
+        zone: Callable[[], str | None],
+        limits: JobLimits,
+        ledger: JobLedger,
     ) -> None:
         """Write to the jobs file in `store`, read the ids used from `ledger`."""
         self._file = store / _JOBS_FILE
@@ -338,9 +343,10 @@ class JobProposals:
         try:
             data = self._file.read_bytes()
         except FileNotFoundError:
-            if self._zone is None:
+            zone = self._zone()
+            if zone is None:
                 return _refused(NO_ZONE)
-            return f"v = 1\nzone = {_string(self._zone)}\n"
+            return f"v = 1\nzone = {_string(zone)}\n"
         except OSError as error:
             return _refused(f"jobs.toml could not be read: {error.strerror}.")
         try:
