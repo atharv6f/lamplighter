@@ -4,6 +4,7 @@ import httpx
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.anthropic import AnthropicModel
+from lamplighter.core import Held
 from lamplighter.ports import Message, ModelRequest, Secret, TextPart, Usage
 from tests.anthropic.fake_server import PROFILE, FakeServer, reply
 from tests.anthropic.wire_text import stream_body
@@ -30,7 +31,9 @@ def asked() -> ModelRequest:
 
 def built(server: FakeServer) -> tuple[AnthropicModel, httpx.AsyncClient]:
     http = httpx.AsyncClient(transport=httpx.MockTransport(server), trust_env=False)
-    return AnthropicModel(PROFILE, Secret("anthropic", KEY), http, FakeClock()), http
+    return AnthropicModel(
+        PROFILE, Held(Secret("anthropic", KEY)).get, http, FakeClock()
+    ), http
 
 
 def test_each_request_carries_the_key_in_its_header() -> None:
@@ -56,3 +59,18 @@ def test_neither_client_shows_or_holds_the_key() -> None:
         for piece in PIECES:
             assert piece not in text
     assert "x-api-key" not in http.headers
+
+
+def test_a_new_key_is_used_by_the_next_request_and_none_sends_none() -> None:
+    server = FakeServer(reply(GOOD), reply(GOOD), reply(GOOD))
+    key: Held[Secret | None] = Held(Secret("anthropic", KEY))
+    http = httpx.AsyncClient(transport=httpx.MockTransport(server), trust_env=False)
+    client = AnthropicModel(PROFILE, key.get, http, FakeClock())
+    collect(client, asked())
+    new = "made-up-new-key-for-the-auth-test-9876543210"
+    key.put(Secret("anthropic", new))
+    collect(client, asked())
+    key.put(None)
+    collect(client, asked())
+    sent = [request.headers.get("x-api-key") for request in server.requests]
+    assert sent == [KEY, new, None]
