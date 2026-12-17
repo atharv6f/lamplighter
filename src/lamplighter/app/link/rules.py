@@ -18,6 +18,7 @@ Any other failure of a store is a fault.
 
 import asyncio
 import dataclasses
+import tomllib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import cast
@@ -184,14 +185,13 @@ async def rule_put(
     refused = refused_config(after)
     if refused is not None:
         return refusal("bad_setting", refused.message)
-    new = all(rule["id"] != params.rule.id for rule in rules)
     change = DraftChange(
         after=after,
-        write=_settings_write(stores, _edit_put(rules, index, table)),
+        write=_settings_write(stores, rules, _edit_put(rules, index, table)),
         result=RulePutReturns(at_pos=0),
-        lines=(_rule_line(params.rule, new),),
+        lines=(_rule_line(params.rule, _is_new(now, params.rule.id)),),
     )
-    return draft_plan(stores, now, draft, params.draft_hash, change)
+    return draft_plan(context, now, draft, params.draft_hash, change)
 
 
 async def rule_remove(
@@ -211,16 +211,45 @@ async def rule_remove(
     rules = _rules_of(draft.record)
     ids = [rule["id"] for rule in rules]
     if params.id not in ids:
-        return _changed("Your draft holds no rule with that id now.")
+        return _already_removed(context, now, draft, params)
     index = ids.index(params.id)
     kept = [rule for rule in rules if rule["id"] != params.id]
     change = DraftChange(
         after=_with_rules(draft.record, kept),
-        write=_settings_write(stores, lambda text: without_entry(text, _RULES, index)),
+        write=_settings_write(
+            stores, rules, lambda text: without_entry(text, _RULES, index)
+        ),
         result=RuleRemoveReturns(at_pos=0),
         lines=(marked(f"The rule {params.id} is removed.", "harness"),),
     )
-    return draft_plan(stores, now, draft, params.draft_hash, change)
+    return draft_plan(context, now, draft, params.draft_hash, change)
+
+
+def _already_removed(
+    context: LinkContext, now: VersionNow, draft: Draft, params: RuleRemoveParams
+) -> Plan | Refusal:
+    # A draft without the rule: its own write was done before a kill, when
+    # the config in use still holds the rule, or done and in use, when the
+    # mark you saw was of a draft that held it. Then the draft as it is goes
+    # in use, or nothing is left to do. A rule neither ever held is not one
+    # you saw.
+    in_use = [] if now.active is None else _rules_of(now.active)
+    if (
+        all(rule["id"] != params.id for rule in in_use)
+        and draft_mark(now) == params.draft_hash
+    ):
+        return _changed("Your draft holds no rule with that id now.")
+    change = DraftChange(
+        after=draft.record,
+        write=_nothing_to_write,
+        result=RuleRemoveReturns(at_pos=0),
+        lines=(marked(f"The rule {params.id} is removed.", "harness"),),
+    )
+    return draft_plan(context, now, draft, params.draft_hash, change)
+
+
+async def _nothing_to_write() -> None:
+    return None
 
 
 async def instructions_get(
@@ -275,7 +304,7 @@ async def instructions_save(
     change = DraftChange(
         after=after, write=write, result=InstructionsSaveReturns(at_pos=0)
     )
-    return draft_plan(stores, now, draft, params.draft_hash, change)
+    return draft_plan(context, now, draft, params.draft_hash, change)
 
 
 async def recent_questions(log: EventLog, last: int) -> list[PastQuestion] | Failure:
@@ -391,24 +420,28 @@ def _edit_put(
 
 
 def _settings_write(
-    stores: VersionStores, edit: Callable[[str], str | Failure]
+    stores: VersionStores,
+    rules: Sequence[JsonObject],
+    edit: Callable[[str], str | Failure],
 ) -> Callable[[], Awaitable[Refusal | Failure | None]]:
-    # The settings file read, changed and replaced whole. A table the
-    # writer cannot find for sure was changed since, or is written in a
-    # form it does not change by a guess.
+    # The settings file read, changed and replaced whole. `rules` are the
+    # table as the plan read it: an edit finds its rule by its place, so a
+    # table changed since is refused before anything is written.
     async def write() -> Refusal | Failure | None:
-        return await asyncio.to_thread(_write_settings, stores.settings, edit)
+        return await asyncio.to_thread(_write_settings, stores.settings, rules, edit)
 
     return write
 
 
 def _write_settings(
-    path: Path, edit: Callable[[str], str | Failure]
+    path: Path, rules: Sequence[JsonObject], edit: Callable[[str], str | Failure]
 ) -> Refusal | Failure | None:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
         return _drive_failure(error)
+    if _file_rules(text) != list(rules):
+        return _changed("Your rules in the settings file changed since they were read.")
     changed = edit(text)
     if isinstance(changed, Failure):
         return _changed(f"Your settings file could not be changed: {changed.message}")
@@ -417,6 +450,27 @@ def _write_settings(
     except OSError as error:
         return _drive_failure(error)
     return None
+
+
+def _file_rules(text: str) -> list[object] | None:
+    # The rules as the file holds them now, or None for a file that does
+    # not read as TOML with a table of rules.
+    try:
+        policy: object = tomllib.loads(text).get("policy", {})
+    except tomllib.TOMLDecodeError:
+        return None
+    if not isinstance(policy, dict):
+        return None
+    rules = cast(dict[str, object], policy).get("rules", [])
+    return cast(list[object], rules) if isinstance(rules, list) else None
+
+
+def _is_new(now: VersionNow, rule_id: str) -> bool:
+    # A rule is new when the config in use lacks it, so a repeat after a
+    # kill that wrote it already says the same as the first try.
+    if now.active is None:
+        return True
+    return all(rule["id"] != rule_id for rule in _rules_of(now.active))
 
 
 def _drive_failure(error: OSError) -> Failure:

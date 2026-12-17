@@ -44,6 +44,8 @@ from lamplighter.app.draft_in_use import (
     put_in_use,
 )
 from lamplighter.app.link.act_runner import Plan, Written
+from lamplighter.app.link.configs import VERSION_COLLECTIONS, version_stores
+from lamplighter.app.link.context import LinkContext
 from lamplighter.core.link import marked
 from lamplighter.core.link.levels_draft import HELD_CHANGES, ON_THIS_MAC
 from lamplighter.ports import Failure, JsonObject, canonical_json, config_record_id
@@ -72,7 +74,7 @@ class DraftChange:
 
 
 def draft_plan(
-    stores: VersionStores,
+    context: LinkContext,
     now: VersionNow,
     draft: Draft,
     shown: str,
@@ -85,6 +87,7 @@ def draft_plan(
     use, has no difference, so the act is done with no yes: its file is
     written as it is, and nothing is put in use.
     """
+    stores = version_stores(context)
     active = now.state.active
     made = config_record_id(draft.record) == config_record_id(change.after)
     parts = parts_between(now.active, change.after)
@@ -98,6 +101,9 @@ def draft_plan(
         written = await change.write()
         if written is not None:
             return written
+        # Your draft moved, and so may what is in use: a client holding a
+        # page of either hears it.
+        context.signals.collections_changed(VERSION_COLLECTIONS)
         return await _put_in_use(stores, change, active)
 
     return Plan(
@@ -148,7 +154,8 @@ async def _put_in_use(
         # in use is not what you confirmed.
         return refusal(
             "changed_since_shown",
-            "Your draft changed while this was saved. Look again.",
+            "Your draft holds this change now, but it changed again while this"
+            " was saved, so nothing was put in use. Look again.",
         )
     if expected == active:
         return change.result
@@ -160,7 +167,8 @@ async def _put_in_use(
         # ledger's: another config was put in use since.
         return refusal(
             "changed_since_shown",
-            "Another config was put in use since you looked. Look again.",
+            "Your draft holds this change now, but another config was put in"
+            " use since you looked, so it is not in use. Look again.",
         )
     return change.result
 

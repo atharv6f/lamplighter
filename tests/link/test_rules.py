@@ -6,10 +6,13 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app.config_record import read_draft
 from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.link.act_runner import Plan, Written
+from lamplighter.app.link.configs import VERSION_COLLECTIONS
 from lamplighter.app.link.draft_act import draft_mark
 from lamplighter.app.link.rules import (
     FIXED_RULES,
@@ -182,7 +185,7 @@ def test_removing_a_rule_that_allows_is_done_at_once(tmp_path: Path) -> None:
     assert file_rules(link) == in_use_rules(link) == ["reads"]
 
 
-def test_removing_a_rule_your_draft_lacks_is_changed_since_shown(
+def test_removing_a_rule_neither_your_draft_nor_the_one_in_use_holds_is_refused(
     tmp_path: Path,
 ) -> None:
     link = in_use_link(tmp_path)
@@ -372,8 +375,11 @@ def test_a_hand_edit_between_the_yes_and_the_write_puts_nothing_in_use(
     plan = asyncio.run(rule_put(link.context, params, "Made-up Mac app"))
     assert isinstance(plan, Plan) and isinstance(plan.way, Written), plan
     link.edit('\n[[policy.rules]]\nid = "by_hand"\ndecision = "deny"\ntool = "shell"\n')
+    before = link.stores.settings.read_text()
     found = asyncio.run(_written(plan.way))
     refused(found, "changed_since_shown")
+    # Nothing written over your edit, and nothing put in use.
+    assert link.stores.settings.read_text() == before
     assert len(rows_of(link.stores)) == 1
 
 
@@ -425,3 +431,62 @@ def test_the_questions_stop_at_the_sessions_too_old_to_hold_newer_ones() -> None
     found = asyncio.run(recent_questions(log, 1))
     assert not isinstance(found, Failure) and len(found) == 1
     assert log.reads == 1
+
+
+def test_a_repeat_of_a_remove_after_a_kill_before_the_override_puts_it_in_use(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    shown = listed(link).draft_hash
+    # The file as the remove writes it, with nothing put in use.
+    text = link.stores.settings.read_text()
+    start = text.index('[[policy.rules]]\nid = "file_changes"')
+    link.stores.settings.write_text(text[:start])
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    found = after_kill.act("rule.remove", id="file_changes", draft_hash=shown)
+    # Your draft differs from the one in use, so a press shows what goes in.
+    confirm, lines = asked(found, "press")
+    assert lines[:2] == [
+        "The rule file_changes is removed.",
+        "Your draft goes in use whole, with:",
+    ]
+    found = after_kill.act(
+        "rule.remove", id="file_changes", draft_hash=shown, confirm=confirm
+    )
+    assert found == {"at_pos": 0}
+    assert in_use_rules(link) == file_rules(link) == ["reads"]
+
+
+def test_a_repeat_of_a_remove_after_a_kill_past_the_override_gets_the_answer(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    shown = listed(link).draft_hash
+    assert link.act("rule.remove", id="file_changes", draft_hash=shown) == {"at_pos": 0}
+    count = len(rows_of(link.stores))
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    found = after_kill.act("rule.remove", id="file_changes", draft_hash=shown)
+    assert found == {"at_pos": 0}
+    assert len(rows_of(link.stores)) == count
+
+
+def test_a_change_tells_the_pages_that_show_the_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = in_use_link(tmp_path)
+    heard: list[object] = []
+    monkeypatch.setattr(link.context.signals, "collections_changed", heard.append)
+    put(link, ASK_PUSH)
+    assert heard == [VERSION_COLLECTIONS]
+
+
+def test_a_repeat_after_a_kill_says_the_rule_is_added_as_the_first_try_did(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    shown = listed(link).draft_hash
+    link.edit(
+        '\n[[policy.rules]]\nid = "all_shell"\ndecision = "allow"\ntool = "shell"\n'
+    )
+    _, lines = asked(put(link, ALLOW_SHELL, mark=shown), "strong")
+    assert lines[0] == "The rule all_shell is added: allow the tool shell."
