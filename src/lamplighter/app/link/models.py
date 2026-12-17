@@ -23,14 +23,21 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import cast
 
-from lamplighter.adapters import TomlTable, with_entry
+from lamplighter.app.chosen_routes import (
+    PRIVATE,
+    ROUTES,
+    chosen_ladder,
+    chosen_routes,
+    on_this_mac,
+    routes_edit,
+)
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
-from lamplighter.app.link.settings_edit import Edit, settings_edit
+from lamplighter.app.link.settings_edit import settings_edit
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.model_settings import ModelEntry, read_model_behaviour
 from lamplighter.core import ask_health
@@ -58,8 +65,6 @@ from lamplighter.ports.owner_records import (
 
 # How far back the page counts the runs that moved up.
 MOVED_UP_DAYS = 7
-_PRIVATE = "private"
-_ROUTES = ("routes",)
 _NEEDS_THIS_MAC: frozenset[RouteChoice] = frozenset({"this_mac_only", "this_mac_first"})
 _NEEDS_PAID: frozenset[RouteChoice] = frozenset({"this_mac_first", "paid_only"})
 
@@ -81,7 +86,7 @@ async def model_list(
     entries = _entries(now.active)
     routes = _routes(now.active)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
-    paid = frozenset(entry.name for entry in entries if not _on_this_mac(entry))
+    paid = frozenset(entry.name for entry in entries if not on_this_mac(entry))
     moved = await _moved_up(context.log, since, paid)
     if isinstance(moved, Failure):
         return moved
@@ -122,7 +127,7 @@ async def model_choose(
     if refused is not None:
         return refused
     routes = _routes(draft.record)
-    chosen = _chosen_routes(routes, _ladder(params.choice, entries))
+    chosen = chosen_routes(routes, chosen_ladder(params.choice, entries))
     # Your draft and the config in use both hold the choice: nothing to
     # do, and any other change in your draft stays out of use.
     if chosen == routes == _routes(now.active):
@@ -137,7 +142,9 @@ async def model_choose(
         )
     change = DraftChange(
         after=after,
-        write=settings_edit(stores.settings, _ROUTES, routes, _edit(routes, chosen)),
+        write=settings_edit(
+            stores.settings, ROUTES, routes, routes_edit(routes, chosen)
+        ),
         result=ModelChooseReturns(at_pos=0),
         lines=(marked(_choice_line(params.choice), "harness"),),
     )
@@ -167,10 +174,10 @@ def _model(entry: ModelEntry, has_key: bool | None) -> Model:
     local = entry.local
     return Model(
         name=entry.name,
-        on_this_mac=_on_this_mac(entry),
+        on_this_mac=on_this_mac(entry),
         priced=entry.prices is not None,
         weights_hash=None if local is None else local.weights_sha256,
-        key_set=None if _on_this_mac(entry) else has_key,
+        key_set=None if on_this_mac(entry) else has_key,
     )
 
 
@@ -211,11 +218,11 @@ async def _moved_up(log: EventLog, since: str, paid: frozenset[str]) -> int | Fa
 def _refused_choice(
     choice: RouteChoice, entries: Sequence[ModelEntry], parts: ModelsParts
 ) -> Refusal | None:
-    if choice in _NEEDS_THIS_MAC and not any(_on_this_mac(e) for e in entries):
+    if choice in _NEEDS_THIS_MAC and not any(on_this_mac(e) for e in entries):
         return refusal("no_local_model", "Your settings name no model on this Mac.")
     if choice not in _NEEDS_PAID:
         return None
-    if all(_on_this_mac(entry) for entry in entries):
+    if all(on_this_mac(entry) for entry in entries):
         return refusal("no_key", "Your settings name no paid model.")
     if not parts.has_key:
         return refusal(
@@ -224,40 +231,6 @@ def _refused_choice(
             " key to the Keychain and start the service again.",
         )
     return None
-
-
-def _ladder(choice: RouteChoice, entries: Sequence[ModelEntry]) -> list[str]:
-    # The models of a route that is not private, in the settings' order:
-    # those on this Mac, the paid ones, or the first before the second.
-    here = [entry.name for entry in entries if _on_this_mac(entry)]
-    paid = [entry.name for entry in entries if not _on_this_mac(entry)]
-    if choice == "this_mac_only":
-        return here
-    if choice == "paid_only":
-        return paid
-    return [*here, *paid]
-
-
-def _chosen_routes(routes: Sequence[JsonObject], ladder: list[str]) -> list[JsonObject]:
-    return [
-        route if route["when"] == _PRIVATE else {**route, "models": list(ladder)}
-        for route in routes
-    ]
-
-
-def _edit(routes: Sequence[JsonObject], chosen: Sequence[JsonObject]) -> Edit:
-    # Each route the choice changes is written whole, in its place.
-    def edit(text: str) -> str | Failure:
-        for index, (old, new) in enumerate(zip(routes, chosen, strict=True)):
-            if old == new:
-                continue
-            changed = with_entry(text, _ROUTES, index, cast(TomlTable, new))
-            if isinstance(changed, Failure):
-                return changed
-            text = changed
-        return text
-
-    return edit
 
 
 def _with_routes(record: JsonObject, routes: Sequence[JsonObject]) -> JsonObject:
@@ -283,17 +256,11 @@ def _routes(record: JsonObject | None) -> list[JsonObject]:
 def _choice(
     entries: Sequence[ModelEntry], routes: Sequence[JsonObject]
 ) -> RouteChoice | None:
-    here = frozenset(entry.name for entry in entries if _on_this_mac(entry))
+    here = frozenset(entry.name for entry in entries if on_this_mac(entry))
     ladders = [
-        cast(list[str], route["models"])
-        for route in routes
-        if route["when"] != _PRIVATE
+        cast(list[str], route["models"]) for route in routes if route["when"] != PRIVATE
     ]
     return route_choice(ladders, here)
-
-
-def _on_this_mac(entry: ModelEntry) -> bool:
-    return entry.profile.stays_on_mac
 
 
 def _choice_line(choice: RouteChoice) -> str:
