@@ -40,6 +40,7 @@ from lamplighter.core.link.levels_draft import DRAFT_ROW, HELD_CHANGES, ON_THIS_
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    CollectionName,
     ConfigDiffParams,
     ConfigDiffReturns,
     ConfigListParams,
@@ -50,6 +51,13 @@ from lamplighter.ports.owner_records import (
     MarkedText,
 )
 
+# The collections whose reads show your draft or the version in use.
+VERSION_COLLECTIONS: tuple[CollectionName, ...] = (
+    "settings",
+    "skills",
+    "models",
+    "improvement",
+)
 # How a call names your draft in place of a config's id.
 DRAFT = "draft"
 # The note on the override row when you give none.
@@ -154,6 +162,8 @@ async def config_use_draft(
         made = await put_in_use(stores, draft.record, active, reason)
         if isinstance(made, Failure):
             return _refused_put(made)
+        # A client holding a page of the version in use hears it moved.
+        context.signals.collections_changed(VERSION_COLLECTIONS)
         return ConfigUseDraftReturns(active=made, at_pos=0)
 
     return Plan(

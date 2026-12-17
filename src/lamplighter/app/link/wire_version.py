@@ -13,10 +13,10 @@ from lamplighter.app.link.own_parts import WireSources
 
 
 def wire_version(sources: WireSources) -> VersionStores | None:
-    """Give where the version in use is kept, from the running service.
+    """Give where the version in use is kept, in the running service.
 
-    The stores of configs and rows are the service's own. The reader has
-    none, so it serves none of these calls.
+    The reader is given none: reading the version first does the writes a
+    promotion still owes your folder, and the reader writes nothing.
     """
     service = sources.service
     if service is None:
@@ -25,8 +25,8 @@ def wire_version(sources: WireSources) -> VersionStores | None:
         settings=sources.settings_file,
         own_dir=Path(sources.config.context.own_dir),
         writes_done=writes_done_file(sources.config.store.dir),
-        configs=service.parts.configs,
-        rollout=service.parts.rollout,
+        configs=sources.configs,
+        rollout=sources.rollout,
         ids=service.parts.ids,
         clock=sources.clock,
         revision=sources.code_revision,
