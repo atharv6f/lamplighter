@@ -55,7 +55,9 @@ extension SavedNoticeRow {
 /// The notices on screen in the main window, as the receipts know them: each
 /// notice's outbox row once, and none for a notice saved without one. The
 /// tracker then tells each of them once it counts as seen.
-@MainActor public func noticesOnScreen(_ rows: [SavedNoticeRow], from source: Source) -> [DrawnRow] {
+@MainActor public func noticesOnScreen(_ rows: [SavedNoticeRow], from source: Source)
+    -> [DrawnRow]
+{
     var told = Set<OutId>()
     return rows.compactMap { row in
         guard let outId = row.outId, told.insert(outId).inserted else { return nil }
