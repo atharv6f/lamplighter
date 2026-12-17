@@ -30,6 +30,7 @@ from tests.fake_bot_api import STRANGER_ID, FakeBotApi
 from tests.owner_link.greeted import HELLO
 from tests.service_kit import (
     REAL_BOUND_S,
+    ZONE,
     Served,
     ended,
     sent_starting,
@@ -222,3 +223,35 @@ def test_a_pairing_opened_from_the_app_pairs_the_account_that_sends_its_code(
     assert not any(code_sent in each for each in asked)
     sends = made.api.calls_of("sendMessage")
     assert {call.body["chat_id"] for call in sends} == {PHONE_ID}
+
+
+def test_an_unpairing_from_the_app_stops_reading_the_phone_with_no_restart(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _offer_phone(monkeypatch)
+
+    async def unpaired(client: OwnerSocketClient) -> None:
+        # The contract counts the request itself as the press.
+        done = await client.act("phone.unpair", {"request_id": "req-unpair"})
+        assert isinstance(done, dict), done
+
+    async def scene(made: Served, counted: _CountedTransport) -> Phone:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client = await _hello(made)
+        assert (await _phone(client)).paired
+        await unpaired(client)
+        await until(lambda: counted.closed == 1, "close the phone's channel")
+        after = await _phone(client)
+        await client.close()
+        stop_politely()
+        assert await ended(running) == 0
+        return after
+
+    made = served(short_tmp)
+    wiring = LinkWiring(made.folder / "settings.toml", (wire_phone,))
+    made.parts = dataclasses.replace(made.parts, wiring=wiring)
+    counted = _CountedTransport(made.api)
+    made.api.transport = counted
+    after = asyncio.run(scene(made, counted))
+    assert not after.paired and after.since is None
+    assert read_owner(made.folder) == Owner(zone=ZONE)

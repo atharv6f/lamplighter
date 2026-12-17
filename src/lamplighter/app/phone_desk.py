@@ -107,6 +107,27 @@ class PhoneDesk:
         await self._moved_to(account, inbound.native_id)
         return True
 
+    def unpair(self) -> Failure | None:
+        """Write your settings with no phone, and take out the phone's channel.
+
+        Any pairing open now ends too. The caller holds the act lock: this
+        is an act's write. Gives the owner file's failure, with nothing
+        else changed.
+        """
+        parts = self._parts
+        owner = dataclasses.replace(
+            parts.settings.get(), telegram_user_id=None, phone_paired_at=None
+        )
+        failed = parts.write(owner)
+        if failed is not None:
+            return failed
+        parts.settings.put(owner)
+        self.pairing.close()
+        if self.line.channel is not None:
+            self.line.put(None)
+        parts.changed()
+        return None
+
     async def tick(self, at: float) -> None:
         """Take out the channel that only waited for a pairing's code, once it ended.
 

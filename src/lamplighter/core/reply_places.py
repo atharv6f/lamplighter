@@ -67,6 +67,19 @@ class ReplyPlaces:
             return moved
         return _after_move(first.channel, moved)
 
+    async def own_channel_of(self, session_id: str) -> str | None | Failure:
+        """Give the channel now of a session that is no sub-run's child.
+
+        Gives None for a child, which sends where its parent does, so only
+        the parent's place is ever moved, and for a session not begun.
+        """
+        first = await self._first(session_id)
+        if first is None or isinstance(first, Failure):
+            return first
+        if first.parent is not None:
+            return None
+        return await self.channel_of(session_id)
+
     async def on_the_link(self, session_id: str, own: Place | None) -> bool | Failure:
         """Say whether the owner link's clients on the Mac show a message.
 

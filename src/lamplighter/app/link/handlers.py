@@ -57,6 +57,7 @@ MARKS: Mapping[CollectionName, MarkOf] = {
     **folders.MARKS,
     **memory.MARKS,
     **operations.MARKS,
+    **phone.MARKS,
     **secrets.MARKS,
     **settings.MARKS,
 }

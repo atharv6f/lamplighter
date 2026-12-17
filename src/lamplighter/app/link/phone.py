@@ -1,26 +1,41 @@
-"""The capability `phone`: whether a phone is paired, and pairing one from the app.
+"""The capability `phone`: whether a phone is paired, pairing one, and unpairing it.
 
 A pairing is opened here and closes itself: the account that sends its
 code to the bot is paired by the phone's intake (`app/phone_desk.py`).
+An unpairing writes the owner file with no phone, then moves every
+session that sent to the phone back to the Mac.
 """
 
+import dataclasses
 import hashlib
 from collections.abc import Mapping
 
-from lamplighter.adapters.telegram import has_token_form
-from lamplighter.app.link.act_runner import ActRow, Plan, Written
-from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.adapters.telegram import conversation_of, has_token_form
+from lamplighter.app.link.act_runner import ActRow, Plan, Saved, Written
+from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.wire_phone import PhoneLinkParts
 from lamplighter.app.phone_pairing import pairing_code
+from lamplighter.core import PHONE_CHANNEL
 from lamplighter.core.link import marked
-from lamplighter.ports import Failure, canonical_json
+from lamplighter.core.link.moves import session_moved_event
+from lamplighter.ports import (
+    ActChange,
+    CurrentSession,
+    Failure,
+    SideLogEvents,
+    canonical_json,
+    utc_text,
+)
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    CollectionName,
     Phone,
     PhoneGetParams,
     PhoneGetReturns,
     PhonePairParams,
     PhonePairReturns,
+    PhoneUnpairParams,
+    PhoneUnpairReturns,
 )
 from lamplighter.ports.owner_wire import to_wire
 
@@ -72,6 +87,59 @@ async def phone_pair(
     )
 
 
+async def phone_unpair(
+    context: LinkContext, params: PhoneUnpairParams, client: str
+) -> Plan:
+    """Plan the unpairing: the owner file with no phone, then the moves saved.
+
+    A repeat after a kill between the two finds no phone paired, writes
+    the same file, and saves the moves it finds then. With no account to
+    name, it leaves the old chat's current session as it was: that chat
+    is read no more.
+    """
+    del params, client
+    parts = context.own.get(PhoneLinkParts)
+
+    async def write() -> Saved | Failure:
+        was = context.settings.held.get().telegram_user_id
+        failed = parts.desk.unpair()
+        if failed is not None:
+            return failed
+        change = await _back_to_the_mac(context, was)
+        if isinstance(change, Failure):
+            # The file is written: the client must not read "nothing changed".
+            return dataclasses.replace(change, effect="done")
+        return Saved(change, PhoneUnpairReturns(at_pos=0))
+
+    return Plan(way=Written(write), state=phone_mark(phone_now(context)))
+
+
+async def _back_to_the_mac(
+    context: LinkContext, account: int | None
+) -> ActChange | Failure:
+    # A move to the Mac for each session that sends to the phone now, and
+    # the phone's chat pointed at no session, so a phone paired later
+    # begins a chat of its own.
+    infos = await context.log.sessions(None)
+    if isinstance(infos, Failure):
+        return infos
+    at = utc_text(context.clock.now())
+    moves: list[SideLogEvents] = []
+    for info in infos:
+        channel = await context.places.own_channel_of(info.session_id)
+        if isinstance(channel, Failure):
+            return channel
+        if channel == PHONE_CHANNEL:
+            moved = session_moved_event(info.session_id, "mac", "phone", "unpaired", at)
+            moves.append(SideLogEvents(info.session_id, (moved,)))
+    current = (
+        None
+        if account is None
+        else CurrentSession(PHONE_CHANNEL, conversation_of(account), None)
+    )
+    return ActChange(side_logs=tuple(moves), current=current)
+
+
 def phone_now(context: LinkContext) -> Phone:
     """Give the phone as it stands: from your settings, and the service's desk.
 
@@ -95,6 +163,15 @@ def phone_mark(phone: Phone) -> str:
     return hashlib.sha256(canonical_json(to_wire(phone)).encode("utf-8")).hexdigest()
 
 
+async def _phone_rev(context: LinkContext) -> str:
+    return phone_mark(phone_now(context))
+
+
 READS: Mapping[str, ReadHandler] = {"phone.get": phone_get}
 
-ACTS: Mapping[str, ActRow] = {"phone.pair": ActRow(handler=phone_pair)}
+ACTS: Mapping[str, ActRow] = {
+    "phone.pair": ActRow(handler=phone_pair),
+    "phone.unpair": ActRow(handler=phone_unpair),
+}
+
+MARKS: Mapping[CollectionName, MarkOf] = {"phone": _phone_rev}

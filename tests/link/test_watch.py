@@ -234,6 +234,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "folders",
         "memory",
         "operations",
+        "phone",
         "secrets",
         "settings",
     }

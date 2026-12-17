@@ -123,8 +123,8 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
-    # The moves, the modes, the folders, the memory, its test and the
-    # settings need the sessions,
+    # The moves, the modes, the folders, the memory, its test, the settings
+    # and the phone need the sessions,
     # which are not built.
     assert built_capabilities() == (
         "link",
@@ -138,6 +138,7 @@ def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
         "memory_test",
         "settings",
         "secrets",
+        "phone",
     )
     assert listed_capabilities() == (
         "link",
