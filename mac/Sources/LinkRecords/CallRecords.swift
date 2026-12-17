@@ -1678,8 +1678,8 @@ public struct FolderRemoveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search
-/// leaves the Mac or is saved.
+/// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills.
+/// Nothing about a search leaves the Mac or is saved.
 public struct SearchFindParams: Codable, Sendable, Equatable {
     /// What to look for.
     public let words: String
@@ -1699,8 +1699,8 @@ public struct SearchFindParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search
-/// leaves the Mac or is saved.
+/// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills.
+/// Nothing about a search leaves the Mac or is saved.
 public struct SearchFindReturns: Codable, Sendable, Equatable {
     /// Best first.
     public let hits: [SearchHit]

@@ -144,6 +144,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
     "SessionSearch": frozenset({"names", "texts"}),
+    "MissedRunSearch": frozenset({"missed"}),
     "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
@@ -286,6 +287,7 @@ _SHORTS = {write.port: write.short for write in WRITES} | {
     "Check": "check",
     "FolderStore": "folders",
     "SessionSearch": "search",
+    "MissedRunSearch": "missed",
     "ProofCheck": "proofs",
 }
 # A job tick that writes nothing is counted as a read of its own name, so

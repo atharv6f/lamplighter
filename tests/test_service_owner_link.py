@@ -688,19 +688,21 @@ def test_the_folders_and_search_wires_read_the_service_s_database(
         contexts.append(context)
         return LinkService(context, *rest)
 
-    async def scene() -> tuple[object, object, int]:
+    async def scene() -> tuple[object, object, object, int]:
         running = asyncio.ensure_future(run_service(made.config, parts))
         client, _ = await _hello(made)
         [context] = contexts
         read = await context.own.get(FolderParts).store.all()
         # A search reads the same database, wired in the service too.
-        found = await context.own.get(SearchParts).sessions.names(("word",), 1)
+        search = context.own.get(SearchParts)
+        found = await search.sessions.names(("word",), 1)
+        missed = await search.missed.missed(("word",), 1)
         await client.close()
         stop_politely()
-        return read, found, await ended(running)
+        return read, found, missed, await ended(running)
 
     with patch.object(service, "LinkService", linked):
-        assert asyncio.run(scene()) == ((), (), 0)
+        assert asyncio.run(scene()) == ((), (), (), 0)
     [context] = contexts
     assert context.own.get(FolderParts).ids is parts.ids
 

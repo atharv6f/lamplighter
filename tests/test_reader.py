@@ -19,7 +19,11 @@ import pytest
 from lamplighter.adapters import CountingIds, SystemClock
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SocketTerminals
-from lamplighter.adapters.sqlite import SqliteFolderStore, SqliteSessionSearch
+from lamplighter.adapters.sqlite import (
+    SqliteFolderStore,
+    SqliteMissedRunSearch,
+    SqliteSessionSearch,
+)
 from lamplighter.app import main as main_module
 from lamplighter.app import reader as reader_module
 from lamplighter.app.config import load_config
@@ -444,7 +448,9 @@ def test_the_reader_wires_the_folders_the_search_and_nothing_that_writes(
     [context] = contexts
     assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)
     # A search only reads, so the reader has its parts too.
-    assert isinstance(context.own.get(SearchParts).sessions, SqliteSessionSearch)
+    search = context.own.get(SearchParts)
+    assert isinstance(search.sessions, SqliteSessionSearch)
+    assert isinstance(search.missed, SqliteMissedRunSearch)
     # The reader moves and exports no session, so it has no parts for either.
     assert context.own.find(ReplyPlaceParts) is None
     assert context.own.find(ManageSessionsParts) is None

@@ -2748,19 +2748,21 @@ public struct Folder: Codable, Sendable, Equatable {
 
 /// One place the words were found.
 public struct SearchHit: Codable, Sendable, Equatable {
-    /// `session`, `job`, `fact` or `skill`.
+    /// `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due
+    /// and did not run: its state is `skipped` or `refused`, and the words are in its job's name.
     public let what: String
 
-    /// The id of the thing found.
+    /// The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
     public let id: String
 
     /// For a session, the item the words are in.
     public let item: ItemId?
 
-    /// The words in their surroundings.
+    /// The words in their surroundings. For an `occurrence`, its job's name and why it did not run,
+    /// in the harness's words.
     public let line: MarkedText
 
-    /// When it was saved.
+    /// When it was saved. For an `occurrence`, when it was due.
     public let at: Time?
 
     /// Whether it is from a private session or job.

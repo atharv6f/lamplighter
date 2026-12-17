@@ -494,8 +494,8 @@ public enum Calls {
             safeMode: "works",
             reasons: []))
 
-    /// Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search
-    /// leaves the Mac or is saved.
+    /// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and
+    /// skills. Nothing about a search leaves the Mac or is saved.
     public static let searchFind =
         Call<SearchFindParams, SearchFindReturns>(
         row: CallRow(

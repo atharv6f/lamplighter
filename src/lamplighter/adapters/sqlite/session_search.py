@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import Sequence
 
+from lamplighter.adapters.sqlite.casefold import add_casefold, holds_every
 from lamplighter.adapters.sqlite.transaction import read
 from lamplighter.core.event_types import REPLY_READY, SESSION_NAMED
 from lamplighter.ports import (
@@ -15,10 +16,6 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "SessionSearch/sqlite"
-
-# SQLite's own lower() folds only ASCII, so the text is folded by Python's
-# casefold, which folds every script the same way the words were.
-_FOLDED = "lamplighter_casefold"
 
 # Whether any run of the session was private. A run's privacy makes its
 # session private for good, as the fold says.
@@ -61,7 +58,7 @@ class SqliteSessionSearch:
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         """Read through `connection`, which gains the fold it needs."""
-        connection.create_function(_FOLDED, 1, _casefold, deterministic=True)
+        add_casefold(connection)
         self._connection = connection
 
     async def names(
@@ -73,7 +70,7 @@ class SqliteSessionSearch:
                 session="json_extract(e.payload, '$.session')", run=RUN_STARTED
             ),
             named=SESSION_NAMED,
-            holds=_holds("json_extract(e.payload, '$.name')", words),
+            holds=holds_every("json_extract(e.payload, '$.name')", len(words)),
         )
         rows = read(
             self._connection,
@@ -95,7 +92,7 @@ class SqliteSessionSearch:
             private=_PRIVATE.format(session="e.session_id", run=RUN_STARTED),
             message=USER_MESSAGE,
             reply=REPLY_READY,
-            holds=_holds("json_extract(e.payload, '$.text')", words),
+            holds=holds_every("json_extract(e.payload, '$.text')", len(words)),
         )
         rows = read(
             self._connection,
@@ -115,15 +112,6 @@ class SqliteSessionSearch:
             )
             for session, event_id, at, text, kind, outside, reply_kind, private in rows
         )
-
-
-def _holds(column: str, words: Sequence[str]) -> str:
-    # One condition for each word, each passed as a parameter.
-    return "".join(f" AND instr({_FOLDED}({column}), ?) > 0" for _ in words)
-
-
-def _casefold(text: object) -> str | None:
-    return text.casefold() if isinstance(text, str) else None
 
 
 def _source_of(kind: str, outside: object, reply_kind: object) -> FoundSource:

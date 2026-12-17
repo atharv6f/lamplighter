@@ -40,6 +40,7 @@ from lamplighter.ports import (
     Failure,
     FolderRow,
     FolderStore,
+    FoundMissed,
     FoundName,
     FoundText,
     Inbound,
@@ -49,6 +50,7 @@ from lamplighter.ports import (
     JobResult,
     JobSkip,
     JsonObject,
+    MissedRunSearch,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -750,6 +752,19 @@ class CountedSessionSearch:
     ) -> tuple[FoundText, ...] | Failure:
         return await self.counter.around(
             "search.texts", lambda: self.inner.texts(words, limit)
+        )
+
+
+class CountedMissedRunSearch:
+    # A read, counted so a process that has died dies at it too.
+    def __init__(self, inner: MissedRunSearch, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def missed(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundMissed, ...] | Failure:
+        return await self.counter.around(
+            "missed.missed", lambda: self.inner.missed(words, limit)
         )
 
 

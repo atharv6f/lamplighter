@@ -2618,12 +2618,12 @@
     [
      "what",
      "string",
-     "`session`, `job`, `fact` or `skill`."
+     "`session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due and did not run: its state is `skipped` or `refused`, and the words are in its job's name."
     ],
     [
      "id",
      "string",
-     "The id of the thing found."
+     "The id of the thing found. For an `occurrence`, its `OccurrenceKey`."
     ],
     [
      "item",
@@ -2633,12 +2633,12 @@
     [
      "line",
      "MarkedText",
-     "The words in their surroundings."
+     "The words in their surroundings. For an `occurrence`, its job's name and why it did not run, in the harness's words."
     ],
     [
      "at",
      "Time?",
-     "When it was saved."
+     "When it was saved. For an `occurrence`, when it was due."
     ],
     [
      "private",
@@ -6608,7 +6608,7 @@
   "search.find": {
    "kind": "read",
    "needs": "manage_sessions",
-   "doc": "Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search leaves the Mac or is saved.",
+   "doc": "Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills. Nothing about a search leaves the Mac or is saved.",
    "params": [
     [
      "words",

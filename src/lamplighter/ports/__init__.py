@@ -263,6 +263,7 @@ from lamplighter.ports.memory_store import (
     item_problem,
     visible,
 )
+from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
@@ -537,6 +538,8 @@ __all__ = [
     "ServiceEvents",
     "SessionDelete",
     "SessionSearch",
+    "MissedRunSearch",
+    "FoundMissed",
     "FoundName",
     "FoundSource",
     "FoundText",

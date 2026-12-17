@@ -13,6 +13,8 @@ from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryJobLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
+    SqliteJobLedger,
+    SqliteMissedRunSearch,
     SqliteOutbox,
     SqliteSessionSearch,
 )
@@ -38,6 +40,7 @@ from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
+from tests.missed_times import skipped, write_ended, write_tick
 from tests.sqlite.helpers import AT, opened
 
 LIMIT = 200_000
@@ -53,10 +56,11 @@ def run[T](call: Coroutine[Any, Any, T]) -> T:
 
 @dataclass
 class Bench:
-    """The log and the act store on one file, and the link that searches them."""
+    """The log, the act store and the job ledger on one file, and the link."""
 
     log: SqliteEventLog
     acts: SqliteActStore
+    ledger: SqliteJobLedger
     context: LinkContext
 
     def save(self, session: str, kind: str, payload: JsonObject, **more: Any) -> str:
@@ -119,9 +123,17 @@ def bench(tmp_path: Path) -> Bench:
         clock=clock,
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([SearchParts(sessions=SqliteSessionSearch(connection))]),
+        own=OwnParts(
+            [
+                SearchParts(
+                    sessions=SqliteSessionSearch(connection),
+                    missed=SqliteMissedRunSearch(connection),
+                )
+            ]
+        ),
     )
-    return Bench(log, SqliteActStore(connection, clock, LIMIT), context)
+    acts = SqliteActStore(connection, clock, LIMIT)
+    return Bench(log, acts, SqliteJobLedger(connection), context)
 
 
 def test_a_name_hit_comes_before_a_newer_text_hit(bench: Bench) -> None:
@@ -190,6 +202,50 @@ def test_a_limit_out_of_range_is_refused(bench: Bench, limit: int) -> None:
 def test_the_largest_limit_is_taken(bench: Bench) -> None:
     bench.said("sess-a", "a plan")
     assert len(bench.found("plan", limit=PAGE).hits) == 1
+
+
+# Times around the made-up events' time, which is AT.
+BEFORE = "2026-11-25T06:30:00.000Z"
+AFTER = "2026-11-27T06:30:00.000Z"
+
+
+def test_a_missed_time_is_a_hit_with_its_key_due_time_and_why(bench: Bench) -> None:
+    key = write_ended(bench.ledger, "porto-fares", AFTER, "refused", "daily_cap")
+    [hit] = bench.found("PORTO").hits
+    assert (hit.what, hit.id, hit.item, hit.at) == ("occurrence", key, None, AFTER)
+    assert hit.line.text == (
+        "porto-fares did not run: the day's spending cap was reached."
+    )
+    assert hit.line.source == "harness"
+    assert not hit.private
+
+
+def test_missed_times_and_session_names_are_joined_newest_first(
+    bench: Bench,
+) -> None:
+    newer = skipped("porto-fares", AFTER)
+    older = skipped("porto-fares", BEFORE)
+    write_tick(bench.ledger, newer, older)
+    bench.named("sess-a", "Porto trip")
+    said = bench.said("sess-b", "Porto")
+    assert [hit.id for hit in bench.found("porto").hits] == [
+        newer.key,
+        "sess-a",
+        older.key,
+        "sess-b",
+    ]
+    assert bench.found("porto").hits[-1].item == said
+
+
+def test_the_limit_keeps_the_newest_of_the_names_joined(bench: Bench) -> None:
+    newer = skipped("porto-fares", AFTER)
+    write_tick(bench.ledger, newer, skipped("porto-fares", BEFORE))
+    bench.named("sess-a", "Porto trip")
+    bench.said("sess-b", "Porto")
+    assert [hit.id for hit in bench.found("porto", limit=2).hits] == [
+        newer.key,
+        "sess-a",
+    ]
 
 
 def test_the_link_answers_a_search_with_this_handler() -> None:

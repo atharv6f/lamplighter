@@ -2141,19 +2141,22 @@ class Folder:
 class SearchHit:
     """One place the words were found."""
 
-    # `session`, `job`, `fact` or `skill`.
+    # `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job
+    # was due and did not run: its state is `skipped` or `refused`, and the words are in
+    # its job's name.
     what: str
 
-    # The id of the thing found.
+    # The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
     id: str
 
     # For a session, the item the words are in.
     item: ItemId | None = None
 
-    # The words in their surroundings.
+    # The words in their surroundings. For an `occurrence`, its job's name and why it
+    # did not run, in the harness's words.
     line: MarkedText
 
-    # When it was saved.
+    # When it was saved. For an `occurrence`, when it was due.
     at: Time | None = None
 
     # Whether it is from a private session or job.
@@ -4990,8 +4993,8 @@ class FolderRemoveReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindParams:
-    """Search the saved record on this Mac: chats, jobs, facts and skills. Nothing
-    about a search leaves the Mac or is saved."""
+    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
+    facts and skills. Nothing about a search leaves the Mac or is saved."""
 
     # What to look for.
     words: str
@@ -5002,8 +5005,8 @@ class SearchFindParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindReturns:
-    """Search the saved record on this Mac: chats, jobs, facts and skills. Nothing
-    about a search leaves the Mac or is saved."""
+    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
+    facts and skills. Nothing about a search leaves the Mac or is saved."""
 
     # Best first.
     hits: tuple[SearchHit, ...]
