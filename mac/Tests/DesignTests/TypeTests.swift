@@ -1,6 +1,7 @@
 // The typefaces the app carries: each file loads, loading twice is no
 // failure, and each text style draws its own typeface at its own weight and
-// optical size rather than the system's.
+// optical size rather than the system's. A page's title from a record is
+// set in the same style as one in the app's words.
 
 import CoreText
 import Foundation
@@ -58,4 +59,13 @@ private let opsz: UInt32 = 0x6F70_737A
     let greeting = try #require(TextStyle.greeting.carriedFont())
     #expect(axis(opsz, of: panel) == 21)
     #expect(axis(opsz, of: greeting) == 38)
+}
+
+@Test func aTitleFromARecordIsSetAsAPageTitleInTheAppsWords() {
+    // A page titled with a record's text must look like one titled with
+    // the app's own words.
+    #expect(TextRole.pageTitle.style == .pageTitle)
+    #expect(TextRole.pageTitle.colour == Palette.ink)
+    #expect(TextRole.pageTitle.heading)
+    #expect(!TextRole.pageTitle.oneLine)
 }
