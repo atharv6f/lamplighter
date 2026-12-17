@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.core.day_tally import DailyCaps
 from tests.loop_kit import Loop
 from tests.run_history import MAX_RECORD_BYTES
@@ -23,7 +24,10 @@ def _chat_parts(loop: Loop) -> ChatParts:
     )
 
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = (_chat_parts,)
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    _chat_parts,
+    lambda loop: SessionShelf(),
+)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

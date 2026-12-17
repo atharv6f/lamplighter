@@ -12,6 +12,7 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Saved, SavedRefusal
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.folding import built_fold, session_events
+from lamplighter.app.link.session_list import session_list
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.watch import waiting_at
 from lamplighter.core.event_types import SESSION_DELETED
@@ -349,6 +350,7 @@ def _item_as_sent(item: records.Item, now: Now) -> records.Item:
 
 
 READS: Mapping[str, ReadHandler] = {
+    "session.list": session_list,
     "session.get": session_get,
     "session.timeline": session_timeline,
     "session.waiting": session_waiting,
