@@ -17,8 +17,8 @@ from lamplighter.adapters.socket_terminal import (
     SocketChannel,
     TerminalConnection,
 )
-from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
 from lamplighter.app.config import Instance, command_of
+from lamplighter.app.link_chat import NOT_A_ROOT, ON_TELEGRAM, PRIVATE_LINE
 from lamplighter.app.session_kind import session_kind
 from lamplighter.core import (
     MAC_CHANNEL,
@@ -66,7 +66,6 @@ def other_version(instance: Instance) -> str:
 
 OTHER_VERSION = other_version("main")
 BAD_ID = "The session id {session_id!r} breaks the id rule."
-ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 ON_MAC_APP = "This session is in the Mac app. Carry it on there."
 ATTACHED_ELSEWHERE = "Another terminal is attached to this session."
 CODING_NOT_PRIVATE = (

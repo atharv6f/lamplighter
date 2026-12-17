@@ -20,6 +20,12 @@ from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.held_back import HeldBackNotices
+from lamplighter.app.link_chat import (
+    NOT_A_ROOT,
+    PRIVATE_LINE,
+    ChatTalk,
+    chat_over_link,
+)
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner
 from lamplighter.app.policy_settings import check_rules
@@ -27,7 +33,6 @@ from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     CLAIMS_REF,
@@ -113,13 +118,6 @@ CODING_NEEDS_SERVICE = (
     "Session {id} is a coding session, and only the running service carries"
     " one on, in its copy. Start it with lamplighter service start, then"
     " carry the session on with: lamplighter chat --session {id}"
-)
-NOT_A_ROOT = (
-    "Session {id} is a sub-run of session {root}, which carries it on."
-    " Carry that one on with: lamplighter chat --session {root}"
-)
-PRIVATE_LINE = (
-    "This session is private: only models on this Mac are used, and web access is off."
 )
 LEAVING = "Exiting now. The next start carries on from what is saved."
 LEAVE_CODE = 130
@@ -294,16 +292,12 @@ def chat(
     if session_id is not None and not is_id(session_id):
         return _refused(f"The session id {session_id!r} breaks the id rule.", parts)
     folder = Path(config.store.dir)
+    # Only the text of your lines goes to the service, so the terminal of
+    # a session not yet started needs no id of its own.
+    terminal = parts.terminal(session_id or "")
+    talk = ChatTalk(terminal, parts.writer, parts.errors, parts.ids.new_id)
     attached = asyncio.run(
-        attach(
-            folder / SOCKET_FILE,
-            session_id,
-            private,
-            parts.terminal,
-            parts.writer,
-            parts.errors,
-            service_frame_bytes(config),
-        )
+        chat_over_link(folder / SOCKET_FILE, session_id, private, talk)
     )
     if attached is not None:
         return attached

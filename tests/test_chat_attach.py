@@ -23,7 +23,9 @@ from lamplighter.app.socket_client import (
     ENDED,
     LEAVE_CODE,
     NOT_REACHED,
-    attach,
+    VERSION,
+    Unanswered,
+    attach_with,
 )
 from lamplighter.ports import JsonValue
 from tests.fake_clock import FakeClock
@@ -42,14 +44,15 @@ def attached(
     keyboard: Keyboard,
     screen: Screen,
     errors: io.StringIO,
-) -> Coroutine[object, object, int | None]:
+) -> Coroutine[object, object, int | Unanswered | None]:
     clock = FakeClock()
     ids = CountingIds()
 
     def terminal(session_id: str) -> TerminalChannel:
         return TerminalChannel(session_id, clock, ids, keyboard.reader, screen)
 
-    return attach(path, session, False, terminal, screen, errors, FRAME_BYTES)
+    hello: Frame = {"v": VERSION, "type": "hello", "session": session, "private": False}
+    return attach_with(path, hello, terminal, screen, errors, FRAME_BYTES)
 
 
 @dataclass
@@ -105,7 +108,7 @@ def test_a_line_typed_is_answered_through_the_running_service(short_tmp: Path) -
     made = served(short_tmp, paired=False)
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
 
-    async def scene() -> int | None:
+    async def scene() -> int | Unanswered | None:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         path = made.folder / SOCKET_FILE
         await until(path.exists, "open its socket")
@@ -148,7 +151,7 @@ def test_with_no_socket_or_no_one_behind_it_the_chat_runs_by_itself(
     assert screen.getvalue() == errs.getvalue() == ""
 
 
-def test_a_chat_the_service_closes_with_no_answer_runs_by_itself(
+def test_a_chat_the_service_closes_with_no_answer_is_unanswered(
     short_tmp: Path,
 ) -> None:
     async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
@@ -158,7 +161,7 @@ def test_a_chat_the_service_closes_with_no_answer_runs_by_itself(
     played = Played(short_tmp / SOCKET_FILE, answer)
     try:
         chat = attached(played.path, None, keyboard, screen, errs)
-        assert asyncio.run(with_server(played, chat)) is None
+        assert asyncio.run(with_server(played, chat)) == Unanswered()
     finally:
         keyboard.done()
 

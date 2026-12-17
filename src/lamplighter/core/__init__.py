@@ -190,7 +190,7 @@ from lamplighter.core.proposer import (
     proposer_request,
     read_proposal,
 )
-from lamplighter.core.question import CLASS_WORDS, escaped
+from lamplighter.core.question import CLASS_WORDS, escaped, question_text
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
@@ -535,6 +535,7 @@ __all__ = [
     "source_lines",
     "normal",
     "escaped",
+    "question_text",
     "typed_answer",
     "PROBE_KINDS",
     "Probe",

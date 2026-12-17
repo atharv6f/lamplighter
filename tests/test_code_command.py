@@ -21,10 +21,10 @@ from lamplighter.app.code_commands import (
     CodeParts,
     start_coding,
 )
+from lamplighter.app.link_chat import ChatTalk, chat_over_link
 from lamplighter.app.main import main
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.service import run_service
-from lamplighter.app.socket_client import attach
 from lamplighter.app.terminal_link import OTHER_VERSION
 from lamplighter.core import NO_CODE_SETTINGS
 from lamplighter.ports import (
@@ -37,7 +37,7 @@ from lamplighter.ports import (
 from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed_in_copy
-from tests.service_kit import ended, served, stop_politely, until
+from tests.service_kit import ended, served, stop_politely, until, wired_as_main
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_chat_attach import Played, with_server
 from tests.test_coding_parts import coding_on, runs_started
@@ -338,7 +338,7 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = coding_on(
-        served(short_tmp, paired=False, held=True), tmp_path / "copies"
+        wired_as_main(served(short_tmp, paired=False, held=True)), tmp_path / "copies"
     ).served
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(made.folder / SOCKET_FILE, keyboard, screen, errs)
@@ -363,8 +363,11 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
         await until(lambda: made.model.begun == 1, "call the model")
         session = screen.getvalue().splitlines()[0].removeprefix("Session ")
         chatting = asyncio.ensure_future(
-            attach(
-                parts.socket, session, False, terminal, later, later_errs, FRAME_BYTES
+            chat_over_link(
+                parts.socket,
+                session,
+                False,
+                ChatTalk(terminal(session), later, later_errs, CountingIds("c").new_id),
             )
         )
         await until(lambda: made_for == [session], "attach")

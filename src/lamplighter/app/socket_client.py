@@ -33,31 +33,6 @@ class Unanswered:
     """
 
 
-async def attach(
-    path: Path,
-    session_id: str | None,
-    private: bool,
-    terminal: Callable[[str], TerminalChannel],
-    writer: TextIO,
-    errors: TextIO,
-    frame_bytes: int,
-) -> int | None:
-    """Talk to the session through the service, or give None when none answers.
-
-    With no session id the service starts a new one, and its id is shown.
-    `frame_bytes` is the longest frame the service may send.
-    """
-    hello: dict[str, JsonValue] = {
-        "v": VERSION,
-        "type": "hello",
-        "session": session_id,
-        "private": private,
-    }
-    talked = await attach_with(path, hello, terminal, writer, errors, frame_bytes)
-    # A chat runs by itself when the service takes it or not.
-    return None if isinstance(talked, Unanswered) else talked
-
-
 async def attach_with(
     path: Path,
     first: dict[str, JsonValue],
