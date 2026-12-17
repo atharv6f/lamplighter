@@ -142,7 +142,10 @@ class ServiceScenario:
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
     it has a helper at work, then to `read_only` once it asks you, and
-    you answer the question only after that.
+    you answer the question only after that. With `deletes_chat` you
+    delete your chat in the app once it is idle, and later messages start
+    a new one. With `resumes` you take the oldest kept message back in
+    the app once safe mode keeps them all, then leave safe mode.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -171,6 +174,8 @@ class ServiceScenario:
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
+    deletes_chat: bool = False
+    resumes: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -178,8 +183,11 @@ class ServiceScenario:
 
     @property
     def stops(self) -> int:
-        """Give how many polite stops a run with no kill has before its last."""
-        return 0 if self.stopped is _never else 1
+        """Give how many ends a run with no kill has before its last.
+
+        A polite stop is one, and so is the end of safe mode a resume asks for.
+        """
+        return (0 if self.stopped is _never else 1) + self.resumes
 
 
 # Past the time a question stays open, as the policy below sets it.
@@ -672,6 +680,30 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+# A chat deleted in the app once its first reply is shown, and a message
+# long after, which starts a new chat on the phone.
+DELETED = ServiceScenario(
+    name="a chat deleted in the app, then a message that starts a new one",
+    action_class=None,
+    said=(Said("Hi."), Said("Hi again.", after_s=LATER_S)),
+    choose=answers({"Hi.": (text("Hello."),), "Hi again.": (text("Hello again."),)}),
+    deletes_chat=True,
+    reaches=frozenset({"acts.save"}),
+)
+
+# Two messages kept in safe mode: you take the first back in the app, then
+# leave safe mode, and only the second runs. A kill may end safe mode on
+# its own before the take back, and then both run.
+RESUMED = ServiceScenario(
+    name="a message kept in safe mode taken back, then the resume",
+    action_class=None,
+    said=(Said("Drop this."), Said("Run this.", after_s=1)),
+    choose=answers({"Drop this.": (text("Dropped."),), "Run this.": (text("Done."),)}),
+    safe_mode=True,
+    resumes=True,
+    reaches=frozenset({"acts.save"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -693,4 +725,6 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    DELETED,
+    RESUMED,
 )

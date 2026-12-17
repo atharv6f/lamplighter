@@ -82,10 +82,18 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
+from lamplighter.app.link.own_parts import LinkWiring
+from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
+from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
-from lamplighter.app.service import ServiceParts, ServiceStores, run_service
+from lamplighter.app.service import (
+    EXIT_LEFT_SAFE_MODE,
+    ServiceParts,
+    ServiceStores,
+    run_service,
+)
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
@@ -177,8 +185,10 @@ from tests.service_table.scenarios import (
     ServiceScenario,
     your_texts,
 )
+from tests.service_table.scripted_delete import ChatDeleter, delete_chat
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
+from tests.service_table.scripted_resume import Resumer, resume
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
@@ -194,7 +204,12 @@ from tests.service_table.scripted_work import (
 )
 from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
-from tests.store_reading import read_saved, read_unsettled
+from tests.store_reading import (
+    read_exported,
+    read_saved,
+    read_unsettled,
+    with_exported,
+)
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
 from tests.waiting_clock import JumpingClock
@@ -239,7 +254,9 @@ class ServiceWorld:
     each way your terminal's task, or an app's, failed. `apps` are you at
     the owner link, in each app the scenario names, `asker` you asking
     for long work there, and `changer` you tightening your chat's mode
-    there, when the scenario has you do so. `held_press` is your answer
+    there, when the scenario has you do so, and `deleter` you deleting
+    your chat there, and `resumer` you taking a message back and leaving
+    safe mode there. `held_press` is your answer
     to a question, held until you have tightened the mode. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
     `check` answers the scenario's check or wake test, when it has one, and
@@ -249,7 +266,8 @@ class ServiceWorld:
     `spun` says the last process was ended for making port calls with no
     time passing, without end. `copies` are the copies of your made-up
     repository, which outlive every process as the disk would, when the
-    scenario's settings have a `[code]` table.
+    scenario's settings have a `[code]` table. `exits` holds the exit
+    code of each process that ended by itself, in order.
     """
 
     root: Path
@@ -272,6 +290,8 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
+    deleter: ChatDeleter | None = None
+    resumer: Resumer | None = None
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
@@ -283,6 +303,7 @@ class ServiceWorld:
     stop_typed: bool = False
     stopped: bool = False
     processes: int = 0
+    exits: list[int] = field(default_factory=list[int])
 
     @property
     def store(self) -> Path:
@@ -296,7 +317,7 @@ class ServiceWorld:
     def seen(self) -> Seen:
         """Give what the outside saw, but a `/new`, which the service never saves."""
         stays = PROFILE.stays_on_mac
-        session_of = sessions_by_text(self.saved())
+        session_of = sessions_by_text(self.kept())
         folder = self.folder
         return Seen(
             given=tuple(
@@ -325,6 +346,18 @@ class ServiceWorld:
     def saved(self) -> Saved:
         """Give what the store holds."""
         return read_saved(self.store)
+
+    def kept(self) -> Saved:
+        """Give what the store holds, with each deleted chat's export added back.
+
+        A chat you deleted lives on only in its export, so the rules about
+        messages and replies read it there.
+        """
+        saved = self.saved()
+        deleter = self.deleter
+        if deleter is None or deleter.deleted is None:
+            return saved
+        return with_exported(saved, read_exported(Path(deleter.deleted.path)))
 
 
 def native_id(update: Update) -> str:
@@ -362,7 +395,7 @@ def is_done(world: ServiceWorld) -> bool:
     want one once a reply has shown you its undo line. With an app at the
     owner link, a row on the Mac is done once the app said it showed it.
     """
-    saved = world.saved()
+    saved = world.kept()
     taken = {row.inbound.native_id for row in saved.inbox}
     api = world.api
     saved_ones = {native_id(u) for u in api.updates if not is_new(u)}
@@ -371,6 +404,9 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    deleter = world.deleter
+    deleted = deleter is None or deleter.deleted is not None
+    resumed = world.resumer is None or world.resumer.done
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -383,6 +419,8 @@ def is_done(world: ServiceWorld) -> bool:
         and undone
         and shown
         and worked
+        and deleted
+        and resumed
         and nothing_left(saved)
     )
 
@@ -411,11 +449,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
-    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
-    if scenario.asks_long_work:
-        world.asker = WorkAsker()
-    if scenario.tightens_mode:
-        world.changer = ModeChanger()
+    _with_apps(world, scenario)
     if scenario.at_terminal:
         world.terminal = TerminalYou(
             lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
@@ -425,6 +459,22 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # You at the owner link, in each app the scenario names and as each
+    # scripted you it has.
+    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
+    if scenario.asks_long_work:
+        world.asker = WorkAsker()
+    if scenario.tightens_mode:
+        world.changer = ModeChanger()
+    if scenario.deletes_chat:
+        exports = world.root / "exports"
+        exports.mkdir(mode=0o700)
+        world.deleter = ChatDeleter(exports)
+    if scenario.resumes:
+        world.resumer = Resumer(kept=len(scenario.said))
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -592,7 +642,11 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     try:
         with _given_capabilities(world):
             ended = loop.run_until_complete(_process(world, clock, parts))
-        assert ended == 0, f"the service ended with exit code {ended}"
+        # A resume ends safe mode by ending the service, which launchd
+        # starts again.
+        ends = (0, EXIT_LEFT_SAFE_MODE) if world.resumer else (0,)
+        assert ended in ends, f"the service ended with exit code {ended}"
+        world.exits.append(ended)
         end_what_is_left(loop)
     except (RuntimeError, Killed):
         # A kill stops the loop before the service's task ends, or ends that
@@ -625,6 +679,10 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.deleter is not None:
+        added += ("manage_sessions",)
+    if world.resumer is not None:
+        added += ("safe_mode_messages",)
     if not added:
         yield
         return
@@ -1007,7 +1065,20 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        wiring=_wiring(world),
     )
+
+
+def _wiring(world: ServiceWorld) -> LinkWiring | None:
+    # The real wires of the capabilities an app of the scenario uses
+    # beyond the base's, on the process's own stores.
+    wires = (
+        *(() if world.deleter is None else (wire_manage_sessions,)),
+        *(() if world.resumer is None else (wire_safe_mode_messages,)),
+    )
+    if not wires:
+        return None
+    return LinkWiring(world.store / "made-up-settings.toml", wires)
 
 
 # What every tests run in a copy gives.
@@ -1084,7 +1155,15 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
-    return (*at_terminal, *apps, *asking, *changing)
+    deleter = world.deleter
+    deleting: tuple[_Use, ...] = (
+        () if deleter is None else (partial(delete_chat, owner_link, clock, deleter),)
+    )
+    resumer = world.resumer
+    resuming: tuple[_Use, ...] = (
+        () if resumer is None else (partial(resume, owner_link, clock, resumer),)
+    )
+    return (*at_terminal, *apps, *asking, *changing, *deleting, *resuming)
 
 
 class _YouAtTheSocket(SocketTerminals):

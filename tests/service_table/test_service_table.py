@@ -17,9 +17,11 @@ each process after such a kill is killed again at each of its writes.
 import asyncio
 import sqlite3
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 import pytest
 
+from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
 from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
 from lamplighter.core.policy import MODE_READ_ONLY
@@ -35,10 +37,11 @@ from lamplighter.ports import (
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
-from tests.invariants import Saved, of, problems
+from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
 from tests.service_table.scenarios import (
     CODING,
+    DELETED,
     JOB_ON_TIME,
     LONG_RUN,
     NEW_SESSION,
@@ -49,6 +52,7 @@ from tests.service_table.scenarios import (
     PRIVATE_JOB_REFUSED,
     REPAIR_CAPPED,
     REPAIRED,
+    RESUMED,
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
@@ -70,6 +74,7 @@ from tests.service_table.world import (
     remove,
     undo_line,
 )
+from tests.store_reading import read_exported
 
 NAMES = [scenario.name for scenario in SCENARIOS]
 
@@ -78,16 +83,51 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     """Give each rule the world breaks, and say if work was left undone."""
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
-    checked = problems(saved, world.seen(), world.expected())
+    checked = _checked(world, saved)
     spun = [] if world.spun is None else [world.spun]
     apps = [line for app in world.apps for line in app.wrong]
     if world.asker is not None:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
+    if world.deleter is not None:
+        apps += world.deleter.wrong
+    if world.resumer is not None:
+        apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def taken_back_ran(taken: str | None, saved: Saved) -> list[str]:
+    """The message you took back, if it was taken into a session or ran.
+
+    It must be saved as taken back, in its session's side log, and never
+    as what you said.
+    """
+    if taken is None:
+        return []
+    every = saved.every_event()
+    said = {e.event_id for e in of(every, "user_message")}
+    marked = {str(e.payload["message"]) for e in of(every, "message_taken_back")}
+    wrong = [f"{taken} was taken back but ran"] if taken in said else []
+    if taken not in marked:
+        wrong.append(f"{taken} was taken back but its session does not say so")
+    return wrong
+
+
+def _checked(world: ServiceWorld, saved: Saved) -> list[str]:
+    # A deleted chat is held to the rules about messages and replies by
+    # its export, read back as if kept. Only the rule that nothing of it
+    # is left reads the store as it is.
+    kept = world.kept()
+    if kept is saved:
+        return problems(saved, world.seen(), world.expected())
+    others = problems(kept, world.seen(), world.expected())
+    return [
+        *(line for line in others if not line.startswith("deleted_gone: ")),
+        *(f"deleted_gone: {line}" for line in deleted_gone(saved)),
+    ]
 
 
 def yes_ran_a_change(saved: Saved) -> list[str]:
@@ -262,6 +302,38 @@ def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
     assert set(session_of) == {native_id(first), native_id(then)}
     assert session_of[native_id(then)] == session_id_for("telegram", native_id(new))
     assert session_of[native_id(first)] != session_of[native_id(then)]
+
+
+def test_a_deleted_chat_leaves_its_export_and_the_next_message_starts_a_new_one() -> (
+    None
+):
+    world = calm(DELETED)
+    deleter = world.deleter
+    assert deleter is not None and deleter.deleted is not None
+    folder = Path(deleter.deleted.path)
+    assert (folder / "manifest.json").is_file()
+    saved = world.saved()
+    assert deleter.chat not in saved.events
+    [(text, routed)] = [
+        (row.inbound.text, row.routed) for row in saved.inbox if row.routed
+    ]
+    assert text == "Hi again." and routed[0] != deleter.chat
+    assert [row.inbound.text for row in read_exported(folder).inbox] == ["Hi."]
+    [deleted] = of(saved.events[service_session_id()], "session_deleted")
+    assert deleted.payload["exported_to"] == str(folder)
+
+
+def test_a_message_taken_back_in_safe_mode_never_runs_and_the_other_does() -> None:
+    world = calm(RESUMED)
+    resumer = world.resumer
+    assert resumer is not None and resumer.done and resumer.taken is not None
+    every = world.saved().every_event()
+    [taken] = of(every, "message_taken_back")
+    assert taken.payload["message"] == resumer.taken
+    [said] = of(every, "user_message")
+    assert said.payload["text"] == "Run this."
+    # The resume ends safe mode by ending the service, for launchd to start.
+    assert world.exits == [EXIT_LEFT_SAFE_MODE, 0]
 
 
 def test_the_long_run_is_stopped_and_the_next_carries_on_past_a_polite_stop() -> None:
