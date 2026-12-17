@@ -6,6 +6,7 @@ from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.folding import session_events
 from lamplighter.app.link.question_answer import after_answer, question_answer
+from lamplighter.app.link.question_history import question_history
 from lamplighter.app.link.run_get import run_get
 from lamplighter.app.link.run_mark_seen import run_mark_seen
 from lamplighter.app.link.session_list import session_list
@@ -156,6 +157,7 @@ READS: Mapping[str, ReadHandler] = {
     "session.timeline": session_timeline,
     "session.waiting": session_waiting,
     "run.get": run_get,
+    "question.history": question_history,
 }
 
 ACTS: Mapping[str, ActRow] = {
