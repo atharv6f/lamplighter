@@ -473,3 +473,21 @@ def test_the_head_is_the_newest_position_and_nothing_is_tailed_after_it(
     assert events_of(run(log.tail(newest, 10))) == ()
     run(log.append("sess-a", [note("four")], 2))
     assert texts(events_of(run(log.tail(head, 10)))) == ["four"]
+
+
+def test_a_run_never_saved_has_no_session(log: EventLog) -> None:
+    assert run(log.session_of_run("run-1")) is None
+
+
+def test_a_run_is_found_in_the_session_its_start_was_saved_in(log: EventLog) -> None:
+    run(log.append("sess-a", [note()], 0))
+    run(log.append("sess-b", [note(), run_mark("run_started")], 0))
+    assert run(log.session_of_run("run-1")) == "sess-b"
+    assert run(log.session_of_run("run-2")) is None
+
+
+def test_only_a_run_s_start_names_its_session(log: EventLog) -> None:
+    # A later event of a run carries the run's id too, and could be saved
+    # in a stream the run did not start in.
+    run(log.append("sess-a", [run_mark("run_end")], 0))
+    assert run(log.session_of_run("run-1")) is None
