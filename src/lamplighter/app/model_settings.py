@@ -378,9 +378,7 @@ def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelPr
         concurrent_requests=_whole(
             f"{where}.concurrent_requests", fields["concurrent_requests"], 1, None
         ),
-        # Worked out, never read: only a local server's address is checked to
-        # be this Mac's own.
-        stays_on_mac=adapter == "openai_chat",
+        stays_on_mac=adapter_stays_on_mac(adapter),
     )
 
 
@@ -532,3 +530,12 @@ def _whole(where: str, value: object, least: int, most: int | None) -> int:
         top = "" if most is None else f" to {most}"
         raise ValueError(f"{where} must be from {least}{top}, not {value}")
     return value
+
+
+def adapter_stays_on_mac(adapter: str) -> bool:
+    """Say whether a model behind `adapter` answers on this Mac.
+
+    Worked out, never read from the settings: only a local server's address
+    is checked to be this Mac's own, and that server speaks `openai_chat`.
+    """
+    return adapter == "openai_chat"

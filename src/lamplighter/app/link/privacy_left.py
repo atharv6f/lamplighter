@@ -1,0 +1,93 @@
+"""The call `privacy.left`: what left this Mac in a period, newest first, by pages.
+
+The account is read from the whole log at each call: nothing keeps it
+apart from the log, so it can never disagree with it. A period is from
+its start up to, not including, its end, so two periods side by side
+count nothing twice. The cursor is the log place of the last entry on
+the page before, so an entry saved later never moves a page still to come.
+"""
+
+from collections import Counter
+from collections.abc import Iterable
+
+from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.outward_left import Left, outward_left
+from lamplighter.ports import Event, EventLog, Failure, is_time_text
+from lamplighter.ports.owner_link import PAGE, Refusal, refusal
+from lamplighter.ports.owner_records import PrivacyLeftParams, PrivacyLeftReturns
+
+# How many events each read of the log takes.
+_READ_BATCH = 1_000
+# A log place this service gave has at most this many digits.
+_MOST_DIGITS = 19
+
+
+async def privacy_left(
+    context: LinkContext, params: PrivacyLeftParams
+) -> PrivacyLeftReturns | Refusal | Failure:
+    """Give a page of what left this Mac in the period, and the period's sums."""
+    refused = _refused(params)
+    if refused is not None:
+        return refused
+    before = None if params.cursor is None else int(params.cursor)
+    limit = PAGE if params.limit is None else min(params.limit, PAGE)
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    events = await _log_up_to(context.log, at_pos)
+    if isinstance(events, Failure):
+        return events
+    found = _in_period(outward_left(events), params)
+    sums = Counter(left.entry.outward_kind for left in found)
+    later = [left for left in found if before is None or left.pos < before]
+    page = later[:limit]
+    more = len(later) > limit
+    return PrivacyLeftReturns(
+        entries=tuple(left.entry for left in page),
+        sums=dict(sums),
+        next=str(page[-1].pos) if more else None,
+        at_pos=at_pos,
+    )
+
+
+def _refused(params: PrivacyLeftParams) -> Refusal | None:
+    if not (is_time_text(params.from_) and is_time_text(params.to)):
+        return refusal("bad_request", "from and to: must be saved times.")
+    if params.from_ > params.to:
+        return refusal("bad_request", "from: must not be after to.")
+    if params.limit is not None and params.limit < 1:
+        return refusal("bad_request", "limit: must be 1 or more.")
+    cursor = params.cursor
+    if cursor is not None and not (
+        cursor.isascii() and cursor.isdecimal() and len(cursor) <= _MOST_DIGITS
+    ):
+        return refusal("bad_request", "cursor: not one this service gave.")
+    return None
+
+
+async def _log_up_to(log: EventLog, at_pos: int) -> list[Event] | Failure:
+    # Read in batches, and only up to the place the answer is read at, so
+    # an event saved meanwhile waits for the next call.
+    events: list[Event] = []
+    after = 0
+    while after < at_pos:
+        batch = await log.tail(after, _READ_BATCH)
+        if isinstance(batch, Failure):
+            return batch
+        if not batch:
+            break
+        events += (event for event in batch if event.pos <= at_pos)
+        after = batch[-1].pos
+    return events
+
+
+def _in_period(lefts: Iterable[Left], params: PrivacyLeftParams) -> list[Left]:
+    # Newest first. Saved times sort as text, so they are compared as text.
+    kinds = None if params.kinds is None else frozenset(params.kinds)
+    found = [
+        left
+        for left in lefts
+        if params.from_ <= left.entry.at < params.to
+        and (kinds is None or left.entry.outward_kind in kinds)
+    ]
+    return sorted(found, key=lambda left: left.pos, reverse=True)
