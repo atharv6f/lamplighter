@@ -23,7 +23,7 @@ struct ChatView: View {
     /// The view lines of the chat and of the chat beside one of its panels.
     /// A new chat, or a new source, gets a page of its own, since its reads
     /// and its acts are another's; opening a panel keeps the page.
-    static let lines = [RouteName.chat, .runDetails, .runStep, .undoPlan].map { name in
+    static let lines = [RouteName.chat, .runDetails, .runStep, .undoPlan, .runChanges].map { name in
         ViewLine(route: name) { route, parts, context in
             guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
             return AnyView(

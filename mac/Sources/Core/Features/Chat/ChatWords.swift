@@ -267,4 +267,37 @@ public enum ChatWords {
     static let notKnownForSure: AppWords = "What it was before is not known for sure."
     /// Over what the undo could not put back.
     public static let notPutBack: AppWords = "Not put back"
+
+    // Before and after. Its title is the details' link, "Before and after".
+
+    /// Above the changes.
+    public static let changesFromRecord: AppWords =
+        "Each change this run made, from the record. A file's contents before and after are shown when asked."
+    /// Under an action that did not plainly happen, by its state.
+    static let effectState = WordTable<EffectState>([
+        .intended: "It may or may not have happened: Lamplighter stopped as it began.",
+        .failed: "It did not happen.",
+        .unknown: "It is not known whether it happened.",
+    ])
+    /// What happened to a path.
+    static func newPath(kind: String) -> AppWords {
+        switch kind {
+        case "file": "New file"
+        case "dir": "New folder"
+        case "link": "New link"
+        default: "New"
+        }
+    }
+    static let removed: AppWords = "Removed"
+    static let changed: AppWords = "Changed"
+    /// The controls that read a file's contents.
+    public static let showBefore: AppWords = "Show before"
+    /// And after.
+    public static let showAfter: AppWords = "Show after"
+    /// In place of contents that are not text, or could not be read.
+    public static let notShown: AppWords = "These contents cannot be shown here."
+    /// The control that shows the actions past the first.
+    public static func showTheOther(_ count: Int) -> AppWords {
+        "Show the other \(countWords(count))"
+    }
 }

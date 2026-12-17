@@ -18,6 +18,9 @@ public enum ChatRoutes {
             needs: ["link", "watch", "sessions", "run_record"]),
         RouteLine(
             route: .undoPlan, screens: ["ChatUndo"], needs: ["link", "watch", "sessions", "undo"]),
+        RouteLine(
+            route: .runChanges, screens: ["ChatChanges"],
+            needs: ["link", "watch", "sessions", "run_record"]),
     ]
     /// Its part lines.
     public static let parts: [PartLine] = []
