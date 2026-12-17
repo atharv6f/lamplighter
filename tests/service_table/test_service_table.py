@@ -44,6 +44,7 @@ from tests.service_table.scenarios import (
     DELETED,
     JOB_ON_TIME,
     LONG_RUN,
+    MOVED,
     NEW_SESSION,
     NOTES,
     NOTICE_IN_SAFE_MODE,
@@ -64,6 +65,7 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
+from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
 from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
@@ -90,6 +92,8 @@ def wrong_in(world: ServiceWorld) -> list[str]:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
+    if world.placer is not None:
+        apps += world.placer.wrong + placed_wrong(world.placer, saved)
     if world.deleter is not None:
         apps += world.deleter.wrong
     if world.resumer is not None:
@@ -97,6 +101,25 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
+    """How your chat's side log differs from the name and moves you made.
+
+    Each act is saved once, whatever kills fell between its save and its
+    answer, since a repeat with its request id finds the first.
+    """
+    if you.chat is None:
+        return ["the chat you name and move was never seen"]
+    events = saved.events.get(side_log_id(you.chat), [])
+    names = [e.payload.get("name") for e in events if e.type == "session_named"]
+    places = tuple(e.payload.get("to") for e in events if e.type == "session_moved")
+    wrong: list[str] = []
+    if names != [NAME]:
+        wrong.append(f"the chat's side log names it {names}, not once {NAME!r}")
+    if places != PLACES:
+        wrong.append(f"the chat's side log moves it to {places}, not {PLACES}")
+    return wrong
 
 
 def taken_back_ran(taken: str | None, saved: Saved) -> list[str]:
@@ -325,6 +348,17 @@ def test_a_deleted_chat_leaves_its_export_and_the_next_message_starts_a_new_one(
     assert exported == ["Hi.", "One more thing."]
     [deleted] = of(saved.events[service_session_id()], "session_deleted")
     assert deleted.payload["exported_to"] == str(folder)
+
+
+def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> None:
+    world = calm(MOVED)
+    placer = world.placer
+    assert placer is not None and placer.done
+    assert placed_wrong(placer, world.saved()) == []
+    # The question is shown on the phone once: the moves came before the
+    # sender's round had pushed it, so the round showed it, not a repeat.
+    asked = [out for out in world.shown if out.kind == "approval_request"]
+    assert [out.maybe_duplicate for out in asked] == [False]
 
 
 def test_a_message_taken_back_in_safe_mode_never_runs_and_the_other_does() -> None:

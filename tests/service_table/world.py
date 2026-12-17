@@ -85,6 +85,7 @@ from lamplighter.app.link import SignalHub
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import LinkWiring, WireSources
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
+from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
@@ -189,6 +190,7 @@ from tests.service_table.scenarios import (
 from tests.service_table.scripted_delete import ChatDeleter, delete_chat
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
+from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_resume import Resumer, resume
 from tests.service_table.scripted_terminal import (
     Frame,
@@ -255,10 +257,11 @@ class ServiceWorld:
     each way your terminal's task, or an app's, failed. `apps` are you at
     the owner link, in each app the scenario names, `asker` you asking
     for long work there, and `changer` you tightening your chat's mode
-    there, when the scenario has you do so, and `deleter` you deleting
-    your chat there, and `resumer` you taking a message back and leaving
-    safe mode there. `held_press` is your answer
-    to a question, held until you have tightened the mode. `folder` is the
+    there, when the scenario has you do so, `placer` you naming your chat
+    and moving it there while it asks you, `deleter` you deleting your
+    chat there, and `resumer` you taking a message back and leaving safe
+    mode there. `held_press` is your answer to a question, held until you
+    have tightened the mode, or named and moved the chat. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
     `check` answers the scenario's check or wake test, when it has one, and
     `wake_wrong` holds each time the test ran again for a message after its
@@ -292,6 +295,7 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
+    placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
     resumer: Resumer | None = None
     held_press: Callable[[], object] | None = None
@@ -407,6 +411,7 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    placed = world.placer is None or world.placer.done
     deleter = world.deleter
     deleted = deleter is None or deleter.deleted is not None
     resumed = world.resumer is None or world.resumer.done
@@ -422,6 +427,7 @@ def is_done(world: ServiceWorld) -> bool:
         and undone
         and shown
         and worked
+        and placed
         and deleted
         and resumed
         and nothing_left(saved)
@@ -472,6 +478,8 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         world.asker = WorkAsker()
     if scenario.tightens_mode:
         world.changer = ModeChanger()
+    if scenario.moves_chat:
+        world.placer = PlaceChanger()
     if scenario.deletes_chat:
         exports = world.root / "exports"
         exports.mkdir(mode=0o700)
@@ -566,8 +574,7 @@ def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     }
     if scenario.answer in buttons:
         press = partial(world.api.press, buttons[scenario.answer], message_id, at)
-        changer = world.changer
-        if changer is None or changer.read_only:
+        if _nothing_owed(world):
             press()
         else:
             world.held_press = press
@@ -578,8 +585,16 @@ def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     world.api.message(approval_code(approval_id), at)
 
 
+def _nothing_owed(world: ServiceWorld) -> bool:
+    # Whether you have done in the app all you do before you answer: the
+    # mode tightened, and the chat named and moved.
+    changer, placer = world.changer, world.placer
+    return (changer is None or changer.read_only) and (placer is None or placer.done)
+
+
 def _pressed(world: ServiceWorld) -> None:
-    # You have tightened the mode: you now press the answer you held.
+    # You have done in the app what came first: you now press the answer
+    # you held.
     press, world.held_press = world.held_press, None
     if press is not None:
         press()
@@ -682,6 +697,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.placer is not None:
+        added += ("reply_place", "manage_sessions")
     if world.deleter is not None:
         added += ("manage_sessions",)
     if world.resumer is not None:
@@ -1076,6 +1093,7 @@ def _wiring(world: ServiceWorld) -> LinkWiring | None:
     # The real wires of the capabilities an app of the scenario uses
     # beyond the base's, on the process's own stores.
     wires = (
+        *(() if world.placer is None else (wire_reply_place,)),
         *(() if world.deleter is None else (_meeting_delete(world),)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
     )
@@ -1204,6 +1222,12 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
+    placer = world.placer
+    placing: tuple[_Use, ...] = (
+        ()
+        if placer is None
+        else (partial(change_place, owner_link, placer, lambda: _pressed(world)),)
+    )
     deleter = world.deleter
     deleting: tuple[_Use, ...] = (
         () if deleter is None else (partial(delete_chat, owner_link, clock, deleter),)
@@ -1212,7 +1236,15 @@ def _users(
     resuming: tuple[_Use, ...] = (
         () if resumer is None else (partial(resume, owner_link, clock, resumer),)
     )
-    return (*at_terminal, *apps, *asking, *changing, *deleting, *resuming)
+    return (
+        *at_terminal,
+        *apps,
+        *asking,
+        *changing,
+        *placing,
+        *deleting,
+        *resuming,
+    )
 
 
 class _YouAtTheSocket(SocketTerminals):

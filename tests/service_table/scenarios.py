@@ -142,7 +142,9 @@ class ServiceScenario:
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
     it has a helper at work, then to `read_only` once it asks you, and
-    you answer the question only after that. With `deletes_chat` you
+    you answer the question only after that. With `moves_chat` you name
+    your chat in the app once it asks you, move it to the Mac and back to
+    the phone, and answer only then. With `deletes_chat` you
     delete your chat in the app once it is idle, and later messages start
     a new one; `said_in_delete`, if given, you send from the phone in the
     moment between the delete's export and its save, the first time.
@@ -176,6 +178,7 @@ class ServiceScenario:
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
+    moves_chat: bool = False
     deletes_chat: bool = False
     said_in_delete: str | None = None
     resumes: bool = False
@@ -683,6 +686,16 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+# A chat that asks you, which you name and move to the Mac and back to the
+# phone in the app before you say yes, so each act's event lands in the
+# side log while the run waits between its steps.
+MOVED = dataclasses.replace(
+    of_class(next(s for s in CLASS_SCENARIOS if s.name == "note, asked, yes")),
+    name="a chat named and moved while its question is open",
+    moves_chat=True,
+    reaches=frozenset({"acts.save"}),
+)
+
 # A chat deleted in the app once its first reply is shown, a message from
 # the phone between the delete's export and its save, which the save must
 # not lose, and a message long after, which starts a new chat on the phone.
@@ -736,6 +749,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    MOVED,
     DELETED,
     RESUMED,
 )
