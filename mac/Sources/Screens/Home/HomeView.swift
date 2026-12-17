@@ -3,8 +3,9 @@
 // not, with the card of a challenge and the lines after its act under it.
 // Other areas plug in lines under the greeting, controls in the composer,
 // and starts of their own kind and the folders under it. "Main",
-// "Starting" and "Reading" are this page under the bands the shell draws;
-// under "Not running" its composer waits for the service.
+// "MainLocal", "Starting", "Reading", "SafeMode", "ModelDown" and
+// "ModelDownLocal" are this page under the bands the shell draws; under
+// "Not running" its composer waits for the service.
 
 import Core
 import Design
@@ -44,7 +45,7 @@ struct HomeView: View {
     var body: some View {
         let home = homeState(
             state: context.state, store: context.source.store, now: context.now(),
-            zone: context.zone)
+            zone: context.zone, modelDown: context.source.loader.modelDown)
         HomeCentre {
             if start.chosen != nil,
                 !PartsHost.drawn(.homeCentre, plugged: parts, views: context.partViews).isEmpty
@@ -71,7 +72,14 @@ struct HomeView: View {
                 NeedsYouLine(pieces.map(linePart))
             }
             PartsHost(kind: .homeAttention, plugged: parts, context: context)
-            PartsHost(kind: .homeQuiet, plugged: parts, context: context)
+            // What a message sent now meets takes the place of the quiet
+            // line: in safe mode, or with the only model down, it is what
+            // the owner needs before sending.
+            if let sentNow = home.sentNow {
+                Phrase(sentNow, .note)
+            } else {
+                PartsHost(kind: .homeQuiet, plugged: parts, context: context)
+            }
             PartsHost(kind: .homeLocalModel, plugged: parts, context: context)
         }
         if home.composer != .leftOut {

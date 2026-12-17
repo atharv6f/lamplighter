@@ -59,16 +59,63 @@ extension Fixture {
 
 extension Fixture {
     /// The shell's frame for a picture: the fixture's records straight in the
-    /// store of a source with no link, its route open, and the clock at its
-    /// time. Nothing answers and no act can be sent.
+    /// store of a source with no link, its reads held as their answers, its
+    /// route open, what only the views hold, the clock at its time, and
+    /// services that reach nothing. The act runner is there, as in the app,
+    /// so the controls draw as the canvas draws them, and none on the
+    /// reader's pages. Nothing is sent: the source's link is never opened, so
+    /// a read the fixture does not answer stays as it is, and no act can go.
     @MainActor public func pictureFrame() -> ShellFrame {
         let clock = HandClock(startingAt: now.date)
         let source = Source(
             role: hello.role, transport: PipeTransport(listeningOn: []), clock: clock,
             log: LogList(), appVersion: "fixture")
         records.fill(source.store, hello: hello, caughtUp: watcher.caughtUp)
+        source.loader.holdAnswers(reads.map(\.held))
+        // A picture draws the trial copy's entry as the owner first sees it,
+        // and its switches as they start.
+        let services = ShellServices.reachingNothing(
+            shell: shellSource, at: route.route, trial: TrialEntry(state: .off, open: {}),
+            switches: AppSwitches(settings: SettingsTable()), appVersion: "fixture",
+            ids: CountingIds())
+        let state = watcher.state
+        let acts =
+            self.source == .reader
+            ? nil
+            : ActRunner(
+                client: source.client, ids: CountingIds(), clock: clock, log: LogList(),
+                presence: ScriptedPresence(), signer: KeysInMemory(),
+                maySend: { act in state.maySend(act, offered: source.store.facts).sends })
         return ShellFrame(
-            source: source, shell: shellSource, state: watcher.state, main: source, acts: nil,
-            navigation: Navigation(top: route.route), clock: clock)
+            source: source, shell: shellSource, state: state, main: source, acts: acts,
+            navigation: navigation, clock: clock, services: services, local: local)
+    }
+
+    /// The fixture's route open. A home page whose `local` names a start in
+    /// `home.start` opens with that start chosen, as a page's "New" link
+    /// opens it in the app.
+    @MainActor private var navigation: Navigation {
+        let navigation = Navigation(top: route.route)
+        if route.route == .home, case .string(let start) = local["home.start"] {
+            navigation.openHome(choosing: start)
+        }
+        return navigation
+    }
+}
+
+extension FixtureRead {
+    /// The read's answer, held for a picture.
+    var held: HeldAnswer {
+        HeldAnswer(method: method, params: params ?? [:], answer: answer.held)
+    }
+}
+
+extension FixtureAnswer {
+    var held: HeldAnswer.Answer {
+        switch self {
+        case .result(let result): .result(result)
+        case .refused(let refusal): .refused(refusal)
+        case .never: .never
+        }
     }
 }
