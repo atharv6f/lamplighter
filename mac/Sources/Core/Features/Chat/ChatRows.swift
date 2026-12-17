@@ -48,6 +48,16 @@ public enum ChatRow: Sendable, Equatable, Identifiable {
         case .privateWrote(let run, _): "private:" + run.rawValue
         }
     }
+
+    /// The outbox row of a reply or notice the service sent, whose receipt
+    /// goes once the owner has seen it.
+    public var outId: OutId? {
+        switch self {
+        case .reply(let row): row.outId
+        case .notice(let row): row.outId
+        default: nil
+        }
+    }
 }
 
 /// A reply, with what the service said of how it was sent.
@@ -73,6 +83,9 @@ public struct NoticeRow: Sendable, Equatable {
     public let text: MarkedText
     /// What the owner can do, under the notice of how the newest run ended.
     public var ending: EndingChoices?
+    /// Its outbox row, for the receipt once it is seen; nil for the lines
+    /// the app draws from a run's record, which were never sent.
+    public var outId: OutId? = nil
 }
 
 /// What the owner can do about how the chat's newest run ended.
@@ -159,7 +172,10 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
     case .message(let message):
         return [.message(MessageRow(saved: message, ahead: ahead))]
     case .reply(let reply) where reply.replyKind == .notice:
-        return [.notice(NoticeRow(id: reply.id.rawValue, text: reply.text, ending: nil))]
+        return [
+            .notice(
+                NoticeRow(id: reply.id.rawValue, text: reply.text, ending: nil, outId: reply.outId))
+        ]
     case .reply(let reply):
         return [
             .reply(
