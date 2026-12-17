@@ -6,6 +6,9 @@ facts in memory. It grades each reply in code, as `lamplighter memory
 probe` does, and keeps only the counts. It runs as long work, and uses
 the model of your settings, so it is refused once the day's cap is
 reached and stops when what it spent reaches what the day has left.
+Its runs are in stores thrown away with it, so after each one it saves
+what that run spent in the service's own session, where the day's caps
+count it as they count a chat's runs.
 """
 
 import dataclasses
@@ -20,10 +23,19 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Started
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.wire_memory_test import MemoryTester, MemoryTestParts
-from lamplighter.app.memory_probe import Arm, ProbeRequest, probe_attempt
+from lamplighter.app.memory_probe import Arm, ProbeRequest, ProbeResult, probe_attempt
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.probe_set import ProbeSet
-from lamplighter.ports import Failure, utc_text
+from lamplighter.core import service_session_started
+from lamplighter.core.event_types import READ_VERSION, SPEND_NOTED
+from lamplighter.ports import (
+    ActChange,
+    Failure,
+    JsonObject,
+    NewEvent,
+    ServiceEvents,
+    utc_text,
+)
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
@@ -38,6 +50,8 @@ _log = logging.getLogger(__name__)
 CAP_REACHED = "The day's cap is reached, so no memory test starts until tomorrow."
 SPENT = "The test stopped: what it spent reached what the day's cap had left."
 LOCAL_DOWN = "The model on this Mac is not answering, and your settings use it."
+# Who noted the spend of a test's runs, in the service's own session.
+BY = "memory.test"
 # Without memory first, so a test cut short has the arm it compares to.
 _ARMS: tuple[Arm, ...] = ("off", "on")
 # Nothing of your own folder goes into a test's runs, so its results
@@ -153,6 +167,9 @@ class _TestRun:
                 line = f"Memory {arm}: question {place} of {questions}."
                 await progress.step(tally.done, tally.of, line)
                 result = await probe_attempt(self.tester.probe, request, probe, 1)
+                noted = await self._noted(result)
+                if noted is not None:
+                    return noted
                 if isinstance(result, Failure):
                     return _cut_short(result)
                 right[arm] += result.passed
@@ -166,6 +183,15 @@ class _TestRun:
             model=tally.model or self.config.default_model().profile.model,
             ran_at=utc_text(self.tester.probe.clock.now()),
         )
+
+    async def _noted(self, result: ProbeResult | Failure) -> Failure | None:
+        # Each attempt is a run in a store thrown away with the test, so
+        # what it spent is saved where the day's caps read it, before the
+        # next attempt asks what the day has left.
+        at = utc_text(self.tester.probe.clock.now())
+        service = ServiceEvents(service_session_started(at), _spend_notes(result, at))
+        saved = await self.tester.acts.save(None, ActChange(service=service))
+        return saved if isinstance(saved, Failure) else None
 
     def _request(self, arm: Arm) -> ProbeRequest:
         # Each arm's attempts make their stores in a folder of its own.
@@ -195,6 +221,23 @@ class _Tally:
         self.done += 1
         self.spent += micro_dollars
         self.model = model or self.model
+
+
+def _spend_notes(result: ProbeResult | Failure, at: str) -> tuple[NewEvent, ...]:
+    # A failed attempt may have called the model and says nothing of what
+    # it cost, so it counts as a call with no price, never as free. An
+    # attempt with a reply that had no price counts as one such call too,
+    # besides what its priced replies cost.
+    if isinstance(result, Failure):
+        return (_spend(None, 1, at),)
+    if result.priced:
+        return (_spend(result.micro_dollars, 1, at),)
+    return (_spend(result.micro_dollars, 1, at), _spend(None, 0, at))
+
+
+def _spend(micro_dollars: int | None, runs: int, at: str) -> NewEvent:
+    payload: JsonObject = {"micro_dollars": micro_dollars, "runs": runs, "by": BY}
+    return NewEvent(SPEND_NOTED, READ_VERSION[SPEND_NOTED], payload, at)
 
 
 async def _day_left(tester: MemoryTester) -> int | Refusal | Failure:
