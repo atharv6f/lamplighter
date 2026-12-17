@@ -108,7 +108,6 @@ def test_the_client_tells_each_way_the_holders_ask_can_end(
         played = made_up(path, answers)
         return asyncio.run(with_server(played, copy_holders(path)))
 
-    monkeypatch.setattr(link_copies, "ASK_S", 0.05)
     assert asked({**HELLOED, "copy.list": copies({ONE: "s"})}) == {ONE: "s"}
     assert asked({**HELLOED, "copy.list": copies({}, known=False)}) == Refused(
         HOLDERS_UNKNOWN
@@ -121,7 +120,9 @@ def test_the_client_tells_each_way_the_holders_ask_can_end(
     ) == Refused("Made up.")
     unread: Frame = {"result": {"copies": 7}}
     assert asked({**HELLOED, "copy.list": unread}) == Unanswered()
-    # A service that never answers.
+    # A service that never answers. The wait is cut short only here, so a
+    # loaded machine's slow answer above is not taken for none.
+    monkeypatch.setattr(link_copies, "ASK_S", 0.05)
     assert asked(HELLOED) == Unanswered()
     assert asyncio.run(copy_holders(short_tmp / "none.sock")) is None
 
