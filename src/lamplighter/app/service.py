@@ -46,6 +46,9 @@ from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
     ACTS,
+    ATTENTION,
+    MARKS,
+    MOVED_BY_EVENTS,
     PROOFS,
     ActRunner,
     Feed,
@@ -53,15 +56,19 @@ from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
     LinkService,
+    LinkSweep,
+    LongWork,
     RunnerParts,
     SignalHub,
+    SweepParts,
     Teller,
     TellParts,
     Told,
     listed_capabilities,
 )
+from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.owner import Owner, read_owner, zone_of
+from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
@@ -82,6 +89,8 @@ from lamplighter.app.terminal_link import (
 )
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.trace_address import trace_url
+from lamplighter.app.trace_parts import HealthAtAddress, SinkAtAddress
 from lamplighter.app.visible_results import VisibleResults
 from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import (
@@ -96,6 +105,7 @@ from lamplighter.core import (
     CopyParts,
     DailyCaps,
     Deps,
+    Held,
     JobSessions,
     Lane,
     NoCoding,
@@ -144,6 +154,7 @@ from lamplighter.ports import (
     IdSource,
     JobLedger,
     OccurrenceRow,
+    OperationStore,
     RolloutLedger,
     Secret,
     ToolProvider,
@@ -187,7 +198,6 @@ _OFF_FOR = timedelta(hours=24)
 # seconds, about once a minute, when nothing else changed it.
 STATUS_TICKS = 4
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
-_UTC = ZoneInfo("UTC")
 _log = logging.getLogger(__name__)
 
 
@@ -196,6 +206,7 @@ class ServiceStores:
     """The chat's stores, the conversations of chats that are not sessions, the jobs.
 
     `acts` saves the owner link's acts, each with the change it makes.
+    `operations` holds the rows of long work the link's acts start.
     `feed_flag` is the owner link's feed's flag. `stores.log` raises it
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
@@ -206,6 +217,7 @@ class ServiceStores:
     conversations: Conversations
     jobs: JobLedger
     acts: ActStore
+    operations: OperationStore
     feed_flag: Wake
     signals: SignalHub
 
@@ -219,15 +231,18 @@ class ServiceParts:
     config's models and tools, once for each config a run takes. `configs`
     holds the stored configs, each built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and your zone, or None when none is set. `skill_tools`
-    is the tool that proposes a skill. `open_stores`
-    opens the stores once the folder is locked. `telegram_token` is the bot's token
-    from the Keychain, or None when it could not be read, and
+    store's ledger and a reader of your zone, which gives None when none
+    is set. `skill_tools` is the tool that proposes a skill. `open_stores`
+    opens the stores once the folder is locked. `telegram_token` is the
+    bot's token from the Keychain, or None when it could not be read, and
     `telegram(token, user_id, zone)` makes the Telegram channel to that
-    account. `terminals(folder, owner_link)` makes the socket in the store
-    that a chat attaches to, which also serves the owner link's connections.
-    `ping` is the heartbeat ping, or None with no ping URL, and `phoenix` the health
-    check of the trace store, or None when traces go nowhere. `pid` is this
+    account, which reads your zone from `zone` at each message.
+    `terminals(folder, owner_link)` makes the socket in the store that a
+    chat attaches to, which also serves the owner link's connections.
+    `ping` is the heartbeat ping, or None with no ping URL. `phoenix`
+    builds the health check of the trace store at an address, or is None
+    when traces go nowhere, and `sink` builds the trace sink for an
+    address: each is built again when your trace port moves it. `pid` is this
     process's id, for the count of starts. `rollout` is the rollout ledger,
     read for the config each run starts on, before each step of a run and
     while a run is parked, so a run on a config taken out of use ends.
@@ -239,23 +254,25 @@ class ServiceParts:
     agents serving the configs in use, at each tick out of safe mode, or
     is None where there are none. `screen_sweep` sweeps the screen's
     datasets once a day, at a tick out of safe mode, or is None in a
-    service built without it.
+    service built without it. `restart_viewer` starts the trace viewer's
+    agent again on the port in force, or is None for an instance that
+    shares another's viewer.
     """
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
     private_tooling: Callable[[Config, BlobStore], Tooling]
-    job_tools: Callable[[JobLedger, str | None], ToolProvider]
+    job_tools: Callable[[JobLedger, Callable[[], str | None]], ToolProvider]
     skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
     telegram_token: Secret | None
-    telegram: Callable[[Secret, int, ZoneInfo], TelegramChannel]
+    telegram: Callable[[Secret, int, Callable[[], ZoneInfo]], TelegramChannel]
     terminals: Callable[[Path, NewConnection], SocketTerminals]
     ping: HeartbeatPing | None
-    phoenix: HealthCheck | None
-    sink: TraceSink
+    phoenix: Callable[[str], HealthCheck] | None
+    sink: Callable[[str], TraceSink]
     cursor: TraceCursor
     code_revision: str
     pid: int
@@ -267,6 +284,7 @@ class ServiceParts:
     reader: Callable[[Config], OpenChild | None]
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
+    restart_viewer: Callable[[], Awaitable[None]] | None = None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -336,13 +354,13 @@ async def _with_telegram(
     stopping: asyncio.Event,
     parts: ServiceParts,
 ) -> int:
-    owner = _owner(folder)
-    telegram = _telegram(owner, parts)
+    settings = Held(_owner(folder))
+    telegram = _telegram(settings, parts)
     # Measured before the first tick writes the heartbeat again, and told
     # once the parts that save a notice exist.
     off_since = _off_since(folder, parts.clock) if telegram is not None else None
     try:
-        service = _Service(config, folder, opened, parts, telegram, owner, stopping)
+        service = _Service(config, folder, opened, parts, telegram, settings, stopping)
         return await service.run(safe, off_since)
     finally:
         if telegram is not None:
@@ -363,7 +381,11 @@ def _owner(folder: Path) -> Owner:
     return owner
 
 
-def _telegram(owner: Owner, parts: ServiceParts) -> TelegramChannel | None:
+def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | None:
+    # Pairing a phone is a command run while the service is stopped, so
+    # the account is the one the service started with. The zone is read
+    # at each message, as you change it.
+    owner = settings.get()
     if owner.telegram_user_id is None:
         return None
     token = parts.telegram_token
@@ -373,7 +395,9 @@ def _telegram(owner: Owner, parts: ServiceParts) -> TelegramChannel | None:
     if not has_token_form(token):
         _log.warning("Telegram is off: its token in the Keychain has the wrong form.")
         return None
-    return parts.telegram(token, owner.telegram_user_id, _zone(owner))
+    return parts.telegram(
+        token, owner.telegram_user_id, lambda: zone_in_use(settings.get())
+    )
 
 
 def session_toolings(
@@ -394,15 +418,6 @@ def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
     # These tools write only the store, so they need no wall, and undo
     # never puts back what they wrote. The undoer stays the tools' own.
     return replace(tooling, tools=JoinedTools(tooling.tools, tools))
-
-
-def _zone(owner: Owner) -> ZoneInfo:
-    if owner.zone is None:
-        return _UTC
-    zone = zone_of(owner.zone)
-    # read_owner has checked the name, so this is a zone.
-    assert not isinstance(zone, Failure), zone
-    return zone
 
 
 def _off_since(folder: Path, clock: Clock) -> datetime | None:
@@ -429,7 +444,7 @@ class _Service:
         opened: ServiceStores,
         parts: ServiceParts,
         telegram: TelegramChannel | None,
-        owner: Owner,
+        settings: Held[Owner],
         stopping: asyncio.Event,
     ) -> None:
         self._config = config
@@ -437,11 +452,9 @@ class _Service:
         self._opened = opened
         self._parts = parts
         self._telegram = telegram
-        self._owner = owner
-        self._zone = _zone(owner)
-        # A proposed job's first file needs a zone you set, never a guess.
-        self._owner_zone = owner.zone
-        self._phone_paired = owner.telegram_user_id is not None
+        # Your settings, which a change through the link replaces while
+        # the service runs: each part reads them at each use.
+        self._settings = settings
         self._stopping = stopping
         # The models of the config the service started on, whose servers
         # on this Mac are watched. Another config builds its own.
@@ -461,6 +474,7 @@ class _Service:
             parts.clock,
             config.service.daily_dollars,
             config.service.daily_runs,
+            self._day_zone,
         )
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
@@ -501,6 +515,11 @@ class _Service:
         # The act lock: the link's acts and the service's notices write the
         # store through it one at a time.
         self._act_lock = asyncio.Lock()
+        self._link_sweep = LinkSweep(
+            SweepParts(
+                acts=opened.acts, operations=opened.operations, clock=parts.clock
+            )
+        )
         self._teller = Teller(
             TellParts(
                 acts=opened.acts,
@@ -512,8 +531,11 @@ class _Service:
                 saved=self._notice_saved,
             )
         )
+        # The trace viewer's health, at the address in force: watched here,
+        # and given with your settings.
+        self._viewer = self._phoenix()
         self._health = HealthWatch(
-            _watched(parts, self._models), parts.clock, self._teller
+            _watched(self._viewer, self._models), parts.clock, self._teller
         )
         self._sender = Sender(
             SenderParts(
@@ -536,7 +558,7 @@ class _Service:
                 code_revision=parts.code_revision,
                 rule=parts.rollout_rule,
                 tell=self._told_taken,
-                zone=self._zone,
+                zone=self._zone_now,
                 instance=self._config.service.instance,
             )
         )
@@ -604,18 +626,25 @@ class _Service:
         if isinstance(place, Failure):
             return place
         clock = self._parts.clock
+        # No long work outlives the process that ran it: what the last one
+        # left running is failed before any client can read it.
+        operations = self._opened.operations
+        cut_off = await operations.fail_running(utc_text(clock.now()))
+        if isinstance(cut_off, Failure):
+            return cut_off
         feed_parts = FeedParts(
             log=log,
             wake=self._opened.feed_flag,
             clock=clock,
             outside=self._outside_of,
             service_now=lambda: self._service_now(safe),
+            folded=partial(self._opened.signals.collections_changed, MOVED_BY_EVENTS),
         )
         instance = self._config.service.instance
         facts = HelloFacts(
             role="service" if instance == "main" else "trial",
             code_revision=self._parts.code_revision,
-            owner=OwnerFacts(zone=self._owner_zone, phone_paired=self._phone_paired),
+            owner=self._owner_facts,
             other_version=other_version(instance),
         )
         context = LinkContext(
@@ -628,7 +657,17 @@ class _Service:
             outbox=self._opened.stores.outbox,
             places=self._channels,
             clock=clock,
+            settings=SettingsParts(
+                held=self._settings,
+                write=partial(write_owner, self._folder),
+                trace_setting=self._config.traces.phoenix_url,
+                viewer_up=self._viewer_up,
+                restart_viewer=self._parts.restart_viewer,
+            ),
+            operations=LongWork(operations, clock, self._opened.signals),
             default_mode=self._default_mode,
+            marks=MARKS,
+            attention=ATTENTION,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -638,6 +677,7 @@ class _Service:
             reading=lambda: not self._open_runs_noted,
             saved=self._opened.feed_flag.wake,
             lock=self._act_lock,
+            ids=self._parts.ids,
         )
         runner = ActRunner(context, runner_parts, ACTS, LEVELS)
         return LinkService(context, facts, listed_capabilities(), runner)
@@ -701,7 +741,7 @@ class _Service:
             status=lambda: self._status(safe, leaves_mac=False),
             refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
-            zone=self._zone,
+            zone=self._zone_now,
             undo=self._answer_undo,
             holders=self._holders,
             discard=self._answer_discard,
@@ -972,7 +1012,7 @@ class _Service:
                     channels=self._channels,
                     sender=self._sender,
                     pick=self._pick,
-                    zone=self._zone,
+                    zone=self._zone_now,
                     coding=_shared(coding),
                     lane=lane,
                     lanes=lanes,
@@ -999,7 +1039,7 @@ class _Service:
         # a copy can call each tool its spec lists: both may propose a job,
         # and only the shown one a skill.
         blobs = self._opened.stores.blobs
-        jobs = self._parts.job_tools(self._opened.jobs, self._owner_zone)
+        jobs = self._parts.job_tools(self._opened.jobs, self._zone_named)
         skills = self._parts.skill_tools
 
         def with_store(
@@ -1085,7 +1125,7 @@ class _Service:
         # be checked, as a chat does at its start.
         parts = self._parts
         stores = self._opened.stores
-        jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
+        jobs = parts.job_tools(self._opened.jobs, self._zone_named)
         tooling, private = session_toolings(parts, config, stores.blobs, jobs)
         self._toolings.extend((tooling, private))
         for each in (tooling, private):
@@ -1168,7 +1208,8 @@ class _Service:
         link_failed: asyncio.Task[Failure | None],
     ) -> dict[str, asyncio.Task[Failure | None]]:
         parts = self._parts
-        projector = TraceProjector(self._opened.stores.log, parts.sink, parts.cursor)
+        sink = SinkAtAddress(self._trace_url, parts.sink)
+        projector = TraceProjector(self._opened.stores.log, sink, parts.cursor)
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),
@@ -1217,10 +1258,14 @@ class _Service:
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
         # In safe mode nothing is called that could be down, so nothing
-        # is watched: the ping alone says the service is unwell.
+        # is watched: the ping alone says the service is unwell. Nor is
+        # anything swept: safe mode writes as little as it can.
         pinging = () if self._heartbeat is None else (self._heartbeat,)
         screen = (self._parts.screen_agents, self._parts.screen_sweep)
-        serving = tuple(watch for watch in screen if watch is not None)
+        serving = (
+            self._link_sweep,
+            *(watch for watch in screen if watch is not None),
+        )
         # The feed's flag is raised at each tick too, so an event another
         # program saved reaches the watches within a tick.
         always = (*pinging, self._feed_ticked, self._status_ticked)
@@ -1244,6 +1289,10 @@ class _Service:
         self._ticks += 1
         if self._ticks % STATUS_TICKS == 0:
             self._opened.signals.status_changed()
+        # A file changed by hand, a command at the Mac, or a store written
+        # by a path nobody thought of moves a mark with no call to say so,
+        # so every mark is worked out again at each tick.
+        self._opened.signals.every_collection_changed()
 
     async def _tick(self) -> Failure | None:
         # The rollout moves first, so a job started in the same tick is
@@ -1260,15 +1309,45 @@ class _Service:
 
     def _default_mode(self) -> PermissionMode:
         # Read when a chat starts. The service reads the owner file at its
-        # start, as it does every other setting of yours; a change made
-        # while it runs is taken up through the link's settings, not a
-        # hand edit of the file.
-        return self._owner.default_mode
+        # start; a change made while it runs is taken up through the link's
+        # settings, not a hand edit of the file.
+        return self._settings.get().default_mode
 
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while
         # the owner file asks for copies.
-        return self._telegram is not None and self._owner.notices_to_phone
+        return self._telegram is not None and self._settings.get().notices_to_phone
+
+    def _zone_now(self) -> ZoneInfo:
+        # The zone your times are shown in: yours, or UTC when you set none.
+        return zone_in_use(self._settings.get())
+
+    def _day_zone(self) -> ZoneInfo:
+        # The spending day turns at your midnight only when you ask and
+        # have a zone; else at UTC's, as it always has.
+        return day_zone(self._settings.get())
+
+    def _trace_url(self) -> str:
+        # The trace store's address, on your trace port when you set one.
+        port = self._settings.get().trace_port
+        return trace_url(self._config.traces.phoenix_url, port)
+
+    def _phoenix(self) -> HealthCheck | None:
+        build = self._parts.phoenix
+        return None if build is None else HealthAtAddress(self._trace_url, build)
+
+    async def _viewer_up(self) -> bool:
+        return self._viewer is not None and await self._viewer.health() is None
+
+    def _zone_named(self) -> str | None:
+        # A proposed job's first file needs a zone you set, never a guess.
+        return self._settings.get().zone
+
+    def _owner_facts(self) -> OwnerFacts:
+        owner = self._settings.get()
+        return OwnerFacts(
+            zone=owner.zone, phone_paired=owner.telegram_user_id is not None
+        )
 
     def _unwell(self) -> bool:
         # The fail URL is pinged in safe mode, and while another program
@@ -1325,7 +1404,7 @@ class _Service:
             outbox=self._opened.stores.outbox,
             places=self._channels,
             clock=self._parts.clock,
-            zone=self._zone,
+            zone=self._zone_now,
             caps=self._caps,
             readies=self._readies,
             questions=self._questions,
@@ -1418,12 +1497,12 @@ class _Service:
         bound.cancel()
 
 
-def _watched(parts: ServiceParts, first: ModelSet) -> dict[str, HealthCheck]:
+def _watched(phoenix: HealthCheck | None, first: ModelSet) -> dict[str, HealthCheck]:
     # The programs beside the service, by the names you are told. The
     # servers watched are those of the config the service started on.
     checks: dict[str, HealthCheck] = {}
-    if parts.phoenix is not None:
-        checks["Phoenix"] = parts.phoenix
+    if phoenix is not None:
+        checks["Phoenix"] = phoenix
     if first.screen_health is not None:
         checks["Screen"] = first.screen_health
     models = sorted(first.health.items())

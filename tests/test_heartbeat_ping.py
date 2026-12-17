@@ -187,7 +187,9 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
         FakeClock(),
         no_reader,
     )
-    assert isinstance(built.phoenix, PhoenixHealth)
+    # The service gives the builder the address in force at each check.
+    assert built.phoenix is not None
+    assert isinstance(built.phoenix("http://127.0.0.1:6006"), PhoenixHealth)
     traces = dataclasses.replace(config.traces, phoenix_url="https://example.com")
     elsewhere = dataclasses.replace(config, traces=traces)
     built = service_parts(

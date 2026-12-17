@@ -30,6 +30,12 @@ def _calls(root: Path) -> list[str]:
     return [passed.call for passed in outside.passed]
 
 
+def _first_of_your_message(calls: list[str]) -> int:
+    # The number of the first write that comes with your first message. The
+    # writes before it are the start's own, at the stretch's first moment.
+    return calls.index("conversations.set_current") + 1
+
+
 def _run(root: Path, faults: tuple[Fault, ...]) -> Outside:
     outside = new_outside(_stretch(), root / "faults")
     simulate.simulate(outside, FaultPlan(1, faults))
@@ -96,7 +102,8 @@ def test_a_stop_while_the_service_is_down_is_not_met(root: Path) -> None:
     calls = _calls(root)
     # The first writes come with your first message, two hours on. The kill
     # there keeps the service down for two hours, past the stop's time.
-    kill = Fault("kill", 3, "after", calls[2], 2 * HOUR_S)
+    number = _first_of_your_message(calls)
+    kill = Fault("kill", number, "after", calls[number - 1], 2 * HOUR_S)
     stop = Fault("stop", 3 * HOUR_S)
     assert _run(root, (kill, stop)).endings == ["killed", "quiet"]
 
@@ -105,7 +112,8 @@ def test_a_kill_in_a_polite_stop_ends_its_process_as_killed(root: Path) -> None:
     # The stop comes before your first message, and the service's stop
     # passes the kill's write on its way out: the process died all the same.
     calls = _calls(root)
-    kill = Fault("kill", 3, "after", calls[2], DELAY_S)
+    number = _first_of_your_message(calls)
+    kill = Fault("kill", number, "after", calls[number - 1], DELAY_S)
     stop = Fault("stop", 1.5 * HOUR_S)
     outside = _run(root, (kill, stop))
     assert outside.endings == ["killed", "quiet"]

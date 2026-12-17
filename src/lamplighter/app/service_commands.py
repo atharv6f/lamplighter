@@ -4,7 +4,7 @@ import os
 import plistlib
 import tomllib
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO, cast
 
@@ -37,6 +37,8 @@ from lamplighter.app.launchd import (
 )
 from lamplighter.app.safe_mode import clear_starts
 from lamplighter.app.service_log import log_folder
+from lamplighter.ports import utc_text
+from lamplighter.ports.json_value import JsonObject
 
 OUTSIDE = (
     "The service must run from a folder outside Documents, Desktop and"
@@ -63,7 +65,9 @@ class Mac:
 
     `clone` is the folder the running code comes from, which the agents
     run. `pause` waits that many seconds. `instance` is the one the
-    settings file names: the commands act on its agents only.
+    settings file names: the commands act on its agents only. `failures`
+    gets each failure a command met, as its reason, one of `REASONS`, and
+    the words it writes to `err`.
     """
 
     home: Path
@@ -74,6 +78,32 @@ class Mac:
     out: TextIO
     err: TextIO
     instance: Instance = "main"
+    failures: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+
+
+# Why a command failed, as its JSON form names it for the app.
+REASONS = (
+    # The clone or the settings are in a folder macOS guards from launchd.
+    "protected_folder",
+    # The trial's settings or store do not fit, as `trial_refusal` says.
+    "bad_trial_settings",
+    # A folder, a plist or a file could not be written or deleted.
+    "write_failed",
+    # launchctl, git or uv ended with a failure, or did not end in time.
+    "program_failed",
+    # launchd still held an agent after it was stopped.
+    "still_loaded",
+    # launchd does not hold the service, so there is nothing to restart.
+    "not_loaded",
+    # The agent named is not installed.
+    "not_installed",
+    # The agent or the step is your instance's, and these are the trial's.
+    "not_this_instance",
+    # The clone has changes of its own, so it was not updated.
+    "clone_changed",
+    # The command's arguments do not fit together.
+    "bad_request",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,8 +149,7 @@ def install(mac: Mac, model: LocalModel | None) -> int:
     """
     clone = mac.clone.resolve()
     if _protected(mac.home, clone):
-        mac.err.write(f"{OUTSIDE}\n")
-        return 1
+        return refused(mac, "protected_folder", OUTSIDE)
     programs = {"service": service_program(clone), "phoenix": phoenix_program(clone)}
     if model is not None:
         programs["model"] = model_program(
@@ -138,12 +167,10 @@ def install_trial(mac: Mac, settings: Path, store: Path) -> int:
     """
     clone = mac.clone.resolve()
     if _protected(mac.home, clone):
-        mac.err.write(f"{OUTSIDE}\n")
-        return 1
+        return refused(mac, "protected_folder", OUTSIDE)
     refusal = trial_refusal(mac.home, settings, store, clone)
     if refusal is not None:
-        mac.err.write(f"{refusal}\n")
-        return 1
+        return refused(mac, "bad_trial_settings", refusal)
     return _installed_agents(mac, {"service": trial_program(clone, settings)})
 
 
@@ -241,8 +268,8 @@ def _installed_agents(mac: Mac, programs: dict[str, list[str]]) -> int:
         _make_log_files(mac.home, mac.instance, tuple(programs))
         (mac.home / "Library" / "LaunchAgents").mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        mac.err.write(f"The agents' folders could not be made: {error.strerror}.\n")
-        return 1
+        why = f"The agents' folders could not be made: {error.strerror}."
+        return refused(mac, "write_failed", why)
     for agent, program in programs.items():
         # Written again over one already loaded, which is stopped first.
         if _is_loaded(mac, agent) and not _booted_out(mac, agent):
@@ -251,10 +278,8 @@ def _installed_agents(mac: Mac, programs: dict[str, list[str]]) -> int:
         try:
             replace_flushed(_plist(mac, agent), plistlib.dumps(plist))
         except OSError as error:
-            mac.err.write(
-                f"The plist of {agent} could not be written: {error.strerror}.\n"
-            )
-            return 1
+            why = f"The plist of {agent} could not be written: {error.strerror}."
+            return refused(mac, "write_failed", why)
         if not _ran(mac, bootstrap_line(mac.uid, _plist(mac, agent))):
             return 1
     mac.out.write(f"Installed and started: {', '.join(programs)}.\n")
@@ -271,10 +296,8 @@ def uninstall(mac: Mac) -> int:
         try:
             _plist(mac, agent).unlink()
         except OSError as error:
-            mac.err.write(
-                f"The plist of {agent} could not be deleted: {error.strerror}.\n"
-            )
-            return 1
+            why = f"The plist of {agent} could not be deleted: {error.strerror}."
+            return refused(mac, "write_failed", why)
     mac.out.write(_listed("Uninstalled", installed, "No agent was installed."))
     return 0
 
@@ -331,8 +354,7 @@ def restart(mac: Mac) -> int:
     # launchd answers a kill of an agent it does not hold with a bare status
     # number, so the plain reason is given instead.
     if not _is_loaded(mac, "service"):
-        mac.err.write(f"{not_loaded(mac.instance)}\n")
-        return 1
+        return refused(mac, "not_loaded", not_loaded(mac.instance))
     _said_failed(mac, line, ran, BOOTOUT_S)
     return 1
 
@@ -354,6 +376,44 @@ def status(mac: Mac, store: Path, answered: str | None) -> int:
     return 0
 
 
+def status_fields(mac: Mac, store: Path) -> JsonObject:
+    """Give what the app reads when the service's socket does not open.
+
+    `running` says launchd runs the service's process, so the service is
+    starting, and `heartbeat_at` is the time it was last alive, or None.
+    `socket` is the full path the service opens, `installed` says the
+    service's agent is, and `weights_on_mac` says the local model's agent
+    is installed and the weights it names are on this Mac. The trial runs
+    your instance's model, so the model's agent is always yours.
+    """
+    alive = last_alive(store)
+    return {
+        "running": _state(mac, "service") == "running",
+        "heartbeat_at": None if alive is None else utc_text(alive),
+        "socket": str((store / SOCKET_FILE).absolute()),
+        "installed": _plist(mac, "service").exists(),
+        "weights_on_mac": _weights_on_mac(mac.home),
+    }
+
+
+def _weights_on_mac(home: Path) -> bool:
+    # The model's agent names its weights last among its arguments.
+    try:
+        with plist_path(home, unit("main", "model")).open("rb") as file:
+            values: object = plistlib.load(file)
+    except (OSError, plistlib.InvalidFileException):
+        return False
+    program = (
+        cast(dict[str, object], values).get("ProgramArguments")
+        if isinstance(values, dict)
+        else None
+    )
+    if not isinstance(program, list) or not program:
+        return False
+    weights = cast(list[object], program)[-1]
+    return isinstance(weights, str) and Path(weights).exists()
+
+
 def update(mac: Mac) -> int:
     """Pull the clone, sync its packages, and start the service again on them.
 
@@ -361,20 +421,22 @@ def update(mac: Mac) -> int:
     it would change the code your service runs too.
     """
     if mac.instance != "main":
-        mac.err.write(
+        return refused(
+            mac,
+            "not_this_instance",
             "The trial shares your clone. Update it with your own settings,"
-            " then restart the trial.\n"
+            " then restart the trial.",
         )
-        return 1
     changes = mac.run(["git", "status", "--porcelain"], mac.clone, GIT_S)
     if changes.status != 0:
         _said_failed(mac, ["git", "status", "--porcelain"], changes, GIT_S)
         return 1
     if changes.output.strip():
-        mac.err.write(
-            f"The clone at {mac.clone} has changes of its own, so it was not updated.\n"
+        return refused(
+            mac,
+            "clone_changed",
+            f"The clone at {mac.clone} has changes of its own, so it was not updated.",
         )
-        return 1
     for line, seconds in ((["git", "pull", "--ff-only"], GIT_S), (_SYNC, SYNC_S)):
         if not _ran(mac, line, mac.clone, seconds):
             return 1
@@ -385,8 +447,7 @@ def resume(mac: Mac, store: Path) -> int:
     """Leave safe mode: empty the count of starts, then start the service again."""
     cleared = clear_starts(store)
     if cleared is not None:
-        mac.err.write(f"{cleared.message}\n")
-        return 1
+        return refused(mac, "write_failed", cleared.message)
     mac.out.write("The count of starts is empty.\n")
     return restart(mac)
 
@@ -426,11 +487,12 @@ def _chosen(mac: Mac, name: str | None) -> tuple[str, ...] | None:
         return installed
     agents = agents_named(name)
     if any(agent not in agents_of(mac.instance) for agent in agents):
-        mac.err.write(f"The trial has only its service. {name} is your instance's.\n")
+        why = f"The trial has only its service. {name} is your instance's."
+        refused(mac, "not_this_instance", why)
         return None
     if any(agent not in installed for agent in agents):
         install = f"{command_of(mac.instance)} service install"
-        mac.err.write(f"{name} is not installed: {install}.\n")
+        refused(mac, "not_installed", f"{name} is not installed: {install}.")
         return None
     return agents
 
@@ -457,9 +519,11 @@ def _booted_out(mac: Mac, agent: str) -> bool:
         mac.pause(_GONE_POLL_S)
     if not _is_loaded(mac, agent):
         return True
-    mac.err.write(
+    refused(
+        mac,
+        "still_loaded",
         f"launchd still had {agent} {GONE_WAIT_S:.0f} seconds after it was"
-        " stopped, so nothing more was done.\n"
+        " stopped, so nothing more was done.",
     )
     return False
 
@@ -487,11 +551,20 @@ def _ran(
 def _said_failed(mac: Mac, line: Sequence[str], ran: Ran, seconds: float) -> None:
     shown = " ".join(line)
     if ran.status is None:
-        mac.err.write(f"{shown} did not end within {seconds:.0f} seconds.\n")
+        refused(
+            mac, "program_failed", f"{shown} did not end within {seconds:.0f} seconds."
+        )
         return
-    mac.err.write(f"{shown} failed with status {ran.status}.\n")
+    refused(mac, "program_failed", f"{shown} failed with status {ran.status}.")
     if ran.output.strip():
         mac.err.write(f"{ran.output.rstrip()}\n")
+
+
+def refused(mac: Mac, reason: str, why: str) -> int:
+    """Say why a command failed, keep its reason for the JSON form, and give 1."""
+    mac.failures.append((reason, why))
+    mac.err.write(f"{why}\n")
+    return 1
 
 
 def _listed(done: str, agents: Sequence[str], none: str) -> str:

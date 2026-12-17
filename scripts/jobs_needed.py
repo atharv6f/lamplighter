@@ -48,6 +48,16 @@ MAC = "mac/"
 # samples that `scripts/owner_records_swift.py` writes, which
 # `tests/test_owner_records_swift.py` checks are current.
 RECORDS = ("mac/Sources/LinkRecords/", "mac/Tests/LinkRecordsTests/")
+# The Mac app's fixtures, which a Python test reads with the service's strict
+# reader, so a record or answer the service could never send is found; that
+# test, and how CI runs it.
+FIXTURE_CHECK = (
+    "mac/Fixtures/",
+    "tests/owner_link/test_app_fixtures.py",
+    "Makefile",
+    ".github/workflows/checks.yml",
+    "scripts/jobs_needed.py",
+)
 # The only tests the Mac app reads: the Python fake it is tested against and
 # the conversations recorded with it.
 APP_TESTS = "tests/owner_link/"
@@ -146,7 +156,9 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     every task, which only a change to a task or to the bench can break.
     `mac` builds and tests the Mac app, on Linux and on a Mac.
     `mac-app-next` builds it again with the newest Xcode. `mac-link` runs
-    the app's link against the service's fake on a socket.
+    the app's link against the service's fake on a socket. `mac-fixtures`
+    reads the app's fixtures with the service's strict reader: a change to
+    the app alone skips the Python tests, which would read them too.
     """
     names = list(names)
     service = [name for name in names if not is_doc(name) and not name.startswith(MAC)]
@@ -158,6 +170,7 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
         "mac": any(not leaves_mac_alone(name) for name in names),
         "mac-app-next": any(name.startswith(NEXT_XCODE) for name in names),
         "mac-link": any(name.startswith(LINK) for name in names),
+        "mac-fixtures": any(name.startswith(FIXTURE_CHECK) for name in names),
     }
 
 

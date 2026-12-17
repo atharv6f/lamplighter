@@ -17,7 +17,7 @@ from tests.hex_ids import HexIds
 from tests.service_table.scripted_terminal import READ_S, TerminalYou, use_terminal
 from tests.sim.clock import SimClock
 from tests.sim.loop import LoopTime, VirtualLoop
-from tests.sim.memory_terminal import MemoryTerminals
+from tests.sim.memory_terminal import MemoryTerminals, unread_lines
 from tests.test_socket_terminal import QUESTION, TERM, Chat, Frame, Served
 
 type Play = Callable[[MemoryTerminals], Awaitable[None]]
@@ -299,5 +299,34 @@ def test_a_write_to_a_side_that_has_gone_breaks_the_pipe(tmp_path: Path) -> None
         assert chat.writer.is_closing()
         with pytest.raises(BrokenPipeError):
             await chat.writer.wait_closed()
+
+    _scene(served, play, handle)
+
+
+def test_a_chat_s_unread_lines_are_those_written_and_not_read(tmp_path: Path) -> None:
+    # What a socket holds for the chat after the service is gone: every
+    # line written to it that the chat has not read, and none it has.
+    served = Served(tmp_path)
+    frames: list[Frame] = [
+        {"type": "show", "kind": "reply", "text": f"Made-up reply {number}."}
+        for number in range(3)
+    ]
+    written = asyncio.Event()
+
+    async def handle(connection: TerminalConnection) -> None:
+        for frame in frames:
+            await connection.write(frame)
+        written.set()
+        await asyncio.Event().wait()
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _chat(terminals)
+        assert unread_lines(chat.reader) == []
+        await written.wait()
+        assert await chat.read() == frames[0]
+        unread = [json.loads(line) for line in unread_lines(chat.reader)]
+        assert unread == frames[1:]
+        assert await chat.read() == frames[1]
+        assert [json.loads(line) for line in unread_lines(chat.reader)] == frames[2:]
 
     _scene(served, play, handle)

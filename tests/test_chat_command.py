@@ -71,6 +71,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, main
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
+from lamplighter.app.owner import OWNER_FILE
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.shared_work_folder import SharedWorkFolder
@@ -1333,8 +1334,24 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     )
 
 
-def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("owner_text", "resets"),
+    [
+        (None, "It resets at 00:00 UTC."),
+        (
+            'v = 2\nzone = "Asia/Kolkata"\nday_follows_zone = true\n',
+            "It resets at midnight, Asia/Kolkata time.",
+        ),
+    ],
+)
+def test_the_chat_keeps_the_count_of_the_day_s_runs(
+    tmp_path: Path, owner_text: str | None, resets: str
+) -> None:
     config = config_in(tmp_path)
+    if owner_text is not None:
+        store = Path(config.store.dir)
+        store.mkdir(mode=0o700)
+        (store / OWNER_FILE).write_text(owner_text)
     config = dataclasses.replace(
         config, service=dataclasses.replace(config.service, daily_runs=1)
     )
@@ -1355,7 +1372,7 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
     session = screen.splitlines()[0].removeprefix("Session ")
     capped = not_run_footed(
         "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
-        " run did not start. It resets at 00:00 UTC.]",
+        f" run did not start. {resets}]",
         "limit, daily_cap",
     )
     assert screen == (
