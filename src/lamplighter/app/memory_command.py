@@ -20,10 +20,9 @@ from lamplighter.app.memory_parts import (
     write_change,
 )
 from lamplighter.app.memory_upkeep import check, review, upkeep
+from lamplighter.app.memory_writes import decided_moves, new_item, your_fact
 from lamplighter.core import (
-    Candidate,
-    Decision,
-    confirmed,
+    LOOK_AGAIN_DAYS,
     escaped,
     forget_reason_problem,
     forgotten,
@@ -31,7 +30,6 @@ from lamplighter.core import (
     index_order,
     not_in_use_text,
     remember_text,
-    retired,
 )
 from lamplighter.ports import (
     MEMORY_TYPES,
@@ -76,7 +74,7 @@ def add_memory_parts(memory: argparse.ArgumentParser) -> None:
     )
     session.add_argument("session_id")
     kept = actions.add_parser("upkeep", help="confirm or forget old items")
-    kept.add_argument("--days", type=int, default=90)
+    kept.add_argument("--days", type=int, default=LOOK_AGAIN_DAYS)
     actions.add_parser("check", help="list problems and finish half-done moves")
     probe = actions.add_parser("probe", help="score the agent on a probe set")
     probe.add_argument("set", type=Path, help="the probe set's file")
@@ -156,56 +154,23 @@ async def _show(parts: MemoryParts, items: Sequence[MemoryItem], item_id: str) -
 
 
 async def _add(parts: MemoryParts, stored: StoredItems, kind: str, text: str) -> int:
-    made = Candidate(
-        text=text,
-        type=kind,
-        quote=None,
-        replaces=None,
-        proposed_by="you",
-        session_id=None,
-        reply_seq=None,
-        call_index=None,
-        tainted=False,
-        private=False,
-        sees_private=True,
-        your_words=(),
-        run_count=0,
-        max_per_run=_ONE_FACT,
-        at=parts.now(),
-    )
+    made = your_fact(text, kind, False, parts.now())
     decision = gate(made, stored.items, parts.looks_secret)
-    item = decision.item
-    if decision.outcome == "accepted" and decision.reason != "already_saved":
-        if item is None:
-            raise ValueError("an accepted decision has its item")
+    item = new_item(decision)
+    if item is not None:
         put = await parts.store.put(item)
         if isinstance(put, Failure):
             parts.warn(put.message)
             return 1
         if not record_change(parts, None, item, item.reason, "add"):
             return 1
-    moved = await _moves(parts, decision, stored.items, made.at)
+    moves = decided_moves(decision, stored.items, made.at)
+    moved = all(
+        [await write_change(parts, before, after, "add") for before, after in moves]
+    )
     parts.say(remember_text(decision, None, _ONE_FACT))
     refused = decision.outcome == "rejected" and decision.reason != "duplicate"
     return 0 if moved and not refused else 1
-
-
-async def _moves(
-    parts: MemoryParts, decision: Decision, items: Sequence[MemoryItem], at: str
-) -> bool:
-    # The retirements and the confirm the gate decided, in its order. One
-    # that fails is left for `check`, which finishes it.
-    by_id = {item.id: item for item in items}
-    moves: list[tuple[MemoryItem, MemoryItem]] = []
-    if decision.item is not None:
-        by = decision.item.id
-        moves += [(by_id[old], retired(by_id[old], by, at)) for old in decision.replace]
-    if decision.confirm is not None:
-        twin = by_id[decision.confirm]
-        moves.append((twin, confirmed(twin, at)))
-    return all(
-        [await write_change(parts, before, after, "add") for before, after in moves]
-    )
 
 
 async def _forget(
