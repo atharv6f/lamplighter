@@ -7,6 +7,7 @@ import pytest
 
 from lamplighter.app.config import load_config
 from lamplighter.app.model_settings import PLACE, LocalServer, read_model_behaviour
+from lamplighter.app.weights_source import WeightsSource
 from lamplighter.core import Prices, Route
 from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, with_local
 
@@ -483,3 +484,44 @@ def test_a_stored_configs_models_are_read_without_where_a_server_is(
     assert read.local == dataclasses.replace(local.local, base_url="", server_dir="")
     with pytest.raises(ValueError, match=r"models\[0\]\.base_url says where a server"):
         read_model_behaviour([table])
+
+
+WEIGHTS = """weights_dir = "~/lamplighter-models/weights/made-up"
+weights_from = { repo = "made-up/made-up-GGUF", revision = "%s", files = ["m.gguf"] }
+""" % ("b" * 40)
+
+
+def with_weights(text: str) -> str:
+    return text.replace(
+        'server_dir = "~/lamplighter-models/llama"\n',
+        'server_dir = "~/lamplighter-models/llama"\n' + WEIGHTS,
+        1,
+    )
+
+
+def test_a_local_entry_may_say_where_its_weights_come_from(tmp_path: Path) -> None:
+    local = load_config(write(tmp_path, with_weights(BOTH))).models[1].local
+    assert local is not None
+    assert local.weights == WeightsSource(
+        "made-up/made-up-GGUF",
+        "b" * 40,
+        ("m.gguf",),
+        "~/lamplighter-models/weights/made-up",
+    )
+    without = load_config(write(tmp_path, BOTH)).models[1].local
+    assert without is not None and without.weights is None
+
+
+def test_the_weights_fields_are_refused_on_a_hosted_model(tmp_path: Path) -> None:
+    at = BOTH.index('name = "frontier"\n')
+    text = BOTH[:at] + WEIGHTS + BOTH[at:]
+    refused(tmp_path, text, r"models\[0\]\.weights_dir is not a field of an anthropic")
+
+
+def test_a_stored_configs_models_are_read_without_where_the_weights_are() -> None:
+    table = tomllib.loads(with_weights(LOCAL))["models"][0]
+    behaviour = {k: v for k, v in table.items() if k not in PLACE}
+    with pytest.raises(
+        ValueError, match=r"models\[0\]\.weights_dir says where a server is"
+    ):
+        read_model_behaviour([behaviour])
