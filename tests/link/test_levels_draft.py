@@ -1,0 +1,214 @@
+"""How much a yes each act that puts your draft in use takes.
+
+The handler gives every difference between the version in use and the
+draft as it would be after the act; the row classes each.
+"""
+
+import pytest
+
+from lamplighter.core.link import LEVELS, Difference, level_of
+from lamplighter.core.link.levels_draft import (
+    DRAFT_ACTS,
+    DRAFT_LEVELS,
+    DRAFT_ROW,
+    HELD_CHANGES,
+    INSTRUCTIONS,
+    ON_THIS_MAC,
+    POLICY,
+    ROUTES,
+    RUN,
+    SKILL,
+    TOOL_DESCRIPTION,
+)
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.owner_records import CALLS
+
+CLEAN: JsonObject = {HELD_CHANGES: False, ON_THIS_MAC: ["local"]}
+HAND_EDITED: JsonObject = {HELD_CHANGES: True, ON_THIS_MAC: ["local"]}
+
+DENY_PUSH: JsonObject = {"id": "no_push", "decision": "deny", "tool": "shell"}
+ALLOW_FETCH: JsonObject = {"id": "fetch_ok", "decision": "allow", "tool": "web_fetch"}
+ASK_MAIL: JsonObject = {"id": "mail_asks", "decision": "ask", "tool": "send_mail"}
+NO_RULES: JsonObject = {"approval_minutes": 30, "rules": []}
+
+
+def rules(*listed: JsonObject) -> JsonObject:
+    return {"approval_minutes": 30, "rules": list(listed)}
+
+
+def routes(*ladder: str) -> list[JsonValue]:
+    return [
+        {"id": "private", "when": "private", "models": ["local"]},
+        {"id": "default", "when": "always", "models": list(ladder)},
+    ]
+
+
+RUN_TABLE: JsonObject = {
+    "max_steps": 40,
+    "max_seconds": 900,
+    "max_tokens": 400_000,
+    "max_micro_dollars": 2_000_000,
+    "model_retries": 3,
+    "system": "Made-up system text.",
+}
+
+
+def level(field: str, before: JsonValue, after: JsonValue, facts: JsonObject) -> str:
+    return level_of(DRAFT_ROW, (Difference(field, before, after),), facts).level
+
+
+def test_the_seven_acts_whose_level_the_service_decides_share_the_row() -> None:
+    assert set(DRAFT_ACTS) == {
+        name for name, row in CALLS.items() if row.name in DRAFT_LEVELS
+    }
+    for act in DRAFT_ACTS:
+        assert CALLS[act].confirm == "service", act
+        assert LEVELS[act] is DRAFT_ROW, act
+
+
+def test_putting_the_draft_in_use_by_itself_is_strong_whatever_it_holds() -> None:
+    # "It changes how every later run behaves, and it is the one way a rule
+    # is loosened." The contract fixes it, so it has no row.
+    assert CALLS["config.use_draft"].confirm == "strong"
+    assert "config.use_draft" not in LEVELS
+
+
+# rule.put: "A rule that allows adds standing power and takes the stronger
+# confirmation. A rule that asks or denies takes power away and is a press."
+
+
+def test_a_rule_that_allows_is_strong() -> None:
+    assert level(POLICY, NO_RULES, rules(ALLOW_FETCH), CLEAN) == "strong"
+
+
+def test_a_rule_that_asks_or_denies_is_done_at_once_in_a_clean_draft() -> None:
+    assert level(POLICY, NO_RULES, rules(DENY_PUSH), CLEAN) == "none"
+    assert level(POLICY, NO_RULES, rules(ASK_MAIL), CLEAN) == "none"
+
+
+def test_a_rule_that_asks_above_one_that_denies_is_strong() -> None:
+    assert (
+        level(POLICY, rules(DENY_PUSH), rules(ASK_MAIL, DENY_PUSH), CLEAN) == "strong"
+    )
+
+
+# rule.remove: "Removing a rule that allows takes power away. Removing one
+# that asks or denies may add it."
+
+
+def test_removing_a_rule_that_allows_is_done_and_one_that_denies_is_strong() -> None:
+    assert level(POLICY, rules(ALLOW_FETCH), NO_RULES, CLEAN) == "none"
+    assert level(POLICY, rules(DENY_PUSH), NO_RULES, CLEAN) == "strong"
+
+
+# instructions.save: "A press: they are the owner's own words and enforce
+# nothing." skill.save, skill.go_back, skill.remove: "A press, as the owner
+# confirmed for their own skill."
+
+
+@pytest.mark.parametrize("field", [INSTRUCTIONS, SKILL, TOOL_DESCRIPTION])
+def test_your_own_words_are_done_at_once_in_a_clean_draft(field: str) -> None:
+    assert level(field, "Old words.", "New words.", CLEAN) == "none"
+    assert level(field, None, "A new skill.", CLEAN) == "none"
+    assert level(field, "A skill.", None, CLEAN) == "none"
+
+
+# model.choose: "A choice that sends more work to the paid model ... adding
+# power. A choice that keeps more on this Mac is a press."
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "found"),
+    [
+        (("local",), ("local", "frontier"), "strong"),
+        (("local", "frontier"), ("frontier",), "strong"),
+        (("local",), ("frontier",), "strong"),
+        (("frontier",), ("local", "frontier"), "none"),
+        (("local", "frontier"), ("local",), "none"),
+    ],
+)
+def test_routes_toward_the_paid_model_are_strong(
+    before: tuple[str, ...], after: tuple[str, ...], found: str
+) -> None:
+    assert level(ROUTES, routes(*before), routes(*after), CLEAN) == found
+
+
+def test_routes_that_are_none_of_the_three_choices_are_strong() -> None:
+    assert (
+        level(ROUTES, routes("local"), routes("frontier", "local"), CLEAN) == "strong"
+    )
+
+
+def test_a_changed_private_route_is_strong() -> None:
+    old = routes("frontier")
+    new = [
+        {"id": "private", "when": "private", "models": ["local", "local-small"]},
+        old[1],
+    ]
+    assert level(ROUTES, old, new, CLEAN) == "strong"
+
+
+def test_routes_without_knowing_which_models_are_on_this_mac_are_strong() -> None:
+    facts: JsonObject = {HELD_CHANGES: False}
+    assert level(ROUTES, routes("frontier"), routes("local"), facts) == "strong"
+
+
+# A hand edit of the run table that the draft holds: a raised limit lets a
+# run spend or do more.
+
+
+def test_a_run_limit_lowered_is_done_and_raised_is_strong() -> None:
+    lower = {**RUN_TABLE, "max_steps": 20}
+    higher = {**RUN_TABLE, "max_micro_dollars": 9_000_000}
+    assert level(RUN, RUN_TABLE, lower, CLEAN) == "none"
+    assert level(RUN, RUN_TABLE, higher, CLEAN) == "strong"
+
+
+def test_any_other_key_of_the_run_table_that_moves_is_strong() -> None:
+    other = {**RUN_TABLE, "system": "Other made-up system text."}
+    assert level(RUN, RUN_TABLE, other, CLEAN) == "strong"
+    # Even a number that goes down: only the four limits have a rule.
+    fewer_retries = {**RUN_TABLE, "model_retries": 1}
+    assert level(RUN, RUN_TABLE, fewer_retries, CLEAN) == "strong"
+
+
+# The draft trap: "If the draft holds other changes that are not in use
+# yet, the service answers with a challenge that lists them all."
+
+
+@pytest.mark.parametrize(
+    ("field", "before", "after"),
+    [
+        (POLICY, NO_RULES, rules(DENY_PUSH)),
+        (INSTRUCTIONS, "Old words.", "New words."),
+        (SKILL, None, "A new skill."),
+        (TOOL_DESCRIPTION, "Old words.", "New words."),
+        (ROUTES, routes("frontier"), routes("local")),
+        (RUN, RUN_TABLE, {**RUN_TABLE, "max_steps": 20}),
+    ],
+)
+def test_with_other_changes_in_the_draft_a_press_part_asks_for_a_press(
+    field: str, before: JsonValue, after: JsonValue
+) -> None:
+    assert level(field, before, after, CLEAN) == "none"
+    assert level(field, before, after, HAND_EDITED) == "press"
+
+
+def test_without_a_word_on_the_draft_a_press_part_asks_for_a_press() -> None:
+    facts: JsonObject = {ON_THIS_MAC: ["local"]}
+    assert level(INSTRUCTIONS, "Old words.", "New words.", facts) == "press"
+
+
+def test_a_hand_edit_that_allows_makes_removing_a_skill_strong() -> None:
+    # The skill's own part is a press, but the rule table edited by hand
+    # goes in use with it.
+    differences = (
+        Difference(SKILL, "A skill.", None),
+        Difference(POLICY, NO_RULES, rules(ALLOW_FETCH)),
+    )
+    for act in ("skill.remove", "skill.save", "instructions.save", "model.choose"):
+        assert level_of(LEVELS[act], differences, HAND_EDITED).level == "strong"
+
+
+def test_a_part_with_no_rule_such_as_the_models_table_is_strong() -> None:
+    assert level("settings/models", [], [{"name": "local"}], CLEAN) == "strong"

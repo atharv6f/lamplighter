@@ -11,6 +11,7 @@ from lamplighter.ports import (
     OperationRow,
     OperationStart,
     OperationState,
+    check_drop_before,
     check_ending,
     check_progress,
     from_stored,
@@ -140,6 +141,22 @@ class SqliteOperationStore:
                     "UPDATE operations SET state = 'failed', ended_at = ?, failure = ?,"
                     " result = 'null' WHERE state = 'running'",
                     (at, saved_json(_CUT_OFF)),
+                ).rowcount
+            ),
+        )
+
+    async def drop_ended_before(self, at: str) -> int | Failure:
+        """Remove the rows of work that ended before `at`; give how many went."""
+        refused = check_drop_before(at, _SOURCE)
+        if refused is not None:
+            return refused
+        return write(
+            self._connection,
+            _SOURCE,
+            lambda c: (
+                c.execute(
+                    "DELETE FROM operations WHERE state != 'running' AND ended_at < ?",
+                    (at,),
                 ).rowcount
             ),
         )
