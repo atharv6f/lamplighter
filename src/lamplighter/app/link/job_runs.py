@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.core.link import job_runs_mark, occurrence_record
+from lamplighter.core.link import JOB_TRIGGERS, job_runs_mark, occurrence_record
 from lamplighter.ports import (
     RUN_STARTED,
     Failure,
@@ -25,9 +25,6 @@ from lamplighter.ports.owner_records import (
     JobRunsReturns,
 )
 
-# The runs a job starts in its occurrence's session: its own, and each
-# repair of it. Your replies there are runs too, and are not its tries.
-_JOB_TRIGGERS = ("job", "repair")
 # A key is a job id, `@`, a time and at most `#by_hand`: well under this.
 _MOST_KEY_CHARS = 200
 
@@ -126,7 +123,7 @@ async def occurrence_now(
     tries = sum(
         1
         for event in events
-        if event.type == RUN_STARTED and event.payload.get("trigger") in _JOB_TRIGGERS
+        if event.type == RUN_STARTED and event.payload.get("trigger") in JOB_TRIGGERS
     )
     return occurrence_record(row, fold.run, tries), fold.run
 
