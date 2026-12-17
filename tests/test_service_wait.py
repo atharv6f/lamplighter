@@ -94,7 +94,7 @@ def test_a_notice_telegram_refused_starts_no_wait(short_tmp: Path) -> None:
 
 def test_with_telegram_off_no_wait_starts(short_tmp: Path) -> None:
     made = served(short_tmp)
-    made.parts = dataclasses.replace(made.parts, telegram_token=None)
+    made.parts.held.bot_token.put(None)
     waiting(made)
 
     async def scene(made: Served) -> int:
