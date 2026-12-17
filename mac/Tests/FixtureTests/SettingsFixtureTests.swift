@@ -33,6 +33,17 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     return (state, frame)
 }
 
+@MainActor private func usage(_ screen: String) throws -> SetUsageState {
+    let frame = try frame(screen)
+    let loader = frame.source.loader
+    return setUsageState(
+        SetUsageInputs(
+            state: frame.state, usage: loader.state(Calls.usageGet, .init()),
+            models: loader.state(Calls.modelList, .init()), facts: frame.source.store.facts,
+            zone: frame.zone),
+        presses: SetUsagePresses(acts: nil))
+}
+
 @MainActor @Test func theModelsPageOffersThePaidModelOnlyWhenOneIsSetUp() throws {
     let (paid, frame) = try models("SetModels")
     #expect(frame.navigation.current == .settings(.models))
@@ -69,6 +80,27 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(shown.rows.count == 4)
     #expect(shown.verdict == .words("No clear difference"))
+}
+
+@MainActor @Test func usageShowsMoneyOnlyWithAPaidModel() throws {
+    guard case .read(let paid) = try usage("SetUsage").shown else {
+        Issue.record("SetUsage was not read")
+        return
+    }
+    #expect(paid.spend?.count == "$0.40")
+    #expect(paid.week.count == 7)
+    #expect(paid.week.last?.isToday == true)
+    let costs: [AppWords] = paid.byModel.map(\.cost)
+    #expect(costs == ["$0.40"])
+    let local = try usage("SetUsageLocal")
+    #expect(local.local)
+    guard case .read(let alone) = local.shown else {
+        Issue.record("SetUsageLocal was not read")
+        return
+    }
+    #expect(alone.spend == nil)
+    #expect(alone.week.isEmpty)
+    #expect(alone.runs.count == "14")
 }
 
 @MainActor @Test func thePhoneIsPairedAndSendsWhatNeedsTheOwner() throws {
