@@ -33,6 +33,7 @@ from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.manage_sessions import ManageSessionsParts
 from lamplighter.app.link.reply_place import ReplyPlaceParts
+from lamplighter.app.link.safe_mode_messages import SafeModeParts
 from lamplighter.app.link.search import SearchParts
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
@@ -445,6 +446,8 @@ def test_the_reader_wires_the_folders_the_search_and_nothing_that_writes(
     assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)
     # A search only reads, so the reader has its parts too.
     assert isinstance(context.own.get(SearchParts).sessions, SqliteSessionSearch)
-    # The reader moves and exports no session, so it has no parts for either.
+    # The reader moves, exports and takes back nothing, so it has no parts
+    # for any of them.
     assert context.own.find(ReplyPlaceParts) is None
     assert context.own.find(ManageSessionsParts) is None
+    assert context.own.find(SafeModeParts) is None

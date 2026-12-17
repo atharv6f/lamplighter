@@ -16,6 +16,7 @@ from lamplighter.app.link import (
     notices,
     operations,
     reply_place,
+    safe_mode_messages,
     search,
     settings,
 )
@@ -41,6 +42,7 @@ ACTS: Mapping[str, ActRow] = {
     **modes.ACTS,
     **operations.ACTS,
     **reply_place.ACTS,
+    **safe_mode_messages.ACTS,
     **settings.ACTS,
 }
 
