@@ -1,6 +1,7 @@
 """The reader: the owner link on a store the service left, to read only."""
 
 import asyncio
+import dataclasses
 import hashlib
 import io
 import json
@@ -25,10 +26,12 @@ from lamplighter.app.config import load_config
 from lamplighter.app.link import (
     LinkContext,
     LinkService,
+    OwnParts,
     WireSources,
     listed_capabilities,
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
+from lamplighter.app.link.wire_improvement import LoopBuilt, wire_improvement
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
     SOCKET_FAILED,
@@ -37,7 +40,7 @@ from lamplighter.app.reader import (
     service_holds,
 )
 from lamplighter.app.single_instance import lock_store
-from lamplighter.ports import owner_records
+from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import LinkHelloReturns, WatchCaughtUpParams
@@ -371,6 +374,11 @@ class _MadeUpParts:
     folder: Path
 
 
+_NO_BENCH = Failure(
+    kind="invalid_input", effect="none", message="Made up.", source="bench"
+)
+
+
 def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_parts(
     tmp_path: Path,
     short_tmp: Path,
@@ -410,6 +418,9 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert sources.folder == tmp_path / "store"
     assert sources.config == load_config(Path(path))
     # The reader builds no part for a wire.
-    assert sources.built.find(_MadeUpParts) is None
+    assert sources.built.find(LoopBuilt) is None
+    # Nor would the improvement calls be served there, were one built.
+    loop = OwnParts([LoopBuilt(lambda: _NO_BENCH)])
+    assert wire_improvement(dataclasses.replace(sources, built=loop)) is None
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")

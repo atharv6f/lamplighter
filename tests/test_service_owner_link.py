@@ -22,6 +22,8 @@ from lamplighter.app.link import (
     OwnParts,
     WireSources,
 )
+from lamplighter.app.link.wire_improvement import ImprovementParts, LoopBuilt
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
     EXIT_STORE,
@@ -661,6 +663,33 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert running.opened.stores.log is sources.stores.log
     [context] = contexts
     assert context.own.get(_MadeUpParts).service is running
+
+
+def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+    gone = Failure(
+        kind="invalid_input", effect="none", message="Made up.", source="bench"
+    )
+    built = LoopBuilt(lambda: gone)
+    wiring = LinkWiring(made.folder / "settings.toml", WIRES, OwnParts([built]))
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [context] = contexts
+    assert context.own.get(ImprovementParts).loop is built.loop
 
 
 def test_a_service_with_no_wiring_gives_its_handlers_no_parts(

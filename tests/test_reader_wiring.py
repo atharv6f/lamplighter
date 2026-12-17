@@ -30,6 +30,7 @@ from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, b
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.link import LinkWiring
+from lamplighter.app.link.wire_improvement import LoopBuilt
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     config_readers,
@@ -493,6 +494,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     [given] = served
     assert given.wiring is not None
     assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)
+    # And the parts it builds for the improvement calls.
+    assert given.wiring.built.find(LoopBuilt) is not None
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.
     assert not given.loop_waits()

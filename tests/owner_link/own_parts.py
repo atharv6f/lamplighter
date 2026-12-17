@@ -9,8 +9,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from lamplighter.app.link import OwnParts
+from lamplighter.app.link.wire_improvement import ImprovementParts
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.core import Held
+from lamplighter.ports import Failure
 from tests.loop_kit import Loop
 
 
@@ -24,7 +26,23 @@ def repo_parts(loop: Loop) -> RepoParts:
     return RepoParts(Path("/made-up/settings.toml"), Held(None))
 
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = (repo_parts,)
+def improvement_parts(loop: Loop) -> ImprovementParts:
+    """Give the improvement calls' parts on a bench that cannot be built.
+
+    Each call is refused as one whose bench does not read.
+    `tests/link/test_improvement.py` builds a made-up bench.
+    """
+    del loop
+    gone = Failure(
+        kind="invalid_input",
+        effect="none",
+        message="The made-up bench settings do not read.",
+        source="bench_settings",
+    )
+    return ImprovementParts(lambda: gone)
+
+
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (improvement_parts, repo_parts)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

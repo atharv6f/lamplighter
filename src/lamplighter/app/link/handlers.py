@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from lamplighter.app.link import (
     attention,
     delivery,
+    improvement,
     link,
     modes,
     notices,
@@ -23,6 +24,7 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
+    **improvement.READS,
     **link.READS,
     **notices.READS,
     **operations.READS,
@@ -32,6 +34,7 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
+    **improvement.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **repos.ACTS,
@@ -40,6 +43,7 @@ ACTS: Mapping[str, ActRow] = {
 
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
+    **improvement.MARKS,
     **operations.MARKS,
     **repos.MARKS,
     **settings.MARKS,

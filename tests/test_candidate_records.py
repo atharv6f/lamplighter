@@ -4,6 +4,7 @@ import dataclasses
 from typing import cast
 
 from lamplighter.app.candidate_records import (
+    all_moves,
     candidate_evidence,
     candidate_record,
     changed_texts,
@@ -35,10 +36,12 @@ from tests.rollout_kit import (
     SECOND,
     THIRD,
     candidate,
+    gate_passed,
     in_share,
     notice,
     override,
     report,
+    reverted,
     whole_rollout,
     withdrawn,
 )
@@ -233,3 +236,39 @@ def test_several_changed_files_are_each_named() -> None:
     after = {"skills/a/SKILL.md": "Two.\n", "skills/a/notes.md": "Notes.\n"}
     _, new = changed_texts(before, after, "model")
     assert new.text == ("--- skills/a/SKILL.md\nTwo.\n--- skills/a/notes.md\nNotes.\n")
+
+
+def test_every_move_is_given_newest_first_with_the_config_s_own() -> None:
+    you = WhoApproved(by="you", rule=None)
+    rows: list[RolloutRow] = [
+        override(FIRST, None),
+        candidate(SECOND, FIRST),
+        gate_passed(SECOND, FIRST),
+        # Going back to your own config ends the rollout, and moves the
+        # config in use with no candidate of its own.
+        override(THIRD, FIRST),
+        reverted(FIRST, THIRD),
+    ]
+    moves = all_moves(rows)
+    assert [(m.stage, m.candidate, m.to) for m in moves] == [
+        ("reverted", None, FIRST),
+        ("promoted", None, THIRD),
+        ("withdrawn", SECOND, None),
+        ("gate_passed", SECOND, None),
+        ("promoted", None, FIRST),
+    ]
+    assert moves[-1] == Move(at=AT, stage="promoted", approved=you, to=FIRST)
+
+
+def test_a_going_back_that_leaves_a_candidate_is_its_move_alone() -> None:
+    rows: list[RolloutRow] = [
+        override(FIRST, None),
+        candidate(SECOND, FIRST),
+        override(SECOND, FIRST, candidate=SECOND),
+        reverted(FIRST, SECOND),
+    ]
+    assert [(m.stage, m.candidate, m.to) for m in all_moves(rows)] == [
+        ("reverted", SECOND, FIRST),
+        ("promoted", SECOND, None),
+        ("promoted", None, FIRST),
+    ]

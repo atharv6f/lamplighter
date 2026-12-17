@@ -116,6 +116,29 @@ def candidate_evidence(
     )
 
 
+def all_moves(rows: Sequence[RolloutRow]) -> tuple[Move, ...]:
+    """Give every move of a candidate's stage and of the config in use, newest first.
+
+    A row can move several candidates, as a going back that leaves one
+    and ends another's rollout. An override or a going back that moves no
+    candidate into or out of use, such as one to your own config, is a
+    move of the config in use alone, with no candidate.
+    """
+    by_row: dict[str, list[Move]] = {}
+    for found in rows:
+        if isinstance(found, CandidateRow):
+            candidate = found.body.candidate
+            for each in stage_moves(rows, candidate)[1:]:
+                by_row.setdefault(each.row.row_id, []).append(_move(each, candidate))
+    moves: list[Move] = []
+    for row in rows:
+        found = by_row.get(row.row_id, [])
+        if not any(move.stage in ("promoted", "reverted") for move in found):
+            found = [*found, *_config_move(row)]
+        moves.extend(found)
+    return tuple(reversed(moves))
+
+
 def with_wanted(evidence: Evidence, wanted: Sequence[int]) -> Evidence:
     """Give the evidence with each report's count of wanted actions, in order."""
     reports = tuple(
@@ -233,6 +256,21 @@ def _move(each: StageMove, candidate: str) -> Move:
         why=why,
         to=to,
     )
+
+
+def _config_move(row: RolloutRow) -> list[Move]:
+    # The move of the config in use by a row that moved no candidate in or
+    # out of use: an override to your own config, or a going back between
+    # two that no candidate made.
+    if isinstance(row, OverrideRow):
+        approved = row.body.approved_by
+        who = WhoApproved(by=approved.kind, rule=approved.rule)
+        return [Move(at=row.at, stage="promoted", approved=who, to=row.body.config)]
+    if isinstance(row, MoveRow) and isinstance(row.body, RevertedMove):
+        body = row.body
+        who = WhoApproved(by=body.approved_by.kind, rule=body.approved_by.rule)
+        return [Move(at=row.at, stage="reverted", approved=who, to=body.to)]
+    return []
 
 
 def _hash(value: JsonValue) -> str:
