@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
@@ -46,6 +47,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: UndoParts(
         service=lambda: None, own=None, shown=ShownPlans(loop.clock)
     ),
+    # No coding sessions on the tests' link, so no copy.
+    lambda loop: LinkCoding(copies=lambda: None, holders=lambda: None),
 )
 
 

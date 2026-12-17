@@ -31,6 +31,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.app.main import main
@@ -442,6 +443,9 @@ def test_the_reader_wires_the_folders_on_its_store(
     assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
     [context] = contexts
     assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)
+    # The settings turn coding sessions off, and the reader knows no holder.
+    coding = context.own.get(LinkCoding)
+    assert (coding.copies(), coding.holders()) == (None, None)
 
 
 def test_the_reader_works_an_undo_out_on_its_own_parts_with_no_lane(

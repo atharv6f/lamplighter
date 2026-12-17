@@ -319,7 +319,9 @@ class RunningService:
     the sender and the workers, as a message saved for them does. `undo`
     gives what the service's undo works with, made with the workers, so
     None in safe mode, before they are made, and when its tools cannot
-    put files back.
+    put files back. `holders` gives each copy an open run holds, with its
+    session, or None while that is not known: in safe mode, and until the
+    runs a kill left open are noted.
     """
 
     parts: ServiceParts
@@ -339,6 +341,7 @@ class RunningService:
     connectors: Callable[[], Connectors]
     wake_lanes: Callable[[], None]
     undo: Callable[[], UndoDeps | None]
+    holders: Callable[[], Mapping[str, str] | None]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -715,6 +718,7 @@ class _Service:
             connectors=self._chat_connectors,
             wake_lanes=self._woken,
             undo=lambda: self._undo,
+            holders=self._holders,
         )
 
     async def _owner_link_service(self, safe: bool) -> LinkService | Failure:

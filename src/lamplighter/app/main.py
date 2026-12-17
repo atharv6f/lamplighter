@@ -80,7 +80,7 @@ from lamplighter.adapters.builtin_tools import (
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
-from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
+from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -116,7 +116,6 @@ from lamplighter.adapters.redacting import (
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import (
-    CodingWall,
     SeatbeltExecutor,
     SeatbeltWallProcesses,
     server_wall,
@@ -202,6 +201,7 @@ from lamplighter.app.code_commands import (
     start_coding,
     start_review,
 )
+from lamplighter.app.code_copies import code_workspace, copy_executor, copy_path
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
@@ -1854,31 +1854,6 @@ def code_remote(
     )
 
 
-def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorkspace:
-    """Build the copies of the repositories in `code`, each behind its own wall."""
-    repos = {
-        repo.name: GitRepo(
-            repo.name, repo.path, repo.default_branch, rules_of_repo(repo, code)
-        )
-        for repo in code.repos
-    }
-
-    def walls(wall: CopyWall) -> Executor:
-        # The workspace's own commands, git and the sync, need no network,
-        # so they reach only unix sockets in the copy's own two folders.
-        return copy_executor(config, clock, wall, None)
-
-    return GitWorkspace(
-        code.dir,
-        repos,
-        code.git,
-        code.uv,
-        copy_path(code),
-        walls,
-        SeatbeltWallProcesses(clock),
-    )
-
-
 def tests_runner(
     config: Config, code: CodeSettings, clock: Clock, workspace: GitWorkspace
 ) -> WallTestRunner:
@@ -1925,36 +1900,6 @@ def tests_walls(config: Config, clock: Clock) -> TestsWalls:
         return copy_executor(config, clock, wall, shut)
 
     return walls
-
-
-def copy_path(code: CodeSettings) -> str:
-    """Give the PATH of the commands the workspace runs in a copy.
-
-    git and uv find their own helpers beside them, and the rest is the
-    system's. uv's folder is added only when a repository asks for uv, as
-    only then is `code.uv` checked to be an absolute path: a relative one
-    would put a folder of the copy on the PATH, ahead of the system's tools.
-    """
-    folders = [str(Path(code.git).parent)]
-    if any(repo.env == "uv" for repo in code.repos):
-        folders.append(str(Path(code.uv).parent))
-    return ":".join(dict.fromkeys((*folders, "/usr/bin", "/bin")))
-
-
-def copy_executor(
-    config: Config, clock: Clock, wall: CopyWall, shut: tuple[int, ...] | None
-) -> SeatbeltExecutor:
-    """Build the executor behind one copy's wall: its folders, frozen set and marker.
-
-    Its commands may serve and reach unix sockets in the copy's work and
-    scratch folders. With `shut` None it reaches no other network, not even
-    this Mac's own. With ports, it reaches this Mac's own addresses too but
-    for those ports, and nothing else.
-    """
-    coding = CodingWall(wall.frozen, shut, wall.marker)
-    return SeatbeltExecutor(
-        wall.work, wall.scratch, config.store.dir, config.protected, clock, coding
-    )
 
 
 def copy_tooling(

@@ -219,6 +219,7 @@ from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.save_step import DIFF_TYPE
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
 from lamplighter.core.schedule import next_after
 from lamplighter.core.screen_carriers import (
@@ -369,6 +370,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "DIFF_TYPE",
     "Held",
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
