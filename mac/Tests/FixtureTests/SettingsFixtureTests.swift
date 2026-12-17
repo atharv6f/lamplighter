@@ -103,6 +103,30 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(alone.runs.count == "14")
 }
 
+@MainActor @Test func protectionsAndItsLimitsReadOneList() throws {
+    let protections = try frame("Protections")
+    let read = protections.source.loader.state(Calls.protectionList, ProtectionListParams())
+    let state = protectionsState(
+        ProtectionsInputs(
+            state: protections.state, protections: read, facts: protections.source.store.facts,
+            operations: [:], limitsOpens: true, signedSetUpOpens: false),
+        presses: ProtectionsPresses(acts: nil))
+    guard case .listed(let listed) = state.shown else {
+        Issue.record("Protections drew \(state.shown)")
+        return
+    }
+    #expect(listed.walls.count == 3)
+    #expect(listed.nets.map(\.rate).first == .notMeasured)
+    #expect(listed.signed)
+    let limits = try frame("Limits").source.loader.state(
+        Calls.protectionList, ProtectionListParams())
+    guard case .listed(let lines) = limitsState(limits) else {
+        Issue.record("Limits was not read")
+        return
+    }
+    #expect(lines.count == 6)
+}
+
 @MainActor @Test func thePhoneIsPairedAndSendsWhatNeedsTheOwner() throws {
     let frame = try frame("SetPhone")
     let loader = frame.source.loader
