@@ -1,5 +1,5 @@
 // On the home page, after "New chat" on a folder's page: a line under the
-// greeting that says the chat goes in the folder, with "Not in a folder" to
+// greeting that says the chat goes in the folder, with "Start it outside the folder" to
 // start a plain chat instead. It hands the home page's start the work of
 // filing the chat once the service saved it. Leaving the home page forgets
 // the folder, so a later home page starts plain.
@@ -28,7 +28,7 @@ struct FolderStartLine: View {
             FlowRow(spacing: 6) {
                 Phrase(ChatsInOrderWords.newChatGoesIn, .lead)
                 RecordTextView(RecordText(folder.name), role: .lead)
-                TextLink(ChatsInOrderWords.notInAFolder) {
+                TextLink(ChatsInOrderWords.startOutsideFolder) {
                     folderDropNewChat(start, window: window)
                 }
             }

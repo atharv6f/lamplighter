@@ -80,7 +80,7 @@ public enum ChatsInOrderWords {
     /// filed there.
     public static let newChatGoesIn: AppWords = "This chat goes in"
     /// Drops the folder the home page's next chat goes in.
-    public static let notInAFolder: AppWords = "Not in a folder"
+    public static let startOutsideFolder: AppWords = "Start it outside the folder"
 
     /// What VoiceOver calls the mark beside the side menu's "Chats" that
     /// makes a folder.

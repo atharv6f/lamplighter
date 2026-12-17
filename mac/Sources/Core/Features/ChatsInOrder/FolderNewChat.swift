@@ -1,7 +1,7 @@
 // "New chat" on a folder's page: the home page's composer starts a plain
 // chat, and once the service saved it, and before it opens, the chat is
 // filed in the folder with `session.file`. The home page says where the chat
-// goes, and "Not in a folder" drops it.
+// goes, and "Start it outside the folder" drops it.
 
 import LinkRecords
 
@@ -18,7 +18,7 @@ import LinkRecords
     }
 }
 
-/// "Not in a folder": the next chat starts plain, filed nowhere.
+/// "Start it outside the folder": the next chat starts plain, filed nowhere.
 @MainActor public func folderDropNewChat(_ start: HomeStart, window: ChatsInOrderWindow) {
     start.doOnceStarted(nil)
     window.newChatIn = nil
