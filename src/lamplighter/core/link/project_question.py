@@ -9,6 +9,8 @@ from dataclasses import replace
 from lamplighter.core.button_answers import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
+from lamplighter.core.link.project_step import step_asked
+from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.ports import Event, ToolCallPart, saved_json
 from lamplighter.ports import owner_records as records
@@ -62,9 +64,12 @@ def approval_asked(fold: SessionFold, event: Event) -> Folded | None:
         return None
     session = replace(session, question=question.id)
     run = replace(run, state="asking")
-    asked = replace(fold, session=session, run=run, question=question)
+    asked, step = step_asked(
+        replace(fold, session=session, run=run, question=question), question
+    )
     changes = (
         records.ItemChange(session=session.id, item=question),
+        records.ItemChange(session=session.id, item=step),
         records.RunChange(run=run),
         records.SessionChange(session=session),
     )
@@ -109,46 +114,6 @@ def approval_superseded(fold: SessionFold, event: Event) -> Folded | None:
     if not _is_open(fold, event.payload):
         return Folded(fold, (), True)
     return end_question(fold, _CLOSED_BY[by], event.at)
-
-
-def end_question(
-    fold: SessionFold,
-    ending: records.QuestionEnding,
-    at: records.Time,
-    *,
-    on: records.Place | None = None,
-    answered_with: records.ProofKind | None = None,
-    answered_key: str | None = None,
-) -> Folded:
-    """End the open question, clear any answer waiting, and free the session.
-
-    A run that was asking goes back to work. A run that has ended stays
-    ended. `on` is where the answer came from, None for an ending with no
-    answer from the owner.
-    """
-    question, session = fold.question, fold.session
-    if question is None or session is None:
-        raise ValueError("only an open question of a session can end")
-    question = replace(
-        question,
-        ending=ending,
-        ended_at=at,
-        ended_on=on,
-        answered_with=answered_with,
-        answered_key=answered_key,
-        answer_waiting=None,
-    )
-    session = replace(session, question=None)
-    changes: list[records.Change] = [
-        records.ItemChange(session=session.id, item=question)
-    ]
-    run = fold.run
-    if run is not None and run.state == "asking":
-        run = replace(run, state="working")
-        changes.append(records.RunChange(run=run))
-    changes.append(records.SessionChange(session=session))
-    ended = replace(fold, session=session, run=run, question=None)
-    return Folded(ended, tuple(changes), True)
 
 
 def _is_open(fold: SessionFold, payload: JsonObject) -> bool:

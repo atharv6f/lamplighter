@@ -31,9 +31,11 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     ROUTE_DECIDED,
     RUN_SEEN,
+    SCREEN_RESULT,
     SESSION_MOVED,
     SESSION_NAMED,
     SESSION_STARTED,
+    TOOL_INTENT,
     TOOL_RESULT,
 )
 from lamplighter.core.link import (
@@ -42,6 +44,7 @@ from lamplighter.core.link import (
     project_question,
     project_run,
     project_session,
+    project_step,
 )
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
 from lamplighter.ports import (
@@ -85,6 +88,9 @@ OWN_CASES: Mapping[str, Case] = {
     APPROVAL_EXPIRED: project_question.approval_expired,
     APPROVAL_SUPERSEDED: project_question.approval_superseded,
     NOTICE_SAVED: project_notice.notice_saved,
+    TOOL_INTENT: project_step.tool_intent,
+    TOOL_RESULT: project_step.tool_result,
+    SCREEN_RESULT: project_step.screen_result,
 }
 
 # The types of a run's events that its totals are summed from, as the
@@ -125,7 +131,9 @@ def fold(state: SessionFold, event: Event) -> Folded:
     )
     folded = Folded(moved, (), True) if case is None else case(moved, event)
     if folded is None:
-        return unplaced
+        # The worker marks a session that holds outside text by any event
+        # of it, so an event the fold cannot place still marks it.
+        folded = unplaced
     return folded if on_side else project_session.read_outside(folded, event)
 
 

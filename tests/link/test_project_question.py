@@ -16,6 +16,7 @@ from lamplighter.ports.owner_records import (
     RunChange,
     Session,
     SessionChange,
+    StepItem,
     WaitingAnswer,
 )
 from tests.link.made_events import SESSION, Log, at
@@ -108,8 +109,11 @@ def test_a_question_makes_its_run_ask_and_names_it_in_the_session() -> None:
     question, run, session = _question(folded), _run(folded), _session(folded)
     assert folded.fold.question == question
     assert (run.state, session.question) == ("asking", "q1")
+    step = folded.changes[1]
+    assert isinstance(step, ItemChange) and isinstance(step.item, StepItem)
     assert folded.changes == (
         ItemChange(session=SESSION, item=question),
+        step,
         RunChange(run=run),
         SessionChange(session=session),
     )

@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.link.project_question import end_question
+from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import (
     Folded,
     NewestReply,
@@ -65,7 +65,9 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     session = replace(session, run=run.id, private=session.private or private)
     if first_run:
         session = _with_copy(session, payload.get("workspace"))
-    started = replace(fold, session=session, run=run, run_events=(event,), reply=None)
+    started = replace(
+        fold, session=session, run=run, run_events=(event,), reply=None, steps={}
+    )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
 
@@ -79,7 +81,7 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
     except ValueError:
         return None
     newest = NewestReply(seq=event.seq, calls=tool_calls(reply))
-    return totals_moved(replace(fold, reply=newest), event)
+    return totals_moved(replace(fold, reply=newest, steps={}), event)
 
 
 def route_decided(fold: SessionFold, event: Event) -> Folded | None:
