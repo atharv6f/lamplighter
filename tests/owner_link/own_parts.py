@@ -10,8 +10,12 @@ from collections.abc import Callable
 from lamplighter.app.link import OwnParts
 from tests.loop_kit import Loop
 from tests.owner_link.no_folders import folder_parts
+from tests.owner_link.no_phone import reply_place_parts
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = (folder_parts,)
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    folder_parts,
+    reply_place_parts,
+)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

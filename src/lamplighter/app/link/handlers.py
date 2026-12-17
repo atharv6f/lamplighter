@@ -14,6 +14,7 @@ from lamplighter.app.link import (
     modes,
     notices,
     operations,
+    reply_place,
     settings,
 )
 from lamplighter.app.link.act_runner import ActRow
@@ -35,6 +36,7 @@ ACTS: Mapping[str, ActRow] = {
     **folders.ACTS,
     **modes.ACTS,
     **operations.ACTS,
+    **reply_place.ACTS,
     **settings.ACTS,
 }
 

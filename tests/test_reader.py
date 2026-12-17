@@ -31,6 +31,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.reply_place import ReplyPlaceParts
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
     SOCKET_FAILED,
@@ -415,7 +416,7 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")
 
 
-def test_the_reader_wires_the_folders_on_its_store(
+def test_the_reader_wires_the_folders_and_no_move(
     tmp_path: Path,
     short_tmp: Path,
     left_store: Path,
@@ -440,3 +441,5 @@ def test_the_reader_wires_the_folders_on_its_store(
     assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
     [context] = contexts
     assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)
+    # The reader moves no session, so it has no parts for a move.
+    assert context.own.find(ReplyPlaceParts) is None
