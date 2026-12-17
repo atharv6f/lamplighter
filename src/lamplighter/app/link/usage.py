@@ -24,12 +24,13 @@ import hashlib
 import tomllib
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from lamplighter.adapters import TomlTable, replace_flushed, with_table
+from lamplighter.adapters import TomlPlain, TomlTable, replace_flushed, with_table
 from lamplighter.app.coding_parts import CodingBuild
 from lamplighter.app.config_record import Draft, refused_config
 from lamplighter.app.draft_in_use import VersionNow, version_now
@@ -144,7 +145,7 @@ async def usage_set_caps(
     now = await version_now(stores)
     if isinstance(now, Failure):
         return now
-    write_caps = _caps_write(context, stores.settings, parts.caps, caps)
+    write_caps = _caps_write(context, stores.settings, parts.caps, caps, params)
     lines = _cap_lines(held, caps)
     differences = _cap_differences(held, caps)
     limits = params.run_limits
@@ -162,16 +163,21 @@ async def usage_set_caps(
             facts={},
             statement=lines,
         )
-    return _limits_plan(context, now, limits, write_caps, lines, differences)
+    changes = _CapChanges(write_caps, lines, differences, _caps_mark(held, in_file))
+    return _limits_plan(context, now, limits, changes)
+
+
+@dataclass(frozen=True)
+class _CapChanges:
+    # What a change of the caps adds to a change of the limits.
+    write: Callable[[], Awaitable[Refusal | Failure | None]]
+    lines: tuple[MarkedText, ...]
+    differences: tuple[Difference, ...]
+    mark: str
 
 
 def _limits_plan(
-    context: LinkContext,
-    now: VersionNow,
-    limits: RunLimits,
-    write_caps: Callable[[], Awaitable[Refusal | Failure | None]],
-    lines: tuple[MarkedText, ...],
-    differences: tuple[Difference, ...],
+    context: LinkContext, now: VersionNow, limits: RunLimits, caps: _CapChanges
 ) -> Plan | Refusal:
     # New limits change your draft and put it in use whole; the caps are
     # written into the same file first.
@@ -194,26 +200,40 @@ def _limits_plan(
         )
         if written is not None:
             return written
-        return await write_caps()
+        return await caps.write()
 
     change = DraftChange(
         after=after,
         write=write,
         result=UsageSetCapsReturns(at_pos=0),
-        lines=(*lines, _line(_limits_line(limits))),
+        lines=(*caps.lines, _line(_limits_line(limits))),
     )
     plan = draft_plan(context, now, draft, None, change)
-    return dataclasses.replace(plan, differences=(*plan.differences, *differences))
+    # A yes is for the caps as they were shown too, not only the draft.
+    both = canonical_json([plan.state, caps.mark])
+    return dataclasses.replace(
+        plan,
+        state=hashlib.sha256(both.encode("utf-8")).hexdigest(),
+        differences=(*plan.differences, *caps.differences),
+    )
 
 
 def _caps_write(
-    context: LinkContext, settings: Path, holder: Held[DayCaps], caps: DayCaps
+    context: LinkContext,
+    settings: Path,
+    holder: Held[DayCaps],
+    caps: DayCaps,
+    params: UsageSetCapsParams,
 ) -> Callable[[], Awaitable[Refusal | Failure | None]]:
+    # Only the caps you set are written: a cap you edited by hand, which
+    # waits for a restart, is not put back as the holder has it.
+    keys: dict[str, TomlPlain] = {}
+    if params.day_cost is not None:
+        keys["daily_dollars"] = caps.micro_dollars / 1_000_000
+    if params.day_runs is not None:
+        keys["daily_runs"] = caps.runs
+
     async def write() -> Refusal | Failure | None:
-        keys: TomlTable = {
-            "daily_dollars": caps.micro_dollars / 1_000_000,
-            "daily_runs": caps.runs,
-        }
         written = await asyncio.to_thread(_write_table, settings, _SERVICE, keys)
         if written is not None:
             return written
