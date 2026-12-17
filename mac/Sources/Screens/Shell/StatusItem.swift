@@ -19,13 +19,14 @@ import Words
     private let app: OwnersApp
     private let openWindow: @MainActor () -> Void
 
-    /// Puts the lamp in the menu bar, with `panel` under it. `openWindow`
-    /// brings the main window to the front, opening it if it is closed.
-    public init(
-        app: OwnersApp, panel: some View, openWindow: @escaping @MainActor () -> Void
-    ) {
+    /// Puts the lamp in the menu bar, with the main source's panel under it.
+    /// `openWindow` brings the main window to the front, opening it if it is
+    /// closed.
+    public init(app: OwnersApp, openWindow: @escaping @MainActor () -> Void) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        self.panel = PanelHost(content: panel)
+        panel = PanelHost { close in
+            MenuBarPanel(app: app, openWindow: openWindow, close: close)
+        }
         self.app = app
         self.openWindow = openWindow
         super.init()

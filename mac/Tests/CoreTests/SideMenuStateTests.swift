@@ -128,7 +128,7 @@ private func at(_ minute: Int) -> Json {
         (.keepHere, .brand), (.leaveSafeMode, .brand), (.settings(.privacy), .settings),
         (.settings(.secretAdd(name: "github_token")), .settings),
         (.jobForm(draft: nil), .place(.jobs)), (.jobForm(draft: "made-up-draft"), .place(.jobs)),
-        (.audit, .place(.activity)), (.memoryTest, .place(.memory)),
+        (.audit, .place(.activity)), (.jobsDay, .place(.activity)), (.memoryTest, .place(.memory)),
         (.experiments, .place(.skills)), (.candidate(ConfigId(rawValue: "c1")), .place(.skills)),
         (.repos, .place(.connections)), (.repoForm(name: nil), .place(.connections)),
         (.repoForm(name: "site-tools"), .place(.connections)), (.machinery, .place(.developer)),

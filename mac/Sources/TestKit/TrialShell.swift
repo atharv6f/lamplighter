@@ -55,7 +55,11 @@ public func trialCopySocket(files: any FileFacts) -> String {
     public let navigation = Navigation()
     /// The fixture, when the app plays one.
     public let fixture: Fixture?
+    /// The trial app's own switches, kept in memory: the owner's are the
+    /// owner's app's.
+    public let switches = AppSwitches(settings: SettingsTable())
     private let clock: any Clock
+    private let ids: any IdSource
 
     /// The trial app on a fixture, on a clock that starts at the fixture's
     /// time. Every port that would reach the Mac is a fake.
@@ -87,6 +91,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
         self.source = source
         self.fixture = fixture
         self.clock = clock
+        self.ids = ids
         let state = { [fixture] () -> WatcherState in
             fixture?.watcher.state ?? .linkedState(of: source.store)
         }
@@ -113,12 +118,21 @@ public func trialCopySocket(files: any FileFacts) -> String {
                 source.store.facts == nil ? .connecting : .linkedState(of: source.store)
             return ShellFrame(
                 source: source, shell: .trial, state: state, main: source, acts: acts,
-                navigation: navigation, clock: clock)
+                navigation: navigation, clock: clock, services: services(for: .trial))
         }
         let shell = fixture.shellSource
         return ShellFrame(
             source: source, shell: shell, state: fixture.watcher.state, main: source,
-            acts: fixture.source == .reader ? nil : acts, navigation: navigation, clock: clock)
+            acts: fixture.source == .reader ? nil : acts, navigation: navigation, clock: clock,
+            services: services(for: shell))
+    }
+
+    /// The trial app's services: none that reach the Mac, and no way into a
+    /// trial copy, since the trial app is one.
+    private func services(for shell: ShellSource) -> ShellServices {
+        .reachingNothing(
+            shell: shell, at: navigation.current, trial: nil, switches: switches,
+            appVersion: "trial", ids: ids)
     }
 
 }

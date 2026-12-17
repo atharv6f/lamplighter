@@ -4,6 +4,12 @@
 
 /// A step the app runs as a command, by its name in the contract.
 ///
+/// `model_plan` is not a step of the contract's own list: it is
+/// `model_download`'s `--plan` form, which the contract's doc of that step
+/// gives. It downloads nothing and gives the model's `name`, `size_bytes` and
+/// `source`, so the owner sees them before saying yes, and
+/// `model_download` takes its name from that result.
+///
 /// The contract lists three more that are not commands the app runs:
 /// `key_make` happens inside the app through the `KeySigner` port,
 /// `key_anchor` the owner runs in Terminal, and `app_update` is not in the
@@ -23,6 +29,7 @@ public enum Step: String, CaseIterable, Sendable {
     case siteSignIn = "site_sign_in"
     case modelStart = "model_start"
     case modelDownload = "model_download"
+    case modelPlan = "model_plan"
     case readerStart = "reader_start"
     case trialStart = "trial_start"
     case trialStop = "trial_stop"
@@ -137,6 +144,7 @@ extension Step {
                 program: .launchctl)
         case .modelDownload:
             StepRow(words("models", "fetch") + [.argument(.name)], .long(seconds: 6 * 3600))
+        case .modelPlan: StepRow(words("models", "fetch", "--plan"), .short(seconds: 30))
         case .readerStart:
             StepRow(words("reader", "--socket") + [.argument(.appPath)], .long(seconds: nil))
         case .trialStart:
