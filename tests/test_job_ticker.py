@@ -43,6 +43,7 @@ from lamplighter.ports import (
     HealthCheck,
     Inbound,
     JobLimits,
+    JobSkip,
     NewEvent,
     OccurrenceRow,
     Outbound,
@@ -120,6 +121,22 @@ class Broker:
         return FreshnessReport(self.state, None, "x")
 
 
+class SkippingLedger(InMemoryJobLedger):
+    """The in-memory ledger, holding the due times a test says you skipped.
+
+    The real store saves a skip with the act that asks for it, which the
+    in-memory ledger cannot take.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.skipped: tuple[JobSkip, ...] | Failure = ()
+
+    async def skips(self) -> tuple[JobSkip, ...] | Failure:
+        found = await super().skips()
+        return found if isinstance(found, Failure) else self.skipped
+
+
 class Jobs:
     """A job ticker on in-memory stores, in a store folder of the test's."""
 
@@ -129,7 +146,7 @@ class Jobs:
         self.folder = folder
         self.connectors = connectors or Connectors()
         self.clock = FakeClock()
-        self.ledger = InMemoryJobLedger()
+        self.ledger = SkippingLedger()
         self.inbox = InMemoryInbox(MOST)
         self.outbox = InMemoryOutbox(self.clock, MOST)
         self.log = InMemoryEventLog(UPCASTERS, MOST)
@@ -223,6 +240,34 @@ def test_a_due_job_is_claimed_and_its_brief_put_in_the_inbox(tmp_path: Path) -> 
     assert jobs.woken >= 2
     # The last good copy is the file that passed.
     assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
+
+
+def test_a_due_time_you_skipped_is_written_as_yours_and_puts_no_brief(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    # The clock starts at 07:35:12, so five minutes on, 07:40 is due.
+    jobs.ledger.skipped = (JobSkip("notes", "2026-11-26T07:40:00.000Z"),)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason, row.mode) == ("skipped", "you", None)
+    assert run(jobs.inbox.pending()) == ()
+
+
+def test_a_failure_reading_the_skips_ends_the_tick_and_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    failed = Failure(kind="fatal", effect="none", message="made up", source="test")
+    jobs.ledger.skipped = failed
+    assert run(jobs.ticker.tick()) == failed
+    assert jobs.rows() == ()
 
 
 def test_a_coding_job_s_brief_asks_for_the_job_s_copy(tmp_path: Path) -> None:

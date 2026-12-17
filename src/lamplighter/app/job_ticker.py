@@ -239,6 +239,9 @@ class JobTicker:
         open_jobs = await self._open_jobs()
         if isinstance(open_jobs, Failure):
             return open_jobs
+        skips = await ledger.skips()
+        if isinstance(skips, Failure):
+            return skips
         plan = tick(
             self.reading.in_force,
             horizons,
@@ -246,6 +249,7 @@ class JobTicker:
             self._parts.clock.now(),
             open_jobs,
             self._check_hashes(),
+            {(skip.job_id, skip.due_at) for skip in skips},
         )
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
 

@@ -7,6 +7,7 @@ from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
+from lamplighter.core.by_hand import by_hand_row
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.coding_spec import (
     CodingLimits,
@@ -142,6 +143,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.occurrence_facts import BY_HAND_KEY_END
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
@@ -361,6 +363,8 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "BY_HAND_KEY_END",
+    "by_hand_row",
     "Held",
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
