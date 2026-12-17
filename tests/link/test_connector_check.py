@@ -169,12 +169,14 @@ def test_a_repeat_of_a_check_gives_its_first_answer(bench: Bench) -> None:
 def test_the_connectors_mark_moves_when_a_check_finds_the_server_down(
     bench: Bench,
 ) -> None:
-    mark = MARKS["connectors"]
-    before = run(mark(bench.link.context))
+    async def mark() -> object:
+        return await MARKS["connectors"](bench.link.context)
+
+    before = run(mark())
     assert before == connectors_mark(bench.listed())
     bench.review.refusal = NO_ANSWER
     Checks(bench).check()
-    after = run(mark(bench.link.context))
+    after = run(mark())
     assert after != before
     assert after == connectors_mark(bench.listed())
 
