@@ -43,6 +43,7 @@ FACTS = StatusFacts(
     cap_micro_dollars=3_000_000,
     runs=7,
     counted_day="2026-11-26",
+    counted_zone="UTC",
     cap_runs=100,
     unpriced_calls=0,
     telegram_set_up=True,
@@ -305,3 +306,10 @@ def test_each_lane_s_run_has_its_own_working_line() -> None:
         "Working: 01234567, step 3, for 5 min.",
         "Working: fedcba98, step 12, for 15 min.",
     ]
+
+
+def test_a_day_counted_in_your_zone_is_named_by_it() -> None:
+    yours = dataclasses.replace(FACTS, counted_zone="Asia/Kolkata")
+    assert "Today (Asia/Kolkata): $1.23 of $3.00, 7 of 100 runs." in (
+        status_text(yours).splitlines()
+    )
