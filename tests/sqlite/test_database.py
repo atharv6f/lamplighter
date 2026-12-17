@@ -10,6 +10,7 @@ import pytest
 
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
+    SqliteEventLog,
     SqliteJobLedger,
     SqliteOutbox,
     database,
@@ -537,3 +538,40 @@ def test_a_version_6_store_gains_the_link_s_tables_and_its_inbox_rows_stay(
     assert moved.execute("SELECT native_id, taken_back FROM inbox").fetchall() == [
         ("m1", 0)
     ]
+
+
+def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    connection = sqlite3.connect(path)
+    steps = (
+        *database.OUTBOX_LAYOUT,
+        *database.JOBS_LAYOUT,
+        *database.LOOKUPS_LAYOUT,
+        *database.UNDONE_LAYOUT,
+        *database.CHECKED_JOBS_LAYOUT,
+        *database.LINK_LAYOUT,
+    )
+    for statement in steps:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO events (session_id, seq, type, v, event_id, run_id, at, payload)"
+        " VALUES ('sess-a', 1, 'run_started', 1, 'e1', 'run-1', ?, '{}')",
+        ("2026-12-01T09:00:00.000Z",),
+    )
+    connection.execute("PRAGMA user_version = 7")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    log = SqliteEventLog(moved, {}, 100_000)
+    assert asyncio.run(log.session_of_run("run-1")) == "sess-a"
+    # The lookup reads the index, not every event of the store.
+    plan = moved.execute(
+        "EXPLAIN QUERY PLAN SELECT session_id FROM events"
+        " WHERE type = 'run_started' AND run_id = ?",
+        ("run-1",),
+    ).fetchall()
+    assert any("USING INDEX events_run" in row[-1] for row in plan), plan
