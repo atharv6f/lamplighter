@@ -102,7 +102,7 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=("link", "watch", "notices", "operations"),
+        capabilities=("link", "watch", "notices", "operations", "secrets"),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -134,8 +134,15 @@ def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
         "memory",
         "memory_test",
         "settings",
+        "secrets",
     )
-    assert listed_capabilities() == ("link", "watch", "notices", "operations")
+    assert listed_capabilities() == (
+        "link",
+        "watch",
+        "notices",
+        "operations",
+        "secrets",
+    )
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:

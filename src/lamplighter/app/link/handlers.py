@@ -15,6 +15,7 @@ from lamplighter.app.link import (
     modes,
     notices,
     operations,
+    secrets,
     settings,
 )
 from lamplighter.app.link.act_runner import ActRow
@@ -29,6 +30,7 @@ READS: Mapping[str, ReadHandler] = {
     **memory_test.READS,
     **notices.READS,
     **operations.READS,
+    **secrets.READS,
     **settings.READS,
 }
 
@@ -38,6 +40,7 @@ ACTS: Mapping[str, ActRow] = {
     **memory_test.ACTS,
     **modes.ACTS,
     **operations.ACTS,
+    **secrets.ACTS,
     **settings.ACTS,
 }
 
@@ -45,6 +48,7 @@ MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
     **memory.MARKS,
     **operations.MARKS,
+    **secrets.MARKS,
     **settings.MARKS,
 }
 
