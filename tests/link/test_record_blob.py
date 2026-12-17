@@ -149,5 +149,11 @@ def test_bad_params_are_refused() -> None:
     context, (blob,) = _held(b"done")
     assert _refused(_asked(context, blob, -1)) == "bad_request"
     assert _refused(_asked(context, blob, 0, 0)) == "bad_request"
+    negative = records.BlobRef(id=blob.id, bytes=-1)
+    assert _refused(_asked(context, negative, 0)) == "bad_request"
+
+
+def test_an_id_that_is_no_hash_names_no_body() -> None:
+    context, _ = _held(b"done")
     not_a_hash = records.BlobRef(id="E" * 64, bytes=4)
-    assert _refused(_asked(context, not_a_hash, 0)) == "bad_request"
+    assert _refused(_asked(context, not_a_hash, 0)) == "no_such"

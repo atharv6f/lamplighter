@@ -227,6 +227,8 @@ def test_a_step_never_saved_is_no_such() -> None:
     assert isinstance(_asked(context, _step_id(9)), Refusal)
     other = _asked(context, _step_id(4), session="o" * 64)
     assert isinstance(other, Refusal) and other.reason == "no_such", other
+    no_id = _asked(context, _step_id(4), session="made-up text")
+    assert isinstance(no_id, Refusal) and no_id.reason == "no_such", no_id
 
 
 def test_a_step_id_names_its_session_reply_and_place() -> None:

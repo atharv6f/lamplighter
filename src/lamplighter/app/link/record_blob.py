@@ -18,7 +18,7 @@ MOST_PIECE_BYTES = TEXT_CHARS
 _ANY_TYPE = "application/octet-stream"
 
 _NOT_KEPT = "No saved body has that id."
-_NOT_A_HASH = "blob.id: must be a SHA-256 hash in lowercase hex."
+_NEGATIVE_SIZE = "blob.bytes: must be 0 or more."
 _OFFSET_OUTSIDE = "offset: must be from 0 to the body's size."
 _LIMIT_TOO_SMALL = "limit: must be 1 or more."
 _INSIDE_A_CHARACTER = "offset: falls inside one character of the text."
@@ -36,6 +36,9 @@ async def record_blob(
     is not known here, and the least trusted source is the one shown. Any
     other body comes as base64.
     """
+    # An id that is no hash names no body the store could hold.
+    if not is_hash(params.blob.id):
+        return refusal("no_such", _NOT_KEPT)
     refused = _bad_params(params)
     if refused is not None:
         return refused
@@ -63,8 +66,8 @@ async def record_blob(
 
 
 def _bad_params(params: records.RecordBlobParams) -> Refusal | None:
-    if not is_hash(params.blob.id) or params.blob.bytes < 0:
-        return refusal("bad_request", _NOT_A_HASH)
+    if params.blob.bytes < 0:
+        return refusal("bad_request", _NEGATIVE_SIZE)
     if params.offset < 0:
         return refusal("bad_request", _OFFSET_OUTSIDE)
     if params.limit is not None and params.limit < 1:
