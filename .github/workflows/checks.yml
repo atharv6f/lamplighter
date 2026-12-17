@@ -32,9 +32,19 @@ jobs:
   # Says which of the jobs below this run needs. A push to main needs them
   # all. A pull request needs those its files can change the result of.
   # A job is skipped only on a `no`, so it runs if this one gave no answer.
+  #
+  # A pull request with another open one stacked on it needs none: the one
+  # above holds its commits and tests, and that one's run is judged by all
+  # the stack changes since `main`. So each push to a stack costs the run
+  # of its top, not one for each pull request under it.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # To list the pull requests stacked on this one, and to mark its commit.
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
     outputs:
       python: ${{ steps.needed.outputs.python }}
       containers: ${{ steps.needed.outputs.containers }}
@@ -43,16 +53,47 @@ jobs:
       mac: ${{ steps.needed.outputs.mac }}
       mac-app-next: ${{ steps.needed.outputs.mac-app-next }}
       mac-link: ${{ steps.needed.outputs.mac-link }}
+      mac-fixtures: ${{ steps.needed.outputs.mac-fixtures }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # All of history, to find where the branch left main.
           fetch-depth: 0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # The commit is left with a pending status named `checked by`, so it
+      # never reads as passed when no job ran on it. Not for a pull request
+      # from a fork: its branch may share a name with one here, and its
+      # token cannot write the status.
+      - id: stacked
+        if: >-
+          github.event_name == 'pull_request' && github.run_attempt == 1
+          && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          uv run --no-project python scripts/stacked_above.py
+          "$GITHUB_REPOSITORY" "$BRANCH" "$COMMIT"
+      # A run asked for again checks the pull request alone, whatever is
+      # stacked on it: the way to land the lower part of a stack before its
+      # top. The step above is left out, so the jobs run, and the status it
+      # left pending the first time is set to passed.
+      - if: >-
+          github.event_name == 'pull_request' && github.run_attempt > 1
+          && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$COMMIT"
+          -f state=success -f context="checked by"
+          -f description="This run, asked for again to check it alone."
       - id: needed
         env:
           EVENT: ${{ github.event_name }}
-        run: uv run --no-project python scripts/jobs_needed.py "$EVENT"
+          STACKED_ABOVE: ${{ steps.stacked.outputs.above }}
+        run: uv run --no-project python scripts/jobs_needed.py "$EVENT" "$STACKED_ABOVE"
 
   # `lint` and `tests` are `make check`, with its tests split over three
   # machines. Each machine runs its tests one at a time, as `make check`
@@ -237,6 +278,20 @@ jobs:
       - run: swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests
       - run: swift build --explicit-target-dependency-import-check error
       - run: swift test --explicit-target-dependency-import-check error
+
+  # The Mac app's fixtures read with the service's strict reader: a record
+  # or answer the service could never send fails here. A change to the app
+  # alone skips the Python tests, which read them too.
+  mac-fixtures:
+    needs: changes
+    if: needs.changes.outputs.mac-fixtures != 'no'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run pytest -q tests/owner_link/test_app_fixtures.py
 
   # The whole Mac app on the Xcode the owner's Mac has: the package's build
   # and tests, then both apps through the Xcode project that XcodeGen makes,
