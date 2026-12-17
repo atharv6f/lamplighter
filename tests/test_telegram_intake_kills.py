@@ -213,7 +213,7 @@ async def one_life(
     conversations.killer = killer
     api.after_poll = lambda: killer.step("confirmed")
     channel = TelegramChannel(
-        MadeUpToken(), OWNER_ID, ZoneInfo("UTC"), api.clock, api.transport
+        MadeUpToken(), OWNER_ID, lambda: ZoneInfo("UTC"), api.clock, api.transport
     )
 
     async def status() -> str:

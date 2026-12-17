@@ -101,12 +101,13 @@ class StatusFacts:
     a channel off this Mac, which names no private job. `working` has the
     run each lane is carrying on, the chat lane's first. `unused_copies`
     counts the ready copies no open run held when the service started,
-    or is None until they are counted. `counted_day` is the UTC day the
+    or is None until they are counted. `counted_day` is the day the
     spend, the runs and `unpriced_calls`, today's model calls with no
-    price, were counted for: the clock may pass midnight while the rest
-    is read. The text leaves the unpriced calls out, since a sum in
-    dollars cannot hold them. `kept_messages` counts the messages
-    taken and kept for later, which only safe mode counts.
+    price, were counted for, and `counted_zone` the zone whose midnight
+    starts it: the clock may pass midnight while the rest is read. The
+    text leaves the unpriced calls out, since a sum in dollars cannot hold
+    them. `kept_messages` counts the messages taken and kept for later,
+    which only safe mode counts.
     """
 
     now: datetime
@@ -118,6 +119,7 @@ class StatusFacts:
     spent_micro_dollars: int
     cap_micro_dollars: int
     counted_day: str
+    counted_zone: str
     runs: int
     cap_runs: int
     unpriced_calls: int
@@ -160,7 +162,7 @@ def status_text(facts: StatusFacts) -> str:
     elif facts.unused_copies:
         lines.append(_unused(facts.unused_copies))
     lines.append(
-        f"Today (UTC): ${dollars(facts.spent_micro_dollars)}"
+        f"Today ({facts.counted_zone}): ${dollars(facts.spent_micro_dollars)}"
         f" of ${dollars(facts.cap_micro_dollars)},"
         f" {facts.runs} of {facts.cap_runs} runs."
     )

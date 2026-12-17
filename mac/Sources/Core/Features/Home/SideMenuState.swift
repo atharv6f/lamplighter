@@ -216,7 +216,9 @@ private func sideChats(_ sessions: [Session]) -> [SideChat] {
     }
 }
 
-private func chatName(_ session: Session) -> SideChatName {
+/// A chat's name as the app shows it: the owner's name for it, else the
+/// start of its first message, else none.
+public func chatName(_ session: Session) -> SideChatName {
     if let name = session.name { return .named(RecordText(name)) }
     if let words = session.firstWords { return .firstWords(words) }
     return .unnamed
@@ -239,7 +241,7 @@ private func sideRow(of route: Route) -> SideRow? {
     case .home: return .newChat
     case .search: return .search
     case .folder(let folder): return .folder(folder)
-    case .status, .notices: return .brand
+    case .status, .notices, .keepHere, .leaveSafeMode: return .brand
     case .settings: return .settings
     default: return sidePlace(of: route.name).map(SideRow.place)
     }
@@ -248,11 +250,13 @@ private func sideRow(of route: Route) -> SideRow? {
 /// The place a route's page belongs to.
 private func sidePlace(of route: RouteName) -> SidePlace? {
     switch route {
-    case .activity, .activityMissed, .questionHistory, .audit: .activity
-    case .jobs, .jobsDay, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
+    // The day by the hour opens from the board's Up next, so it is
+    // Activity's, though it reads the jobs.
+    case .activity, .activityMissed, .questionHistory, .audit, .jobsDay: .activity
+    case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact, .memoryTest: .memory
     case .skills, .skill, .newSkill, .candidate, .improvement, .configs, .experiments: .skills
-    case .connections, .connector, .sites, .repos, .copies, .copyChanges: .connections
+    case .connections, .connector, .sites, .repos, .repoForm, .copies, .copyChanges: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
         .safetyRecord:
         .developer

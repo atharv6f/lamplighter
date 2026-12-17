@@ -65,6 +65,10 @@ class RedactingEventLog:
         """Give what `inner` gives."""
         return await self._inner.head()
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        """Give what `inner` gives: a session id holds no secret."""
+        return await self._inner.session_of_run(run_id)
+
     def _scrubbed(
         self, events: tuple[Event, ...] | Failure
     ) -> tuple[Event, ...] | Failure:
