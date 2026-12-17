@@ -91,7 +91,8 @@ public enum SearchOpening: Sendable, Equatable {
     /// The route this opens.
     public var route: Route {
         switch self {
-        case .chat(let session, _): .chat(session)
+        case .chat(let session, let around?): .chatAround(session, around)
+        case .chat(let session, nil): .chat(session)
         case .page(let route): route
         }
     }
