@@ -16,13 +16,12 @@ class ModelsParts:
     service started on. `down` gives each of those that has not answered
     for a while, with since when. `has_key` says the paid model's key was
     read at the start: the paid model's client of this process is built
-    with it, so a key added since is used only after a restart. None where
-    no service runs, as in the reader.
+    with it, so a key added since is used only after a restart.
     """
 
     health: Mapping[str, HealthCheck]
     down: Callable[[], Mapping[str, datetime]]
-    has_key: bool | None
+    has_key: bool
 
 
 def wire_models(sources: WireSources) -> ModelsParts | None:

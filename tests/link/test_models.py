@@ -145,16 +145,6 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
     assert local.down_since == "2026-11-26T07:32:12.345Z"
 
 
-def test_the_reader_lists_the_models_with_no_live_state(tmp_path: Path) -> None:
-    link = link_on(tmp_path, with_local())
-    reader = dataclasses.replace(link.context, own=OwnParts([link.stores]))
-    found = asyncio.run(model_list(reader, ModelListParams()))
-    assert isinstance(found, ModelListReturns), found
-    frontier, local = found.models
-    assert local.up is None and frontier.key_set is None
-    assert found.rev == listed(link).rev
-
-
 def test_nothing_in_use_lists_no_models(tmp_path: Path) -> None:
     found = listed(version_link(tmp_path))
     assert found.models == () and found.routes == {} and found.choice is None

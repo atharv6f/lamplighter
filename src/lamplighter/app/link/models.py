@@ -62,8 +62,6 @@ _PRIVATE = "private"
 _ROUTES = ("routes",)
 _NEEDS_THIS_MAC: frozenset[RouteChoice] = frozenset({"this_mac_only", "this_mac_first"})
 _NEEDS_PAID: frozenset[RouteChoice] = frozenset({"this_mac_first", "paid_only"})
-# What the reader knows of the models beside the settings: nothing.
-_NOT_RUNNING = ModelsParts(health={}, down=lambda: {}, has_key=None)
 
 
 async def model_list(
@@ -79,8 +77,7 @@ async def model_list(
     now = await version_now(stores)
     if isinstance(now, Failure):
         return now
-    # The reader has no running service: models without a live reading.
-    parts = context.own.find(ModelsParts) or _NOT_RUNNING
+    parts = context.own.get(ModelsParts)
     entries = _entries(now.active)
     routes = _routes(now.active)
     since = utc_text(stores.clock.now() - timedelta(days=MOVED_UP_DAYS))
