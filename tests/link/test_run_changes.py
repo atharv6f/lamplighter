@@ -208,3 +208,12 @@ def test_a_run_never_saved_is_no_such() -> None:
     params = records.RunChangesParams(run="run-none")
     found = run(run_changes(_context(record), params))
     assert isinstance(found, Refusal) and found.reason == "no_such", found
+
+
+def test_a_run_saved_after_the_head_read_is_no_such() -> None:
+    record = _record((_WRITE, "run-1"), (_LATER, "run-2"))
+    run_two_starts = next(e.pos for e in record.events if e.run_id == "run-2")
+    context = _context(record, head_at=run_two_starts - 1)
+    params = records.RunChangesParams(run="run-2")
+    found = run(run_changes(context, params))
+    assert isinstance(found, Refusal) and found.reason == "no_such", found
