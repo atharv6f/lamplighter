@@ -42,6 +42,7 @@ from lamplighter.adapters.toml_tables import (
     TomlPlain,
     TomlTable,
     with_entry,
+    with_entry_inserted,
     with_table,
     without_entry,
 )
@@ -93,6 +94,7 @@ __all__ = [
     "TomlPlain",
     "TomlTable",
     "with_entry",
+    "with_entry_inserted",
     "with_table",
     "without_entry",
 ]
