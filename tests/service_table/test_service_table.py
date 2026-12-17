@@ -17,6 +17,7 @@ each process after such a kill is killed again at each of its writes.
 import asyncio
 import sqlite3
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 import pytest
 
@@ -37,7 +38,7 @@ from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, of, problems
 from tests.real_folder import snapshot
-from tests.service_table.rollout_play import rollout_wrong
+from tests.service_table.rollout_play import rollout_wrong, written_wrong
 from tests.service_table.scenarios import (
     CODING,
     JOB_ON_TIME,
@@ -61,6 +62,7 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
+from tests.service_table.scripted_promote import promote_wrong
 from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
@@ -91,6 +93,11 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     play = world.scenario.in_share
     if play is not None:
         kept += rollout_wrong(world.store, play)
+    if world.promoter is not None:
+        own_dir = Path(world.config.context.own_dir)
+        kept += promote_wrong(world.promoter) + written_wrong(
+            own_dir, world.processes > 1
+        )
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
 
 
@@ -515,7 +522,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "acts.note": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",

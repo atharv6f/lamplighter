@@ -1,9 +1,10 @@
 """A made-up candidate in share, as the service table puts it in the store.
 
-The store holds the rollout's rows from the config in use to a candidate
-in share, with its share report within limits, before the first process.
-The report says whether the wait may promote the candidate. Every row
-the service or an app's act appends after them is counted.
+The store holds the config in use and a candidate made from it with one
+more skill, and the rollout's rows from the one to the other in share,
+with its share report within limits, before the first process. The
+report says whether the wait may promote the candidate. Every row the
+service or an app's act appends after them is counted.
 """
 
 import asyncio
@@ -15,20 +16,22 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from lamplighter.adapters import CountingIds, FileConfigStore
 from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.main import rollout_ledger
+from lamplighter.app.stored_configs import configs_folder
 from lamplighter.ports import (
     Failure,
     MoveRow,
     NoticeRow,
     RolloutRow,
     ShareMove,
-    config_record_id,
 )
+from lamplighter.ports.json_value import JsonObject
+from tests.config_kit import SKILL, with_skill
 from tests.rollout_kit import (
-    SECOND,
     by_rule,
     candidate,
     gate_passed,
@@ -40,8 +43,9 @@ from tests.rollout_kit import (
 from tests.service_kit import REVISION
 from tests.test_rollout_rule import RULE_FILE
 
-# The candidate in share: a made-up config id.
-CANDIDATE = SECOND
+# Where the candidate's one more skill is written in your folder once it
+# is in use.
+SKILL_FILE = "skills/read-first/SKILL.md"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,29 +61,64 @@ class InShare:
     waits: bool
 
 
-def put_in_share(config: Config, play: InShare) -> None:
-    """Append the rows up to the share report to the store's rollout ledger."""
-    active = config_record_id(config_record(config))
-    shadow_report = report(CANDIDATE, "shadow")
+def put_in_share(config: Config, play: InShare) -> str:
+    """Store the candidate and the config in use, and the rows up to its share report.
+
+    Give the candidate's id.
+    """
+    record = config_record(config)
+    active = _stored(config, record)
+    made = _stored(config, with_skill(record))
+    _append(config, _in_share(active, made, play))
+    return made
+
+
+def world_configs(store_dir: str) -> FileConfigStore:
+    """Give the store's configs, where the made-up config in use may be stored.
+
+    Its models take made-up answers, which the real check refuses, so
+    this store takes every record.
+    """
+    return FileConfigStore(configs_folder(store_dir), _taken, CountingIds("tmp"))
+
+
+def _taken(record: JsonObject) -> Failure | None:
+    del record
+    return None
+
+
+def _stored(config: Config, record: JsonObject) -> str:
+    found = asyncio.run(world_configs(config.store.dir).put(record))
+    assert isinstance(found, str), found
+    return found
+
+
+def _in_share(active: str, made: str, play: InShare) -> list[RolloutRow]:
+    # From the config in use to the candidate in share, as the loop's
+    # commands and the service append them.
+    shadow_report = report(made, "shadow")
     shared = move(
         ShareMove(
             stage="share",
-            candidate=CANDIDATE,
+            candidate=made,
             approved_by=by_rule("shadow_report"),
             report=shadow_report.row_id,
             share_permille=200,
         ),
         revision=REVISION,
     )
-    rows: list[RolloutRow] = [
+    return [
         override(active, None),
-        candidate(CANDIDATE, active),
-        gate_passed(CANDIDATE, active, revision=REVISION, by="service"),
-        shadow(CANDIDATE, revision=REVISION),
+        candidate(made, active),
+        gate_passed(made, active, revision=REVISION, by="service"),
+        shadow(made, revision=REVISION),
         shadow_report,
         shared,
-        report(CANDIDATE, "share", wait=play.waits),
+        report(made, "share", wait=play.waits),
     ]
+
+
+def _append(config: Config, rows: Sequence[RolloutRow]) -> None:
     ledger = rollout_ledger(config.store.dir)
     for row in rows:
         assert asyncio.run(ledger.append(row)) is None
@@ -155,3 +194,19 @@ def _ends_after_the_wait(store: Path, promote_after: str) -> bool:
     )
     ends = datetime.fromisoformat(promote_after)
     return earliest <= ends < earliest + timedelta(minutes=1)
+
+
+def written_wrong(own_dir: Path, killed: bool) -> list[str]:
+    """Each way your folder breaks the promotion's write of the candidate's skill.
+
+    With no kill the skill is written. A kill between the promotion's row
+    and its write leaves the write owed, as the next `config` or `loop`
+    command does it, so after a kill the file may be missing, but it is
+    never anything but the candidate's text.
+    """
+    path = own_dir / SKILL_FILE
+    if not path.exists():
+        return [] if killed else [f"rollout: {SKILL_FILE} was not written"]
+    if path.read_text() != SKILL:
+        return [f"rollout: {SKILL_FILE} is not the candidate's text"]
+    return []

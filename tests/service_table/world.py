@@ -81,9 +81,16 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import LinkWiring, OwnParts, SignalHub
+from lamplighter.app.link.wire_improvement import (
+    LoopBuilt,
+    LoopRead,
+    OwnFolder,
+    wire_improvement,
+)
 from lamplighter.app.main import (
     act_store_on,
     operation_store_on,
@@ -153,6 +160,7 @@ from tests.lying_tools import Lie, LyingTools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
+from tests.owner_link.own_parts import no_try
 from tests.port_counter import (
     CountedActs,
     CountedBlobs,
@@ -178,10 +186,22 @@ from tests.port_counter import (
 )
 from tests.real_folder import RealFolder, new_folder
 from tests.redaction_kit import NO_SECRETS
-from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
+from tests.service_kit import (
+    PID,
+    REVISION,
+    SETTINGS,
+    ZONE,
+    in_use,
+    place_of,
+    service_config,
+)
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
-from tests.service_table.rollout_play import put_in_share, rollout_done
+from tests.service_table.rollout_play import (
+    put_in_share,
+    rollout_done,
+    world_configs,
+)
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     CheckFile,
@@ -190,6 +210,7 @@ from tests.service_table.scenarios import (
 )
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
+from tests.service_table.scripted_promote import Promoter, promote_in_the_app
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
@@ -283,6 +304,7 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
+    promoter: Promoter | None = None
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
@@ -385,6 +407,7 @@ def is_done(world: ServiceWorld) -> bool:
     worked = asker is None or all_ended(asker, world.store)
     play = world.scenario.in_share
     moved = play is None or rollout_done(world.store, play)
+    seen_in_use = world.promoter is None or world.promoter.promoted
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -398,6 +421,7 @@ def is_done(world: ServiceWorld) -> bool:
         and shown
         and worked
         and moved
+        and seen_in_use
         and nothing_left(saved)
     )
 
@@ -447,8 +471,11 @@ def _fill_store(world: ServiceWorld) -> None:
         _crashed_thrice(world.store, world.clock.now())
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
-    if scenario.in_share is not None:
-        put_in_share(world.config, scenario.in_share)
+    play = scenario.in_share
+    if play is not None:
+        made = put_in_share(world.config, play)
+        # With no wait, nothing goes in use until you promote it.
+        world.promoter = None if play.waits else Promoter(made)
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -649,6 +676,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.promoter is not None:
+        added += ("improvement",)
     if not added:
         yield
         return
@@ -997,9 +1026,10 @@ def _parts(
             close=folder.close,
         )
 
-    # The settings' config is the one in use, and no scenario stores
-    # another, so every run takes the same models and tools. A candidate
-    # in share is read from the store's ledger, which outlives the process.
+    # The settings' config is the one in use, and the one scenario that
+    # puts another in use sends no message, so every run takes the same
+    # models and tools. A candidate in share is read from the store's
+    # ledger, which outlives the process.
     play = world.scenario.in_share
     rollout: RolloutLedger = (
         in_use(config)
@@ -1038,7 +1068,29 @@ def _parts(
         place=place_of(config),
         reader=no_reader,
         loop_waits=lambda: play is not None and play.waits,
+        wiring=None if world.promoter is None else _loop_wiring(world, clock, counter),
     )
+
+
+def _loop_wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
+    # The improvement calls on the store's own ledger and configs, as
+    # `app/main.py` builds them, counting each row a move appends.
+    store_dir = world.config.store.dir
+
+    def read() -> LoopRead:
+        return LoopRead(
+            rollout=CountedRollout(rollout_ledger(store_dir), counter),
+            configs=world_configs(store_dir),
+            ledger=None,
+            rule_file=RULE_FILE,
+            settings_file=SETTINGS,
+            clock=clock,
+        )
+
+    own_dir = Path(world.config.context.own_dir)
+    folder = OwnFolder(own_dir, writes_done_file(store_dir))
+    built = LoopBuilt(read, folder, world.ids, no_try)
+    return LinkWiring(SETTINGS, (wire_improvement,), OwnParts([built]))
 
 
 # What every tests run in a copy gives.
@@ -1115,7 +1167,11 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
-    return (*at_terminal, *apps, *asking, *changing)
+    promoter = world.promoter
+    promoting: tuple[_Use, ...] = (
+        () if promoter is None else (partial(promote_in_the_app, owner_link, promoter),)
+    )
+    return (*at_terminal, *apps, *asking, *changing, *promoting)
 
 
 class _YouAtTheSocket(SocketTerminals):

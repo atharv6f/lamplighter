@@ -150,7 +150,8 @@ class ServiceScenario:
     check or the wake test the jobs file names, if any, and `pages` the made-up pages
     `web_fetch` gives, by address, beside the other tools. `in_share` puts
     a candidate in share in the store before the first process, its report
-    within limits.
+    within limits; when it has no wait, you promote it in the app, with
+    your presence.
     """
 
     name: str
@@ -688,6 +689,17 @@ WAIT_SEEN = ServiceScenario(
     reaches=frozenset({"rollout.append"}),
 )
 
+# A candidate in share whose trial is done: you promote it in the app,
+# with your presence.
+PROMOTED_IN_THE_APP = ServiceScenario(
+    name="a candidate promoted in the app, with your presence",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    in_share=InShare(waits=False),
+    reaches=frozenset({"rollout.append"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -710,4 +722,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     LONG_WORK,
     TIGHTENED,
     WAIT_SEEN,
+    PROMOTED_IN_THE_APP,
 )
