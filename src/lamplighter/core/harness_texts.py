@@ -303,15 +303,20 @@ def dollars(micro_dollars: int) -> str:
     return f"{cents // 100}.{cents % 100:02d}"
 
 
-_RESETS = "It resets at 00:00 UTC."
+def _resets(zone: str) -> str:
+    # When the caps' count starts again: midnight in the zone that turns
+    # the day, UTC's unless you asked for your own.
+    if zone == "UTC":
+        return "It resets at 00:00 UTC."
+    return f"It resets at midnight, {zone} time."
 
 
-def daily_dollars_notice(micro_dollars: int) -> str:
+def daily_dollars_notice(micro_dollars: int, zone: str) -> str:
     """Tell you the day's spend reached its cap, which ended the run."""
     return (
         f"Today's spend has reached the cap of ${dollars(micro_dollars)} set in"
         " lamplighter.toml, so the run stopped before its next model call."
-        f" {_RESETS}"
+        f" {_resets(zone)}"
     )
 
 
@@ -323,11 +328,11 @@ SHADOW_BUDGET_NOTICE = (
 )
 
 
-def daily_runs_notice(runs: int) -> str:
+def daily_runs_notice(runs: int, zone: str) -> str:
     """Tell you the day's count of runs went over its cap, so the run never began."""
     return (
         f"Today's runs have reached the cap of {runs} set in lamplighter.toml,"
-        f" so this run did not start. {_RESETS}"
+        f" so this run did not start. {_resets(zone)}"
     )
 
 
@@ -800,6 +805,39 @@ def helpers_follow(count: int, to: str) -> str:
     if count == 1:
         return f"1 helper at work changes to {_MODE_WORDS[to]} too."
     return f"{count} helpers at work change to {_MODE_WORDS[to]} too."
+
+
+def zone_change_asked(was: str | None, to: str) -> str:
+    """Say in a challenge which change of your zone a yes makes."""
+    if was is None:
+        return f"Your zone becomes {to}."
+    return f"Your zone changes from {was} to {to}."
+
+
+def default_mode_change_asked(was: str, to: str) -> str:
+    """Say in a challenge which change of the mode new chats start in a yes makes."""
+    return f"New chats start in {_MODE_WORDS[to]} rather than {_MODE_WORDS[was]}."
+
+
+def phone_copies_asked(on: bool) -> str:
+    """Say in a challenge whether notices that need you go to your phone after a yes."""
+    if on:
+        return "Notices that need you are copied to your phone."
+    return "Notices that need you are no longer copied to your phone."
+
+
+def trace_port_change_asked(was: int | None, to: int) -> str:
+    """Say in a challenge which port the trace viewer moves to after a yes."""
+    if was is None:
+        return f"The trace viewer listens on port {to}."
+    return f"The trace viewer moves from port {was} to port {to}."
+
+
+def day_turn_asked(follows_zone: bool) -> str:
+    """Say in a challenge where the spending day turns after a yes."""
+    if follows_zone:
+        return "The spending day turns at your midnight."
+    return "The spending day turns at midnight UTC."
 
 
 # The mark in a session's timeline where it first read outside text.

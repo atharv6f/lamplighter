@@ -30,7 +30,7 @@ private let processRunner = "Sources/MacAdapters/ProcessRunner.swift"
 private let opener = "Sources/MacAdapters/WorkspaceOpener.swift"
 private let fileWriters: Set<String> = [
     "Sources/MacAdapters/DiskFacts.swift", "Sources/MacAdapters/EnclaveKey.swift",
-    "TrialApp/Walker.swift",
+    "TrialApp/Walker.swift", "TrialApp/FrameTimesProbe.swift",
 ]
 
 private let onlyIn: [Forbidden] =
