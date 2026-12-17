@@ -34,6 +34,9 @@ public enum StepReason {
     public static let badOutput = "bad_output"
     /// The time limit came first.
     public static let tookTooLong = "took_too_long"
+    /// A program that gives no result object of its own, as `launchctl`,
+    /// ended with anything but success.
+    public static let programFailed = "program_failed"
 }
 
 /// Why nothing ran.
@@ -89,6 +92,19 @@ func outcome(ofResult result: [String: Json], ending: RunEnding) -> StepOutcome 
         return .failed(StepFailure(reason: reason, message: message, ending: ending))
     default:
         return badOutput(ending)
+    }
+}
+
+/// What `launchctl` says, which writes no result object: done when it
+/// exits with 0, and failed with how it ended otherwise.
+func outcome(ofLaunchctl run: ShortRun) -> StepOutcome {
+    switch run.ending {
+    case .couldNotStart: .notRun(.couldNotStart)
+    case .exited(code: 0): .done([:])
+    case .tookTooLong:
+        .failed(StepFailure(reason: StepReason.tookTooLong, message: nil, ending: .tookTooLong))
+    case .exited, .signalled, .stopped:
+        .failed(StepFailure(reason: StepReason.programFailed, message: nil, ending: run.ending))
     }
 }
 
