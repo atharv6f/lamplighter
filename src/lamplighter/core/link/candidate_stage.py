@@ -34,17 +34,33 @@ class StageNow:
     since: str
 
 
+@dataclass(frozen=True, slots=True)
+class StageMove:
+    """A row that moved the candidate, and the stage it moved it to."""
+
+    row: RolloutRow
+    stage: CandidateStage
+
+
 def candidate_stage(rows: Sequence[RolloutRow], candidate: str) -> StageNow | None:
     """Give where `candidate` stands now, or None when no row makes it."""
-    now: StageNow | None = None
+    moves = stage_moves(rows, candidate)
+    if not moves:
+        return None
+    return StageNow(moves[-1].stage, moves[-1].row.at)
+
+
+def stage_moves(rows: Sequence[RolloutRow], candidate: str) -> list[StageMove]:
+    """Give each row that set the candidate's stage, its own row first, in order."""
+    moves: list[StageMove] = []
     for row in rows:
         if isinstance(row, CandidateRow) and row.body.candidate == candidate:
-            now = StageNow("suggested", row.at)
-        elif now is not None:
-            stage = _moved_to(row, candidate, now.stage)
+            moves.append(StageMove(row, "suggested"))
+        elif moves:
+            stage = _moved_to(row, candidate, moves[-1].stage)
             if stage is not None:
-                now = StageNow(stage, row.at)
-    return now
+                moves.append(StageMove(row, stage))
+    return moves
 
 
 def _moved_to(
