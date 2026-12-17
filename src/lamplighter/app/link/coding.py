@@ -18,6 +18,7 @@ from lamplighter.app.link.code_starts import code_carry_on, code_review, code_st
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.run_record_parts import RunRecordParts
+from lamplighter.app.link.session_send import after_send
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.core import DIFF_TYPE
 from lamplighter.core.link import (
@@ -220,10 +221,12 @@ async def _copies_rev(context: LinkContext) -> records.Rev | Failure:
     return copies_mark(infos)
 
 
+# Each start saves its session's first row, which the coding lane looks
+# for once woken, as `session.start`'s is.
 ACTS: Mapping[str, ActRow] = {
-    "code.start": ActRow(handler=code_start),
-    "code.review": ActRow(handler=code_review),
-    "code.carry_on": ActRow(handler=code_carry_on),
+    "code.start": ActRow(handler=code_start, after_save=after_send),
+    "code.review": ActRow(handler=code_review, after_save=after_send),
+    "code.carry_on": ActRow(handler=code_carry_on, after_save=after_send),
 }
 
 READS: Mapping[str, ReadHandler] = {
