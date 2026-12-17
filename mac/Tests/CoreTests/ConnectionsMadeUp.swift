@@ -1,0 +1,102 @@
+// Made-up connectors, tools, sites, repositories and copies for the
+// connections pages' tests. Every name is invented.
+
+import Foundation
+import LinkRecords
+import Ports
+import TestKit
+
+@testable import Core
+
+/// A made-up connector, ready unless a state is given.
+func madeUpConnector(
+    _ server: String, _ state: ConnectorState = .ready, tools: Int = 4,
+    approved: Time? = memoryDaysAgo(30), signedIn: Time? = memoryDaysAgo(40),
+    ends: Time? = nil, hash: String = "tools-1"
+) -> Connector {
+    Connector(
+        server: server, state: state, signedInSince: signedIn, signInEnds: ends,
+        approvedAt: approved, tools: tools, toolsHash: Hash(rawValue: hash))
+}
+
+/// A made-up tool, a read that nobody else sees unless told otherwise.
+func madeUpTool(
+    _ name: String, _ actionClass: ActionClass = .read, change: ToolChange = .same,
+    on: Bool = true, seenByOthers: Bool = false, allows: String? = nil,
+    description: String = "Made-up words from the server.", approved: String? = nil
+) -> ConnectorTool {
+    ConnectorTool(
+        name: name, serverTool: name, actionClass: actionClass, seenByOthers: seenByOthers,
+        canUndo: false, on: on, change: change,
+        allows: allows.map { memoryWords($0, source: .harness) },
+        description: memoryWords(description, source: .outside),
+        approvedDescription: approved.map { memoryWords($0, source: .outside) })
+}
+
+/// A connector's read, answered with its tools.
+func connectorRead(_ connector: Connector, _ tools: [ConnectorTool]) -> ReadState<
+    ConnectorGetReturns
+> {
+    .loaded(ConnectorGetReturns(connector: connector, tools: tools, atPos: 3))
+}
+
+/// A made-up repository.
+func madeUpRepo(
+    _ name: String, remote: String? = "https://example.org/made-up.git",
+    github: String? = "example/made-up", tests: [String] = ["make", "test"]
+) -> Repo {
+    Repo(
+        name: name, path: "/Users/made-up/code/\(name)", defaultBranch: "main", remote: remote,
+        github: github, testCommand: tests, testSeconds: 900)
+}
+
+/// A made-up working copy.
+func madeUpCopy(
+    _ id: String, repo: String = "site-tools", forReview: Bool = false, heldBy: String? = nil,
+    made: Time? = memoryDaysAgo(2), readOutside: Bool = false, isPrivate: Bool = false,
+    state: CopyState = .ready
+) -> Copy {
+    Copy(
+        id: WorkspaceId(rawValue: id), repo: repo, state: state, forReview: forReview,
+        base: "base-1", tip: "tip-1", createdAt: made, readOutside: readOutside,
+        private: isPrivate, heldBy: heldBy.map { SessionId(rawValue: $0) }, sessions: [])
+}
+
+/// A made-up chat.
+func madeUpChat(_ id: String, _ name: String) -> Session {
+    Session(
+        id: SessionId(rawValue: id), sessionKind: .coding, name: name, beganOn: .mac,
+        replyPlace: .mac, private: false, readOutside: false, mode: .auto,
+        startedAt: memoryDaysAgo(3), lastAt: memoryDaysAgo(1), state: .idle)
+}
+
+private let stepHome = "/Users/made-up"
+private let stepCheckout = "/Users/made-up/Lamplighter"
+/// Where the made-up checkout's command is.
+let stepCommand = "/Users/made-up/Lamplighter/bin/lamplighter"
+
+/// A step runner whose command passes the check, running one made-up
+/// program.
+@MainActor func madeUpSteps(_ program: ScriptedProgram, clock: HandClock) -> (
+    StepRunner, ScriptedCommands
+) {
+    let tree = MadeUpTree(userNumber: 501, home: stepHome, temporary: "/private/tmp/made-up")
+    for folder in [stepCheckout, stepCheckout + "/bin"] {
+        tree.add(
+            PathFacts(
+                path: folder, kind: .folder, ownerNumber: 501, permissions: 0o755,
+                accessListAllowsWriting: false))
+    }
+    tree.add(
+        PathFacts(
+            path: stepCommand, kind: .file, ownerNumber: 501, permissions: 0o755,
+            accessListAllowsWriting: false))
+    let commands = ScriptedCommands(clock: clock, programs: [stepCommand: program])
+    let runner = StepRunner(
+        commandPath: stepCommand, checkoutFolder: stepCheckout, commands: commands, files: tree,
+        log: LogList(), notSetUp: { false })
+    return (runner, commands)
+}
+
+/// The output of a sign-in that went well.
+let signedInOutput = Array("{\"ok\": true}\n".utf8)
