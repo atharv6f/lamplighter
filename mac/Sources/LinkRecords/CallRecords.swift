@@ -1005,7 +1005,7 @@ public struct SessionDeleteParams: Codable, Sendable, Equatable {
     /// The folder the export is written in before anything is removed.
     public let exportTo: String
 
-    /// The session's newest place as the owner saw it. A session that has moved on since is not
+    /// The session's `newest_pos` as the owner saw it. A session that has moved on since is not
     /// deleted.
     public let expect: Pos
 

@@ -1417,6 +1417,11 @@ class Session:
     # When its newest event was saved.
     last_at: Time
 
+    # The place in the event log of its newest event. The owner's own acts on it, such
+    # as a name, do not move it. Null while its first message waits. `session.delete`
+    # takes it as `expect`.
+    newest_pos: Pos | None = None
+
     # What it is doing now.
     state: SessionState
 
@@ -4536,7 +4541,7 @@ class SessionDeleteParams:
     # The folder the export is written in before anything is removed.
     export_to: str
 
-    # The session's newest place as the owner saw it. A session that has moved on since
+    # The session's `newest_pos` as the owner saw it. A session that has moved on since
     # is not deleted.
     expect: Pos
 

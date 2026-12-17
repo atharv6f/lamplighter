@@ -1541,6 +1541,11 @@
      "When its newest event was saved."
     ],
     [
+     "newest_pos",
+     "Pos?",
+     "The place in the event log of its newest event. The owner's own acts on it, such as a name, do not move it. Null while its first message waits. `session.delete` takes it as `expect`."
+    ],
+    [
      "state",
      "SessionState",
      "What it is doing now."
@@ -6188,7 +6193,7 @@
     [
      "expect",
      "Pos",
-     "The session's newest place as the owner saw it. A session that has moved on since is not deleted."
+     "The session's `newest_pos` as the owner saw it. A session that has moved on since is not deleted."
     ]
    ],
    "result": [
