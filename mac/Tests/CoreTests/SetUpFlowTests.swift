@@ -290,6 +290,17 @@ func aProcessRunningOnceTheSettingsAreWrittenIsNotInstalled()
     #expect(rig.navigation.current == .setUp(.firstRun))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func settingsAlreadyThereAreKeptAndTheServiceInstalled()
+    async
+{
+    // An earlier press wrote the settings and its install did not end well:
+    // the step refuses to write over them, and the set-up goes on.
+    let rig = SetUpRig(answering: Array(#"{"ok": false, "reason": "already_set_up"}"#.utf8))
+    rig.navigation.openTop(.setUp(.firstRun))
+    await rig.flow.startFirstChat()
+    #expect(await rig.ran.map(\.first) == ["setup", "service"])
+}
+
 @MainActor @Test func theRouteWrittenFollowsTheKeyTheModelAndTheChoice() {
     let rig = SetUpRig()
     #expect(rig.flow.routeToWrite == .thisMacOnly)

@@ -32,6 +32,10 @@ public enum SetUpTrail {
     }
 }
 
+/// The reason the first settings' step gives when settings are there
+/// already.
+private let alreadySetUp = "already_set_up"
+
 /// The set-up's presses and what they did in this run of the app.
 @MainActor @Observable public final class SetUpFlow {
     /// Whether the service was installed in this run.
@@ -202,8 +206,7 @@ public enum SetUpTrail {
             await setThisMacsZone()
             return
         }
-        let route = StepArgument.choice(routeToWrite.rawValue)
-        guard await runs(.setupSettings, [route, .zone(thisMacsZone())]) else { return }
+        guard await firstSettingsAreThere() else { return }
         if notSetUp() {
             guard await runs(.serviceInstall) else { return }
             installed = true
@@ -243,12 +246,36 @@ public enum SetUpTrail {
         zoneSettled()
     }
 
+    /// Writes the first settings, and says whether they are there. The step
+    /// writes nothing over settings already there, which an earlier press
+    /// whose install did not end well, or an earlier run of the app, left:
+    /// it refuses with `already_set_up`, and those settings stand, so the
+    /// set-up goes on to the install.
+    private func firstSettingsAreThere() async -> Bool {
+        let route = StepArgument.choice(routeToWrite.rawValue)
+        let written = await outcome(of: .setupSettings, [route, .zone(thisMacsZone())])
+        if case .failed(let refused) = written, refused.reason == alreadySetUp {
+            failure = nil
+            return true
+        }
+        return endedWell(written)
+    }
+
     /// Runs a step from the set-up source and says whether it ended well,
     /// keeping its outcome when it did not.
     private func runs(_ step: Step, _ arguments: [StepArgument] = []) async -> Bool {
+        endedWell(await outcome(of: step, arguments))
+    }
+
+    /// Runs a step from the set-up source, the presses waiting meanwhile.
+    private func outcome(of step: Step, _ arguments: [StepArgument]) async -> StepOutcome {
         working = true
         defer { working = false }
-        let outcome = await steps.run(step, arguments, from: .setUp)
+        return await steps.run(step, arguments, from: .setUp)
+    }
+
+    /// Whether the step ended well, keeping its outcome when it did not.
+    private func endedWell(_ outcome: StepOutcome) -> Bool {
         if case .done = outcome {
             failure = nil
             return true
