@@ -19,6 +19,8 @@ async def run_changes(
 ) -> records.RunChangesReturns | Refusal | Failure:
     """Give each action of the run as the ledger has it, oldest first.
 
+    A run saved after the place the answer is read at is `no_such`.
+
     A run's actions are the rows its own intents name. Each row says how
     many paths it changed in the work folder, as its undo recipe gives
     them; a row whose recipe gives none, or none can be read, changed none
@@ -35,6 +37,10 @@ async def run_changes(
     events = await context.log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
+    # A run that started after the place read at is not there yet, as
+    # `run.get` says too.
+    if not any(e.run_id == params.run and e.pos <= head for e in events):
+        return refusal("no_such", _NO_RUN)
     named = _effects_named(events, params.run, head)
     parts = context.own.get(RunRecordParts)
     effects = await parts.effects.effects_of(session_id)
