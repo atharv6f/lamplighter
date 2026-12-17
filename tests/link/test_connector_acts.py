@@ -1,5 +1,6 @@
 """The connectors' acts: an approval of what was shown, a tool switched, a sign-out."""
 
+import dataclasses
 from pathlib import Path
 from typing import cast
 
@@ -271,3 +272,34 @@ def test_against_a_copy_that_does_not_read_every_row_is_saved_off(
         "notes__list_notes",
         "notes__add_note",
     }
+
+
+def test_a_yes_to_tools_that_changed_after_the_challenge_is_refused(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    tools_hash = bench.got().connector.tools_hash
+    confirm, _ = asked(acts.approve(tools_hash), "strong")
+    # The server changes a tool, and a newer read holds that.
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+    bench.got()
+    refused(acts.approve(tools_hash, present(confirm)), "changed_since_shown")
+    assert not copy_path(_store(bench), "notes").exists()
+
+
+def test_a_yes_to_a_switch_after_the_file_changed_is_refused(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    write_switched_off(_store(bench), "notes", ["notes__add_note"])
+    params = ConnectorSetToolParams(
+        server="notes", tool="notes__add_note", on=True, request_id="req-switch"
+    )
+    confirm, _ = asked(bench.link.act("connector.set_tool", params), "strong")
+    bench.review.write(HTTP_FILE + "\n# Edited by hand.\n")
+    again = dataclasses.replace(params, confirm=present(confirm))
+    found = bench.link.act("connector.set_tool", again)
+    # The challenge was made for the tools as they were: the runner refuses
+    # a yes for another state as a challenge gone, and the app asks again.
+    refused(found, "challenge_gone")
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
