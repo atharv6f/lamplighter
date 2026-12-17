@@ -110,20 +110,14 @@ private struct ChatDeletePanel: View {
             LabelledPart(ChatsInOrderWords.whatStays) {
                 Phrase(ChatsInOrderWords.whatStaysLine, .panelText)
             }
-            VStack(spacing: 8) {
-                Button {
+            HStack(spacing: 8) {
+                Button(ChatsInOrderWords.exportThenDelete.text) {
                     Task { await delete.delete() }
-                } label: {
-                    Text(verbatim: ChatsInOrderWords.exportThenDelete.text)
-                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.canvas(.ink))
                 .disabled(!delete.canDelete)
-                Button(action: leave) {
-                    Text(verbatim: ChatsInOrderWords.keepTheChat.text)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.canvas(.line))
+                Button(ChatsInOrderWords.keepTheChat.text, action: leave)
+                    .buttonStyle(.canvas(.line))
             }
             if let notYet = delete.notYet {
                 Phrase(notYet, .note)
