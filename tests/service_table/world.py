@@ -82,7 +82,8 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
-from lamplighter.app.link.own_parts import LinkWiring
+from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
+from lamplighter.app.link.own_parts import LinkWiring, WireSources
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
@@ -133,7 +134,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
-from lamplighter.ports.owner_link import NewConnection
+from lamplighter.ports.owner_link import NewConnection, Refusal
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
@@ -267,7 +268,8 @@ class ServiceWorld:
     time passing, without end. `copies` are the copies of your made-up
     repository, which outlive every process as the disk would, when the
     scenario's settings have a `[code]` table. `exits` holds the exit
-    code of each process that ended by itself, in order.
+    code of each process that ended by itself, in order. `said_in_delete`
+    says your message from the phone in the delete's moment was sent.
     """
 
     root: Path
@@ -304,6 +306,7 @@ class ServiceWorld:
     stopped: bool = False
     processes: int = 0
     exits: list[int] = field(default_factory=list[int])
+    said_in_delete: bool = False
 
     @property
     def store(self) -> Path:
@@ -1073,12 +1076,58 @@ def _wiring(world: ServiceWorld) -> LinkWiring | None:
     # The real wires of the capabilities an app of the scenario uses
     # beyond the base's, on the process's own stores.
     wires = (
-        *(() if world.deleter is None else (wire_manage_sessions,)),
+        *(() if world.deleter is None else (_meeting_delete(world),)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
     )
     if not wires:
         return None
     return LinkWiring(world.store / "made-up-settings.toml", wires)
+
+
+# How long, on the clock, a message from the phone sent in a delete's
+# moment may take to be saved before the world says it never was.
+_TAKEN_WITHIN_S = 60
+
+
+def _meeting_delete(
+    world: ServiceWorld,
+) -> Callable[[WireSources], ManageSessionsParts | None]:
+    # The real parts of the acts on whole sessions, but the first export
+    # that reaches its end waits there until a message you send from the
+    # phone is saved, so it lands between the export and the delete's save.
+    text = world.scenario.said_in_delete
+
+    def wire(sources: WireSources) -> ManageSessionsParts | None:
+        parts = wire_manage_sessions(sources)
+        if parts is None or text is None:
+            return parts
+        export, said = parts.export, text
+
+        async def meeting(
+            session_id: str, folder: Path
+        ) -> Exported | Refusal | Failure:
+            exported = await export(session_id, folder)
+            if not world.said_in_delete:
+                world.said_in_delete = True
+                world.api.message(said, world.now())
+                await _until_taken(world, said)
+            return exported
+
+        return dataclasses.replace(parts, export=meeting)
+
+    return wire
+
+
+async def _until_taken(world: ServiceWorld, text: str) -> None:
+    # Waits on the clock until the store holds your message, so the service
+    # does the work of other tasks meanwhile, as a real phone's message
+    # would arrive while the delete still had its save to come.
+    for _ in range(_TAKEN_WITHIN_S):
+        if any(row.inbound.text == text for row in world.saved().inbox):
+            return
+        await world.clock.sleep(1)
+    assert world.deleter is not None
+    world.deleter.wrong.append(f"{text!r} was not saved while the delete waited")
 
 
 # What every tests run in a copy gives.

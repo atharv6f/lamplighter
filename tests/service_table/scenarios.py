@@ -144,8 +144,10 @@ class ServiceScenario:
     it has a helper at work, then to `read_only` once it asks you, and
     you answer the question only after that. With `deletes_chat` you
     delete your chat in the app once it is idle, and later messages start
-    a new one. With `resumes` you take the oldest kept message back in
-    the app once safe mode keeps them all, then leave safe mode.
+    a new one; `said_in_delete`, if given, you send from the phone in the
+    moment between the delete's export and its save, the first time.
+    With `resumes` you take the oldest kept message back in the app once
+    safe mode keeps them all, then leave safe mode.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -175,6 +177,7 @@ class ServiceScenario:
     asks_long_work: bool = False
     tightens_mode: bool = False
     deletes_chat: bool = False
+    said_in_delete: str | None = None
     resumes: bool = False
     in_a_folder: bool = False
     undoes: bool = False
@@ -680,14 +683,22 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
-# A chat deleted in the app once its first reply is shown, and a message
-# long after, which starts a new chat on the phone.
+# A chat deleted in the app once its first reply is shown, a message from
+# the phone between the delete's export and its save, which the save must
+# not lose, and a message long after, which starts a new chat on the phone.
 DELETED = ServiceScenario(
     name="a chat deleted in the app, then a message that starts a new one",
     action_class=None,
     said=(Said("Hi."), Said("Hi again.", after_s=LATER_S)),
-    choose=answers({"Hi.": (text("Hello."),), "Hi again.": (text("Hello again."),)}),
+    choose=answers(
+        {
+            "Hi.": (text("Hello."),),
+            "One more thing.": (text("Go on."),),
+            "Hi again.": (text("Hello again."),),
+        }
+    ),
     deletes_chat=True,
+    said_in_delete="One more thing.",
     reaches=frozenset({"acts.save"}),
 )
 

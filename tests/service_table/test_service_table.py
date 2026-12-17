@@ -318,7 +318,11 @@ def test_a_deleted_chat_leaves_its_export_and_the_next_message_starts_a_new_one(
         (row.inbound.text, row.routed) for row in saved.inbox if row.routed
     ]
     assert text == "Hi again." and routed[0] != deleter.chat
-    assert [row.inbound.text for row in read_exported(folder).inbox] == ["Hi."]
+    # The message from the phone in the delete's moment refused that
+    # delete, and the next one took it into the export.
+    assert world.said_in_delete and deleter.tries >= 1
+    exported = [row.inbound.text for row in read_exported(folder).inbox]
+    assert exported == ["Hi.", "One more thing."]
     [deleted] = of(saved.events[service_session_id()], "session_deleted")
     assert deleted.payload["exported_to"] == str(folder)
 
