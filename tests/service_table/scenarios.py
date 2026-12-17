@@ -142,7 +142,9 @@ class ServiceScenario:
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
     it has a helper at work, then to `read_only` once it asks you, and
-    you answer the question only after that.
+    you answer the question only after that. With `changes_phone` you pair
+    a second phone from the app once your chat has its reply, unpair it,
+    and say the made-up key is in the Keychain.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -171,6 +173,7 @@ class ServiceScenario:
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
+    changes_phone: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -672,6 +675,20 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+PLANS = "Plan my made-up week."
+
+# Your chat on the phone has its reply. You then pair a second phone from
+# the app, unpair it, which moves your chat back to the Mac, and say the
+# made-up key is in the Keychain.
+PHONE_CHANGED = ServiceScenario(
+    name="a phone paired and unpaired from the app, and a secret taken",
+    action_class=None,
+    said=(Said(PLANS),),
+    choose=answers({PLANS: (text("Monday: rest."),)}),
+    changes_phone=True,
+    reaches=frozenset({"acts.note", "acts.save"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -693,4 +710,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    PHONE_CHANGED,
 )

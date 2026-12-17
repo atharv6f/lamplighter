@@ -63,6 +63,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
     InMemoryWorkspace,
 )
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import (
     SOCKET_FILE,
     SocketTerminals,
@@ -83,7 +84,9 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import LinkWiring, SignalHub
+from lamplighter.app.link.wire_phone import wire_phone
+from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
@@ -170,7 +173,7 @@ from tests.port_counter import (
     When,
 )
 from tests.real_folder import RealFolder, new_folder
-from tests.redaction_kit import NO_SECRETS
+from tests.redaction_kit import NO_SECRETS, keychain_with_key
 from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
@@ -182,6 +185,7 @@ from tests.service_table.scenarios import (
 )
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
+from tests.service_table.scripted_phone import NEW_PHONE_ID, PhoneChanger, change_phone
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
@@ -242,7 +246,8 @@ class ServiceWorld:
     each way your terminal's task, or an app's, failed. `apps` are you at
     the owner link, in each app the scenario names, `asker` you asking
     for long work there, and `changer` you tightening your chat's mode
-    there, when the scenario has you do so. `held_press` is your answer
+    there, when the scenario has you do so, and `phone` you pairing a
+    second phone there, then unpairing it. `held_press` is your answer
     to a question, held until you have tightened the mode. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
     `check` answers the scenario's check or wake test, when it has one, and
@@ -275,6 +280,8 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
+    phone: PhoneChanger | None = None
+    redaction: Redaction = NO_SECRETS
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
@@ -303,7 +310,9 @@ class ServiceWorld:
         folder = self.folder
         return Seen(
             given=tuple(
-                ("telegram", native_id(u)) for u in self.api.updates if not is_new(u)
+                ("telegram", native_id(u))
+                for u in self.api.updates
+                if not is_new(u) and not is_code(u)
             ),
             shown=tuple(self.shown),
             starts=(*self.made.started, *(folder.started if folder else ())),
@@ -343,6 +352,12 @@ def is_new(update: Update) -> bool:
     return update.body.get("message", {}).get("text") == NEW
 
 
+def is_code(update: Update) -> bool:
+    """Say whether the update is a pairing's code, which only the pairing takes."""
+    sender = update.body.get("message", {}).get("from", {}).get("id")
+    return sender == NEW_PHONE_ID
+
+
 def sessions_by_text(saved: Saved) -> dict[str, str]:
     """Give each text taken into the inbox, and the session it was routed to."""
     return {
@@ -368,12 +383,13 @@ def is_done(world: ServiceWorld) -> bool:
     saved = world.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
     api = world.api
-    saved_ones = {native_id(u) for u in api.updates if not is_new(u)}
+    saved_ones = {native_id(u) for u in api.updates if not is_new(u) and not is_code(u)}
     acted_on = all(u.update_id < api.confirmed_below for u in api.updates if is_new(u))
     settled = all(row.state in END_STATES for row in saved.occurrences)
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    phoned = world.phone is None or world.phone.done
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -386,6 +402,7 @@ def is_done(world: ServiceWorld) -> bool:
         and undone
         and shown
         and worked
+        and phoned
         and nothing_left(saved)
     )
 
@@ -414,11 +431,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
-    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
-    if scenario.asks_long_work:
-        world.asker = WorkAsker()
-    if scenario.tightens_mode:
-        world.changer = ModeChanger()
+    _with_apps(world, scenario)
     if scenario.at_terminal:
         world.terminal = TerminalYou(
             lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
@@ -428,6 +441,25 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # You in each app at the owner link, and what you do there.
+    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
+    if scenario.asks_long_work:
+        world.asker = WorkAsker()
+    if scenario.tightens_mode:
+        world.changer = ModeChanger()
+    if scenario.changes_phone:
+        world.phone = PhoneChanger()
+        # The key you take is a secret from then on: any store it reaches
+        # is wrong, and the world keeps it.
+        world.redaction = Redaction(
+            (),
+            lambda store, name: world.terminal_wrong.append(
+                f"a secret {name} reached the {store}"
+            ),
+        )
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -628,6 +660,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.phone is not None:
+        added += ("phone",)
     if not added:
         yield
         return
@@ -899,7 +933,7 @@ def _parts(
         if isinstance(connection, Failure):
             return connection
         tracked.connections.append(connection)
-        stores = stores_on(connection, at, config, clock, NO_SECRETS)
+        stores = stores_on(connection, at, config, clock, world.redaction)
         counted = dataclasses.replace(
             stores,
             log=CountedLog(stores.log, counter),
@@ -916,7 +950,9 @@ def _parts(
             clock,
         )
         jobs = CountedJobs(seen, counter)
-        acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
+        acts = CountedActs(
+            act_store_on(connection, config, clock, world.redaction), counter
+        )
         flag = Wake()
         signals = SignalHub()
         told = dataclasses.replace(
@@ -925,7 +961,7 @@ def _parts(
             inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
         )
         operations = CountedOperations(
-            operation_store_on(connection, config, NO_SECRETS), counter
+            operation_store_on(connection, config, world.redaction), counter
         )
         return ServiceStores(
             told, conversations, jobs, acts, operations, flag, signals, connection
@@ -996,8 +1032,8 @@ def _parts(
         ids=world.ids,
         open_stores=open_stores,
         held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
-        secrets=FakeSecrets({}),
-        redaction=NO_SECRETS,
+        secrets=keychain_with_key() if world.phone else FakeSecrets({}),
+        redaction=world.redaction,
         telegram=telegram,
         terminals=terminals,
         ping=None,
@@ -1012,7 +1048,16 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        wiring=_wiring(world),
     )
+
+
+def _wiring(world: ServiceWorld) -> LinkWiring | None:
+    # The phone and the secrets have parts of their own, which only a
+    # scenario that uses them wires.
+    if world.phone is None:
+        return None
+    return LinkWiring(world.store / "settings.toml", (wire_phone, wire_secrets))
 
 
 # What every tests run in a copy gives.
@@ -1089,7 +1134,27 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
-    return (*at_terminal, *apps, *asking, *changing)
+    phone = world.phone
+    phoning: tuple[_Use, ...] = (
+        ()
+        if phone is None
+        else (
+            partial(
+                change_phone,
+                owner_link,
+                clock,
+                phone,
+                lambda: bool(world.shown),
+                lambda code: _code_sent(world, code),
+            ),
+        )
+    )
+    return (*at_terminal, *apps, *asking, *changing, *phoning)
+
+
+def _code_sent(world: ServiceWorld, code: str) -> None:
+    # The new phone sends the code to the bot from its own private chat.
+    world.api.message(code, world.now(), sender=NEW_PHONE_ID)
 
 
 class _YouAtTheSocket(SocketTerminals):

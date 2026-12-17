@@ -20,8 +20,9 @@ from collections.abc import Iterator, Sequence
 
 import pytest
 
+from lamplighter.app.owner import Owner, read_owner
 from lamplighter.core.button_answers import TYPED_NOTICE
-from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
+from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED, SESSION_MOVED
 from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
@@ -37,6 +38,7 @@ from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, of, problems
 from tests.real_folder import snapshot
+from tests.service_kit import ZONE
 from tests.service_table.scenarios import (
     CODING,
     JOB_ON_TIME,
@@ -68,6 +70,7 @@ from tests.service_table.world import (
     native_id,
     played,
     remove,
+    sessions_by_text,
     undo_line,
 )
 
@@ -85,6 +88,8 @@ def wrong_in(world: ServiceWorld) -> list[str]:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
+    if world.phone is not None:
+        apps += world.phone.wrong + phone_wrong(world, saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
@@ -133,6 +138,24 @@ def _ran_after(events: Sequence[Event], at: int, call_id: str) -> bool:
         None,
     )
     return first is not None and first.payload.get("rule_id") != MODE_READ_ONLY
+
+
+def phone_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    """Once unpaired, no phone is in the owner file and no session sends to one.
+
+    Your chat began on the phone, so its newest move is the unpairing's,
+    back to the Mac. Each session the unpairing moved was on the phone.
+    """
+    wrong: list[str] = []
+    owner = read_owner(world.store)
+    if owner != Owner(zone=ZONE):
+        wrong.append(f"phone: the owner file reads {owner} after the unpairing")
+    for session_id in sessions_by_text(saved).values():
+        moves = of(saved.events.get(side_log_id(session_id), []), SESSION_MOVED)
+        last = moves[-1].payload if moves else None
+        if last is None or (last["to"], last["by"]) != ("mac", "unpaired"):
+            wrong.append(f"phone: {session_id} was not moved back, {last}")
+    return wrong
 
 
 def folder_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -511,7 +534,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "acts.note": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
