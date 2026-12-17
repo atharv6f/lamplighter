@@ -81,12 +81,13 @@ private let fixedEnvironment = [
 }
 
 @MainActor @Test func modelStartRunsTheSystemsLaunchctlWithoutTheCommandsCheck() async {
-    let rig = StepRig()
+    // launchctl writes nothing when it starts the agent.
+    let rig = StepRig(.exits(code: 0, output: [], errorBytes: 0))
     // The checkout's command is gone: only `lamplighter` is checked.
     _ = rig.tree.removeFile(at: commandPath)
     let outcome = await rig.runner.run(
         .modelStart, [.launchdLabel("org.made-up.model")], from: .main)
-    #expect(outcome == .done(["running": .bool(true)]))
+    #expect(outcome == .done([:]))
     let start = await rig.starts.first
     #expect(start?.command.program == "/bin/launchctl")
     #expect(start?.command.arguments == ["kickstart", "gui/501/org.made-up.model"])
@@ -237,4 +238,35 @@ private struct NoHomeRecord: FileFacts {
         files: NoHomeRecord(tree: rig.tree), log: rig.log, notSetUp: { false })
     #expect(await runner.run(.serviceStart, from: .main) == .notRun(.noHomeFolder))
     #expect(await rig.starts.isEmpty)
+}
+
+@MainActor @Test func launchctlThatEndsBadlyIsAFailedStepWithItsEnding() async {
+    // launchctl's own words on standard error are never read.
+    let rig = StepRig(.exits(code: 113, output: [], errorBytes: 40))
+    let outcome = await rig.runner.run(
+        .modelStart, [.launchdLabel("org.made-up.model")], from: .main)
+    #expect(
+        outcome
+            == .failed(
+                StepFailure(reason: "program_failed", message: nil, ending: .exited(code: 113))))
+    #expect(outcome.saying == .words("It ended with exit code 113."))
+}
+
+@MainActor @Test func startItAgainRunsTheModelServersAgent() async {
+    let rig = StepRig(.exits(code: 0, output: [], errorBytes: 0))
+    let restart = ModelRestart()
+    await restart.press(steps: rig.runner, from: .main)
+    let arguments = await rig.starts.first?.command.arguments
+    #expect(arguments == ["kickstart", "gui/501/local.lamplighter.model"])
+    #expect(restart.failed == nil)
+    #expect(!restart.starting)
+}
+
+@MainActor @Test func startItAgainSaysWhyItDidNotStartTheModel() async {
+    let rig = StepRig(.exits(code: 113, output: [], errorBytes: 0))
+    let restart = ModelRestart()
+    await restart.press(steps: rig.runner, from: .main)
+    #expect(restart.failed == .words("It ended with exit code 113."))
+    await ModelRestart().press(steps: nil, from: .main)
+    #expect(await rig.starts.count == 1)
 }

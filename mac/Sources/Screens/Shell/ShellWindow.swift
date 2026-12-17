@@ -106,9 +106,11 @@ public struct ShellWindow: View {
             VStack(spacing: 0) {
                 ShellBands(
                     bands: shellBands(
-                        state: frame.state, source: frame.shell, store: frame.source.store),
+                        state: frame.state, source: frame.shell, store: frame.source.store,
+                        modelDown: frame.source.loader.modelDown),
                     zone: frame.zone, navigation: frame.navigation, actions: actions,
-                    opens: opens)
+                    opens: opens, steps: frame.services.steps,
+                    stepSource: frame.services.stepSource)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

@@ -240,7 +240,8 @@ private struct NoHomeFolder: FileFacts {
     _ = store.applySnapshot(MadeUp.snapshot(head: 1, status: MadeUp.status("serving")))
     store.applyCaughtUp(WatchCaughtUpParams(pos: 1))
     let outId = OutId(rawValue: "made-up-out")
-    rig.app.seen.rowsOnScreen([DrawnRow(outId: outId, source: rig.app.main, place: .mainWindow)])
+    rig.app.seen.rowsOnScreen(
+        [DrawnRow(outId: outId, source: rig.app.main, place: .mainWindow)], drawnBy: "chat")
     let following = Task { await rig.app.followMacEvents() }
     // The row counts as seen only once macOS says the window can be seen.
     await rig.events.fire(.windowCanBeSeen)
@@ -299,6 +300,7 @@ private struct NoHomeFolder: FileFacts {
     #expect(services.alerting === rig.app.alerting)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
+    #expect(services.homeFolder == "/Users/made-up")
     #expect(frame.macZone() == "Europe/Lisbon")
     #expect(await services.opener?.showSettingsFile() == .opened)
     #expect(await rig.opener.opened == ["/Users/made-up/Lamplighter/lamplighter.toml"])

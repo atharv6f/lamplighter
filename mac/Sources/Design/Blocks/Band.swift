@@ -7,7 +7,8 @@ import Words
 
 /// What a band says.
 public enum BandKind: Sendable, CaseIterable {
-    /// Lamplighter is in safe mode: amber.
+    /// Lamplighter is in safe mode, or the model on this Mac does not
+    /// answer: amber.
     case safe
     /// The service is not running: the failure's colours.
     case down
