@@ -14,12 +14,7 @@ struct JobsCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ExactBox {
-                ForEach(Array(jobsCardLines(draft, zone: zone).enumerated()), id: \.offset) {
-                    _, line in
-                    NameValue(line.name, nameWidth: 96) { JobsCardValueView(value: line.value) }
-                }
-            }
+            ExactBox { JobsCardLineRows(lines: jobsCardLines(draft, zone: zone)) }
             if let check = draft.checkText {
                 LabelledPart(JobsWords.itsCheck) {
                     MarkedTextView(check, role: .exact, outsideLabel: JobsWords.fromOutside)
@@ -30,6 +25,17 @@ struct JobsCardView: View {
                     MarkedTextView(script, role: .exact, outsideLabel: JobsWords.fromOutside)
                 }
             }
+        }
+    }
+}
+
+/// A job's card lines, each its name and its value.
+struct JobsCardLineRows: View {
+    let lines: [JobsCardLine]
+
+    var body: some View {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            NameValue(line.name, nameWidth: 96) { JobsCardValueView(value: line.value) }
         }
     }
 }

@@ -23,11 +23,13 @@ public enum JobsRoutes {
             route: .jobForm, screens: ["JobForm", "JobFormReview"], needs: ["jobs", "job_edit"]),
     ]
     /// Its part lines: "Set up a job" among the home page's starts, the
-    /// home page's centre while it is chosen, and its quiet line while
-    /// private jobs wait. A chat that sets up a job asks
+    /// home page's centre while it is chosen, its quiet line while private
+    /// jobs wait, and a job's body on its card. A chat that sets up a job asks
     /// the agent for one, which proposes it with its check for the owner's
     /// yes; it needs `jobs`, as the jobs it sets up do.
-    public static let parts: [PartLine] = [setUpStartPart, setUpCentrePart, privateWaitingPart]
+    public static let parts: [PartLine] = [
+        setUpStartPart, setUpCentrePart, privateWaitingPart, cardBodyPart,
+    ]
 
     /// "Set up a job" among the home page's starts.
     public static let setUpStartPart = PartLine(
@@ -41,6 +43,12 @@ public enum JobsRoutes {
     /// The home page's centre while a job is being set up.
     public static let setUpCentrePart = PartLine(
         into: .home, kind: .homeCentre, screens: [], needs: "jobs")
+
+    /// A job's body on its question's card in a chat: the job, its check
+    /// and its first-look script. The screen it draws, "JobNew", is named
+    /// here once the chat's page is drawn.
+    public static let cardBodyPart = PartLine(
+        into: .chat, kind: .cardBody, screens: [], needs: "jobs")
 
     /// The name of the home page's start that sets up a job, chosen by "Set
     /// up a job" there and by "New job" on the jobs page.
