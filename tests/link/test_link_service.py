@@ -102,7 +102,20 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=("link", "watch", "notices", "operations"),
+        capabilities=(
+            "link",
+            "watch",
+            "notices",
+            "operations",
+            "sessions",
+            "run_record",
+            "undo",
+            "modes",
+            "folders",
+            "coding",
+            "repos",
+            "settings",
+        ),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -122,15 +135,15 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
     assert (before.owner.zone, after.owner.zone) == (None, "Asia/Tokyo")
 
 
-def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
+def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
     # The run record, the undo, the modes, the folders, the coding and the
-    # settings need the sessions, which are not built, and the repositories
-    # need the coding.
-    assert built_capabilities() == (
+    # settings need the sessions, and the repositories need the coding.
+    built = (
         "link",
         "watch",
         "notices",
         "operations",
+        "sessions",
         "run_record",
         "undo",
         "modes",
@@ -139,7 +152,8 @@ def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
         "repos",
         "settings",
     )
-    assert listed_capabilities() == ("link", "watch", "notices", "operations")
+    assert built_capabilities() == built
+    assert listed_capabilities() == built
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:
@@ -191,7 +205,7 @@ def test_the_status_carries_the_log_s_place_from_before_it_was_read() -> None:
         ("act", "status.get", {"request_id": "q1"}, "not_offered"),
         ("read", "session.send", {}, "not_offered"),
         # Known, but its capability is not listed.
-        ("read", "session.list", {}, "not_offered"),
+        ("read", "job.list", {}, "not_offered"),
         ("act", "session.rename", {"request_id": "q1"}, "not_offered"),
         # Listed, with params that do not fit.
         ("read", "status.get", {"made_up": 1}, "bad_request"),

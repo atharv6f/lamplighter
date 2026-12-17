@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from lamplighter.core.event_types import SESSION_DELETED
 from lamplighter.core.link import SIDE_LOG_TYPES, Outside, SessionFold, fold, new_fold
-from lamplighter.ports import Event, EventLog, Failure, side_log_id
+from lamplighter.ports import Event, EventLog, Failure, is_id, side_log_id
 from lamplighter.ports import owner_records as records
 
 # Looks up what a session's own log does not say, given the session and
@@ -97,7 +97,11 @@ async def session_events(
     """Give a session's fold before any event, and its events before `before`.
 
     The events are its own and its side log's, together in `pos` order.
+    An id that breaks the id rule names no session, so it gives a fold
+    with none, as an id never used does: the log would refuse to read it.
     """
+    if not is_id(session_id):
+        return new_fold(session_id, Outside()), ()
     own = await log.read(session_id, 0)
     if isinstance(own, Failure):
         return own

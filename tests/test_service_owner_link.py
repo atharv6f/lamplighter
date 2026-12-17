@@ -17,6 +17,7 @@ from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
 from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.handlers import listed_capabilities
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
@@ -130,7 +131,8 @@ def test_the_service_says_hello_serves_its_status_and_a_bad_call_ends_nothing(
     hello, states, code = asyncio.run(scene(served(short_tmp)))
     assert code == 0
     assert hello.role == "service"
-    assert hello.capabilities == ("link", "watch", "notices", "operations")
+    assert hello.capabilities == listed_capabilities()
+    assert "sessions" in hello.capabilities
     assert hello.owner == OwnerFacts(zone=ZONE, phone_paired=True)
     assert hello.code_revision == REVISION
     assert set(states) <= {"reading", "serving"}

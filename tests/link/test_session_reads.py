@@ -156,6 +156,7 @@ def test_an_open_question_is_sent_with_the_proofs_it_takes_now() -> None:
     ("asked", "reason"),
     [
         ({"session": "u" * 64}, "no_such"),
+        ({"session": "Not an id!"}, "no_such"),
         ({"around": "no such item"}, "no_such"),
         ({"before": "1", "around": "an item"}, "bad_request"),
         ({"before": "-1"}, "bad_request"),
@@ -183,9 +184,10 @@ def test_a_session_is_given_as_it_is_now() -> None:
     assert (found.session.id, found.session.state, found.at_pos) == (SESSION, "idle", 2)
 
 
-def test_a_session_neither_begun_nor_waiting_is_no_such() -> None:
+@pytest.mark.parametrize("session", ["u" * 64, "Not an id!"])
+def test_a_session_neither_begun_nor_waiting_is_no_such(session: str) -> None:
     context = saved(*messages(1))
-    found = run(session_get(context, records.SessionGetParams(session="u" * 64)))
+    found = run(session_get(context, records.SessionGetParams(session=session)))
     assert refused(found) == "no_such"
 
 
