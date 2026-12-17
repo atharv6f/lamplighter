@@ -45,7 +45,8 @@ extension SettingsPage {
         case .models, .modelTest: .models
         case .permissions, .ruleTry: .permissions
         case .usage: .usage
-        case .privacy, .privacyLeft, .protections, .limits, .signedConfirmation, .secrets:
+        case .privacy, .privacyLeft, .protections, .limits, .signedConfirmation, .secrets,
+            .secretAdd:
             .privacy
         case .phone: .phone
         case .developer: .developer
@@ -60,6 +61,7 @@ extension SettingsPage {
         case .ruleTry: (.permissions, SettingsEntry.permissions.words)
         case .privacyLeft, .protections, .secrets: (.privacy, SettingsEntry.privacy.words)
         case .limits, .signedConfirmation: (.protections, "How you are protected")
+        case .secretAdd: (.secrets, "Secrets")
         case .general, .models, .permissions, .usage, .privacy, .phone, .developer: nil
         }
     }
