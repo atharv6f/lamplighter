@@ -13,8 +13,8 @@ public enum SettingsRoutes {
     public static let parts: [PartLine] = []
 }
 
-/// The screens the page is, none for a page still to come. A "Local"
-/// screen is the same page when the owner chose only the model on this Mac.
+/// The screens the page is. A "Local" screen is the same page when the
+/// owner chose only the model on this Mac.
 private func screens(_ page: SettingsPage) -> [String] {
     switch page {
     case .models: ["SetModels", "SetModelsLocal"]
@@ -28,8 +28,10 @@ private func screens(_ page: SettingsPage) -> [String] {
     case .phone: ["SetPhone"]
     case .general: ["SetGeneral"]
     case .permissions: ["SetPermissions"]
+    case .secrets: ["SetSecrets"]
+    case .secretAdd: ["SecretAdd"]
     case .developer: ["SetDeveloper"]
-    case .secrets, .secretAdd, .signedConfirmation: []
+    case .signedConfirmation: []
     }
 }
 

@@ -241,3 +241,22 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
 }
+
+@MainActor @Test func secretsListTheFourSecretsAndTheFormOpensOnTheOneNamed() throws {
+    let secrets = try frame("SetSecrets")
+    let services = secrets.services
+    let state = setSecretsState(
+        SetSecretsInputs(
+            state: secrets.state, secrets: secrets.source.loader.state(Calls.secretList, .init()),
+            facts: secrets.source.store.facts, operations: [:], zone: secrets.zone,
+            connectionsOpen: true),
+        presses: SetSecretsPresses(acts: nil, steps: services.steps, source: services.stepSource))
+    guard case .listed(let rows) = state.rows else {
+        Issue.record("SetSecrets drew \(state.rows)")
+        return
+    }
+    #expect(rows.map(\.secret) == SettingsSecret.allCases.map(SetSecretsName.known))
+    #expect(rows.allSatisfy { $0.checked?.works == true })
+    let add = try frame("SecretAdd")
+    #expect(add.navigation.current == .settings(.secretAdd(name: "anthropic")))
+}
