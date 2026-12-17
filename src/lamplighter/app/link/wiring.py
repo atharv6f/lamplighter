@@ -9,6 +9,12 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_folders import wire_folders
+from lamplighter.app.link.wire_run_record import wire_run_record
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
 
-WIRES: tuple[Wire, ...] = (wire_sessions, wire_session_shelf, wire_folders)
+WIRES: tuple[Wire, ...] = (
+    wire_sessions,
+    wire_session_shelf,
+    wire_folders,
+    wire_run_record,
+)

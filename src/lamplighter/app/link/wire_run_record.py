@@ -1,0 +1,38 @@
+"""The run record's parts, built from the store and the work folder."""
+
+import logging
+
+from lamplighter.adapters import FileBlobStore
+from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
+from lamplighter.adapters.sqlite import SqliteEffectLedger
+from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.link.run_record_parts import RunRecordParts
+from lamplighter.ports import BlobStore, Undoer
+
+_log = logging.getLogger(__name__)
+
+
+def wire_run_record(sources: WireSources) -> RunRecordParts:
+    """Give the run record's parts, in the service and in the reader alike.
+
+    A run's record is only read, so the reader serves it too. The work
+    folder's handle is held for as long as the process runs.
+    """
+    store = sources.config.store
+    blobs = FileBlobStore(sources.folder / "blobs", sources.clock, store.max_blob_bytes)
+    effects = SqliteEffectLedger(
+        sources.stores.connection, sources.clock, store.max_record_bytes
+    )
+    return RunRecordParts(effects=effects, blobs=blobs, undoer=_undoer(sources, blobs))
+
+
+def _undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:
+    # A work folder that cannot be opened leaves the paths of each change
+    # unknown, and the rest of the record is still served.
+    work_dir = sources.config.tools.work_dir
+    try:
+        folder = open_work_folder(work_dir)
+    except OSError as error:
+        _log.warning("The work folder %s could not be opened: %s", work_dir, error)
+        return None
+    return BuiltinUndoer(folder, blobs)

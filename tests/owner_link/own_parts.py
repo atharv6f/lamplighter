@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.core.day_tally import DailyCaps
 from tests.loop_kit import Loop
@@ -32,6 +33,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     _chat_parts,
     lambda loop: SessionShelf(),
     folder_parts,
+    # No work folder on the tests' link, so no path of a change is known.
+    lambda loop: RunRecordParts(effects=loop.ledger, blobs=loop.blobs, undoer=None),
 )
 
 

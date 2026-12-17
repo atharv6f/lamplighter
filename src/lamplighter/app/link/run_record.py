@@ -1,0 +1,10 @@
+"""The capability `run_record`: what a run did, read from the ledger and the blobs."""
+
+from collections.abc import Mapping
+
+from lamplighter.app.link.context import ReadHandler
+from lamplighter.app.link.run_changes import run_changes
+
+READS: Mapping[str, ReadHandler] = {
+    "run.changes": run_changes,
+}

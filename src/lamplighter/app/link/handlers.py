@@ -14,6 +14,7 @@ from lamplighter.app.link import (
     modes,
     notices,
     operations,
+    run_record,
     sessions,
     settings,
 )
@@ -28,6 +29,7 @@ READS: Mapping[str, ReadHandler] = {
     **link.READS,
     **notices.READS,
     **operations.READS,
+    **run_record.READS,
     **sessions.READS,
     **settings.READS,
 }
