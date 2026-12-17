@@ -180,7 +180,7 @@ private struct KeepHereRow: View {
 private struct LatestNotices: View {
     let notices: [SavedNoticeRow]
     let context: ScreenContext
-    @State private var onScreen: [ItemId: NoticeRow] = [:]
+    @State private var onScreen: [ItemId: SavedNoticeRow] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

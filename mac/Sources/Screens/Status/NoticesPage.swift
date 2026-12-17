@@ -62,7 +62,7 @@ private struct NoticesList: View {
     let context: ScreenContext
     let readMore: () -> Void
     let tryAgain: () -> Void
-    @State private var onScreen: [ItemId: NoticeRow] = [:]
+    @State private var onScreen: [ItemId: SavedNoticeRow] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

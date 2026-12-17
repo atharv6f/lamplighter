@@ -10,7 +10,7 @@ import SwiftUI
 extension View {
     /// Keeps `onScreen` holding this notice's row while any of it is on
     /// screen, when the service saved it with an outbox row.
-    func onScreenWhenSent(_ row: NoticeRow, in onScreen: Binding<[ItemId: NoticeRow]>)
+    func onScreenWhenSent(_ row: SavedNoticeRow, in onScreen: Binding<[ItemId: SavedNoticeRow]>)
         -> some View
     {
         modifier(NoticeOnScreen(row: row, onScreen: onScreen))
@@ -20,7 +20,7 @@ extension View {
     /// that none are once the page goes. `page` is the page's own key, so
     /// the page that comes next keeps its rows whichever is told first.
     func tellingNoticesOnScreen(
-        _ onScreen: [ItemId: NoticeRow], page: AnyHashable, context: ScreenContext
+        _ onScreen: [ItemId: SavedNoticeRow], page: AnyHashable, context: ScreenContext
     ) -> some View {
         self
             .onChange(of: onScreen, initial: true) { _, rows in
@@ -33,8 +33,8 @@ extension View {
 
 /// A notice's row, watched while it is on screen.
 private struct NoticeOnScreen: ViewModifier {
-    let row: NoticeRow
-    @Binding var onScreen: [ItemId: NoticeRow]
+    let row: SavedNoticeRow
+    @Binding var onScreen: [ItemId: SavedNoticeRow]
 
     /// Any of the row counts, as the rule for a receipt says: the row is on
     /// screen.
