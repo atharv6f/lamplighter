@@ -165,6 +165,31 @@ def test_a_new_start_fails_the_work_left_running(world: World) -> None:
     assert run(world.operations.fail_running(LATER)) == 0
 
 
+def test_ended_work_before_a_time_is_dropped_and_running_work_stays(
+    world: World,
+) -> None:
+    started(world, start("op-1"), start("op-2"), start("op-3"), start("op-4"))
+    run(world.operations.end("op-1", OperationEnd(state="done", at=AT)))
+    run(world.operations.end("op-2", OperationEnd(state="cancelled", at=AT)))
+    run(world.operations.end("op-3", DONE))
+    # Ended at AT: before LATER goes, at LATER stays.
+    assert run(world.operations.drop_ended_before(LATER)) == 2
+    assert run(world.operations.get("op-1")) is None
+    assert run(world.operations.get("op-2")) is None
+    assert row(world, "op-3").state == "done"
+    # Running work stays however old it is.
+    assert run(world.operations.drop_ended_before("2099-01-01T00:00:00.000Z")) == 1
+    assert row(world, "op-4").state == "running"
+
+
+def test_a_drop_before_a_time_not_in_the_saved_form_is_refused(world: World) -> None:
+    started(world, start())
+    run(world.operations.end("op-1", DONE))
+    found = run(world.operations.drop_ended_before("yesterday"))
+    assert failure_of(found).kind == "invalid_input"
+    assert row(world).state == "done"
+
+
 def test_a_cancel_asked_is_noted_on_running_work_only(world: World) -> None:
     started(world, start("op-1"), start("op-2"))
     run(world.operations.end("op-2", DONE))

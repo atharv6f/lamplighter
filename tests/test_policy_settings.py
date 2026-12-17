@@ -1,16 +1,18 @@
 """The `[policy]` section: each refusal by one line, and the checks against tools."""
 
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from lamplighter.app.config import load_config
-from lamplighter.app.policy_settings import check_rules, read_policy
+from lamplighter.app.policy_settings import SHIPPED_RULES, check_rules, read_policy
 from lamplighter.core.policy import PolicySettings, Rule
 from lamplighter.ports import ToolEntry, ToolSpec
 from tests.settings_text import GOOD, POLICY
 
+SETTINGS = Path(__file__).resolve().parent.parent / "lamplighter.toml"
 SHELL_RULE: dict[str, Any] = {
     "id": "run_tests",
     "decision": "allow",
@@ -348,3 +350,8 @@ def test_the_shipped_settings_file_has_the_shipped_table() -> None:
     shipped = load_config(Path(__file__).parents[1] / "lamplighter.toml")
     assert shipped.policy.approval_minutes == 30
     assert [rule.id for rule in shipped.policy.rules] == ["reads", "file_changes"]
+
+
+def test_the_rules_kept_as_shipped_are_the_settings_file_s() -> None:
+    shipped = tomllib.loads(SETTINGS.read_text(encoding="utf-8"))["policy"]
+    assert read_policy(shipped).rules == SHIPPED_RULES
