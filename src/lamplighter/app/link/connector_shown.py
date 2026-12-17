@@ -96,16 +96,24 @@ def named_files(
 
 
 def connector_state(
-    files: ServerFiles, end: datetime | None | Failure, now: datetime
+    files: ServerFiles,
+    end: datetime | None | Failure,
+    now: datetime,
+    called: ConnectorState | None,
 ) -> ConnectorState:
-    """Give whether the server can be used, by its files and its sign-in's end.
+    """Give whether the server can be used, by its files, its sign-in and its calls.
 
-    `down` is never given here: only a call to the server finds it.
+    `called` is what the last call to the server found when it did not
+    list its tools, else None. It stands over all but a file held back:
+    a server that does not answer can be neither approved nor used, and
+    a file held back is yours to fix before any call matters.
     """
+    if files.copy is not None and not _usable(files):
+        return "held_back"
+    if called is not None:
+        return called
     if files.copy is None:
         return "not_approved"
-    if not _usable(files):
-        return "held_back"
     assert isinstance(files.mapping, MappingFile), "a usable file reads"
     if files.mapping.sign_in.kind == "none":
         return "ready"

@@ -5,16 +5,25 @@ builds them on the test link's stores in memory, so the laws that call
 every built handler, in safe mode too, find them.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import CountingIds, FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
+from lamplighter.adapters.mcp import ServerLink
 from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.link import OwnParts
+from lamplighter.app.link.wire_connectors import (
+    ConnectorParts,
+    ConnectorSources,
+    FolderBroker,
+    SignInEnds,
+)
 from lamplighter.app.link.wire_improvement import (
     ImprovementParts,
     LoopRead,
@@ -24,7 +33,7 @@ from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.core import Held
-from lamplighter.ports import Failure
+from lamplighter.ports import ConfirmRule, Failure, ServerTransport, SignIn
 from tests.loop_kit import Loop
 
 
@@ -89,7 +98,47 @@ def site_parts(loop: Loop) -> SiteParts:
     return SiteParts((), secrets, SignInsKept(secrets))
 
 
+def connector_parts(loop: Loop) -> ConnectorParts:
+    """Give the connectors' parts on a connectors folder that is not there.
+
+    A list is empty and every act names no server, so none is called.
+    `tests/link/test_connectors.py` builds a made-up server.
+    """
+    del loop
+    limits = FileLimits(16_000, "/made-up/python", "/made-up/server.py")
+    sources = ConnectorSources(_no_brokers, _no_link, limits)
+    return ConnectorParts(
+        "/made-up/own",
+        "/made-up/store",
+        sources,
+        SignInEnds(_no_brokers),
+        {},
+        {},
+        _nothing_built,
+    )
+
+
+def _no_brokers() -> AbstractAsyncContextManager[FolderBroker]:
+    raise AssertionError("A folder with no server signs none in.")
+
+
+def _no_link(
+    server: str,
+    transport: ServerTransport,
+    sign_in: SignIn,
+    hashes: Mapping[str, str],
+    confirm: ConfirmRule | None,
+) -> ServerLink:
+    del transport, sign_in, hashes, confirm
+    raise AssertionError(f"A folder with no server calls none, not {server}.")
+
+
+async def _nothing_built() -> None:
+    return None
+
+
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    connector_parts,
     improvement_parts,
     repo_parts,
     site_parts,

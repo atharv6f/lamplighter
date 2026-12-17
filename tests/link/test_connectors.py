@@ -125,7 +125,13 @@ def made_bench(tmp_path: Path) -> Bench:
 
     sources = ConnectorSources(brokers, review.link_for, review.limits)
     parts = ConnectorParts(
-        str(review.own), str(review.store), sources, SignInEnds(brokers), {}, changed
+        str(review.own),
+        str(review.store),
+        sources,
+        SignInEnds(brokers),
+        {},
+        {},
+        changed,
     )
     link = linked(tmp_path / "link", FakeClock(), parts)
     return Bench(review, broker, link, parts, rebuilt)

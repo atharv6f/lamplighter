@@ -8,9 +8,11 @@ from typing import Protocol
 
 from lamplighter.adapters.broker import SignInWritten
 from lamplighter.app.connector_file import FileLimits
-from lamplighter.app.connector_review import LinkFor
+from lamplighter.app.connector_review import LinkFor, NotListed
+from lamplighter.app.link.connector_shown import ServerFiles, copy_definitions
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.ports import CredentialBroker, Failure, JsonObject
+from lamplighter.ports.owner_records import ConnectorState
 
 
 class FolderBroker(CredentialBroker, Protocol):
@@ -89,9 +91,18 @@ class SignInEnds:
             for server in missing:
                 end = await broker.saved_end(server)
                 found[server] = end
-                if not isinstance(end, Failure) or end.kind == "needs_user":
-                    self._held[server] = end
+                self.hold(server, end)
         return found
+
+    def hold(self, server: str, end: SignInEnd) -> None:
+        """Hold an end read from the Keychain, unless the read failed for a reason.
+
+        No sign-in saved is held, as an end that is known.
+        """
+        if isinstance(end, Failure) and end.kind != "needs_user":
+            self.forget(server)
+        else:
+            self._held[server] = end
 
     def forget(self, server: str) -> None:
         """Drop the end held, so the next ask reads it again."""
@@ -102,11 +113,12 @@ class SignInEnds:
 class ConnectorParts:
     """Your connectors folder, the store, and what the service holds of them.
 
-    `live` holds each server's live tools as `connector.get` last read
-    them, until its next read: an approval writes what was shown, never
-    what the server says later. `changed()` builds the service's
-    connectors again after an act changed one, for the runs that start
-    from then on.
+    `live` holds each server's live tools as the last call to it read
+    them, until its next call: an approval writes what was shown, never
+    what the server says later. `called` holds the state the last call
+    found when the server did not list its tools: `down`, or
+    `sign_in_needed`. `changed()` builds the service's connectors again
+    after an act changed one, for the runs that start from then on.
     """
 
     own_dir: str
@@ -114,7 +126,27 @@ class ConnectorParts:
     sources: ConnectorSources
     ends: SignInEnds
     live: dict[str, LiveRead]
+    called: dict[str, ConnectorState]
     changed: Callable[[], Awaitable[None]]
+
+    def hold(self, server: str, found: LiveRead | NotListed | None) -> None:
+        """Hold what the last call to a server found, in place of what was held.
+
+        None is a server that could not be called, as its file does not
+        read, so nothing found before still stands.
+        """
+        self.live.pop(server, None)
+        self.called.pop(server, None)
+        if isinstance(found, LiveRead):
+            self.live[server] = found
+        elif isinstance(found, NotListed):
+            asked = found.sign_in_needed
+            self.called[server] = "sign_in_needed" if asked else "down"
+
+    def definitions(self, files: ServerFiles) -> Mapping[str, JsonObject]:
+        """Give the definitions the tools are shown with: last read, else approved."""
+        kept = self.live.get(files.server)
+        return copy_definitions(files) if kept is None else kept.definitions
 
 
 def wire_connectors(sources: WireSources) -> ConnectorParts | None:
@@ -132,6 +164,7 @@ def wire_connectors(sources: WireSources) -> ConnectorParts | None:
         config.store.dir,
         built,
         SignInEnds(built.brokers),
+        {},
         {},
         _nothing_built if service is None else service.connectors_changed,
     )

@@ -9,7 +9,8 @@ What a handler expects to fail, and what each becomes:
 - No file of your folder has the name: `no_such`.
 - The server does not list its tools: the answer's state is `down`, or
   `sign_in_needed` when it asked for a sign-in, and its tools are told
-  against the approved copy.
+  against the approved copy. The state is held, and a list shows it,
+  until the next call to the server.
 """
 
 import hashlib
@@ -17,7 +18,12 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from lamplighter.app.connector_file import SERVER_NAME, MappingFile, server_names
-from lamplighter.app.connector_review import NotListed, live_tools, used_definitions
+from lamplighter.app.connector_review import (
+    LinkFor,
+    NotListed,
+    live_tools,
+    used_definitions,
+)
 from lamplighter.app.link.connector_shown import (
     ServerFiles,
     connector_record,
@@ -27,11 +33,17 @@ from lamplighter.app.link.connector_shown import (
     server_files,
     tool_records,
 )
-from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.app.link.wire_connectors import ConnectorParts, LiveRead, SignInEnd
+from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
+from lamplighter.app.link.wire_connectors import (
+    ConnectorParts,
+    FolderBroker,
+    LiveRead,
+    SignInEnd,
+)
 from lamplighter.ports import Failure, canonical_json
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    CollectionName,
     Connector,
     ConnectorGetParams,
     ConnectorGetReturns,
@@ -62,7 +74,9 @@ async def connector_list(
 ) -> ConnectorListReturns | Failure:
     """Give each server of your folder, and whether it can be used."""
     del params
-    connectors = await _connectors(context.own.get(ConnectorParts), context.clock.now())
+    connectors = await connectors_now(
+        context.own.get(ConnectorParts), context.clock.now()
+    )
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
@@ -86,10 +100,9 @@ async def connector_get(
     if isinstance(files, Refusal):
         return files
     end = (await _ends(parts, [files])).get(files.server)
-    state = connector_state(files, end, context.clock.now())
     read = await _read_live(parts, files)
-    if isinstance(read, NotListed):
-        state = "sign_in_needed" if read.sign_in_needed else "down"
+    called = parts.called.get(files.server)
+    state = connector_state(files, end, context.clock.now(), called)
     live = read.definitions if isinstance(read, LiveRead) else None
     definitions = copy_definitions(files) if live is None else live
     at_pos = await context.log.head()
@@ -102,6 +115,19 @@ async def connector_get(
     )
 
 
+async def live_read(
+    mapping: MappingFile, broker: FolderBroker, link_for: LinkFor
+) -> LiveRead | NotListed:
+    """List a server's live tools, and keep the definition of each its rows use."""
+    listed = await live_tools(mapping, broker, link_for)
+    if isinstance(listed, NotListed):
+        return listed
+    definitions = used_definitions(mapping, listed.tools)
+    if isinstance(definitions, str):
+        return NotListed(definitions, sign_in_needed=False)
+    return LiveRead(listed.revision, definitions)
+
+
 async def _read_live(
     parts: ConnectorParts, files: ServerFiles
 ) -> LiveRead | NotListed | None:
@@ -109,23 +135,17 @@ async def _read_live(
     # read that fails drops what was kept, since the server is not as it
     # was shown.
     mapping = files.mapping
-    if not isinstance(mapping, MappingFile):
-        return None
-    parts.live.pop(files.server, None)
-    sources = parts.sources
-    async with sources.brokers() as broker:
-        listed = await live_tools(mapping, broker, sources.link_for)
-    if isinstance(listed, NotListed):
-        return listed
-    definitions = used_definitions(mapping, listed.tools)
-    if isinstance(definitions, str):
-        return NotListed(definitions, sign_in_needed=False)
-    read = LiveRead(listed.revision, definitions)
-    parts.live[files.server] = read
-    return read
+    found = None
+    if isinstance(mapping, MappingFile):
+        sources = parts.sources
+        async with sources.brokers() as broker:
+            found = await live_read(mapping, broker, sources.link_for)
+    parts.hold(files.server, found)
+    return found
 
 
-async def _connectors(parts: ConnectorParts, now: datetime) -> tuple[Connector, ...]:
+async def connectors_now(parts: ConnectorParts, now: datetime) -> tuple[Connector, ...]:
+    """Give each server of your folder as a list shows it, read now."""
     # A file not named as a server is never read, and `connectors list`
     # says so at the Mac.
     names = [
@@ -142,9 +162,8 @@ async def _connectors(parts: ConnectorParts, now: datetime) -> tuple[Connector, 
 def _shown(
     parts: ConnectorParts, files: ServerFiles, end: SignInEnd, now: datetime
 ) -> Connector:
-    kept = parts.live.get(files.server)
-    definitions = copy_definitions(files) if kept is None else kept.definitions
-    return connector_record(files, connector_state(files, end, now), end, definitions)
+    state = connector_state(files, end, now, parts.called.get(files.server))
+    return connector_record(files, state, end, parts.definitions(files))
 
 
 async def _ends(
@@ -160,7 +179,17 @@ async def _ends(
     return await parts.ends.of(signing)
 
 
+async def _connectors_rev(context: LinkContext) -> Rev:
+    # A link with no connectors' parts, such as a test's, has none.
+    parts = context.own.find(ConnectorParts)
+    if parts is None:
+        return connectors_mark(())
+    return connectors_mark(await connectors_now(parts, context.clock.now()))
+
+
 READS: Mapping[str, ReadHandler] = {
     "connector.list": connector_list,
     "connector.get": connector_get,
 }
+
+MARKS: Mapping[CollectionName, MarkOf] = {"connectors": _connectors_rev}

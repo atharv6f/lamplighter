@@ -133,6 +133,7 @@ def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
         "modes",
         "improvement",
         "repos",
+        "connectors",
         "sites",
         "settings",
     )

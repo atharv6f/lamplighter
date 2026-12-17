@@ -209,7 +209,8 @@ async def listed_tools(
 ) -> LiveTools | SessionFailure | str:
     """List the live tools within the server's time, or say why they are not listed.
 
-    A start the launcher refused is said in its escaped line.
+    A start the launcher refused, or a server not reached, is said in its
+    escaped line, with the server's name.
     """
     server, seconds = mapping.server, mapping.timeout_seconds
     try:
@@ -218,7 +219,7 @@ async def listed_tools(
     except TimeoutError:
         return f"{server} did not list its tools in time ({seconds} s)."
     if isinstance(live, Failure):
-        return escaped(live.message)
+        return f"{server} could not be reached: {escaped(live.message)}"
     return live
 
 

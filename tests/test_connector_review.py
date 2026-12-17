@@ -374,7 +374,9 @@ def test_a_start_that_was_refused_says_why_escaped(tmp_path: Path) -> None:
     review = Review(tmp_path)
     review.refusal = Failure("denied", "none", "Made-up\x1b[2J refusal.", "x")
     assert review.run() == 1
-    assert review.said == ["Made-up\\x1b[2J refusal. Nothing was approved."]
+    assert review.said == [
+        "notes could not be reached: Made-up\\x1b[2J refusal. Nothing was approved."
+    ]
 
 
 class OtherVersion(NotesServer):

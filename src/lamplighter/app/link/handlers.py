@@ -12,6 +12,7 @@ from lamplighter.app.link import (
     candidate_try,
     candidates,
     connector_acts,
+    connector_attention,
     connectors,
     delivery,
     improvement,
@@ -56,6 +57,7 @@ ACTS: Mapping[str, ActRow] = {
 
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
+    **connectors.MARKS,
     **improvement.MARKS,
     **operations.MARKS,
     **repos.MARKS,
@@ -67,6 +69,7 @@ MARKS: Mapping[CollectionName, MarkOf] = {
 ATTENTION: tuple[AttentionSource, ...] = (
     attention.open_questions,
     *candidates.ATTENTION,
+    *connector_attention.ATTENTION,
 )
 
 # The link service answers `link.hello` itself, and each connection opens

@@ -3,6 +3,9 @@
 Each act changes what the next run is given, so after its write the
 service builds its connectors again; a run under way keeps its tools.
 
+`connector.check` is listed here too; it has its own file, since it calls
+the server before the lock and changes nothing a run is given.
+
 What a handler expects to fail, and what each becomes:
 - No file of your folder has the name, or no row of it the tool's: `no_such`.
 - The tools differ from the ones `connector.get` last showed, or the
@@ -18,11 +21,11 @@ from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import MappedRow, MappingFile
 from lamplighter.app.connector_save import rows_new_since, save_approval
 from lamplighter.app.connector_switches import write_switched_off
-from lamplighter.app.link.act_runner import ActRow, Plan, Written
+from lamplighter.app.link.act_runner import ActRow, Plan, Prepared, Written
+from lamplighter.app.link.connector_check import connector_check
 from lamplighter.app.link.connector_shown import (
     ServerFiles,
     allows_line,
-    copy_definitions,
     named_files,
     tool_records,
     tools_hash,
@@ -31,7 +34,7 @@ from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.wire_connectors import ConnectorParts, LiveRead
 from lamplighter.core import escaped
 from lamplighter.core.link import Difference, marked
-from lamplighter.ports import Failure, JsonObject, utc_text
+from lamplighter.ports import Failure, utc_text
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     ConnectorApproveParams,
@@ -114,7 +117,7 @@ async def connector_set_tool(
     differences = () if was_on == params.on else (Difference("on", was_on, params.on),)
     return Plan(
         way=Written(_switched(parts, files.server, after)),
-        state=tools_hash(files, _shown_definitions(parts, files)),
+        state=tools_hash(files, parts.definitions(files)),
         differences=differences,
         statement=_switch_lines(files.server, row),
     )
@@ -138,7 +141,7 @@ async def connector_sign_out(
         return files
     return Plan(
         way=Written(_signed_out(parts, files)),
-        state=tools_hash(files, _shown_definitions(parts, files)),
+        state=tools_hash(files, parts.definitions(files)),
     )
 
 
@@ -150,14 +153,6 @@ def _usable(files: ServerFiles) -> tuple[MappingFile, frozenset[str]] | Refusal:
     if isinstance(files.off, str):
         return refusal("bad_request", escaped(files.off))
     return files.mapping, files.off
-
-
-def _shown_definitions(
-    parts: ConnectorParts, files: ServerFiles
-) -> Mapping[str, JsonObject]:
-    # As the list shows the tools: last read, else as approved.
-    kept = parts.live.get(files.server)
-    return copy_definitions(files) if kept is None else kept.definitions
 
 
 def _approved(
@@ -208,8 +203,9 @@ def _signed_out(
             else:
                 written = await broker.sign_out_unread(files.server)
         # Read again whatever the removal gave, so the list shows what is
-        # kept.
+        # kept. A server found down before is now first of all signed out.
         parts.ends.forget(files.server)
+        parts.called.pop(files.server, None)
         if isinstance(written, Failure):
             return refusal("bad_request", escaped(written.message))
         await parts.changed()
@@ -250,4 +246,5 @@ ACTS: Mapping[str, ActRow] = {
     "connector.approve": ActRow(handler=connector_approve),
     "connector.set_tool": ActRow(handler=connector_set_tool),
     "connector.sign_out": ActRow(handler=connector_sign_out),
+    "connector.check": ActRow(handler=Prepared(connector_check)),
 }
