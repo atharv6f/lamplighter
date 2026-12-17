@@ -328,6 +328,11 @@ struct ActivityLineView: View {
                         switch part {
                         case .word(let word): Text(verbatim: word).role(role)
                         case .value(let text): RecordTextView(text, role: role)
+                        case .valueThen(let text, let word):
+                            HStack(spacing: 0) {
+                                RecordTextView(text, role: role)
+                                Text(verbatim: word).role(role)
+                            }
                         }
                     }
                 }
@@ -340,17 +345,28 @@ struct ActivityLineView: View {
 private enum ActivityLinePart {
     case word(String)
     case value(RecordText)
+    /// A value with the word that follows it with no space, such as a comma.
+    case valueThen(RecordText, String)
 }
 
-/// The pieces of a line, its app words split into single words.
+/// The pieces of a line, its app words split into single words. Words that
+/// follow a value with no space between, such as ", which", keep their
+/// first word on the value, so no gap opens before the comma.
 private func activityLineParts(_ pieces: [ActivityPiece]) -> [ActivityLinePart] {
-    pieces.flatMap { piece -> [ActivityLinePart] in
+    var parts: [ActivityLinePart] = []
+    for piece in pieces {
         switch piece {
+        case .value(let text):
+            parts.append(.value(text))
         case .words(let words):
-            words.text.split(separator: " ").map { .word(String($0)) }
-        case .value(let text): [.value(text)]
+            var split = words.text.split(separator: " ").map { String($0) }
+            if case .value(let text) = parts.last, !words.text.hasPrefix(" "), !split.isEmpty {
+                parts[parts.count - 1] = .valueThen(text, split.removeFirst())
+            }
+            parts += split.map { .word($0) }
         }
     }
+    return parts
 }
 
 /// The dot that says the same as a mark's words.
