@@ -52,6 +52,7 @@ extension ReadLoader {
     public func openList<Params: PagedParams, Returns: PagedReturns>(
         _ call: Call<Params, Returns>, _ params: Params
     ) async {
+        guard heldAnswer(call, params) == nil else { return }
         await hold(ReadKey(call.row.name, params)) { [weak self] entry in
             await self?.sendFirstPage(call, params, entry)
         }
@@ -61,7 +62,10 @@ extension ReadLoader {
     public func list<Params: PagedParams, Returns: PagedReturns>(
         _ call: Call<Params, Returns>, _ params: Params
     ) -> ReadState<PagedList<Returns>> {
-        listState(of: ReadKey(call.row.name, params))
+        if let held = heldAnswer(call, params) {
+            return held.listState(as: Returns.self)
+        }
+        return listState(of: ReadKey(call.row.name, params))
     }
 
     /// The pages of a list that fills the store. Its records are in the

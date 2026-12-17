@@ -2,7 +2,8 @@
 // each of its part lines.
 // Until the settings' own pages land, each settings page is an empty page
 // in the settings' frame, under its entry's name, with the "Back" link of a
-// page reached from another one.
+// page reached from another one. The signed confirmation's page is that
+// area's own.
 
 import Core
 import Design
@@ -11,12 +12,12 @@ import SwiftUI
 /// The settings area's view lines.
 enum SettingsViews {
     /// Its view lines.
-    @MainActor static let lines = [
-        ViewLine(route: .settings) { route, _, context in
+    @MainActor static let lines = SettingsPage.allCases.filter { $0 != .signedConfirmation }.map {
+        ViewLine(route: $0.routeName) { route, _, context in
             guard case .settings(let page) = route else { return AnyView(NeedsNewerPage()) }
             return AnyView(SettingsEmptyPage(page: page, navigation: context.navigation))
         }
-    ]
+    }
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
 }
