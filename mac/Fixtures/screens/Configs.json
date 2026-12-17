@@ -419,7 +419,10 @@
     },
     {
       "method": "config.diff",
-      "params": {},
+      "params": {
+        "from": "41d0c7e2a9f3",
+        "to": "8873a0c4e91b"
+      },
       "answer": {
         "result": {
           "parts": [
