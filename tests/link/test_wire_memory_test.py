@@ -1,0 +1,71 @@
+"""The memory test's wire: the service's probe and caps, the reader's last result."""
+
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
+
+from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.app.config import load_config
+from lamplighter.app.link import LinkStores, WireSources
+from lamplighter.app.link.wire_memory_test import (
+    PROBE_SET,
+    MemoryTestParts,
+    wire_memory_test,
+)
+from lamplighter.app.link.wiring import WIRES
+from lamplighter.app.service import RunningService
+from tests.fake_clock import FakeClock
+from tests.service_kit import REVISION
+
+SETTINGS = Path(__file__).parents[2] / "lamplighter.toml"
+
+
+def _sources(folder: Path, service: RunningService | None) -> WireSources:
+    # The memory test's wire reads none of the stores the reader opens.
+    unused = cast(Any, None)
+    return WireSources(
+        config=load_config(SETTINGS),
+        settings_file=SETTINGS,
+        folder=folder,
+        clock=FakeClock(),
+        code_revision=REVISION,
+        stores=LinkStores(
+            InMemoryEventLog({}, 200_000), unused, unused, unused, unused
+        ),
+        service=service,
+    )
+
+
+def _running(probe: object) -> RunningService:
+    # Only the probe's parts and the day's caps are read from the service.
+    parts = SimpleNamespace(memory_probe=probe)
+    return cast(RunningService, SimpleNamespace(parts=parts, caps="the day's caps"))
+
+
+def test_the_service_gives_its_probe_caps_and_the_checkouts_made_up_set(
+    tmp_path: Path,
+) -> None:
+    probe = object()
+    parts = wire_memory_test(_sources(tmp_path, _running(probe)))
+    assert parts.result_file == tmp_path / "memory" / "test_last.json"
+    tester = parts.tester
+    assert tester is not None
+    assert tester.probe is probe
+    assert tester.caps == "the day's caps"
+    config = load_config(SETTINGS)
+    assert tester.probe_set == Path(config.checkout) / PROBE_SET
+    assert tester.probe_set.is_file()
+    assert tester.config == config
+    assert tester.scratch == tmp_path / "memory-test"
+
+
+def test_a_service_with_no_probe_and_the_reader_read_the_last_result_only(
+    tmp_path: Path,
+) -> None:
+    alone = MemoryTestParts(tmp_path / "memory" / "test_last.json", None)
+    assert wire_memory_test(_sources(tmp_path, _running(None))) == alone
+    assert wire_memory_test(_sources(tmp_path, None)) == alone
+
+
+def test_the_wires_list_holds_the_memory_tests() -> None:
+    assert wire_memory_test in WIRES

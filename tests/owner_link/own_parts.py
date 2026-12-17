@@ -6,9 +6,11 @@ every built handler, in safe mode too, find them.
 """
 
 from collections.abc import Callable
+from pathlib import Path
 
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
 from lamplighter.core.link import FactUses
 from lamplighter.ports import Failure, JsonObject
 from tests.loop_kit import Loop
@@ -22,11 +24,17 @@ def _memory(loop: Loop) -> MemoryParts:
     )
 
 
+def _memory_test(loop: Loop) -> MemoryTestParts:
+    # No test runs on this link, so its last result is a file never made.
+    del loop
+    return MemoryTestParts(Path("/var/empty") / RESULT_FILE, None)
+
+
 def _kept_nowhere(line: JsonObject) -> None | Failure:
     return None
 
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = (_memory,)
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (_memory, _memory_test)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

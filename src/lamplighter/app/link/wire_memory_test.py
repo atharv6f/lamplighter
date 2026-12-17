@@ -1,0 +1,58 @@
+"""What the capability `memory_test` works on, in the service and in the reader."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from lamplighter.app.config import Config
+from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.memory_probe import ProbeParts
+from lamplighter.core import DailyCaps
+
+# The file of the last test's result, in the store's memory folder.
+RESULT_FILE = "test_last.json"
+# The folder in the store each test's throwaway stores are made in.
+SCRATCH_FOLDER = "memory-test"
+# The made-up probe set in the checkout, whose results may keep words.
+PROBE_SET = Path("bench") / "memory" / "probes.toml"
+
+
+@dataclass(frozen=True)
+class MemoryTester:
+    """What a test runs with: the probe's parts, its set, its settings and the caps.
+
+    `config` is the settings the service started with; the test reads
+    none of your own folder, so its results hold nothing of yours.
+    `scratch` is the folder the test's throwaway stores are made in, and
+    removed with them.
+    """
+
+    probe: ProbeParts
+    probe_set: Path
+    config: Config
+    caps: DailyCaps
+    scratch: Path
+
+
+@dataclass(frozen=True)
+class MemoryTestParts:
+    """The file of the last result, and the tester, which only the service has."""
+
+    result_file: Path
+    tester: MemoryTester | None
+
+
+def wire_memory_test(sources: WireSources) -> MemoryTestParts:
+    """Build the memory test's parts: the reader reads the last result only."""
+    memory = sources.folder / "memory"
+    result_file = memory / RESULT_FILE
+    running = sources.service
+    if running is None or running.parts.memory_probe is None:
+        return MemoryTestParts(result_file, None)
+    tester = MemoryTester(
+        probe=running.parts.memory_probe,
+        probe_set=Path(sources.config.checkout) / PROBE_SET,
+        config=sources.config,
+        caps=running.caps,
+        scratch=sources.folder / SCRATCH_FOLDER,
+    )
+    return MemoryTestParts(result_file, tester)

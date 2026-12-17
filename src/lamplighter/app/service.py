@@ -72,6 +72,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.settings_parts import SettingsParts
+from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
@@ -263,7 +264,9 @@ class ServiceParts:
     agent again on the port in force, or is None for an instance that
     shares another's viewer. `wiring` builds each capability's own parts
     for the owner link (see `app/link/wiring.py`), or is None in a service
-    a test builds, whose link holds no such parts.
+    a test builds, whose link holds no such parts. `memory_probe` builds
+    the memory test's throwaway runs, or is None in a service a test
+    builds, which then offers no memory test.
     """
 
     models: Callable[[Config], ModelSet]
@@ -293,6 +296,7 @@ class ServiceParts:
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
+    memory_probe: ProbeParts | None = None
 
 
 @dataclass(frozen=True)

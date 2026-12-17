@@ -9,5 +9,6 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_memory import wire_memory
+from lamplighter.app.link.wire_memory_test import wire_memory_test
 
-WIRES: tuple[Wire, ...] = (wire_memory,)
+WIRES: tuple[Wire, ...] = (wire_memory, wire_memory_test)
