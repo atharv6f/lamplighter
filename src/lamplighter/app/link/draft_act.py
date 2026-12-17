@@ -77,13 +77,14 @@ def draft_plan(
     context: LinkContext,
     now: VersionNow,
     draft: Draft,
-    shown: str,
+    shown: str | None,
     change: DraftChange,
 ) -> Plan:
     """Plan the act: its file, then the whole draft put in use.
 
     `draft` is your draft as read, and `shown` the mark of it the client
-    passed back. A draft that is already as the act leaves it, and in
+    passed back, or None for an act that takes no mark of your
+    draft. A draft that is already as the act leaves it, and in
     use, has no difference, so the act is done with no yes: its file is
     written as it is, and nothing is put in use.
     """

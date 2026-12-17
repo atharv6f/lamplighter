@@ -43,6 +43,9 @@ from lamplighter.ports.owner_records import (
     PresenceProof,
     RulePutParams,
     RuleRemoveParams,
+    SkillGoBackParams,
+    SkillRemoveParams,
+    SkillSaveParams,
     Status,
 )
 from tests.config_kit import settings_file
@@ -65,6 +68,9 @@ PARAMS: dict[str, Any] = {
     "rule.put": RulePutParams,
     "rule.remove": RuleRemoveParams,
     "instructions.save": InstructionsSaveParams,
+    "skill.save": SkillSaveParams,
+    "skill.go_back": SkillGoBackParams,
+    "skill.remove": SkillRemoveParams,
 }
 
 

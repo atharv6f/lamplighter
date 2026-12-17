@@ -1,0 +1,466 @@
+"""Your skills through the link: saved, gone back and removed, each in use at once."""
+
+import asyncio
+from datetime import timedelta
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from lamplighter.app.folder_writes import write_own_file
+from lamplighter.app.link import skills
+from lamplighter.app.link.configs import VERSION_COLLECTIONS
+from lamplighter.app.link.skills import skill_get, skill_list, skills_mark
+from lamplighter.app.skill_header import skill_file_text
+from lamplighter.app.skill_history import skill_rev, skill_texts
+from lamplighter.ports import Failure, JsonObject, RolloutRow, rollout_state
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import (
+    SkillGetParams,
+    SkillGetReturns,
+    SkillListParams,
+    SkillListReturns,
+)
+from tests.fake_clock import FakeClock
+from tests.link.version_kit import (
+    VersionLink,
+    asked,
+    in_use_link,
+    refused,
+    rows_of,
+    stored,
+    version_link,
+)
+from tests.rollout_kit import candidate, gate_passed, override, shadow, withdrawn
+
+WORDS = "Read the whole file before you change it.\n"
+OTHER_WORDS = "Read the file, then change only what was asked.\n"
+LINE = "How to change a file with care."
+
+
+def listed(link: VersionLink) -> SkillListReturns:
+    found = asyncio.run(skill_list(link.context, SkillListParams()))
+    assert isinstance(found, SkillListReturns), found
+    return found
+
+
+def got(link: VersionLink, name: str = "careful") -> SkillGetReturns:
+    found = asyncio.run(skill_get(link.context, SkillGetParams(name=name)))
+    assert isinstance(found, SkillGetReturns), found
+    return found
+
+
+def save(
+    link: VersionLink,
+    text: str = WORDS,
+    rev: str | None = None,
+    name: str = "careful",
+    **more: Any,
+) -> object:
+    return link.act(
+        "skill.save", name=name, description=LINE, text=text, skill_rev=rev, **more
+    )
+
+
+def later(link: VersionLink) -> None:
+    # Each config put in use a minute after the one before.
+    clock = link.stores.clock
+    assert isinstance(clock, FakeClock)
+    clock.wall += timedelta(minutes=1)
+
+
+def skill_file(link: VersionLink, name: str = "careful") -> Path:
+    return link.stores.own_dir / "skills" / name / "SKILL.md"
+
+
+def in_use_skills(link: VersionLink) -> dict[str, str]:
+    active = rollout_state(rows_of(link.stores)).active
+    assert active is not None
+    record = asyncio.run(link.stores.configs.get(active))
+    assert not isinstance(record, Failure), record
+    return skill_texts(record)
+
+
+def saved_skill(found: object) -> JsonObject:
+    assert isinstance(found, dict), found
+    return cast(JsonObject, cast(JsonObject, found)["skill"])
+
+
+# Saving.
+
+
+def test_a_new_skill_is_in_use_at_once_with_no_yes(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    skill = saved_skill(save(link))
+    file = skill_file_text("careful", LINE, WORDS)
+    assert skill_file(link).read_text() == file
+    assert in_use_skills(link) == {"careful": file}
+    assert (skill["state"], skill["author"], skill["skill_rev"]) == (
+        "in_use",
+        "you",
+        skill_rev(file),
+    )
+    read = got(link)
+    assert (read.text.text, read.text.source) == (WORDS, "you")
+    assert read.skill.description.text == LINE
+    assert read.versions == ()
+
+
+def test_an_edit_keeps_the_text_before_it(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    first = got(link)
+    later(link)
+    save(link, OTHER_WORDS, first.skill.skill_rev)
+    read = got(link)
+    assert read.text.text == OTHER_WORDS
+    assert [(each.skill_rev, each.text.text) for each in read.versions] == [
+        (first.skill.skill_rev, WORDS)
+    ]
+    assert read.versions[0].saved_at == first.skill.in_use_since
+    assert read.skill.in_use_since != first.skill.in_use_since
+
+
+def test_an_edit_of_a_text_that_changed_since_is_refused(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    shown = got(link).skill.skill_rev
+    save(link, OTHER_WORDS, shown)
+    refused(save(link, "A third text.\n", shown), "changed_since_shown")
+    assert got(link).text.text == OTHER_WORDS
+
+
+def test_a_new_skill_with_a_name_taken_is_refused(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    refused(save(link, OTHER_WORDS), "changed_since_shown")
+    assert got(link).text.text == WORDS
+
+
+def hand_made(link: VersionLink) -> str:
+    # A skill you made in your folder, not in use yet.
+    file = skill_file_text("careful", LINE, "Made at the Mac.\n")
+    skill_file(link).parent.mkdir(parents=True)
+    skill_file(link).write_text(file)
+    return file
+
+
+def test_a_new_skill_does_not_write_over_one_your_draft_holds(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    file = hand_made(link)
+    refused(save(link), "changed_since_shown")
+    assert skill_file(link).read_text() == file
+
+
+def test_an_edit_does_not_write_over_a_copy_you_edited_by_hand(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    shown = got(link).skill.skill_rev
+    by_hand = skill_file_text("careful", LINE, "Edited at the Mac.\n")
+    skill_file(link).write_text(by_hand)
+    found = refused(save(link, OTHER_WORDS, shown), "changed_since_shown")
+    assert "differs from the one in use" in found.message.text
+    assert skill_file(link).read_text() == by_hand
+
+
+@pytest.mark.parametrize(
+    ("name", "line", "text"),
+    [
+        ("Careful", LINE, WORDS),
+        ("careful", "Two\nlines.", WORDS),
+        ("careful", LINE, "Read\u200b the file.\n"),
+        ("careful", LINE, "x" * 300_000),
+    ],
+)
+def test_a_skill_that_breaks_a_rule_is_refused(
+    tmp_path: Path, name: str, line: str, text: str
+) -> None:
+    link = in_use_link(tmp_path)
+    found = link.act("skill.save", name=name, description=line, text=text)
+    said = refused(found, "bad_skill").message.text
+    assert "quotes" not in said
+    assert not (link.stores.own_dir / "skills").exists()
+
+
+def test_your_other_changes_go_in_use_with_it_and_are_asked_for(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    link.edit(
+        '\n[[policy.rules]]\nid = "all_shell"\ndecision = "allow"\ntool = "shell"\n'
+    )
+    confirm, lines = asked(save(link), "strong")
+    assert "Your skill careful gets the text you wrote." in lines
+    assert "Your draft goes in use whole, with:" in lines
+    saved_skill(save(link, confirm=confirm))
+    assert "careful" in in_use_skills(link)
+
+
+def test_a_save_tells_the_pages_of_the_version_in_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = in_use_link(tmp_path)
+    told: list[tuple[str, ...]] = []
+
+    def note(names: tuple[str, ...]) -> None:
+        told.append(names)
+
+    monkeypatch.setattr(link.context.signals, "collections_changed", note)
+    save(link)
+    assert told == [VERSION_COLLECTIONS]
+
+
+def test_a_repeat_after_a_kill_between_the_file_and_the_override_puts_it_in_use(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    # The file as the act writes it, with nothing put in use: a kill after
+    # the write.
+    skill_file(link).parent.mkdir(parents=True)
+    skill_file(link).write_text(skill_file_text("careful", LINE, WORDS))
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    # Your draft now differs from the one in use, so what goes in use is
+    # shown before it does.
+    confirm, lines = asked(save(after_kill), "press")
+    assert "Your draft goes in use whole, with:" in lines
+    saved_skill(save(after_kill, confirm=confirm))
+    assert "careful" in in_use_skills(link)
+
+
+def test_a_repeat_after_a_kill_past_the_override_gets_the_answer(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    shown = got(link).skill.skill_rev
+    save(link, OTHER_WORDS, shown)
+    count = len(rows_of(link.stores))
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    assert saved_skill(save(after_kill, OTHER_WORDS, shown))["state"] == "in_use"
+    assert len(rows_of(link.stores)) == count
+
+
+# Going back.
+
+
+def test_going_back_puts_the_earlier_text_in_use(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    first = got(link).skill.skill_rev
+    later(link)
+    save(link, OTHER_WORDS, first)
+    second = got(link).skill.skill_rev
+    later(link)
+    found = link.act("skill.go_back", name="careful", to=first)
+    assert saved_skill(found)["skill_rev"] == first
+    read = got(link)
+    assert read.text.text == WORDS
+    assert [each.skill_rev for each in read.versions] == [second]
+    assert skill_file(link).read_text() == skill_file_text("careful", LINE, WORDS)
+
+
+def test_going_back_to_the_text_in_use_changes_nothing(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    count = len(rows_of(link.stores))
+    found = link.act("skill.go_back", name="careful", to=got(link).skill.skill_rev)
+    assert saved_skill(found)["state"] == "in_use"
+    assert len(rows_of(link.stores)) == count
+
+
+def test_going_back_to_a_text_it_never_had_is_refused(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    refused(link.act("skill.go_back", name="careful", to="f" * 64), "no_such")
+
+
+# Removing.
+
+
+def test_a_removed_skill_is_out_of_use_and_its_texts_are_kept(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    first = got(link).skill.skill_rev
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
+    assert "careful" not in in_use_skills(link)
+    assert not skill_file(link).parent.exists()
+    refused(
+        asyncio.run(skill_get(link.context, SkillGetParams(name="careful"))), "no_such"
+    )
+    later(link)
+    save(link, OTHER_WORDS)
+    assert [each.skill_rev for each in got(link).versions] == [first]
+
+
+def test_removing_a_skill_out_of_use_changes_nothing(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    count = len(rows_of(link.stores))
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
+    assert len(rows_of(link.stores)) == count
+
+
+def test_removing_a_skill_only_your_draft_holds_leaves_it(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    file = hand_made(link)
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
+    assert skill_file(link).read_text() == file
+
+
+def test_a_remove_repeated_after_a_kill_before_the_override_puts_it_in_use(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    # The files gone, with the skill still in use: a kill after the write.
+    skill_file(link).unlink()
+    skill_file(link).parent.rmdir()
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    confirm, _ = asked(after_kill.act("skill.remove", name="careful"), "press")
+    found = after_kill.act("skill.remove", name="careful", confirm=confirm)
+    assert found == {"at_pos": 0}
+    assert "careful" not in in_use_skills(link)
+
+
+def test_a_remove_takes_the_references_before_the_skill_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    references = skill_file(link).parent / "references"
+    references.mkdir()
+    (references / "steps.md").write_text("Made-up steps.\n")
+    link.draft_put_in_use()
+    removed: list[str] = []
+
+    def noted(own_dir: Path, name: str, *rest: Any) -> object:
+        removed.append(name)
+        return write_own_file(own_dir, name, *rest)
+
+    monkeypatch.setattr(skills, "write_own_file", noted)
+    assert link.act("skill.remove", name="careful") == {"at_pos": 0}
+    # A kill between the two leaves a skill that still loads.
+    assert removed == [
+        "skills/careful/references/steps.md",
+        "skills/careful/SKILL.md",
+    ]
+    assert not skill_file(link).parent.exists()
+
+
+# The list.
+
+
+def test_a_skill_your_draft_leaves_out_is_listed_with_why(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    broken = link.stores.own_dir / "skills" / "broken"
+    broken.mkdir(parents=True)
+    (broken / "notes.txt").write_text("Made up.\n")
+    found = listed(link).skills
+    assert [(each.name, each.state) for each in found] == [("broken", "left_out")]
+    assert found[0].problem is not None
+    assert found[0].problem.text == "SKILL.md is missing"
+
+
+def offer(link: VersionLink, rows: list[RolloutRow]) -> None:
+    for row in rows:
+        refused_row = asyncio.run(link.stores.rollout.append(row))
+        assert refused_row is None, refused_row
+
+
+def offered_config(link: VersionLink, name: str) -> str:
+    active = rollout_state(rows_of(link.stores)).active
+    assert active is not None
+    record = asyncio.run(link.stores.configs.get(active))
+    assert not isinstance(record, Failure), record
+    skills = dict(cast(JsonObject, record["skills"]))
+    file = skill_file_text(name, "Offered by the model.", "Made-up words.\n")
+    skills[name] = {"files": {"SKILL.md": file}}
+    return stored(link.stores, {**record, "skills": skills})
+
+
+def test_offered_skills_come_first_with_their_stage(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    active = rollout_state(rows_of(link.stores)).active
+    assert active is not None
+    suggested = offered_config(link, "plan-first")
+    waiting = offered_config(link, "ask-first")
+    ended = offered_config(link, "gone-now")
+    offer(
+        link,
+        [
+            candidate(ended, active, target="gone-now"),
+            gate_passed(ended, active),
+            withdrawn(ended),
+            candidate(suggested, active, target="plan-first", from_outside=True),
+            candidate(waiting, active, target="ask-first"),
+            gate_passed(waiting, active),
+        ],
+    )
+    found = listed(link).skills
+    assert [(each.name, each.state) for each in found] == [
+        ("plan-first", "suggested"),
+        ("ask-first", "waiting"),
+        ("careful", "in_use"),
+    ]
+    first = found[0]
+    assert (first.author, first.read_outside, first.candidate) == (
+        "lamplighter",
+        True,
+        suggested,
+    )
+    assert first.description.source == "model"
+
+
+def test_a_skill_in_its_rollout_is_on_trial(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    active = rollout_state(rows_of(link.stores)).active
+    assert active is not None
+    tried = offered_config(link, "test-first")
+    offer(
+        link,
+        [
+            candidate(tried, active, target="test-first"),
+            gate_passed(tried, active),
+            shadow(tried),
+        ],
+    )
+    found = listed(link).skills
+    assert [(each.name, each.state) for each in found] == [("test-first", "on_trial")]
+
+
+def test_a_promoted_skill_is_listed_in_use_as_lamplighters(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    active = rollout_state(rows_of(link.stores)).active
+    assert active is not None
+    made = offered_config(link, "plan-first")
+    offer(
+        link,
+        [
+            candidate(made, active, target="plan-first"),
+            override(made, active, candidate=made),
+        ],
+    )
+    # The promotion owes your folder the skill's file, which the read does.
+    found = listed(link).skills
+    assert [(each.name, each.state, each.author) for each in found] == [
+        ("plan-first", "in_use", "lamplighter")
+    ]
+    assert got(link, "plan-first").text.source == "model"
+    assert skill_file(link, "plan-first").exists()
+
+
+def test_the_mark_moves_when_a_skill_changes(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    empty = listed(link).rev
+    assert empty == skills_mark(())
+    save(link)
+    saved = listed(link).rev
+    shown = got(link).skill.skill_rev
+    save(link, OTHER_WORDS, shown)
+    assert len({empty, saved, listed(link).rev}) == 3
+
+
+def test_reading_a_skill_not_in_use_is_refused(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    found = asyncio.run(skill_get(link.context, SkillGetParams(name="careful")))
+    assert isinstance(found, Refusal) and found.reason == "no_such"
