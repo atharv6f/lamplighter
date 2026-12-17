@@ -81,22 +81,26 @@ func jobsDayHow(_ occurrence: Occurrence, run: Run?, zone: DrawingZone)
     switch occurrence.state {
     case .ok:
         let check = run.map(activityCheck)
+        // A catch-up can run the day after the time was due, and then says
+        // its day.
         let late: AppWords? =
             occurrence.late
-            ? "Ran late, at \(clockTime(occurrence.claimedAt.date, in: zone))." : nil
+            ? "Ran late, at "
+                + activityMoment(occurrence.claimedAt.date, now: occurrence.dueAt.date, in: zone)
+                + "." : nil
         let words = [late, check?.1].compactMap { $0 }
         return (
             check?.0 ?? .idle,
             .words(words.isEmpty ? ActivityWords.ran : AppWords.joined(words, separator: " "))
         )
-    case .skipped where occurrence.reason == "nothing_new":
+    case .skipped where occurrence.reason == activityNothingNew:
         return (.idle, .words(reason ?? ""))
     case .failed:
         let repairs = occurrence.tries - 1
         return (
             .fail,
             .words(
-                repairs > 0 ? "Failed after \(countWords(repairs)) repairs" : ActivityWords.failed)
+                repairs > 0 ? ActivityWords.failedAfter(repairs) : ActivityWords.failed)
         )
     case .waiting:
         return (.needs, .words(ActivityWords.waitingForYou))

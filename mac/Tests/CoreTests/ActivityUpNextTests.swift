@@ -131,3 +131,22 @@ private func read(_ fields: String = "") -> ReadState<JobGetReturns> {
     #expect(cards.map { activityIsOpen($0, opened) } == [false, true])
     #expect(cards.map { activityIsOpen($0, nil) } == [false, false])
 }
+
+@Test func theDrawerStaysWhileTheBoardIsReadAgainButNotOnceItIsClosed() {
+    let opened = ActivityOpened.upNext(
+        job: JobId(rawValue: "release-watch"), at: Time(text: "2026-12-09T15:00:00Z")!)
+    let board = ActivityMadeUp.board(upNext: [
+        ActivityMadeUp.due("release-watch", at: "2026-12-09T15:00:00Z")
+    ])
+    let drawn = activityDrawerShown(opened, on: board, last: nil)
+    #expect(drawn == .upNext(due()))
+    // The board could not be read again: the drawer drawn last stays.
+    #expect(activityDrawerShown(opened, on: nil, last: drawn) == drawn)
+    // Closed, or another drawer open: the one drawn last does not come back.
+    #expect(activityDrawerShown(nil, on: nil, last: drawn) == nil)
+    let other = ActivityOpened.upNext(
+        job: JobId(rawValue: "release-watch"), at: Time(text: "2026-12-09T17:00:00Z")!)
+    #expect(activityDrawerShown(other, on: nil, last: drawn) == nil)
+    // Once the board is read, it says again whether the drawer stays.
+    #expect(activityDrawerShown(opened, on: ActivityMadeUp.board(), last: drawn) == nil)
+}
