@@ -1,13 +1,23 @@
-"""What the service has spent and started today, by UTC day, against its caps."""
+"""What the service has spent and started today, against its caps.
 
-from collections.abc import Sequence
+The day is UTC's, or, when you ask, the one that turns at your own
+midnight. Either way the count is worked out from the saved events whose
+time falls in the day that holds now, so a change of the rule moves the
+day's start and resets nothing.
+"""
+
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE
+from lamplighter.core.schedule import local_instant
 from lamplighter.ports import RUN_STARTED, Clock, Event, EventLog, Failure, utc_text
 
 # How many events one read of the log gives while the tally catches up.
 _PAGE = 1_000
+_ONE_DAY = timedelta(days=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,27 +30,29 @@ class CapsReached:
     sees it. A rehearsal's run is not counted, and is not held to it.
     `half_spent` says today's spend is at or above half of the dollars
     cap, which ends a rehearsal, so rehearsals never take the money of the
-    day's real runs.
+    day's real runs. `zone` names the zone whose midnight starts the day.
     """
 
     micro_dollars: int | None
     runs: int | None
     half_spent: bool
+    zone: str = "UTC"
 
 
 @dataclass(frozen=True, slots=True)
 class DayCount:
-    """What one UTC day spent, in millionths of a dollar, and what it started.
+    """What one day spent, in millionths of a dollar, and what it started.
 
-    `day` is the date counted, such as 2026-11-26. `unpriced` counts the
-    model calls that had no price. They are in no sum, and are never
-    counted as free.
+    `day` is the date counted, such as 2026-11-26, in `zone`, the zone
+    whose midnight starts it. `unpriced` counts the model calls that had
+    no price. They are in no sum, and are never counted as free.
     """
 
     day: str
     micro_dollars: int
     runs: int
     unpriced: int
+    zone: str
 
 
 NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
@@ -49,15 +61,17 @@ NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
 class DayTally:
     """A fold over events: today's cost of model calls, those with no price, and runs.
 
-    The day is the UTC date of each event's time. An event of a newer day
-    starts the count again, and one of an older day is left out, so the
-    tally is today's whatever order the sessions' events come in.
+    The day is the date of each event's time in `zone`. An event of a
+    newer day starts the count again, and one of an older day is left
+    out, so the tally is today's whatever order the sessions' events come
+    in.
     """
 
-    __slots__ = ("_day", "_micro_dollars", "_runs", "_unpriced")
+    __slots__ = ("_day", "_micro_dollars", "_runs", "_unpriced", "zone")
 
-    def __init__(self) -> None:
-        """Start with no day and nothing counted."""
+    def __init__(self, zone: ZoneInfo) -> None:
+        """Start with no day and nothing counted, the days turning in `zone`."""
+        self.zone = zone
         self._day = ""
         self._micro_dollars = 0
         self._runs = 0
@@ -66,7 +80,7 @@ class DayTally:
     def add(self, events: Sequence[Event]) -> None:
         """Count the events of today, or of a newer day, which becomes today."""
         for event in events:
-            day = event.at[:10]
+            day = local_day(event.at, self.zone)
             if day < self._day:
                 continue
             if day > self._day:
@@ -85,9 +99,10 @@ class DayTally:
 
     def used(self, day: str) -> DayCount:
         """Give what `day`, a date such as 2026-11-26, has spent and started."""
+        zone = self.zone.key
         if day != self._day:
-            return DayCount(day, 0, 0, 0)
-        return DayCount(day, self._micro_dollars, self._runs, self._unpriced)
+            return DayCount(day, 0, 0, 0, zone)
+        return DayCount(day, self._micro_dollars, self._runs, self._unpriced, zone)
 
     def reached(self, day: str, micro_dollars: int, runs: int) -> CapsReached:
         """Say which of the caps are reached on `day`."""
@@ -98,7 +113,27 @@ class DayTally:
             runs=runs if started > runs else None,
             # Doubled rather than halved, so an odd cap is not rounded.
             half_spent=2 * spent >= micro_dollars,
+            zone=self.zone.key,
         )
+
+
+def local_day(at: str, zone: ZoneInfo) -> str:
+    """Give the date, such as 2026-11-26, that a saved time falls on in `zone`."""
+    return datetime.fromisoformat(at).astimezone(zone).date().isoformat()
+
+
+def next_midnight(day: str, zone: ZoneInfo) -> str:
+    """Give the saved time of the first moment of the day after `day` in `zone`.
+
+    A midnight the clocks jump over gives the first minute after it, and
+    a date a zone skipped whole gives the next one it has.
+    """
+    after = date.fromisoformat(day) + _ONE_DAY
+    instant = local_instant(after, time(0), zone)
+    while instant is None:
+        after += _ONE_DAY
+        instant = local_instant(after, time(0), zone)
+    return utc_text(instant)
 
 
 class DailyCaps:
@@ -110,17 +145,34 @@ class DailyCaps:
     whole page ended.
     """
 
-    __slots__ = ("_after", "_clock", "_log", "_micro_dollars", "_runs", "_tally")
+    __slots__ = (
+        "_after",
+        "_clock",
+        "_day_zone",
+        "_log",
+        "_micro_dollars",
+        "_runs",
+        "_tally",
+    )
 
     def __init__(
-        self, log: EventLog, clock: Clock, daily_dollars: float, daily_runs: int
+        self,
+        log: EventLog,
+        clock: Clock,
+        daily_dollars: float,
+        daily_runs: int,
+        day_zone: Callable[[], ZoneInfo],
     ) -> None:
-        """Count from the start of the log, at the first call."""
+        """Count from the start of the log, at the first call.
+
+        `day_zone` gives the zone whose midnight starts the day now.
+        """
         self._log = log
         self._clock = clock
         self._micro_dollars = round(daily_dollars * 1_000_000)
         self._runs = daily_runs
-        self._tally = DayTally()
+        self._day_zone = day_zone
+        self._tally = DayTally(day_zone())
         self._after = 0
 
     @property
@@ -144,6 +196,13 @@ class DailyCaps:
 
     async def _caught_up(self) -> str | Failure:
         # Counts what was saved since the last call, and gives today's date.
+        # A day that turns in another zone now is counted again from the
+        # log's start: the events of the day that holds now are the same
+        # whichever rule counted them before.
+        zone = self._day_zone()
+        if zone.key != self._tally.zone.key:
+            self._tally = DayTally(zone)
+            self._after = 0
         while True:
             events = await self._log.tail(self._after, _PAGE)
             if isinstance(events, Failure):
@@ -152,7 +211,7 @@ class DailyCaps:
                 break
             self._tally.add(events)
             self._after = events[-1].pos
-        return utc_text(self._clock.now())[:10]
+        return local_day(utc_text(self._clock.now()), zone)
 
 
 async def never_reached() -> CapsReached:

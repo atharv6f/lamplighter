@@ -21,7 +21,7 @@ from lamplighter.ports import (
 
 _SOURCE = "GitRemote"
 # The Keychain item of the token: `lamplighter/github_git`.
-_TOKEN = "github_git"
+GIT_TOKEN_NAME = "github_git"
 _HELPER = str(Path(__file__).with_name("credential_helper.py"))
 # Far past any GitHub token, and within any pipe's buffer, so the write
 # into the pipe never waits on a reader.
@@ -354,7 +354,7 @@ class GitRemote:
 
     async def _token(self) -> Secret | Failure:
         """Give the token, or the store's failure, which says why there is none."""
-        found = await asyncio.to_thread(self._secrets.get, _TOKEN)
+        found = await asyncio.to_thread(self._secrets.get, GIT_TOKEN_NAME)
         if isinstance(found, Failure):
             return found
         self._on_new_secret(found)
@@ -362,7 +362,7 @@ class GitRemote:
             return Failure(
                 kind="needs_user",
                 effect="none",
-                message=f"The item lamplighter/{_TOKEN} is not a GitHub token.",
+                message=f"The item lamplighter/{GIT_TOKEN_NAME} is not a GitHub token.",
                 source=_SOURCE,
             )
         return found
@@ -414,7 +414,7 @@ def _refused(command: str, token: Secret | Failure) -> Failure:
             effect="none",
             message=(
                 f"git {command} was refused by the remote, and the token "
-                f"lamplighter/{_TOKEN} could not be read: {token.message}"
+                f"lamplighter/{GIT_TOKEN_NAME} could not be read: {token.message}"
             ),
             source=_SOURCE,
             cause=token,
@@ -423,8 +423,8 @@ def _refused(command: str, token: Secret | Failure) -> Failure:
         kind="needs_user",
         effect="none",
         message=(
-            f"git {command} was refused by the remote: give lamplighter/{_TOKEN} "
-            "a GitHub token that can reach it."
+            f"git {command} was refused by the remote: give "
+            f"lamplighter/{GIT_TOKEN_NAME} a GitHub token that can reach it."
         ),
         source=_SOURCE,
     )
@@ -455,7 +455,7 @@ def _no_token_to_push(url: str, token: Failure) -> Failure:
     return Failure(
         kind="needs_user",
         effect="none",
-        message=f"A push to {url} needs lamplighter/{_TOKEN}: {token.message}",
+        message=f"A push to {url} needs lamplighter/{GIT_TOKEN_NAME}: {token.message}",
         source=_SOURCE,
         cause=token,
     )

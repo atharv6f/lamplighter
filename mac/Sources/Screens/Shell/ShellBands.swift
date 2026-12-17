@@ -1,6 +1,7 @@
 // The bands across the top of a shell's page, drawn from the core's list, in
 // the canvas's words where the canvas draws the case. Each band's control is
-// handed in by the shell, or moves the shell to a page.
+// handed in by the shell, moves the shell to a page, or, on the band of the
+// model on this Mac, runs the step that starts it again.
 
 import Core
 import Design
@@ -27,6 +28,11 @@ struct ShellBands: View {
     /// Whether the gate opens a route: a control that leads to one it
     /// refuses is not drawn.
     let opens: (Route) -> Bool
+    /// The app's step runner, nil in a picture, and the source the shell is
+    /// drawn from, for "Start it again".
+    let steps: StepRunner?
+    let stepSource: StepSource
+    @State private var restart = ModelRestart()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,6 +55,19 @@ struct ShellBands: View {
                 }
                 TextLink(BandWords.whatHappened) { navigation.openTop(.notices) }
             }
+        case .modelDown:
+            Band(.safe, band.words(in: zone)) {
+                bandButton(BandWords.startItAgain) {
+                    Task { await restart.press(steps: steps, from: stepSource) }
+                }
+                .disabled(restart.starting)
+                if opens(.status) {
+                    TextLink(BandWords.status) { navigation.openTop(.status) }
+                }
+            }
+            if let failed = restart.failed {
+                didNotStart(failed)
+            }
         case .reader:
             Band(.down, band.words(in: zone)) {
                 bandButton(BandWords.startLamplighter, action: actions.startService)
@@ -63,6 +82,16 @@ struct ShellBands: View {
             }
         case .starting, .reconnecting, .catchingUp, .readAgain:
             Band(.calm, band.words(in: zone))
+        }
+    }
+
+    /// The step's own failure, under the model's band: the agent may not
+    /// be there yet, which is not the model being down.
+    @ViewBuilder private func didNotStart(_ saying: StepSaying) -> some View {
+        switch saying {
+        case .words(let words): Band(.down, BandWords.didNotStart + " " + words)
+        case .message(let text):
+            Band(.down, BandWords.didNotStart) { RecordTextView(text, role: .note) }
         }
     }
 
@@ -81,4 +110,7 @@ enum BandWords {
     static let leaveSafeMode: AppWords = "Leave safe mode"
     static let startLamplighter: AppWords = "Start Lamplighter"
     static let backToMine: AppWords = "Back to mine"
+    static let startItAgain: AppWords = "Start it again"
+    static let status: AppWords = "Status"
+    static let didNotStart: AppWords = "The model did not start."
 }
