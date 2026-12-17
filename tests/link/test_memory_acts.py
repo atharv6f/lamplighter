@@ -143,6 +143,12 @@ def test_an_empty_long_or_secret_looking_fact_is_refused_and_not_saved(
     assert desk.bench.store.by_id == {} and desk.bench.recorded == []
 
 
+def _add_again(desk: "Desk", text: str) -> object:
+    return desk.again(
+        "memory.add", MemoryAddParams, text=text, memory_type="user", private=False
+    )
+
+
 def test_an_add_cut_off_before_it_was_noted_gives_the_same_fact_again(
     tmp_path: Path,
 ) -> None:
@@ -151,18 +157,23 @@ def test_an_add_cut_off_before_it_was_noted_gives_the_same_fact_again(
     first = _add(desk, "Sam's made-up dog is called Pip.")
     assert isinstance(first, Failure) and first.effect == "done"
     desk.bench.clock.wall += timedelta(seconds=5)
-    again = _fact(
-        desk.again(
-            "memory.add",
-            MemoryAddParams,
-            text="Sam's made-up dog is called Pip.",
-            memory_type="user",
-            private=False,
-        )
-    )
+    again = _fact(_add_again(desk, "Sam's made-up dog is called Pip."))
     assert list(desk.bench.store.by_id) == [again["id"]]
-    # Found saved, so its change is recorded once.
-    assert len(desk.bench.recorded) == 1
+    # Later, it is the same fact added again, which confirms the one saved.
+    assert [line["reason"] for line in desk.bench.recorded] == ["command", "confirmed"]
+
+
+def test_an_add_repeated_at_the_same_moment_records_its_fact_once(
+    tmp_path: Path,
+) -> None:
+    desk = _desk(tmp_path)
+    desk.acts.fail_next = True
+    first = _add(desk, "Sam's made-up dog is called Pip.")
+    assert isinstance(first, Failure) and first.effect == "done"
+    again = _fact(_add_again(desk, "Sam's made-up dog is called Pip."))
+    assert list(desk.bench.store.by_id) == [again["id"]]
+    # The same moment makes the same fact, found saved: nothing is recorded twice.
+    assert [line["reason"] for line in desk.bench.recorded] == ["command"]
 
 
 def test_a_repeat_of_an_add_gives_its_first_answer_and_saves_nothing(
