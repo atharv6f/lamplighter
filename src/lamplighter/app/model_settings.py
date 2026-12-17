@@ -236,7 +236,9 @@ def check_table(
     """Raise ValueError for a rule table no run could follow as written.
 
     The built-in tools are always on, so every model a route names must take
-    tool calls.
+    tool calls. A model no route names is kept and no run asks it: with
+    every run kept on this Mac, the paid model waits there for the day you
+    choose it again.
     """
     by_name = {entry.name: entry for entry in models}
     _check_ladders(routes, by_name)
@@ -259,10 +261,6 @@ def check_table(
             f"run.model_max_output is {model_max_output}, above the largest"
             f" max_output of any model, {largest}"
         )
-    named = {name for route in routes for name in route.models}
-    for entry in models:
-        if entry.name not in named:
-            raise ValueError(f"no route names the model {entry.name!r}")
 
 
 def _check_ladders(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -> None:

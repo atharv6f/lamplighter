@@ -112,7 +112,7 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
         micro_dollars=sum(known) if len(known) == len(costs) else None,
         least_micro_dollars=sum(known),
         models_called=_models_called(events),
-        escalated=_escalated(events),
+        escalated=bool(moved_up_to(events)),
         output_fault=_output_fault(events),
         skills_loaded=_skills_loaded(events),
     )
@@ -170,8 +170,14 @@ def _skills_loaded(events: list[Event]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(loaded))
 
 
-def _escalated(events: list[Event]) -> bool:
+def moved_up_to(events: Iterable[Event]) -> tuple[str, ...]:
+    """Give each model a run moved up to on a signal and then asked, once each.
+
+    A choice at the start, or of a model skipped, is no move up; nor is a
+    move to a model the run never asked.
+    """
     moved_to: str | None = None
+    found: list[str] = []
     for event in events:
         if event.type == ROUTE_DECIDED:
             reason = event.payload.get("reason")
@@ -181,8 +187,9 @@ def _escalated(events: list[Event]) -> bool:
         called = event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
         asked = event.payload.get("model_name") if called else None
         if moved_to is not None and asked == moved_to:
-            return True
-    return False
+            found.append(moved_to)
+            moved_to = None
+    return tuple(dict.fromkeys(found))
 
 
 def _output_fault(events: list[Event]) -> str | None:

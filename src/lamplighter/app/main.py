@@ -1471,6 +1471,7 @@ def service_parts(
         configs=configs,
         place=place,
         reader=readers,
+        has_key=key is not None,
     )
 
 

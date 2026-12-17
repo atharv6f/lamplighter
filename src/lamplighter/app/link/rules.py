@@ -18,25 +18,23 @@ Any other failure of a store is a fault.
 
 import asyncio
 import dataclasses
-import tomllib
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from pathlib import Path
+from collections.abc import Callable, Mapping, Sequence
 from typing import cast
 
 from lamplighter.adapters import (
     TomlTable,
-    replace_flushed,
     with_entry,
     with_entry_inserted,
     without_entry,
 )
 from lamplighter.app.config_record import Draft, refused_config
-from lamplighter.app.draft_in_use import VersionNow, VersionStores, version_now
+from lamplighter.app.draft_in_use import VersionNow, version_now
 from lamplighter.app.folder_writes import write_own_file
 from lamplighter.app.link.act_runner import ActRow, Plan
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_mark, draft_plan, loaded
+from lamplighter.app.link.settings_edit import settings_edit
 from lamplighter.app.own_files import INSTRUCTIONS
 from lamplighter.app.policy_settings import SHIPPED_RULES, read_policy
 from lamplighter.core.link import marked
@@ -187,7 +185,9 @@ async def rule_put(
         return refusal("bad_setting", refused.message)
     change = DraftChange(
         after=after,
-        write=_settings_write(stores, rules, _edit_put(rules, index, table)),
+        write=settings_edit(
+            stores.settings, _RULES, rules, _edit_put(rules, index, table)
+        ),
         result=RulePutReturns(at_pos=0),
         lines=(_rule_line(params.rule, _is_new(now, params.rule.id)),),
     )
@@ -216,8 +216,11 @@ async def rule_remove(
     kept = [rule for rule in rules if rule["id"] != params.id]
     change = DraftChange(
         after=_with_rules(draft.record, kept),
-        write=_settings_write(
-            stores, rules, lambda text: without_entry(text, _RULES, index)
+        write=settings_edit(
+            stores.settings,
+            _RULES,
+            rules,
+            lambda text: without_entry(text, _RULES, index),
         ),
         result=RuleRemoveReturns(at_pos=0),
         lines=(marked(f"The rule {params.id} is removed.", "harness"),),
@@ -419,67 +422,12 @@ def _edit_put(
     return edit
 
 
-def _settings_write(
-    stores: VersionStores,
-    rules: Sequence[JsonObject],
-    edit: Callable[[str], str | Failure],
-) -> Callable[[], Awaitable[Refusal | Failure | None]]:
-    # The settings file read, changed and replaced whole. `rules` are the
-    # table as the plan read it: an edit finds its rule by its place, so a
-    # table changed since is refused before anything is written.
-    async def write() -> Refusal | Failure | None:
-        return await asyncio.to_thread(_write_settings, stores.settings, rules, edit)
-
-    return write
-
-
-def _write_settings(
-    path: Path, rules: Sequence[JsonObject], edit: Callable[[str], str | Failure]
-) -> Refusal | Failure | None:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as error:
-        return _drive_failure(error)
-    if _file_rules(text) != list(rules):
-        return _changed("Your rules in the settings file changed since they were read.")
-    changed = edit(text)
-    if isinstance(changed, Failure):
-        return _changed(f"Your settings file could not be changed: {changed.message}")
-    try:
-        replace_flushed(path, changed.encode("utf-8"))
-    except OSError as error:
-        return _drive_failure(error)
-    return None
-
-
-def _file_rules(text: str) -> list[object] | None:
-    # The rules as the file holds them now, or None for a file that does
-    # not read as TOML with a table of rules.
-    try:
-        policy: object = tomllib.loads(text).get("policy", {})
-    except tomllib.TOMLDecodeError:
-        return None
-    if not isinstance(policy, dict):
-        return None
-    rules = cast(dict[str, object], policy).get("rules", [])
-    return cast(list[object], rules) if isinstance(rules, list) else None
-
-
 def _is_new(now: VersionNow, rule_id: str) -> bool:
     # A rule is new when the config in use lacks it, so a repeat after a
     # kill that wrote it already says the same as the first try.
     if now.active is None:
         return True
     return all(rule["id"] != rule_id for rule in _rules_of(now.active))
-
-
-def _drive_failure(error: OSError) -> Failure:
-    return Failure(
-        kind="unavailable",
-        effect="unknown",
-        message=f"The settings file could not be written: {error.strerror}.",
-        source="rules",
-    )
 
 
 def _changed(why: str) -> Refusal:

@@ -11,6 +11,7 @@ from lamplighter.app.link import (
     configs,
     delivery,
     link,
+    models,
     modes,
     notices,
     operations,
@@ -27,6 +28,7 @@ READS: Mapping[str, ReadHandler] = {
     **attention.READS,
     **configs.READS,
     **link.READS,
+    **models.READS,
     **notices.READS,
     **operations.READS,
     **rules.READS,
@@ -37,6 +39,7 @@ READS: Mapping[str, ReadHandler] = {
 ACTS: Mapping[str, ActRow] = {
     **configs.ACTS,
     **delivery.ACTS,
+    **models.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **rules.ACTS,
@@ -46,6 +49,7 @@ ACTS: Mapping[str, ActRow] = {
 
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
+    **models.MARKS,
     **operations.MARKS,
     **settings.MARKS,
     **skills.MARKS,

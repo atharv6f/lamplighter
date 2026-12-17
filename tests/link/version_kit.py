@@ -26,6 +26,7 @@ from lamplighter.app.link import (
     RunnerParts,
     SignalHub,
 )
+from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
     Event,
@@ -40,6 +41,7 @@ from lamplighter.ports.owner_records import (
     ConfigUseDraftParams,
     Confirm,
     InstructionsSaveParams,
+    ModelChooseParams,
     PresenceProof,
     RulePutParams,
     RuleRemoveParams,
@@ -71,6 +73,7 @@ PARAMS: dict[str, Any] = {
     "skill.save": SkillSaveParams,
     "skill.go_back": SkillGoBackParams,
     "skill.remove": SkillRemoveParams,
+    "model.choose": ModelChooseParams,
 }
 
 
@@ -87,6 +90,17 @@ def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
         clock=FakeClock(),
         revision=REVISION,
     )
+
+
+def models_running(has_key: bool = True) -> ModelsParts:
+    """Give a running service's models' parts: no check, none down, the key read."""
+    return ModelsParts(health={}, down=lambda: {}, has_key=has_key)
+
+
+def models_on(loop: Loop) -> ModelsParts:
+    """Give the models' parts for the tests' link."""
+    del loop
+    return models_running()
 
 
 def version_on(loop: Loop) -> VersionStores:
@@ -162,9 +176,16 @@ class VersionLink:
 
 
 def version_link(
-    folder: Path, acts: str = "acts.db", stores: VersionStores | None = None
+    folder: Path,
+    acts: str = "acts.db",
+    stores: VersionStores | None = None,
+    models: ModelsParts | None = None,
 ) -> VersionLink:
-    """Give a link on the version's stores in `folder`, or on `stores`."""
+    """Give a link on the version's stores in `folder`, or on `stores`.
+
+    The link is the running service's, with its models' parts: `models`,
+    or those of `models_running`.
+    """
     clock = FakeClock()
     log = InMemoryEventLog({}, LIMIT)
     hub = SignalHub()
@@ -179,7 +200,7 @@ def version_link(
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([stores]),
+        own=OwnParts([stores, models or models_running()]),
     )
     parts = RunnerParts(
         acts=SqliteActStore(opened(folder / acts), clock, LIMIT),

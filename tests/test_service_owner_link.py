@@ -4,6 +4,8 @@ import asyncio
 import dataclasses
 import itertools
 import time
+from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -15,9 +17,11 @@ from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
+from lamplighter.app.config import Config
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
     EXIT_STORE,
@@ -651,6 +655,64 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert running.opened.stores.log is sources.stores.log
     [context] = contexts
     assert context.own.get(_MadeUpParts).service is running
+
+
+class _Refusing:
+    """A model's server on this Mac that never answers."""
+
+    async def health(self) -> Failure | None:
+        return Failure(
+            kind="unavailable", effect="none", message="Refused.", source="local"
+        )
+
+
+class _Answering:
+    """A model's server on this Mac that answers."""
+
+    async def health(self) -> Failure | None:
+        return None
+
+
+def test_the_running_service_tells_which_model_on_this_mac_is_down(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    check = _Refusing()
+    heard: list[RunningService] = []
+
+    def made_up(sources: WireSources) -> None:
+        assert sources.service is not None
+        heard.append(sources.service)
+
+    # Two models on this Mac, each told by its own name: one never answers.
+    health = {"local": check, "local-large": _Answering()}
+
+    def with_local(config: Config) -> ModelSet:
+        return dataclasses.replace(made.parts.models(config), health=health)
+
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", (made_up,))
+    parts = dataclasses.replace(made.parts, wiring=wiring, models=with_local)
+    downs: list[Mapping[str, datetime]] = []
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        [service_now] = heard
+        downs.append(service_now.models_down())
+        await until_in_time(
+            lambda: bool(service_now.models_down()), made.clock, "see it down"
+        )
+        downs.append(service_now.models_down())
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    [running] = heard
+    assert running.model_health == health
+    first, later = downs
+    assert first == {}
+    assert list(later) == ["local"]
 
 
 def test_a_service_with_no_wiring_gives_its_handlers_no_parts(

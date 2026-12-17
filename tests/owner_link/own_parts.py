@@ -8,10 +8,10 @@ every built handler, in safe mode too, find them.
 from collections.abc import Callable
 
 from lamplighter.app.link import OwnParts
-from tests.link.version_kit import version_on
+from tests.link.version_kit import models_on, version_on
 from tests.loop_kit import Loop
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = (version_on,)
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (version_on, models_on)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

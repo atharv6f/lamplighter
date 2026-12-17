@@ -265,7 +265,9 @@ class ServiceParts:
     agent again on the port in force, or is None for an instance that
     shares another's viewer. `wiring` builds each capability's own parts
     for the owner link (see `app/link/wiring.py`), or is None in a service
-    a test builds, whose link holds no such parts.
+    a test builds, whose link holds no such parts. `has_key` says the key
+    of the paid model was read at the start, which every paid model's
+    client of this process is built with.
     """
 
     models: Callable[[Config], ModelSet]
@@ -295,6 +297,7 @@ class ServiceParts:
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
+    has_key: bool = False
 
 
 @dataclass(frozen=True)
@@ -309,6 +312,9 @@ class RunningService:
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
     `readies` is each lane's line of sessions, chats then coding.
+    `model_health` is the health check of each model on this Mac, by its
+    name, of the config the service started on, and `models_down` gives
+    each of those that has not answered for three ticks, with since when.
 
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
@@ -333,6 +339,8 @@ class RunningService:
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
     wake_lanes: Callable[[], None]
+    model_health: Mapping[str, HealthCheck]
+    models_down: Callable[[], Mapping[str, datetime]]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -717,7 +725,19 @@ class _Service:
             coding=lambda: self._coding,
             connectors=self._chat_connectors,
             wake_lanes=self._woken,
+            model_health=self._models.health,
+            models_down=self._models_down,
         )
+
+    def _models_down(self) -> Mapping[str, datetime]:
+        # The watch tells each model by its label; the link names it.
+        labels = _model_labels(self._models)
+        down = {each.name: each.down_since for each in self._health.states()}
+        return {
+            name: since
+            for name, label in labels.items()
+            if (since := down.get(label)) is not None
+        }
 
     async def _owner_link_service(self, safe: bool) -> LinkService | Failure:
         # The feed starts at the newest place before any client can connect,
@@ -1608,10 +1628,18 @@ def _watched(phoenix: HealthCheck | None, first: ModelSet) -> dict[str, HealthCh
         checks["Phoenix"] = phoenix
     if first.screen_health is not None:
         checks["Screen"] = first.screen_health
-    models = sorted(first.health.items())
-    for name, check in models:
-        checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
+    labels = _model_labels(first)
+    for name, check in sorted(first.health.items()):
+        checks[labels[name]] = check
     return checks
+
+
+def _model_labels(models: ModelSet) -> dict[str, str]:
+    # The name you are told of each model on this Mac.
+    names = sorted(models.health)
+    if len(names) == 1:
+        return {names[0]: "Local model"}
+    return {name: f"Local model {name}" for name in names}
 
 
 def _default_branches(coding: CodingBuild | NoCoding) -> Mapping[str, str]:
