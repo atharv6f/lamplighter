@@ -11,6 +11,7 @@ from lamplighter.app.link import (
     delivery,
     job_acts,
     job_day,
+    job_pause,
     job_runs,
     job_use,
     jobs,
@@ -40,6 +41,7 @@ READS: Mapping[str, ReadHandler] = {
 ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
     **job_acts.ACTS,
+    **job_pause.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **settings.ACTS,

@@ -328,6 +328,38 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
                 'id = "a"',
                 'times = ["07:30"]',
                 'brief = "x"',
+                "enabled = false",
+                'paused_at = "2026-12-17 07:30"',
+            ),
+            'job "a"',
+            "paused_at must be a time as 2026-12-17T07:30:00.000Z",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'paused_at = "' + "2026-12-17T07:30:00.000Z" + '"',
+            ),
+            'job "a"',
+            "paused_at is only allowed with enabled = false",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "enabled = true",
+                'paused_at = "2026-12-17T07:30:00.000Z"',
+            ),
+            'job "a"',
+            "paused_at is only allowed with enabled = false",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
                 'channel = "phone"',
                 "private = true",
             ),
@@ -931,3 +963,14 @@ def test_a_job_s_own_mode_is_in_its_text_and_read_back() -> None:
     assert job_from_json(text) == (job, "UTC")
     bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
     assert job_hash(text) != job_hash(job_json(bare, "UTC"))
+
+
+def test_a_paused_job_keeps_when_it_was_paused_in_its_text() -> None:
+    lines = ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "enabled = false")
+    by_hand = read(one_job(*lines)).jobs[0]
+    paused = read(one_job(*lines, 'paused_at = "2026-12-17T07:30:00.000Z"')).jobs[0]
+    assert (by_hand.paused_at, paused.paused_at) == (None, "2026-12-17T07:30:00.000Z")
+    assert "paused_at" not in job_json(by_hand, "UTC")
+    text = job_json(paused, "UTC")
+    assert json.loads(text)["paused_at"] == "2026-12-17T07:30:00.000Z"
+    assert job_from_json(text) == (paused, "UTC")

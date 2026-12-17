@@ -18,6 +18,7 @@ from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_hashes import check_hashes
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
 from lamplighter.app.link.tell import BEGAN, Telling, Told
 from lamplighter.core import (
     CLAIMS_REF,
@@ -64,8 +65,6 @@ from lamplighter.ports import (
     utc_text,
 )
 
-JOBS_FILE = "jobs.toml"
-LAST_GOOD_FILE = "jobs.last_good.toml"
 PROBLEM_NOTICE = (
     "jobs.toml has a problem, so the last good version stays in force."
     " lamplighter jobs check on the Mac shows it."

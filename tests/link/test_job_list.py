@@ -78,7 +78,7 @@ class Bench:
     def context(self) -> LinkContext:
         log = InMemoryEventLog({}, LIMIT)
         hub = SignalHub()
-        parts = JobsParts(self.ledger, lambda: self.reading, self.folder)
+        parts = JobsParts(self.ledger, lambda: self.reading, self.folder, LIMITS)
         return LinkContext(
             log=log,
             status=_no_status,

@@ -7,12 +7,8 @@ link.
 """
 
 from lamplighter.app.check_hashes import file_bytes
-from lamplighter.app.job_ticker import (
-    JOBS_FILE,
-    LAST_GOOD_FILE,
-    run_limits,
-    start_outcome,
-)
+from lamplighter.app.job_ticker import run_limits, start_outcome
+from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.own_parts import WireSources
 from lamplighter.core import JobsReading
@@ -22,10 +18,10 @@ def wire_jobs(sources: WireSources) -> JobsParts:
     """Give the jobs' parts, from the stores and the jobs the process holds."""
     folder = sources.folder
     service = sources.service
+    limits = run_limits(sources.config)
     if service is not None:
         ticker = service.jobs
-        return JobsParts(sources.stores.jobs, lambda: ticker.reading, folder)
-    limits = run_limits(sources.config)
+        return JobsParts(sources.stores.jobs, lambda: ticker.reading, folder, limits)
 
     def on_disk() -> JobsReading:
         # The reader runs while the service is down, so it reads the jobs
@@ -34,4 +30,4 @@ def wire_jobs(sources: WireSources) -> JobsParts:
         last_good = file_bytes(folder / LAST_GOOD_FILE)
         return start_outcome(data, last_good, limits).reading
 
-    return JobsParts(sources.stores.jobs, on_disk, folder)
+    return JobsParts(sources.stores.jobs, on_disk, folder, limits)

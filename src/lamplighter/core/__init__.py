@@ -87,6 +87,7 @@ from lamplighter.core.job_runs import (
     settle,
 )
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.jobs_file_edit import with_job_keys
 from lamplighter.core.jobs_reading import (
     NO_JOBS,
     JobsReading,
@@ -363,6 +364,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "with_job_keys",
     "BY_HAND_KEY_END",
     "by_hand_row",
     "Held",

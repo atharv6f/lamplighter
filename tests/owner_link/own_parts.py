@@ -11,11 +11,15 @@ from pathlib import Path
 from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.core import NO_JOBS
 from tests.loop_kit import Loop
+from tests.schedule_kit import RUN_LIMITS
 
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     # No jobs file, and a store folder with no checks in it.
     lambda loop: JobsParts(
-        ledger=loop.jobs, reading=lambda: NO_JOBS, folder=Path("made-up-store")
+        ledger=loop.jobs,
+        reading=lambda: NO_JOBS,
+        folder=Path("made-up-store"),
+        limits=RUN_LIMITS,
     ),
 )
 

@@ -3,48 +3,23 @@
 import asyncio
 import dataclasses
 import hashlib
-import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from lamplighter.adapters.counting_ids import CountingIds
-from lamplighter.adapters.in_memory import InMemoryInbox
-from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteJobLedger
 from lamplighter.app.check_parts import CHECKS_FOLDER
-from lamplighter.app.link import (
-    ACTS,
-    ActRunner,
-    JobsParts,
-    LinkContext,
-    OwnParts,
-    RunnerParts,
-    SignalHub,
-)
 from lamplighter.app.link.job_acts import JOB_RUNNING, NO_SUCH_JOB, NOT_DUE, TIME_PASSED
 from lamplighter.core import JobsReading
-from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
-    Failure,
     JobSkip,
-    OccurrenceRow,
     OccurrenceState,
     ScheduledJob,
     utc_text,
 )
-from lamplighter.ports.json_value import JsonObject
-from lamplighter.ports.owner_link import Refusal
-from lamplighter.ports.owner_records import JobRunNowParams, JobSkipParams, Status
-from tests.fake_clock import FakeClock
-from tests.link.feeds import quiet_feed
-from tests.link.no_operations import no_long_work
-from tests.link.outbox_parts import outbox_parts
-from tests.link.settings_kit import settings_parts
+from tests.link.job_act_bench import JobActBench, job_act_bench
 from tests.schedule_kit import disabled, job, jobs_file, utc
-from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
 NOTES = dataclasses.replace(job("notes", every_minutes=60), check="tidy-notes")
@@ -57,38 +32,10 @@ CHECK_HASH = hashlib.sha256(CHECK).hexdigest()
 
 
 @dataclasses.dataclass
-class Bench:
-    """A link whose acts save to a store on one file, with the jobs wired."""
+class Bench(JobActBench):
+    """The act bench, with the notes' rows the tick would write."""
 
-    connection: sqlite3.Connection
-    clock: FakeClock
-    ledger: SqliteJobLedger
-    acts: SqliteActStore
-    runner: ActRunner
-    jobs: list[ScheduledJob]
-
-    def press(
-        self, call: str, request_id: str = "req-1", **params: Any
-    ) -> JsonObject | Refusal | Failure:
-        record = ACT_PARAMS[call](request_id=request_id, **params)
-        return asyncio.run(self.runner.run(call, record, "made-up client"))
-
-    def answered(
-        self, call: str, request_id: str = "req-1", **params: Any
-    ) -> JsonObject:
-        found = self.press(call, request_id, **params)
-        assert isinstance(found, dict), found
-        return found
-
-    def refused(self, call: str, request_id: str = "req-1", **params: Any) -> Refusal:
-        found = self.press(call, request_id, **params)
-        assert isinstance(found, Refusal), found
-        return found
-
-    def unsettled(self) -> tuple[OccurrenceRow, ...]:
-        found = asyncio.run(self.ledger.unsettled())
-        assert not isinstance(found, Failure), found
-        return found
+    jobs: list[ScheduledJob] = dataclasses.field(default_factory=list[ScheduledJob])
 
     def scheduled(self, at: str, state: OccurrenceState) -> None:
         """Write the tick's row of the notes due at `at`, then move it to `state`."""
@@ -110,53 +57,15 @@ class Bench:
         assert asyncio.run(self.ledger.record_tick((), {"notes": at}, ())) is None
 
 
-ACT_PARAMS: dict[str, Any] = {"job.run_now": JobRunNowParams, "job.skip": JobSkipParams}
-
-
-async def _no_status() -> Status | Failure:
-    raise AssertionError("no act here reads the status")
-
-
 @pytest.fixture
 def bench(tmp_path: Path) -> Iterator[Bench]:
-    connection = opened(tmp_path / "state.db")
-    clock = FakeClock()
-    log = SqliteEventLog(connection, {}, LIMIT)
-    ledger = SqliteJobLedger(connection)
-    jobs = [NOTES]
-    hub = SignalHub()
     checks = tmp_path / CHECKS_FOLDER
     checks.mkdir()
     (checks / "tidy-notes.sh").write_bytes(CHECK)
-    parts = JobsParts(
-        ledger, lambda: JobsReading(jobs_file(*jobs), None, None), tmp_path
-    )
-    context = LinkContext(
-        log=log,
-        status=_no_status,
-        inbox=InMemoryInbox(LIMIT),
-        feed=quiet_feed(log),
-        signals=hub,
-        ahead=lambda: {},
-        **vars(outbox_parts(log, clock)),
-        settings=settings_parts(),
-        operations=no_long_work(hub),
-        own=OwnParts([parts]),
-    )
-    acts = SqliteActStore(connection, clock, LIMIT)
-    runner_parts = RunnerParts(
-        acts=acts,
-        challenges=Challenges(clock, CountingIds("ch")),
-        clock=clock,
-        safe=False,
-        reading=lambda: False,
-        saved=lambda: None,
-        lock=asyncio.Lock(),
-        ids=CountingIds("op"),
-    )
-    runner = ActRunner(context, runner_parts, ACTS, LEVELS)
-    yield Bench(connection, clock, ledger, acts, runner, jobs)
-    connection.close()
+    jobs = [NOTES]
+    made = job_act_bench(tmp_path, lambda: JobsReading(jobs_file(*jobs), None, None))
+    yield Bench(**vars(made), jobs=jobs)
+    made.connection.close()
 
 
 def test_a_run_by_hand_is_a_running_row_of_its_own_due_this_second(
