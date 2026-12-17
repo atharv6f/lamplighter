@@ -1,18 +1,24 @@
 """The act runner: the steps every act goes through, and the plans a handler gives.
 
-For every act, in this order, all but the last under one lock:
+For every act, in this order, all but the first and the last under one
+lock:
 
+0. For an act with a slow step, such as a check over the network: look
+   the request id up, and give a saved act's first result again; refuse
+   what safe mode forbids; then run the step, which gives the handler.
 1. Hash the arguments.
 2. Look the request id up. Found with the same hash: give the first
    result again and stop. Found with another hash: refuse. Then refuse an
    act that safe mode, or the reading of the runs a kill left open,
    forbids.
 3. Ask the handler for its plan: what the act would change, and the mark
-   of the state it read.
+   of the state it read. A handler that finds the act's end state already
+   holds says so, and only the request is saved, with its result.
 4. Check the mark the client passed back against that state.
 5. Work out how much a yes takes. Make a challenge, or check the one the
    client confirmed and use it.
-6. Make the change, saved with the request id and its result.
+6. Make the change, saved with the request id and its result. An act
+   that starts long work starts its task here, once its row is saved.
 7. Outside the lock: the act's own last step, if it has one, then answer.
 
 A refusal before the change saves nothing and is not remembered, so the
@@ -27,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, cast
 
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.long_work import Work
 from lamplighter.core.link import (
     ChallengeAsk,
     Challenges,
@@ -35,7 +42,15 @@ from lamplighter.core.link import (
     level_of,
     request_hash,
 )
-from lamplighter.ports import ActChange, ActStore, Failure, SavedAct, owner_wire
+from lamplighter.ports import (
+    ActChange,
+    ActStore,
+    Failure,
+    IdSource,
+    OperationStart,
+    SavedAct,
+    owner_wire,
+)
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.inbound import SavedProof
 from lamplighter.ports.json_value import JsonObject, JsonValue
@@ -46,6 +61,7 @@ from lamplighter.ports.owner_records import (
     Confirm,
     ConfirmLevel,
     MarkedText,
+    Operation,
     PresenceProof,
     StrongReason,
 )
@@ -105,7 +121,37 @@ class SavedRefusal:
     refusal: Refusal
 
 
-type Way = Saved | Written | SavedRefusal
+@dataclass(frozen=True)
+class Started:
+    """Long work: its row saved `running` with the act, then its task started.
+
+    The runner makes the work's id, and saves its row with `change`, the
+    rest of what the act saves. The act's result is the work as it starts,
+    which every call that starts long work gives as `operation`. `work`
+    runs in its own task once the save is made.
+    """
+
+    work: Work
+    change: ActChange = field(default_factory=ActChange)
+
+
+type Way = Saved | Written | SavedRefusal | Started
+
+
+@dataclass(frozen=True)
+class Unchanged:
+    """An act whose end state already holds, so it changes nothing.
+
+    The runner saves only the request, with `result`, built with `at_pos`
+    0. It checks no shown mark and asks for no yes: a change of nothing is
+    not one a client could have missed or refused. A repeat after a kill
+    that finds its first try's change made gives this, whatever level the
+    act takes, so it gets the answer, not a challenge that died with the
+    process. `session_id` names the session the act is about.
+    """
+
+    result: object
+    session_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,7 +181,28 @@ class Plan:
 # An act's handler: the context, the params read into the call's record by
 # the gates, and the name the client gave in `link.hello`, give a plan, a
 # refusal, or a store's failure.
-type ActHandler = Callable[[LinkContext, Any, str], Awaitable[Plan | Refusal | Failure]]
+type ActHandler = Callable[
+    [LinkContext, Any, str], Awaitable[Plan | Unchanged | Refusal | Failure]
+]
+
+
+@dataclass(frozen=True)
+class Prepared:
+    """An act with a slow step before the lock, such as a check over the network.
+
+    `prepare` takes what a handler takes and runs before the act's lock is
+    taken, since the lock is never held while waiting on the network or a
+    slow program. It gives the handler to run under the lock, holding what
+    it found, or a refusal or a store's failure, which ends the act with
+    nothing saved. It must change nothing: it runs only while the request
+    id is not saved, and what it found is thrown away when a repeat of the
+    same request is saved while it runs.
+    """
+
+    prepare: Callable[
+        [LinkContext, Any, str], Awaitable[ActHandler | Refusal | Failure]
+    ]
+
 
 # A step after the save and outside the lock. It takes the params and the
 # answer, and gives the answer the client gets.
@@ -148,11 +215,15 @@ type AfterSave = Callable[
 class ActRow:
     """One act's row in a capability's table.
 
-    `after_save` runs after the save, outside the lock, and gives the
-    answer. `on_repeat` answers a repeat in place of the saved result.
+    `handler` gives the plan, or is `Prepared` for an act with a slow step
+    before the lock. `after_save` runs after the save, outside the lock,
+    and gives the answer. It runs after a saved refusal too, given the
+    refusal's wire form under `refusal`, and what it gives is dropped: the
+    client gets the saved refusal. `on_repeat` answers a repeat in place
+    of the saved result.
     """
 
-    handler: ActHandler
+    handler: ActHandler | Prepared
     after_save: AfterSave | None = None
     on_repeat: AfterSave | None = None
 
@@ -176,6 +247,7 @@ class RunnerParts:
     log that raises the feed's flag. `lock` is the act lock, which the
     service's own notices take too, since they write the same store. It is
     never held while waiting for a lane, a model, the network or a client.
+    `ids` makes the id of each piece of long work.
     """
 
     acts: ActStore
@@ -185,6 +257,7 @@ class RunnerParts:
     reading: Callable[[], bool]
     saved: Callable[[], None]
     lock: asyncio.Lock
+    ids: IdSource
 
 
 class ActRunner:
@@ -214,10 +287,17 @@ class ActRunner:
         row = self._rows[call]
         asked = cast(_ActParams, params)
         args_hash = request_hash(call, owner_wire.to_wire(params))
+        handler = await self._handler(call, row, asked, client)
+        if isinstance(handler, SavedAct):
+            return await self._repeat(row, params, handler, args_hash)
+        if isinstance(handler, Refusal | Failure):
+            return handler
         async with self._parts.lock:
-            outcome = await self._under_lock(call, row, asked, client, args_hash)
+            outcome = await self._under_lock(call, handler, asked, client, args_hash)
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
+        if isinstance(outcome, _RefusalSaved):
+            return await self._after_refusal_saved(row, params, outcome.refusal)
         if not isinstance(outcome, _Answered):
             return outcome
         if row.after_save is None:
@@ -228,22 +308,61 @@ class ActRunner:
             return dataclasses.replace(after, effect="done")
         return after
 
+    async def _after_refusal_saved(
+        self, row: ActRow, params: object, told: Refusal
+    ) -> Refusal:
+        # A saved refusal saved a change too, such as a message kept at the
+        # day's cap, so the last step runs for it as well, as for a result.
+        # The client gets the saved refusal whatever the step gives back.
+        if row.after_save is not None:
+            wire = owner_wire.to_wire(told)
+            await row.after_save(self._context, params, {"refusal": wire})
+        return told
+
+    async def _handler(
+        self, call: str, row: ActRow, asked: _ActParams, client: str
+    ) -> ActHandler | SavedAct | Refusal | Failure:
+        # The handler to run under the lock: the row's own, or the one its
+        # slow step gives. A step is not run for an act saved before, or
+        # one safe mode refuses, as it would be thrown away.
+        if not isinstance(row.handler, Prepared):
+            return row.handler
+        found = await self._parts.acts.find(asked.request_id)
+        if found is not None:
+            return found
+        refused = self._state_refusal(call)
+        if refused is not None:
+            return refused
+        return await row.handler.prepare(self._context, asked, client)
+
     async def _under_lock(
-        self, call: str, row: ActRow, asked: _ActParams, client: str, args_hash: str
-    ) -> "SavedAct | _Answered | Refusal | Failure":
+        self,
+        call: str,
+        handler: ActHandler,
+        asked: _ActParams,
+        client: str,
+        args_hash: str,
+    ) -> "SavedAct | _Answered | _RefusalSaved | Refusal | Failure":
         # The act saved under this request id before, or this act done now.
         found = await self._parts.acts.find(asked.request_id)
         if found is not None:
             return found
-        return await self._first_time(call, row, asked, client, args_hash)
+        return await self._first_time(call, handler, asked, client, args_hash)
 
     async def _first_time(
-        self, call: str, row: ActRow, asked: _ActParams, client: str, args_hash: str
-    ) -> "_Answered | Refusal | Failure":
+        self,
+        call: str,
+        handler: ActHandler,
+        asked: _ActParams,
+        client: str,
+        args_hash: str,
+    ) -> "_Answered | _RefusalSaved | Refusal | Failure":
         refused = self._state_refusal(call)
         if refused is not None:
             return refused
-        plan = await row.handler(self._context, asked, client)
+        plan = await handler(self._context, asked, client)
+        if isinstance(plan, Unchanged):
+            return await self._unchanged(call, plan, asked, args_hash)
         if not isinstance(plan, Plan):
             return plan
         if plan.shown is not None and plan.shown != plan.state:
@@ -253,8 +372,33 @@ class ActRunner:
         proof = self._confirmed(call, asked.confirm, plan, args_hash)
         if isinstance(proof, Refusal):
             return proof
-        act = _Unsaved(asked.request_id, call, args_hash, proof, plan.session_id)
+        act = _Unsaved(
+            asked.request_id,
+            call,
+            args_hash,
+            proof,
+            plan.session_id,
+            _asked_with(asked),
+        )
         return await self._change(plan.way, act)
+
+    async def _unchanged(
+        self, call: str, plan: Unchanged, asked: _ActParams, args_hash: str
+    ) -> "_Answered | Failure":
+        # Nothing changed, so no mark moved and the feed has nothing new.
+        act = _Unsaved(
+            asked.request_id,
+            call,
+            args_hash,
+            None,
+            plan.session_id,
+            _asked_with(asked),
+        )
+        saved = _without_pos(plan.result)
+        pos = await self._parts.acts.note(act.saved({"result": saved}, self._now()))
+        if isinstance(pos, Failure):
+            return pos
+        return _Answered({**saved, "at_pos": pos})
 
     def _state_refusal(self, call: str) -> Refusal | None:
         # Only acts that would run work now are refused; a message is kept.
@@ -317,7 +461,7 @@ class ActRunner:
 
     async def _change(
         self, way: Way, act: "_Unsaved"
-    ) -> "_Answered | Refusal | Failure":
+    ) -> "_Answered | _RefusalSaved | Refusal | Failure":
         acts = self._parts.acts
         match way:
             case Saved(change=change, result=result, clash=clash):
@@ -325,12 +469,13 @@ class ActRunner:
                 pos = await acts.save(act.saved({"result": saved}, self._now()), change)
                 if isinstance(pos, Failure):
                     return _clash_or(pos, clash)
-                self._parts.saved()
+                self._changed()
                 return _Answered({**saved, "at_pos": pos})
             case Written(write=write):
                 result = await write()
                 if isinstance(result, Refusal | Failure):
                     return result
+                self._context.signals.every_collection_changed()
                 saved = _without_pos(result)
                 pos = await acts.note(act.saved({"result": saved}, self._now()))
                 if isinstance(pos, Failure):
@@ -338,14 +483,50 @@ class ActRunner:
                     # changed". Its repeat writes the same end state again.
                     return dataclasses.replace(pos, effect="done")
                 return _Answered({**saved, "at_pos": pos})
+            case Started(work=work, change=change):
+                return await self._started(work, change, act)
             case SavedRefusal(change=change, refusal=told):
                 told = dataclasses.replace(told, effect="done")
                 wire = owner_wire.to_wire(told)
                 pos = await acts.save(act.saved({"refusal": wire}, self._now()), change)
                 if isinstance(pos, Failure):
                     return pos
-                self._parts.saved()
-                return told
+                self._changed()
+                return _RefusalSaved(told)
+
+    async def _started(
+        self, work: Work, change: ActChange, act: "_Unsaved"
+    ) -> "_Answered | Failure":
+        now = self._now()
+        start = OperationStart(
+            operation_id=self._parts.ids.new_id(),
+            started_by=act.call,
+            started_at=now,
+            params=act.params,
+            session_id=act.session_id,
+        )
+        operation = Operation(
+            id=start.operation_id,
+            started_by=start.started_by,
+            state="running",
+            started_at=start.started_at,
+        )
+        saved = {"operation": owner_wire.to_wire(operation)}
+        with_row = dataclasses.replace(change, operations=(*change.operations, start))
+        pos = await self._parts.acts.save(act.saved({"result": saved}, now), with_row)
+        if isinstance(pos, Failure):
+            return pos
+        # Started before the lock is let go, so a cancel that follows this
+        # act always finds the task.
+        self._context.operations.start(start.operation_id, work)
+        self._changed()
+        return _Answered({**saved, "at_pos": pos})
+
+    def _changed(self) -> None:
+        # The store saved the change: the feed reads its events, and any
+        # collection's mark may have moved with it.
+        self._parts.saved()
+        self._context.signals.every_collection_changed()
 
     async def _repeat(
         self, row: ActRow, params: object, found: SavedAct, args_hash: str
@@ -378,12 +559,18 @@ class _Answered:
 
 
 @dataclass(frozen=True)
+class _RefusalSaved:
+    refusal: Refusal
+
+
+@dataclass(frozen=True)
 class _Unsaved:
     request_id: str
     call: str
     args_hash: str
     proof: SavedProof | None
     session_id: str | None
+    params: JsonObject
 
     def saved(self, result: JsonValue, at: str) -> SavedAct:
         return SavedAct(
@@ -410,6 +597,16 @@ def _proof_of(challenge: Challenge, confirm: Confirm) -> SavedProof | None | Ref
     if not isinstance(proof, PresenceProof) or proof.kind not in challenge.accepts:
         return refusal("proof_refused", "That proof is not one this service takes.")
     return SavedProof(kind="presence", by=proof.by)
+
+
+def _asked_with(asked: _ActParams) -> JsonObject:
+    # What the act was asked to do, as long work's row keeps it: without
+    # the request id, which the act's own row keeps, and without the
+    # confirmation, whose proof is the act's.
+    wire = owner_wire.to_wire(asked)
+    wire.pop("request_id", None)
+    wire.pop("confirm", None)
+    return wire
 
 
 def _without_pos(result: object) -> dict[str, JsonValue]:

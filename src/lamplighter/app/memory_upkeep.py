@@ -11,19 +11,19 @@ from datetime import timedelta
 from lamplighter.app.memory_parts import (
     MemoryParts,
     answer,
-    by_id,
     item_line,
     shown_lines,
     write_change,
 )
+from lamplighter.app.memory_writes import retired_by_yes
 from lamplighter.core import (
+    HELD_DAYS,
     approved,
     confirmed,
     escaped,
     expired,
     forgotten,
     normal,
-    reaches_as_far,
     refused,
     retired,
     unfinished_moves,
@@ -37,8 +37,6 @@ from lamplighter.ports import (
     utc_text,
 )
 
-# How long a held item waits for your answer before it is refused.
-HELD_DAYS = 30
 # The most items one upkeep asks about, so it stays short.
 MOST_UPKEEP = 20
 
@@ -136,7 +134,7 @@ async def _ask_about(
 ) -> bool:
     for line in await shown_lines(parts, item, items):
         parts.say(line)
-    named = _to_retire(item, items)
+    named = retired_by_yes(item, items)
     if named is not None:
         parts.say(f"Yes also retires {named.id}: {escaped(named.text)}")
     said = answer(parts, "Approve? yes / no / skip ")
@@ -152,18 +150,6 @@ async def _ask_about(
         after = retired(named, item.id, parts.now())
         return await write_change(parts, named, after, "review")
     return True
-
-
-def _to_retire(item: MemoryItem, items: Sequence[MemoryItem]) -> MemoryItem | None:
-    """Give the item a yes to `item` retires: the one it names, if still waiting.
-
-    One already out of use is left, and so is a shared one named by a
-    private item, as the gate and `check` leave it.
-    """
-    named = by_id(items, item.replaces or "")
-    if named is None or named.status not in ("active", "quarantined"):
-        return None
-    return named if reaches_as_far(item.private, named.private) else None
 
 
 async def _read_again(parts: MemoryParts) -> tuple[MemoryItem, ...] | None:
