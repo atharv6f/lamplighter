@@ -9,6 +9,11 @@ from lamplighter.core.link.as_sent import (
     session_as_sent,
     waiting_as_sent,
 )
+from lamplighter.core.link.attention import (
+    attention_mark,
+    attention_of,
+    question_entry,
+)
 from lamplighter.core.link.challenges import ChallengeAsk, Challenges
 from lamplighter.core.link.confirm_level import (
     Difference,
@@ -20,6 +25,13 @@ from lamplighter.core.link.confirm_level import (
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.operations import (
+    ENDED_SHOWN,
+    error_of,
+    operation_of,
+    operations_listed,
+    operations_mark,
+)
 from lamplighter.core.link.project_message import is_waiting, waiting_message
 from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
@@ -36,6 +48,7 @@ from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
 
 __all__ = [
+    "ENDED_SHOWN",
     "LEVELS",
     "SIDE_LOG_TYPES",
     "ChallengeAsk",
@@ -51,7 +64,10 @@ __all__ = [
     "SessionFold",
     "StateFacts",
     "as_sent",
+    "attention_mark",
+    "attention_of",
     "built",
+    "error_of",
     "fold",
     "is_waiting",
     "notice_of",
@@ -61,8 +77,12 @@ __all__ = [
     "marked",
     "new_fold",
     "now_of",
+    "operation_of",
+    "operations_listed",
+    "operations_mark",
     "outside_of",
     "question_as_sent",
+    "question_entry",
     "request_hash",
     "session_as_sent",
     "session_state",
