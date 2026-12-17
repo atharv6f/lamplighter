@@ -136,8 +136,12 @@ def trial_program(clone: Path, settings: Path) -> list[str]:
 
 
 def phoenix_program(clone: Path) -> list[str]:
-    """Give Phoenix's arguments: its start script in the clone."""
-    return ["/bin/sh", str(clone / "scripts" / "phoenix" / "start.sh")]
+    """Give Phoenix's arguments: the clone's `lamplighter traces viewer`.
+
+    It starts the clone's start script on the port in force, read from
+    the clone's `lamplighter.toml` and your owner file at each start.
+    """
+    return [str(clone / ".venv" / "bin" / "lamplighter"), "traces", "viewer"]
 
 
 def model_program(clone: Path, settings: Path, name: str, weights: Path) -> list[str]:
