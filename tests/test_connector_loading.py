@@ -451,6 +451,9 @@ class KilledAtFirstResult:
     async def head(self) -> int | Failure:
         return await self.inner.head()
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        return await self.inner.session_of_run(run_id)
+
 
 def test_a_load_cut_off_by_a_kill_is_answered_once_on_the_next_start() -> None:
     async def scenario() -> None:
