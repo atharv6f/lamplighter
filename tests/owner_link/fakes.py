@@ -9,10 +9,12 @@ one line here. The fake lists a capability once every call has one.
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
+from tests.owner_link.fake_jobs import jobs_calls
+
 if TYPE_CHECKING:
     # Only for the type: the fake imports this list.
     from tests.owner_link.fake import FakeService, Handler
 
 type FakeCalls = Callable[["FakeService"], Mapping[str, "Handler"]]
 
-FAKE_CALLS: tuple[FakeCalls, ...] = ()
+FAKE_CALLS: tuple[FakeCalls, ...] = (jobs_calls,)
