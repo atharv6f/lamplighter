@@ -26,7 +26,7 @@ from lamplighter.app.link.settings import settings_get, settings_mark
 from lamplighter.app.owner import Owner
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import Failure, SavedAct
-from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     Confirm,
@@ -192,7 +192,7 @@ def test_your_settings_are_given_with_the_trace_port_in_force(bench: Make) -> No
     assert (settings.notices_to_phone, settings.day_follows_zone) == (True, False)
     # No port of yours: the settings file's.
     assert (settings.trace_port, settings.trace_viewer_up) == (6006, True)
-    assert found.rev == settings_mark(YOURS)
+    assert found.rev == settings_mark(YOURS, None)
 
 
 def test_the_settings_collection_s_mark_is_the_one_settings_get_gives(
@@ -212,7 +212,7 @@ def test_with_traces_off_this_mac_there_is_no_trace_port(bench: Make) -> None:
 
 def test_the_mark_moves_with_every_setting() -> None:
     marks = {
-        settings_mark(owner)
+        settings_mark(owner, None)
         for owner in (
             YOURS,
             Owner(zone="Asia/Tokyo", default_mode="ask"),
@@ -223,6 +223,51 @@ def test_the_mark_moves_with_every_setting() -> None:
         )
     }
     assert len(marks) == 6
+
+
+@pytest.mark.parametrize(
+    "versions",
+    [
+        {"draft": {"policy": {"approval_minutes": 45}, "instructions": None}},
+        {"draft": {"policy": {}, "instructions": "Be brief."}},
+        {"draft": {"policy": {}, "instructions": None}, "in_use": "a" * 64},
+        {"draft": {"problem": "The settings file does not read."}},
+    ],
+)
+def test_the_mark_moves_with_what_the_page_shows_of_your_versions(
+    bench: Make, versions: JsonValue
+) -> None:
+    made = bench()
+    made.kept.versions = {"draft": {"policy": {}, "instructions": None}}
+    before = made.get().rev
+    made.kept.versions = versions
+    assert made.get().rev != before
+    assert made.get().rev == settings_mark(YOURS, versions)
+
+
+def test_a_change_from_a_page_whose_draft_moved_since_is_refused(
+    bench: Make,
+) -> None:
+    made = bench()
+    old = made.get().rev
+    made.kept.versions = {"draft": {"policy": {}, "instructions": "Be brief."}}
+    _refused(made.set(rev=old, notices_to_phone=False), "changed_since_shown")
+    assert made.kept.written == []
+
+
+def test_versions_that_do_not_read_are_a_failure_of_every_settings_call(
+    bench: Make,
+) -> None:
+    made = bench()
+    made.kept.versions_fail = Failure(
+        kind="unavailable", effect="none", message="made up", source="test"
+    )
+    context = dataclasses.replace(made.context, marks=MARKS)
+    assert run(settings_get(context, SettingsGetParams())) == made.kept.versions_fail
+    assert run(marks_of(context, ["settings"])) == made.kept.versions_fail
+    found = made.set(rev="any", zone="Asia/Tokyo")
+    assert found == made.kept.versions_fail
+    assert made.kept.written == []
 
 
 # Changing them.

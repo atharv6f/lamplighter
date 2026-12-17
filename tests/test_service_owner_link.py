@@ -16,6 +16,8 @@ from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
+from lamplighter.app.link.settings import settings_mark
+from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
     EXIT_STORE,
@@ -65,6 +67,7 @@ from tests.service_kit import (
     until_in_time,
 )
 from tests.test_safe_mode import safe_start
+from tests.test_trace_commands import settings
 
 
 async def _status(client: OwnerSocketClient) -> StatusGetReturns:
@@ -639,6 +642,8 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert sources.folder == made.folder
     assert sources.config == made.config
     assert sources.code_revision == REVISION
+    assert sources.configs is parts.configs
+    assert sources.rollout is parts.rollout
     running = sources.service
     assert isinstance(running, RunningService)
     assert running.parts is parts
@@ -669,3 +674,33 @@ def test_a_service_with_no_wiring_gives_its_handlers_no_parts(
         assert asyncio.run(scene()) == 0
     [context] = contexts
     assert context.own.find(_MadeUpParts) is None
+
+
+def test_the_settings_mark_shows_the_draft_of_the_settings_file_the_service_read(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offered() -> tuple[str, ...]:
+        return ("link", "settings")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+    made = served(short_tmp)
+    settings_file = Path(settings(short_tmp))
+    parts = dataclasses.replace(made.parts, wiring=LinkWiring(settings_file, ()))
+
+    async def scene() -> tuple[object, int]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        read = await client.read("settings.get", {})
+        await client.close()
+        stop_politely()
+        return read, await ended(running)
+
+    read, code = asyncio.run(scene())
+    assert code == 0
+    assert isinstance(read, dict), read
+    versions = asyncio.run(versions_shown(settings_file, parts.rollout))
+    assert not isinstance(versions, Failure), versions
+    owner = read_owner(made.folder)
+    assert not isinstance(owner, Failure), owner
+    assert read["rev"] == settings_mark(owner, versions)
+    assert read["rev"] != settings_mark(owner, None)
