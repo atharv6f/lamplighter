@@ -28,6 +28,9 @@ struct AskFacts {
 struct AskCardView: View {
     let card: QuestionCard
     let facts: AskFacts
+    /// The views of the bodies whose parts the card was made with, drawn
+    /// under the tool and its arguments.
+    var bodies: [CardField: AnyView] = [:]
     /// Which answer was pressed last, so only its button shows the act on
     /// its way.
     @State private var pressedYes: Bool?
@@ -88,7 +91,8 @@ struct AskCardView: View {
         }
     }
 
-    /// The tool, then each argument's name and its value whole or to its cut.
+    /// The tool, then each argument's name and its value whole or to its cut,
+    /// then the body of each field the question carries.
     private var exactBox: some View {
         ExactBox {
             RecordTextView(RecordText(question.tool, look: .mono), role: .exactName)
@@ -103,6 +107,9 @@ struct AskCardView: View {
                         }
                     }
                 }
+            }
+            ForEach(CardField.allCases.filter { bodies[$0] != nil }, id: \.self) { field in
+                bodies[field]
             }
         }
     }
