@@ -20,6 +20,7 @@ from collections.abc import Iterator, Sequence
 
 import pytest
 
+from lamplighter.app.job_ticker import run_limits
 from lamplighter.core.button_answers import TYPED_NOTICE
 from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
 from lamplighter.core.policy import MODE_READ_ONLY
@@ -37,6 +38,7 @@ from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, of, problems
 from tests.real_folder import snapshot
+from tests.service_table.jobs_by_link import JobsAtEnd
 from tests.service_table.scenarios import (
     CODING,
     JOB_ON_TIME,
@@ -85,6 +87,12 @@ def wrong_in(world: ServiceWorld) -> list[str]:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
+    app_jobs, jobs_app = world.scenario.app_jobs, world.jobs_app
+    if app_jobs is not None and jobs_app is not None:
+        end = JobsAtEnd(
+            world.store, run_limits(world.config), jobs_app, saved.occurrences
+        )
+        apps += jobs_app.wrong + app_jobs.wrong(end)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
@@ -511,7 +519,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "acts.note": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",

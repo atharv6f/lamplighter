@@ -12,7 +12,8 @@ by its page that runs one time and skips the next, a private job
 refused and its notice read at a terminal, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
 its own limit, and a notice with a copy for the phone, while serving and
-in safe mode.
+in safe mode. In the app, a job is paused and resumed, a job's time is
+skipped and a run by hand sent twice, and a job is saved from its draft.
 """
 
 import dataclasses
@@ -45,6 +46,14 @@ from tests.folder_scenarios import write
 from tests.kill_kit import HARNESS_NOTE, answers, last_said
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
+from tests.service_table.jobs_by_link import (
+    DRAFT_SAVED,
+    LATE_JOB,
+    PAUSED_AND_RESUMED,
+    SKIPPED_AND_RUN_BY_HAND,
+    SKIPPED_JOB,
+    AppJobs,
+)
 from tests.summary_log import log_lines, texts_from
 
 type Asked = Callable[[ModelRequest], bool]
@@ -147,7 +156,8 @@ class ServiceScenario:
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
     check or the wake test the jobs file names, if any, and `pages` the made-up pages
-    `web_fetch` gives, by address, beside the other tools.
+    `web_fetch` gives, by address, beside the other tools. `app_jobs` are
+    your jobs changed in the app, at the owner link, if any.
     """
 
     name: str
@@ -175,6 +185,7 @@ class ServiceScenario:
     undoes: bool = False
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    app_jobs: AppJobs | None = None
 
     @property
     def stops(self) -> int:
@@ -672,6 +683,41 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+# A job paused in the app, then resumed with the hash the app shows of it.
+# Its time is late in the day, so no run of it comes meanwhile.
+PAUSED_IN_THE_APP = ServiceScenario(
+    name="a job paused and then resumed in the app",
+    action_class=None,
+    said=(),
+    choose=_job_or_hi,
+    jobs=LATE_JOB,
+    app_jobs=PAUSED_AND_RESUMED,
+    reaches=frozenset({"acts.note"}),
+)
+
+# You skip the job's next time and press Run now, which the app sends
+# twice. The message after the skipped time keeps the world going past it.
+SKIPPED_IN_THE_APP = ServiceScenario(
+    name="a job's time skipped, and a run by hand sent twice, in the app",
+    action_class=None,
+    said=(Said("Hi.", after_s=7_200.0),),
+    choose=_job_or_hi,
+    jobs=SKIPPED_JOB,
+    app_jobs=SKIPPED_AND_RUN_BY_HAND,
+)
+
+# A drafted job waits, and you save it in the app. The jobs file has no
+# job yet, in the draft's zone.
+SAVED_FROM_A_DRAFT = ServiceScenario(
+    name="a job saved in the app from its draft",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    jobs='v = 1\nzone = "UTC"\n',
+    app_jobs=DRAFT_SAVED,
+    reaches=frozenset({"acts.note"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -693,4 +739,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    PAUSED_IN_THE_APP,
+    SKIPPED_IN_THE_APP,
+    SAVED_FROM_A_DRAFT,
 )

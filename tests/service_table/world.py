@@ -46,6 +46,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import (
     FakeCheck,
     FakeExecutor,
+    FileLedger,
     HeldCheck,
     JobProposals,
     MadeUpWorld,
@@ -82,6 +83,10 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
+from lamplighter.app.link.bench_book import BenchBook
+from lamplighter.app.link.own_parts import LinkWiring, OwnParts
+from lamplighter.app.link.wire_checks import wire_checks
+from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
@@ -172,12 +177,14 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
+from tests.service_table.jobs_by_link import put_draft
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     CheckFile,
     ServiceScenario,
     your_texts,
 )
+from tests.service_table.scripted_jobs import JobsInApp, change_jobs
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_terminal import (
@@ -250,7 +257,8 @@ class ServiceWorld:
     `spun` says the last process was ended for making port calls with no
     time passing, without end. `copies` are the copies of your made-up
     repository, which outlive every process as the disk would, when the
-    scenario's settings have a `[code]` table.
+    scenario's settings have a `[code]` table. `jobs_app` is you changing
+    your jobs in the app, when the scenario has you do so.
     """
 
     root: Path
@@ -280,6 +288,7 @@ class ServiceWorld:
     fetched: list[str] = field(default_factory=list[str])
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
+    jobs_app: JobsInApp | None = None
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -289,6 +298,11 @@ class ServiceWorld:
     def store(self) -> Path:
         """Give the store's folder."""
         return Path(self.config.store.dir)
+
+    @property
+    def book(self) -> Path:
+        """Give the bench's book, where a check's measures are kept."""
+        return self.root / "bench" / "ledger.jsonl"
 
     def now(self) -> datetime:
         """Give the time of day on the world's clock."""
@@ -361,7 +375,8 @@ def is_done(world: ServiceWorld) -> bool:
     confirms it only after it has acted on it. A job's run is done once its
     row is in an end state, and an undo you want once one has ended: you
     want one once a reply has shown you its undo line. With an app at the
-    owner link, a row on the Mac is done once the app said it showed it.
+    owner link, a row on the Mac is done once the app said it showed it,
+    and your jobs are changed once the service answered each act.
     """
     saved = world.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -372,6 +387,8 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    jobs_app = world.jobs_app
+    changed = jobs_app is None or jobs_app.finished
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -384,6 +401,7 @@ def is_done(world: ServiceWorld) -> bool:
         and undone
         and shown
         and worked
+        and changed
         and nothing_left(saved)
     )
 
@@ -412,11 +430,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
-    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
-    if scenario.asks_long_work:
-        world.asker = WorkAsker()
-    if scenario.tightens_mode:
-        world.changer = ModeChanger()
+    _in_the_app(world, scenario)
     if scenario.at_terminal:
         world.terminal = TerminalYou(
             lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
@@ -426,6 +440,21 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _in_the_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # You at the owner link, in each app and act the scenario has, and the
+    # draft you save there waiting in the store.
+    world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
+    if scenario.asks_long_work:
+        world.asker = WorkAsker()
+    if scenario.tightens_mode:
+        world.changer = ModeChanger()
+    app_jobs = scenario.app_jobs
+    if app_jobs is not None:
+        world.jobs_app = app_jobs.you()
+        if app_jobs.draft_waiting:
+            put_draft(world.store, world.book, run_limits(world.config))
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -626,6 +655,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.jobs_app is not None:
+        added += ("jobs", "job_edit")
     if not added:
         yield
         return
@@ -1006,7 +1037,18 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        wiring=_jobs_wiring(world),
     )
+
+
+def _jobs_wiring(world: ServiceWorld) -> LinkWiring | None:
+    # The jobs' and the checks' parts, when you change your jobs in the app.
+    # Other scenarios keep the service with no wiring, as they use no part.
+    if world.jobs_app is None:
+        return None
+    book = BenchBook(FileLedger(world.book))
+    settings = world.root / "settings.toml"
+    return LinkWiring(settings, (wire_jobs, wire_checks), built=OwnParts((book,)))
 
 
 # What every tests run in a copy gives.
@@ -1083,7 +1125,11 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
-    return (*at_terminal, *apps, *asking, *changing)
+    jobs_app = world.jobs_app
+    jobs: tuple[_Use, ...] = (
+        () if jobs_app is None else (partial(change_jobs, owner_link, jobs_app),)
+    )
+    return (*at_terminal, *apps, *asking, *changing, *jobs)
 
 
 class _YouAtTheSocket(SocketTerminals):
