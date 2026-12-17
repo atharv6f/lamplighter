@@ -1,6 +1,6 @@
-"""The capability `improvement` on the fake service: the loop at a glance, its settings.
+"""The capability `improvement` on the fake service: the loop, its settings, candidates.
 
-The fake's loop has a config in use, nothing in rollout and no move yet.
+The fake's loop has a config in use, no candidate and no move yet.
 Its settings are held in memory, at what a new settings file ships with,
 and a change of them moves the mark. The fake sends no challenge, so a
 change is done at once.
@@ -12,7 +12,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
+    CandidateGetParams,
+    CandidateListParams,
+    CandidateListReturns,
     ImprovementGetParams,
     ImprovementGetReturns,
     ImprovementSetParams,
@@ -48,9 +52,11 @@ def improvement_calls(service: "FakeService") -> Mapping[str, "Handler"]:
     )
     held = _Loop(limits, WaitRule(on=False, after_promotions=10, hours=48, streak=0))
 
+    def mark() -> str:
+        return hashlib.sha256(repr(held).encode("utf-8")).hexdigest()
+
     async def get(params: ImprovementGetParams) -> ImprovementGetReturns:
         del params
-        rev = hashlib.sha256(repr(held).encode("utf-8")).hexdigest()
         return ImprovementGetReturns(
             active=ACTIVE,
             go_back_to=None,
@@ -58,9 +64,19 @@ def improvement_calls(service: "FakeService") -> Mapping[str, "Handler"]:
             limits=held.limits,
             wait=held.wait,
             moves=(),
-            rev=rev,
+            rev=mark(),
             at_pos=len(service.world.changes),
         )
+
+    async def list_candidates(params: CandidateListParams) -> CandidateListReturns:
+        del params
+        return CandidateListReturns(
+            candidates=(), rev=mark(), at_pos=len(service.world.changes)
+        )
+
+    async def get_candidate(params: CandidateGetParams) -> Refusal:
+        del params
+        return refusal("no_such", "No candidate has that id.")
 
     async def set_loop(params: ImprovementSetParams) -> ImprovementSetReturns:
         given = {
@@ -80,4 +96,9 @@ def improvement_calls(service: "FakeService") -> Mapping[str, "Handler"]:
             service.world.changes.append({"loop_set": True})
         return ImprovementSetReturns(at_pos=len(service.world.changes))
 
-    return {"improvement.get": get, "improvement.set": set_loop}
+    return {
+        "improvement.get": get,
+        "improvement.set": set_loop,
+        "candidate.list": list_candidates,
+        "candidate.get": get_candidate,
+    }
