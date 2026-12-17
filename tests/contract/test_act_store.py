@@ -26,6 +26,7 @@ from lamplighter.adapters.sqlite import (
     export_session,
 )
 from lamplighter.ports import (
+    RUN_END,
     RUN_STARTED,
     ActChange,
     ActStore,
@@ -45,6 +46,7 @@ from lamplighter.ports import (
     Outbound,
     OutboxRow,
     OutboxRowOpen,
+    RunOpen,
     SavedAct,
     SavedProof,
     Secret,
@@ -402,6 +404,31 @@ def test_holds_that_hold_let_the_save_through(world: World) -> None:
     assert side_names(world) == ["Plans"]
 
 
+def run_mark(kind: str, run_id: str) -> NewEvent:
+    return NewEvent(kind, 1, {}, AT, run_id=run_id)
+
+
+def held_open(world: World, run_id: str) -> Failure | int:
+    change = dataclasses.replace(side("Plans"), holds=(RunOpen(SESSION, run_id),))
+    return run(world.acts.save(act(f"req-{len(side_names(world))}"), change))
+
+
+def test_a_run_holds_open_only_while_it_is_its_session_s_newest_and_not_ended(
+    world: World,
+) -> None:
+    # No run yet: nothing is open.
+    assert failure_of(held_open(world, "r1")).detail == {"check": "run_open"}
+    run(world.log.append(SESSION, [run_mark(RUN_STARTED, "r1")], 0))
+    assert not isinstance(held_open(world, "r1"), Failure)
+    # Another run is not the open one.
+    assert failure_of(held_open(world, "r2")).detail == {"check": "run_open"}
+    run(world.log.append(SESSION, [run_mark(RUN_END, "r1")], 1))
+    assert failure_of(held_open(world, "r1")).detail == {"check": "run_open"}
+    run(world.log.append(SESSION, [run_mark(RUN_STARTED, "r2")], 2))
+    assert not isinstance(held_open(world, "r2"), Failure)
+    assert side_names(world) == ["Plans", "Plans"]
+
+
 def test_a_part_that_fails_late_leaves_nothing_of_the_change(world: World) -> None:
     saved(world, None, ActChange(enqueue=(notice(1, "First words."),)))
     clash = ActChange(
@@ -508,6 +535,7 @@ BROKEN_CHANGES = {
         holds=(LogUnchanged("has space", 0),)
     ),
     "a hold on a bad out id": ActChange(holds=(OutboxRowOpen("x"),)),
+    "a hold on a run of a bad id": ActChange(holds=(RunOpen(SESSION, "has space"),)),
     "service events with none but the start": ActChange(
         service=ServiceEvents(started=started(), events=())
     ),
