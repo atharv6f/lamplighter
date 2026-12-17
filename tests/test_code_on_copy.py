@@ -25,6 +25,7 @@ from lamplighter.app.code_commands import (
     code_on_copy,
     start_coding,
 )
+from lamplighter.app.link_chat import NOT_PRIVATE as NOT_PRIVATE_SESSION
 from lamplighter.app.main import main
 from lamplighter.app.service import run_service
 from lamplighter.app.service_code_on import (
@@ -56,11 +57,12 @@ from lamplighter.ports import (
 from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed_in_copy
-from tests.service_kit import ended, served, stop_politely, until
+from tests.played_service import FRAME_BYTES, write
+from tests.service_kit import ended, served, stop_politely, until, wired_as_main
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import FRAME_BYTES, Played, with_server, write
 from tests.test_code_command import parts_on
 from tests.test_coding_parts import coding_on, runs_started
+from tests.test_link_chat import ScriptedLink, at_terminal, params_of, with_link
 from tests.test_socket_terminal import Served, connect, scene
 from tests.test_store_commands import settings_for
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
@@ -337,19 +339,38 @@ def test_a_code_on_ask_of_another_version_is_refused(short_tmp: Path) -> None:
 
 
 def test_the_command_sends_the_copy_and_the_privacy(short_tmp: Path) -> None:
-    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        assert await played.read(reader) is not None
-
+    link = ScriptedLink()
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
-    played = Played(short_tmp / SOCKET_FILE, answer)
-    parts = parts_on(played.path, keyboard, screen, errs)
+
+    async def scene(path: Path) -> None:
+        parts = parts_on(path, keyboard, screen, errs)
+        coding = asyncio.ensure_future(code_on_copy(ONE, True, parts))
+        keyboard.type(b"Add a discount.\n")
+        await until(lambda: link.calls() == ["code.carry_on"], "carry on")
+        keyboard.close()
+        assert await asyncio.wait_for(coding, WAIT_S) == 0
+
     try:
-        assert asyncio.run(with_server(played, code_on_copy(ONE, True, parts))) == 1
+        with_link(short_tmp, link, scene)
+    finally:
+        keyboard.done()
+    (carried,) = params_of(link, "code.carry_on")
+    assert {key: carried[key] for key in ("workspace", "private", "text")} == {
+        "workspace": ONE,
+        "private": True,
+        "text": "Add a discount.",
+    }
+    assert screen.getvalue().startswith(f"{PRIVATE_LINE}\n> Session ")
+
+
+def test_with_no_service_the_copy_command_is_refused(short_tmp: Path) -> None:
+    keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
+    parts = parts_on(short_tmp / SOCKET_FILE, keyboard, screen, errs)
+    try:
         assert asyncio.run(code_on_copy(ONE, False, parts)) == 1
     finally:
         keyboard.done()
-    assert played.frames == [code_on(private=True)]
-    assert errs.getvalue().endswith(f"{NO_SERVICE}\n")
+    assert errs.getvalue() == f"{NO_SERVICE}\n"
 
 
 async def one_chat(
@@ -368,7 +389,7 @@ async def one_chat(
         return TerminalChannel(session_id, FakeClock(), ids, keyboard.reader, screen)
 
     parts = dataclasses.replace(
-        parts_on(path, keyboard, screen, errs), terminal=terminal
+        parts_on(path, keyboard, screen, errs), terminal=terminal, ids=ids
     )
     try:
         coding = asyncio.ensure_future(start(parts))
@@ -386,8 +407,11 @@ async def one_chat(
 def test_a_new_session_carries_a_copy_on_through_the_running_service(
     short_tmp: Path, tmp_path: Path
 ) -> None:
-    made = coding_on(served(short_tmp, paired=False), tmp_path / "copies").served
+    made = coding_on(
+        wired_as_main(served(short_tmp, paired=False)), tmp_path / "copies"
+    ).served
     path = made.folder / SOCKET_FILE
+    again = at_terminal()
 
     async def play() -> tuple[str, str]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
@@ -395,30 +419,32 @@ def test_a_new_session_carries_a_copy_on_through_the_running_service(
         first = await one_chat(
             path, lambda parts: start_coding("shop", None, False, parts), "first"
         )
-        copy = session_workspace_id(first.splitlines()[0].removeprefix("Session "))
+        copy = session_workspace_id(first.splitlines()[0].removeprefix("> Session "))
         second = await one_chat(
             path, lambda parts: code_on_copy(copy, False, parts), "second"
         )
         # Made private, the first session would mark the copy private for
         # good, and the second with it.
-        first_session = first.splitlines()[0].removeprefix("Session ")
-        assert await private_hello(path, first_session) == {
-            "type": "refused",
-            "text": CODING_NOT_PRIVATE.format(id=first_session),
-        }
+        first_session = first.splitlines()[0].removeprefix("> Session ")
+        try:
+            assert await again.chat(path, first_session, private=True) == 1
+        finally:
+            again.keyboard.done()
+        said = NOT_PRIVATE_SESSION.format(id=first_session)
+        assert again.errors.getvalue() == f"{said}\n"
         stop_politely()
         assert await ended(running) == 0
         return first, second
 
     first, second = asyncio.run(play())
-    session = first.splitlines()[0].removeprefix("Session ")
-    later = second.splitlines()[0].removeprefix("Session ")
+    session = first.splitlines()[0].removeprefix("> Session ")
+    later = second.splitlines()[0].removeprefix("> Session ")
     copy = session_workspace_id(session)
     assert later != session
     # The new session works in the first session's copy, not one of its
     # own, and the fake model counts its calls from one again.
     assert second == (
-        f"Session {later}\n> [model call 1]\n{passed_in_copy('Answer 1.', copy)}\n> "
+        f"> Session {later}\n[model call 1]\n{passed_in_copy('Answer 1.', copy)}\n> "
     )
     started = runs_started(made.folder)
     assert [run.session_id for run in started] == [session, later]
@@ -442,19 +468,6 @@ def test_the_running_service_refuses_the_copy_with_coding_off(
         return answer
 
     assert asyncio.run(play()) == {"type": "refused", "text": NO_CODE_SETTINGS}
-
-
-async def private_hello(path: Path, session: str) -> object:
-    """Ask to carry a session on as private, and give the service's answer."""
-    reader, writer = await asyncio.open_unix_connection(path, limit=FRAME_BYTES)
-    try:
-        hello: Frame = {"v": 1, "type": "hello", "session": session, "private": True}
-        write(writer, hello)
-        await writer.drain()
-        line = await asyncio.wait_for(reader.readline(), WAIT_S)
-    finally:
-        writer.close()
-    return json.loads(line) if line else None
 
 
 async def first_answer(path: Path) -> object:

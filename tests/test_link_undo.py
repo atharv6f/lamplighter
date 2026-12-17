@@ -19,8 +19,8 @@ from lamplighter.app.link_undo import ENDED_EARLY, LEFT_ITEM, NOTHING_UNDONE, UN
 from lamplighter.core.link import marked
 from lamplighter.ports import owner_records as records
 from lamplighter.ports import owner_wire
+from tests.played_service import Frame
 from tests.run_history import SESSION
-from tests.test_chat_attach import Frame
 from tests.test_link_status import HELLOED, refused
 from tests.test_undo_command import Command, command
 

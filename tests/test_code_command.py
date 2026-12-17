@@ -7,6 +7,7 @@ loop, with coding on, and type at a terminal held in memory.
 
 import asyncio
 import io
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,6 @@ from lamplighter.app import main as main_module
 from lamplighter.app.chat import PRIVATE_LINE
 from lamplighter.app.code_commands import (
     NO_SERVICE,
-    NOT_TAKEN,
     CodeParts,
     start_coding,
 )
@@ -26,25 +26,26 @@ from lamplighter.app.main import main
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.service import run_service
 from lamplighter.app.terminal_link import OTHER_VERSION
-from lamplighter.core import NO_CODE_SETTINGS
+from lamplighter.core import MAC_CHANNEL, NO_CODE_SETTINGS
 from lamplighter.ports import (
     JsonValue,
     WorkspaceAsk,
     WorkspaceRequest,
     from_stored,
+    session_id_for,
     session_workspace_id,
 )
+from lamplighter.ports.owner_link import refusal
 from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed_in_copy
 from tests.service_kit import ended, served, stop_politely, until, wired_as_main
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import Played, with_server
 from tests.test_coding_parts import coding_on, runs_started
+from tests.test_link_chat import ScriptedLink, params_of, with_link
 from tests.test_socket_terminal import Served, connect, scene
 from tests.test_store_commands import settings_for
 
-FRAME_BYTES = 1 << 22
 WAIT_S = 5.0
 type Frame = dict[str, JsonValue]
 
@@ -196,9 +197,7 @@ def parts_on(
     def terminal(session_id: str) -> TerminalChannel:
         return TerminalChannel(session_id, clock, ids, keyboard.reader, screen)
 
-    return CodeParts(
-        path, terminal, screen, errors, FRAME_BYTES, lambda question: None, ids
-    )
+    return CodeParts(path, terminal, screen, errors, lambda question: None, ids)
 
 
 def test_with_no_service_the_code_command_is_refused(short_tmp: Path) -> None:
@@ -215,53 +214,56 @@ def test_with_no_service_the_code_command_is_refused(short_tmp: Path) -> None:
 def test_the_command_asks_for_its_base_and_a_private_session(
     short_tmp: Path,
 ) -> None:
-    served_link = Served(short_tmp)
+    link = ScriptedLink()
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
-    parts = parts_on(served_link.path, keyboard, screen, errs)
 
-    async def play() -> None:
+    async def scene(path: Path) -> None:
+        parts = parts_on(path, keyboard, screen, errs)
         coding = asyncio.ensure_future(start_coding("shop", "main", True, parts))
         await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
         keyboard.type(b"Add a discount.\n")
+        await until(lambda: link.calls() == ["code.start"], "start")
         keyboard.close()
         assert await asyncio.wait_for(coding, WAIT_S) == 0
 
     try:
-        scene(served_link, play())
+        with_link(short_tmp, link, scene)
     finally:
         keyboard.done()
-    session = screen.getvalue().splitlines()[0].removeprefix("Session ")
-    assert screen.getvalue() == f"Session {session}\n{PRIVATE_LINE}\n> "
-
-    async def rows() -> None:
-        (first,) = await served_link.pending()
-        assert first.private
-        assert first.workspace == WorkspaceAsk(
-            session_workspace_id(session), request(private=True)
-        )
-
-    asyncio.run(rows())
+    (start,) = params_of(link, "code.start")
+    session = session_id_for(MAC_CHANNEL, str(start["request_id"]))
+    assert {key: start[key] for key in ("repo", "base", "private", "text")} == {
+        "repo": "shop",
+        "base": "main",
+        "private": True,
+        "text": "Add a discount.",
+    }
+    assert screen.getvalue() == f"{PRIVATE_LINE}\n> Session {session}\n"
 
 
-def test_a_service_that_closes_with_no_answer_is_said_to_need_an_update(
+def test_a_start_the_service_refuses_is_said_and_the_next_line_tries_again(
     short_tmp: Path,
 ) -> None:
-    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        # As a service of an older version does with a first frame it does
-        # not know.
-        assert await played.read(reader) is not None
-
+    unknown = refusal("no_such_repo", "No repository named shop is set up.")
+    link = ScriptedLink(answers={"code.start": unknown})
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
-    played = Played(short_tmp / SOCKET_FILE, answer)
-    parts = parts_on(played.path, keyboard, screen, errs)
+
+    async def scene(path: Path) -> None:
+        parts = parts_on(path, keyboard, screen, errs)
+        coding = asyncio.ensure_future(start_coding("shop", None, False, parts))
+        keyboard.type(b"Add a discount.\n")
+        await until(lambda: screen.getvalue().endswith("set up.]\n> "), "refuse")
+        keyboard.type(b"Add it again.\n")
+        await until(lambda: len(link.calls()) == 2, "try again")
+        keyboard.close()
+        assert await asyncio.wait_for(coding, WAIT_S) == 0
+
     try:
-        coding = start_coding("shop", None, False, parts)
-        assert asyncio.run(with_server(played, coding)) == 1
+        with_link(short_tmp, link, scene)
     finally:
         keyboard.done()
-    assert played.frames == [code_ask(base=None)]
-    assert errs.getvalue() == f"{NOT_TAKEN}\n"
-    assert screen.getvalue() == ""
+    assert link.calls() == ["code.start", "code.start"]
+    assert "Session " not in screen.getvalue()
 
 
 def test_main_hands_the_repository_base_and_privacy_to_the_command(
@@ -297,7 +299,9 @@ def test_main_refuses_the_code_command_with_no_service(
 def test_the_code_command_works_in_a_copy_through_the_running_service(
     short_tmp: Path, tmp_path: Path
 ) -> None:
-    made = coding_on(served(short_tmp, paired=False), tmp_path / "copies").served
+    made = coding_on(
+        wired_as_main(served(short_tmp, paired=False)), tmp_path / "copies"
+    ).served
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(made.folder / SOCKET_FILE, keyboard, screen, errs)
 
@@ -319,10 +323,10 @@ def test_the_code_command_works_in_a_copy_through_the_running_service(
         assert asyncio.run(play()) == 0
     finally:
         keyboard.done()
-    session = screen.getvalue().splitlines()[0].removeprefix("Session ")
+    session = screen.getvalue().splitlines()[0].removeprefix("> Session ")
     copy = session_workspace_id(session)
     assert screen.getvalue() == (
-        f"Session {session}\n> [model call 1]\n{passed_in_copy('Answer 1.', copy)}\n> "
+        f"> Session {session}\n[model call 1]\n{passed_in_copy('Answer 1.', copy)}\n> "
     )
     assert errs.getvalue() == ""
     (started,) = runs_started(made.folder)
@@ -361,13 +365,18 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
         keyboard.close()
         assert await asyncio.wait_for(coding, WAIT_S) == 0
         await until(lambda: made.model.begun == 1, "call the model")
-        session = screen.getvalue().splitlines()[0].removeprefix("Session ")
+        session = screen.getvalue().splitlines()[0].removeprefix("> Session ")
         chatting = asyncio.ensure_future(
             chat_over_link(
                 parts.socket,
                 session,
                 False,
-                ChatTalk(terminal(session), later, later_errs, CountingIds("c").new_id),
+                ChatTalk(
+                    partial(terminal, session),
+                    later,
+                    later_errs,
+                    CountingIds("c").new_id,
+                ),
             )
         )
         await until(lambda: made_for == [session], "attach")
@@ -387,7 +396,7 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
     finally:
         keyboard.done()
         again.done()
-    session = screen.getvalue().splitlines()[0].removeprefix("Session ")
+    session = screen.getvalue().splitlines()[0].removeprefix("> Session ")
     copy = session_workspace_id(session)
     assert later.getvalue() == f"{passed_in_copy('Answer 1.', copy)}\n> "
 

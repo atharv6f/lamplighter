@@ -56,15 +56,31 @@ _YES_OR_NO = ("yes", "no")
 class ChatTalk:
     """What the chat talks through.
 
-    `terminal` reads your lines and draws the chat. Only the text of what
-    it reads is sent, so the session it is made for does not matter.
-    `request_id` gives the id of each act.
+    `terminal()` makes what reads your lines and draws the chat, once the
+    service has answered: with none there, a command that needs one ends
+    with no terminal made. Only the text of what it reads is sent, so the
+    session it is made for does not matter. `request_id` gives the id of
+    each act.
     """
 
-    terminal: TerminalChannel
+    terminal: Callable[[], TerminalChannel]
     writer: TextIO
     errors: TextIO
     request_id: Callable[[], str]
+
+
+@dataclass(frozen=True)
+class NewSession:
+    """The act a new session starts with, as your first line is sent.
+
+    `params(text, request_id)` gives the act's params. Every act that
+    starts a session on the Mac names it from its request id, so the chat
+    knows the session before the answer comes.
+    """
+
+    call: str
+    private: bool
+    params: Callable[[str, str], JsonObject]
 
 
 async def chat_over_link(
@@ -76,6 +92,8 @@ async def chat_over_link(
     id is shown then. A session on the phone, a helper's session, or a
     private chat on a session that is not private is refused, with 1.
     """
+    if session_id is None:
+        return await start_over_link(path, _plain(private), talk)
     link = OwnerSocketClient(path)
     try:
         said = await greeted(link)
@@ -83,18 +101,86 @@ async def chat_over_link(
             return None
         if said is not None:
             return _refused(said, talk)
-        session = None if session_id is None else await _session(link, session_id)
+        session = await _session(link, session_id)
         if isinstance(session, str):
             return _refused(session, talk)
-        if session is not None and private and not session.private:
+        if private and not session.private:
             return _refused(NOT_PRIVATE.format(id=session.id), talk)
+        return await _talk(link, session, talk)
+    finally:
+        await link.close()
+
+
+async def start_over_link(path: Path, new: NewSession, talk: ChatTalk) -> int | None:
+    """Talk to a new session that `new` starts with your first line.
+
+    Gives None when no service answers, and 1 when it refuses the chat.
+    """
+    link = OwnerSocketClient(path)
+    try:
+        said = await greeted(link)
+        if isinstance(said, Refusal):
+            return None
+        if said is not None:
+            return _refused(said, talk)
+        return await _talk(link, new, talk)
+    finally:
+        await link.close()
+
+
+async def review_over_link(
+    path: Path,
+    params: Callable[[str], records.CodeReviewParams],
+    talk: ChatTalk,
+) -> int | None:
+    """Start a review, which needs no words of yours, and talk to its session.
+
+    `params(request_id)` gives the review's params. Gives None when no
+    service answers, and 1 when it refuses the review.
+    """
+    link = OwnerSocketClient(path)
+    try:
+        said = await greeted(link)
+        if isinstance(said, Refusal):
+            return None
+        if said is not None:
+            return _refused(said, talk)
+        # The watch opens first, so nothing of the new session is missed.
         watch = await link.watch(None)
         if isinstance(watch, Refusal):
             return _refused(watch.message.text, talk)
-        chat = _LinkChat(link, talk, session, private)
-        return await chat.talk(watch)
+        asked = params(talk.request_id())
+        found = await link.act("code.review", owner_wire.to_wire(asked))
+        if isinstance(found, Refusal):
+            return _refused(found.message.text, talk)
+        started = owner_wire.read_result(records.CodeReviewReturns, found)
+        if not isinstance(started, records.CodeReviewReturns):
+            return _refused(ENDED, talk)
+        talk.writer.write(f"Session {started.session.id}\n")
+        talk.writer.flush()
+        return await _LinkChat(link, talk, started.session).talk(watch)
     finally:
         await link.close()
+
+
+async def _talk(
+    link: OwnerSocketClient, opening: records.Session | NewSession, talk: ChatTalk
+) -> int:
+    watch = await link.watch(None)
+    if isinstance(watch, Refusal):
+        return _refused(watch.message.text, talk)
+    return await _LinkChat(link, talk, opening).talk(watch)
+
+
+def _plain(private: bool) -> NewSession:
+    # A chat's own session, which your first line starts.
+    def params(text: str, request_id: str) -> JsonObject:
+        start = records.SessionStartParams(
+            text=text, private=private, request_id=request_id
+        )
+        return owner_wire.to_wire(start)
+
+    return NewSession("session.start", private, params)
 
 
 async def _session(link: OwnerSocketClient, session_id: str) -> records.Session | str:
@@ -123,14 +209,15 @@ class _LinkChat:
         self,
         link: OwnerSocketClient,
         talk: ChatTalk,
-        session: records.Session | None,
-        private: bool,
+        opening: records.Session | NewSession,
     ) -> None:
         self._link = link
         self._talk = talk
-        self._terminal = talk.terminal
+        self._terminal = talk.terminal()
+        self._opening = opening
+        session = opening if isinstance(opening, records.Session) else None
         self._session = session
-        self._private = private if session is None else session.private
+        self._private = opening.private
         # The session's id is known before its start is answered, so what
         # the watch brings of it is never missed.
         self._own: str | None = None if session is None else session.id
@@ -259,19 +346,7 @@ class _LinkChat:
     async def _send(self, text: str) -> None:
         request_id = self._talk.request_id()
         if self._own is None:
-            self._own = session_id_for(MAC_CHANNEL, request_id)
-            start = records.SessionStartParams(
-                text=text, private=self._private, request_id=request_id
-            )
-            found = await self._act("session.start", owner_wire.to_wire(start))
-            effect = found.effect if isinstance(found, Refusal) else "done"
-            if effect == "done":
-                # A start refused once saved, as at a cap, made the session.
-                self._talk.writer.write(f"Session {self._own}\n")
-                self._talk.writer.flush()
-            elif effect == "none":
-                # Nothing was saved, so the next line starts the session.
-                self._own = None
+            found = await self._start(text, request_id)
         else:
             send = records.SessionSendParams(
                 session=self._own, text=text, request_id=request_id
@@ -281,6 +356,22 @@ class _LinkChat:
             self._said(found)
         elif found.get("kept") is True:
             self._lines([KEPT])
+
+    async def _start(self, text: str, request_id: str) -> JsonObject | Refusal:
+        opening = self._opening
+        # Only a chat that opened with a new session has none yet.
+        assert isinstance(opening, NewSession), opening
+        self._own = session_id_for(MAC_CHANNEL, request_id)
+        found = await self._act(opening.call, opening.params(text, request_id))
+        effect = found.effect if isinstance(found, Refusal) else "done"
+        if effect == "done":
+            # A start refused once saved, as at a cap, made the session.
+            self._talk.writer.write(f"Session {self._own}\n")
+            self._talk.writer.flush()
+        elif effect == "none":
+            # Nothing was saved, so the next line starts the session.
+            self._own = None
+        return found
 
     async def _stop(self) -> None:
         session = self._session

@@ -186,7 +186,6 @@ from lamplighter.app.chat import (
     Tooling,
     chat,
     run_spec,
-    service_frame_bytes,
 )
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
@@ -1129,7 +1128,6 @@ def code_parts(config: Config) -> CodeParts:
         terminal=terminal,
         writer=sys.stdout,
         errors=sys.stderr,
-        frame_bytes=service_frame_bytes(config),
         ask=_terminal_question,
         ids=ids,
     )

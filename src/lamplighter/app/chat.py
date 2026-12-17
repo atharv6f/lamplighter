@@ -295,7 +295,7 @@ def chat(
     # Only the text of your lines goes to the service, so the terminal of
     # a session not yet started needs no id of its own.
     terminal = parts.terminal(session_id or "")
-    talk = ChatTalk(terminal, parts.writer, parts.errors, parts.ids.new_id)
+    talk = ChatTalk(lambda: terminal, parts.writer, parts.errors, parts.ids.new_id)
     attached = asyncio.run(
         chat_over_link(folder / SOCKET_FILE, session_id, private, talk)
     )

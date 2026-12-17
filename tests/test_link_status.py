@@ -21,8 +21,8 @@ from lamplighter.ports.owner_records import (
     StatusGetReturns,
 )
 from tests.owner_link.samples import sample_record
+from tests.played_service import Frame, Played, with_server, write
 from tests.service_kit import ended, served, stop_politely, until
-from tests.test_chat_attach import Frame, Played, with_server, write
 from tests.test_status_of_record import BUSY, SETTINGS
 from tests.test_status_text import FACTS
 

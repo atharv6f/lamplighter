@@ -48,9 +48,9 @@ from scripts.trial.sessions.kills_on_mac import (
 )
 from scripts.trial.socket_client import Line, Talk
 from tests.invariants import OutboxRow, Saved
+from tests.played_service import with_server
 from tests.scaled_clock import WALL, ScaledClock
 from tests.service_table.scripted_terminal import Frame, at_socket
-from tests.test_chat_attach import with_server
 from tests.test_invariants import clean
 from tests.test_job_runs import LIMITS
 from tests.test_link_status import HELLOED, made_up, status_answers

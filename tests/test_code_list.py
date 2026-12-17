@@ -38,6 +38,7 @@ from lamplighter.ports import (
     WorkspaceInfo,
     session_workspace_id,
 )
+from tests.played_service import with_server
 from tests.service_kit import (
     ended,
     sent_starting,
@@ -48,7 +49,6 @@ from tests.service_kit import (
     wired_as_main,
 )
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import with_server
 from tests.test_code_command import parts_on
 from tests.test_code_discard import copies
 from tests.test_coding_parts import coding_on, runs_started

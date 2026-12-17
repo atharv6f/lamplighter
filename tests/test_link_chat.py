@@ -79,7 +79,7 @@ class At:
             self.screen,
         )
         ids = CountingIds("chat")
-        talk = ChatTalk(terminal, self.screen, self.errors, ids.new_id)
+        talk = ChatTalk(lambda: terminal, self.screen, self.errors, ids.new_id)
         return chat_over_link(path, session_id, private, talk)
 
     def shows(self, text: str) -> Callable[[], bool]:

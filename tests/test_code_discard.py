@@ -54,6 +54,7 @@ from lamplighter.ports import (
 from lamplighter.ports import owner_records as records
 from tests.config_kit import put_in_use
 from tests.owner_link.samples import sample_record
+from tests.played_service import Frame, Played, with_server, write
 from tests.service_kit import (
     ended,
     served,
@@ -63,7 +64,6 @@ from tests.service_kit import (
     wired_as_main,
 )
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import Frame, Played, with_server, write
 from tests.test_code_command import parts_on
 from tests.test_code_diff import SavedWorkspace
 from tests.test_coding_build import coded
