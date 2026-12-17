@@ -285,6 +285,10 @@ class SavedKill:
         """Give the head as the real log does."""
         return await self._inner.head()
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        """Give the run's session as the real log does."""
+        return await self._inner.session_of_run(run_id)
+
 
 @dataclass(frozen=True, slots=True)
 class Brain:
