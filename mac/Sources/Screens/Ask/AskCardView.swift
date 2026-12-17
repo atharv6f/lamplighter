@@ -146,16 +146,17 @@ struct AskCardView: View {
                     Phrase(why, .note)
                 }
             }
-            if let after = actAfter(
-                card.answer.state, canTryAgain: card.answer.canTryAgain,
-                proofNotPossible: card.answer.proofNotPossible)
+            if let answer = card.answer,
+                let after = actAfter(
+                    answer.state, canTryAgain: answer.canTryAgain,
+                    proofNotPossible: answer.proofNotPossible)
             {
                 // A refusal's "Try again" is a new press of an answer, and the
                 // answers stand above it. The chat at work is the question's own.
                 ActAfterLines(after, drawing: [.tryAgain, .seeWhatWasSaved]) { offer in
                     switch offer {
-                    case .tryAgain: Task { await card.answer.tryAgain() }
-                    case .seeWhatWasSaved: card.answer.seeWhatWasSaved()
+                    case .tryAgain: Task { await answer.tryAgain() }
+                    case .seeWhatWasSaved: answer.seeWhatWasSaved()
                     case .pressAgain, .openWorkingChat: break
                     }
                 }
@@ -178,7 +179,7 @@ struct AskCardView: View {
                 Task { await card.pressYes() }
             }
         }
-        .disabled(control != .enabled || !card.answer.state.isAtAnEnd)
+        .disabled(control != .enabled || !answerIsAtAnEnd)
     }
 
     private func noButton(_ words: AppWords, control: AnswerControl) -> some View {
@@ -187,11 +188,16 @@ struct AskCardView: View {
             pressedYes = false
             Task { await card.pressNo() }
         }
-        .disabled(control != .enabled || !card.answer.state.isAtAnEnd)
+        .disabled(control != .enabled || !answerIsAtAnEnd)
     }
 
     private func buttonState(yes: Bool) -> ActButtonState {
-        card.answer.state.isAtAnEnd || pressedYes != yes ? .ready : .sending
+        answerIsAtAnEnd || pressedYes != yes ? .ready : .sending
+    }
+
+    /// Whether no answer is on its way. The reader's card has none to send.
+    private var answerIsAtAnEnd: Bool {
+        card.answer?.state.isAtAnEnd ?? true
     }
 }
 
