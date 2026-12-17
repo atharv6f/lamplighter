@@ -125,14 +125,16 @@ WRITES: tuple[Write, ...] = (
     Write("ActStore", "note", "acts"),
     Write("ActStore", "drop_before", "acts"),
     # Long work saves how far it has come and how it ended; a new process
-    # fails the work its last one left running.
+    # fails the work its last one left running; the sweep drops old ended
+    # work.
     Write("OperationStore", "progress", "operations"),
     Write("OperationStore", "end", "operations"),
     Write("OperationStore", "fail_running", "operations"),
+    Write("OperationStore", "drop_ended_before", "operations"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
-    "EventLog": frozenset({"read", "sessions", "tail", "head"}),
+    "EventLog": frozenset({"read", "sessions", "tail", "head", "session_of_run"}),
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of"}),
     "BlobStore": frozenset({"get", "exists"}),
