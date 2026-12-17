@@ -193,7 +193,8 @@ struct HeldMessage: Equatable {
         let id = send.control.result?.message.rawValue ?? "sending:\(send.number)"
         rows.append(
             MessageRow(
-                id: id, text: .typed(RecordText(send.text)), moment: moment, skill: send.skill))
+                id: id, text: .typed(RecordText(send.text)), moment: moment, skill: send.skill,
+                send: send.number))
     }
     return rows
 }

@@ -1,0 +1,199 @@
+// A chat's page: its name and the one note beside it, the menu control, the
+// rows of its timeline with the owner's sends on their way, and the
+// composer, which stops the run while one works. Other areas plug in the
+// head's menu, a side panel, a line above the composer, controls in it, and
+// what they draw of the chat's items. "Chat", "ChatWorking" and
+// "ChatWaiting" are this page in its chat's states.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+import Words
+
+/// A chat's page.
+struct ChatView: View {
+    let context: ScreenContext
+    let parts: [PartLine]
+    @State private var chat: OpenChat
+    @State private var menuOpen = false
+
+    /// The route's view line. A new chat, or a new source, gets a page of
+    /// its own, since its reads and its acts are another's.
+    static let line = ViewLine(route: .chat) { route, parts, context in
+        guard case .chat(let session) = route else { return AnyView(EmptyView()) }
+        return AnyView(
+            ChatView(context: context, parts: parts, session: session)
+                .id(ChatPageKey(source: ObjectIdentifier(context.source), session: session)))
+    }
+
+    init(context: ScreenContext, parts: [PartLine], session: SessionId) {
+        self.context = context
+        self.parts = parts
+        // Made here rather than when the page appears, so the first frame
+        // already draws the chat. A picture's fixture may hold what the
+        // owner had typed.
+        let typed: String =
+            if case .string(let text) = context.local["chat.typed"] { text } else { "" }
+        _chat = State(
+            initialValue: OpenChat(
+                session: session, source: context.source, acts: context.acts, typed: typed))
+    }
+
+    var body: some View {
+        content
+            .holdingRead(
+                Calls.sessionGet, SessionGetParams(session: chat.session),
+                in: context.source.loader
+            )
+            .task { await chat.timeline.open() }
+            // Nothing is confirmed, or sent again, on a page the owner left.
+            .onDisappear { chat.close() }
+            .environment(
+                \.chatPart,
+                ChatPartContext(
+                    session: chat.session, chat: chat, closeMenu: { menuOpen = false }))
+    }
+
+    @ViewBuilder private var content: some View {
+        switch chat.page {
+        case .reading:
+            Color.clear
+        case .failed:
+            ChatNotRead(retry: { Task { await chat.timeline.readAgain() } })
+        case .shown(let state):
+            shown(state)
+                .environment(\.ground, state.night ? .night : .day)
+        }
+    }
+
+    private func shown(_ state: ChatState) -> some View {
+        ChatPage {
+            ChatTitle(name: state.title)
+        } note: {
+            if let note = state.note {
+                Text(verbatim: note.text)
+            }
+            PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
+        } controls: {
+            IconButton(.dots, ChatWords.more) { menuOpen.toggle() }
+                .overlay(alignment: .topTrailing) {
+                    if menuOpen {
+                        PageMenu(close: { menuOpen = false }) {
+                            PartsHost(kind: .chatMenu, plugged: parts, context: context)
+                        }
+                        .offset(y: 34)
+                        .fixedSize()
+                    }
+                }
+        } banner: {
+            PartsHost(kind: .chatBand, plugged: parts, context: context)
+        } talk: {
+            ForEach(state.rows) { row in
+                ChatRowView(row: row, session: state.session, chat: chat, context: context)
+                    .environment(\.chatParts, parts)
+            }
+        } above: {
+            ChatAbove(sends: chat.sends)
+            PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
+        } composer: {
+            ChatComposerView(
+                chat: chat, composer: state.composer, maySend: context.acts != nil,
+                plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
+            )
+            .overlay(alignment: .topLeading) {
+                PartsHost(kind: .chatComposerList, plugged: parts, context: context)
+            }
+        } panel: {
+            PartsHost(kind: .chatPanel, plugged: parts, context: context)
+        }
+    }
+}
+
+/// What tells one chat's page from another's.
+private struct ChatPageKey: Hashable {
+    let source: ObjectIdentifier
+    let session: SessionId
+}
+
+extension EnvironmentValues {
+    /// The parts the gate plugged into the chat, for a row's host.
+    @Entry var chatParts: [PartLine] = []
+}
+
+/// The chat's name: the one the owner gave it, its first words, or the
+/// app's own words for a chat with neither.
+private struct ChatTitle: View {
+    let name: SideChatName
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        let role = TextRole.chatTitle.on(ground)
+        switch name {
+        case .named(let name): RecordTextView(name, role: role)
+        case .firstWords(let words):
+            MarkedTextView(inRow: words, role: role, outsideLabel: ShellWords.fromOutside)
+        case .unnamed: Phrase(ShellWords.newChat, role)
+        }
+    }
+}
+
+/// In place of a chat that could not be read, and the press that reads it
+/// again.
+private struct ChatNotRead: View {
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Phrase(ReadWords.couldNotRead, .lead)
+            TextLink(ReadWords.tryAgain, action: retry)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Above the composer: the refusal's message of the last send that saved
+/// nothing.
+private struct ChatAbove: View {
+    let sends: ChatSends?
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        if let refusal = sends?.refusal {
+            MarkedTextView(
+                refusal, role: TextRole.note.on(ground), outsideLabel: ShellWords.fromOutside)
+        }
+    }
+}
+
+/// The composer: the draft, the controls other areas plug in, and the
+/// round button, which stops the run while one works. Return sends.
+private struct ChatComposerView<Plugged: View>: View {
+    @Bindable var chat: OpenChat
+    let composer: ChatComposer
+    let maySend: Bool
+    @ViewBuilder let plugged: Plugged
+
+    var body: some View {
+        Composer(
+            ChatWords.message, prompt: composer.prompt, text: $chat.draft, onReturn: send,
+            controls: { plugged },
+            send: {
+                if let run = composer.stops, !chat.hasDraft {
+                    SendButton(.stop, ChatWords.stop) {
+                        Task { await chat.stopRun(run) }
+                    }
+                    .disabled(chat.stop?.state.isAtAnEnd == false)
+                } else {
+                    SendButton(.send, ChatWords.send, action: send)
+                        .disabled(!chat.hasDraft)
+                }
+            }
+        )
+        .disabled(!maySend)
+    }
+
+    private func send() {
+        Task { await chat.send() }
+    }
+}

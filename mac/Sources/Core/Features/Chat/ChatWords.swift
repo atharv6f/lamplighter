@@ -25,14 +25,21 @@ public enum ChatWords {
     static let workingPrompt: AppWords = "Add to this while it works"
     static let waitingPrompt: AppWords = "Add to this while it waits"
 
+    /// What VoiceOver calls the head's menu control.
+    public static let more: AppWords = "More about this chat"
+    /// What VoiceOver calls the composer's field.
+    public static let message: AppWords = "Message"
+    /// What VoiceOver calls the round button that sends.
+    public static let send: AppWords = "Send"
+    /// What VoiceOver calls the round button that stops the run.
+    public static let stop: AppWords = "Stop"
+
     // A message between the press and the stream.
 
     /// Under a message on its way.
     public static let sending: AppWords = "sending"
     /// Under a message the service answered for.
     public static let sent: AppWords = "sent"
-    /// Under a message that got no answer.
-    public static let notConfirmed: AppWords = "Not confirmed"
     /// Under a message the service could not say it saved.
     public static let notKnownWhetherSaved: AppWords = "It is not known whether this was saved"
     /// Under a message safe mode holds.
