@@ -1,6 +1,7 @@
 """You start a coding session, a review, or a session in an old copy, on the link."""
 
 import dataclasses
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -269,6 +270,19 @@ def test_a_review_that_cannot_be_asked_is_refused_with_why(bench: CodeBench) -> 
     _refused(_review(bench), "no_such_repo", NO_REPO.format(repo="shop"))
 
     assert bench.asks() == []
+
+
+@pytest.mark.parametrize("start", [_start, _review, _carry_on])
+def test_each_start_wakes_the_lanes_and_tells_the_watches_a_message_waits(
+    bench: CodeBench, start: Callable[[CodeBench], object]
+) -> None:
+    bench.make(FIRST)
+
+    _answer(start(bench))
+
+    # Each saves its first row for the coding lane, which must look.
+    assert bench.chat.service.woken == ["lanes"]
+    assert bench.chat.hub.waiting_told == 1
 
 
 # code.carry_on
