@@ -123,8 +123,8 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
-    # The modes, the jobs and the settings need the sessions, and the
-    # repositories need coding, which are not built.
+    # The modes, the jobs, the audit and the settings need the sessions,
+    # and the repositories need coding, which are not built.
     assert built_capabilities() == (
         "link",
         "watch",
@@ -132,6 +132,7 @@ def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
         "operations",
         "modes",
         "jobs",
+        "audit",
         "repos",
         "settings",
     )

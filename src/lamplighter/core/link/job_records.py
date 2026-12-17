@@ -4,12 +4,11 @@ The jobs file already holds every fact. These functions only put them in
 the contract's records, so each read builds a job the same way.
 """
 
-import dataclasses
 import hashlib
 from collections.abc import Sequence
 from datetime import datetime
 
-from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.marked_text import marked, marked_cut
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     WEEKDAYS,
@@ -22,7 +21,6 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.owner_link import TEXT_CHARS
 from lamplighter.ports.owner_wire import to_wire
 
 
@@ -84,8 +82,7 @@ def _script_text(script: str) -> records.MarkedText:
     # script written by hand has no size limit, and a text past the link's
     # limit is cut, so one long script cannot make the answer too long to
     # send. The whole file stays in the checks folder.
-    shown = marked(script[:TEXT_CHARS], "outside")
-    return dataclasses.replace(shown, cut=len(script) > TEXT_CHARS)
+    return marked_cut(script, "outside")
 
 
 def jobs_mark(

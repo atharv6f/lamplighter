@@ -8,8 +8,10 @@ every built handler, in safe mode too, find them.
 from collections.abc import Callable
 from pathlib import Path
 
-from lamplighter.adapters.in_memory import InMemoryRolloutLedger
+from lamplighter.adapters import CountingIds
+from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryRolloutLedger
 from lamplighter.app.link import JobsParts, OwnParts
+from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.core import NO_JOBS, Held
 from tests.loop_kit import Loop
@@ -27,6 +29,10 @@ def repo_parts(loop: Loop) -> RepoParts:
 
 
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    # An empty book of labels. A label is written only for a run that
+    # ended, which no law's made-up run id names.
+    lambda loop: AuditParts(InMemoryLedger(), loop.log, Path("made-up-store")),
+    lambda loop: LabelGiving(loop.ledger, CountingIds("label"), "made-up-revision"),
     # No jobs file, and a store folder with no checks in it.
     lambda loop: JobsParts(
         ledger=loop.jobs,

@@ -6,9 +6,11 @@ space, such as a tab, a line break or a no-break space, so a client can
 show every character a reader could miss.
 """
 
+import dataclasses
 import unicodedata
 
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.owner_link import TEXT_CHARS
 
 # The categories the rule names: controls, format characters, surrogates,
 # private use and unassigned code points.
@@ -52,6 +54,16 @@ def marked(text: str, source: records.TextSource) -> records.MarkedText:
         if _is_unseen(character)
     )
     return records.MarkedText(text=text, source=source, unseen=unseen, cut=False)
+
+
+def marked_cut(text: str, source: records.TextSource) -> records.MarkedText:
+    """Give the text marked, cut to the link's limit on a text, saying when it was.
+
+    The whole text is not saved where the link could send it, so a cut
+    text names no place to read the rest.
+    """
+    shown = marked(text[:TEXT_CHARS], source)
+    return dataclasses.replace(shown, cut=len(text) > TEXT_CHARS)
 
 
 def _is_unseen(character: str) -> bool:

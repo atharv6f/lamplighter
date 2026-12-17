@@ -247,6 +247,7 @@ from lamplighter.app.link import (
     WireSources,
     wired,
 )
+from lamplighter.app.link.audit_parts import AuditBook
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
@@ -1252,7 +1253,10 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    wiring = LinkWiring(settings, WIRES)
+    book = _audit_book()
+    if isinstance(book, Failure):
+        return _failed(book)
+    wiring = LinkWiring(settings, WIRES, built=OwnParts((book,)))
     parts = dataclasses.replace(parts, wiring=wiring)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
@@ -3149,6 +3153,28 @@ def _audit(args: argparse.Namespace) -> int:
     return _label(load_config(args.config), ledger)
 
 
+def _audit_book() -> AuditBook | Failure:
+    # The bench's book, which the audit's labels are kept in, for the
+    # owner link. The settings loaded once already, as a config's load
+    # reads them to keep the bench's folder out of a tool's reach, so a
+    # failure here is a file changed since. The folder is made as the
+    # bench's own command makes it, so a first read finds an empty book.
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    folder = Path(settings.dir)
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as error:
+        return Failure(
+            kind="unavailable",
+            effect="none",
+            message=f"The bench's folder {folder} could not be made: {error.strerror}.",
+            source="audit",
+        )
+    return AuditBook(FileLedger(folder / "ledger.jsonl"))
+
+
 def _label(config: Config, ledger: FileLedger) -> int:
     # Read only and without the store's lock, beside the service. It reads
     # no key: every value was scrubbed of it when it was saved.
@@ -3225,7 +3251,10 @@ async def _read_until_closed(
         trace_setting=config.traces.phoenix_url,
         versions=functools.partial(versions_shown, settings, rollout),
     )
-    # The reader builds no part for a wire: what it serves needs none.
+    book = _audit_book()
+    if isinstance(book, Failure):
+        sys.stdout.write(failed(STORE_UNREADABLE, book.message))
+        return 1
     sources = WireSources(
         config,
         settings,
@@ -3236,7 +3265,7 @@ async def _read_until_closed(
         configs=config_store(config.store.dir),
         rollout=rollout,
         service=None,
-        built=OwnParts(),
+        built=OwnParts((book,)),
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):

@@ -14,6 +14,8 @@ from lamplighter.core.link.attention import (
     attention_of,
     question_entry,
 )
+from lamplighter.core.link.audit_rates import check_rates, second_look_rates
+from lamplighter.core.link.audit_runs import audit_run, week_of
 from lamplighter.core.link.challenges import ChallengeAsk, Challenges
 from lamplighter.core.link.confirm_level import (
     Difference,
@@ -34,7 +36,7 @@ from lamplighter.core.link.job_use import (
 from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
-from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.marked_text import marked, marked_cut
 from lamplighter.core.link.operations import (
     ENDED_SHOWN,
     error_of,
@@ -100,6 +102,11 @@ __all__ = [
     "level_of",
     "listed",
     "marked",
+    "marked_cut",
+    "audit_run",
+    "check_rates",
+    "second_look_rates",
+    "week_of",
     "new_fold",
     "now_of",
     "operation_of",

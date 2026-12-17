@@ -8,6 +8,7 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLed
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, JobTicker
 from lamplighter.app.link import JobsParts, LinkStores, OwnParts
 from lamplighter.app.link.own_parts import WireSources, wired
+from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import RunningService
 from lamplighter.core import JobsReading
@@ -99,9 +100,8 @@ def test_the_service_s_jobs_are_the_ones_its_ticker_holds_now(tmp_path: Path) ->
     )
     # The file says otherwise: the service's jobs are those its last tick took.
     (tmp_path / JOBS_FILE).write_text(GOOD)
-    parts = wired(WIRES, sources_on(tmp_path, InMemoryJobLedger(), service)).get(
-        JobsParts
-    )
+    # Only the jobs' wire: the made-up service has nothing the others read.
+    parts = wire_jobs(sources_on(tmp_path, InMemoryJobLedger(), service))
     assert parts.reading().problem == "made up"
     ticker.reading = JobsReading(None, "later", "d" * 64)
     assert parts.reading().problem == "later"

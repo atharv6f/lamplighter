@@ -21,7 +21,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.marks import marks_of
 from lamplighter.core.link import LEVELS, Challenges
-from lamplighter.ports import Failure
+from lamplighter.ports import EventLog, Failure
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
@@ -62,9 +62,14 @@ class Linked:
         return run(self.runner.run(call, params, CLIENT))
 
 
-def linked(folder: Path, clock: FakeClock, *parts: object) -> Linked:
-    """Give a link holding `parts`, whose acts are remembered in `folder`."""
-    log = InMemoryEventLog({}, LIMIT)
+def linked(
+    folder: Path, clock: FakeClock, *parts: object, log: EventLog | None = None
+) -> Linked:
+    """Give a link holding `parts`, whose acts are remembered in `folder`.
+
+    Its log is `log`, or a new empty one.
+    """
+    log = InMemoryEventLog({}, LIMIT) if log is None else log
     hub = SignalHub()
     context = LinkContext(
         log=log,
