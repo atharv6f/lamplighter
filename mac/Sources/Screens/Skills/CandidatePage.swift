@@ -94,6 +94,7 @@ struct CandidatePage: View {
             }
         }
         .holdingRead(Calls.candidateGet, params, in: source.loader)
+        .readingAgain(after: acts.states) { tryAgain() }
         .task(id: cutAfter?.whole) {
             guard let cutAfter else { return }
             whole.after = await candidateWholeChange(cutAfter, from: source)
@@ -130,6 +131,9 @@ private struct CandidatePageId: Hashable {
         promote = acts?.control(for: Calls.candidatePromote)
         withdraw = acts?.control(for: Calls.candidateWithdraw)
     }
+
+    /// Where each act is, in a fixed order, for reading again.
+    var states: [ActState?] { [tryIt?.state, promote?.state, withdraw?.state] }
 
     /// Starts the trial of the suggestion as the page shows it.
     func pressTry(_ page: CandidateShown) {

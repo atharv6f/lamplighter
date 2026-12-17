@@ -69,6 +69,12 @@ struct SkillPage: View {
             }
         }
         .holdingRead(Calls.skillGet, params, in: loader)
+        .readingAgain(
+            after: [
+                goBack?.state, start.control?.state, forms.form?.save?.state,
+                forms.form?.remove?.state,
+            ]
+        ) { tryAgain() }
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear {
             start.control?.leave()

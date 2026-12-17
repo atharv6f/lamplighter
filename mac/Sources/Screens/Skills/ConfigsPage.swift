@@ -63,6 +63,7 @@ struct ConfigsPage: View {
         }
         .holdingRead(Calls.configList, ConfigListParams(), in: loader)
         .holdingRead(Calls.improvementGet, ImprovementGetParams(), in: loader)
+        .readingAgain(after: acts.states) { tryAgain() }
         .task(id: compared) {
             if let compared { await loader.holdUntilCancelled(Calls.configDiff, compared) }
         }
@@ -95,6 +96,9 @@ struct ConfigsPage: View {
         goBack = acts?.control(for: Calls.improvementGoBack)
         useDraft = acts?.control(for: Calls.configUseDraft)
     }
+
+    /// Where each act is, in a fixed order, for reading again.
+    var states: [ActState?] { [goBack?.state, useDraft?.state] }
 
     func leave() {
         goBack?.leave()

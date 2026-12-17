@@ -47,6 +47,7 @@ struct ImprovementPage: View {
         }
         .holdingRead(Calls.improvementGet, ImprovementGetParams(), in: loader)
         .holdingRead(Calls.candidateList, improvementCandidates, in: loader)
+        .readingAgain(after: acts.states) { tryAgain() }
         // Nothing is confirmed, or sent again, on a page the owner left.
         .onDisappear { acts.leave() }
     }
@@ -76,6 +77,9 @@ private let improvementCandidates = CandidateListParams(ended: true)
         setWait = acts?.control(for: Calls.improvementSet)
         setHours = acts?.control(for: Calls.improvementSet)
     }
+
+    /// Where each act is, in a fixed order, for reading again.
+    var states: [ActState?] { [goBack?.state, setWait?.state, setHours?.state] }
 
     func leave() {
         goBack?.leave()

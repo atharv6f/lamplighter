@@ -60,6 +60,19 @@ struct SkillsActAfter<Params: Codable & Sendable, Returns: Codable & Sendable>: 
     }
 }
 
+extension View {
+    /// Reads the page's reads again when one of its acts ends in a way that
+    /// says to, so the owner sees what is true. A forgotten act draws no
+    /// lines under its control, so the page watches its acts itself.
+    func readingAgain(after states: [ActState?], read: @escaping @MainActor () -> Void)
+        -> some View
+    {
+        onChange(of: states) { was, now in
+            if skillsReadAgain(was: was, now: now) { read() }
+        }
+    }
+}
+
 /// Whether a control's act is on its way, as its button draws it.
 @MainActor func skillsButtonState<Params, Returns>(_ control: ActControl<Params, Returns>?)
     -> ActButtonState
