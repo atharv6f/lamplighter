@@ -924,7 +924,9 @@ def _parts(
         operations = CountedOperations(
             operation_store_on(connection, config, NO_SECRETS), counter
         )
-        return ServiceStores(told, conversations, jobs, acts, operations, flag, signals)
+        return ServiceStores(
+            told, conversations, jobs, acts, operations, flag, signals, connection
+        )
 
     def telegram(
         secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]

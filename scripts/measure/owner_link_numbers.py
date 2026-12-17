@@ -271,6 +271,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        connection=connection,
     )
     owner = read_owner(store)
     facts = ReaderFacts(
