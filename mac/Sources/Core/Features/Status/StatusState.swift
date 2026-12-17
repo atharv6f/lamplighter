@@ -22,7 +22,7 @@ public struct StatusState: Sendable, Equatable {
     public let today: StatusToday
     /// The latest three notices, newest first. Nil when the service lists
     /// no `notices`, so the part is left out.
-    public let notices: [NoticeRow]?
+    public let notices: [SavedNoticeRow]?
     /// The keep-here switch, as the status says it is.
     public let keepHere: KeepHereCard
 }
@@ -121,7 +121,7 @@ public func statusState(
         heartbeat: heartbeat(status.heartbeat, now: now, zone: zone),
         today: today(status.today, onlyThisMac: reads.onlyThisMac),
         notices: reads.listsNotices
-            ? notices.prefix(latestNoticeCount).map { NoticeRow($0, now: now, zone: zone) }
+            ? notices.prefix(latestNoticeCount).map { SavedNoticeRow($0, now: now, zone: zone) }
             : nil,
         keepHere: KeepHereCard(
             on: status.keepHere,
