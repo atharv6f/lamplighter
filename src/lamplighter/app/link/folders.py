@@ -96,7 +96,7 @@ async def folder_rename(
     name = name_given(params.name)
     if name is None:
         return refusal("bad_request", name_refused_because())
-    found = await _row(context.own.get(FolderParts), params.folder)
+    found = await folder_row(context, params.folder)
     if not isinstance(found, FolderRow):
         return found
     # Saved under the id it has, a folder is renamed and keeps its time.
@@ -111,10 +111,10 @@ async def folder_remove(
 ) -> Plan | Refusal | Failure:
     """Plan a folder's removal, and each of its sessions taken out of it."""
     del client
-    parts = context.own.get(FolderParts)
-    found = await _row(parts, params.folder)
+    found = await folder_row(context, params.folder)
     if not isinstance(found, FolderRow):
         return found
+    parts = context.own.get(FolderParts)
     filed = await parts.store.filed()
     if isinstance(filed, Failure):
         return filed
@@ -128,8 +128,15 @@ async def folder_remove(
     return Plan(Saved(change, FolderRemoveReturns(at_pos=0)), state="")
 
 
-async def _row(parts: FolderParts, folder_id: str) -> FolderRow | Refusal | Failure:
-    rows = await parts.store.all()
+async def folder_row(
+    context: LinkContext, folder_id: str
+) -> FolderRow | Refusal | Failure:
+    """Give the folder with this id, or refuse with `no_such` when there is none.
+
+    An act that files a session calls it in its handler, so the act lock
+    keeps the folder there until its save.
+    """
+    rows = await context.own.get(FolderParts).store.all()
     if isinstance(rows, Failure):
         return rows
     for row in rows:
