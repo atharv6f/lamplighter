@@ -7,10 +7,11 @@ takes it up with no restart. A kill between the two leaves the file, which
 the next start reads.
 
 What a handler expects to fail, and what each becomes:
-- The settings file does not read as TOML, or its repositories cannot be
-  found for sure: `bad_repo`, with the line that says why.
+- The settings file cannot be read, does not read as TOML, or its
+  repositories cannot be found for sure: `bad_repo`, with the line that
+  says why. You may have edited the file by hand while the service ran.
 - The settings would not take the repository: `bad_repo`, with their line.
-- The drive refuses the file: a fault.
+- The drive refuses to write the file: a fault, as any store's failure.
 """
 
 import asyncio
@@ -70,10 +71,10 @@ def repos_mark(text: str) -> Rev:
     moves the mark too.
     """
     try:
-        kept: object = tomllib.loads(text).get("code")
+        kept: JsonValue = tomllib.loads(text).get("code")
     except tomllib.TOMLDecodeError as error:
         kept = str(error)
-    return hashlib.sha256(canonical_json(kept).encode("utf-8")).hexdigest()
+    return _hashed(kept)
 
 
 async def repo_look(context: LinkContext, params: RepoLookParams) -> object:
@@ -103,7 +104,7 @@ def save_plan(parts: RepoParts, params: RepoSaveParams) -> Plan | Refusal | Fail
     """
     text = parts.read()
     if isinstance(text, Failure):
-        return text
+        return _bad_repo(text.message)
     asked = params.repo
     entries = repo_entries(text)
     if isinstance(entries, Failure):
@@ -139,7 +140,7 @@ def remove_plan(parts: RepoParts, params: RepoRemoveParams) -> Plan | Refusal | 
     """Plan the removal: the file's new text, or none when it names no such one."""
     text = parts.read()
     if isinstance(text, Failure):
-        return text
+        return _bad_repo(text.message)
     new_text = without_repo(text, params.name)
     if isinstance(new_text, Failure):
         return _bad_repo(new_text.message)
@@ -209,8 +210,17 @@ def _bad_repo(line: str) -> Refusal:
 
 
 async def _repos_rev(context: LinkContext) -> Rev | Failure:
-    text = context.own.get(RepoParts).read()
-    return text if isinstance(text, Failure) else repos_mark(text)
+    # A file that cannot be read has a mark of its own words, as one that
+    # does not read as TOML has, so a fix of it moves the mark.
+    parts = context.own.find(RepoParts)
+    if parts is None:
+        return repos_mark("")
+    text = parts.read()
+    return _hashed(text.message) if isinstance(text, Failure) else repos_mark(text)
+
+
+def _hashed(value: JsonValue) -> Rev:
+    return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
 READS: Mapping[str, ReadHandler] = {"repo.look": repo_look}

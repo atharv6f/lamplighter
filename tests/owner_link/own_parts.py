@@ -6,11 +6,25 @@ every built handler, in safe mode too, find them.
 """
 
 from collections.abc import Callable
+from pathlib import Path
 
 from lamplighter.app.link import OwnParts
+from lamplighter.app.link.wire_repos import RepoParts
+from lamplighter.core import Held
 from tests.loop_kit import Loop
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = ()
+
+def repo_parts(loop: Loop) -> RepoParts:
+    """Give the repositories' parts on a settings file that is not there.
+
+    A look reads no file, and a save or a removal is refused as one of a
+    file that cannot be read. `tests/link/test_repos.py` writes real files.
+    """
+    del loop
+    return RepoParts(Path("/made-up/settings.toml"), Held(None))
+
+
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (repo_parts,)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

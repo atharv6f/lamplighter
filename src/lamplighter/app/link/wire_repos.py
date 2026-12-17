@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.code_settings import CODE_DEFAULTS, CodeSettings
+from lamplighter.app.link.own_parts import WireSources
 from lamplighter.core import Held
 from lamplighter.ports import Failure
 
@@ -37,3 +38,12 @@ class RepoParts:
         """Give the git the settings name, or the one they name by default."""
         code = self.held.get()
         return code.git if code is not None else str(CODE_DEFAULTS["git"])
+
+
+def wire_repos(sources: WireSources) -> RepoParts:
+    """Give the parts on the settings file the process read, holding its `[code]`.
+
+    The reader gets them too: `repo.look` only reads, and the reader
+    refuses every act.
+    """
+    return RepoParts(sources.settings_file, Held(sources.config.code))

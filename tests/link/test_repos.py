@@ -128,14 +128,15 @@ def test_a_settings_file_that_does_not_read_is_bad_repo(home: Home) -> None:
         assert "is not TOML that can be read" in plan.message.text
 
 
-def test_a_settings_file_that_cannot_be_read_is_a_failure(home: Home) -> None:
+def test_a_settings_file_that_cannot_be_read_is_bad_repo(home: Home) -> None:
     parts = home.parts()
     home.settings.unlink()
     for plan in (
         save_plan(parts, saving(repo())),
         remove_plan(parts, removing("notes-app")),
     ):
-        assert isinstance(plan, Failure) and plan.kind == "unavailable"
+        assert isinstance(plan, Refusal) and plan.reason == "bad_repo"
+        assert "could not be read" in plan.message.text
 
 
 def test_a_removal_is_written_then_held(home: Home) -> None:
