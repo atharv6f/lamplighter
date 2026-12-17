@@ -1,6 +1,6 @@
 // "New chat" on a folder's page: the chat the home page starts is filed in
 // the folder once the service saved it and before it opens, the window
-// forgets the folder, and "Not in a folder" starts a plain chat.
+// forgets the folder, and "Start it outside the folder" starts a plain chat.
 
 import Foundation
 import LinkRecords
@@ -44,7 +44,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(window.newChatIn == nil)
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func notInAFolderStartsAPlainChat() async {
+@MainActor @Test(.timeLimit(.minutes(1))) func startingOutsideTheFolderStartsAPlainChat() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
     let navigation = Navigation()
