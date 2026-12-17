@@ -1,6 +1,5 @@
 """The jobs' parts: on the service's jobs in force, or in the reader, on the file."""
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -12,7 +11,14 @@ from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import RunningService
 from lamplighter.core import JobsReading
-from lamplighter.ports import ConfigStore, EventLog, Inbox, OperationStore, Outbox
+from lamplighter.ports import (
+    ConfigStore,
+    EventLog,
+    Inbox,
+    OperationStore,
+    Outbox,
+    file_hash,
+)
 from tests.fake_clock import FakeClock
 from tests.service_kit import service_config
 
@@ -79,13 +85,6 @@ def test_the_reader_shows_the_last_good_copy_while_the_file_fails(
     assert (tmp_path / LAST_GOOD_FILE).read_text() == GOOD
 
 
-@dataclass(frozen=True)
-class _Service:
-    """The running service, as far as the wire reads it."""
-
-    jobs: JobTicker
-
-
 class _Ticker:
     """The service's ticker, as far as the wire reads it."""
 
@@ -93,15 +92,48 @@ class _Ticker:
         self.reading = JobsReading(None, "made up", "c" * 64)
 
 
-def test_the_service_s_jobs_are_the_ones_its_ticker_holds_now(tmp_path: Path) -> None:
-    ticker = _Ticker()
+def service_parts(folder: Path, ticker: _Ticker) -> JobsParts:
     service = cast(
         RunningService, type("Service", (), {"jobs": cast(JobTicker, ticker)})
     )
-    # The file says otherwise: the service's jobs are those its last tick took.
-    (tmp_path / JOBS_FILE).write_text(GOOD)
     # Only the jobs' wire: the made-up service has nothing the others read.
-    parts = wire_jobs(sources_on(tmp_path, InMemoryJobLedger(), service))
+    return wire_jobs(sources_on(folder, InMemoryJobLedger(), service))
+
+
+def test_the_service_s_jobs_are_its_ticker_s_while_the_file_is_the_same(
+    tmp_path: Path,
+) -> None:
+    ticker = _Ticker()
+    failing = GOOD.replace("07:30", "7.30")
+    (tmp_path / JOBS_FILE).write_text(failing)
+    ticker.reading = JobsReading(None, "made up", file_hash(failing.encode()))
+    parts = service_parts(tmp_path, ticker)
+    # The failing file the tick already took: its problem as the tick said it.
     assert parts.reading().problem == "made up"
-    ticker.reading = JobsReading(None, "later", "d" * 64)
-    assert parts.reading().problem == "later"
+
+
+def test_the_service_shows_a_change_to_the_file_before_its_next_tick(
+    tmp_path: Path,
+) -> None:
+    ticker = _Ticker()
+    parts = service_parts(tmp_path, ticker)
+    (tmp_path / JOBS_FILE).write_text(GOOD)
+    in_force = parts.reading().in_force
+    assert in_force is not None and [job.id for job in in_force.jobs] == ["notes"]
+    # Only reading: the ticker holds what its last tick took.
+    assert ticker.reading.problem == "made up"
+    assert not (tmp_path / LAST_GOOD_FILE).exists()
+
+
+def test_the_service_keeps_its_jobs_when_a_change_to_the_file_fails(
+    tmp_path: Path,
+) -> None:
+    ticker = _Ticker()
+    (tmp_path / JOBS_FILE).write_text(GOOD)
+    parts = service_parts(tmp_path, ticker)
+    ticker.reading = parts.reading()
+    (tmp_path / JOBS_FILE).write_text(GOOD.replace("07:30", "7.30"))
+    reading = parts.reading()
+    assert reading.problem is not None
+    assert reading.in_force is not None
+    assert reading.in_force.jobs[0].times == ("07:30",)
