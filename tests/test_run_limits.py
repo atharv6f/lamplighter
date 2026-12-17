@@ -208,7 +208,8 @@ def test_a_final_reply_over_a_limit_ends_done() -> None:
     usage = Usage(input_uncached=5_000, cache_read=0, cache_write=0, output=5_000)
     final = ScriptedReply((TextPart(text="All done."),), "end", usage)
     ran = run(final, spec=replace(SPEC, max_tokens=1_000, max_steps=1))
-    ends(ran, "done", "", "All done.")
+    # It passed on the last step it had, so it is worth a second look.
+    ends(ran, "done", "", "All done.", [{"reason": "near_limit"}])
     assert ran.of_type("limit_hit") == []
 
 
