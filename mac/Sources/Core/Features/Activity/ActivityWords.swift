@@ -136,6 +136,11 @@ public enum ActivityWords {
     ])
     /// A due time that ran, when nothing more is known of its run.
     public static let ran: AppWords = "Ran"
+    /// A due time whose run failed after its repairs: "Failed after 1
+    /// repair", "Failed after 2 repairs".
+    public static func failedAfter(_ repairs: Int) -> AppWords {
+        "Failed after " + countWords(repairs) + (repairs == 1 ? " repair" : " repairs")
+    }
     /// A due time whose run asked the owner and waits.
     public static let waitingForYou: AppWords = "Waiting for your answer"
     /// A due time whose run is at work now.

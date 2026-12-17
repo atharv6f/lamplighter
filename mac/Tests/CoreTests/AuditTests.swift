@@ -142,7 +142,8 @@ private func shownRun(_ state: AuditState) -> String? {
                 rate("release-pages", wrong: 1, of: 6, low: 30_053, high: 563_502),
             ]
         ).rates)
-    #expect(rows.map(\.id) == ["all", "claims", "notes-open", "release-pages"])
+    #expect(
+        rows.map(\.id) == ["all", "check claims", "check notes-open", "check release-pages"])
     #expect(
         rows.map(\.count) == ["3 wrong of 40", "2 wrong of 26", "0 wrong of 8", "1 wrong of 6"])
     #expect(rows[0].name == .words("All passed runs you checked"))
@@ -168,4 +169,10 @@ private func shownRun(_ state: AuditState) -> String? {
 @Test func theAuditHasARouteLineThatNeedsTheAudit() {
     let line = ActivityRoutes.lines.first { $0.route == .audit }
     #expect(line == RouteLine(route: .audit, screens: ["Audit"], needs: ["watch", "audit"]))
+}
+
+@Test func aCheckNamedAllIsARowOfItsOwn() {
+    let rows = auditRates(
+        sample([], rates: [rate("all", wrong: 1, of: 4, low: 6_302, high: 805_879)]).rates)
+    #expect(rows.map(\.id) == ["all", "check all"])
 }

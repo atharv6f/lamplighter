@@ -94,3 +94,14 @@ private func occurrence(
     let line = ActivityRoutes.lines.first { $0.route == .jobsDay }
     #expect(line == RouteLine(route: .jobsDay, screens: ["JobsDay"], needs: ["watch", "jobs"]))
 }
+
+@Test func aCatchUpTheNextDaySaysItsDayAndOneRepairIsOne() {
+    let overnight: Occurrence = ActivityMadeUp.decoded(
+        occurrence(
+            "overnight", "ok", due: "2026-12-08T23:30:00Z",
+            fields: #""late": true, "claimed_at": "2026-12-09T06:14:00Z","#))
+    #expect(jobsDayHow(overnight, run: nil, zone: london).1 == .words("Ran late, at Wed 06:14."))
+    let once: Occurrence = ActivityMadeUp.decoded(
+        occurrence("once", "failed", fields: #""tries": 2,"#))
+    #expect(jobsDayHow(once, run: nil, zone: london).1 == .words("Failed after 1 repair"))
+}

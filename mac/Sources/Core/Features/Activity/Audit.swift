@@ -55,7 +55,8 @@ public struct AuditRunFacts: Sendable, Equatable {
 
 /// One row of "So far".
 public struct AuditRateRow: Sendable, Equatable, Identifiable {
-    /// The check's id, or "all" for the first row.
+    /// "all" for the first row, else "check " and the check's id, so a
+    /// check named "all" is still a row of its own.
     public let id: String
     /// Which passes the row counts.
     public let name: ActivityName
@@ -158,7 +159,7 @@ func auditRates(_ rates: [AuditRate]) -> [AuditRateRow] {
         + checks.map { rate in
             let builtIn = rate.check == auditBuiltInCheck
             return AuditRateRow(
-                id: rate.check,
+                id: "check " + rate.check,
                 name: builtIn
                     ? .words(ActivityWords.builtInCheck)
                     : .record(RecordText(rate.check, look: .mono)),
