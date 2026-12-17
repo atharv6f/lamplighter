@@ -1,8 +1,8 @@
 // The signed confirmation page, in the settings' frame: before a key and
 // during a set-up, the three steps with their marks and what changes; with
 // a key in use, every enrolled key, the notice of the last one set up, and
-// the ways to replace and remove it. A picture has no act runner, so it
-// draws the set-up its fixture gives.
+// the ways to replace and remove it. A picture draws the set-up its
+// fixture gives in place of a live one.
 
 import Core
 import Design
@@ -28,7 +28,10 @@ struct SignedConfirmationPage: View {
     }
 
     var body: some View {
-        let facts = setUp?.facts ?? KeySetUpFacts(pictured: context.local)
+        // Only a picture's fixture holds facts of a set-up; in the apps what
+        // only the views hold is empty, and the live set-up is drawn.
+        let pictured = KeySetUpFacts(pictured: context.local)
+        let facts = pictured == KeySetUpFacts() ? setUp?.facts ?? pictured : pictured
         let state = keyPageState(
             role: context.source.role, store: context.source.store, setUp: facts,
             zone: context.zone, now: context.now())
