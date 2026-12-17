@@ -23,17 +23,15 @@ def rule_trial(
 ) -> RuleTrial:
     """Try `rule` in `table` against the questions, newest first.
 
-    A rule that asks or denies allows nothing, so it removes no question.
+    Only a question the rule itself would let through counts: one the
+    table with it allows and the table without it does not. So a rule that
+    asks or denies removes no question.
     """
-    joined = [*table, rule]
     removed: list[str] = []
     still: list[str] = []
     against: list[str] = []
     for question in questions:
-        found = table_decision(
-            question.tool, question.action_class, question.args, joined
-        )
-        if found.decision != "allow":
+        if not lets_through(question, table, rule):
             continue
         if not asked_by_the_table(question):
             still.append(question.id)
@@ -53,6 +51,17 @@ def rule_trial(
         against_a_no=len(against),
         examples=examples,
     )
+
+
+def lets_through(question: PastQuestion, table: Sequence[Rule], rule: Rule) -> bool:
+    """Say whether adding `rule` to `table` turns the table's answer into an allow."""
+    with_rule = _allows(question, [*table, rule])
+    return with_rule and not _allows(question, table)
+
+
+def _allows(question: PastQuestion, table: Sequence[Rule]) -> bool:
+    found = table_decision(question.tool, question.action_class, question.args, table)
+    return found.decision == "allow"
 
 
 def asked_by_the_table(question: PastQuestion) -> bool:

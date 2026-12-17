@@ -17,6 +17,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
+from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import ActionClass, Event, ToolCallPart, from_stored
 from lamplighter.ports.json_value import JsonObject
 
@@ -38,6 +39,8 @@ class PastQuestion:
     `rule_id` is the rule that asked, and `code_reason` why only the
     question's code could say yes, or None when a press could. `answer` is
     None for a question that ended with no answer from you.
+    `after_outside_text` says the session had read text you did not type
+    before the question, which may have chosen the call.
     """
 
     id: str
@@ -48,6 +51,7 @@ class PastQuestion:
     rule_id: str
     code_reason: str | None
     answer: Literal["yes", "no"] | None
+    after_outside_text: bool = False
 
 
 def past_questions(events: Iterable[Event]) -> tuple[PastQuestion, ...]:
@@ -58,13 +62,16 @@ def past_questions(events: Iterable[Event]) -> tuple[PastQuestion, ...]:
     """
     calls: dict[int, tuple[ToolCallPart, ...]] = {}
     asked: dict[str, PastQuestion] = {}
+    tainted = False
     for event in events:
+        # A session stays tainted once it has read outside text.
+        tainted = tainted or holds_outside_text(event)
         if event.type == MODEL_RESPONSE:
             calls[event.seq] = _calls(event)
         elif event.type == APPROVAL_ASKED:
             question = _question(event, calls)
             if question is not None:
-                asked[question.id] = question
+                asked[question.id] = replace(question, after_outside_text=tainted)
         elif event.type == APPROVAL_ANSWERED:
             _answered(asked, event.payload)
     return tuple(asked.values())

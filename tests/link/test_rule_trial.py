@@ -1,5 +1,6 @@
 """The questions put to you, a rule tried against them, and rules offered for a yes."""
 
+import dataclasses
 from typing import Literal
 
 from lamplighter.core.event_types import APPROVAL_ANSWERED
@@ -177,4 +178,37 @@ def test_an_offer_takes_an_id_no_rule_has() -> None:
 
 def test_a_call_the_table_allows_already_is_not_offered() -> None:
     questions = [asked(n, action_class="read") for n in (1, 2, 3)]
+    assert suggested_rules(questions, SHIPPED) == ()
+
+
+def test_a_question_after_outside_text_is_marked_so() -> None:
+    log = Log()
+    events = [
+        log.started(),
+        log.message("Made-up forwarded text.", outside=True),
+        log.run(),
+        log.replied(call("send_mail")),
+        log.question(4),
+    ]
+    (question,) = past_questions(events)
+    assert question.after_outside_text is True
+
+
+def test_a_question_the_table_now_allows_is_not_the_rule_s_to_count() -> None:
+    table = (*SHIPPED, Rule("mail", "allow", tool="send_mail"))
+    trial = rule_trial([asked(1)], table, Rule("all_shell", "deny", tool="shell"))
+    assert (trial.would_remove, trial.still_ask, trial.examples) == (0, 0, ())
+    trial = rule_trial([asked(1)], table, Rule("more_mail", "allow", tool="send_mail"))
+    assert trial.would_remove == 0
+
+
+def test_no_offer_where_a_stricter_rule_of_the_table_still_asks() -> None:
+    table = (*SHIPPED, Rule("ask_mail", "ask", tool="send_mail"))
+    assert suggested_rules([asked(n) for n in (1, 2, 3)], table) == ()
+
+
+def test_no_offer_for_a_call_asked_after_outside_text() -> None:
+    questions = [
+        dataclasses.replace(asked(n), after_outside_text=True) for n in (1, 2, 3)
+    ]
     assert suggested_rules(questions, SHIPPED) == ()
