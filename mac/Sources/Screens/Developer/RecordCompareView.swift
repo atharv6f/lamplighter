@@ -204,11 +204,13 @@ private struct RecordCompareFindingView: View {
             Text(verbatim: RecordCompareWords.lastSearch.text)
         } detail: {
             if let failedOn = finding.failedOn {
-                HStack(spacing: 4) {
+                // The words carry their own spaces, so the full stops sit
+                // against the configs' ids.
+                HStack(spacing: 0) {
                     if let passedOn = finding.passedOn {
                         Phrase(RecordCompareWords.passedOn, .itemDetail)
                         RecordTextView(passedOn, role: .itemDetail)
-                        Phrase(".", .itemDetail)
+                        Phrase(". ", .itemDetail)
                     }
                     Phrase(RecordCompareWords.failedFirstOn, .itemDetail)
                     RecordTextView(failedOn, role: .itemDetail)
@@ -236,7 +238,7 @@ private enum RecordCompareWords {
         "Looks through its saved runs for the first stored config its check failed under."
     static let find: AppWords = "Find the first config that fails"
     static let lastSearch: AppWords = "Last search"
-    static let passedOn: AppWords = "Passed on"
-    static let failedFirstOn: AppWords = "Failed first on"
+    static let passedOn: AppWords = "Passed on "
+    static let failedFirstOn: AppWords = "Failed first on "
     static let neverFailed: AppWords = "Its check has not failed under any stored config."
 }
