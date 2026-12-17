@@ -23,6 +23,22 @@ public enum ActState: Sendable, Equatable {
     /// The act ended with nothing more to send, for the reason given.
     case ended(ActEnd)
 
+    /// Whether the screen reads its reads again, so the owner sees what is
+    /// true: after an act was forgotten with no answer, and after a refusal
+    /// whose table entry says so.
+    public var screenReadsAgain: Bool {
+        switch self {
+        case .ended(.forgotten): true
+        case .refused(let refusal):
+            switch refusal.shows {
+            case .changedSinceShown, .readAgainAndMessage, .notKnownWhetherDone, .doneThenFailed:
+                true
+            case .message, .messageAndTryAgain, .startAgain, .workGoingOn, .didNotWork: false
+            }
+        case .ready, .sending, .confirming, .proving, .notConfirmed, .done, .ended: false
+        }
+    }
+
     /// Whether the act is at an end, so the control takes a new press.
     public var isAtAnEnd: Bool {
         switch self {
