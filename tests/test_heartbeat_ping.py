@@ -15,6 +15,7 @@ from lamplighter.adapters.heartbeat_ping import (
 )
 from lamplighter.adapters.phoenix import PhoenixHealth
 from lamplighter.app.main import service_parts
+from lamplighter.core import Held
 from lamplighter.ports import Failure, Secret
 from tests.fake_clock import FakeClock
 from tests.no_reader import no_reader
@@ -23,6 +24,7 @@ from tests.service_kit import place_of, service_config
 
 # Made up: the form of a check's URL, not a real check.
 URL = "https://hc-ping.com/0b5c7d3e-made-up0-ping-urlforatest1"
+OTHER_URL = "https://hc-ping.com/1c6d8e4f-made-up1-ping-urlforatest2"
 
 
 def made_up(url: str = URL) -> Secret:
@@ -68,7 +70,7 @@ def pinged(
             raise answer
         return answer
 
-    ping = HeartbeatPing(made_up(), httpx.MockTransport(handle))
+    ping = HeartbeatPing(Held(made_up()).get, httpx.MockTransport(handle))
     made = ping.ping() if call == "ping" else ping.ping_fail()
     return asyncio.run(made), seen
 
@@ -215,7 +217,26 @@ def test_a_ping_that_hangs_is_given_up_within_its_bound(
         return httpx.Response(200)
 
     monkeypatch.setattr(heartbeat_ping, "PING_TIMEOUT_S", 0.05)
-    ping = HeartbeatPing(made_up(), httpx.MockTransport(hangs))
+    ping = HeartbeatPing(Held(made_up()).get, httpx.MockTransport(hangs))
     failed = asyncio.run(asyncio.wait_for(ping.ping(), 2.0))
     assert isinstance(failed, Failure)
     assert failed.message == "The heartbeat ping got no answer within 10 seconds."
+
+
+def test_a_new_url_is_pinged_at_once_and_none_fails_with_no_get() -> None:
+    seen: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200)
+
+    url: Held[Secret | None] = Held(made_up())
+    ping = HeartbeatPing(url.get, httpx.MockTransport(handle))
+    assert asyncio.run(ping.ping()) is None
+    url.put(made_up(OTHER_URL))
+    assert asyncio.run(ping.ping()) is None
+    url.put(None)
+    failed = asyncio.run(ping.ping())
+    assert failed is not None and failed.kind == "unavailable"
+    assert asyncio.run(ping.ping_fail()) is not None
+    assert seen == [URL, OTHER_URL]
