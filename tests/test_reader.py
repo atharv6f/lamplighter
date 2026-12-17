@@ -19,6 +19,7 @@ import pytest
 from lamplighter.adapters import CountingIds, SystemClock
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SocketTerminals
+from lamplighter.adapters.sqlite import SqliteFolderStore
 from lamplighter.app import main as main_module
 from lamplighter.app import reader as reader_module
 from lamplighter.app.config import load_config
@@ -29,6 +30,7 @@ from lamplighter.app.link import (
     listed_capabilities,
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
+from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
     SOCKET_FAILED,
@@ -411,3 +413,30 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert sources.config == load_config(Path(path))
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")
+
+
+def test_the_reader_wires_the_folders_on_its_store(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    contexts: list[LinkContext] = []
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    monkeypatch.setattr(reader_module, "LinkService", linked)
+
+    async def hello_only(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+        finally:
+            await link.close()
+
+    assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
+    [context] = contexts
+    assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)

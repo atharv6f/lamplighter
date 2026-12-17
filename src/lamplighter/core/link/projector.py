@@ -32,6 +32,7 @@ from lamplighter.core.event_types import (
     ROUTE_DECIDED,
     RUN_SEEN,
     SCREEN_RESULT,
+    SESSION_DELETED,
     SESSION_MOVED,
     SESSION_NAMED,
     SESSION_STARTED,
@@ -41,6 +42,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.link import (
     project_message,
     project_notice,
+    project_owner,
     project_question,
     project_run,
     project_session,
@@ -93,6 +95,7 @@ OWN_CASES: Mapping[str, Case] = {
     TOOL_RESULT: project_step.tool_result,
     SCREEN_RESULT: project_step.screen_result,
     ANSWER_NOT_TAKEN: project_question.answer_not_taken,
+    SESSION_DELETED: project_owner.session_deleted,
 }
 
 # The types of a run's events that its totals are summed from, as the
@@ -113,6 +116,9 @@ SUMMED_TYPES = frozenset(
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
     ANSWER_SAVED: project_question.answer_saved,
+    SESSION_NAMED: project_owner.session_named,
+    SESSION_MOVED: project_owner.session_moved,
+    MESSAGE_TAKEN_BACK: project_owner.message_taken_back,
 }
 
 

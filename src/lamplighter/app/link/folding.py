@@ -7,8 +7,9 @@ the same way, so the two never disagree about what an event changed.
 
 import heapq
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from lamplighter.core.event_types import SESSION_DELETED
 from lamplighter.core.link import SIDE_LOG_TYPES, Outside, SessionFold, fold, new_fold
 from lamplighter.ports import Event, EventLog, Failure, side_log_id
 from lamplighter.ports import owner_records as records
@@ -22,12 +23,15 @@ type OutsideLookup = Callable[[str, Sequence[Event]], Awaitable[Outside | Failur
 class FoldedBatch:
     """A batch's folds after it, its messages in order, and what it could not place.
 
-    `folds` holds only the sessions the batch touched.
+    `folds` holds only the sessions the batch touched. `deleted` names each
+    session the batch saw deleted, whose fold a caller that keeps folds
+    drops.
     """
 
     folds: dict[str, SessionFold]
     messages: list[records.WatchChangesParams]
     unplaced: list[Event]
+    deleted: list[str] = field(default_factory=list[str])
 
 
 async def fold_batch(
@@ -58,6 +62,8 @@ async def fold_batch(
         after = fold(state, event)
         if not after.placed:
             batch.unplaced.append(event)
+        elif event.type == SESSION_DELETED:
+            batch.deleted.append(str(event.payload["session"]))
         batch.folds[session_id] = after.fold
         if after.changes:
             batch.messages.append(

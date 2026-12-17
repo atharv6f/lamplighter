@@ -35,6 +35,7 @@ from lamplighter.core.link.operations import (
 )
 from lamplighter.core.link.project_message import is_waiting, waiting_message
 from lamplighter.core.link.project_notice import notice_of
+from lamplighter.core.link.project_owner import deleted_notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
@@ -77,6 +78,7 @@ __all__ = [
     "attention_of",
     "built",
     "cap_ends_its_run",
+    "deleted_notice_of",
     "error_of",
     "fold",
     "is_waiting",

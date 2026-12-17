@@ -16,6 +16,8 @@ from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
+from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
     EXIT_STORE,
@@ -669,3 +671,30 @@ def test_a_service_with_no_wiring_gives_its_handlers_no_parts(
         assert asyncio.run(scene()) == 0
     [context] = contexts
     assert context.own.find(_MadeUpParts) is None
+
+
+def test_the_folders_wire_reads_the_service_s_database_with_its_ids(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", (wire_folders,))
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> tuple[object, int]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        [context] = contexts
+        read = await context.own.get(FolderParts).store.all()
+        await client.close()
+        stop_politely()
+        return read, await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == ((), 0)
+    [context] = contexts
+    assert context.own.get(FolderParts).ids is parts.ids
