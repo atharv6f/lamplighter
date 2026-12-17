@@ -125,3 +125,19 @@ private func itemEvent(_ pos: Pos, _ item: Item, in session: SessionId = chat) -
     #expect(store.timelines.isEmpty)
     #expect(store.openTimeline(of: chat))
 }
+
+@MainActor @Test func aNewestPageReadAgainKeepsWhatTheStreamBroughtAfterIt() {
+    let store = storeWithTimeline()
+    // The page is read again at 101; the stream brings i40 at 102 before
+    // its answer, and a new i30 at 103 after the page's own.
+    store.applyChanges(itemEvent(102, MadeUp.messageItem("i40", second: 40)))
+    store.applyNewestPage(
+        MadeUp.timelinePage(
+            [MadeUp.messageItem("i20", second: 20), MadeUp.messageItem("i30", second: 30)],
+            at: 101), of: chat)
+    #expect(ids(store) == ["i20", "i30", "i40"])
+    // An answer older than what the stream wrote does not take it back.
+    store.applyNewestPage(
+        MadeUp.timelinePage([MadeUp.messageItem("i20", second: 20)], at: 100), of: chat)
+    #expect(ids(store) == ["i20", "i30", "i40"])
+}

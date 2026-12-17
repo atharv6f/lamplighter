@@ -2,11 +2,16 @@
 
 GitHub's `changes` job runs it first:
 
-    uv run --no-project python scripts/jobs_needed.py <event>
+    uv run --no-project python scripts/jobs_needed.py <event> <stacked above>
 
 It prints one line for each job below, `<job>=yes` or `<job>=no`, to the
 file named by `GITHUB_OUTPUT` and to the terminal. The workflow skips a
 job only on a `no`.
+
+`<stacked above>` names the open pull requests stacked on this one, as
+`scripts/stacked_above.py` found them, and is empty when there are none.
+With any named, every job gets `no`: the run of the one above checks this
+one too.
 
 A pull request needs a job when a file it changes can change what the job
 finds. The files are those changed since the branch left `main`, whatever
@@ -190,9 +195,11 @@ def changed_files() -> list[str]:
 
 
 def main(arguments: list[str]) -> int:
-    """Print which jobs the run needs, for the event given."""
-    (event,) = arguments
-    if event == "pull_request":
+    """Print which jobs the run needs, for the event and what is stacked above."""
+    event, stacked_above = arguments
+    if stacked_above:
+        needed = dict.fromkeys(jobs_needed([]), False)
+    elif event == "pull_request":
         needed = jobs_needed(changed_files())
     else:
         needed = dict.fromkeys(jobs_needed([]), True)
