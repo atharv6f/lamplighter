@@ -28,9 +28,9 @@ enum SettingsViews {
 
     /// The pages built so far.
     @MainActor private static let built: [ViewLine] = [
-        SetGeneralPage.line, SetModelsPage.line, ModelTestPage.line, SetUsagePage.line,
-        LimitsPage.line, SetPrivacyPage.line, PrivacyLeftPage.line, ProtectionsPage.line,
-        SetPhonePage.line, SetDeveloperPage.line,
+        SetGeneralPage.line, SetModelsPage.line, ModelTestPage.line, SetPermissionsPage.line,
+        RuleTryPage.line, SetUsagePage.line, LimitsPage.line, SetPrivacyPage.line,
+        PrivacyLeftPage.line, ProtectionsPage.line, SetPhonePage.line, SetDeveloperPage.line,
     ]
 }
 

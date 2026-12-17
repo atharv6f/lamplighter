@@ -16,7 +16,7 @@ import Testing
         #expect(entry.page.reachedFrom == nil)
     }
     #expect(SettingsPage.modelTest.entry == .models)
-    #expect(SettingsPage.ruleTry.entry == .permissions)
+    #expect(SettingsPage.ruleTry(nil).entry == .permissions)
     #expect(SettingsPage.limits.entry == .privacy)
     #expect(SettingsPage.signedConfirmation.entry == .privacy)
     #expect(SettingsPage.secretAdd(name: "anthropic").entry == .privacy)
@@ -28,7 +28,7 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .modelTest, .ruleTry, .limits, .privacyLeft, .protections, .signedConfirmation,
+            .modelTest, .ruleTry(nil), .limits, .privacyLeft, .protections, .signedConfirmation,
             .secrets, .secretAdd(name: nil),
         ])
     for (page, from, words) in back {

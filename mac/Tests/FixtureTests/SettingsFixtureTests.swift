@@ -82,6 +82,27 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(shown.verdict == .words("No clear difference"))
 }
 
+@MainActor @Test func theRuleTriedCountsItsPastQuestions() throws {
+    let frame = try frame("RuleTry")
+    guard case .settings(.ruleTry(let tried?)) = frame.navigation.current else {
+        Issue.record("RuleTry opened \(frame.navigation.current)")
+        return
+    }
+    let loader = frame.source.loader
+    let state = ruleTryState(
+        RuleTryInputs(
+            state: frame.state, tried: tried, trial: loader.state(Calls.ruleTry, tried.trialParams),
+            rules: loader.state(Calls.ruleList, .init()), facts: frame.source.store.facts),
+        presses: RuleTryPresses(acts: nil))
+    guard case .tried(let counts) = state.trial else {
+        Issue.record("RuleTry drew \(state.trial)")
+        return
+    }
+    let counted: [Int] = [counts.wouldRemove, counts.stillAsk, counts.againstANo]
+    #expect(counted == [14, 2, 0])
+    #expect(state.shown == .tool(RecordText("calendar.add_private_event", look: .mono)))
+}
+
 @MainActor @Test func usageShowsMoneyOnlyWithAPaidModel() throws {
     guard case .read(let paid) = try usage("SetUsage").shown else {
         Issue.record("SetUsage was not read")
@@ -197,4 +218,26 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(state.viewer == .answering(TraceAddress(port: 6006, path: "/")))
     #expect(state.port.saved == 6006)
     #expect(!state.opens)
+}
+
+@MainActor @Test func permissionsListTheRulesTheFixedRulesAndTheInstructions() throws {
+    let frame = try frame("SetPermissions")
+    let loader = frame.source.loader
+    let state = setPermissionsState(
+        SetPermissionsInputs(
+            state: frame.state, settings: loader.state(Calls.settingsGet, .init()),
+            rules: loader.state(Calls.ruleList, .init()),
+            instructions: loader.state(Calls.instructionsGet, .init()),
+            facts: frame.source.store.facts, ruleTryOpens: true),
+        presses: SetPermissionsPresses(acts: nil, ids: frame.services.ids))
+    guard case .listed(let listed) = state.rules else {
+        Issue.record("SetPermissions drew \(state.rules)")
+        return
+    }
+    #expect(listed.rules.count == 3)
+    #expect(listed.fixed.count == 3)
+    guard case .shown = state.instructions.text else {
+        Issue.record("The instructions drew \(state.instructions.text)")
+        return
+    }
 }
