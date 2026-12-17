@@ -9,11 +9,10 @@ tick then starts as it starts every row, with the same checks.
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 
-from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
+from lamplighter.app.link.by_hand_rows import NO_SUCH_JOB, run_by_hand
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.jobs_parts import JobsParts
-from lamplighter.core import by_hand_row
 from lamplighter.core.link import due_times, occurrence_record
 from lamplighter.ports import (
     ActChange,
@@ -35,7 +34,6 @@ from lamplighter.ports.owner_records import (
     JobSkipReturns,
 )
 
-NO_SUCH_JOB = "No job in force has that id."
 JOB_RUNNING = "A run of this job is going on. Wait for it to end."
 NOT_DUE = "That job is not due at that time."
 TIME_PASSED = "That time has passed."
@@ -51,41 +49,21 @@ async def job_run_now(
     checked again inside the save. The tick starts it at its next pass,
     with every check a scheduled row gets.
     """
-    parts = context.own.get(JobsParts)
-    in_force = parts.reading().in_force
-    job = _job_in(in_force, params.job)
-    if in_force is None or job is None:
-        return refusal("no_such", NO_SUCH_JOB)
     # TODO: refuse with `cap_reached` and `local_model_down` before the
     # save, by the chat's own check of a run that would end at once, once
     # that check is on the main branch. Until then the tick refuses a
     # private job's row when the model on this Mac is down, and the lane
     # ends a run at the cap.
-    now = context.clock.now()
-    taken = await _keys_from(parts, job.id, now)
-    if isinstance(taken, Failure):
-        return taken
-    hashes = check_hashes(parts.folder, in_force, file_bytes)
-    row = by_hand_row(job, in_force, hashes, now, taken)
-    change = ActChange(ledger_row=row, holds=(JobNotRunning(job.id),))
+    parts = context.own.get(JobsParts)
+    row = await run_by_hand(parts, params.job, context.clock.now())
+    if not isinstance(row, OccurrenceRow):
+        return row
+    change = ActChange(ledger_row=row, holds=(JobNotRunning(row.job_id),))
     result = JobRunNowReturns(occurrence=occurrence_record(row, None, 0), at_pos=0)
     return Plan(
         Saved(change, result, clash=refusal("job_running", JOB_RUNNING)),
         state=row.key,
     )
-
-
-async def _keys_from(
-    parts: JobsParts, job_id: str, now: datetime
-) -> set[str] | Failure:
-    # The keys of the job's rows due from this second on. The tick claims
-    # a row only once it is due, so these are rows by hand, the ones a new
-    # row by hand could meet.
-    start = utc_text(now.replace(microsecond=0))
-    rows = await parts.ledger.page(RowsQuery(job_id=job_id, start=start, limit=PAGE))
-    if isinstance(rows, Failure):
-        return rows
-    return {row.key for row in rows}
 
 
 async def job_skip(
