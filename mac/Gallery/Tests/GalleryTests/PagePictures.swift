@@ -1,5 +1,6 @@
 // Pictures of the page frames: a place's page with its parts and a panel, a
-// plain page, a chat's page on both grounds, and the home page. Every word
+// place's page titled with a record's text over a box on the side's ground,
+// a plain page, a chat's page on both grounds, and the home page. Every word
 // is made up.
 
 import Design
@@ -23,6 +24,27 @@ import Testing
     }
     .frame(height: 640)
     expectPicture(of: view, width: 1100, named: "Place page", in: "blocks")
+}
+
+@Test @MainActor func thePlacePageTitledWithARecordsText() {
+    let view = PlacePage {
+        Phrase("release-watch", .pageTitle)
+    } back: {
+        BackLink("Jobs") {}
+    } content: {
+        SideBox {
+            HStack(spacing: 12) {
+                Dot(.now, size: .size6)
+                Phrase("Reading the release notes", .itemTitle)
+            }
+            HStack(spacing: 12) {
+                Dot(.idle, size: .size6)
+                Phrase("Writing the summary", .itemDetail)
+            }
+        }
+    }
+    .frame(height: 480)
+    expectPicture(of: view, width: 1000, named: "Place page with a record's title", in: "blocks")
 }
 
 @Test @MainActor func thePlainPage() {

@@ -70,7 +70,7 @@ var targets: [Target] = [
         .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),
         .testTarget(
             name: "ScreensTests",
-            dependencies: ["Core", "Design", "LinkRecords", "Screens"],
+            dependencies: ["Core", "Design", "LinkRecords", "Screens", "TestKit"],
             swiftSettings: strict
         ),
         .testTarget(

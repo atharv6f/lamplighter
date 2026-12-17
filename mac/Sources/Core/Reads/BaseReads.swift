@@ -79,3 +79,31 @@ extension ReadLoader {
         return answer.choice == .thisMacOnly
     }
 }
+
+/// The model on this Mac while it does not answer.
+public struct ModelDown: Sendable, Equatable {
+    /// Since when it has not answered.
+    public let since: Time
+    /// Whether it is the only model that works, so nothing runs until it is
+    /// back.
+    public let onlyModel: Bool
+
+    /// The facts.
+    public init(since: Time, onlyModel: Bool) {
+        self.since = since
+        self.onlyModel = onlyModel
+    }
+}
+
+extension ReadLoader {
+    /// The model on this Mac while it does not answer, from the models the
+    /// base read holds. Nil while it answers, when there is none on this Mac,
+    /// and until the read is in.
+    public var modelDown: ModelDown? {
+        guard case .loaded(let answer) = state(Calls.modelList, ModelListParams()),
+            let down = answer.models.first(where: { $0.onThisMac && $0.up == false }),
+            let since = down.downSince
+        else { return nil }
+        return ModelDown(since: since, onlyModel: answer.choice == .thisMacOnly)
+    }
+}
