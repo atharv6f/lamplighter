@@ -348,16 +348,15 @@ async def delete_session(
     from the export, and `max_record_bytes` bounds it as the log and the
     outbox bound any row.
 
-    After the delete commits, the session's audit packets go too: its
-    folder in `audit_dir`. Its labels stay in the ledger without their
-    text. The audit writes a packet before it reads the session again, so
-    either this removes the packet or the audit sees the session gone.
+    After the delete commits, `clear_after_delete` empties the log file
+    and removes the session's audit packets. Its labels stay in the
+    ledger without their text.
 
     The refusals of `delete_rows` are checked before the export too, so a
     session that cannot be deleted is not exported. Blobs are not touched
     here: the sweep removes them.
     """
-    refused = read(connection, _SOURCE, lambda c: _refusal(c, session_id))
+    refused = delete_refused(connection, session_id)
     if refused is not None:
         return refused
     exported = await export_session(connection, blobs, session_id, export_to, clock)
@@ -371,9 +370,46 @@ async def delete_session(
     )
     if isinstance(deleted, Failure):
         return deleted
-    packets = audit_dir / session_id
+    after = clear_after_delete(connection, audit_dir, session_id)
     return DeleteReport(
         export=exported,
+        log_cleared=after.log_cleared,
+        packets=after.packets,
+        packets_removed=after.packets_removed,
+    )
+
+
+def delete_refused(connection: sqlite3.Connection, session_id: str) -> Failure | None:
+    """Give the refusal a delete of the session would meet now, or None.
+
+    These are the checks `delete_rows` makes inside its transaction, read
+    once before, so a session that cannot be deleted is not exported.
+    """
+    return read(connection, _SOURCE, lambda c: _refusal(c, session_id))
+
+
+@dataclass(frozen=True, slots=True)
+class ClearedAfterDelete:
+    """What was cleared once a delete committed. See `DeleteReport`."""
+
+    log_cleared: bool
+    packets: Path
+    packets_removed: bool
+
+
+def clear_after_delete(
+    connection: sqlite3.Connection, audit_dir: Path, session_id: str
+) -> ClearedAfterDelete:
+    """Clear what still holds a deleted session's words outside its rows.
+
+    It empties the write-ahead log file, which still holds the deleted
+    rows, and removes the session's audit packets: its folder in
+    `audit_dir`. The audit writes a packet before it reads the session
+    again, so either this removes the packet or the audit sees the session
+    gone. Doing it twice is harmless.
+    """
+    packets = audit_dir / session_id
+    return ClearedAfterDelete(
         log_cleared=_clear_log(connection),
         packets=packets,
         packets_removed=_remove_folder(packets),

@@ -17,12 +17,15 @@ from lamplighter.adapters.sqlite.missed_run_search import SqliteMissedRunSearch
 from lamplighter.adapters.sqlite.operation_store import SqliteOperationStore
 from lamplighter.adapters.sqlite.outbox import SqliteOutbox
 from lamplighter.adapters.sqlite.retention import (
+    ClearedAfterDelete,
     DeletedNotice,
     DeleteReport,
     ExportReport,
     SessionSize,
     SizeReport,
     TableSize,
+    clear_after_delete,
+    delete_refused,
     delete_rows,
     delete_session,
     export_folder_name,
@@ -40,6 +43,7 @@ __all__ = [
     "SqliteMissedRunSearch",
     "SqliteOperationStore",
     "SqliteConversations",
+    "ClearedAfterDelete",
     "DeletedNotice",
     "DeleteReport",
     "ExportReport",
@@ -51,6 +55,8 @@ __all__ = [
     "SqliteJobLedger",
     "SqliteOutbox",
     "TableSize",
+    "clear_after_delete",
+    "delete_refused",
     "delete_rows",
     "delete_session",
     "export_for_request",

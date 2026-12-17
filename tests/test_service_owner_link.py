@@ -32,6 +32,7 @@ from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActChange,
     Failure,
     HealthCheck,
@@ -749,5 +750,10 @@ def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
         dataclasses.replace(running.settings.get(), telegram_user_id=4242)
     )
     assert moves.phone() == "chat:4242"
-    # The exports' parts are wired in the service too.
-    assert context.own.find(ManageSessionsParts) is not None
+    # The exports' parts are wired in the service too, and a delete
+    # clears the audit's packets in the store's own folder.
+    exports = context.own.get(ManageSessionsParts)
+    packets = Path(made.config.store.dir) / AUDIT_FOLDER / "sess-gone"
+    packets.mkdir(parents=True)
+    assert exports.clear_after_delete("sess-gone")
+    assert not packets.exists()

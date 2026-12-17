@@ -70,9 +70,10 @@ from lamplighter.ports.owner_records import (
 # can be enrolled; the check of a signature comes with that.
 _STRONG_ACCEPTS = ("presence",)
 
-# The checks of `ActStore.save` for things that must hold, and its check
-# that a row taken back still waits. A plan that names a clash refuses
-# with it when one of these fails.
+# The checks of `ActStore.save` for things that must hold, its check
+# that a row taken back still waits, and a delete's checks that the
+# session may go and still matches its export. A plan that names a clash
+# refuses with it when one of these fails.
 _HOLD_CHECKS = frozenset(
     {
         "no_event_with_id",
@@ -81,6 +82,12 @@ _HOLD_CHECKS = frozenset(
         "outbox_row_open",
         "job_not_running",
         "log_unchanged",
+        "open_run",
+        "effects",
+        "unsent",
+        "occurrences",
+        "waiting_message",
+        "changed_since_export",
     }
 )
 

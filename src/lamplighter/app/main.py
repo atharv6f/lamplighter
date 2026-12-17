@@ -365,6 +365,7 @@ from lamplighter.core import (
     service_session_started,
 )
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActStore,
     BlobStore,
     Check,
@@ -3496,7 +3497,7 @@ async def _delete(
         session_id,
         export_to,
         clock,
-        folder / "audit",
+        folder / AUDIT_FOLDER,
         lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
         max_record_bytes,
     )
