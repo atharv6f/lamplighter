@@ -7,9 +7,10 @@ measured wait. Nothing in a draft is in force: the ticker never reads
 this folder, and a save moves the check into the checks folder before
 the jobs file names it.
 
-A draft is taken away by renaming its folder to a name that starts with a
-dot, which no read takes, and then removing it. So a kill part way
-through leaves the draft whole or gone, never half there.
+A draft is made in a folder whose name starts with a dot, which no read
+takes, and renamed into place once whole. It is taken away the same way:
+renamed to a dot name, then removed. So a kill part way through leaves
+the draft whole or gone, never half there.
 """
 
 import hashlib
@@ -36,6 +37,7 @@ DRAFTS_FOLDER = "job_drafts"
 _DRAFT_FILE = "draft.json"
 _CHECKS = "checks"
 _GONE = ".gone-"
+_MAKING = ".making-"
 # A draft id names a folder, and comes from the client, so it is held to
 # a form that can never climb out of the drafts folder.
 _DRAFT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
@@ -77,7 +79,12 @@ def draft_folder(store: Path, draft_id: str) -> Path:
 
 def draft_checks(store: Path, draft_id: str) -> Path:
     """Give the draft's own checks folder, laid out as the checks folder is."""
-    return draft_folder(store, draft_id) / _CHECKS
+    return checks_of(draft_folder(store, draft_id))
+
+
+def checks_of(folder: Path) -> Path:
+    """Give the checks folder inside a draft's folder, or one being made."""
+    return folder / _CHECKS
 
 
 def write_draft(store: Path, draft: StoredDraft) -> None:
@@ -85,10 +92,40 @@ def write_draft(store: Path, draft: StoredDraft) -> None:
 
     Raises OSError when the drive refuses.
     """
-    folder = draft_folder(store, draft.draft_id)
+    write_draft_file(draft_folder(store, draft.draft_id), draft)
+
+
+def write_draft_file(folder: Path, draft: StoredDraft) -> None:
+    """Write the draft's file whole into `folder`, making the folder when it is new.
+
+    Raises OSError when the drive refuses.
+    """
     folder.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
     flush_folder(folder.parent)
     replace_flushed(folder / _DRAFT_FILE, _saved(draft).encode("utf-8"))
+
+
+def making_folder(store: Path, draft_id: str) -> Path:
+    """Give the folder a new draft is made in, which no read takes."""
+    return store / DRAFTS_FOLDER / f"{_MAKING}{draft_id}"
+
+
+def put_in_place(store: Path, draft_id: str) -> None:
+    """Rename the whole new draft into place, where reads find it.
+
+    Raises OSError when the drive refuses.
+    """
+    os.rename(making_folder(store, draft_id), draft_folder(store, draft_id))
+    flush_folder(store / DRAFTS_FOLDER)
+
+
+def remove_unfinished(store: Path) -> None:
+    """Remove every draft a kill left half made.
+
+    Only the one maker of drafts may call it, between drafts, as a draft
+    being made looks the same.
+    """
+    _tidy(store / DRAFTS_FOLDER, _MAKING)
 
 
 def read_draft(store: Path, draft_id: str) -> StoredDraft | None:
@@ -140,7 +177,7 @@ def remove_draft(store: Path, draft_id: str) -> None:
         remove_folder(gone, "A draft's folder")
         os.rename(folder, gone)
         flush_folder(folder.parent)
-    _tidy(store / DRAFTS_FOLDER)
+    _tidy(store / DRAFTS_FOLDER, _GONE)
 
 
 def draft_hash(draft: StoredDraft, check: JsonValue) -> str:
@@ -154,13 +191,13 @@ def draft_hash(draft: StoredDraft, check: JsonValue) -> str:
     return hashlib.sha256(canonical_json(shown).encode("utf-8")).hexdigest()
 
 
-def _tidy(folder: Path) -> None:
+def _tidy(folder: Path, prefix: str) -> None:
     try:
         names = os.listdir(folder)
     except FileNotFoundError:
         return
     for name in names:
-        if name.startswith(_GONE):
+        if name.startswith(prefix):
             remove_folder(folder / name, "A draft's folder")
 
 

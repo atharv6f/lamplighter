@@ -7,21 +7,25 @@ every built handler, in safe mode too, find them.
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Never
 
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryRolloutLedger
+from lamplighter.app.config import Config
 from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
 from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts, CheckTrying
+from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.wire_repos import RepoParts
+from lamplighter.app.model_set import ModelSet
 from lamplighter.core import NO_JOBS, Held
 from lamplighter.ports import Check
 from tests.loop_kit import Loop
 from tests.schedule_kit import RUN_LIMITS
 
 
-def _no_check(work: str) -> Check:
-    raise AssertionError(f"a law ran a check in {work}")
+def _no_check(checks_dir: Path, work: str) -> Check:
+    raise AssertionError(f"a law ran a check of {checks_dir} in {work}")
 
 
 def check_trying(loop: Loop) -> CheckTrying:
@@ -29,6 +33,29 @@ def check_trying(loop: Loop) -> CheckTrying:
     del loop
     running = CheckRunning(_no_check, Path("made-up-scratch"))
     return CheckTrying(running, CountingIds("try"), "made-up-revision", lambda: None)
+
+
+async def _no_call(*args: object) -> Never:
+    raise AssertionError(f"a law reached a draft's model or store: {args}")
+
+
+def job_drafting(loop: Loop) -> JobDrafting:
+    """Give a draft's parts, which no law reaches: with no zone set, no form drafts."""
+    del loop
+
+    def no_models(config: Config) -> ModelSet:
+        raise AssertionError("a law built a draft's models")
+
+    return JobDrafting(
+        config=_no_call,
+        models=no_models,
+        caps=_no_call,
+        save=_no_call,
+        running=CheckRunning(_no_check, Path("made-up-scratch")),
+        ids=CountingIds("draft"),
+        code_revision="made-up-revision",
+        zone=lambda: None,
+    )
 
 
 def repo_parts(loop: Loop) -> RepoParts:
@@ -49,6 +76,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     # A checks folder that is not there, so every check is no_such.
     lambda loop: ChecksParts(Path("made-up-store/checks"), InMemoryLedger()),
     check_trying,
+    job_drafting,
     # No jobs file, and a store folder with no checks in it.
     lambda loop: JobsParts(
         ledger=loop.jobs,

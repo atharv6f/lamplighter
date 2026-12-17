@@ -88,7 +88,7 @@ def checked(tmp_path: Path, lanes: GatedLanes | None = None) -> Checked:
         rollout=InMemoryRolloutLedger(),
     )
     trying = CheckTrying(
-        CheckRunning(parts.check_in, parts.scratch_dir),
+        CheckRunning(plant.check_of, parts.scratch_dir),
         CountingIds("try"),
         "made-up-revision",
         lambda: cast(WorkerLanes, lanes),

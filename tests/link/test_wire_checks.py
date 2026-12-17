@@ -19,8 +19,8 @@ from tests.link.test_wire_jobs import sources_on
 STORE = Path("/made-up/store")
 
 
-def _check_in(work: str) -> Check:
-    raise AssertionError(f"no check runs in {work}")
+def _check_in(checks_dir: Path, work: str) -> Check:
+    raise AssertionError(f"no check of {checks_dir} runs in {work}")
 
 
 RUNNING = CheckRunning(_check_in, Path("/made-up/scratch"))

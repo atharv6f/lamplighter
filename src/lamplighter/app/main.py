@@ -3302,11 +3302,12 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
     clock = SystemClock()
     ids = SystemIds()
     running = check_running(config, clock, ids)
+    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
     return CheckParts(
-        checks_dir=Path(config.store.dir) / CHECKS_FOLDER,
+        checks_dir=checks_dir,
         store_dir=Path(config.store.dir),
         scratch_dir=running.scratch_dir,
-        check_in=running.check_in,
+        check_in=lambda work: running.check_in(checks_dir, work),
         ledger=FileLedger(folder / "ledger.jsonl"),
         clock=clock,
         ids=ids,
@@ -3321,14 +3322,14 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
 def check_running(config: Config, clock: Clock, ids: IdSource) -> CheckRunning:
     """Give a check run on a planted case's copy, behind the check's own wall.
 
-    `lamplighter checks plant` and a try from the app both run cases so.
+    `lamplighter checks plant`, a try from the app and a draft's try all run
+    cases so, each on the checks folder it names.
     """
-    checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
     scratch = config.checks.scratch_dir
     wall = check_wall(config, clock)
 
-    def check_in(work: str) -> Check:
-        return ScriptCheck(checks_dir, work, scratch, wall, ids)
+    def check_in(checks_dir: Path, work: str) -> Check:
+        return ScriptCheck(str(checks_dir), work, scratch, wall, ids)
 
     return CheckRunning(check_in, Path(scratch))
 

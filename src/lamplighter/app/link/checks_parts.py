@@ -23,11 +23,12 @@ class ChecksParts:
 class CheckRunning:
     """What `app/main.py` builds for a try: a check behind its wall, and its scratch.
 
-    `check_in` gives a check whose commands run in the work folder it is
-    given, and `scratch_dir` holds the copy of each planted case's folder.
+    `check_in` gives a check of the checks folder it is given, whose
+    commands run in the work folder it is given. `scratch_dir` holds the
+    copy of each planted case's folder.
     """
 
-    check_in: Callable[[str], Check]
+    check_in: Callable[[Path, str], Check]
     scratch_dir: Path
 
 

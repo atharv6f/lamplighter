@@ -142,10 +142,11 @@ async def check_try(
     if not isinstance(found, records.Check):
         return found
     trying = context.own.get(CheckTrying)
+    checks_dir = context.own.get(ChecksParts).checks_dir
     planting = Planting(
-        checks_dir=context.own.get(ChecksParts).checks_dir,
+        checks_dir=checks_dir,
         scratch_dir=trying.running.scratch_dir,
-        check_in=trying.running.check_in,
+        check_in=lambda work: trying.running.check_in(checks_dir, work),
         ledger=context.own.get(ChecksParts).ledger,
         clock=context.clock,
         ids=trying.ids,

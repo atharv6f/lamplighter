@@ -16,6 +16,12 @@ from lamplighter.core.audit_sample import (
 )
 from lamplighter.core.by_hand import by_hand_row
 from lamplighter.core.chat_session import Wake, drive
+from lamplighter.core.check_drafter import (
+    DraftedCase,
+    DraftedCheck,
+    check_draft_request,
+    read_check_draft,
+)
 from lamplighter.core.coding_spec import (
     CodingLimits,
     trial_coding_spec,
@@ -41,7 +47,13 @@ from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
-from lamplighter.core.day_tally import DailyCaps, DayCaps, DayCount, day_caps
+from lamplighter.core.day_tally import (
+    CapsReached,
+    DailyCaps,
+    DayCaps,
+    DayCount,
+    day_caps,
+)
 from lamplighter.core.deleted_session import (
     deleted_event,
     deleted_notice,
@@ -81,6 +93,7 @@ from lamplighter.core.intake import (
     run_safe_intake,
     take,
 )
+from lamplighter.core.job_form import form_job, new_job_id
 from lamplighter.core.job_runs import (
     MAX_REPAIRS,
     Repair,
@@ -144,7 +157,7 @@ from lamplighter.core.memory_source import source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser
-from lamplighter.core.model_choice import route_for
+from lamplighter.core.model_choice import allowed, route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -373,6 +386,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "allowed",
     "with_job_added",
     "with_job_keys",
     "without_job",
@@ -578,6 +592,12 @@ __all__ = [
     "JobSessions",
     "job_of",
     "job_keys",
+    "form_job",
+    "new_job_id",
+    "DraftedCase",
+    "DraftedCheck",
+    "check_draft_request",
+    "read_check_draft",
     "table_text",
     "changed_keys",
     "dollars_of",
@@ -594,6 +614,7 @@ __all__ = [
     "COMPACTION",
     "MODEL_RESPONSE",
     "TOOL_RESULT",
+    "CapsReached",
     "DailyCaps",
     "DayCaps",
     "DayCount",

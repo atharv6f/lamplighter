@@ -10,6 +10,7 @@ imports.
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_audit import wire_audit, wire_label_giving
 from lamplighter.app.link.wire_checks import wire_check_trying, wire_checks
+from lamplighter.app.link.wire_job_drafting import wire_job_drafting
 from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_repos import wire_repos
 
@@ -19,5 +20,6 @@ WIRES: tuple[Wire, ...] = (
     wire_checks,
     wire_check_trying,
     wire_jobs,
+    wire_job_drafting,
     wire_repos,
 )
