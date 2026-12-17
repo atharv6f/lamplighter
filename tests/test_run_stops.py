@@ -247,6 +247,9 @@ class StopDuringAppend:
     async def head(self) -> int | Failure:
         return await self.inner.head()
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        return await self.inner.session_of_run(run_id)
+
 
 def test_a_tool_is_not_started_once_a_stop_is_known() -> None:
     async def scenario() -> None:
