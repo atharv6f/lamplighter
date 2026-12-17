@@ -32,6 +32,19 @@ from lamplighter.core.link.copies import (
 )
 from lamplighter.core.link.day_cap import cap_ends_its_run
 from lamplighter.core.link.due_times import day_span, due_times
+from lamplighter.core.link.fact_record import (
+    FORGOTTEN_IN_APP,
+    MOST_LOOK_AGAIN,
+    SHOWN_FIRST,
+    after_cursor,
+    cursor_of,
+    fact_of,
+    held_fact_entry,
+    listed_in_order,
+    look_again,
+    memory_mark,
+)
+from lamplighter.core.link.fact_uses import MOST_USES, FactUses, FactUseTally
 from lamplighter.core.link.job_records import job_record, jobs_mark
 from lamplighter.core.link.job_use import (
     JOB_TRIGGERS,
@@ -93,6 +106,19 @@ __all__ = [
     "occurrence_record",
     "job_record",
     "jobs_mark",
+    "FORGOTTEN_IN_APP",
+    "MOST_LOOK_AGAIN",
+    "MOST_USES",
+    "SHOWN_FIRST",
+    "FactUseTally",
+    "FactUses",
+    "after_cursor",
+    "cursor_of",
+    "fact_of",
+    "held_fact_entry",
+    "listed_in_order",
+    "look_again",
+    "memory_mark",
     "ENDED_SHOWN",
     "LEVELS",
     "SIDE_LOG_TYPES",
