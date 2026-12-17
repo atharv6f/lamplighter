@@ -227,6 +227,7 @@ from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
@@ -344,6 +345,7 @@ from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
     CodingLimits,
+    Held,
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
@@ -1386,6 +1388,7 @@ def service_parts(
     `secrets`. `readers` builds each config's reader tools, and gives
     None for a config with no browser.
     """
+    held = HeldSecrets(Held(key), Held(token), Held(ping_url))
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -1432,7 +1435,8 @@ def service_parts(
     revision = code_revision(REPO_ROOT)
     skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
-        models=lambda each: build_models(each, key, clock),
+        # The key as it is now: a new one is taken up at the next build.
+        models=lambda each: build_models(each, held.key.get(), clock),
         tooling=lambda each, blobs: connectors.joined(
             each, builtin_tooling(each, clock, system_web(), work)(blobs)
         ),
@@ -1446,7 +1450,9 @@ def service_parts(
         clock=clock,
         ids=ids,
         open_stores=open_stores,
-        telegram_token=token,
+        held=held,
+        secrets=secrets,
+        redaction=redaction,
         telegram=telegram,
         terminals=terminals,
         ping=_ping(ping_url),
