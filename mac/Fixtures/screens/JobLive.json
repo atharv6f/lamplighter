@@ -626,7 +626,7 @@
                 "unseen": []
               },
               "size": null,
-              "action_class": "write",
+              "action_class": "reversible_write",
               "outward": false,
               "decision": "allow",
               "rule": "made-up-rule",
