@@ -12,7 +12,13 @@ from lamplighter.app.link.sessions import ACTS
 from lamplighter.app.link.wire_sessions import wire_sessions
 from lamplighter.core.deleted_session import deleted_event
 from lamplighter.core.event_types import RUN_STARTED, SESSION_STARTED
-from lamplighter.ports import Failure, Inbound, inbound_event_id, service_session_id
+from lamplighter.ports import (
+    RUN_END,
+    Failure,
+    Inbound,
+    inbound_event_id,
+    service_session_id,
+)
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import SessionSendParams
@@ -58,14 +64,14 @@ def _waiting(bench: ChatBench) -> list[Inbound]:
     return [entry.inbound for entry in pending]
 
 
-def _private_run(bench: ChatBench) -> None:
+def _private_run(bench: ChatBench, private: bool = True) -> None:
     payload: JsonObject = {
         "config_id": "c" * 64,
         "code_revision": "0a1b2c3",
         "trigger": "message",
         "attempt": 0,
         "check": {"name": "none", "hash": "h" * 64},
-        "private": True,
+        "private": private,
     }
     bench.save(CHAT, RUN_STARTED, payload, run_id="run-1")
 
@@ -188,9 +194,18 @@ def test_at_the_dollars_cap_even_a_message_that_joins_an_open_run_is_told(
 ) -> None:
     # The lane ends any pass at the dollars cap, an open run's included.
     bench.started(CHAT)
-    _private_run(bench)
+    _private_run(bench, private=False)
     bench.day.micro_dollars = 5_000_000
     assert _refused(_send(bench), "cap_reached").effect == "done"
+
+
+def test_at_the_dollars_cap_a_private_session_is_not_told(bench: ChatBench) -> None:
+    # Its runs use only the model on this Mac and spend no dollars, so the
+    # lane does not end them at the dollars cap.
+    bench.started(CHAT)
+    _private_run(bench)
+    bench.day.micro_dollars = 5_000_000
+    assert _answer(_send(bench))["kept"] is False
 
 
 def test_at_the_runs_cap_a_message_that_starts_a_run_is_saved_and_told(
@@ -200,6 +215,17 @@ def test_at_the_runs_cap_a_message_that_starts_a_run_is_saved_and_told(
     bench.day.runs = 10
     assert _refused(_send(bench), "cap_reached").effect == "done"
     assert len(bench.rows()) == 1
+
+
+def test_at_the_runs_cap_a_private_session_s_new_run_is_still_told(
+    bench: ChatBench,
+) -> None:
+    bench.started(CHAT)
+    _private_run(bench)
+    ended: JsonObject = {"reason": "done", "detail": "", "second_look": []}
+    bench.save(CHAT, RUN_END, ended, run_id="run-1")
+    bench.day.runs = 10
+    assert _refused(_send(bench), "cap_reached").effect == "done"
 
 
 def test_at_the_runs_cap_a_message_that_joins_an_open_run_is_taken(

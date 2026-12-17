@@ -817,10 +817,12 @@ def _before_the_call(
 ) -> Move:
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
-    # is held to the runs cap: it is the one that is one too many. A
-    # rehearsal is held to half of the dollars cap instead of either. The
-    # screen reads after every row that ends the run or takes a message,
-    # so its notes are in the first request that holds a result.
+    # is held to the runs cap: it is the one that is one too many. A run
+    # whose calls stay on this Mac spends no dollars, so the dollars cap
+    # does not end it. A rehearsal is held to half of the dollars cap
+    # instead of either. The screen reads after every row that ends the
+    # run or takes a message, so its notes are in the first request that
+    # holds a result.
     late = _late_answer(view, rows)
     if late is not None:
         return UseUp(late, None, "late")
@@ -829,7 +831,7 @@ def _before_the_call(
         return TakeMessages(messages)
     if spec.kind == "shadow":
         return _SHADOW_BUDGET_END if caps.half_spent else CallModel()
-    if caps.micro_dollars is not None:
+    if caps.micro_dollars is not None and not is_private(view, spec):
         notice = daily_dollars_notice(caps.micro_dollars, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if caps.runs is not None and view.step == 0:

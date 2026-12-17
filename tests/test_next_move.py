@@ -993,6 +993,19 @@ def test_a_day_that_turns_at_your_midnight_names_your_zone() -> None:
     assert move(opened(), caps=too_many) == ended("limit", "daily_cap", runs)
 
 
+def test_the_spend_cap_does_not_end_a_run_kept_on_this_mac() -> None:
+    assert move(History().start(on_this_mac=True), caps=SPENT) == CallModel()
+
+
+def test_the_spend_cap_does_not_end_a_run_of_a_private_session() -> None:
+    assert move(History().start(private=True), caps=SPENT) == CallModel()
+
+
+def test_the_runs_cap_still_ends_a_new_run_kept_on_this_mac() -> None:
+    kept = History().start(on_this_mac=True)
+    assert move(kept, caps=TOO_MANY) == ended("limit", "daily_cap", RUNS_NOTICE)
+
+
 def test_with_both_caps_reached_the_spend_is_named() -> None:
     both = CapsReached(micro_dollars=3_000_000, runs=100, half_spent=True)
     assert move(opened(), caps=both) == ended("limit", "daily_cap", SPEND_NOTICE)

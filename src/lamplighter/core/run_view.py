@@ -340,6 +340,9 @@ class RunView:
     `run_number` is the open run's place among the session's runs, counted
     from 1, as the footer and `undo` name it. `portable_config_id` is the
     stored config the open run started on, as its `run_started` saved it.
+    `on_this_mac` says the open run was asked to use only the model on
+    this Mac, so it is routed as a private run is, though its session is
+    not private.
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
@@ -393,6 +396,7 @@ class RunView:
     run_number: int = 0
     config_id: str | None = None
     portable_config_id: str | None = None
+    on_this_mac: bool = False
     check: CheckRef = CLAIMS_REF
     trigger: str = "message"
     attempt: int = 0
@@ -611,6 +615,7 @@ def _run_view(
         run_id=tally.run_id,
         config_id=tally.config_id,
         portable_config_id=portable if isinstance(portable, str) else None,
+        on_this_mac=first.payload.get("on_this_mac") is True,
         check=_check_of(first),
         trigger=_text(first, "trigger"),
         attempt=attempt_of(first),

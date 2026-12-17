@@ -83,10 +83,11 @@ async def why_it_ends(
 ) -> Refusal | None | Failure:
     """Give why the run a message goes to would end at once, or None.
 
-    `private` is whether its session is, and `starts_run` says whether the
-    message starts a run rather than joining one. The watch's last answer
-    is read, so the act lock never waits on a program that does not
-    answer.
+    `private` is whether the run uses only the model on this Mac, as a
+    private session's runs do. Such a run spends no dollars, so the lane
+    holds it to the runs cap only. `starts_run` says whether the message
+    starts a run rather than joining one. The watch's last answer is
+    read, so the act lock never waits on a program that does not answer.
     """
     if private:
         up = await _local_model_up(context)
@@ -98,7 +99,7 @@ async def why_it_ends(
     used = await day.used()
     if isinstance(used, Failure):
         return used
-    if cap_ends_its_run(used, day.caps, starts_run=False):
+    if not private and cap_ends_its_run(used, day.caps, starts_run=False):
         return refusal("cap_reached", CAP_REACHED)
     if not cap_ends_its_run(used, day.caps, starts_run=True):
         return None
