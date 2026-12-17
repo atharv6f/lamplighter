@@ -34,14 +34,16 @@ here to answer. It may take two hours or more: the review's preparation
 runs lamplighter's whole suite on the pull request's head, again after
 each kill in it, and the local model's turns are slow.
 
-Rule: every point was killed inside its step, and after the restarts each
-session's runs ended; two sessions, each with one copy, and one reviewer
-child for each `review_change` call; no saves_first call saved more than
-once; no call with more than one result; no run with more than one reply; no
-process left that names the measurement's folder or works in it; no tests'
-run, removal or wall file left beside the copies; this checkout,
-`~/lamplighter-service` and the made-up repository print the same before and
-after.
+Rule: every point was killed inside its step, and after the restarts the
+runs of every session, children included, ended; two sessions that are no
+child, and as many copies; at least one reviewer child, and no
+`review_change` call with more than one (a call the harness answers itself,
+as when the save holds no change, has none); no saves_first call saved more
+than once; no call with more than one result; no run with more than one
+reply; no process left that names or works in the measurement's folder or a
+tests' scratch; no tests' run, removal or wall file left beside the copies;
+this checkout, `~/lamplighter-service` and the made-up repository print the
+same before and after.
 """
 
 import os
@@ -755,10 +757,11 @@ def main() -> int:
         after = {**checkout_prints(), **shop_print(shop)}
     saw, held = judged_kills(kills, sessions, left, before, after)
     rule = (
-        "every point killed inside its step; every run ended; two sessions with"
-        " a copy each; one reviewer child per review call; no call saved twice;"
-        " no call with two results; no run replied twice; no process left; no"
-        " tests' run, removal or wall file left; the checkouts print the same"
+        "every point killed inside its step; every run ended; two sessions that"
+        " are no child, and as many copies; at least one reviewer child, and no"
+        " review_change call with two; no call saved twice; no call with two"
+        " results; no run replied twice; no process left; no tests' run,"
+        " removal or wall file left; the checkouts print the same"
     )
     return judged("Kills during coding and review", saw, rule, held)
 
