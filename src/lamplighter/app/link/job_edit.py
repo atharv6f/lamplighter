@@ -5,8 +5,10 @@ hold the job the draft replaces, or no job of its id for a new one, and
 the draft's hash must be the one you saw. Its check moves into the checks
 folder first, under a name no other script has, so a kill before the
 file is written leaves only a check no job names. The file is written
-whole, then the draft is taken away. A repeat after a kill that finds
-the job in force exactly as drafted takes the draft away and is done.
+whole, and the draft is kept: a draft whose job is in force as drafted is
+saved, which no list shows, and the next save takes it away. So a repeat
+after a kill finds the draft and the job in force exactly as drafted,
+and is done.
 """
 
 import asyncio
@@ -23,13 +25,19 @@ from lamplighter.app.job_drafts import (
     StoredDraft,
     draft_checks,
     read_draft,
+    read_drafts,
     remove_draft,
 )
 from lamplighter.app.jobs_file_lock import JOBS_FILE, jobs_file_held, write_jobs_file
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.checks_parts import ChecksParts
 from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.drafts_shown import draft_shown, in_force_job, job_shown
+from lamplighter.app.link.drafts_shown import (
+    draft_shown,
+    in_force_job,
+    is_saved,
+    job_shown,
+)
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
@@ -155,6 +163,7 @@ def _saved_held(
     if not isinstance(found, tuple):
         return found
     text, in_force = found
+    _saved_taken_away(parts.folder, in_force, draft.draft_id)
     current = next((job for job in in_force.jobs if job.id == draft.job.id), None)
     if in_force.zone == draft.zone and current == draft.job:
         # A save a kill cut short wrote the file and left the draft. Its
@@ -170,8 +179,15 @@ def _saved_held(
             return taken
     if new is not None:
         write_jobs_file(parts.folder, new)
-    remove_draft(parts.folder, draft.draft_id)
     return _returns(parts, draft, now)
+
+
+def _saved_taken_away(folder: Path, in_force: JobsFile, keep: str) -> None:
+    # Each draft an earlier save put in force. The one being saved stays,
+    # as a repeat of its save reads it.
+    for draft in read_drafts(folder):
+        if draft.draft_id != keep and is_saved(draft, in_force):
+            remove_draft(folder, draft.draft_id)
 
 
 def _new_text(

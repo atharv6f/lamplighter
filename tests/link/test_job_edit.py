@@ -230,8 +230,22 @@ def test_saving_a_new_job_adds_it_last_and_moves_its_check_in(edit: Edit) -> Non
     assert (checks / "tidy-ok.sh").read_bytes() == SCRIPT
     assert (checks / "tidy-ok.planted" / "a-case").is_dir()
     assert measured_path(checks, "tidy-ok").is_file()
-    assert not (edit.store / DRAFTS_FOLDER / "draft-1").exists()
+    # The draft stays for a repeat of the save, and is shown no more.
+    assert (edit.store / DRAFTS_FOLDER / "draft-1").is_dir()
     assert edit.listed() == ()
+
+
+def test_the_next_save_takes_away_a_draft_saved_before(edit: Edit) -> None:
+    edit.draft(NEW)
+    confirm, _ = asked(edit.save(), "strong")
+    assert isinstance(edit.save(confirm=present(confirm)), dict)
+    other = job_of('id = "sweep"\nevery_minutes = 60\nbrief = "Sweep the floor."')
+    edit.draft(other, draft_id="draft-2")
+    confirm, _ = asked(edit.save("draft-2", request="r-2"), "strong")
+    found = edit.save("draft-2", request="r-2", confirm=present(confirm))
+    assert isinstance(found, dict), found
+    drafts = sorted(path.name for path in (edit.store / DRAFTS_FOLDER).iterdir())
+    assert drafts == ["draft-2"]
 
 
 def test_a_change_that_only_lowers_a_limit_and_tightens_the_mode_is_a_press(
@@ -381,7 +395,7 @@ def test_a_save_cut_short_after_the_write_ends_well_when_sent_again(
     found = edit.save(draft_hash=shown.draft_hash)
     assert isinstance(found, dict), found
     assert (edit.store / JOBS_FILE).read_text() == text
-    assert not (edit.store / DRAFTS_FOLDER / "draft-1").exists()
+    assert (edit.store / CHECKS_FOLDER / "tidy-ok.sh").read_bytes() == SCRIPT
 
 
 def test_a_repeat_of_a_save_gives_the_first_answer(edit: Edit) -> None:
