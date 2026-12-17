@@ -11,6 +11,7 @@ from lamplighter.app.link import (
     delivery,
     folders,
     link,
+    manage_sessions,
     modes,
     notices,
     operations,
@@ -34,6 +35,7 @@ READS: Mapping[str, ReadHandler] = {
 ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
     **folders.ACTS,
+    **manage_sessions.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **reply_place.ACTS,
