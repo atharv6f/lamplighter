@@ -1,0 +1,74 @@
+// The field that names a new thing in place of its row in a list, as the
+// canvas draws the new folder's in the side menu: the row's icon, a one-line
+// field with a strong border, and a quiet line under it that says how to save
+// or cancel. Return saves the name as typed, and Escape cancels. The field
+// takes the keyboard when it appears.
+
+import SwiftUI
+import Words
+
+/// A field that names a new thing, in a list's place for its row.
+public struct NamingField: View {
+    @Binding var name: String
+    let icon: Icon
+    let label: AppWords
+    let hint: AppWords
+    let save: () -> Void
+    let cancel: () -> Void
+    @FocusState private var typing: Bool
+
+    /// The field for `name`, beside the row's `icon`. `label` is what
+    /// VoiceOver says of the field, and `hint` the line under it.
+    public init(
+        _ name: Binding<String>, icon: Icon, label: AppWords, hint: AppWords,
+        onSave save: @escaping () -> Void, onCancel cancel: @escaping () -> Void
+    ) {
+        _name = name
+        self.icon = icon
+        self.label = label
+        self.hint = hint
+        self.save = save
+        self.cancel = cancel
+    }
+
+    /// The icon and the field, then the hint.
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                IconView(icon, size: .size16).foregroundStyle(Palette.ink)
+                field
+            }
+            .padding(.vertical, 4)
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
+            Phrase(hint, .namingHint)
+                .padding(.leading, 40)
+                .padding(.trailing, 12)
+                .padding(.bottom, 6)
+        }
+        .onAppear { typing = true }
+    }
+
+    private var field: some View {
+        TextField(text: $name) { Text(verbatim: label.text) }
+            .textFieldStyle(.plain)
+            .labelsHidden()
+            .textStyle(.ui(.size14, line: .line20))
+            .foregroundStyle(Palette.ink)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 8)
+            .background(RoundedRectangle(cornerRadius: Radius.r8).fill(Palette.bg))
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.r8).strokeBorder(Palette.ink, lineWidth: 1.5)
+            )
+            .focused($typing)
+            .accessibilityLabel(Text(verbatim: label.text))
+            .onSubmit(save)
+            .onExitCommand(perform: cancel)
+    }
+}
+
+extension TextRole {
+    /// The quiet line under a naming field that says how to save or cancel.
+    static let namingHint = TextRole(.ui(.size12, line: .line18), Palette.ink3)
+}
