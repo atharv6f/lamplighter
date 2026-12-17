@@ -334,7 +334,21 @@ scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml l
 
 `lamplighter.toml` has Qwen4-35B-A3B as `local`, with its weights in the folder `~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M`, which holds the two files of unsloth's UD-Q4_K_M GGUF and nothing else: the hash covers every file in the folder, so a file Finder or a download tool leaves there makes the start script refuse the weights. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
-It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
+It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1.
+
+An entry may also say where its weights come from, and `lamplighter models fetch` downloads them:
+
+```
+weights_dir = "~/lamplighter-models/weights/FOLDER"
+weights_from = { repo = "OWNER/NAME", revision = "FULL-COMMIT-ID", files = ["PATH", ...] }
+```
+
+```
+uv run lamplighter models fetch NAME --plan   # the files, their sizes, the free disk, and whether they fit
+uv run lamplighter models fetch NAME          # download, check every hash, then put the folder in place
+```
+
+The files are taken from that Hugging Face repository at that exact commit, each kept in the folder under its last part. A fetch cut short carries on where it stopped. The entry's `weights_sha256` must be the folder's hash, as `lamplighter models weights-hash FOLDER` prints it; weights that hash to anything else are removed. A folder already at `weights_dir` is never written over. Every line the command prints is JSON. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
 
 The bake-off picks the server and model. Its rows go in the bench's ledger, and the requests it measures with, the capture set, are your own messages: they stay in `~/lamplighter-bench/captures/`, go only to servers on this Mac, and never into the repo.
 

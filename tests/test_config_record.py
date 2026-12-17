@@ -502,3 +502,20 @@ def test_sub_runs_its_reader_refuses_are_refused(
 ) -> None:
     record = changed(made_up_record(tmp_path), "settings", "sub_runs", to=table)
     assert reason in refusal(record)
+
+
+def test_where_the_weights_come_from_is_not_in_the_id(tmp_path: Path) -> None:
+    here = made_up_record(tmp_path / "here", with_local())
+    folder = 'server_dir = "~/lamplighter-models/llama"\n'
+    weights = (
+        'weights_dir = "~/lamplighter-models/weights/made-up"\n'
+        'weights_from = { repo = "made-up/made-up-GGUF", revision = "'
+        + "c" * 40
+        + '", files = ["m.gguf"] }\n'
+    )
+    there = made_up_record(
+        tmp_path / "there", with_local().replace(folder, folder + weights, 1)
+    )
+    assert config_record_id(there) == config_record_id(here)
+    local = cast(dict[str, Any], there["settings"])["models"][1]
+    assert "weights_dir" not in local and "weights_from" not in local
