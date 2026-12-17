@@ -48,6 +48,7 @@ from lamplighter.core.link import (
 )
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
 from lamplighter.ports import (
+    ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
     RUN_END,
     RUN_STARTED,
@@ -91,6 +92,7 @@ OWN_CASES: Mapping[str, Case] = {
     TOOL_INTENT: project_step.tool_intent,
     TOOL_RESULT: project_step.tool_result,
     SCREEN_RESULT: project_step.screen_result,
+    ANSWER_NOT_TAKEN: project_question.answer_not_taken,
 }
 
 # The types of a run's events that its totals are summed from, as the
@@ -110,6 +112,7 @@ SUMMED_TYPES = frozenset(
 # The case of each type a side log holds.
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
+    ANSWER_SAVED: project_question.answer_saved,
 }
 
 

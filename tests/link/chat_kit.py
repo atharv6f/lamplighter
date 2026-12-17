@@ -45,9 +45,8 @@ from lamplighter.core.link import (
 )
 from lamplighter.ports import Event, Failure, NewEvent, utc_text
 from lamplighter.ports.json_value import JsonObject, JsonValue
-from lamplighter.ports.owner_records import Program, Status
+from lamplighter.ports.owner_records import Program, ProofKind, Status
 from tests.fake_clock import FakeClock
-from tests.link.feeds import StillClock
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
@@ -87,6 +86,8 @@ class MadeUpService:
     # A second model on this Mac, which answers.
     second_local_model: bool = False
     woken: list[str] = field(default_factory=list[str])
+    # The kinds of proof a yes to a strong question is taken with now.
+    proofs: tuple[ProofKind, ...] = PROOFS
     # Each session whose lane was asked to stop its run, in order.
     stops_asked: list[str] = field(default_factory=list[str])
 
@@ -218,14 +219,16 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 entry.inbound.conversation for entry in pending if is_waiting(entry)
             ),
             carried=frozenset(),
-            proofs=PROOFS,
+            proofs=service.proofs,
         )
 
     feed = Feed(
         FeedParts(
             log=log,
             wake=Wake(),
-            clock=StillClock(),
+            # Its sleeps end at once: no feed runs here, so an act's wait
+            # for the feed ends at its bound.
+            clock=FakeClock(),
             outside=outside,
             service_now=service_now,
             folded=lambda: None,

@@ -55,6 +55,9 @@ class SessionFold:
     `steps` holds each step of the newest reply by its call's place in the
     reply, and `changed` each step of the session that made a change, by
     its row in the action ledger, so an undo can mark it put back.
+
+    `waiting_press` is the event id the lane gives the press of an answer
+    that is saved and waits, while the open question waits on it.
     """
 
     session_id: records.SessionId
@@ -73,6 +76,7 @@ class SessionFold:
     changed: Mapping[int, records.StepItem] = field(
         default_factory=dict[int, records.StepItem]
     )
+    waiting_press: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

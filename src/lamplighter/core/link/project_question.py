@@ -246,3 +246,44 @@ def _proof_of(proof: JsonValue) -> tuple[records.ProofKind | None, str | None]:
     if kind not in records.PROOF_KIND_VALUES:
         return None, None
     return kind, key if isinstance(key, str) else None
+
+
+def answer_saved(fold: SessionFold, event: Event) -> Folded | None:
+    """Mark the open question's answer as saved, waiting for a worker to take it.
+
+    It changes nothing when the question it names is not the open one: the
+    question closed before the worker reached the press.
+    """
+    payload = event.payload
+    answer, press = payload.get("answer"), payload.get("press")
+    if answer not in records.ANSWER_VALUES or not isinstance(press, str):
+        return None
+    if payload.get("session") != fold.session_id:
+        return None
+    question = fold.question
+    if question is None or not _is_open(fold, payload):
+        return Folded(fold, (), True)
+    question = replace(
+        question, answer_waiting=records.WaitingAnswer(answer=answer, at=event.at)
+    )
+    waits = replace(fold, question=question, waiting_press=press)
+    return Folded(
+        waits, (records.ItemChange(session=fold.session_id, item=question),), True
+    )
+
+
+def answer_not_taken(fold: SessionFold, event: Event) -> Folded | None:
+    """Clear the saved answer the worker used up without taking it.
+
+    The worker gives the event the press's own id. The question stays open
+    for another answer. A message used up this way that was no saved
+    answer changes nothing here.
+    """
+    question = fold.question
+    if question is None or event.event_id != fold.waiting_press:
+        return Folded(fold, (), True)
+    question = replace(question, answer_waiting=None)
+    cleared = replace(fold, question=question, waiting_press=None)
+    return Folded(
+        cleared, (records.ItemChange(session=fold.session_id, item=question),), True
+    )

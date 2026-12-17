@@ -42,5 +42,5 @@ def end_question(
         run = replace(run, state="working")
         changes.append(records.RunChange(run=run))
     changes.append(records.SessionChange(session=session))
-    ended = replace(fold, session=session, run=run, question=None)
+    ended = replace(fold, session=session, run=run, question=None, waiting_press=None)
     return Folded(ended, tuple(changes), True)
