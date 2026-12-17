@@ -150,3 +150,77 @@ private struct FixtureNotAChat: Error {}
     #expect(paths.map(\.what) == ["Changed"])
     #expect(paths.first?.before != nil)
 }
+
+@MainActor @Test func chatStoppedOffersItsThreeControlsUnderTheHarnessSentence() throws {
+    let state = try chat("ChatStopped")
+    #expect(state.note == "Has read outside text")
+    guard case .notice(let notice) = state.rows.dropLast().last else {
+        Issue.record("no notice")
+        return
+    }
+    #expect(notice.ending == .stopped(RunId(rawValue: "run_made_up_9"), undo: 14))
+    guard case .runLine(let line) = state.rows.last else { return }
+    #expect(line.verdict == "Stopped, not checked")
+    #expect(line.facts.map(\.words) == ["14 changes"])
+}
+
+@MainActor @Test func chatFailedSaysWhatDidNotHappenAndTheFirstEvidence() throws {
+    let state = try chat("ChatFailed")
+    guard case .runLine(let line) = state.rows.dropLast().last else {
+        Issue.record("no run line")
+        return
+    }
+    #expect(line.verdict == "Failed")
+    #expect(line.facts.map(\.words) == ["6 of 40 edits did not happen"])
+    guard case .notice(let evidence) = state.rows.last else { return }
+    #expect(evidence.text.text.hasPrefix("The reply above is the model's own account."))
+}
+
+@MainActor @Test func chatCapOffersToCarryOnAtTheCap() throws {
+    let state = try chat("ChatCap")
+    guard case .notice(let notice) = state.rows.dropLast().last else {
+        Issue.record("no notice")
+        return
+    }
+    #expect(notice.ending == .capReached(RunId(rawValue: "run_made_up_6")))
+    guard case .runLine(let line) = state.rows.last else { return }
+    #expect(line.facts.map(\.words) == ["Nothing changed"])
+}
+
+@MainActor @Test func chatResumedSaysWhereItCarriedOnAndMarksTheRepeat() throws {
+    let state = try chat("ChatResumed")
+    #expect(state.rows.map(\.id).contains("line:itm_made_up_42"))
+    let repeated = state.rows.contains { row in
+        if case .reply(let reply) = row { return reply.maybeRepeat }
+        return false
+    }
+    #expect(repeated)
+}
+
+@MainActor @Test func chatPrivateIsDarkAndSaysWhatItLeftInTheWorkFolder() throws {
+    let state = try chat("ChatPrivate")
+    #expect(state.night)
+    #expect(state.note == "Private. Only the model on this Mac, and nothing leaves it.")
+    guard case .privateWrote = state.rows.last else {
+        Issue.record("no line on the file it wrote")
+        return
+    }
+}
+
+@MainActor @Test func chatSkillNamesTheSkillAndTheCommandAutoLetGo() throws {
+    let state = try chat("ChatSkill")
+    let asked = state.rows.contains { row in
+        if case .asked = row { return true }
+        return false
+    }
+    #expect(asked)
+    guard case .runLine(let line) = state.rows.last else { return }
+    #expect(line.skills == [SkillName(rawValue: "invoice-names")])
+}
+
+@MainActor @Test func chatDiffersSaysTheReplyAndTheRecordDiffer() throws {
+    let state = try chat("ChatDiffers")
+    guard case .runLine(let line) = state.rows.last else { return }
+    #expect(line.differs)
+    #expect(line.facts.first?.standsOut == true)
+}

@@ -33,13 +33,11 @@ struct ChatUndoPanel: View {
             case .reading:
                 EmptyView()
             case .failed(let failure):
-                ChatUndoNotRead(failure: failure) {
-                    Task { await context.source.loader.tryAgain(Calls.undoPlan, undo.plan) }
-                }
+                ChatUndoNotRead(failure: failure) { Task { await undo.readPlanAgain() } }
             case .plan(let plan):
                 planParts(plan)
             case .done(let words, let left):
-                Phrase(words, .detailText)
+                Phrase(words, .chatDetailText)
                 if !left.isEmpty {
                     ChatUndoGroupView(heading: ChatWords.notPutBack, lines: left)
                 }
@@ -49,7 +47,7 @@ struct ChatUndoPanel: View {
     }
 
     @ViewBuilder private func planParts(_ plan: ChatUndoPlan) -> some View {
-        Phrase(ChatWords.readThePlan, .detailText)
+        Phrase(ChatWords.readThePlan, .chatDetailText)
         Phrase(ChatWords.thisRun, .label)
         VStack(alignment: .leading, spacing: 16) {
             ForEach(Array(plan.groups.enumerated()), id: \.offset) { index, group in
@@ -95,12 +93,12 @@ private struct ChatUndoGroupView: View {
             ForEach(lines, id: \.effect) { line in
                 VStack(alignment: .leading, spacing: 2) {
                     MarkedTextView(
-                        inRow: line.target, role: .codeLine, outsideLabel: ShellWords.fromOutside)
+                        inRow: line.target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
                     if let reason = line.reason {
                         MarkedTextView(
-                            reason, role: .detailText, outsideLabel: ShellWords.fromOutside)
+                            reason, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
                     }
-                    ForEach(line.notes, id: \.self) { Phrase($0, .stepWhen) }
+                    ForEach(line.notes, id: \.self) { Phrase($0, .chatQuiet) }
                 }
             }
         }
@@ -126,7 +124,9 @@ private struct ChatUndoAfter: View {
             ActAfterLines(after, drawing: [.tryAgain, .seeWhatWasSaved]) { offer in
                 switch offer {
                 case .tryAgain: Task { await undo.tryAgain() }
-                case .seeWhatWasSaved: apply.seeWhatWasSaved()
+                case .seeWhatWasSaved:
+                    apply.seeWhatWasSaved()
+                    Task { await undo.readPlanAgain() }
                 case .pressAgain, .openWorkingChat: break
                 }
             }
@@ -142,9 +142,10 @@ private struct ChatUndoNotRead: View {
 
     var body: some View {
         if case .refused(let refusal) = failure {
-            MarkedTextView(refusal.message, role: .detailText, outsideLabel: ShellWords.fromOutside)
+            MarkedTextView(
+                refusal.message, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
         } else {
-            Phrase(ReadWords.couldNotRead, .detailText)
+            Phrase(ReadWords.couldNotRead, .chatDetailText)
         }
         TextLink(ReadWords.tryAgain, action: retry)
     }

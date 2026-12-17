@@ -25,7 +25,7 @@ struct ChatPanelView: View {
             SidePanel(title, closeWords: ChatWords.closePanel, close: close) {}
         case .failed:
             SidePanel(title, closeWords: ChatWords.closePanel, close: close) {
-                Phrase(ReadWords.couldNotRead, .detailText)
+                Phrase(ReadWords.couldNotRead, .chatDetailText)
                 TextLink(ReadWords.tryAgain) { Task { await tryAgain() } }
             }
         case .details(let details):
@@ -109,9 +109,9 @@ private struct ChatDetailsPanel: View {
                 Outcome(details.look.dot, details.verdict)
                 if let evidence = details.evidence {
                     MarkedTextView(
-                        evidence, role: .detailText, outsideLabel: ShellWords.fromOutside)
+                        evidence, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
                 }
-                ForEach(details.worth, id: \.self) { Phrase($0, .detailText) }
+                ForEach(details.worth, id: \.self) { Phrase($0, .chatDetailText) }
             }
             if let changes = details.changes {
                 LabelledPart(ChatWords.whatChanged) { changesPart(changes) }
@@ -132,15 +132,15 @@ private struct ChatDetailsPanel: View {
         case .reading:
             EmptyView()
         case .failed:
-            Phrase(ReadWords.couldNotRead, .detailText)
+            Phrase(ReadWords.couldNotRead, .chatDetailText)
         case .shown(let first, let more):
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(first.enumerated()), id: \.offset) { _, target in
                     MarkedTextView(
-                        inRow: target, role: .codeLine, outsideLabel: ShellWords.fromOutside)
+                        inRow: target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
                 }
             }
-            if more > 0 { Phrase(ChatWords.andMore(more), .stepWhen) }
+            if more > 0 { Phrase(ChatWords.andMore(more), .chatQuiet) }
             HStack(spacing: 18) {
                 if context.opens(.runChanges(session, details.run)) {
                     TextLink(ChatWords.beforeAndAfter) {
@@ -159,7 +159,7 @@ private struct ChatDetailsPanel: View {
     @ViewBuilder private var stepsPart: some View {
         switch details.steps {
         case .counted(let words):
-            Phrase(words, .detailText)
+            Phrase(words, .chatDetailText)
         case .listed(let rows):
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows, id: \.number) { row in stepRow(row) }
@@ -238,19 +238,19 @@ private struct ChatStepPanelView: View {
                 BackLink(ChatWords.details) {
                     context.navigation.openChatPanel(.runDetails(session, place.run))
                 }
-                ChatStepName(name: step.what, role: .stepTitle)
-                Phrase(step.when, .stepWhen)
+                ChatStepName(name: step.what, role: .chatStepTitle)
+                Phrase(step.when, .chatQuiet)
             }
             LabelledPart(ChatWords.callAsSaved) {
                 CodeBox {
-                    RecordTextView(step.tool, role: .codeTool)
+                    RecordTextView(step.tool, role: .chatCodeTool)
                     Spacer().frame(height: 4)
                     ForEach(Array(step.arguments.enumerated()), id: \.offset) { _, argument in
                         HStack(alignment: .top, spacing: 10) {
-                            RecordTextView(argument.name, role: .codeName)
+                            RecordTextView(argument.name, role: .chatCodeName)
                                 .frame(width: 64, alignment: .leading)
                             MarkedTextView(
-                                argument.value, role: .codeLine,
+                                argument.value, role: .chatCode,
                                 outsideLabel: ShellWords.fromOutside)
                         }
                     }
@@ -259,20 +259,20 @@ private struct ChatStepPanelView: View {
             LabelledPart(ChatWords.wasItAsked) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     switch step.asked {
-                    case .words(let words): Phrase(words, .detailText)
-                    case .notKnown(let text): RecordTextView(text, role: .codeLine)
+                    case .words(let words): Phrase(words, .chatDetailText)
+                    case .notKnown(let text): RecordTextView(text, role: .chatCode)
                     }
                     MarkedTextView(
-                        step.rule, role: .detailText, outsideLabel: ShellWords.fromOutside)
+                        step.rule, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
                 }
             }
             if let result = whole ?? step.result {
                 LabelledPart(ChatWords.resultAsSaved) {
                     CodeBox {
                         MarkedTextView(
-                            result, role: .codeLine, outsideLabel: ShellWords.fromOutside)
+                            result, role: .chatCode, outsideLabel: ShellWords.fromOutside)
                     }
-                    if step.resultFailed { Phrase(ChatWords.toolFailed, .stepWhen) }
+                    if step.resultFailed { Phrase(ChatWords.toolFailed, .chatQuiet) }
                     if result.cut {
                         TextLink(QuestionWords.showAll) { Task { await readWhole(result) } }
                     }
@@ -283,7 +283,8 @@ private struct ChatStepPanelView: View {
                     title: ChatWords.whatTheModelWrote, note: step.modelWordsAre,
                     open: $wordsOpen
                 ) {
-                    MarkedTextView(words, role: .detailText, outsideLabel: ShellWords.fromOutside)
+                    MarkedTextView(
+                        words, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
                 }
             }
             HStack(spacing: 10) {
@@ -323,8 +324,8 @@ private struct ChatClosedPart<Content: View>: View {
                 HStack(spacing: 10) {
                     IconView(.chev, size: .size12).foregroundStyle(Palette.ink3)
                         .rotationEffect(.degrees(open ? 90 : 0))
-                    Phrase(title, .closedTitle)
-                    Phrase(note, .closedNote).frame(maxWidth: .infinity, alignment: .leading)
+                    Phrase(title, .chatClosedTitle)
+                    Phrase(note, .chatClosedNote).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 2)
                 .contentShape(Rectangle())

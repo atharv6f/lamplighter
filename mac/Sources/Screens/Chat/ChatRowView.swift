@@ -78,10 +78,10 @@ private struct MessageRowView: View {
                 switch message.text {
                 case .saved(let text):
                     MarkedTextView(
-                        text, role: TextRole.message.on(ground),
+                        text, role: TextRole.chatMessage.on(ground),
                         outsideLabel: ShellWords.fromOutside)
                 case .typed(let text):
-                    RecordTextView(text, role: TextRole.message.on(ground))
+                    RecordTextView(text, role: TextRole.chatMessage.on(ground))
                 }
             }
             moment
@@ -165,11 +165,11 @@ private struct ReplyRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if reply.maybeRepeat {
-                Phrase(ChatWords.maybeRepeat, TextRole.replyMark.on(ground))
+                Phrase(ChatWords.maybeRepeat, TextRole.chatReplyMark.on(ground))
             }
             Reply {
                 MarkedTextView(
-                    reply.text, role: TextRole.reply.on(ground),
+                    reply.text, role: TextRole.chatReply.on(ground),
                     outsideLabel: ShellWords.fromOutside)
             }
             if reply.held {
@@ -207,12 +207,19 @@ private struct NoticeRowView: View {
                 }
                 Button(ChatWords.leaveIt.text) { chat.leave(run) }
                     .buttonStyle(.canvas(.line, height: .small))
-            case .capReached?:
+            case .capReached(let run)?:
                 if context.opens(.settings(.usage)) {
                     Button(ChatWords.raiseTheCap.text) {
                         context.navigation.open(.settings(.usage))
                     }
                     .buttonStyle(.canvas(.line, height: .small))
+                }
+                if let again = chat.carryOnHere {
+                    Button(ChatWords.carryOnHere.text) {
+                        Task { await chat.carryOnOnThisMac(run) }
+                    }
+                    .buttonStyle(.canvas(.line, height: .small))
+                    .disabled(!again.state.isAtAnEnd)
                 }
             case nil:
                 EmptyView()
@@ -275,7 +282,7 @@ private struct StepsAtWorkView: View {
             ForEach(steps.done.indices, id: \.self) { index in
                 HStack(spacing: 12) {
                     Dot(.idle, size: .size6)
-                    StepLineView(line: steps.done[index], role: TextRole.stepDone.on(ground))
+                    StepLineView(line: steps.done[index], role: TextRole.chatStepDone.on(ground))
                 }
             }
             if let now = steps.now {
@@ -285,7 +292,7 @@ private struct StepsAtWorkView: View {
                         .frame(width: 6, height: 6)
                         .background { Circle().fill(Palette.nowHalo).frame(width: 14, height: 14) }
                         .accessibilityHidden(true)
-                    StepLineView(line: now, role: TextRole.stepNow.on(ground))
+                    StepLineView(line: now, role: TextRole.chatStepNow.on(ground))
                 }
             }
         }

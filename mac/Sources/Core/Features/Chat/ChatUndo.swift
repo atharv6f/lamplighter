@@ -105,13 +105,19 @@ public enum ChatUndoPage: Sendable, Equatable {
         await readAgainIfChanged()
     }
 
+    /// The plan is read again: after "See what was saved", or when it could
+    /// not be read.
+    public func readPlanAgain() async {
+        await loader.tryAgain(Calls.undoPlan, plan)
+    }
+
     /// When the service says the scope changed since the plan was shown,
     /// it undid nothing: the plan is read again, and the panel shows the new
     /// one with the refusal's message.
     private func readAgainIfChanged() async {
         guard case .refused(let refusal) = apply?.state, refusal.shows == .changedSinceShown
         else { return }
-        await loader.tryAgain(Calls.undoPlan, plan)
+        await readPlanAgain()
     }
 }
 
