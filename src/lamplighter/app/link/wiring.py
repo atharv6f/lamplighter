@@ -9,6 +9,7 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_bench import wire_bench
+from lamplighter.app.link.wire_compare import wire_compare
 from lamplighter.app.link.wire_models import wire_models
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wire_usage import wire_usage
@@ -20,4 +21,5 @@ WIRES: tuple[Wire, ...] = (
     wire_usage,
     wire_privacy,
     wire_bench,
+    wire_compare,
 )

@@ -256,6 +256,7 @@ from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
+from lamplighter.app.model_compare import CompareParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
@@ -341,6 +342,7 @@ from lamplighter.app.trace_viewer import start_viewer
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
+from lamplighter.app.tried_server import TriedServer, start_tried
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_fetch import FetchParts, fetch, plan
 from lamplighter.app.weights_hash import weights_hash
@@ -1258,7 +1260,9 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    wiring = LinkWiring(settings, WIRES, _bench_ledger(config))
+    wiring = LinkWiring(
+        settings, WIRES, _bench_ledger(config), compare_parts(settings, secrets)
+    )
     parts = dataclasses.replace(parts, wiring=wiring)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
@@ -1267,6 +1271,41 @@ def _bench_ledger(config: Config) -> FileLedger:
     # The bench's book in the folder the config's checks found, which
     # holds the comparisons of models among its rows.
     return FileLedger(Path(config.bench_dir) / "ledger.jsonl")
+
+
+def compare_parts(settings: Path, secrets: SecretStore) -> CompareParts | None:
+    """Give what the service compares models on, or None when the bench is not set up.
+
+    The chats are read from your store read only and without its lock, as
+    the survey reads them, since the service holds the store open. The
+    tried model's server is started with the script and settings file the
+    model in use is started with, and its output kept in the bench folder.
+    """
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    version = harbor_version(BENCH / "harbor" / "uv.lock")
+    if isinstance(bench, Failure) or isinstance(version, Failure):
+        return None
+    measure = measure_parts(bench, version, secrets)
+    bakeoff = dataclasses.replace(measure.bakeoff, open_log=survey_log)
+    server = TriedServer(
+        script=REPO_ROOT / "scripts" / "local_model.sh",
+        settings=settings,
+        logs=Path(bench.dir) / "compare",
+    )
+    clock = bakeoff.bench.clock
+    return CompareParts(
+        measure=dataclasses.replace(measure, bakeoff=bakeoff),
+        start=lambda name, weights, health: start_tried(
+            server, name, weights, health, clock
+        ),
+        home=Path.home(),
+        memory_bytes=physical_memory(),
+    )
+
+
+def physical_memory() -> int:
+    """Give this Mac's memory in bytes, as the kernel counts its pages."""
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 
 
 def with_screen_jobs(
@@ -2724,7 +2763,7 @@ def _fetch(args: argparse.Namespace) -> int:
         clock=SystemClock(),
         home=Path.home(),
         free_bytes=lambda folder: shutil.disk_usage(folder).free,
-        memory_bytes=os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"),
+        memory_bytes=physical_memory(),
         memory_limit=_memory_limit,
         out=sys.stdout,
     )
@@ -3056,10 +3095,13 @@ def _bakeoff(args: argparse.Namespace) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    return asyncio.run(bakeoff_command(measure_parts(settings, version), args))
+    parts = measure_parts(settings, version, KeychainSecrets())
+    return asyncio.run(bakeoff_command(parts, args))
 
 
-def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
+def measure_parts(
+    settings: BenchSettings, version: str, secrets: SecretStore
+) -> MeasureParts:
     """Build the bake-off on the bench, the stores, this Mac's servers and its kernel.
 
     No model off this Mac is called, so the clients need no key. The
@@ -3079,7 +3121,7 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
-        bench=bench_parts(settings, version, KeychainSecrets()),
+        bench=bench_parts(settings, version, secrets),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,

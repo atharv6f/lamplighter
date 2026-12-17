@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     attention,
+    compare_act,
     configs,
     delivery,
     link,
@@ -45,6 +46,7 @@ READS: Mapping[str, ReadHandler] = {
 }
 
 ACTS: Mapping[str, ActRow] = {
+    **compare_act.ACTS,
     **configs.ACTS,
     **delivery.ACTS,
     **models.ACTS,

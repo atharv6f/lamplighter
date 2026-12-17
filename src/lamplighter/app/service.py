@@ -705,6 +705,7 @@ class _Service:
             ),
             service=self._running_service(safe),
             bench_ledger=wiring.bench_ledger,
+            compare=wiring.compare,
         )
         return wired(wiring.wires, sources)
 
