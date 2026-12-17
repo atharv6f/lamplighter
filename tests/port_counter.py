@@ -183,6 +183,11 @@ class CountedLog:
     async def head(self) -> int | Failure:
         return await self.counter.around("log.head", self.inner.head)
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        return await self.counter.around(
+            "log.session_of_run", lambda: self.inner.session_of_run(run_id)
+        )
+
 
 class CountedInbox:
     def __init__(self, inner: Inbox, counter: Counter) -> None:
@@ -710,6 +715,11 @@ class CountedOperations:
     async def fail_running(self, at: str) -> int | Failure:
         return await self.counter.around(
             "operations.fail_running", lambda: self.inner.fail_running(at)
+        )
+
+    async def drop_ended_before(self, at: str) -> int | Failure:
+        return await self.counter.around(
+            "operations.drop_ended_before", lambda: self.inner.drop_ended_before(at)
         )
 
 
