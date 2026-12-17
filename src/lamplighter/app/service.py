@@ -704,6 +704,7 @@ class _Service:
                 operations=operations,
             ),
             service=self._running_service(safe),
+            bench_ledger=wiring.bench_ledger,
         )
         return wired(wiring.wires, sources)
 

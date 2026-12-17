@@ -18,6 +18,7 @@ import pytest
 
 from lamplighter.adapters import CountingIds, SystemClock
 from lamplighter.adapters.file_config_store import FileConfigStore
+from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SocketTerminals
@@ -463,5 +464,7 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert sources.config == load_config(Path(path))
     assert isinstance(sources.configs, FileConfigStore)
     assert isinstance(sources.rollout, FileRolloutLedger)
+    # The bench's book, where the comparisons of models are kept.
+    assert isinstance(sources.bench_ledger, FileLedger)
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")

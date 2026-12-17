@@ -1251,9 +1251,15 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    wiring = LinkWiring(settings, WIRES)
+    wiring = LinkWiring(settings, WIRES, _bench_ledger(config))
     parts = dataclasses.replace(parts, wiring=wiring)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
+
+
+def _bench_ledger(config: Config) -> FileLedger:
+    # The bench's book in the folder the config's checks found, which
+    # holds the comparisons of models among its rows.
+    return FileLedger(Path(config.bench_dir) / "ledger.jsonl")
 
 
 def with_screen_jobs(
@@ -3235,6 +3241,7 @@ async def _read_until_closed(
         configs=config_store(config.store.dir),
         rollout=rollout,
         service=None,
+        bench_ledger=_bench_ledger(config),
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):

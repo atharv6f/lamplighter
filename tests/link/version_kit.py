@@ -14,6 +14,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryEventLog,
     InMemoryInbox,
     InMemoryJobLedger,
+    InMemoryLedger,
     InMemoryRolloutLedger,
 )
 from lamplighter.adapters.sqlite import SqliteActStore
@@ -29,6 +30,7 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link.settings_parts import SettingsParts
+from lamplighter.app.link.wire_bench import BenchBook
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.link.wire_privacy import PrivacyParts
 from lamplighter.app.link.wire_usage import UsageParts
@@ -133,6 +135,12 @@ def privacy_on(loop: Loop) -> PrivacyParts:
     """Give the privacy parts for the tests' link, with no job of its own."""
     del loop
     return PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None)
+
+
+def bench_on(loop: Loop) -> BenchBook:
+    """Give the tests' link an empty bench book, in a folder of its own."""
+    del loop
+    return BenchBook(InMemoryLedger(), Path(tempfile.mkdtemp(prefix="bench-")))
 
 
 def models_on(loop: Loop) -> ModelsParts:

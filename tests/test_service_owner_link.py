@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryTraceSink
+from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
@@ -632,7 +632,8 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
 
     settings_file = made.folder / "made-up-settings.toml"
     # Two wires that give nothing, as a wire that cannot serve here does.
-    wiring = LinkWiring(settings_file, (made_up, serves_nothing, serves_nothing))
+    bench = InMemoryLedger()
+    wiring = LinkWiring(settings_file, (made_up, serves_nothing, serves_nothing), bench)
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:
@@ -655,6 +656,7 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert sources.code_revision == REVISION
     assert sources.configs is parts.configs
     assert sources.rollout is parts.rollout
+    assert sources.bench_ledger is bench
     running = sources.service
     assert isinstance(running, RunningService)
     assert running.parts is parts

@@ -17,6 +17,7 @@ from tests.ledger_kit import (
     audited,
     bakeoff_candidate,
     bakeoff_choice,
+    bakeoff_comparison,
     bakeoff_rule,
     bakeoff_soak,
     correction,
@@ -238,6 +239,12 @@ def test_a_whole_bake_off_comes_back_as_it_was_added(book: ExperimentLedger) -> 
         bakeoff_choice("mlx-lm"),
     ]
     added(book, *every)
+    # A model tried against the one in use, once both are measured.
+    tried = bakeoff_candidate("llama.cpp", "made-up-tried")
+    comparison = bakeoff_comparison()
+    refused(book, comparison, "invalid_input")
+    added(book, tried, comparison)
+    every += [tried, comparison]
     assert list(rows(book)) == every
 
 
