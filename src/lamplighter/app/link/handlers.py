@@ -10,6 +10,7 @@ from lamplighter.app.link import (
     attention,
     delivery,
     link,
+    memory,
     modes,
     notices,
     operations,
@@ -23,6 +24,7 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
     **link.READS,
+    **memory.READS,
     **notices.READS,
     **operations.READS,
     **settings.READS,
@@ -30,6 +32,7 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
+    **memory.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **settings.ACTS,
@@ -37,12 +40,16 @@ ACTS: Mapping[str, ActRow] = {
 
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
+    **memory.MARKS,
     **operations.MARKS,
     **settings.MARKS,
 }
 
 # The source of each kind of attention entry built so far.
-ATTENTION: tuple[AttentionSource, ...] = (attention.open_questions,)
+ATTENTION: tuple[AttentionSource, ...] = (
+    attention.open_questions,
+    memory.held_facts,
+)
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.
