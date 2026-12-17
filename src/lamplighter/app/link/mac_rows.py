@@ -99,9 +99,9 @@ async def why_it_ends(
     used = await day.used()
     if isinstance(used, Failure):
         return used
-    if not private and cap_ends_its_run(used, day.caps, starts_run=False):
+    if cap_ends_its_run(used, day.caps, starts_run=False, on_this_mac=private):
         return refusal("cap_reached", CAP_REACHED)
-    if not cap_ends_its_run(used, day.caps, starts_run=True):
+    if not cap_ends_its_run(used, day.caps, starts_run=True, on_this_mac=private):
         return None
     # Only the runs cap is reached: it ends the run only if the message
     # starts one.

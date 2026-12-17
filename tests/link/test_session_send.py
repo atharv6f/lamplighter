@@ -217,6 +217,17 @@ def test_at_the_runs_cap_a_message_that_starts_a_run_is_saved_and_told(
     assert len(bench.rows()) == 1
 
 
+def test_at_the_dollars_cap_a_private_session_s_new_run_is_not_told(
+    bench: ChatBench,
+) -> None:
+    bench.started(CHAT)
+    _private_run(bench)
+    ended: JsonObject = {"reason": "done", "detail": "", "second_look": []}
+    bench.save(CHAT, RUN_END, ended, run_id="run-1")
+    bench.day.micro_dollars = 5_000_000
+    assert _answer(_send(bench))["kept"] is False
+
+
 def test_at_the_runs_cap_a_private_session_s_new_run_is_still_told(
     bench: ChatBench,
 ) -> None:
