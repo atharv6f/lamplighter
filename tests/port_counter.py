@@ -712,6 +712,11 @@ class CountedOperations:
             "operations.fail_running", lambda: self.inner.fail_running(at)
         )
 
+    async def drop_ended_before(self, at: str) -> int | Failure:
+        return await self.counter.around(
+            "operations.drop_ended_before", lambda: self.inner.drop_ended_before(at)
+        )
+
 
 class CountedFolders:
     # A read, counted so a process that has died dies at it too.

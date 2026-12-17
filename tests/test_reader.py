@@ -1,0 +1,356 @@
+"""The reader: the owner link on a store the service left, to read only."""
+
+import asyncio
+import hashlib
+import io
+import json
+import os
+import shutil
+import signal
+import threading
+import time
+from collections.abc import Callable, Coroutine
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lamplighter.adapters import CountingIds, SystemClock
+from lamplighter.adapters.owner_socket_client import OwnerSocketClient
+from lamplighter.adapters.socket_terminal import SocketTerminals
+from lamplighter.app.config import load_config
+from lamplighter.app.link import listed_capabilities
+from lamplighter.app.link.dispatcher import READER_TEXT
+from lamplighter.app.main import main
+from lamplighter.app.reader import (
+    SOCKET_FAILED,
+    input_closed,
+    serve_reader,
+    service_holds,
+)
+from lamplighter.app.single_instance import lock_store
+from lamplighter.ports import owner_records
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import LinkHelloReturns, WatchCaughtUpParams
+from tests.owner_link.greeted import HELLO
+from tests.service_table.scenarios import TIGHTENED
+from tests.service_table.world import played, remove
+from tests.test_trace_commands import settings
+
+# Far longer than any start or stop takes, so only a hang reaches it.
+WAIT_S = 20
+# The reads the reader offers, each with params that fit it.
+READS: dict[str, JsonObject] = {
+    "status.get": {},
+    "attention.list": {},
+    "notice.list": {},
+    "operation.list": {},
+    "operation.get": {"operation": "op-made-up"},
+}
+# Every act of the contract.
+ACTS = tuple(name for name, row in owner_records.CALLS.items() if row.kind == "act")
+# The two files SQLite keeps beside a database in WAL mode: the log of
+# writes, and the index of it that readers share. A reader makes them when
+# no process has the store open, as the service does; the log stays empty.
+SQLITE_SIDE_FILES = frozenset({"state.db-wal", "state.db-shm"})
+
+type Scene = Callable[[Path, Path], Coroutine[Any, Any, None]]
+
+
+@pytest.fixture(scope="module")
+def left_store(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Give a store as a service leaves it once stopped, after a chat with a helper."""
+    world = played(TIGHTENED)
+    try:
+        folder = tmp_path_factory.mktemp("left") / "store"
+        shutil.copytree(world.store, folder)
+    finally:
+        remove(world)
+    # The last connection to close takes SQLite's side files away. The log
+    # of writes is empty here, so nothing saved goes with it.
+    for name in SQLITE_SIDE_FILES:
+        side = folder / name
+        assert name == "state.db-shm" or side.stat().st_size == 0
+        side.unlink()
+    return folder
+
+
+def _files(store: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(store)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(store.rglob("*"))
+        if path.is_file()
+    }
+
+
+def _settings_with(tmp_path: Path, left_store: Path) -> str:
+    shutil.copytree(left_store, tmp_path / "store")
+    return settings(tmp_path)
+
+
+def _read_while(
+    settings_path: str,
+    socket: Path,
+    scene: Scene,
+    monkeypatch: pytest.MonkeyPatch,
+) -> int:
+    """Run the reader command here while `scene` uses it from a thread; its exit code.
+
+    The reader runs in this thread, since a stop signal is heard only by
+    the main thread. The scene's thread closes the reader's input when it
+    is done, as the app does when it quits.
+    """
+    store = Path(settings_path).parent / "store"
+    read_end, write_end = os.pipe()
+    monkeypatch.setattr("sys.stdin", os.fdopen(read_end))
+    failed: list[BaseException] = []
+
+    def use() -> None:
+        try:
+            _wait_for(socket)
+            asyncio.run(scene(socket, store))
+        except BaseException as error:
+            failed.append(error)
+        finally:
+            os.close(write_end)
+
+    user = threading.Thread(target=use)
+    user.start()
+    code = main(["--config", settings_path, "reader", "--socket", str(socket)])
+    user.join(timeout=WAIT_S)
+    if failed:
+        raise failed[0]
+    return code
+
+
+def _wait_for(socket: Path) -> None:
+    deadline = time.monotonic() + WAIT_S
+    while not socket.exists():
+        assert time.monotonic() < deadline, f"no socket at {socket}"
+        time.sleep(0.01)
+
+
+async def _every_call(socket: Path, store: Path) -> None:
+    link = OwnerSocketClient(socket)
+    try:
+        hello = await link.hello(HELLO)
+        assert isinstance(hello, LinkHelloReturns), hello
+        assert (hello.role, hello.capabilities) == ("reader", listed_capabilities())
+        files = _files(store)
+        for call, params in READS.items():
+            answer = await link.read(call, params)
+            if call == "operation.get":
+                assert isinstance(answer, Refusal) and answer.reason == "no_such"
+            else:
+                assert not isinstance(answer, Refusal), (call, answer)
+            assert _files(store) == files, call
+        await _caught_up(link)
+        assert _files(store) == files
+        for call in ACTS:
+            refused = await link.act(call, {"request_id": f"r-{call}"})
+            assert isinstance(refused, Refusal), (call, refused)
+            assert (refused.reason, refused.message.text) == (
+                "read_only_reader",
+                READER_TEXT,
+            ), call
+            assert _files(store) == files, call
+        # On the wire a call is not said to be an act: one no contract
+        # names is not offered, as the service answers it.
+        unknown = await link.act("made_up.call", {"request_id": "r-made-up"})
+        assert isinstance(unknown, Refusal) and unknown.reason == "not_offered"
+        assert _files(store) == files
+    finally:
+        await link.close()
+
+
+async def _caught_up(link: OwnerSocketClient) -> None:
+    # Every saved change of the store, then the news that the stream caught up.
+    watch = await link.watch(0)
+    assert not isinstance(watch, Refusal), watch
+    changes = 0
+    while not isinstance(message := await watch.stream.next(), WatchCaughtUpParams):
+        assert message is not None
+        changes += 1
+    assert changes > 0
+    await watch.stream.close()
+
+
+def test_every_read_answers_every_act_is_refused_and_no_saved_byte_changes(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    store, socket = tmp_path / "store", short_tmp / "reader.sock"
+    before = _files(store)
+
+    assert _read_while(path, socket, _every_call, monkeypatch) == 0
+    out, errors = capsys.readouterr()
+    assert (json.loads(out), errors) == ({"ok": True, "socket": str(socket)}, "")
+    after = _files(store)
+    # Every file the service left is as it was. SQLite adds its side files,
+    # with nothing written in the log of writes.
+    assert {name: after[name] for name in before} == before
+    assert set(after) - set(before) == SQLITE_SIDE_FILES
+    assert (store / "state.db-wal").stat().st_size == 0
+    # The reader took its socket away as it ended.
+    assert not socket.exists()
+
+
+async def _status(socket: Path, cap_runs: int) -> None:
+    link = OwnerSocketClient(socket)
+    try:
+        hello = await link.hello(HELLO)
+        assert isinstance(hello, LinkHelloReturns), hello
+        found = await link.read("status.get", {})
+        assert not isinstance(found, Refusal), found
+        status = found["status"]
+        assert isinstance(status, dict)
+        assert (status["state"], status["working"], status["asking"]) == (
+            "not_running",
+            [],
+            [],
+        )
+        # The day's cap is the settings', as the service gives it. The
+        # store's run was on the made-up clock's day, not today.
+        today = status["today"]
+        assert isinstance(today, dict)
+        assert (today["cap_runs"], today["runs"]) == (cap_runs, 0)
+    finally:
+        await link.close()
+
+
+def test_the_status_says_the_service_is_not_running_and_what_the_day_used(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    cap_runs = load_config(Path(path)).service.daily_runs
+
+    async def status(socket: Path, store: Path) -> None:
+        await _status(socket, cap_runs)
+
+    assert _read_while(path, short_tmp / "reader.sock", status, monkeypatch) == 0
+
+
+def test_the_reader_does_not_start_while_another_process_holds_the_store(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    held = lock_store(tmp_path / "store")
+    assert held is not None
+    try:
+        code = main(["--config", path, "reader", "--socket", str(short_tmp / "r")])
+    finally:
+        os.close(held)
+    line = json.loads(capsys.readouterr().out)
+    assert (code, line["ok"], line["reason"]) == (1, False, "store_in_use")
+    assert not (short_tmp / "r").exists()
+
+
+def test_a_store_that_cannot_be_read_is_said_in_the_line(
+    tmp_path: Path, short_tmp: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = settings(tmp_path)
+    code = main(["--config", path, "reader", "--socket", str(short_tmp / "r")])
+    line = json.loads(capsys.readouterr().out)
+    assert (code, line["ok"], line["reason"]) == (1, False, "store_unreadable")
+    assert str(tmp_path / "store" / "state.db") in line["message"]
+
+
+def test_the_lock_is_held_only_while_a_process_holds_it(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    assert service_holds(store) is False
+    held = lock_store(store)
+    assert held is not None
+    assert service_holds(store) is True
+    os.close(held)
+    assert service_holds(store) is False
+    # Trying the lock let it go: the service can still take it.
+    again = lock_store(store)
+    assert again is not None
+    os.close(again)
+
+
+async def _served(
+    path: Path, ended: asyncio.Future[None], out: io.StringIO
+) -> tuple[int, bool]:
+    socket = SocketTerminals(path, SystemClock(), CountingIds(), os.getuid())
+    code = await serve_reader(socket, path, out, ended)
+    return code, path.exists()
+
+
+def test_a_stop_signal_ends_the_reader_and_takes_its_socket_away(
+    short_tmp: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = short_tmp / "reader.sock"
+
+    async def scene() -> tuple[int, bool]:
+        never: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        served = asyncio.ensure_future(_served(path, never, io.StringIO()))
+        await asyncio.to_thread(_wait_for, path)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return await asyncio.wait_for(served, WAIT_S)
+
+    assert asyncio.run(scene()) == (0, False)
+
+
+def test_a_socket_that_does_not_open_is_said_in_the_line(short_tmp: Path) -> None:
+    path = short_tmp / ("r" * 120)
+    out = io.StringIO()
+
+    async def scene() -> tuple[int, bool]:
+        never: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        return await _served(path, never, out)
+
+    assert asyncio.run(scene()) == (1, False)
+    line = json.loads(out.getvalue())
+    assert (line["ok"], line["reason"]) == (False, SOCKET_FAILED)
+    assert "longer than" in line["message"]
+
+
+def test_a_chat_on_the_reader_s_socket_is_refused(short_tmp: Path) -> None:
+    path = short_tmp / "reader.sock"
+
+    async def scene() -> JsonObject:
+        ended: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        served = asyncio.ensure_future(_served(path, ended, io.StringIO()))
+        await asyncio.to_thread(_wait_for, path)
+        reader, writer = await asyncio.open_unix_connection(path)
+        writer.write(b'{"v": 1, "type": "hello", "session": "sess-made-up"}\n')
+        answer = json.loads(await asyncio.wait_for(reader.readline(), WAIT_S))
+        writer.close()
+        ended.set_result(None)
+        await served
+        return answer
+
+    assert asyncio.run(scene()) == {
+        "type": "refused",
+        "text": "The service is not running, so no chat can start.",
+    }
+
+
+def test_the_input_is_closed_once_its_other_end_is_closed() -> None:
+    read_end, write_end = os.pipe()
+
+    async def scene() -> bool:
+        closed = asyncio.ensure_future(input_closed(read_end))
+        os.write(write_end, b"what the app writes is let go\n")
+        await asyncio.sleep(0.05)
+        before = closed.done()
+        os.close(write_end)
+        await asyncio.wait_for(closed, WAIT_S)
+        return before
+
+    try:
+        assert asyncio.run(scene()) is False
+    finally:
+        os.close(read_end)
