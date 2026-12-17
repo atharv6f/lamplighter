@@ -114,3 +114,14 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     #expect(activityIsOpen(card, opened))
     #expect(!activityIsOpen(card, .unchecked(RunId(rawValue: "run_other"))))
 }
+
+@Test func theRunsDrawerStaysWhileTheBoardIsReadAgain() {
+    let opened = ActivityOpened.unchecked(RunId(rawValue: "run_watch"))
+    let drawn = ActivityDrawer.unchecked(jobEntry, RunId(rawValue: "run_watch"))
+    #expect(activityDrawerShown(opened, on: nil, last: drawn) == drawn)
+    let other = ActivityOpened.unchecked(RunId(rawValue: "run_other"))
+    #expect(activityDrawerShown(other, on: nil, last: drawn) == nil)
+    let dueOpened = ActivityOpened.upNext(
+        job: JobId(rawValue: "release-watch"), at: Time(text: "2026-12-09T15:00:00Z")!)
+    #expect(activityDrawerShown(dueOpened, on: nil, last: drawn) == nil)
+}

@@ -18,6 +18,8 @@ struct ActivityScreen: View {
     @State private var choosingDay = false
     /// The drawer open over the board's right side, if any.
     @State private var opened: ActivityOpened?
+    /// The drawer drawn last, kept while the board is read again.
+    @State private var lastDrawer: ActivityDrawer?
 
     /// The route's view line. A new source, such as the reader after the
     /// service stopped, gets a page of its own.
@@ -45,6 +47,7 @@ struct ActivityScreen: View {
         let params = ActivityBoardParams(day: shown.day)
         let loader = context.source.loader
         let read = loader.state(Calls.activityBoard, params)
+        let drawn = activityDrawerShown(opened, on: loadedBoard(read), last: lastDrawer)
         return PlacePage(
             ActivityWords.title, width: .board,
             action: { ActivityDayPick(words: shown.words, choosing: $choosingDay) }
@@ -74,29 +77,30 @@ struct ActivityScreen: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if case .loaded(let board) = read, let opened {
-                drawer(opened, on: board)
+            if let drawn, let opened {
+                drawer(drawn).id(opened)
             }
         }
+        .onChange(of: drawn) { _, now in lastDrawer = now }
         .holdingRead(Calls.activityBoard, params, in: loader)
     }
 
-    /// The open drawer, while the board still holds what it is about.
-    @ViewBuilder private func drawer(_ opened: ActivityOpened, on board: ActivityBoardReturns)
-        -> some View
-    {
-        switch activityDrawer(opened, on: board) {
+    /// The open drawer, with what it is about from the board.
+    @ViewBuilder private func drawer(_ drawn: ActivityDrawer) -> some View {
+        switch drawn {
         case .upNext(let due):
             ActivityUpNextDrawer(due: due, context: context) { self.opened = nil }
-                .id(opened)
         case .unchecked(let entry, let run):
             ActivityUncheckedDrawer(entry: entry, run: run, context: context) {
                 self.opened = nil
             }
-            .id(opened)
-        case nil:
-            EmptyView()
         }
+    }
+
+    /// The board's answer, while the page holds one.
+    private func loadedBoard(_ read: ReadState<ActivityBoardReturns>) -> ActivityBoardReturns? {
+        guard case .loaded(let board) = read else { return nil }
+        return board
     }
 
     /// A card was pressed: it opens its page, or its drawer.
