@@ -8,7 +8,7 @@ import LinkRecords
 import Words
 
 /// A notice, as its row draws it.
-public struct NoticeRow: Sendable, Equatable {
+public struct SavedNoticeRow: Sendable, Equatable {
     /// The notice.
     public let id: ItemId
     /// When it was saved: "Today 13:21".
@@ -32,7 +32,7 @@ public struct NoticeOpens: Sendable, Equatable {
     public let route: Route
 }
 
-extension NoticeRow {
+extension SavedNoticeRow {
     /// The row of a notice, its time said from now in the owner's zone.
     public init(_ notice: Notice, now: Date, zone: DrawingZone) {
         id = notice.id
