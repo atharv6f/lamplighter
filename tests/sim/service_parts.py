@@ -162,7 +162,7 @@ def service_parts(
             operation_store_on(connection, config, NO_SECRETS), counter
         )
         built = ServiceStores(
-            told, conversations, jobs, acts, operations, flag, signals
+            told, conversations, jobs, acts, operations, flag, signals, connection
         )
         held.append(built)
         return built

@@ -1446,6 +1446,7 @@ def service_parts(
             operation_store_on(connection, config, redaction),
             feed_flag,
             signals,
+            connection,
         )
 
     def telegram(
@@ -3250,6 +3251,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        connection=connection,
     )
     folder = Path(config.store.dir)
     owner = read_owner(folder)

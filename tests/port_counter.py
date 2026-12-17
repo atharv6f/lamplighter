@@ -726,6 +726,9 @@ class CountedFolders:
     async def all(self) -> tuple[FolderRow, ...] | Failure:
         return await self.counter.around("folders.all", self.inner.all)
 
+    async def filed(self) -> Mapping[str, str] | Failure:
+        return await self.counter.around("folders.filed", self.inner.filed)
+
 
 class CountedProofs:
     # The check does not wait, so it is counted as a call that does not.

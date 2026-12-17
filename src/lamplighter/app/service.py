@@ -5,6 +5,7 @@ import dataclasses
 import logging
 import os
 import signal
+import sqlite3
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -222,6 +223,8 @@ class ServiceStores:
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
     each time a message starts or stops waiting for a worker.
+    `connection` is the store's database, which a capability of the link
+    reads through its own adapter, such as the folders.
     """
 
     stores: Stores
@@ -231,6 +234,7 @@ class ServiceStores:
     operations: OperationStore
     feed_flag: Wake
     signals: SignalHub
+    connection: sqlite3.Connection
 
 
 @dataclass(frozen=True)
@@ -732,6 +736,7 @@ class _Service:
                 outbox=stores.outbox,
                 jobs=self._opened.jobs,
                 operations=operations,
+                connection=self._opened.connection,
             ),
             service=self._running_service(safe),
         )

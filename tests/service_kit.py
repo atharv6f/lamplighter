@@ -259,6 +259,7 @@ def served(
             operation_store_on(connection, config, redaction),
             flag,
             signals,
+            connection,
         )
 
     def telegram(
