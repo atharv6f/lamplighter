@@ -22,6 +22,7 @@ from lamplighter.core.link.confirm_level import (
     LevelRow,
     level_of,
 )
+from lamplighter.core.link.due_times import day_span, due_times
 from lamplighter.core.link.job_records import job_record, jobs_mark
 from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
@@ -50,6 +51,8 @@ from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
 
 __all__ = [
+    "day_span",
+    "due_times",
     "job_runs_mark",
     "occurrence_record",
     "job_record",

@@ -55,7 +55,7 @@ async def job_runs(
     occurrences: list[records.Occurrence] = []
     runs: list[records.Run] = []
     for row in page:
-        found = await _occurrence_of(context, row)
+        found = await occurrence_now(context, row)
         if isinstance(found, Failure):
             return found
         occurrence, run = found
@@ -108,10 +108,13 @@ def _place_of(cursor: str | None) -> tuple[str, str] | None | Refusal:
     return due_at, key
 
 
-async def _occurrence_of(
+async def occurrence_now(
     context: LinkContext, row: OccurrenceRow
 ) -> tuple[records.Occurrence, records.Run | None] | Failure:
-    # A row that never ran has no session, no run and no tries.
+    """Give a ledger row as the link shows it, with its session's newest run.
+
+    A row that never ran has no session, no run and no tries.
+    """
     if row.session_id is None:
         return occurrence_record(row, None, 0), None
     fold = await context.feed.fold_of(row.session_id)
