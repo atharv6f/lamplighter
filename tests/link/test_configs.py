@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
 from lamplighter.adapters.sqlite import SqliteActStore
@@ -19,7 +21,7 @@ from lamplighter.app.link import (
     RunnerParts,
     SignalHub,
 )
-from lamplighter.app.link.configs import config_diff, config_list
+from lamplighter.app.link.configs import VERSION_COLLECTIONS, config_diff, config_list
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import Failure, OverrideRow, config_record_id
 from lamplighter.ports.owner_link import Refusal
@@ -265,3 +267,16 @@ def test_a_repeat_after_a_kill_past_the_override_gets_the_answer(
     again = run(after_kill.runner.run("config.use_draft", params, CLIENT))
     assert again == first
     assert len(rows_of(made.stores)) == count
+
+
+def test_putting_the_draft_in_use_tells_the_pages_that_show_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = bench(tmp_path)
+    made.in_use_now()
+    made.edit(RULE_LINE)
+    heard: list[object] = []
+    monkeypatch.setattr(made.context.signals, "collections_changed", heard.append)
+    confirm, _ = _strong(made.use())
+    made.use(confirm)
+    assert heard == [VERSION_COLLECTIONS]
