@@ -15,12 +15,8 @@ public enum ActivityRoutes {
         RouteLine(
             route: .activity, screens: ["Activity", "ActivityUpNext", "ActivityUnchecked"],
             needs: ["watch", "jobs", "sessions", "audit"]),
-        // The week's times reads `job.runs`. Agreeing that a job's silence
-        // means it ran and passed is a change of the job, so its page needs
-        // the jobs' editing too.
-        RouteLine(
-            route: .activityMissed, screens: ["ActivityMissed"],
-            needs: ["watch", "jobs", "job_edit"]),
+        // The week's times reads `job.runs`, and the page sends no act.
+        RouteLine(route: .activityMissed, screens: ["ActivityMissed"], needs: ["watch", "jobs"]),
         // The day hour by hour reads `job.day` and opens each job's page.
         RouteLine(route: .jobsDay, screens: ["JobsDay"], needs: ["watch", "jobs"]),
     ]

@@ -40,9 +40,8 @@ public struct ActivityMissedRow: Sendable, Equatable, Identifiable {
     public let why: ActivityLine?
 }
 
-/// The page for what the list has read, or nil while its first page has
-/// not come. A list that could not be read is `.failed` in the read state,
-/// which the view shows.
+/// The page for what the list has read so far. A list that could not be
+/// read is `.failed` in the read state, which the view shows.
 public func activityMissedState(
     _ list: PagedList<JobRunsReturns>, now: Date, zone: DrawingZone
 ) -> ActivityMissedState {
@@ -58,15 +57,21 @@ public func activityMissedState(
 
 /// Whether a due time did not run as planned: it was skipped, not run,
 /// closed unanswered or not delivered, or it ran late. A failed run is not
-/// here: it waits in Needs you. A state this app does not know is shown,
-/// since the app cannot say it ran.
+/// here: it waits in Needs you. A time skipped because the job's first look
+/// found nothing new went as planned. A state this app does not know is
+/// shown, since the app cannot say it ran.
 public func activityRanNotAsPlanned(_ occurrence: Occurrence) -> Bool {
     switch occurrence.state {
     case .ok: occurrence.late
+    case .skipped: occurrence.reason != activityNothingNew
     case .running, .waiting, .failed: false
     default: true
     }
 }
+
+/// The reason of a time skipped because the job's first look found nothing
+/// new, which is how such a job is meant to run.
+let activityNothingNew = "nothing_new"
 
 /// The moment a row is listed at: when a late time ran, else when it was
 /// due.
@@ -78,7 +83,9 @@ private func missedRow(_ occurrence: Occurrence, now: Date, zone: DrawingZone)
     -> ActivityMissedRow
 {
     let late = occurrence.state == .ok && occurrence.late
-    let due = clockTime(occurrence.dueAt.date, in: zone)
+    // A catch-up can run the next day, so the due time says its day when it
+    // is not today's.
+    let due = activityMoment(occurrence.dueAt.date, now: now, in: zone)
     let reason = occurrence.reason.map { reason -> ActivityLine in
         ActivityWords.occurrenceReason[reason].map { .words($0) }
             ?? .said([.value(RecordText(reason, look: .mono))])
