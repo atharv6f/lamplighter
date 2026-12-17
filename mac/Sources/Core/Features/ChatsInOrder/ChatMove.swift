@@ -1,7 +1,7 @@
 // Moving a chat to a folder from its menu: the folders in the side menu's
 // order, the chat's own marked, then "New folder". A pick sends
-// `session.file`. The chat's own folder sends nothing, and "Not in a folder",
-// listed only for a chat in one, takes it out. "New folder" names a folder in
+// `session.file`. The chat's own folder sends nothing, and "Take out of
+// folder", listed only for a chat in one, takes it out. "New folder" names a folder in
 // place; once the service made it, the chat is filed in it.
 
 import Foundation
@@ -22,7 +22,7 @@ public struct ChatMoveFolder: Sendable, Equatable {
 public struct ChatMoveState: Sendable, Equatable {
     /// The folders, by name, as the side menu orders them.
     public let folders: [ChatMoveFolder]
-    /// Whether "Not in a folder" is listed: the chat is in one.
+    /// Whether "Take out of folder" is listed: the chat is in one.
     public let canTakeOut: Bool
 }
 
@@ -54,7 +54,7 @@ public struct ChatMoveState: Sendable, Equatable {
         naming = FolderNaming(acts: acts)
     }
 
-    /// A pick: the folder, or nil for "Not in a folder". The folder the
+    /// A pick: the folder, or nil for "Take out of folder". The folder the
     /// chat is in already sends nothing.
     public func file(in folder: FolderId?, from now: FolderId?) async {
         guard folder != now else { return }

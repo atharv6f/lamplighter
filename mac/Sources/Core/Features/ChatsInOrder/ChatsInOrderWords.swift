@@ -90,6 +90,28 @@ public enum ChatsInOrderWords {
     /// Under the field a new folder is named in.
     public static let namingHint: AppWords = "Return to save. Esc to cancel."
 
+    /// Over the places a chat's replies can go, in its menu.
+    public static let repliesGoTo: AppWords = "Replies go to"
+    /// The Mac, as a chat's reply place.
+    public static let thisMac: AppWords = "This Mac"
+    /// The phone, as a chat's reply place.
+    public static let yourPhone: AppWords = "Your phone"
+    /// What VoiceOver calls the field a chat is renamed in.
+    public static let chatName: AppWords = "Name of this chat"
+    /// The entry of a chat's menu that opens the folders, and the way back
+    /// from them.
+    public static let moveToFolder: AppWords = "Move to folder"
+    /// The entry that takes a chat out of its folder.
+    public static let takeOutOfFolder: AppWords = "Take out of folder"
+    /// The bar above the composer while a chat's replies go to the phone.
+    public static let repliesGoToPhone: AppWords = "Replies to this chat go to your phone."
+    /// Moves the chat's replies to this Mac.
+    public static let carryOnHere: AppWords = "Carry on here"
+    /// Takes back a message kept in safe mode.
+    public static let takeItBack: AppWords = "Take it back"
+    /// What VoiceOver calls the control that closes a chat's side panel.
+    public static let closePanel: AppWords = "Close"
+
     /// The heading of the chat's side panel that deletes it, and the entry
     /// of the chat's menu that opens it.
     public static let deleteThisChat: AppWords = "Delete this chat"
