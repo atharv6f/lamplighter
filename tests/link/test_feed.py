@@ -50,6 +50,8 @@ class World:
     service_looks: int = 0
     # How many own events each look outside was given.
     looked_up: list[int] = field(default_factory=list[int])
+    # How many batches the feed said it folded.
+    folded: int = 0
 
     def __post_init__(self) -> None:
         self.log = NotifyingLog(self.inner, self.wake.wake)
@@ -61,6 +63,7 @@ class World:
             clock=self.clock,
             outside=self._outside,
             service_now=self._service_now,
+            folded=self._folded,
         )
         made = Feed(parts, place)
         made.join(self.heard.append)
@@ -81,6 +84,9 @@ class World:
     async def _service_now(self) -> ServiceNow | Failure:
         self.service_looks += 1
         return self.service
+
+    def _folded(self) -> None:
+        self.folded += 1
 
 
 def kinds(message: records.WatchChangesParams) -> list[str]:
@@ -112,6 +118,24 @@ def test_each_event_is_handed_on_once_with_its_place_and_the_state_now() -> None
     assert first.session.state == "idle"
     assert world.heard[0].at == started.at
     assert feed.place == 2
+
+
+def test_the_feed_says_it_folded_after_each_batch_of_events_and_only_then() -> None:
+    # A saved event may move a collection's mark, so the marks it can move
+    # are gathered again after each batch. A step that only keeps a
+    # client's place up to date folded nothing.
+    world, log = World(), Log()
+
+    async def steps() -> list[int]:
+        feed = world.feed()
+        await world.save(log.started(), log.asked_model())
+        await feed.step()
+        after_events = world.folded
+        world.clock.seconds += KEEP_UP_S
+        await feed.step()
+        return [after_events, world.folded, len(world.heard)]
+
+    assert run(steps()) == [1, 1, 2]
 
 
 def test_the_state_sent_is_the_service_s_now_for_every_message_of_the_batch() -> None:

@@ -246,6 +246,49 @@ def test_a_root_folder_cannot_be_removed_or_moved(place: Place, folder: str) -> 
     assert root.is_dir() and not root.is_symlink()
 
 
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_a_command_reads_no_keys_from_a_terminal_made_outside(
+    place: Place, profile: Profile
+) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    # Keys typed there wait to be read on its other side.
+    os.write(screen, b"made-up key\n")
+    try:
+        # head reads with no control call first, so only the read rule
+        # can stop it, and it ends at the waiting line's 12 bytes.
+        ended = place.run("/usr/bin/head", "-c", "12", name, profile=profile)
+        assert ended.exit_code != 0
+        assert b"made-up key" not in ended.output
+        os.set_blocking(child, False)
+        assert os.read(child, 64) == b"made-up key\n"
+    finally:
+        os.close(screen)
+        os.close(child)
+
+
+# Exits 3 only when Python ran and the system refused it a terminal.
+_OPEN_A_TERMINAL = """
+import os
+try:
+    os.openpty()
+except OSError:
+    raise SystemExit(3)
+"""
+
+
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_a_plain_wall_cannot_open_a_terminal_of_its_own(
+    place: Place, profile: Profile
+) -> None:
+    # The terminal rule spares a terminal the command opened itself. Only a
+    # wall that allows making terminals can have one, and these do not.
+    python = os.path.realpath(sys.executable)
+    ended = place.run(python, "-I", "-c", _OPEN_A_TERMINAL, profile=profile)
+    assert ended.exit_code == 3
+
+
 def test_a_signal_to_a_process_outside_fails(place: Place) -> None:
     # SIGCONT does nothing to a running process, so a wall that let it
     # through would harm nothing.
@@ -994,3 +1037,56 @@ def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
             listener.accept()
     finally:
         listener.close()
+
+
+# A program that reads keys sets its terminal's mode and size.
+_OWN_TERMINAL = """
+import fcntl, os, struct, termios
+screen, child = os.openpty()
+termios.tcsetattr(child, termios.TCSANOW, termios.tcgetattr(child))
+fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+os.write(child, b"hi")
+assert os.read(screen, 2) == b"hi"
+"""
+
+
+def test_a_coding_wall_opens_a_terminal_of_its_own(place: Place) -> None:
+    assert walled_python(place, coding_wall(place), "-c", _OWN_TERMINAL) == 0
+
+
+def test_a_coding_wall_opens_no_terminal_made_outside_it(place: Place) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    write_to = (
+        "import os, sys; os.write(os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY), b'hi')"
+    )
+    try:
+        os.set_blocking(screen, False)
+        ran = walled_python(place, coding_wall(place), "-c", write_to, name)
+        assert ran not in (0, None)
+        with pytest.raises(BlockingIOError):
+            os.read(screen, 2)
+    finally:
+        os.close(screen)
+        os.close(child)
+
+
+def test_a_coding_wall_reads_no_keys_from_a_terminal_made_outside_it(
+    place: Place,
+) -> None:
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    # Keys typed in the terminal wait to be read on its other side.
+    os.write(screen, b"made-up key\n")
+    read_from = (
+        "import os, sys; os.read(os.open(sys.argv[1], os.O_RDONLY | os.O_NOCTTY), 64)"
+    )
+    try:
+        ran = walled_python(place, coding_wall(place), "-c", read_from, name)
+        assert ran not in (0, None)
+        os.set_blocking(child, False)
+        assert os.read(child, 64) == b"made-up key\n"
+    finally:
+        os.close(screen)
+        os.close(child)
