@@ -40,6 +40,10 @@ public struct ModelPlan: Sendable, Equatable {
     public private(set) var failure: StepOutcome?
     @ObservationIgnored private let steps: StepRunner
     @ObservationIgnored private var running: LongStep?
+    /// Whether a download is on its way to starting. It is set before the
+    /// step is started, since the start waits on the step runner and a
+    /// second press in that wait would start a second download.
+    @ObservationIgnored private var starting = false
     @ObservationIgnored private var stoppedByOwner = false
     @ObservationIgnored private var readingPlan = false
 
@@ -73,10 +77,13 @@ public struct ModelPlan: Sendable, Equatable {
     /// "Download it": downloads the model the plan named, and says whether
     /// it ended well. Stopped by the owner, it did not.
     public func download() async -> Bool {
-        guard let plan, running == nil else { return false }
+        guard let plan, running == nil, !starting else { return false }
+        starting = true
         failure = nil
         let arguments = [StepArgument.name(plan.name, from: [plan.name])]
-        switch await steps.start(.modelDownload, arguments, from: .setUp) {
+        let start = await steps.start(.modelDownload, arguments, from: .setUp)
+        starting = false
+        switch start {
         case .notRun(let refusal):
             failure = .notRun(refusal)
             return false

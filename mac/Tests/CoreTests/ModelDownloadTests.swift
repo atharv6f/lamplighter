@@ -69,6 +69,7 @@ private actor PlanThenDownload: CommandRunner {
     let download = FedRun()
     /// The words of each command run or started, in order.
     private(set) var ran: [[String]] = []
+    private var startedOne = false
 
     init(plan: [UInt8]) {
         self.plan = plan
@@ -86,6 +87,11 @@ private actor PlanThenDownload: CommandRunner {
         -> LongRunStart
     {
         ran.append(command.arguments)
+        // The app never starts a second download. If it did, that one could
+        // not start, so the test sees it counted rather than two downloads
+        // waiting on the one fed run.
+        guard !startedOne else { return .couldNotStart }
+        startedOne = true
         return .started(download)
     }
 }
@@ -206,4 +212,20 @@ private actor PlanThenDownload: CommandRunner {
     let downloaded = await rig.model.download()
     #expect(!downloaded)
     #expect(await rig.commands.ran.isEmpty)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSecondPressWhileTheDownloadStartsStartsNothing()
+    async
+{
+    let rig = DownloadRig()
+    await rig.model.readPlan()
+    async let first = rig.model.download()
+    async let second = rig.model.download()
+    await rig.downloadWaits()
+    await rig.commands.download.give(#"{"ok": true}"#)
+    await rig.commands.download.give(.ended(.exited(code: 0), errorByteCount: 0))
+    let ended = await [first, second]
+    #expect(ended.filter { $0 }.count == 1)
+    let downloads = await rig.commands.ran.filter { $0 == ["models", "fetch", "made-up-model"] }
+    #expect(downloads.count == 1)
 }
