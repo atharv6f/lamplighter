@@ -39,7 +39,7 @@ struct NoticesPage: View {
         ) {
             NoticesList(
                 rows: noticesNewestFirst(source.store).map {
-                    NoticeRow($0, now: context.now(), zone: context.zone)
+                    SavedNoticeRow($0, now: context.now(), zone: context.zone)
                 },
                 read: source.loader.list(Calls.noticeList, NoticeListParams()),
                 context: context,
@@ -57,12 +57,12 @@ struct NoticesPage: View {
 /// The rows, and under them what the read of the list says: nothing while
 /// it is on its way or done, the failure with "Try again" when it failed.
 private struct NoticesList: View {
-    let rows: [NoticeRow]
+    let rows: [SavedNoticeRow]
     let read: ReadState<PagedList<InTheStore>>
     let context: ScreenContext
     let readMore: () -> Void
     let tryAgain: () -> Void
-    @State private var onScreen: [ItemId: NoticeRow] = [:]
+    @State private var onScreen: [ItemId: SavedNoticeRow] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -98,7 +98,7 @@ private struct NoticesList: View {
 /// A notice on its page: when, what it says with the line under it, and the
 /// press for a notice that points at a place.
 private struct NoticesPageRow: View {
-    let row: NoticeRow
+    let row: SavedNoticeRow
     let context: ScreenContext
 
     var body: some View {
