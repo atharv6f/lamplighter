@@ -2105,6 +2105,14 @@ class UndoLine:
     # True when it is put right by a second action, not by restoring files.
     makes_up: bool
 
+    # When `makes_up` and it will be undone: the call the owner's yes allows, as its
+    # server, its tool and its arguments. The arguments hold values read from the
+    # server, so it is outside text.
+    makes_up_by: MarkedText | None = None
+
+    # The owner's note on that call, from the connector's undo rule, when it has one.
+    makes_up_note: MarkedText | None = None
+
     # True when the state before it is not known for sure.
     unsure: bool
 
@@ -4830,6 +4838,10 @@ class UndoPlanParams:
 
     # Undo this run. Left out with the rest: the newest run.
     run: RunId | None = None
+
+    # Or: undo the run at this place among the session's runs, counted from 1, as a
+    # reply's footer names it. Given with `run`, the call is refused with `bad_request`.
+    run_number: int | None = None
 
     # Also every run after it.
     and_later: bool | None = None

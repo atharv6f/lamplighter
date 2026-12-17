@@ -84,18 +84,30 @@ def _item_lines(item: UndoItem, most_paths: int | None) -> list[str]:
 def _compensate_lines(name: str, recipe: JsonObject, unsure_before: bool) -> list[str]:
     """Give the one call your yes allows, its note, and whether it may run twice.
 
-    The server's name and its tool's are checked names, but the arguments
-    and the note came from a server, so they are escaped.
+    The arguments hold values the server gave, so the call is escaped, and
+    so is the note.
     """
-    arguments = escaped(saved_json(recipe["arguments"]))
-    call = f"make up for it: {recipe['server']} {recipe['tool']} {arguments}"
-    lines = [f"  {name}: {call}"]
-    note = recipe.get("note")
-    if isinstance(note, str):
+    lines = [f"  {name}: make up for it: {escaped(makes_up_call(recipe))}"]
+    note = makes_up_note(recipe)
+    if note is not None:
         lines.append(f"    {escaped(note)}")
     if unsure_before:
         lines.append(f"    {EARLIER_UNDO}")
     return lines
+
+
+def makes_up_call(recipe: JsonObject) -> str:
+    """Give the one call a yes to a connector change's undo allows, as one line.
+
+    It is the server's name, the tool's, and the arguments as saved JSON.
+    """
+    return f"{recipe['server']} {recipe['tool']} {saved_json(recipe['arguments'])}"
+
+
+def makes_up_note(recipe: JsonObject) -> str | None:
+    """Give your note on that call, from the connector's undo rule, when it has one."""
+    note = recipe.get("note")
+    return note if isinstance(note, str) else None
 
 
 def _name(item: UndoItem) -> str:

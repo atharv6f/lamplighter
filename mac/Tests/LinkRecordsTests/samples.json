@@ -8461,6 +8461,26 @@
     "effect": 7,
     "heading": "cannot_undo",
     "makes_up": true,
+    "makes_up_by": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "makes_up_note": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "paths": [
      {
       "path": "made-up text"
@@ -8524,6 +8544,38 @@
   "effect": 7,
   "heading": "cannot_undo",
   "makes_up": true,
+  "makes_up_by": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
+  "makes_up_note": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "paths": [
    {
     "after": {
@@ -8598,6 +8650,26 @@
     "effect": 7,
     "heading": "cannot_undo",
     "makes_up": true,
+    "makes_up_by": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "makes_up_note": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
     "paths": [
      {
       "path": "made-up text"
@@ -8635,6 +8707,7 @@
   "and_later": true,
   "effect": 7,
   "run": "made-up RunId",
+  "run_number": 7,
   "session": "made-up SessionId"
  },
  "UndoPlanReturns": {
@@ -8651,6 +8724,18 @@
      "effect": 7,
      "heading": "cannot_undo",
      "makes_up": true,
+     "makes_up_by": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
+     "makes_up_note": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     },
      "paths": [],
      "reason": {
       "cut": true,

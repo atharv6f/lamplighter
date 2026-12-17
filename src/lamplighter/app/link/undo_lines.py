@@ -4,6 +4,7 @@ from lamplighter.app.link.path_changes import path_change
 from lamplighter.core import UndoPlan
 from lamplighter.core.link import marked
 from lamplighter.core.undo_plan import UndoItem
+from lamplighter.core.undo_text import makes_up_call, makes_up_note
 from lamplighter.ports import owner_records as records
 
 
@@ -29,5 +30,23 @@ def undo_line(item: UndoItem) -> records.UndoLine:
         reason=None if item.reason is None else marked(item.reason, "harness"),
         paths=tuple(path_change(change) for change in item.paths),
         makes_up=item.compensate is not None,
+        makes_up_by=_makes_up_by(item),
+        makes_up_note=_makes_up_note(item),
         unsure=item.unsure_before,
     )
+
+
+def _makes_up_by(item: UndoItem) -> records.MarkedText | None:
+    # The call a yes allows. Its arguments hold values the server gave.
+    # Only an item that will be undone has one.
+    if item.compensate is None:
+        return None
+    return marked(makes_up_call(item.compensate), "outside")
+
+
+def _makes_up_note(item: UndoItem) -> records.MarkedText | None:
+    # Your own words, from the connector's undo rule.
+    if item.compensate is None:
+        return None
+    note = makes_up_note(item.compensate)
+    return None if note is None else marked(note, "you")

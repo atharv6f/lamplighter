@@ -5,7 +5,14 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.app.link.quiet_lanes import QuietLanes
-from lamplighter.app.link.undo_plan import NO_FOLDER, NO_RUN, NO_SESSION, undo_plan
+from lamplighter.app.link.undo_plan import (
+    NO_FOLDER,
+    NO_RUN,
+    NO_RUN_NUMBER,
+    NO_SESSION,
+    RUN_TWICE,
+    undo_plan,
+)
 from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import UndoScope, Worker, plan_hash
 from lamplighter.core.link import marked
@@ -85,6 +92,21 @@ def test_a_run_is_named_by_its_id_and_later_runs_come_with_it(tmp_path: Path) ->
     assert link.shown().plan_hash == link.shown(run="run-2").plan_hash
 
 
+def test_a_run_is_named_by_its_number_as_a_footer_gives_it(tmp_path: Path) -> None:
+    link, _ = _wrote(tmp_path)
+    _second_run(link.undo)
+    link.undo.command(lambda work: (work / "more.txt").write_bytes(NEW), 500)
+    assert link.shown(run_number=2) == link.shown(run="run-2")
+    assert link.shown(run_number=1) == link.shown(run="run-1")
+    both = link.shown(run_number=1, and_later=True)
+    assert both == link.shown(run="run-1", and_later=True)
+    for number in (0, 3, -1):
+        missing = _refused(link.plan(run_number=number), "no_such")
+        assert missing.message.text == NO_RUN_NUMBER
+    twice = _refused(link.plan(run="run-1", run_number=1), "bad_request")
+    assert twice.message.text == RUN_TWICE
+
+
 def test_one_action_alone_is_planned_whatever_else_is_named(tmp_path: Path) -> None:
     link, effect_id = _wrote(tmp_path)
     other = link.undo.command(lambda work: (work / "more.txt").write_bytes(NEW))
@@ -135,6 +157,15 @@ def test_a_connector_change_is_made_up_for(tmp_path: Path) -> None:
         "will_undo",
         True,
     )
+    # The call a yes allows, and your note on it, are shown before the yes.
+    assert line.makes_up_by == marked('notes delete_note {"id":"n-7"}', "outside")
+    assert line.makes_up_note == marked("Made up: the note the call made.", "you")
+
+
+def test_a_line_that_is_not_made_up_for_carries_no_call(tmp_path: Path) -> None:
+    link, _ = _wrote(tmp_path)
+    [line] = link.shown().lines
+    assert (line.makes_up_by, line.makes_up_note) == (None, None)
 
 
 def test_an_open_run_refuses_with_its_words(tmp_path: Path) -> None:

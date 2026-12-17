@@ -14,6 +14,8 @@ from lamplighter.ports.owner_link import Refusal, refusal
 NO_FOLDER = "The work folder cannot be opened now, so no undo can be worked out."
 NO_SESSION = "No session has that id."
 NO_RUN = "That session has no run with that id."
+NO_RUN_NUMBER = "That session has no run with that number."
+RUN_TWICE = "Name the run by its id or by its number, not both."
 
 
 async def undo_plan(
@@ -22,11 +24,11 @@ async def undo_plan(
     """Give what undoing the scope would do, without doing any of it.
 
     The scope is one action when `effect` is named, else every run with
-    `all`, else the run named, with every run after it for `and_later`,
-    else the newest run. A plan with an action to put back is kept as
-    shown, so `undo.apply` can name it by its hash. The plan reads the
-    work folder and other runs' effects, which a turn may be writing, so
-    it waits for both lanes, as `undo.apply` does.
+    `all`, else the run named by its id or its number, with every run
+    after it for `and_later`, else the newest run. A plan with an action
+    to put back is kept as shown, so `undo.apply` can name it by its hash.
+    The plan reads the work folder and other runs' effects, which a turn
+    may be writing, so it waits for both lanes, as `undo.apply` does.
     """
     if not is_id(params.session):
         return refusal("no_such", NO_SESSION)
@@ -78,13 +80,23 @@ def _scope(
     """Give the scope the params name, with a run numbered from 1 in its session.
 
     Run 0 is the newest run of a session that has none: nothing to undo.
+    A run is named by its id, or by its number as a reply's footer gives
+    it, never both.
     """
+    if params.run is not None and params.run_number is not None:
+        return refusal("bad_request", RUN_TWICE)
     # "Only this one action" wins over the rest, and "everything" over a run.
     if params.effect is not None:
         return UndoScope(run=None, and_later=False, effect_id=params.effect)
     runs = [event.run_id for event in events if event.type == RUN_STARTED]
     if params.all:
         return UndoScope(run=min(1, len(runs)), and_later=True, effect_id=None)
+    if params.run_number is not None:
+        if not 1 <= params.run_number <= len(runs):
+            return refusal("no_such", NO_RUN_NUMBER)
+        return UndoScope(
+            run=params.run_number, and_later=bool(params.and_later), effect_id=None
+        )
     if params.run is None:
         # The newest run, which no run is after.
         return UndoScope(run=len(runs), and_later=False, effect_id=None)

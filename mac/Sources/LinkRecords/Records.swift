@@ -2667,11 +2667,19 @@ public struct UndoLine: Codable, Sendable, Equatable {
     /// True when it is put right by a second action, not by restoring files.
     public let makesUp: Bool
 
+    /// When `makes_up` and it will be undone: the call the owner's yes allows, as its server, its
+    /// tool and its arguments. The arguments hold values read from the server, so it is outside
+    /// text.
+    public let makesUpBy: MarkedText?
+
+    /// The owner's note on that call, from the connector's undo rule, when it has one.
+    public let makesUpNote: MarkedText?
+
     /// True when the state before it is not known for sure.
     public let unsure: Bool
 
     /// Makes the record from its fields.
-    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, unsure: Bool) {
+    public init(effect: EffectId, tool: String, target: MarkedText, command: MarkedText? = nil, heading: UndoHeading, reason: MarkedText? = nil, paths: [PathChange], makesUp: Bool, makesUpBy: MarkedText? = nil, makesUpNote: MarkedText? = nil, unsure: Bool) {
         self.effect = effect
         self.tool = tool
         self.target = target
@@ -2680,6 +2688,8 @@ public struct UndoLine: Codable, Sendable, Equatable {
         self.reason = reason
         self.paths = paths
         self.makesUp = makesUp
+        self.makesUpBy = makesUpBy
+        self.makesUpNote = makesUpNote
         self.unsure = unsure
     }
 
@@ -2692,6 +2702,8 @@ public struct UndoLine: Codable, Sendable, Equatable {
         case reason
         case paths
         case makesUp = "makes_up"
+        case makesUpBy = "makes_up_by"
+        case makesUpNote = "makes_up_note"
         case unsure
     }
 }
