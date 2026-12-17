@@ -13,7 +13,15 @@ from lamplighter.adapters.coding_tools import PUSH_BRANCH
 from lamplighter.app.link import privacy_left as privacy_left_file
 from lamplighter.app.link.outward_left import outward_left
 from lamplighter.app.link.privacy_left import privacy_left
-from lamplighter.ports import EventLog, Failure
+from lamplighter.ports import (
+    DeliveryReceipt,
+    EventLog,
+    Failure,
+    Outbound,
+    Outbox,
+    SentRow,
+    out_id_for,
+)
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     OutwardEntry,
@@ -54,7 +62,7 @@ def result(history: History, call_id: str, **fields: Any) -> None:
 
 
 def found(history: History) -> list[tuple[OutwardKind, str]]:
-    lefts = sorted(outward_left(history.events), key=lambda left: left.pos)
+    lefts = sorted(outward_left(history.events), key=lambda left: left.key)
     return [(left.entry.outward_kind, left.entry.to) for left in lefts]
 
 
@@ -232,6 +240,7 @@ def test_a_bad_period_or_cursor_is_refused(tmp_path: Path) -> None:
         {"from_": AFTER, "to": BEFORE},
         {"limit": 0},
         {"cursor": "abc"},
+        {"cursor": "2026-11-26T07:00:00.000Z nowhere:1"},
     ):
         got = left(link, **given)
         assert isinstance(got, Refusal) and got.reason == "bad_request", given
@@ -269,3 +278,76 @@ def test_the_log_is_read_only_up_to_its_head(tmp_path: Path) -> None:
     got = page(link)
     assert [entry.outward_kind for entry in got.entries] == ["page_read", "model_call"]
     assert got.at_pos == page_read.pos
+
+
+def sent(link: VersionLink, seq: int, channel: str | None) -> None:
+    """Send a reply of `sess-a` by `channel`, as the sender marks it."""
+    outbox = link.context.outbox
+    out = Outbound(
+        out_id=out_id_for("sess-a", seq), session_id="sess-a", kind="reply", text="Hi."
+    )
+    assert asyncio.run(outbox.enqueue(out)) is None
+    assert asyncio.run(outbox.start_send(out.out_id)) is None
+    ids = (f"{seq}",) if channel is not None else ()
+    receipt = DeliveryReceipt(at=AT, channel=channel, native_ids=ids)
+    assert asyncio.run(outbox.mark_sent(out.out_id, receipt)) is None
+
+
+def test_a_message_to_your_phone_left_and_one_the_mac_showed_did_not(
+    tmp_path: Path,
+) -> None:
+    link = link_with(tmp_path, History().start())
+    sent(link, 1, "telegram")
+    sent(link, 2, "mac")
+    sent(link, 3, None)
+    got = page(link)
+    assert got.entries == (
+        OutwardEntry(
+            at=AT,
+            outward_kind="phone_message",
+            to="telegram",
+            session="sess-a",
+            count=1,
+        ),
+    )
+    assert got.sums == {"phone_message": 1}
+
+
+def test_pages_run_through_the_log_and_the_outbox_alike(tmp_path: Path) -> None:
+    link = link_with(tmp_path, three_kinds())
+    sent(link, 1, "telegram")
+    sent(link, 2, "telegram")
+    whole = page(link)
+    assert len(whole.entries) == 6
+    # Sent in the same instant as the run's events: the outbox's come
+    # after the log's, and every key is still its own.
+    assert [e.outward_kind for e in whole.entries[:2]] == ["phone_message"] * 2
+    seen: list[OutwardEntry] = []
+    cursor = None
+    while True:
+        got = page(link, limit=1, cursor=cursor)
+        seen += got.entries
+        if got.next is None:
+            break
+        cursor = got.next
+    assert seen == list(whole.entries)
+
+
+class SentFails:
+    """The link's outbox, whose read of what was sent fails."""
+
+    def __init__(self, outbox: Outbox) -> None:
+        self._outbox = outbox
+
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        return Failure(kind="unavailable", effect="none", message="x", source="t")
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._outbox, name)
+
+
+def test_a_failed_outbox_read_is_given_back(tmp_path: Path) -> None:
+    link = link_with(tmp_path, three_kinds())
+    outbox = cast(Outbox, SentFails(link.context.outbox))
+    link.context = dataclasses.replace(link.context, outbox=outbox)
+    assert isinstance(left(link), Failure)

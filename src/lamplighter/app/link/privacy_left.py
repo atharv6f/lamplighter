@@ -1,10 +1,11 @@
 """The call `privacy.left`: what left this Mac in a period, newest first, by pages.
 
-The account is read from the whole log at each call: nothing keeps it
-apart from the log, so it can never disagree with it. A period is from
-its start up to, not including, its end, so two periods side by side
-count nothing twice. The cursor is the log place of the last entry on
-the page before, so an entry saved later never moves a page still to come.
+The account is read from the whole log and the outbox at each call:
+nothing keeps it apart from them, so it can never disagree with them. A
+period is from its start up to, not including, its end, so two periods
+side by side count nothing twice. The cursor is the key of the last entry
+on the page before, so an entry saved later never moves a page still to
+come.
 """
 
 from collections import Counter
@@ -12,14 +13,13 @@ from collections.abc import Iterable
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.outward_left import Left, outward_left
+from lamplighter.app.link.phone_left import phone_left
 from lamplighter.ports import Event, EventLog, Failure, is_time_text
 from lamplighter.ports.owner_link import PAGE, Refusal, refusal
 from lamplighter.ports.owner_records import PrivacyLeftParams, PrivacyLeftReturns
 
 # How many events each read of the log takes.
 _READ_BATCH = 1_000
-# A log place this service gave has at most this many digits.
-_MOST_DIGITS = 19
 
 
 async def privacy_left(
@@ -29,7 +29,7 @@ async def privacy_left(
     refused = _refused(params)
     if refused is not None:
         return refused
-    before = None if params.cursor is None else int(params.cursor)
+    before = None if params.cursor is None else _key_of(params.cursor)
     limit = PAGE if params.limit is None else min(params.limit, PAGE)
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
@@ -37,15 +37,18 @@ async def privacy_left(
     events = await _log_up_to(context.log, at_pos)
     if isinstance(events, Failure):
         return events
-    found = _in_period(outward_left(events), params)
+    sent = await context.outbox.sent_between(params.from_, params.to)
+    if isinstance(sent, Failure):
+        return sent
+    found = _in_period((*outward_left(events), *phone_left(sent)), params)
     sums = Counter(left.entry.outward_kind for left in found)
-    later = [left for left in found if before is None or left.pos < before]
+    later = [left for left in found if before is None or left.key < before]
     page = later[:limit]
     more = len(later) > limit
     return PrivacyLeftReturns(
         entries=tuple(left.entry for left in page),
         sums=dict(sums),
-        next=str(page[-1].pos) if more else None,
+        next=" ".join(page[-1].key) if more else None,
         at_pos=at_pos,
     )
 
@@ -57,12 +60,18 @@ def _refused(params: PrivacyLeftParams) -> Refusal | None:
         return refusal("bad_request", "from: must not be after to.")
     if params.limit is not None and params.limit < 1:
         return refusal("bad_request", "limit: must be 1 or more.")
-    cursor = params.cursor
-    if cursor is not None and not (
-        cursor.isascii() and cursor.isdecimal() and len(cursor) <= _MOST_DIGITS
-    ):
+    if params.cursor is not None and _key_of(params.cursor) is None:
         return refusal("bad_request", "cursor: not one this service gave.")
     return None
+
+
+def _key_of(cursor: str) -> tuple[str, str] | None:
+    # A key this service gave: a saved time, a space, then what it was
+    # read from. A saved time holds no space.
+    at, _, read_from = cursor.partition(" ")
+    if not is_time_text(at) or not read_from.startswith(("log:", "out:")):
+        return None
+    return at, read_from
 
 
 async def _log_up_to(log: EventLog, at_pos: int) -> list[Event] | Failure:
@@ -90,4 +99,4 @@ def _in_period(lefts: Iterable[Left], params: PrivacyLeftParams) -> list[Left]:
         if params.from_ <= left.entry.at < params.to
         and (kinds is None or left.entry.outward_kind in kinds)
     ]
-    return sorted(found, key=lambda left: left.pos, reverse=True)
+    return sorted(found, key=lambda left: left.key, reverse=True)

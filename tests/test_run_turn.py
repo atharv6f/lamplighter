@@ -32,6 +32,7 @@ from lamplighter.ports import (
     Outbound,
     Outbox,
     OutboxRow,
+    SentRow,
     SessionInfo,
     SessionState,
     Stamp,
@@ -626,6 +627,9 @@ class FailingOutbox:
 
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         return await self.inner.row(out_id)
+
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        return await self.inner.sent_between(start, end)
 
 
 def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:

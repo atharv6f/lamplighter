@@ -138,7 +138,9 @@ READS: Mapping[str, frozenset[str]] = {
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of"}),
     "BlobStore": frozenset({"get", "exists"}),
-    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of", "row"}),
+    "Outbox": frozenset(
+        {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
+    ),
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
     "ActStore": frozenset({"find"}),

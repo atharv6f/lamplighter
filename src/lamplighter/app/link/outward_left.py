@@ -32,10 +32,20 @@ _PUSHES = frozenset({"push_branch"})
 
 @dataclass(frozen=True)
 class Left:
-    """One entry, and the place in the log of the event it was read from."""
+    """One entry, and where it sorts among all that left, oldest first.
 
-    pos: int
+    `key` is the time it left, then what it was read from: the log's place
+    for an event, or the outbox's id for a message. Two keys are never the
+    same, so a cursor can name the last entry of a page.
+    """
+
+    key: tuple[str, str]
     entry: OutwardEntry
+
+
+def logged_at(event: Event) -> tuple[str, str]:
+    """Give the key of an entry read from `event`."""
+    return event.at, f"log:{event.pos:020d}"
 
 
 def outward_left(events: Iterable[Event]) -> Iterator[Left]:
@@ -44,7 +54,7 @@ def outward_left(events: Iterable[Event]) -> Iterator[Left]:
     The events are the whole log, in order of `pos`, so a call's result
     comes after its intent. An entry is given only once nothing later can
     take it back, a call's when its result is read or at the end, so the
-    entries come out of order: each carries its `pos` to sort by.
+    entries come out of order: each carries its key to sort by.
     """
     waiting: dict[tuple[str, str], Left] = {}
     for event in events:
@@ -81,7 +91,7 @@ def _model_call(event: Event) -> Left | None:
     size = event.payload.get("size_bytes")
     entry = _entry(event, "model_call", provider, None)
     sized = dataclasses.replace(entry, bytes=size if isinstance(size, int) else None)
-    return Left(event.pos, sized)
+    return Left(logged_at(event), sized)
 
 
 def _tool_call(event: Event) -> Left | None:
@@ -96,7 +106,8 @@ def _tool_call(event: Event) -> Left | None:
     rule = payload.get("rule_id")
     to = _where(kind, name, target if isinstance(target, str) else None)
     return Left(
-        event.pos, _entry(event, kind, to, rule if isinstance(rule, str) else None)
+        logged_at(event),
+        _entry(event, kind, to, rule if isinstance(rule, str) else None),
     )
 
 
