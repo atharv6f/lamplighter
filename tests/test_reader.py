@@ -10,6 +10,7 @@ import signal
 import threading
 import time
 from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +19,15 @@ import pytest
 from lamplighter.adapters import CountingIds, SystemClock
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SocketTerminals
+from lamplighter.app import main as main_module
+from lamplighter.app import reader as reader_module
 from lamplighter.app.config import load_config
-from lamplighter.app.link import listed_capabilities
+from lamplighter.app.link import (
+    LinkContext,
+    LinkService,
+    WireSources,
+    listed_capabilities,
+)
 from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
@@ -354,3 +362,52 @@ def test_the_input_is_closed_once_its_other_end_is_closed() -> None:
         assert asyncio.run(scene()) is False
     finally:
         os.close(read_end)
+
+
+@dataclass(frozen=True)
+class _MadeUpParts:
+    """A capability's own parts, made up for the test."""
+
+    folder: Path
+
+
+def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_parts(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    heard: list[WireSources] = []
+    contexts: list[LinkContext] = []
+
+    def made_up(sources: WireSources) -> _MadeUpParts:
+        heard.append(sources)
+        return _MadeUpParts(sources.folder)
+
+    def needs_the_service(sources: WireSources) -> None:
+        # A capability that cannot serve without the running service.
+        assert sources.service is None
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    monkeypatch.setattr(main_module, "WIRES", (made_up, needs_the_service))
+    monkeypatch.setattr(reader_module, "LinkService", linked)
+
+    async def hello_only(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+        finally:
+            await link.close()
+
+    assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
+    [sources] = heard
+    assert sources.service is None
+    assert sources.settings_file == Path(path)
+    assert sources.folder == tmp_path / "store"
+    assert sources.config == load_config(Path(path))
+    [context] = contexts
+    assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")

@@ -5,6 +5,7 @@ import dataclasses
 import io
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -28,6 +29,8 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.link import LinkWiring
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     config_readers,
     main,
@@ -427,6 +430,13 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert (parts.reader(config) is not None) == bool(browser)
 
 
+@dataclass(frozen=True)
+class _MadeUpParts:
+    """Stands in for the service's parts, with only the field the start sets."""
+
+    wiring: LinkWiring | None
+
+
 @pytest.mark.parametrize(
     ("browser", "moves"),
     [("", ["parts", "serve"]), (BROWSER, ["sweep", "parts", "serve"])],
@@ -436,20 +446,22 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
 ) -> None:
     made: list[str] = []
     readers: list[tuple[Config, Callable[[Config], object]]] = []
+    served: list[_MadeUpParts] = []
 
     async def sweep(*args: object) -> Swept:
         made.append("sweep")
         return Swept((), ())
 
-    def no_parts(*args: object) -> object:
+    def no_parts(*args: object) -> _MadeUpParts:
         made.append("parts")
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return None
+        return _MadeUpParts(wiring=None)
 
-    def no_serve(*args: object) -> int:
+    def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
+        served.append(parts)
         return 0
 
     def no_log(*args: object) -> None:
@@ -476,3 +488,5 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert made == moves
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
+    # The service runs every capability's wire, with the settings it read.
+    assert served == [_MadeUpParts(LinkWiring(settings, WIRES))]
