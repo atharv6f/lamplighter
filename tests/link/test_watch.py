@@ -6,12 +6,17 @@ import inspect
 import random
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from lamplighter.adapters import NotifyingInbox, NotifyingLog
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryJobLedger,
+)
 from lamplighter.app.link import (
     ATTENTION,
     MARKS,
@@ -20,19 +25,23 @@ from lamplighter.app.link import (
     Feed,
     FeedParts,
     HelloFacts,
+    JobsParts,
     LinkContext,
     LinkService,
+    OwnParts,
     SignalHub,
 )
 from lamplighter.app.link import stream as stream_module
-from lamplighter.core import Wake
+from lamplighter.core import NO_JOBS, Wake
 from lamplighter.core.link import Outside, ServiceNow, status_record
+from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
     APPROVAL_ANSWERED,
     JOBS_CHANNEL,
     Event,
     Failure,
     Inbound,
+    OccurrenceRow,
     Sender,
     SubRunOrigin,
     ToolCallPart,
@@ -48,6 +57,7 @@ from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
+from tests.schedule_kit import job, jobs_file, utc
 
 HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="0.1"))
 # Every read of a message waits at most this long, so a lost one fails the
@@ -69,6 +79,8 @@ class Bench:
     ahead: dict[str, int] = field(default_factory=dict[str, int])
     # Your default mode, which a new chat starts in.
     default_mode: records.PermissionMode = "auto"
+    # The run ledger, which names the job a job's session runs.
+    jobs: InMemoryJobLedger = field(default_factory=InMemoryJobLedger)
     status: records.Status = field(
         default_factory=lambda: status_record(
             FACTS, reading=False, results_waiting=0, keep_here=False
@@ -102,6 +114,15 @@ class Bench:
             marks=MARKS,
             attention=ATTENTION,
             operations=no_long_work(self.signals),
+            own=OwnParts(
+                [
+                    JobsParts(
+                        ledger=self.jobs,
+                        reading=lambda: NO_JOBS,
+                        folder=Path("made-up-store"),
+                    )
+                ]
+            ),
         )
         facts = HelloFacts(
             role="service",
@@ -235,6 +256,8 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "folders",
         "operations",
         "repos",
+        "job_runs",
+        "jobs",
         "settings",
     }
     # A typed answer is not a waiting message.
@@ -255,10 +278,13 @@ async def test_a_waiting_message_s_new_session_shows_the_mode_it_will_start_in(
     parent = Log(session="p" * 64)
     await bench.save(parent.started(mode="auto"), parent.mode("read_only", "auto"))
     origin = SubRunOrigin(parent.session, "run-1", 3, "read_pages", 1)
+    claimed = read_only_job_claimed()
+    assert await bench.jobs.record_tick([claimed], {}, ()) is None
+    assert claimed.session_id is not None
     rows = {
         "chat": waiting_row("n1"),
         "job": dataclasses.replace(
-            waiting_row("n2"), channel=JOBS_CHANNEL, conversation="j" * 64
+            waiting_row("n2"), channel=JOBS_CHANNEL, conversation=claimed.session_id
         ),
         "helper": dataclasses.replace(
             waiting_row("n3"), conversation="h" * 64, sub_run=origin
@@ -268,8 +294,22 @@ async def test_a_waiting_message_s_new_session_shows_the_mode_it_will_start_in(
         await bench.inbox.accept(row)
     watch = opened(await (await bench.connected()).watch(None))
     shown = {each.session.id: each.session.mode for each in watch.snapshot.waiting}
-    # A chat in your default, a job as auto, a helper in its parent's mode.
-    assert shown == {SESSION: "ask", "j" * 64: "auto", "h" * 64: "read_only"}
+    # A chat in your default, a job in its job's own, a helper in its
+    # parent's mode.
+    assert shown == {
+        SESSION: "ask",
+        claimed.session_id: "read_only",
+        "h" * 64: "read_only",
+    }
+
+
+def read_only_job_claimed() -> OccurrenceRow:
+    """The run ledger's row of a job whose mode is read only, its run started."""
+    found = dataclasses.replace(
+        job("notes", every_minutes=60), permission_mode="read_only"
+    )
+    now = utc("2026-12-01 09:00")
+    return facts_of(found, jobs_file(found), {}, now).claimed(now, "on_time")
 
 
 @benched

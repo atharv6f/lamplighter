@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from lamplighter.app.link import OwnParts
+from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
@@ -18,6 +18,7 @@ from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
 from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.app.link.wire_repos import RepoParts
+from lamplighter.core import NO_JOBS
 from lamplighter.core.day_tally import DailyCaps
 from tests.loop_kit import Loop
 from tests.owner_link.no_folders import folder_parts
@@ -65,6 +66,10 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         copies=lambda: None, holders=lambda: None, settings=lambda: None
     ),
     repo_parts,
+    # No jobs file, and a store folder with no checks in it.
+    lambda loop: JobsParts(
+        ledger=loop.jobs, reading=lambda: NO_JOBS, folder=Path("made-up-store")
+    ),
 )
 
 

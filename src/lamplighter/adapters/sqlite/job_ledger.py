@@ -13,6 +13,7 @@ from lamplighter.ports import (
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
+    RowsQuery,
     check_move,
     check_tick_rows,
 )
@@ -129,6 +130,33 @@ class SqliteJobLedger:
             ).fetchall(),
         )
         return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give one page of the rows the query keeps, newest first."""
+        where, values = _filters(query)
+        sql = (
+            f"SELECT {_COLUMNS} FROM occurrences WHERE {where}"
+            " ORDER BY due_at DESC, key DESC LIMIT ?"
+        )
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                sql, (*values, max(0, query.limit))
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
+
+    async def count(self) -> int | Failure:
+        """Give how many rows the ledger holds."""
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT count(*) FROM occurrences"
+            ).fetchone(),
+        )
+        return found if isinstance(found, Failure) else int(found[0])
 
     async def due_between(
         self, start: str, end: str
@@ -264,3 +292,27 @@ def _row(values: tuple[object, ...]) -> OccurrenceRow:
         check_hash=cast(str | None, values[14]),
         wake_hash=cast(str | None, values[15]),
     )
+
+
+def _filters(query: RowsQuery) -> tuple[str, list[str]]:
+    # The WHERE clause and its values. Every value is passed as a value,
+    # never written into the text.
+    clauses = ["1"]
+    values: list[str] = []
+    if query.job_id is not None:
+        clauses.append("job_id = ?")
+        values.append(query.job_id)
+    if query.states is not None:
+        clauses.append(f"state IN ({','.join('?' * len(query.states))})")
+        values.extend(query.states)
+    if query.start is not None:
+        clauses.append("due_at >= ?")
+        values.append(query.start)
+    if query.end is not None:
+        clauses.append("due_at < ?")
+        values.append(query.end)
+    if query.older_than is not None:
+        due_at, key = query.older_than
+        clauses.append("(due_at < ? OR (due_at = ? AND key < ?))")
+        values.extend((due_at, due_at, key))
+    return " AND ".join(clauses), values

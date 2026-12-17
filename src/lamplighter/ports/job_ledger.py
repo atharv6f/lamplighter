@@ -59,6 +59,25 @@ class JobSkip:
 
 
 @dataclass(frozen=True, slots=True)
+class RowsQuery:
+    """Which rows a page of the ledger holds, newest first.
+
+    Each filter left None takes every row: `job_id` keeps one job's rows,
+    `states` the rows in those states, and `start` and `end` the rows due
+    at or after `start` and before `end`. `older_than` is the place of the
+    last row of the page before, its `due_at` and its key: the page holds
+    only rows after it in the order. At most `limit` rows are given.
+    """
+
+    job_id: str | None = None
+    states: tuple[OccurrenceState, ...] | None = None
+    start: str | None = None
+    end: str | None = None
+    older_than: tuple[str, str] | None = None
+    limit: int = 200
+
+
+@dataclass(frozen=True, slots=True)
 class OccurrenceRow:
     """One occurrence of a job and how it went.
 
@@ -123,6 +142,11 @@ class JobLedger(Protocol):
     - `ended_between` gives every row with `ended_at` at or after `start`
       and before `end`, in the order they ended, then by key. A row not
       ended is never in it.
+    - `page` gives the rows that `query` keeps, newest `due_at` first, then
+      the greatest key first, and only those after `query.older_than` in
+      that order. No row is on two pages, since each page starts strictly
+      after the last row of the one before.
+    - `count` gives how many rows the ledger holds. A row is never removed.
     - `newest_due` gives the newest `due_at` of each job id the ledger has
       ever held a row for.
     - `of_session` gives the claimed row whose session is the one named, in
@@ -164,6 +188,14 @@ class JobLedger(Protocol):
 
     async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
         """Give the rows due at or after `since`, newest first."""
+        ...
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give one page of the rows the query keeps, newest first."""
+        ...
+
+    async def count(self) -> int | Failure:
+        """Give how many rows the ledger holds."""
         ...
 
     async def due_between(

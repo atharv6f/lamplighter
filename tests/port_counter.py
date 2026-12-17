@@ -64,6 +64,7 @@ from lamplighter.ports import (
     Plan,
     ProofCheck,
     PutBack,
+    RowsQuery,
     SavedAct,
     ServerQuestion,
     SessionInfo,
@@ -555,6 +556,12 @@ class CountedJobs:
         return await self.counter.around(
             "jobs.rows", lambda: self.inner.rows(since, limit)
         )
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around("jobs.page", lambda: self.inner.page(query))
+
+    async def count(self) -> int | Failure:
+        return await self.counter.around("jobs.count", self.inner.count)
 
     async def due_between(
         self, start: str, end: str

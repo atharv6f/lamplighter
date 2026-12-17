@@ -156,6 +156,8 @@ READS: Mapping[str, frozenset[str]] = {
             "newest_due",
             "unsettled",
             "rows",
+            "page",
+            "count",
             "due_between",
             "ended_between",
             "of_session",

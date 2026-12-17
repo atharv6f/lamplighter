@@ -117,6 +117,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OccurrenceState,
     Outbound,
+    RowsQuery,
     Secret,
     TestReport,
     WakeAnswer,
@@ -1196,6 +1197,12 @@ class TicksSeen:
 
     async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
         return await self._inner.rows(since, limit)
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self._inner.page(query)
+
+    async def count(self) -> int | Failure:
+        return await self._inner.count()
 
     async def due_between(
         self, start: str, end: str

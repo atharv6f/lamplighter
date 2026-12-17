@@ -31,6 +31,16 @@ from lamplighter.core.link.copies import (
     unread_copies_mark,
 )
 from lamplighter.core.link.day_cap import cap_ends_its_run
+from lamplighter.core.link.due_times import day_span, due_times
+from lamplighter.core.link.job_records import job_record, jobs_mark
+from lamplighter.core.link.job_use import (
+    JOB_TRIGGERS,
+    RunUse,
+    UseSums,
+    runs_used,
+    use_sums,
+)
+from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import marked, marked_up_to_limit
@@ -72,6 +82,17 @@ __all__ = [
     "copy_of",
     "sessions_by_copy",
     "unread_copies_mark",
+    "JOB_TRIGGERS",
+    "RunUse",
+    "UseSums",
+    "runs_used",
+    "use_sums",
+    "day_span",
+    "due_times",
+    "job_runs_mark",
+    "occurrence_record",
+    "job_record",
+    "jobs_mark",
     "ENDED_SHOWN",
     "LEVELS",
     "SIDE_LOG_TYPES",
