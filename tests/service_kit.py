@@ -38,7 +38,8 @@ from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import LinkWiring, SignalHub
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
@@ -339,6 +340,17 @@ async def ended(running: asyncio.Future[int]) -> int:
     except TimeoutError:
         running.cancel()
         raise AssertionError("the service did not end") from None
+
+
+def wired_as_main(made: Served) -> Served:
+    """Give the service `made` with every capability's own parts, wired as `main` does.
+
+    The settings file is not there, as with no settings file written.
+    """
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    return dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, wiring=wiring)
+    )
 
 
 def stop_politely() -> None:

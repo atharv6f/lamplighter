@@ -1110,6 +1110,7 @@ def code_parts(config: Config) -> CodeParts:
         errors=sys.stderr,
         frame_bytes=service_frame_bytes(config),
         ask=_terminal_question,
+        ids=ids,
     )
 
 

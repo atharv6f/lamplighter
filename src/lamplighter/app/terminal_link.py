@@ -12,9 +12,7 @@ from lamplighter.adapters.socket_terminal import (
     VERSION,
     CodeAsk,
     CodeOnAsk,
-    DiscardAsk,
     Hello,
-    HoldersAsk,
     ReviewAsk,
     SocketChannel,
     TerminalConnection,
@@ -81,10 +79,6 @@ CODING_NOT_PRIVATE = (
 )
 NO_REPOSITORY = "No repository named {repo} is in your code settings."
 NOT_A_BRANCH = "{base!r} is not a branch name git takes."
-HOLDERS_UNKNOWN = (
-    "The workspaces are not listed until the service has read which runs"
-    " hold them, which it does not do in safe mode."
-)
 _log = logging.getLogger(__name__)
 
 
@@ -94,14 +88,12 @@ class LinkParts:
 
     `is_working(session_id)` says whether a worker of either lane is
     carrying that session on now. `refusing`, when set, is the text every
-    hello, undo, code, review, holders and discard ask is refused with, as
-    in safe mode. `jobs` tells a job's session, whose result waiting for
-    a terminal is named to any chat that attaches, with its time in the
-    zone `zone` gives now.
+    hello, undo, code and review ask is refused with, as in safe mode.
+    `jobs` tells a job's session, whose result waiting for a terminal is
+    named to any chat that attaches, with its time in the zone `zone`
+    gives now.
     `undo` answers a connection that asks for an undo, from its plan to its
-    end. `holders()` gives each copy an open run holds, by its id, with that
-    run's session, or None while that is not known. `discard` answers a
-    connection that asks for a copy to be discarded, to its end.
+    end.
     `copy_for(workspace_id, private)` gives the ask for an existing copy
     that a new session's first line carries, as the copy's record has it,
     or the text that refuses it. `default_branches` gives each repository
@@ -124,8 +116,6 @@ class LinkParts:
     jobs: JobSessions
     zone: Callable[[], ZoneInfo]
     undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
-    holders: Callable[[], dict[str, str] | None]
-    discard: Callable[[TerminalConnection, DiscardAsk], Awaitable[None]]
     copy_for: Callable[[str, bool], Awaitable[WorkspaceAsk | str]]
     default_branches: Mapping[str, str]
     instance: Instance = "main"
@@ -153,7 +143,7 @@ class TerminalLink:
         self._parts = parts
         self._attached: dict[str, _Attached] = {}
         self._failed: asyncio.Future[Failure] | None = None
-        # The tasks answering an undo or a discard, each of which waits for
+        # The tasks answering an undo, each of which waits for
         # the workers' turns to end, so a stop can end them.
         self._between_turns: set[asyncio.Task[object]] = set()
 
@@ -168,12 +158,11 @@ class TerminalLink:
             await attached.channel.show_line(text)
 
     async def end_asks_between_turns(self) -> None:
-        """End each undo and discard being answered, as a kill would, and wait for it.
+        """End each undo being answered, as a kill would, and wait for it.
 
-        A stop calls it before it ends the workers, so no undo or discard
-        begins once the service is asked to stop. What an undo saved is
-        carried on by the next start, and a discard cut off is finished by
-        the next discard of that copy.
+        A stop calls it before it ends the workers, so no undo begins once
+        the service is asked to stop. What an undo saved is carried on by
+        the next start.
         """
         waiting = set(self._between_turns)
         for task in waiting:
@@ -213,14 +202,8 @@ class TerminalLink:
         if self._parts.refusing is not None:
             await connection.refuse(self._parts.refusing)
             return None
-        if isinstance(first, HoldersAsk):
-            await self._holders(connection)
-            return None
         if isinstance(first, UndoAsk):
             await self._between(self._parts.undo(connection, first))
-            return None
-        if isinstance(first, DiscardAsk):
-            await self._between(self._parts.discard(connection, first))
             return None
         return await self._start(connection, first)
 
@@ -237,13 +220,6 @@ class TerminalLink:
         if isinstance(first, CodeOnAsk):
             return await self._code_on(connection, first)
         return await self._hello(connection, first)
-
-    async def _holders(self, connection: TerminalConnection) -> None:
-        holders = self._parts.holders()
-        if holders is None:
-            await connection.refuse(HOLDERS_UNKNOWN)
-        else:
-            await connection.answer_holders(holders)
 
     async def _between(self, answer: Awaitable[None]) -> None:
         # Gives an answer that waits for the workers' turns, kept where a

@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.socket_terminal import (
-    DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
@@ -87,13 +86,11 @@ from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_code_on import RUNS_NOT_READ as COPY_RUNS_NOT_READ
 from lamplighter.app.service_code_on import copy_ask
-from lamplighter.app.service_discard import RUNS_NOT_READ, answer_discard
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
 from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.terminal_link import (
-    HOLDERS_UNKNOWN,
     LinkParts,
     TerminalLink,
     other_version,
@@ -107,6 +104,7 @@ from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import (
     CHAT_LANE,
     CODE_LANE,
+    HOLDERS_UNKNOWN,
     NO_CONFIG,
     PHONE_CHANNEL,
     ChatIntake,
@@ -852,8 +850,6 @@ class _Service:
             jobs=self._job_sessions,
             zone=self._zone_now,
             undo=self._answer_undo,
-            holders=self._holders,
-            discard=self._answer_discard,
             copy_for=self._copy_for,
             default_branches=_default_branches(self._parts.coding),
             instance=self._config.service.instance,
@@ -919,22 +915,6 @@ class _Service:
             await connection.refuse(NO_UNDOER)
             return
         await answer_undo(connection, ask, workers, undo)
-
-    async def _answer_discard(
-        self, connection: TerminalConnection, ask: DiscardAsk
-    ) -> None:
-        await self._workers_made.wait()
-        workers, coding = self._workers, self._coding
-        if workers is None:
-            raise ValueError("the workers are made before they are said to be")
-        if isinstance(coding, NoCoding):
-            await connection.refuse(coding.reason)
-            return
-        if not self._open_runs_noted:
-            # A run a kill left open may hold the copy, and is not known yet.
-            await connection.refuse(RUNS_NOT_READ)
-            return
-        await answer_discard(connection, ask, workers, coding.workspace)
 
     async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
         coding, holders = self._coding, self._holders()

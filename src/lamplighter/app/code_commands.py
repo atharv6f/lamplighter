@@ -7,18 +7,17 @@ from typing import TextIO
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.app.copy_info import info_of
-from lamplighter.app.service_discard import HELD, save_seen
-from lamplighter.app.socket_client import (
-    VERSION,
+from lamplighter.app.link_copies import (
     Refused,
     Unanswered,
-    ask_discard,
-    ask_holders,
-    attach_with,
+    copy_holders,
+    discard_copy,
 )
+from lamplighter.app.socket_client import VERSION, attach_with
 from lamplighter.core import workspaces_text
 from lamplighter.ports import (
     Failure,
+    IdSource,
     JsonValue,
     Snapshot,
     Workspace,
@@ -48,14 +47,17 @@ DISCARD_GOES = (
 NOTHING_DISCARDED = "Nothing was discarded."
 DISCARD_WAITS = "The service discards it once the coding lane's turn ends."
 ALREADY_DISCARDED = (
-    "Workspace {workspace_id} is already discarded. Discarding it again"
-    " removes anything a discard that was cut off left."
+    "Workspace {workspace_id} is already discarded. Anything a discard that"
+    " was cut off left goes when the service next starts."
+)
+HELD = (
+    "Workspace {workspace_id} is held by the open run of session {session_id}."
+    " Discard it once that run ends."
 )
 DISCARD_UNANSWERED = (
-    "The service ended without saying whether the copy is discarded. Run"
-    " lamplighter code discard {workspace_id} again, which finishes a discard"
-    " that was cut off. A service of an older version ends this way too,"
-    " which lamplighter service update cures."
+    "The service ended without saying whether workspace {workspace_id} is"
+    " discarded. lamplighter code list shows whether it is. A discard that"
+    " was cut off is finished when the service next starts."
 )
 
 
@@ -66,7 +68,7 @@ class CodeParts:
     `socket` is the service's socket file, `terminal` makes the chat for a
     session id, and `frame_bytes` is the longest frame the service may send.
     `ask` shows a question and gives the line you type, or None when the
-    input has ended.
+    input has ended. `ids` gives each discard its request's id.
     """
 
     socket: Path
@@ -75,6 +77,7 @@ class CodeParts:
     errors: TextIO
     frame_bytes: int
     ask: Callable[[str], str | None]
+    ids: IdSource
 
 
 async def start_coding(
@@ -141,7 +144,8 @@ async def _coding_chat(ask: dict[str, JsonValue], parts: CodeParts) -> int:
     if talked is None:
         parts.errors.write(f"{NO_SERVICE}\n")
         return 1
-    if isinstance(talked, Unanswered):
+    if not isinstance(talked, int):
+        # A service that took the connection and did not take the ask.
         parts.errors.write(f"{NOT_TAKEN}\n")
         return 1
     return talked
@@ -155,7 +159,7 @@ async def list_workspaces(workspace: Workspace, parts: CodeParts) -> int:
     mode, or no answer, is said, and nothing is listed, since a list that
     shows no holder could be wrong.
     """
-    holders = await ask_holders(parts.socket, parts.frame_bytes)
+    holders = await copy_holders(parts.socket)
     if isinstance(holders, Refused):
         parts.errors.write(f"{holders.text}\n")
         return 1
@@ -212,8 +216,9 @@ async def discard_workspace(
     Refused while an open run holds the copy, as the service says, and the
     service checks that again before it discards, with the newest save you
     were shown. The copy's saves and its branches go with it, so you type
-    its id again as your yes. Once typed, the discard goes ahead when the
-    coding lane's turn ends, even if you leave first.
+    its id again as your yes, and the service compares it. The discard
+    goes ahead once the coding lane's turn ends, which the command waits
+    for.
     """
     if not is_id(workspace_id):
         parts.errors.write(f"The workspace id {workspace_id!r} breaks the id rule.\n")
@@ -224,13 +229,17 @@ async def discard_workspace(
     if isinstance(shown, Failure):
         parts.errors.write(f"{shown.message}\n")
         return 1
-    if parts.ask(DISCARD_QUESTION) != workspace_id:
+    if isinstance(shown, Discarded):
+        return 0
+    typed = parts.ask(DISCARD_QUESTION)
+    if typed is None:
         parts.writer.write(f"{NOTHING_DISCARDED}\n")
         return 0
     parts.writer.write(f"{DISCARD_WAITS}\n")
-    commit, problem = save_seen(shown)
-    answer = await ask_discard(
-        parts.socket, workspace_id, commit, problem, parts.frame_bytes
+    # A save that did not go through has no commit, and reads as no save.
+    commit = None if shown is None else shown.commit
+    answer = await discard_copy(
+        parts.socket, workspace_id, commit, typed, parts.ids.new_id()
     )
     if isinstance(answer, str):
         parts.writer.write(f"{answer}\n")
@@ -244,17 +253,22 @@ async def discard_workspace(
     return 1
 
 
+@dataclass(frozen=True)
+class Discarded:
+    """The copy is discarded already, which was said."""
+
+
 async def _shown(
     workspace: Workspace, workspace_id: str, parts: CodeParts
-) -> Snapshot | None | Failure:
+) -> Snapshot | None | Discarded | Failure:
     # Shows what a discard of the copy would remove, and gives its newest
-    # save as shown: none for a copy already discarded.
+    # save as shown, or says it is discarded already.
     info = await info_of(workspace, workspace_id)
     if isinstance(info, Failure):
         return info
     if info is not None and info.state == "discarded":
         parts.writer.write(f"{ALREADY_DISCARDED.format(workspace_id=workspace_id)}\n")
-        return None
+        return Discarded()
     newest = await workspace.newest(workspace_id)
     if isinstance(newest, Failure):
         return newest
@@ -265,7 +279,7 @@ async def _shown(
 async def _held_by_no_run(workspace_id: str, parts: CodeParts) -> bool:
     # Asks the service which runs hold the copies, and says why not when
     # one holds this copy or the service cannot say.
-    holders = await ask_holders(parts.socket, parts.frame_bytes)
+    holders = await copy_holders(parts.socket)
     if holders is None:
         parts.errors.write(f"{NO_DISCARD_SERVICE}\n")
     elif isinstance(holders, Refused):

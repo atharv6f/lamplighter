@@ -65,7 +65,7 @@ def made_up(path: Path, answers: Mapping[str, Frame]) -> Played:
     return played
 
 
-def _refused(reason: str, words: str) -> Frame:
+def refused(reason: str, words: str) -> Frame:
     data = owner_wire.to_wire(refusal(reason, words))
     return {"error": {"code": -32000, "message": words, "data": data}}
 
@@ -92,7 +92,7 @@ def test_with_no_service_there_is_no_status(short_tmp: Path) -> None:
 def test_a_service_that_refuses_gives_its_words(short_tmp: Path) -> None:
     starting = made_up(
         short_tmp / SOCKET_FILE,
-        {"link.hello": _refused("not_ready", "Made-up: still starting.")},
+        {"link.hello": refused("not_ready", "Made-up: still starting.")},
     )
     asked = with_server(starting, ask_status(starting.path))
     assert asyncio.run(asked) == "Made-up: still starting."
@@ -103,7 +103,7 @@ def test_a_service_that_refuses_gives_its_words(short_tmp: Path) -> None:
 def test_a_refused_status_gives_its_words(short_tmp: Path) -> None:
     answers: dict[str, Frame] = {
         **HELLOED,
-        "status.get": _refused("not_ready", "Made-up: not yet."),
+        "status.get": refused("not_ready", "Made-up: not yet."),
     }
     played = made_up(short_tmp / SOCKET_FILE, answers)
     assert asyncio.run(with_server(played, ask_status(played.path))) == (

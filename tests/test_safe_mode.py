@@ -265,7 +265,7 @@ def test_the_trial_in_safe_mode_sends_the_trial_s_notice(short_tmp: Path) -> Non
     notice = safe_notice("trial")
 
     hello = {"v": VERSION, "type": "hello", "session": None, "private": False}
-    old = {"v": 0, "type": "holders"}
+    old = {"v": 0, "type": "code"}
     answered: list[object] = []
 
     async def scene() -> int:

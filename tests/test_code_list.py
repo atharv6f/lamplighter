@@ -1,27 +1,31 @@
 """The list of workspaces: its text, its holders, `code list` and `/workspaces`.
 
-The holders are asked of the service over its socket, played by the link
-with stores in memory or by a small server that answers as the test says.
+The holders are asked of the service over the owner link, played by a
+made-up service that answers as the test says or by the whole service.
 `/workspaces` runs through the whole service with coding on.
 """
 
 import asyncio
 import dataclasses
 import io
-from collections.abc import Awaitable, Callable
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
-from lamplighter.app import socket_client
+from lamplighter.app import link_copies
 from lamplighter.app.code_commands import NOT_TAKEN, list_workspaces, start_coding
+from lamplighter.app.link_copies import Refused, Unanswered, copy_holders
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.service import run_service
-from lamplighter.app.socket_client import Refused, Unanswered, ask_holders
-from lamplighter.app.terminal_link import HOLDERS_UNKNOWN, OTHER_VERSION
-from lamplighter.core import NO_CODE_SETTINGS, SAFE_LINE, workspaces_text
+from lamplighter.core import (
+    HOLDERS_UNKNOWN,
+    NO_CODE_SETTINGS,
+    SAFE_LINE,
+    workspaces_text,
+)
 from lamplighter.core import worker as worker_module
 from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.workspace_list import HEADER, NO_WORKSPACES
@@ -41,13 +45,15 @@ from tests.service_kit import (
     stop_politely,
     until,
     until_in_time,
+    wired_as_main,
 )
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import FRAME_BYTES, Played, with_server, write
+from tests.test_chat_attach import with_server
 from tests.test_code_command import parts_on
+from tests.test_code_discard import copies
 from tests.test_coding_parts import coding_on, runs_started
+from tests.test_link_status import HELLOED, made_up, refused
 from tests.test_safe_mode import safe_start
-from tests.test_socket_terminal import Served, connect, scene
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
 ONE = "w" + "1" * 16
@@ -57,7 +63,6 @@ BASE = "a" * 40
 TIP = "b" * 40
 AT = "2026-11-26T07:30:00.000Z"
 type Frame = dict[str, JsonValue]
-type Answer = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
 
 
 def info(workspace_id: str, **changed: object) -> WorkspaceInfo:
@@ -94,105 +99,31 @@ def test_the_list_shows_each_workspace_and_the_session_holding_it() -> None:
     assert workspaces_text((), {}) == NO_WORKSPACES
 
 
-def test_the_service_answers_which_session_holds_each_copy(short_tmp: Path) -> None:
-    served_link = Served(short_tmp)
-    served_link.holders = {ONE: "sess-coding"}
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write({"v": 1, "type": "holders"})
-        assert await chat.read() == {
-            "type": "holders",
-            "holders": {ONE: "sess-coding"},
-        }
-        assert await chat.read() is None
-
-    scene(served_link, play())
-
-
-def test_holders_not_yet_known_are_refused(short_tmp: Path) -> None:
-    served_link = Served(short_tmp)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write({"v": 1, "type": "holders"})
-        assert await chat.read() == {"type": "refused", "text": HOLDERS_UNKNOWN}
-
-    scene(served_link, play())
-
-
-@pytest.mark.parametrize(
-    ("refusing", "ask", "answer"),
-    [
-        (SAFE_NOTICE, {"v": 1, "type": "holders"}, SAFE_NOTICE),
-        (None, {"v": 2, "type": "holders"}, OTHER_VERSION),
-    ],
-)
-def test_a_holders_ask_in_safe_mode_or_of_another_version_is_refused(
-    short_tmp: Path, refusing: str | None, ask: dict[str, object], answer: str
-) -> None:
-    served_link = Served(short_tmp, refusing=refusing)
-    served_link.holders = {ONE: "sess-coding"}
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(ask)  # pyright: ignore[reportArgumentType]
-        assert await chat.read() == {"type": "refused", "text": answer}
-
-    scene(served_link, play())
-
-
-def test_a_holders_ask_that_does_not_read_is_closed_with_no_answer(
-    short_tmp: Path,
-) -> None:
-    served_link = Served(short_tmp)
-    served_link.holders = {ONE: "sess-coding"}
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write({"v": 1, "type": "holders", "made_up": 1})
-        assert await chat.read() is None
-
-    scene(served_link, play())
-
-
 def test_the_client_tells_each_way_the_holders_ask_can_end(
     short_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        await played.read(reader)
-        await asyncio.sleep(1.0)
-
-    def answering(frame: Frame) -> Answer:
-        async def reply(
-            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-        ) -> None:
-            await played.read(reader)
-            write(writer, frame)
-
-        return reply
-
-    def asked() -> object:
-        return asyncio.run(with_server(played, ask_holders(played.path, FRAME_BYTES)))
-
     path = short_tmp / SOCKET_FILE
-    monkeypatch.setattr(socket_client, "STATUS_S", 0.05)
-    played = Played(path, answering({"type": "holders", "holders": {ONE: "s"}}))
-    assert asked() == {ONE: "s"}
-    assert played.frames == [{"v": 1, "type": "holders"}]
-    played = Played(path, answering({"type": "refused", "text": "Made up."}))
-    assert asked() == Refused("Made up.")
-    unreadable: list[Frame] = [
-        {"type": "holders", "holders": {ONE: 7}},
-        {"type": "holders", "holders": [ONE]},
-        {"type": "made-up"},
-    ]
-    for frame in unreadable:
-        played = Played(path, answering(frame))
-        assert asked() == Unanswered()
-    played = Played(path, silent)
-    assert asked() == Unanswered()
-    assert asyncio.run(ask_holders(short_tmp / "none.sock", FRAME_BYTES)) is None
+
+    def asked(answers: Mapping[str, Frame]) -> object:
+        played = made_up(path, answers)
+        return asyncio.run(with_server(played, copy_holders(path)))
+
+    monkeypatch.setattr(link_copies, "ASK_S", 0.05)
+    assert asked({**HELLOED, "copy.list": copies({ONE: "s"})}) == {ONE: "s"}
+    assert asked({**HELLOED, "copy.list": copies({}, known=False)}) == Refused(
+        HOLDERS_UNKNOWN
+    )
+    assert asked({"link.hello": refused("not_ready", "Made-up start.")}) == Refused(
+        "Made-up start."
+    )
+    assert asked(
+        {**HELLOED, "copy.list": refused("not_offered", "Made up.")}
+    ) == Refused("Made up.")
+    unread: Frame = {"result": {"copies": 7}}
+    assert asked({**HELLOED, "copy.list": unread}) == Unanswered()
+    # A service that never answers.
+    assert asked(HELLOED) == Unanswered()
+    assert asyncio.run(copy_holders(short_tmp / "none.sock")) is None
 
 
 def made_copy(folder: Path) -> InMemoryWorkspace:
@@ -208,33 +139,29 @@ def made_copy(folder: Path) -> InMemoryWorkspace:
 
 
 def listed(
-    path: Path, workspace: InMemoryWorkspace, served_link: Served | None
+    path: Path, workspace: InMemoryWorkspace, answers: Mapping[str, Frame] | None
 ) -> tuple[int, str, str]:
-    """Run `code list` against the link, or with no service, and give what it said."""
+    """Run `code list` against a made-up service or none, and give what it said."""
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(path, keyboard, screen, errs)
-    codes: list[int] = []
-
-    async def play() -> None:
-        codes.append(await list_workspaces(workspace, parts))
-
     try:
-        if served_link is None:
-            asyncio.run(play())
+        listing = list_workspaces(workspace, parts)
+        if answers is None:
+            code = asyncio.run(listing)
         else:
-            scene(served_link, play())
+            code = asyncio.run(with_server(made_up(path, answers), listing))
     finally:
         keyboard.done()
-    return codes[0], screen.getvalue(), errs.getvalue()
+    return code, screen.getvalue(), errs.getvalue()
 
 
 def test_code_list_shows_the_holders_the_service_gives(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     workspace = made_copy(tmp_path / "copies")
-    served_link = Served(short_tmp)
-    served_link.holders = {ONE: "sess-coding"}
-    code, out, err = listed(served_link.path, workspace, served_link)
+    path = short_tmp / SOCKET_FILE
+    answers = {**HELLOED, "copy.list": copies({ONE: "sess-coding"})}
+    code, out, err = listed(path, workspace, answers)
     assert (code, err) == (0, "")
     [header, line] = out.splitlines()
     assert header == HEADER
@@ -252,24 +179,15 @@ def test_code_list_with_no_service_shows_no_holder(
 
 
 def test_code_list_lists_nothing_when_the_holders_are_not_known(
-    short_tmp: Path, tmp_path: Path
+    short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workspace = made_copy(tmp_path / "copies")
-    code, out, err = listed(short_tmp / SOCKET_FILE, workspace, Served(short_tmp))
-    assert (code, out, err) == (1, "", f"{HOLDERS_UNKNOWN}\n")
-
-    async def closes(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        await played.read(reader)
-
-    keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
-    played = Played(short_tmp / SOCKET_FILE, closes)
-    parts = parts_on(played.path, keyboard, screen, errs)
-    try:
-        asking = list_workspaces(workspace, parts)
-        assert asyncio.run(with_server(played, asking)) == 1
-    finally:
-        keyboard.done()
-    assert (screen.getvalue(), errs.getvalue()) == ("", f"{NOT_TAKEN}\n")
+    path = short_tmp / SOCKET_FILE
+    unknown = {**HELLOED, "copy.list": copies({}, known=False)}
+    assert listed(path, workspace, unknown) == (1, "", f"{HOLDERS_UNKNOWN}\n")
+    # A service that takes the ask and never answers.
+    monkeypatch.setattr(link_copies, "ASK_S", 0.05)
+    assert listed(path, workspace, HELLOED) == (1, "", f"{NOT_TAKEN}\n")
 
 
 class UnreadableWorkspace(InMemoryWorkspace):
@@ -369,7 +287,7 @@ def test_workspaces_in_safe_mode_says_why_it_lists_none_and_nothing_else(
 def test_the_holders_are_refused_until_the_open_runs_are_noted(
     short_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    made = served(short_tmp, paired=False)
+    made = wired_as_main(served(short_tmp, paired=False))
     noting = asyncio.Event()
 
     async def held_back(log: EventLog, ledger: EffectLedger) -> object:
@@ -383,11 +301,11 @@ def test_the_holders_are_refused_until_the_open_runs_are_noted(
     async def scene_() -> tuple[object, object]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(path.exists, "open its socket")
-        early = await ask_holders(path, FRAME_BYTES)
+        early = await copy_holders(path)
         noting.set()
         later: object = None
         for _ in range(100):
-            later = await ask_holders(path, FRAME_BYTES)
+            later = await copy_holders(path)
             if not isinstance(later, Refused):
                 break
             await asyncio.sleep(0.01)
@@ -403,9 +321,11 @@ def test_the_holders_are_refused_until_the_open_runs_are_noted(
 def test_a_run_a_kill_left_open_is_named_once_the_start_has_noted_it(
     short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    made = coding_on(
-        served(short_tmp, paired=False, held=True), tmp_path / "copies"
-    ).served
+    made = wired_as_main(
+        coding_on(
+            served(short_tmp, paired=False, held=True), tmp_path / "copies"
+        ).served
+    )
     noting = asyncio.Event()
 
     async def held_back(log: EventLog, ledger: EffectLedger) -> object:
@@ -434,11 +354,11 @@ def test_a_run_a_kill_left_open_is_named_once_the_start_has_noted_it(
     async def started_again() -> tuple[object, object]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(path.exists, "open its socket")
-        early = await ask_holders(path, FRAME_BYTES)
+        early = await copy_holders(path)
         noting.set()
         later: object = None
         for _ in range(100):
-            later = await ask_holders(path, FRAME_BYTES)
+            later = await copy_holders(path)
             if not isinstance(later, Refused):
                 break
             await asyncio.sleep(0.01)

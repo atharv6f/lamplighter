@@ -1,25 +1,22 @@
 """`lamplighter code discard`: your typed yes, then the service discards the copy.
 
-The command's side runs against the link or a small server that answers
-as the test says. The service's side runs with made-up workers, and then
-through the whole service with coding on.
+The command runs against a made-up service on the owner link, which
+answers as the test says, and then against the whole service with coding
+on. The service's own checks are tested with the link's handler.
 """
 
 import asyncio
 import dataclasses
 import io
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
-from typing import cast
 
 import pytest
 
+from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryWorkspace
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    DiscardAsk,
-    TerminalConnection,
-)
+from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.app import link_copies
 from lamplighter.app import main as main_module
 from lamplighter.app.code_commands import (
     ALREADY_DISCARDED,
@@ -27,6 +24,7 @@ from lamplighter.app.code_commands import (
     DISCARD_QUESTION,
     DISCARD_UNANSWERED,
     DISCARD_WAITS,
+    HELD,
     NO_DISCARD_SERVICE,
     NOT_TAKEN,
     NOTHING_DISCARDED,
@@ -34,59 +32,51 @@ from lamplighter.app.code_commands import (
 )
 from lamplighter.app.coding_parts import CodingBuild
 from lamplighter.app.config import Config
-from lamplighter.app.main import main
-from lamplighter.app.safe_mode import SAFE_NOTICE
-from lamplighter.app.service import run_service
-from lamplighter.app.service_discard import (
-    BAD_ID,
+from lamplighter.app.link.copy_discard import SAVED_SINCE
+from lamplighter.app.link_copies import (
     DISCARDED,
-    HELD,
-    RUNS_NOT_READ,
-    SAVED_SINCE,
-    answer_discard,
+    HOLDERS_UNKNOWN,
+    Refused,
+    Unanswered,
+    copy_holders,
+    discard_copy,
 )
-from lamplighter.app.socket_client import Refused, Unanswered, ask_discard, ask_holders
-from lamplighter.app.terminal_link import HOLDERS_UNKNOWN, OTHER_VERSION
-from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.core import NO_CODE_SETTINGS, NoCoding, Worker
-from lamplighter.core import worker as worker_module
-from lamplighter.core.recovery import unfinished_work
+from lamplighter.app.main import main
+from lamplighter.app.service import run_service
+from lamplighter.core import NoCoding
 from lamplighter.ports import (
-    EffectLedger,
-    EventLog,
     Failure,
-    JsonValue,
     Snapshot,
     WorkspaceHandle,
-    WorkspaceInfo,
+    owner_wire,
     session_workspace_id,
 )
+from lamplighter.ports import owner_records as records
 from tests.config_kit import put_in_use
-from tests.service_kit import Served as ServedService
-from tests.service_kit import ended, served, stop_politely, until, until_in_time
+from tests.owner_link.samples import sample_record
+from tests.service_kit import (
+    ended,
+    served,
+    stop_politely,
+    until,
+    until_in_time,
+    wired_as_main,
+)
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import FRAME_BYTES, Played, with_server, write
+from tests.test_chat_attach import Frame, Played, with_server, write
 from tests.test_code_command import parts_on
 from tests.test_code_diff import SavedWorkspace
 from tests.test_coding_build import coded
 from tests.test_coding_parts import coding_on
-from tests.test_socket_terminal import Served, connect, scene
+from tests.test_link_status import HELLOED, made_up, refused
 from tests.test_store_commands import settings_for
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
 ONE = "w" + "1" * 16
 TWO = "w" + "2" * 16
 AT = "2026-11-26T07:30:00.000Z"
-type Frame = dict[str, JsonValue]
 UNANSWERED = DISCARD_UNANSWERED.format(workspace_id=ONE)
-DISCARD_FRAME: Frame = {
-    "v": 1,
-    "type": "discard",
-    "workspace": ONE,
-    "commit": "c" * 40,
-    "problem": None,
-}
-type Answer = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
+GONE: Frame = {"result": {"at_pos": 0}}
 
 
 def made_copy(folder: Path) -> InMemoryWorkspace:
@@ -95,6 +85,29 @@ def made_copy(folder: Path) -> InMemoryWorkspace:
     made = asyncio.run(workspace.create(ONE, code_request(), AT))
     assert isinstance(made, WorkspaceHandle), made
     return workspace
+
+
+def copies(holders: Mapping[str, str], known: bool = True) -> Frame:
+    """Give the answer of `copy.list` with a copy held by each of `holders`."""
+    held = tuple(
+        dataclasses.replace(sample_record(records.Copy), id=copy, held_by=session)
+        for copy, session in holders.items()
+    )
+    free = dataclasses.replace(sample_record(records.Copy), id=TWO, held_by=None)
+    listed = records.CopyListReturns(
+        copies=(*held, free), holders_known=known, rev="made-up-rev", at_pos=0
+    )
+    return {"result": owner_wire.to_wire(listed)}
+
+
+def service(
+    path: Path, discard: Frame | None = GONE, **more: Frame
+) -> dict[str, Frame]:
+    """Give the answers of a made-up service with no copy held."""
+    answers: dict[str, Frame] = {**HELLOED, "copy.list": copies({}), **more}
+    if discard is not None:
+        answers["copy.discard"] = discard
+    return answers
 
 
 @dataclasses.dataclass
@@ -118,7 +131,9 @@ def discarded(
 ) -> tuple[int, str, str]:
     """Run `code discard` with `serve` playing the service, and give what it said."""
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
-    parts = dataclasses.replace(parts_on(path, keyboard, screen, errs), ask=typed)
+    parts = dataclasses.replace(
+        parts_on(path, keyboard, screen, errs), ask=typed, ids=CountingIds("discard")
+    )
     try:
         code = serve(discard_workspace(workspace, workspace_id, parts))
     finally:
@@ -126,24 +141,12 @@ def discarded(
     return code, screen.getvalue(), errs.getvalue()
 
 
-def on_link(served_link: Served) -> Callable[[Awaitable[int]], int]:
-    """Serve the command with the link, and give its exit code."""
-
-    def serve(command: Awaitable[int]) -> int:
-        codes: list[int] = []
-
-        async def play() -> None:
-            codes.append(await command)
-
-        scene(served_link, play())
-        return codes[0]
-
-    return serve
-
-
-def on_server(played: Played) -> Callable[[Awaitable[int]], int]:
-    """Serve the command with a small server that answers as the test says."""
-    return lambda command: asyncio.run(with_server(played, command))
+def on(
+    path: Path, answers: Mapping[str, Frame]
+) -> tuple[Callable[[Awaitable[int]], int], list[Frame]]:
+    """Serve the command with a made-up service, and give the calls it heard."""
+    played = made_up(path, answers)
+    return (lambda command: asyncio.run(with_server(played, command))), played.frames
 
 
 def no_service(command: Awaitable[int]) -> int:
@@ -153,6 +156,18 @@ def no_service(command: Awaitable[int]) -> int:
         return await command
 
     return asyncio.run(run())
+
+
+def calls(frames: list[Frame]) -> list[object]:
+    """Give the method of each call heard."""
+    return [frame.get("method") for frame in frames]
+
+
+def discard_params(frames: list[Frame]) -> list[object]:
+    """Give the params of each `copy.discard` heard."""
+    return [
+        frame.get("params") for frame in frames if frame.get("method") == "copy.discard"
+    ]
 
 
 def test_the_copy_is_discarded_once_you_type_its_id_again(
@@ -165,19 +180,28 @@ def test_the_copy_is_discarded_once_you_type_its_id_again(
     (Path(handle.folder) / "todo.txt").write_text("")
     saved = asyncio.run(workspace.diff(ONE, AT))
     assert isinstance(saved, Snapshot) and saved.commit is not None
-    served_link = Served(short_tmp)
-    served_link.holders = {}
+    path = short_tmp / SOCKET_FILE
+    serve, heard = on(path, service(path))
     typed = Typed(ONE)
-    code, out, err = discarded(served_link.path, workspace, typed, on_link(served_link))
+    code, out, err = discarded(path, workspace, typed, serve)
     assert (code, err) == (0, "")
     assert out == (
         f"The newest save of workspace {ONE} changes 2 files:"
         " 2 lines added and 0 removed.\n"
-        f"{DISCARD_GOES}\n{DISCARD_WAITS}\nMade-up discard of {ONE}.\n"
+        f"{DISCARD_GOES}\n{DISCARD_WAITS}\n{DISCARDED.format(workspace_id=ONE)}\n"
     )
     assert typed.asked == [DISCARD_QUESTION]
-    # The yes is for the save you were shown.
-    assert served_link.discard_asks == [DiscardAsk(1, ONE, saved.commit, None)]
+    assert calls(heard) == ["link.hello", "copy.list", "link.hello", "copy.discard"]
+    # The yes is for the save you were shown, with the id as you typed it.
+    (params,) = discard_params(heard)
+    assert isinstance(params, dict)
+    assert {key: params[key] for key in ("workspace", "commit", "name_typed")} == {
+        "workspace": ONE,
+        "commit": saved.commit,
+        "name_typed": ONE,
+    }
+    # Each discard is a new request, with an id of its own.
+    assert params["request_id"] == "discard-0001"
 
 
 def test_one_file_and_one_line_are_said_as_one(short_tmp: Path, tmp_path: Path) -> None:
@@ -185,64 +209,70 @@ def test_one_file_and_one_line_are_said_as_one(short_tmp: Path, tmp_path: Path) 
     handle = asyncio.run(workspace.create(ONE, code_request(), AT))
     assert isinstance(handle, WorkspaceHandle)
     (Path(handle.folder) / "notes.txt").write_text("one\n")
-    assert not isinstance(asyncio.run(workspace.diff(ONE, AT)), Failure)
-    served_link = Served(short_tmp)
-    served_link.holders = {}
-    _, out, _ = discarded(
-        served_link.path, workspace, Typed(None), on_link(served_link)
-    )
+    assert isinstance(asyncio.run(workspace.diff(ONE, AT)), Snapshot)
+    path = short_tmp / SOCKET_FILE
+    serve, _ = on(path, service(path))
+    _, out, _ = discarded(path, workspace, Typed(None), serve)
     assert out.splitlines()[0] == (
         f"The newest save of workspace {ONE} changes 1 file:"
         " 1 line added and 0 removed."
     )
 
 
-def test_a_copy_already_discarded_is_said_to_be(
+def test_a_copy_already_discarded_is_said_to_be_and_nothing_is_asked(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     workspace = made_copy(tmp_path)
     assert asyncio.run(workspace.discard(ONE)) is None
-    served_link = Served(short_tmp)
-    served_link.holders = {}
-    code, out, err = discarded(
-        served_link.path, workspace, Typed(ONE), on_link(served_link)
-    )
+    path = short_tmp / SOCKET_FILE
+    serve, heard = on(path, service(path))
+    typed = Typed(ONE)
+    code, out, err = discarded(path, workspace, typed, serve)
+    assert (code, err) == (0, "")
+    assert out == f"{ALREADY_DISCARDED.format(workspace_id=ONE)}\n"
+    assert typed.asked == []
+    assert discard_params(heard) == []
+
+
+def test_no_line_typed_discards_nothing(short_tmp: Path, tmp_path: Path) -> None:
+    workspace = made_copy(tmp_path)
+    path = short_tmp / SOCKET_FILE
+    serve, heard = on(path, service(path))
+    code, out, err = discarded(path, workspace, Typed(None), serve)
     assert (code, err) == (0, "")
     assert out == (
-        f"{ALREADY_DISCARDED.format(workspace_id=ONE)}\n{DISCARD_WAITS}\n"
-        f"Made-up discard of {ONE}.\n"
+        f"Workspace {ONE} has no save yet.\n{DISCARD_GOES}\n{NOTHING_DISCARDED}\n"
     )
+    assert discard_params(heard) == []
 
 
-def test_anything_but_the_id_typed_again_discards_nothing(
+def test_a_line_that_is_not_the_id_is_sent_and_the_service_refuses_it(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     workspace = made_copy(tmp_path)
-    for line in (None, "yes", ONE.upper(), f" {ONE}"):
-        served_link = Served(short_tmp)
-        served_link.holders = {}
-        code, out, err = discarded(
-            served_link.path, workspace, Typed(line), on_link(served_link)
-        )
-        assert (code, err) == (0, "")
-        assert out == (
-            f"Workspace {ONE} has no save yet.\n{DISCARD_GOES}\n{NOTHING_DISCARDED}\n"
-        )
-        assert served_link.discard_asks == []
+    path = short_tmp / SOCKET_FILE
+    differs = refused("name_differs", "Made-up: not its name.")
+    serve, heard = on(path, service(path, discard=differs))
+    code, out, err = discarded(path, workspace, Typed(f" {ONE}"), serve)
+    assert (code, err) == (1, "Made-up: not its name.\n")
+    assert out.endswith(f"{DISCARD_WAITS}\n")
+    (params,) = discard_params(heard)
+    assert isinstance(params, dict) and params["name_typed"] == f" {ONE}"
 
 
 def test_a_copy_an_open_run_holds_is_refused_before_you_are_asked(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     workspace = made_copy(tmp_path)
-    served_link = Served(short_tmp)
-    served_link.holders = {ONE: "sess-coding"}
+    path = short_tmp / SOCKET_FILE
+    held = service(path, **{"copy.list": copies({ONE: "s" * 64})})
+    serve, heard = on(path, held)
     typed = Typed(ONE)
-    code, out, err = discarded(served_link.path, workspace, typed, on_link(served_link))
+    code, out, err = discarded(path, workspace, typed, serve)
     assert (code, out) == (1, "")
-    assert err == HELD.format(workspace_id=ONE, session_id="sess-coding") + "\n"
+    assert err == HELD.format(workspace_id=ONE, session_id="s" * 64) + "\n"
     assert typed.asked == []
-    assert served_link.discard_asks == []
+    assert discard_params(heard) == []
 
 
 def test_with_no_service_or_holders_not_known_nothing_is_asked(
@@ -256,16 +286,16 @@ def test_with_no_service_or_holders_not_known_nothing_is_asked(
         "",
         f"{NO_DISCARD_SERVICE}\n",
     )
-    served_link = Served(short_tmp)
-    code, out, err = discarded(path, workspace, typed, on_link(served_link))
-    assert (code, out, err) == (1, "", f"{HOLDERS_UNKNOWN}\n")
+    unknown = service(path, **{"copy.list": copies({}, known=False)})
+    serve, _ = on(path, unknown)
+    assert discarded(path, workspace, typed, serve) == (1, "", f"{HOLDERS_UNKNOWN}\n")
     assert typed.asked == []
 
 
-def test_a_save_that_did_not_go_through_is_said_before_the_question(
+def test_a_save_that_did_not_go_through_is_said_and_reads_as_no_save(
     short_tmp: Path, tmp_path: Path
 ) -> None:
-    refused = Snapshot(
+    refused_save = Snapshot(
         commit=None,
         tree=None,
         files=(),
@@ -276,17 +306,16 @@ def test_a_save_that_did_not_go_through_is_said_before_the_question(
         problem="Made up.",
         not_plain_python=(),
     )
-    workspace = SavedWorkspace(tmp_path, refused)
-    served_link = Served(short_tmp)
-    served_link.holders = {}
-    code, out, err = discarded(
-        served_link.path, workspace, Typed(ONE), on_link(served_link)
-    )
+    workspace = SavedWorkspace(tmp_path, refused_save)
+    path = short_tmp / SOCKET_FILE
+    serve, heard = on(path, service(path))
+    code, out, err = discarded(path, workspace, Typed(ONE), serve)
     assert (code, err) == (0, "")
     assert out.splitlines()[0] == (
         f"The newest save of workspace {ONE} did not go through."
     )
-    assert served_link.discard_asks == [DiscardAsk(1, ONE, None, "Made up.")]
+    (params,) = discard_params(heard)
+    assert isinstance(params, dict) and params["commit"] is None
 
 
 def test_an_id_that_breaks_the_rule_or_names_no_copy_is_refused(
@@ -301,324 +330,131 @@ def test_an_id_that_breaks_the_rule_or_names_no_copy_is_refused(
         "",
         said,
     )
-    served_link = Served(short_tmp)
-    served_link.holders = {}
-    code, out, err = discarded(
-        path, workspace, typed, on_link(served_link), workspace_id=TWO
-    )
+    serve, _ = on(path, service(path))
+    code, out, err = discarded(path, workspace, typed, serve, workspace_id=TWO)
     assert (code, out) == (1, "")
     assert err == f"Workspace {TWO} was not made by the harness.\n"
     assert typed.asked == []
 
 
-def answering(played: list[Played], discard: Frame | None) -> Answer:
-    """Answer the holders ask with none, and the discard ask with `discard`.
-
-    With `discard` None the server closes with no answer.
-    """
-
-    async def reply(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        frame = await played[0].read(reader)
-        if frame is not None and frame.get("type") == "holders":
-            write(writer, {"type": "holders", "holders": {}})
-        elif discard is not None:
-            write(writer, discard)
-
-    return reply
-
-
-def test_the_command_says_each_way_the_discard_ask_can_end(
+def test_a_discard_refused_says_the_service_s_words(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     workspace = made_copy(tmp_path)
     path = short_tmp / SOCKET_FILE
-    cases: list[tuple[Frame | None, int, str, str]] = [
-        ({"type": "refused", "text": "Made up."}, 1, "", "Made up.\n"),
-        ({"type": "made-up"}, 1, "", f"{UNANSWERED}\n"),
-        (None, 1, "", f"{UNANSWERED}\n"),
+    serve, _ = on(path, service(path, discard=refused("copy_held", "Made up.")))
+    code, out, err = discarded(path, workspace, Typed(ONE), serve)
+    assert (code, err) == (1, "Made up.\n")
+    assert out.endswith(f"{DISCARD_GOES}\n{DISCARD_WAITS}\n")
+
+
+def test_a_service_that_ends_before_it_answers_leaves_the_discard_unknown(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    workspace = made_copy(tmp_path)
+    path = short_tmp / SOCKET_FILE
+    answers = service(path, discard=None)
+
+    async def ends(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        while (call := await played.read(reader)) is not None:
+            method = call.get("method")
+            if method == "copy.discard":
+                # The service ends with no answer: nothing says whether it went.
+                return
+            assert isinstance(method, str)
+            write(writer, {"jsonrpc": "2.0", "id": call.get("id"), **answers[method]})
+            await writer.drain()
+
+    played = Played(path, ends)
+    code, out, err = discarded(
+        path,
+        workspace,
+        Typed(ONE),
+        lambda command: asyncio.run(with_server(played, command)),
+    )
+    assert (code, err) == (1, f"{UNANSWERED}\n")
+    assert out.endswith(f"{DISCARD_GOES}\n{DISCARD_WAITS}\n")
+
+
+def test_a_list_left_unanswered_or_unread_is_said(
+    short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(link_copies, "ASK_S", 0.05)
+    workspace = made_copy(tmp_path)
+    path = short_tmp / SOCKET_FILE
+    unread: Frame = {"result": {"copies": 7}}
+    for answers in (HELLOED, {**HELLOED, "copy.list": unread}):
+        serve, _ = on(path, answers)
+        assert discarded(path, workspace, Typed(ONE), serve) == (
+            1,
+            "",
+            f"{NOT_TAKEN}\n",
+        )
+
+
+def test_a_turn_going_on_is_waited_for_with_the_same_request(short_tmp: Path) -> None:
+    path = short_tmp / SOCKET_FILE
+    answers = [
+        refused("work_going_on", "Made-up turn."),
+        refused("work_going_on", "Made-up turn."),
+        GONE,
     ]
-    for frame, code, said, errors in cases:
-        played: list[Played] = []
-        played.append(Played(path, answering(played, frame)))
-        out = discarded(path, workspace, Typed(ONE), on_server(played[0]))
-        assert out[0] == code
-        assert out[1].endswith(f"{DISCARD_GOES}\n{DISCARD_WAITS}\n{said}")
-        assert out[2] == errors
-        assert played[0].frames == [
-            {"v": 1, "type": "holders"},
-            {
-                "v": 1,
-                "type": "discard",
-                "workspace": ONE,
-                "commit": None,
-                "problem": None,
-            },
-        ]
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        while (call := await played.read(reader)) is not None:
+            method = call.get("method")
+            found = HELLOED["link.hello"] if method == "link.hello" else answers.pop(0)
+            write(writer, {"jsonrpc": "2.0", "id": call.get("id"), **found})
+            await writer.drain()
+
+    played = Played(path, answer)
+    asking = discard_copy(path, ONE, None, ONE, "req-1")
+    assert asyncio.run(with_server(played, asking)) == DISCARDED.format(
+        workspace_id=ONE
+    )
+    sent = discard_params(played.frames)
+    assert len(sent) == 3 and all(each == sent[0] for each in sent)
 
 
-def test_the_holders_ask_left_unanswered_is_said(
-    short_tmp: Path, tmp_path: Path
-) -> None:
-    workspace = made_copy(tmp_path)
-
-    async def closes(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        await played.read(reader)
-
-    played = Played(short_tmp / SOCKET_FILE, closes)
-    code, out, err = discarded(played.path, workspace, Typed(ONE), on_server(played))
-    assert (code, out, err) == (1, "", f"{NOT_TAKEN}\n")
-
-
-def test_the_client_tells_each_way_the_discard_ask_can_end(short_tmp: Path) -> None:
-    path = short_tmp / SOCKET_FILE
-
-    def asked(frame: Frame | None) -> object:
-        played: list[Played] = []
-        played.append(Played(path, answering(played, frame)))
-        asking = ask_discard(path, ONE, None, "Made up.", FRAME_BYTES)
-        return asyncio.run(with_server(played[0], asking))
-
-    assert asked({"type": "discarded", "text": "Gone."}) == "Gone."
-    assert asked({"type": "refused", "text": "Made up."}) == Refused("Made up.")
-    assert asked({"type": "made-up"}) == Unanswered()
-    assert asked(None) == Unanswered()
-    nowhere = short_tmp / "none.sock"
-    assert asyncio.run(ask_discard(nowhere, ONE, None, None, FRAME_BYTES)) is None
-
-
-def test_the_link_hands_a_discard_ask_on_and_refuses_one_that_does_not_fit(
+def test_the_client_says_no_service_for_a_discard_with_nothing_at_the_socket(
     short_tmp: Path,
 ) -> None:
-    served_link = Served(short_tmp)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(DISCARD_FRAME)
-        assert await chat.read() == {
-            "type": "discarded",
-            "text": f"Made-up discard of {ONE}.",
-        }
-        assert await chat.read() is None
-        for unreadable in (
-            {**DISCARD_FRAME, "workspace": 7},
-            {"v": 1, "type": "discard"},
-            {**DISCARD_FRAME, "made_up": 1},
-            {**DISCARD_FRAME, "commit": 7},
-            {**DISCARD_FRAME, "problem": 7},
-            {"v": 1, "type": "discard", "workspace": ONE},
-        ):
-            chat = await connect(served_link)
-            await chat.write(unreadable)  # pyright: ignore[reportArgumentType]
-            assert await chat.read() is None
-        chat = await connect(served_link)
-        await chat.write({"v": 2, "type": "discard", "workspace": ONE, "more": 1})
-        assert await chat.read() == {"type": "refused", "text": OTHER_VERSION}
-
-    scene(served_link, play())
-    assert served_link.discard_asks == [DiscardAsk(1, ONE, "c" * 40, None)]
-
-
-def test_a_discard_ask_in_safe_mode_is_refused(short_tmp: Path) -> None:
-    served_link = Served(short_tmp, refusing=SAFE_NOTICE)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(DISCARD_FRAME)
-        assert await chat.read() == {"type": "refused", "text": SAFE_NOTICE}
-
-    scene(served_link, play())
-    assert served_link.discard_asks == []
-
-
-class Connection:
-    """The chat's end of a discard ask, as the service answers it."""
-
-    def __init__(self) -> None:
-        self.said: list[tuple[str, str]] = []
-
-    async def refuse(self, text: str) -> None:
-        self.said.append(("refused", text))
-
-    async def answer_discard(self, text: str) -> None:
-        self.said.append(("discarded", text))
-
-
-class CodeWorker:
-    """The coding lane's worker, with the holders a test gives."""
-
-    def __init__(self, holders: dict[str, str]) -> None:
-        self.held = holders
-        self.between = 0
-
-    def holders(self) -> dict[str, str]:
-        return dict(self.held)
-
-    async def between_turns[T](self, work: Callable[[], Awaitable[T]]) -> T:
-        self.between += 1
-        return await work()
-
-
-def answered(
-    workspace: InMemoryWorkspace,
-    workspace_id: str,
-    holders: dict[str, str],
-    seen: tuple[str | None, str | None] = (None, None),
-) -> tuple[list[tuple[str, str]], int]:
-    """Answer a discard ask with made-up workers, and give what the chat was told.
-
-    `seen` is the newest save the ask says you were shown: none by default.
-    """
-    connection, code = Connection(), CodeWorker(holders)
-    workers = WorkerLanes(cast(Worker, None), cast(Worker, code))
-    asyncio.run(
-        answer_discard(
-            cast(TerminalConnection, connection),
-            DiscardAsk(1, workspace_id, *seen),
-            workers,
-            workspace,
-        )
+    asking = discard_copy(short_tmp / "none.sock", ONE, None, ONE, "req-1")
+    assert asyncio.run(asking) is None
+    played = made_up(
+        short_tmp / SOCKET_FILE, {"link.hello": refused("not_ready", "Made-up start.")}
     )
-    return connection.said, code.between
+    asking = discard_copy(played.path, ONE, None, ONE, "req-1")
+    assert asyncio.run(with_server(played, asking)) == Refused("Made-up start.")
+
+
+def workspace_of(coding: CodingBuild | NoCoding) -> InMemoryWorkspace:
+    """The copies the service's coding works in, as the test made them."""
+    assert isinstance(coding, CodingBuild)
+    assert isinstance(coding.workspace, InMemoryWorkspace)
+    return coding.workspace
 
 
 def state_of(workspace: InMemoryWorkspace, workspace_id: str) -> str:
-    """The state the workspace's list gives the copy."""
+    """The copy's state, as its workspace lists it."""
     infos = asyncio.run(workspace.workspaces())
     assert not isinstance(infos, Failure)
     return {info.workspace_id: info.state for info in infos}[workspace_id]
 
 
-def test_the_service_discards_a_copy_no_run_holds_in_the_coding_lane(
-    tmp_path: Path,
-) -> None:
-    workspace = made_copy(tmp_path)
-    said = [("discarded", DISCARDED.format(workspace_id=ONE))]
-    assert answered(workspace, ONE, {TWO: "sess-other"}) == (said, 1)
-    assert state_of(workspace, ONE) == "discarded"
-    # A second discard is the same as one.
-    assert answered(workspace, ONE, {}) == (said, 1)
-
-
-def test_the_service_checks_again_that_no_run_holds_the_copy(tmp_path: Path) -> None:
-    workspace = made_copy(tmp_path)
-    held = HELD.format(workspace_id=ONE, session_id="sess-coding")
-    assert answered(workspace, ONE, {ONE: "sess-coding"}) == ([("refused", held)], 1)
-    assert state_of(workspace, ONE) == "ready"
-
-
-def test_the_service_refuses_a_copy_saved_since_you_were_shown_it(
-    tmp_path: Path,
-) -> None:
-    workspace = made_copy(tmp_path)
-    saved = asyncio.run(workspace.diff(ONE, AT))
-    assert isinstance(saved, Snapshot)
-    since = SAVED_SINCE.format(workspace_id=ONE)
-    assert answered(workspace, ONE, {}) == ([("refused", since)], 1)
-    assert answered(workspace, ONE, {}, (saved.commit, "Made up.")) == (
-        [("refused", since)],
-        1,
-    )
-    assert state_of(workspace, ONE) == "ready"
-    said = [("discarded", DISCARDED.format(workspace_id=ONE))]
-    assert answered(workspace, ONE, {}, (saved.commit, None)) == (said, 1)
-
-
-class ForgottenSaves(InMemoryWorkspace):
-    """A workspace whose saves git no longer has, as after a discard's clean-up."""
-
-    async def newest(self, workspace_id: str) -> Snapshot | None | Failure:
-        return Failure(
-            kind="unavailable", effect="none", message="Made-up bad object.", source="t"
-        )
-
-
-def test_a_copy_discarded_is_discarded_again_with_no_save_read(
-    short_tmp: Path, tmp_path: Path
-) -> None:
-    workspace = ForgottenSaves(tmp_path, REPOS, {"shop": CODE_RULES})
-    assert isinstance(
-        asyncio.run(workspace.create(ONE, code_request(), AT)), WorkspaceHandle
-    )
-    # While the copy is ready its save is needed, and the failure is said.
-    said = [("refused", "Made-up bad object.")]
-    assert answered(workspace, ONE, {}) == (said, 1)
-    assert asyncio.run(workspace.discard(ONE)) is None
-    done = [("discarded", DISCARDED.format(workspace_id=ONE))]
-    assert answered(workspace, ONE, {}) == (done, 1)
-    served_link = Served(short_tmp)
-    served_link.holders = {}
-    code, out, err = discarded(
-        served_link.path, workspace, Typed(ONE), on_link(served_link)
-    )
-    assert (code, err) == (0, "")
-    assert out.startswith(ALREADY_DISCARDED.format(workspace_id=ONE))
-    assert served_link.discard_asks == [DiscardAsk(1, ONE, None, None)]
-
-
-def test_only_the_copy_named_being_discarded_skips_the_save_check(
-    tmp_path: Path,
-) -> None:
-    workspace = made_copy(tmp_path)
-    assert asyncio.run(workspace.discard(ONE)) is None
-    assert isinstance(
-        asyncio.run(workspace.create(TWO, code_request(), AT)), WorkspaceHandle
-    )
-    assert not isinstance(asyncio.run(workspace.diff(TWO, AT)), Failure)
-    since = SAVED_SINCE.format(workspace_id=TWO)
-    assert answered(workspace, TWO, {}) == ([("refused", since)], 1)
-
-
-class UnlistedWorkspace(InMemoryWorkspace):
-    """A workspace whose list cannot be read."""
-
-    async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
-        return Failure(
-            kind="unavailable", effect="none", message="Made-up list.", source="t"
-        )
-
-
-def test_the_service_says_why_the_copy_s_state_could_not_be_read(
-    tmp_path: Path,
-) -> None:
-    workspace = UnlistedWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
-    assert isinstance(
-        asyncio.run(workspace.create(ONE, code_request(), AT)), WorkspaceHandle
-    )
-    assert answered(workspace, ONE, {}) == ([("refused", "Made-up list.")], 1)
-
-
-class UndiscardableWorkspace(InMemoryWorkspace):
-    """A workspace whose discard fails."""
-
-    async def discard(self, workspace_id: str) -> None | Failure:
-        return Failure(
-            kind="unavailable", effect="none", message="Made-up fault.", source="t"
-        )
-
-
-def test_the_service_says_why_a_discard_did_not_go_through(tmp_path: Path) -> None:
-    workspace = UndiscardableWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
-    assert isinstance(
-        asyncio.run(workspace.create(ONE, code_request(), AT)), WorkspaceHandle
-    )
-    assert answered(workspace, ONE, {}) == ([("refused", "Made-up fault.")], 1)
-
-
-def test_the_service_refuses_a_bad_id_and_says_why_a_discard_failed(
-    tmp_path: Path,
-) -> None:
-    workspace = made_copy(tmp_path)
-    bad = BAD_ID.format(workspace_id="../x")
-    assert answered(workspace, "../x", {}) == ([("refused", bad)], 0)
-    unknown = f"Workspace {TWO} was not made by the harness."
-    assert answered(workspace, TWO, {}) == ([("refused", unknown)], 1)
+async def holders_given(path: Path) -> dict[str, str]:
+    """The holders the running service gives."""
+    holders = await copy_holders(path)
+    assert isinstance(holders, dict), holders
+    return holders
 
 
 def test_the_running_service_discards_a_copy_once_its_run_has_ended(
     short_tmp: Path, tmp_path: Path
 ) -> None:
-    coding = coding_on(served(short_tmp, held=True), tmp_path / "copies")
-    made = coding.served
+    made = wired_as_main(
+        coding_on(served(short_tmp, held=True), tmp_path / "copies").served
+    )
     workspace = workspace_of(made.parts.coding)
     path = made.folder / SOCKET_FILE
 
@@ -630,14 +466,14 @@ def test_the_running_service_discards_a_copy_once_its_run_has_ended(
         (copy,) = holders
         # The turn is going on, so the discard waits for it to end. The
         # run saves the copy as it ends, so a yes given before is refused.
-        early = asyncio.ensure_future(ask_discard(path, copy, None, None, FRAME_BYTES))
+        early = asyncio.ensure_future(discard_copy(path, copy, None, copy, "req-1"))
         await asyncio.sleep(0.05)
         waited = not early.done()
         made.model.release()
         await until_in_time(early.done, made.clock, "answer the discard")
         newest = await workspace.newest(copy)
         assert isinstance(newest, Snapshot)
-        later = await ask_discard(path, copy, newest.commit, None, FRAME_BYTES)
+        later = await discard_copy(path, copy, newest.commit, copy, "req-2")
         stop_politely()
         assert await ended(running) == 0
         return copy, holders[copy], waited, early.result(), later
@@ -645,22 +481,17 @@ def test_the_running_service_discards_a_copy_once_its_run_has_ended(
     copy, holder, waited, early, later = asyncio.run(scene_())
     assert copy == session_workspace_id(holder)
     assert waited
-    assert early == Refused(SAVED_SINCE.format(workspace_id=copy))
+    assert early == Refused(SAVED_SINCE)
     assert later == DISCARDED.format(workspace_id=copy)
     assert state_of(workspace, copy) == "discarded"
 
 
-def workspace_of(coding: CodingBuild | NoCoding) -> InMemoryWorkspace:
-    """The copies the service's coding works in, as the test made them."""
-    assert isinstance(coding, CodingBuild)
-    assert isinstance(coding.workspace, InMemoryWorkspace)
-    return coding.workspace
-
-
-def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
-    short_tmp: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+def test_a_stop_while_a_discard_waits_for_a_turn_leaves_it_unanswered(
+    short_tmp: Path, tmp_path: Path
 ) -> None:
-    made = coding_on(served(short_tmp, held=True), tmp_path / "copies").served
+    made = wired_as_main(
+        coding_on(served(short_tmp, held=True), tmp_path / "copies").served
+    )
     workspace = workspace_of(made.parts.coding)
     # A copy no run holds, so only the turn going on keeps it.
     assert isinstance(
@@ -672,80 +503,15 @@ def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("/code shop Add a discount.")
         await until(lambda: made.model.begun == 1, "call the model")
-        asking = ask_discard(path, ONE, None, None, FRAME_BYTES)
-        discarding = asyncio.ensure_future(asking)
+        discarding = asyncio.ensure_future(discard_copy(path, ONE, None, ONE, "req-1"))
         await asyncio.sleep(0.05)
         stop_politely()
         assert await ended(running) == 0
-        answer = await discarding
-        # Time for a discard left waiting to begin, were it not ended.
-        await asyncio.sleep(0.1)
-        return answer
+        return await discarding
 
+    # The stop ends the turn, so the discard may run before the link
+    # closes: the command cannot know, and says so.
     assert asyncio.run(scene_()) == Unanswered()
-    assert state_of(workspace, ONE) == "ready"
-    ended_early = (
-        f"A discard of workspace {ONE} was ended, before it began or part way."
-    )
-    assert ended_early in caplog.messages
-
-
-def asked_of_service(made: ServedService) -> object:
-    """Ask the running service to discard ONE, and give its answer."""
-    path = made.folder / SOCKET_FILE
-
-    async def scene_() -> object:
-        running = asyncio.ensure_future(run_service(made.config, made.parts))
-        await until(path.exists, "open its socket")
-        answer = await ask_discard(path, ONE, None, None, FRAME_BYTES)
-        stop_politely()
-        assert await ended(running) == 0
-        return answer
-
-    return asyncio.run(scene_())
-
-
-def test_the_running_service_refuses_a_discard_with_coding_off(
-    short_tmp: Path, tmp_path: Path
-) -> None:
-    assert asked_of_service(served(short_tmp)) == Refused(NO_CODE_SETTINGS)
-    # A git that refuses coding sessions refuses a discard too.
-    made = coding_on(served(short_tmp), tmp_path / "copies", "Made-up git problem.")
-    assert asked_of_service(made.served) == Refused("Made-up git problem.")
-
-
-def test_a_discard_is_refused_until_the_open_runs_are_noted(
-    short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    made = coding_on(served(short_tmp, paired=False), tmp_path / "copies").served
-    noting = asyncio.Event()
-
-    async def held_back(log: EventLog, ledger: EffectLedger) -> object:
-        await noting.wait()
-        return await unfinished_work(log, ledger)
-
-    monkeypatch.setattr(worker_module, "unfinished_work", held_back)
-    path = made.folder / SOCKET_FILE
-
-    async def scene_() -> object:
-        running = asyncio.ensure_future(run_service(made.config, made.parts))
-        await until(path.exists, "open its socket")
-        # The workers are made before the open runs are noted.
-        await asyncio.sleep(0.05)
-        answer = await ask_discard(path, ONE, None, None, FRAME_BYTES)
-        noting.set()
-        stop_politely()
-        assert await ended(running) == 0
-        return answer
-
-    assert asyncio.run(scene_()) == Refused(RUNS_NOT_READ)
-
-
-async def holders_given(path: Path) -> dict[str, str]:
-    """The holders the running service gives."""
-    holders = await ask_holders(path, FRAME_BYTES)
-    assert isinstance(holders, dict), holders
-    return holders
 
 
 @pytest.mark.parametrize(

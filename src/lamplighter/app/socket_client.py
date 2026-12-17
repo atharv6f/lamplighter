@@ -19,8 +19,6 @@ NOT_REACHED = (
 )
 ENDED = "[The service ended this chat.]"
 LEAVE_CODE = 130
-# How long a command waits for the service's answer.
-STATUS_S = 10.0
 # How long a chat that said bye waits for the service to end the connection.
 BYE_S = 10.0
 _KINDS = ("reply", "notice", "approval_request")
@@ -31,16 +29,8 @@ class Unanswered:
     """The service took the connection, then gave no answer that reads.
 
     A service of an older version closes with a first frame it does not
-    know, and one that refuses another user closes too. A stuck one gives
-    nothing within an ask's bound.
+    know, and one that refuses another user closes too.
     """
-
-
-@dataclass(frozen=True)
-class Refused:
-    """The service refused an ask, and said why in `text`."""
-
-    text: str
 
 
 async def attach(
@@ -109,82 +99,6 @@ async def attach_with(
         sending.close()
         with contextlib.suppress(OSError):
             await sending.wait_closed()
-
-
-async def ask_holders(
-    path: Path, frame_bytes: int
-) -> dict[str, str] | Refused | Unanswered | None:
-    """Give each copy an open run holds, with its session, as the service says.
-
-    None means no service could be reached, so no run is open. A service
-    that refuses the ask, as in safe mode, gives its refusal. One that
-    closes, gives an answer that does not read, or gives none within ten
-    seconds gives `Unanswered`.
-    """
-    try:
-        reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
-    except OSError:
-        return None
-    try:
-        if not await write_frame(sending, {"v": VERSION, "type": "holders"}):
-            return Unanswered()
-        answer = await asyncio.wait_for(read_frame(reader), STATUS_S)
-    except TimeoutError:
-        return Unanswered()
-    finally:
-        sending.close()
-        with contextlib.suppress(OSError):
-            await sending.wait_closed()
-    if answer is not None and answer.get("type") == "refused":
-        return Refused(_text(answer))
-    held = None if answer is None else answer.get("holders")
-    if answer is None or answer.get("type") != "holders" or not isinstance(held, dict):
-        return Unanswered()
-    holders = {key: value for key, value in held.items() if isinstance(value, str)}
-    return holders if len(holders) == len(held) else Unanswered()
-
-
-async def ask_discard(
-    path: Path,
-    workspace_id: str,
-    commit: str | None,
-    problem: str | None,
-    frame_bytes: int,
-) -> str | Refused | Unanswered | None:
-    """Ask the service to discard a copy, and give its answer's text once it is gone.
-
-    `commit` and `problem` are those of the newest save you were shown.
-
-    None means no service could be reached. A refusal, as of a copy an
-    open run holds, gives its text. A service that closes or gives an
-    answer that does not read gives `Unanswered`. There is no bound on the
-    wait, since the service discards between the coding lane's turns,
-    and one turn can take an hour.
-    """
-    try:
-        reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
-    except OSError:
-        return None
-    try:
-        ask: dict[str, JsonValue] = {
-            "v": VERSION,
-            "type": "discard",
-            "workspace": workspace_id,
-            "commit": commit,
-            "problem": problem,
-        }
-        if not await write_frame(sending, ask):
-            return Unanswered()
-        answer = await read_frame(reader)
-    finally:
-        sending.close()
-        with contextlib.suppress(OSError):
-            await sending.wait_closed()
-    if answer is not None and answer.get("type") == "refused":
-        return Refused(_text(answer))
-    if answer is None or answer.get("type") != "discarded":
-        return Unanswered()
-    return _text(answer)
 
 
 class _Chat:

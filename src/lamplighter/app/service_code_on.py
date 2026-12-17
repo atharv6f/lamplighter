@@ -9,7 +9,6 @@ import logging
 from collections.abc import Mapping
 
 from lamplighter.app.copy_info import info_of
-from lamplighter.app.service_discard import BAD_ID
 from lamplighter.ports import Failure, Workspace, WorkspaceAsk, is_id
 
 NOT_MADE = "Workspace {workspace_id} was not made by the harness."
@@ -35,6 +34,7 @@ RUNS_NOT_READ = (
     "No coding chat starts in a copy until the service has read which runs"
     " hold the copies. Try again in a moment."
 )
+BAD_ID = "The workspace id {workspace_id!r} breaks the id rule."
 _log = logging.getLogger(__name__)
 
 

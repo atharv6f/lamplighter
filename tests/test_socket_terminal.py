@@ -30,7 +30,6 @@ from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     MAX_PATH_BYTES,
     SOCKET_FILE,
-    DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
@@ -138,10 +137,6 @@ class Served:
     working: set[str] = field(default_factory=lambda: set[str]())
     # Each undo asked for, which the link hands on whole.
     undo_asks: list[UndoAsk] = field(default_factory=lambda: list[UndoAsk]())
-    # Each copy an open run holds, or None while that is not known.
-    holders: dict[str, str] | None = None
-    # Each discard asked for, which the link hands on whole.
-    discard_asks: list[DiscardAsk] = field(default_factory=lambda: list[DiscardAsk]())
     # Each existing copy asked for, by id and privacy, and the answer to give.
     copy_asks: list[tuple[str, bool]] = field(
         default_factory=lambda: list[tuple[str, bool]]()
@@ -175,8 +170,6 @@ class Served:
                 jobs=JobSessions(self.jobs),
                 zone=lambda: ZoneInfo("Pacific/Chatham"),
                 undo=self._undo,
-                holders=lambda: self.holders,
-                discard=self._discard,
                 copy_for=self._copy_for,
                 default_branches={"shop": "main"},
                 instance=self.instance,
@@ -196,10 +189,6 @@ class Served:
     async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
         self.undo_asks.append(ask)
         await connection.end_undo(UNDO_TEXT)
-
-    async def _discard(self, connection: TerminalConnection, ask: DiscardAsk) -> None:
-        self.discard_asks.append(ask)
-        await connection.answer_discard(f"Made-up discard of {ask.workspace}.")
 
     async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
         self.copy_asks.append((workspace_id, private))
@@ -404,7 +393,7 @@ def test_this_process_s_own_user_id_is_read_from_its_peer() -> None:
         {"v": 2, "type": "hello", "session": None, "private": False},
         # Another version's hello may carry other fields.
         {"v": 2, "type": "hello", "token": "made-up"},
-        {"v": 0, "type": "holders"},
+        {"v": 0, "type": "code"},
     ],
 )
 def test_another_version_is_refused(short_tmp: Path, hello: Frame) -> None:
