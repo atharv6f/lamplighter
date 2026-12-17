@@ -65,14 +65,32 @@ import Testing
     #expect(Route.settings(.secretAdd(name: "anthropic")).name == .settingsSecretAdd)
 }
 
-@Test func eachSettingsPageOpensOnAServiceThatListsTheSettings() {
+/// The capability each page's reads come from, as the contract's table of
+/// calls names it.
+private func capability(_ page: SettingsPage) -> String {
+    switch page {
+    case .general, .developer, .signedConfirmation: "settings"
+    case .models, .modelTest: "models"
+    case .permissions, .ruleTry: "rules"
+    case .usage: "usage"
+    case .limits, .protections: "protections"
+    case .privacy, .privacyLeft: "privacy"
+    case .secrets, .secretAdd: "secrets"
+    case .phone: "phone"
+    }
+}
+
+@Test func eachSettingsPageOpensOnAServiceThatListsItsOwnCapability() {
     let everyRoute = Set(RouteName.allCases)
     for page in SettingsPage.allCases where page != .signedConfirmation {
+        let own = capability(page)
         #expect(
-            gate(page.routeName, lines: areaLines, offered: ["settings"], built: everyRoute)
+            gate(page.routeName, lines: areaLines, offered: [own], built: everyRoute)
                 == .opens(parts: []), "\(page)")
         #expect(
-            gate(page.routeName, lines: areaLines, offered: ["link"], built: everyRoute)
+            gate(
+                page.routeName, lines: areaLines,
+                offered: Set(["link", "settings"].filter { $0 != own }), built: everyRoute)
                 == .needsNewer, "\(page)")
     }
 }
