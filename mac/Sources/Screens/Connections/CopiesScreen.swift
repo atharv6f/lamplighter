@@ -127,11 +127,15 @@ private struct CarryOnField: View {
                 Text(verbatim: ConnectionsWords.firstMessage.text)
             }
             .fieldLook()
-            Toggle(isOn: $acts.isPrivate) {
-                Text(verbatim: ConnectionsWords.privateChat.text)
+            // The switch draws no label of its own, so the words sit beside it.
+            HStack(spacing: 10) {
+                Toggle(isOn: $acts.isPrivate) {
+                    Text(verbatim: ConnectionsWords.privateChat.text)
+                }
+                .toggleStyle(.canvasSwitch)
+                .disabled(onlyPrivate)
+                Phrase(ConnectionsWords.privateChat, .itemDetail)
             }
-            .toggleStyle(.canvasSwitch)
-            .disabled(onlyPrivate)
             HStack(spacing: 10) {
                 ActButton(
                     ConnectionsWords.send, kind: .ink,

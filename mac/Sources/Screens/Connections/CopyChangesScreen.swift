@@ -95,7 +95,7 @@ private struct CopyDiscardForm: View {
             HStack(spacing: 10) {
                 TextField(
                     text: $discard.typed,
-                    prompt: Text(verbatim: discard.copy.rawValue)
+                    prompt: Text(verbatim: ConnectionsWords.copysName.text)
                 ) {
                     Text(verbatim: ConnectionsWords.copysName.text)
                 }
