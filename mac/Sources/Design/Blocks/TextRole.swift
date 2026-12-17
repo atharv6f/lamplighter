@@ -15,13 +15,21 @@ public struct TextRole: Sendable {
     /// Whether the line heads a part of the page, for VoiceOver.
     let heading: Bool
 
-    init(_ style: TextStyle, _ colour: Color, oneLine: Bool = false, heading: Bool = false) {
+    /// A role of a style and a colour from the tokens. An area makes the
+    /// roles only its own screens use in its own folder; a role two areas
+    /// share is added here.
+    public init(
+        _ style: TextStyle, _ colour: Color, oneLine: Bool = false, heading: Bool = false
+    ) {
         self.style = style
         self.colour = colour
         self.oneLine = oneLine
         self.heading = heading
     }
 
+    /// A page's title, for a title that is a record's text, such as a job's
+    /// name.
+    public static let pageTitle = TextRole(.pageTitle, Palette.ink, heading: true)
     /// The line under a page's title that says what the page is for.
     public static let lead = TextRole(.ui(.size16, line: .line26), Palette.ink2)
     /// A quiet line that explains.
