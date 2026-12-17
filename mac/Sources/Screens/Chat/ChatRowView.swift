@@ -25,7 +25,7 @@ struct ChatRowView: View {
             MessageRowView(message: message, chat: chat, context: context)
                 .environment(\.chatMessage, message)
         case .reply(let reply):
-            ReplyRowView(reply: reply)
+            ReplyRowView(reply: reply, forms: chat.replyForms)
         case .notice(let notice):
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
@@ -160,6 +160,7 @@ private struct WaitingLine: View {
 /// Lamplighter's reply, perhaps marked as a repeat or as held.
 private struct ReplyRowView: View {
     let reply: ReplyRow
+    let forms: ReplyForms
     @Environment(\.ground) private var ground
 
     var body: some View {
@@ -169,9 +170,10 @@ private struct ReplyRowView: View {
             }
             Reply {
                 MarkedTextView(
-                    reply.text, role: TextRole.chatReply.on(ground),
-                    outsideLabel: ShellWords.fromOutside)
+                    reply: reply.text, blocks: forms.blocks(of: reply),
+                    roles: ReplyRoles.chatReply.on(ground), outsideLabel: ShellWords.fromOutside)
             }
+            .task(id: reply.text) { await forms.parse(reply) }
             if reply.held {
                 Phrase(ChatWords.held, TextRole.note.on(ground))
             }

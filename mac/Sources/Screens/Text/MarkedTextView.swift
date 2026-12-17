@@ -1,7 +1,8 @@
 // The view that draws a marked text: words the service sent with who wrote
 // them and where its unseen characters are. It is one of the two views that
 // may take a text's characters out, and it draws them character for
-// character, never formatted. Text from outside is always drawn in the box
+// character, never formatted, but for the body of a reply, which it draws in
+// the forms the core's parser read once they are in. Text from outside is always drawn in the box
 // for outside text, and so is a text whose source this app does not know, so
 // no screen can forget to set it apart.
 
@@ -18,6 +19,8 @@ struct MarkedTextView: View {
     /// Where an outside text came from, as the box's label says it.
     let outsideLabel: AppWords
     private let inRow: Bool
+    /// A reply's body in its forms, once the parser has read them.
+    private var formatted: FormattedForms?
 
     /// The text, selectable, in a role. `outsideLabel` names where it came
     /// from, should it come from outside.
@@ -38,9 +41,18 @@ struct MarkedTextView: View {
         inRow = true
     }
 
+    /// The body of a reply: in the forms the parser read, once they are
+    /// in, and plain until then or when the parser left it plain.
+    init(reply text: MarkedText, blocks: [TextBlock]?, roles: ReplyRoles, outsideLabel: AppWords) {
+        self.init(text, role: roles.body, outsideLabel: outsideLabel)
+        formatted = blocks.map { FormattedForms(blocks: $0, roles: roles) }
+    }
+
     var body: some View {
         if inRow {
             Text(Self.rowLine(text, outsideLabel: outsideLabel)).role(role)
+        } else if let formatted, text.source == .model {
+            FormattedReply(blocks: formatted.blocks, roles: formatted.roles)
         } else if Self.isOwnersOrAgents(text.source) {
             selectable
         } else {
@@ -65,4 +77,10 @@ struct MarkedTextView: View {
         guard !isOwnersOrAgents(text.source) else { return drawn }
         return AttributedString(outsideLabel.text + ": ") + drawn
     }
+}
+
+/// A reply's blocks with the roles to set them in.
+private struct FormattedForms {
+    let blocks: [TextBlock]
+    let roles: ReplyRoles
 }
