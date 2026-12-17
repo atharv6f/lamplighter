@@ -274,6 +274,7 @@ from lamplighter.app.reader import (
     service_holds,
 )
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.repos_now import ReposNow
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
 from lamplighter.app.screen_agents import ScreenAgents
@@ -350,6 +351,7 @@ from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
     CodingLimits,
+    Held,
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
@@ -1068,7 +1070,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
     if config.code is None:
         print(NO_CODE_SETTINGS, file=sys.stderr)
         return 1
-    workspace = code_workspace(config, config.code, SystemClock())
+    workspace = code_workspace(config, Held(config.code), SystemClock())
     if args.repo == "list":
         return asyncio.run(list_workspaces(workspace, parts))
     if args.repo == "diff":
@@ -1772,14 +1774,15 @@ def coding_build(
     code = config.code
     if code is None:
         return NoCoding(NO_CODE_SETTINGS)
-    rules = {repo.name: rules_of_repo(repo, code) for repo in code.repos}
-    workspace = code_workspace(config, code, clock)
+    held = Held(code)
+    rules = ReposNow(held, rules_of_repo)
+    workspace = code_workspace(config, held, clock)
     limits = CodingLimits(
         code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
     )
     runner = tests_runner(config, code, clock, workspace)
-    remote = code_remote(code, secrets, on_new_secret)
-    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
+    remote = code_remote(held, secrets, on_new_secret)
+    pushes = functools.partial(pushing_of, held, workspace, remote, rules)
     shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
 
     def joined(
@@ -1799,18 +1802,15 @@ def coding_build(
         copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
         functools.partial(git_problem, code.git),
         runner.clear_left,
-        ReviewStartParts(
-            remote,
-            runner,
-            {repo.name: repo.github for repo in code.repos if repo.github},
-        ),
-        {repo.name: repo.default_branch for repo in code.repos},
+        ReviewStartParts(remote, runner, ReposNow(held, lambda repo, _: repo.github)),
+        ReposNow(held, lambda repo, _: repo.default_branch),
         runner,
+        held,
     )
 
 
 def pushing_of(
-    code: CodeSettings,
+    held: Held[CodeSettings],
     workspace: GitWorkspace,
     remote: GitRemote,
     rules: Mapping[str, TestRules],
@@ -1819,10 +1819,13 @@ def pushing_of(
     """Give where a coding copy's pushes go, or None for a copy with no push.
 
     A copy of a repository with a remote can push, by `[code] author`,
-    which the settings ask for whenever a repository has a remote.
+    which the settings ask for whenever a repository has a remote. The
+    settings are read as held now, so a copy of a repository you have
+    since taken out of them, or whose remote you took away, cannot push.
     """
-    (repo,) = (repo for repo in code.repos if repo.name == handle.repo)
-    if repo.remote is None or code.author is None:
+    code = held.get()
+    repo = next((each for each in code.repos if each.name == handle.repo), None)
+    if repo is None or repo.remote is None or code.author is None:
         return None
     place = PushPlace(
         repo.name, repo.remote, handle.workspace_id, handle.base, code.author
@@ -1835,17 +1838,19 @@ def _no_pushes(handle: WorkspaceHandle) -> None:
 
 
 def code_remote(
-    code: CodeSettings, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+    held: Held[CodeSettings],
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
 ) -> GitRemote:
-    """Build the remote of each repository in `code` that names one.
+    """Build the remote of each repository in the `[code]` held that names one.
 
     It fetches into the stages under the copies' folder, which the
     workspace makes its copies from, running git as a copy's commands do.
     """
-    remotes = {repo.name: repo.remote for repo in code.repos if repo.remote}
+    code = held.get()
     return GitRemote(
         code.dir,
-        remotes,
+        ReposNow(held, lambda repo, _: repo.remote),
         code.git,
         copy_path(code),
         sys.executable,
@@ -1920,8 +1925,8 @@ def copy_tooling(
     review's copy lists only the reads `review_tools` names.
     They all reach the copy through one handle, which closing them closes,
     and they are busy while a change of theirs is still being written.
-    When the copy's folder cannot be opened, as when it is gone, they are
-    `unavailable`.
+    When the copy's folder cannot be opened, as when it is gone, or its
+    repository is no longer in your settings, they are `unavailable`.
     """
 
     def build(
@@ -1930,10 +1935,21 @@ def copy_tooling(
         tools = dataclasses.replace(
             config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
         )
+        # The settings are read as they are now, and you may have taken the
+        # copy's repository out of them since the copy was made.
+        rule = rules.get(handle.repo)
+        if rule is None:
+            return Failure(
+                kind="unavailable",
+                effect="none",
+                message=(
+                    f"The copy's repository, {handle.repo}, is no longer in your"
+                    " settings."
+                ),
+                source="workspace",
+            )
         # A fork's head runs nothing, so its copy never has the network.
-        asks = rules[handle.repo].loopback and (
-            handle.mode == "code" or handle.head_is_own
-        )
+        asks = rule.loopback and (handle.mode == "code" or handle.head_is_own)
         shut = (
             shut_ports(config, your_trace_port(config), listening_now) if asks else None
         )
@@ -1965,7 +1981,7 @@ def copy_tooling(
             workspace,
             runner,
             handle.workspace_id,
-            rules[handle.repo],
+            rule,
             config.tools.output_cap_chars,
             pushes(handle),
         )

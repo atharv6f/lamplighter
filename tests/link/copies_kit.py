@@ -41,7 +41,9 @@ class CopiesBench:
     github: dict[str, str] = field(default_factory=lambda: {"shop": "made-up/shop"})
 
     def context(self) -> LinkContext:
-        coding = LinkCoding(copies=self._copies, holders=lambda: self.holders)
+        coding = LinkCoding(
+            copies=self._copies, holders=lambda: self.holders, settings=lambda: None
+        )
         record = RunRecordParts(
             effects=InMemoryEffectLedger(FakeClock(), 10**6),
             blobs=self.blobs,

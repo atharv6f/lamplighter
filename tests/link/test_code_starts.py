@@ -97,7 +97,9 @@ def bench(tmp_path: Path) -> CodeBench:
     chat = chat_bench(tmp_path)
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     made = CodeBench(chat, workspace, tmp_path)
-    coding = LinkCoding(copies=made.copies, holders=lambda: made.holders)
+    coding = LinkCoding(
+        copies=made.copies, holders=lambda: made.holders, settings=lambda: None
+    )
     # Coding's parts beside the chat's own, which the new session's plan reads.
     own = OwnParts([chat.parts, coding])
     chat.context = dataclasses.replace(chat.context, own=own)

@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from lamplighter.app.code_settings import RUNNER_FILES
+from lamplighter.app.code_settings import RUNNER_FILES, CodeSettings
 from lamplighter.ports import TestRules, Workspace
 
 
@@ -34,9 +34,12 @@ class Copies:
 
 @dataclass(frozen=True)
 class LinkCoding:
-    """The copies as they are now, and the session that holds each.
+    """The copies as they are now, the session that holds each, and the settings.
 
     `copies()` gives None when the settings turn coding sessions off.
+    `settings()` gives the `[code]` settings coding sessions read now, so a
+    repository saved through the link shows with no restart, or None when
+    coding sessions are off.
     `holders()` gives each copy an open run holds, with its session, or
     None while that is not known: in safe mode, in the reader, and while
     the service is still reading the runs a kill left open.
@@ -44,3 +47,4 @@ class LinkCoding:
 
     copies: Callable[[], Copies | None]
     holders: Callable[[], Mapping[str, str] | None]
+    settings: Callable[[], CodeSettings | None]

@@ -234,6 +234,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "copies",
         "folders",
         "operations",
+        "repos",
         "settings",
     }
     # A typed answer is not a waiting message.

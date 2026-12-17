@@ -1,4 +1,4 @@
-"""The capability `coding`: coding sessions and reviews, and the working copies.
+"""The capability `coding`: coding sessions and reviews, the working copies, the repos.
 
 What a handler expects to fail, and what each becomes:
 - The copies cannot be listed, or one copy's line cannot be read, as when
@@ -20,6 +20,8 @@ from lamplighter.app.link.code_starts import code_carry_on, code_review, code_st
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.copy_discard import copy_discard
 from lamplighter.app.link.link_coding import Copies, LinkCoding
+from lamplighter.app.link.repos import MARKS as REPO_MARKS
+from lamplighter.app.link.repos import repo_record
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.core import DIFF_TYPE
@@ -75,6 +77,30 @@ async def copy_list(
         holders_known=holders is not None,
         rev=copies_mark(infos),
         at_pos=at_pos,
+    )
+
+
+async def repo_list(
+    context: LinkContext, params: records.RepoListParams
+) -> records.RepoListReturns | Failure:
+    """Give the repositories coding sessions read now, with the `repos` mark.
+
+    They are the `[code]` settings coding sessions read, so a repository
+    saved through the link shows at once. With coding sessions off there
+    is none. The mark is the one `repo.save` and `repo.remove` check, read
+    from the settings file.
+    """
+    del params
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    settings = context.own.get(LinkCoding).settings()
+    repos = () if settings is None else settings.repos
+    rev = await REPO_MARKS["repos"](context)
+    if isinstance(rev, Failure):
+        return rev
+    return records.RepoListReturns(
+        repos=tuple(repo_record(repo) for repo in repos), rev=rev, at_pos=at_pos
     )
 
 
@@ -234,6 +260,7 @@ ACTS: Mapping[str, ActRow] = {
 READS: Mapping[str, ReadHandler] = {
     "copy.list": copy_list,
     "copy.changes": copy_changes,
+    "repo.list": repo_list,
 }
 
 MARKS: Mapping[records.CollectionName, MarkOf] = {"copies": _copies_rev}

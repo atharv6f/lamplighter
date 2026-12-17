@@ -1,6 +1,7 @@
 """The coding's wire: the service's copies as they are now, or the reader's own."""
 
 import asyncio
+import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -11,7 +12,7 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.link import WireSources
 from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.service import RunningService
-from lamplighter.core import NO_CODE_SETTINGS, NoCoding
+from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding
 from tests.fake_clock import FakeClock
 from tests.test_coding_build import SETTINGS, coded
 from tests.workspace_kit import CODE_RULES, REPOS
@@ -35,6 +36,7 @@ def test_the_reader_with_coding_sessions_off_has_no_copy() -> None:
 
     assert parts.copies() is None
     assert parts.holders() is None
+    assert parts.settings() is None
 
 
 def test_the_reader_reads_the_copies_the_settings_name_and_never_a_holder(
@@ -50,6 +52,9 @@ def test_the_reader_reads_the_copies_the_settings_name_and_never_a_holder(
     assert (copies.default_branches, copies.github) == ({"shop": "main"}, {})
     assert asyncio.run(copies.workspace.workspaces()) == ()
     assert parts.holders() is None
+    settings = parts.settings()
+    assert settings is not None
+    assert [repo.name for repo in settings.repos] == ["shop"]
 
 
 def test_the_service_s_copies_are_its_coding_as_it_is_now(tmp_path: Path) -> None:
@@ -60,8 +65,13 @@ def test_the_service_s_copies_are_its_coding_as_it_is_now(tmp_path: Path) -> Non
     parts = wire_coding(sources(load_config(SETTINGS), service))
 
     assert parts.copies() is None
+    assert parts.settings() is None
     review = SimpleNamespace(github={"shop": "made-up/shop"})
+    started = coded(tmp_path / "settings", "2.53.0").code
+    assert started is not None
+    code = Held(started)
     now[0] = SimpleNamespace(
+        code=code,
         workspace=workspace,
         rules={"shop": CODE_RULES},
         default_branches={"shop": "trunk"},
@@ -75,3 +85,7 @@ def test_the_service_s_copies_are_its_coding_as_it_is_now(tmp_path: Path) -> Non
         {"shop": "made-up/shop"},
     )
     assert parts.holders() is held
+    # The settings as held now: a repository saved since shows at once.
+    saved = dataclasses.replace(started, repos=())
+    code.put(saved)
+    assert parts.settings() is saved

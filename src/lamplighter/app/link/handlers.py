@@ -15,6 +15,7 @@ from lamplighter.app.link import (
     modes,
     notices,
     operations,
+    repos,
     run_record,
     sessions,
     settings,
@@ -32,6 +33,7 @@ READS: Mapping[str, ReadHandler] = {
     **link.READS,
     **notices.READS,
     **operations.READS,
+    **repos.READS,
     **run_record.READS,
     **sessions.READS,
     **settings.READS,
@@ -44,6 +46,7 @@ ACTS: Mapping[str, ActRow] = {
     **folders.ACTS,
     **modes.ACTS,
     **operations.ACTS,
+    **repos.ACTS,
     **sessions.ACTS,
     **settings.ACTS,
     **undo.ACTS,
@@ -54,6 +57,7 @@ MARKS: Mapping[CollectionName, MarkOf] = {
     **coding.MARKS,
     **folders.MARKS,
     **operations.MARKS,
+    **repos.MARKS,
     **settings.MARKS,
 }
 

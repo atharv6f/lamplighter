@@ -6,6 +6,7 @@ every built handler, in safe mode too, find them.
 """
 
 from collections.abc import Callable
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.app.link import OwnParts
@@ -16,6 +17,7 @@ from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
 from lamplighter.app.link.undo_parts import UndoParts
+from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.core.day_tally import DailyCaps
 from tests.loop_kit import Loop
 from tests.owner_link.no_folders import folder_parts
@@ -33,6 +35,17 @@ def _chat_parts(loop: Loop) -> ChatParts:
     )
 
 
+def repo_parts(loop: Loop) -> RepoParts:
+    """Give the repositories' parts on a settings file that is not there.
+
+    Nothing is held, as in a service with coding sessions off: a look
+    reads no file, and a save or a removal is refused. The tests in
+    `tests/link/test_repos.py` write real files.
+    """
+    del loop
+    return RepoParts(Path("/made-up/settings.toml"), None)
+
+
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     _chat_parts,
     lambda loop: SessionShelf(),
@@ -48,7 +61,10 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         service=lambda: None, own=None, shown=ShownPlans(loop.clock)
     ),
     # No coding sessions on the tests' link, so no copy.
-    lambda loop: LinkCoding(copies=lambda: None, holders=lambda: None),
+    lambda loop: LinkCoding(
+        copies=lambda: None, holders=lambda: None, settings=lambda: None
+    ),
+    repo_parts,
 )
 
 
