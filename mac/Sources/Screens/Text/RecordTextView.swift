@@ -24,8 +24,8 @@ struct RecordTextView: View {
         Text(Self.drawn(text.drawnPieces)).role(text.look == .plain ? role : role.inMono)
     }
 
-    /// A record's string as SwiftUI's text, for a line that sets it among
-    /// the app's own words.
+    /// The string as SwiftUI's text, for a line that sets it among other
+    /// words: its marks drawn as here, in the line's own role.
     static func drawn(_ text: RecordText) -> AttributedString {
         drawn(text.drawnPieces)
     }

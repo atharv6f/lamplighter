@@ -1,0 +1,31 @@
+"""What the capability `settings` is given: your settings as held, and their effects.
+
+The service holds your settings and puts a new value after a change is
+saved, so each part that reads them takes the change up at its next use.
+"""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from lamplighter.app.owner import Owner
+from lamplighter.core import Held
+from lamplighter.ports import Failure
+
+
+@dataclass(frozen=True)
+class SettingsParts:
+    """Your settings now, how a change is kept, and the trace viewer they name.
+
+    `held` gives your settings now. `write` saves the owner file whole,
+    forced to the drive, or gives the drive's failure. `trace_setting` is
+    the trace store's address in the settings file, which your trace port
+    moves. `viewer_up` says whether the trace viewer answers now.
+    `restart_viewer` starts the viewer again on the port in force, or is
+    None for an instance that shares another's viewer.
+    """
+
+    held: Held[Owner]
+    write: Callable[[Owner], Failure | None]
+    trace_setting: str
+    viewer_up: Callable[[], Awaitable[bool]]
+    restart_viewer: Callable[[], Awaitable[None]] | None
