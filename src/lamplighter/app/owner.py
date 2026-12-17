@@ -13,7 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
-from lamplighter.ports import Failure, is_zone
+from lamplighter.ports import Failure, is_time_text, is_zone
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
 
@@ -35,7 +35,9 @@ _KEYS = frozenset(
 )
 # The ports a TCP address can name.
 LARGEST_PORT = 65_535
-_PHONE_KEYS = frozenset({"telegram_user_id"})
+# A saved time, as the file holds a pairing's.
+_TIME_FORM = "2026-12-17T09:30:00.000Z"
+_PHONE_KEYS = frozenset({"telegram_user_id", "paired_at"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +50,9 @@ class Owner:
     is the permission mode a new chat starts in. `day_follows_zone` says
     the spending day turns at your midnight rather than at UTC's.
     `trace_port` is the trace viewer's port on this Mac, or None for the
-    one the settings file names.
+    one the settings file names. `phone_paired_at` is when the phone was
+    paired, in the saved time form, or None when no phone is or the
+    pairing was saved before the time was.
     """
 
     telegram_user_id: int | None = None
@@ -57,6 +61,7 @@ class Owner:
     default_mode: PermissionMode = "auto"
     day_follows_zone: bool = False
     trace_port: int | None = None
+    phone_paired_at: str | None = None
 
 
 def zone_of(name: str) -> ZoneInfo | Failure:
@@ -130,7 +135,9 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         return _invalid(f"{path} has a key the service does not know: {unknown[0]}.")
     phone = data.get("phone", {})
     if not isinstance(phone, dict) or phone.keys() - _PHONE_KEYS:
-        return _invalid(f"{path} must have only telegram_user_id under [phone].")
+        return _invalid(
+            f"{path} must have only telegram_user_id and paired_at under [phone]."
+        )
     notices_to_phone = data.get("notices_to_phone", True)
     if not isinstance(notices_to_phone, bool):
         return _invalid(f"{path} must have notices_to_phone true or false.")
@@ -145,10 +152,13 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         return trace_port
     user_id = _user_id(path, phone.get("telegram_user_id"))
     zone = _zone(path, data.get("zone"))
+    paired_at = _paired_at(path, phone.get("paired_at"))
     if isinstance(user_id, Failure):
         return user_id
     if isinstance(zone, Failure):
         return zone
+    if isinstance(paired_at, Failure):
+        return paired_at
     return Owner(
         telegram_user_id=user_id,
         zone=zone,
@@ -156,7 +166,17 @@ def _second_version(path: Path, data: dict[str, JsonValue]) -> Owner | Failure:
         default_mode=default_mode,
         day_follows_zone=day_follows_zone,
         trace_port=trace_port,
+        # A time with no account is no pairing's: it is dropped.
+        phone_paired_at=None if user_id is None else paired_at,
     )
+
+
+def _paired_at(path: Path, found: JsonValue | None) -> str | None | Failure:
+    if found is None:
+        return None
+    if not isinstance(found, str) or not is_time_text(found):
+        return _invalid(f"{path} must have paired_at, a time such as {_TIME_FORM}.")
+    return found
 
 
 def _trace_port(path: Path, found: JsonValue | None) -> int | None | Failure:
@@ -196,8 +216,8 @@ def owner_text(owner: Owner) -> str:
     """Give the file's text for these settings, at version 2.
 
     A key whose value is not set is left out. The zone was checked as a
-    zone name, which has no quote or backslash in it, so it needs no
-    escaping.
+    zone name, and the time of the pairing as a saved time, and neither
+    has a quote or a backslash in it, so they need no escaping.
     """
     lines = ["v = 2"]
     if owner.zone is not None:
@@ -209,6 +229,8 @@ def owner_text(owner: Owner) -> str:
         lines.append(f"trace_port = {owner.trace_port}")
     if owner.telegram_user_id is not None:
         lines += ["", "[phone]", f"telegram_user_id = {owner.telegram_user_id}"]
+        if owner.phone_paired_at is not None:
+            lines.append(f'paired_at = "{owner.phone_paired_at}"')
     return "\n".join(lines) + "\n"
 
 

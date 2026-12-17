@@ -77,6 +77,8 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
+from lamplighter.app.phone_desk import PhoneDesk, PhoneParts
+from lamplighter.app.phone_line import PhoneLine
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
@@ -325,6 +327,11 @@ class RunningService:
     so each is given as a function that gives it as it is now: `workers`
     gives None in safe mode and before they are made. `wake_lanes` wakes
     the sender and the workers, as a message saved for them does.
+
+    `act_lock` is the act lock, which the service's notices take too. It
+    is held only for the store's and the owner file's writes, never while
+    waiting on the phone or the network. `phone` is the channel to your
+    phone and the pairing open now.
     """
 
     parts: ServiceParts
@@ -343,6 +350,8 @@ class RunningService:
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
     wake_lanes: Callable[[], None]
+    act_lock: asyncio.Lock
+    phone: PhoneDesk
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -417,12 +426,39 @@ async def _with_telegram(
     # Measured before the first tick writes the heartbeat again, and told
     # once the parts that save a notice exist.
     off_since = _off_since(folder, parts.clock) if telegram is not None else None
+    desk = _phone_desk(parts, folder, settings, PhoneLine(telegram), opened.signals)
     try:
-        service = _Service(config, folder, opened, parts, telegram, settings, stopping)
+        service = _Service(config, folder, opened, parts, desk, settings, stopping)
         return await service.run(safe, off_since)
     finally:
-        if telegram is not None:
-            await telegram.close()
+        await desk.close()
+
+
+def _phone_desk(
+    parts: ServiceParts,
+    folder: Path,
+    settings: Held[Owner],
+    line: PhoneLine,
+    signals: SignalHub,
+) -> PhoneDesk:
+    def channel_for(token: Secret, account: int) -> TelegramChannel:
+        return parts.telegram(token, account, lambda: zone_in_use(settings.get()))
+
+    def changed() -> None:
+        # The phone's collection, and the status, which says if one is paired.
+        signals.collections_changed(("phone",))
+        signals.status_changed()
+
+    phone = PhoneParts(
+        settings=settings,
+        write=partial(write_owner, folder),
+        lock=asyncio.Lock(),
+        token=parts.held.bot_token,
+        channel_for=channel_for,
+        clock=parts.clock,
+        changed=changed,
+    )
+    return PhoneDesk(phone, line)
 
 
 def _owner(folder: Path) -> Owner:
@@ -435,14 +471,14 @@ def _owner(folder: Path) -> Owner:
         )
         return Owner()
     if owner.telegram_user_id is None:
-        _log.warning("No phone is paired, so the service runs without Telegram.")
+        _log.warning("No phone is paired: Telegram is read only for a pairing.")
     return owner
 
 
 def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | None:
-    # Pairing a phone is a command run while the service is stopped, so
-    # the account is the one the service started with. The zone is read
-    # at each message, as you change it.
+    # The channel to the account paired when the service starts. A pairing
+    # from the app puts another in while it runs. The zone is read at each
+    # message, as you change it.
     owner = settings.get()
     if owner.telegram_user_id is None:
         return None
@@ -501,7 +537,7 @@ class _Service:
         folder: Path,
         opened: ServiceStores,
         parts: ServiceParts,
-        telegram: TelegramChannel | None,
+        phone: PhoneDesk,
         settings: Held[Owner],
         stopping: asyncio.Event,
     ) -> None:
@@ -509,7 +545,8 @@ class _Service:
         self._folder = folder
         self._opened = opened
         self._parts = parts
-        self._telegram = telegram
+        # The channel to your phone, which a pairing from the app replaces.
+        self._phone = phone
         # Your settings, which a change through the link replaces while
         # the service runs: each part reads them at each use.
         self._settings = settings
@@ -570,9 +607,10 @@ class _Service:
             if parts.ping is None
             else HeartbeatWatch(parts.ping, parts.clock, self._unwell)
         )
-        # The act lock: the link's acts and the service's notices write the
-        # store through it one at a time.
-        self._act_lock = asyncio.Lock()
+        # The act lock: the link's acts, the service's notices and a
+        # pairing's save write the store and the owner file through it one
+        # at a time. The phone's desk made it.
+        self._act_lock = phone.lock
         self._link_sweep = LinkSweep(
             SweepParts(
                 acts=opened.acts, operations=opened.operations, clock=parts.clock
@@ -717,6 +755,8 @@ class _Service:
             coding=lambda: self._coding,
             connectors=self._chat_connectors,
             wake_lanes=self._woken,
+            act_lock=self._act_lock,
+            phone=self._phone,
         )
 
     async def _owner_link_service(self, safe: bool) -> LinkService | Failure:
@@ -944,7 +984,7 @@ class _Service:
 
     def _pick(self, channel: str, session_id: str) -> Channel | None:
         if channel == PHONE_CHANNEL:
-            return self._telegram
+            return self._phone.paired_channel()
         if channel == "terminal" and self._link is not None:
             return self._link.channel_of(session_id)
         return None
@@ -971,8 +1011,9 @@ class _Service:
         if failed is None:
             return
         _log.error("The notice of safe mode was not saved: %s", failed.message)
-        if self._telegram is not None:
-            await self._telegram.tell(self._safe_notice())
+        paired = self._phone.paired_channel()
+        if paired is not None:
+            await paired.tell(self._safe_notice())
 
     async def _off_told(self, off_since: datetime | None) -> Failure | None:
         # Told once for each last heartbeat, which names its episode.
@@ -1002,11 +1043,12 @@ class _Service:
             "socket": asyncio.ensure_future(_failure_of(link.until_failed)),
             "owner link": _owner_link_failed(owner_link),
         }
-        if self._telegram is not None:
-            intake = self._intake(self._telegram, True)
-            tasks["intake"] = asyncio.ensure_future(
-                run_safe_intake(intake, self._safe_notice())
+        notice = self._safe_notice()
+        tasks["intake"] = asyncio.ensure_future(
+            self._phone.line.run(
+                lambda channel: run_safe_intake(self._intake(channel, True), notice)
             )
+        )
         try:
             return await self._until_stopped(tasks)
         finally:
@@ -1325,9 +1367,11 @@ class _Service:
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
         }
-        if self._telegram is not None:
-            intake = self._intake(self._telegram, False)
-            tasks["intake"] = asyncio.ensure_future(run_chat_intake(intake))
+        tasks["intake"] = asyncio.ensure_future(
+            self._phone.line.run(
+                lambda channel: run_chat_intake(self._intake(channel, False))
+            )
+        )
         tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
         return tasks
 
@@ -1356,6 +1400,7 @@ class _Service:
             workspaces=self._workspaces,
             roots=SessionRoots(stores.log),
             default_branches=_default_branches(self._parts.coding),
+            pairing=self._phone.code_sent,
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
@@ -1370,7 +1415,7 @@ class _Service:
         )
         # The feed's flag is raised at each tick too, so an event another
         # program saved reaches the watches within a tick.
-        always = (*pinging, self._feed_ticked, self._status_ticked)
+        always = (*pinging, self._feed_ticked, self._status_ticked, self._phone.tick)
         return TickerParts(
             folder=self._folder,
             clock=self._parts.clock,
@@ -1418,7 +1463,8 @@ class _Service:
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while
         # the owner file asks for copies.
-        return self._telegram is not None and self._settings.get().notices_to_phone
+        paired = self._phone.paired_channel() is not None
+        return paired and self._settings.get().notices_to_phone
 
     def _zone_now(self) -> ZoneInfo:
         # The zone your times are shown in: yours, or UTC when you set none.
@@ -1454,7 +1500,8 @@ class _Service:
     def _unwell(self) -> bool:
         # The fail URL is pinged in safe mode, and while another program
         # reads the bot's messages, so Healthchecks.io alerts you.
-        taken = self._telegram is not None and self._telegram.taken_since is not None
+        channel = self._phone.line.channel
+        taken = channel is not None and channel.taken_since is not None
         return self._safe or taken
 
     def _chat_connectors(self) -> Connectors:
@@ -1478,14 +1525,15 @@ class _Service:
     async def _told_taken(self, text: str) -> Failure | None:
         # The rollout's notices, which must know if Telegram took one: the
         # wait starts only from a notice you were sent.
-        if self._telegram is None:
+        paired = self._phone.paired_channel()
+        if paired is None:
             return Failure(
                 kind="unavailable",
                 effect="none",
                 message="The service has no Telegram to tell you through.",
                 source="service",
             )
-        failed = await self._telegram.tell_taken(text)
+        failed = await paired.tell_taken(text)
         if failed is None:
             _log.info("A service notice was sent to Telegram: %s", text.split(",")[0])
         else:
@@ -1512,7 +1560,7 @@ class _Service:
             questions=self._questions,
             sender=self._sender,
             up_since=self._up_since,
-            telegram=self._telegram,
+            telegram=self._phone.paired_channel(),
             heartbeat=self._heartbeat,
             health=self._health,
             jobs=self._jobs.reading,
