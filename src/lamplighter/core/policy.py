@@ -271,8 +271,9 @@ def _frozen_target(target: str, context: PolicyContext) -> bool:
     for rule in context.frozen:
         if rule.how == "name" and in_work and parts[-1:] == _absolute(rule.path):
             return True
-        # A frozen file the head lacks may not be made, as a folder either.
-        if rule.how in ("file", "folder"):
+        # A locked file may not be written, and a frozen file the head
+        # lacks may not be made, as a folder either.
+        if rule.how in ("file", "locked", "folder"):
             front = _absolute(rule.path)
             if parts[: len(front)] == front:
                 return True
