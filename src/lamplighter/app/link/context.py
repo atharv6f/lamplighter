@@ -1,14 +1,22 @@
 """What a handler of the owner link is given, and the shape of a read's handler."""
 
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from lamplighter.app.link.feed import Feed
+from lamplighter.app.link.long_work import LongWork
+from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.core import ReplyPlaces, auto_mode
 from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
-from lamplighter.ports.owner_records import PermissionMode, Status
+from lamplighter.ports.owner_records import (
+    AttentionEntry,
+    CollectionName,
+    PermissionMode,
+    Rev,
+    Status,
+)
 
 
 @dataclass(frozen=True)
@@ -25,8 +33,13 @@ class LinkContext:
     session in a lane's line, how many sessions are ahead of it.
     `outbox` holds every message to you, and `places` gives the place
     each is shown in now. `clock` gives the time a change is saved at.
-    `default_mode` gives your default permission mode now, which a new
-    chat starts in.
+    `settings` holds your own settings, which the capability `settings`
+    reads and changes. `default_mode` gives your default permission mode
+    now, which a new chat starts in. `marks` holds the function that works
+    out each collection's mark, by the collection, for each capability
+    that registered one: a collection with none is named nowhere.
+    `attention` holds the source of each kind of attention entry built so
+    far. `operations` runs the long work acts start, and holds its rows.
     """
 
     log: EventLog
@@ -38,7 +51,24 @@ class LinkContext:
     outbox: Outbox
     places: ReplyPlaces
     clock: Clock
+    settings: SettingsParts
+    operations: LongWork
     default_mode: Callable[[], PermissionMode] = auto_mode
+    marks: Mapping[CollectionName, "MarkOf"] = field(
+        default_factory=dict[CollectionName, "MarkOf"]
+    )
+    attention: Sequence["AttentionSource"] = ()
+
+
+# A collection's mark: a hash of what its reads show, worked out as it is
+# now, or the failure of the store it read.
+type MarkOf = Callable[[LinkContext], Awaitable[Rev | Failure]]
+
+# A source of the attention list: the entries of one kind as they are now,
+# or the failure of the store it read.
+type AttentionSource = Callable[
+    [LinkContext], Awaitable[Sequence[AttentionEntry] | Failure]
+]
 
 
 # A read's handler: the context and the call's params, already read into

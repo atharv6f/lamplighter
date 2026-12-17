@@ -33,9 +33,12 @@ private let mainFixture = URL(fileURLWithPath: #filePath)
     for route in trail.dropFirst() {
         navigation.open(route)
     }
+    let services = ShellServices.reachingNothing(
+        shell: .main, at: navigation.current, trial: nil,
+        switches: AppSwitches(settings: SettingsTable()), appVersion: "fixture", ids: CountingIds())
     return ShellFrame(
         source: source, shell: .main, state: .serving, main: source, acts: nil,
-        navigation: navigation, clock: clock)
+        navigation: navigation, clock: clock, services: services)
 }
 
 /// The window at the end of the trail of pages given.

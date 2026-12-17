@@ -9,6 +9,7 @@ in memory that `connect` makes for the chat.
 import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Protocol
 
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
@@ -42,7 +43,8 @@ class MemoryTerminals(SocketTerminals):
       writer's drain raises, and a send there may have gone.
 
     Unlike a socket, a write is never held back, since a chat in the
-    simulation always reads.
+    simulation always reads. `unread_lines` gives what a chat's reader
+    has not read yet, as a socket keeps it after the writer dies.
     """
 
     def __init__(self, clock: Clock, ids: IdSource) -> None:
@@ -88,6 +90,50 @@ class MemoryTerminals(SocketTerminals):
             await connection.close()
 
 
+def unread_lines(reader: asyncio.StreamReader) -> list[bytes]:
+    """Give each whole line written to `reader` that has not been read from it.
+
+    A line written arrives at a later turn of the loop, so one written
+    just before a death has not arrived. It is given all the same: a
+    socket holds what was written to it, for the chat to read after the
+    service is gone.
+    """
+    assert isinstance(reader, _Reader), "the reader is not of a chat in memory"
+    return reader.unread_lines()
+
+
+class _Separator(Protocol):
+    # What `readuntil` takes as the end of a piece: bytes, or the like.
+
+    def __buffer__(self, flags: int, /) -> memoryview: ...
+
+    def __len__(self) -> int: ...
+
+
+class _Reader(asyncio.StreamReader):
+    # A stream's reader that keeps what was written to it and not read yet,
+    # arrived or not. Frames are read a line at a time, by `readuntil`.
+
+    def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
+        super().__init__(limit=MAX_LINE_BYTES, loop=loop)
+        self._unread = bytearray()
+
+    def written(self, data: bytes) -> None:
+        self._unread += data
+
+    async def readuntil(
+        self, separator: _Separator | tuple[_Separator, ...] = b"\n"
+    ) -> bytes:
+        read = await super().readuntil(separator)
+        del self._unread[: len(read)]
+        return read
+
+    def unread_lines(self) -> list[bytes]:
+        # The last piece is what follows the last line's end: part of a
+        # line, or nothing.
+        return bytes(self._unread).split(b"\n")[:-1]
+
+
 def _connected_pair() -> tuple[Ends, Ends]:
     # Two ends whose writes reach each other's reader, as a socket's would.
     chat, service = _End(), _End()
@@ -104,7 +150,7 @@ class _End(asyncio.Transport):
         super().__init__()
         self.peer: _End | None = None
         self._loop = asyncio.get_running_loop()
-        self._reader = asyncio.StreamReader(limit=MAX_LINE_BYTES, loop=self._loop)
+        self._reader = _Reader(self._loop)
         self._protocol = asyncio.StreamReaderProtocol(self._reader, loop=self._loop)
         self._closing = False
 
@@ -126,6 +172,7 @@ class _End(asyncio.Transport):
             self._closing = True
             self._loop.call_soon(self._protocol.connection_lost, BrokenPipeError())
             return
+        peer._reader.written(bytes(data))
         self._loop.call_soon(peer._protocol.data_received, bytes(data))
 
     def close(self) -> None:

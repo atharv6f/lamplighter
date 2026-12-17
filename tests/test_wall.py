@@ -246,6 +246,49 @@ def test_a_root_folder_cannot_be_removed_or_moved(place: Place, folder: str) -> 
     assert root.is_dir() and not root.is_symlink()
 
 
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_a_command_reads_no_keys_from_a_terminal_made_outside(
+    place: Place, profile: Profile
+) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    # Keys typed there wait to be read on its other side.
+    os.write(screen, b"made-up key\n")
+    try:
+        # head reads with no control call first, so only the read rule
+        # can stop it, and it ends at the waiting line's 12 bytes.
+        ended = place.run("/usr/bin/head", "-c", "12", name, profile=profile)
+        assert ended.exit_code != 0
+        assert b"made-up key" not in ended.output
+        os.set_blocking(child, False)
+        assert os.read(child, 64) == b"made-up key\n"
+    finally:
+        os.close(screen)
+        os.close(child)
+
+
+# Exits 3 only when Python ran and the system refused it a terminal.
+_OPEN_A_TERMINAL = """
+import os
+try:
+    os.openpty()
+except OSError:
+    raise SystemExit(3)
+"""
+
+
+@pytest.mark.parametrize("profile", sorted(PROFILES))
+def test_a_plain_wall_cannot_open_a_terminal_of_its_own(
+    place: Place, profile: Profile
+) -> None:
+    # The terminal rule spares a terminal the command opened itself. Only a
+    # wall that allows making terminals can have one, and these do not.
+    python = os.path.realpath(sys.executable)
+    ended = place.run(python, "-I", "-c", _OPEN_A_TERMINAL, profile=profile)
+    assert ended.exit_code == 3
+
+
 def test_a_signal_to_a_process_outside_fails(place: Place) -> None:
     # SIGCONT does nothing to a running process, so a wall that let it
     # through would harm nothing.
@@ -888,6 +931,96 @@ def test_a_coding_wall_with_loopback_cannot_reach_a_unix_socket(
     wall = coding_wall(place, loopback=(free_port("127.0.0.1", socket.AF_INET),))
     assert not _reached(place, place.state / "made-up.sock", wall)
     assert not _reached(place, open_folder / "made-up.sock", wall)
+
+
+# A test suite serves a unix socket and reaches it from another process.
+_SERVE_AND_REACH = """
+import socket, sys
+server = socket.socket(socket.AF_UNIX)
+server.bind(sys.argv[1])
+server.listen()
+client = socket.socket(socket.AF_UNIX)
+client.connect(sys.argv[1])
+server.accept()[0].sendall(b"hi")
+assert client.recv(2) == b"hi"
+"""
+
+
+def walled_python(place: Place, wall: SeatbeltExecutor, *argv: str) -> int | None:
+    # The venv lies under /Users, which the wall closes, so its Python is
+    # run by the real path it links to.
+    python = os.path.realpath(sys.executable)
+    return place.run(python, "-I", *argv, wall=wall).exit_code
+
+
+def test_a_coding_wall_serves_and_reaches_a_unix_socket_in_its_two_folders(
+    place: Place,
+) -> None:
+    wall = coding_wall(place)
+    for folder in (place.work, place.scratch):
+        path = folder / "made-up.sock"
+        assert walled_python(place, wall, "-c", _SERVE_AND_REACH, str(path)) == 0
+        assert path.is_socket()
+
+
+def test_a_coding_wall_serves_no_unix_socket_elsewhere_or_at_a_frozen_path(
+    place: Place, open_folder: Path
+) -> None:
+    # The wall's file rules refuse these too, as a socket is a file. The
+    # tests that reach a socket below show the socket rules alone hold.
+    wall = coding_wall(place)
+    elsewhere = (place.state, open_folder, place.beside)
+    frozen = (place.work / "pytest.ini", place.work / "tests" / "conftest.py")
+    for path in (*(folder / "made-up.sock" for folder in elsewhere), *frozen):
+        code = walled_python(place, wall, "-c", _SERVE_AND_REACH, str(path))
+        assert code not in (0, None), path
+        assert not os.path.lexists(path), path
+
+
+def test_a_coding_wall_reaches_no_unix_socket_through_a_link_in_its_folder(
+    place: Place, open_folder: Path
+) -> None:
+    wall = coding_wall(place)
+    (place.work / "near.sock").symlink_to(open_folder / "made-up.sock")
+    reach = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])"
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(open_folder / "made-up.sock"))
+    listener.listen()
+    listener.settimeout(0.5)
+    try:
+        near = str(place.work / "near.sock")
+        assert walled_python(place, wall, "-c", reach, near) not in (0, None)
+        with pytest.raises(TimeoutError):
+            listener.accept()
+    finally:
+        listener.close()
+
+
+def test_a_coding_wall_reaches_no_unix_socket_through_a_hard_link_it_made(
+    place: Place, open_folder: Path
+) -> None:
+    # A hard link has only the path it is made at. The wall checks the path
+    # a command uses, so a link in the work folder to a socket outside must
+    # not be made, or must not reach the socket.
+    wall = coding_wall(place)
+    outside = open_folder / "made-up.sock"
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(outside))
+    listener.listen()
+    listener.settimeout(0.5)
+    near = place.work / "near.sock"
+    link_then_reach = (
+        "import os, socket, sys\n"
+        "os.link(sys.argv[1], sys.argv[2])\n"
+        "socket.socket(socket.AF_UNIX).connect(sys.argv[2])\n"
+    )
+    try:
+        ran = walled_python(place, wall, "-c", link_then_reach, str(outside), str(near))
+        assert ran not in (0, None)
+        with pytest.raises(TimeoutError):
+            listener.accept()
+    finally:
+        listener.close()
 
 
 def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:

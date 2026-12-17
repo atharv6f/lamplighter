@@ -1,8 +1,9 @@
 // The home page in the service's state: the greeting for the owner's time of
 // day, the line of what needs the owner with the place of each, and the
-// composer's words and whether it sends. "Main", "Starting", "Reading" and the
-// home under "Not running" are the canvas's; the states nobody drew follow
-// the same rules.
+// composer's words and whether it sends, and what the state means for a
+// message sent now. "Main", "MainLocal", "Starting", "Reading", "SafeMode",
+// "ModelDown", "ModelDownLocal" and the home under "Not running" are the
+// canvas's; the states nobody drew follow the same rules.
 
 import Foundation
 import LinkRecords
@@ -15,6 +16,9 @@ public struct HomeState: Sendable, Equatable {
     /// The line of what needs the owner, in pieces. Nil when nothing does,
     /// or while the service cannot answer for it.
     public let needsYou: [NeedsYouPiece]?
+    /// What the state means for a message sent now, in place of the quiet
+    /// line other areas draw. Nil when the state changes nothing.
+    public let sentNow: AppWords?
     /// The words in the empty composer.
     public let prompt: AppWords
     /// Whether the composer sends a first message.
@@ -28,13 +32,16 @@ public enum NeedsYouPiece: Sendable, Equatable {
     case place(SidePlace)
 }
 
-/// The home page for the main source's state and the store it is drawn from.
+/// The home page for the main source's state, the store it is drawn from,
+/// and whether the model on this Mac answers.
 @MainActor public func homeState(
-    state: WatcherState, store: Store, now: Date, zone: DrawingZone
+    state: WatcherState, store: Store, now: Date, zone: DrawingZone,
+    modelDown: ModelDown? = nil
 ) -> HomeState {
     HomeState(
         greeting: greeting(at: hourOfDay(now, in: zone)),
         needsYou: saysWhatNeedsYou(state) ? needsYouLine(store.attention) : nil,
+        sentNow: sentNow(state, modelDown: modelDown),
         prompt: prompt(state),
         composer: state.maySend(Calls.sessionStart.row, offered: store.facts))
 }
@@ -63,7 +70,23 @@ private func prompt(_ state: WatcherState) -> AppWords {
     switch state {
     case .starting: "Waiting for Lamplighter to start"
     case .notRunning: "Start Lamplighter to send a message"
+    case .safeMode: "Messages are kept until Lamplighter works again"
     default: "What should I take care of?"
+    }
+}
+
+/// What a message sent now meets: kept in safe mode, or ended at once while
+/// the only model does not answer. While another model does the rest, the
+/// other areas' quiet line says what waits.
+private func sentNow(_ state: WatcherState, modelDown: ModelDown?) -> AppWords? {
+    switch state {
+    case .safeMode:
+        "A message you send now is kept for later. No run starts, no job runs and no"
+            + " waiting reply is sent until you leave safe mode."
+    case .serving where modelDown?.onlyModel == true:
+        "A message you send now is saved. Its run ends at once and says why, and nothing"
+            + " is sent anywhere else."
+    default: nil
     }
 }
 
