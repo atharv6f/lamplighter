@@ -2,11 +2,16 @@
 
 GitHub's `changes` job runs it first:
 
-    uv run --no-project python scripts/jobs_needed.py <event>
+    uv run --no-project python scripts/jobs_needed.py <event> <stacked above>
 
 It prints one line for each job below, `<job>=yes` or `<job>=no`, to the
 file named by `GITHUB_OUTPUT` and to the terminal. The workflow skips a
 job only on a `no`.
+
+`<stacked above>` names the open pull requests stacked on this one, as
+`scripts/stacked_above.py` found them, and is empty when there are none.
+With any named, every job gets `no`: the run of the one above checks this
+one too.
 
 A pull request needs a job when a file it changes can change what the job
 finds. The files are those changed since the branch left `main`, whatever
@@ -48,6 +53,16 @@ MAC = "mac/"
 # samples that `scripts/owner_records_swift.py` writes, which
 # `tests/test_owner_records_swift.py` checks are current.
 RECORDS = ("mac/Sources/LinkRecords/", "mac/Tests/LinkRecordsTests/")
+# The Mac app's fixtures, which a Python test reads with the service's strict
+# reader, so a record or answer the service could never send is found; that
+# test, and how CI runs it.
+FIXTURE_CHECK = (
+    "mac/Fixtures/",
+    "tests/owner_link/test_app_fixtures.py",
+    "Makefile",
+    ".github/workflows/checks.yml",
+    "scripts/jobs_needed.py",
+)
 # The only tests the Mac app reads: the Python fake it is tested against and
 # the conversations recorded with it.
 APP_TESTS = "tests/owner_link/"
@@ -146,7 +161,9 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     every task, which only a change to a task or to the bench can break.
     `mac` builds and tests the Mac app, on Linux and on a Mac.
     `mac-app-next` builds it again with the newest Xcode. `mac-link` runs
-    the app's link against the service's fake on a socket.
+    the app's link against the service's fake on a socket. `mac-fixtures`
+    reads the app's fixtures with the service's strict reader: a change to
+    the app alone skips the Python tests, which would read them too.
     """
     names = list(names)
     service = [name for name in names if not is_doc(name) and not name.startswith(MAC)]
@@ -158,6 +175,7 @@ def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
         "mac": any(not leaves_mac_alone(name) for name in names),
         "mac-app-next": any(name.startswith(NEXT_XCODE) for name in names),
         "mac-link": any(name.startswith(LINK) for name in names),
+        "mac-fixtures": any(name.startswith(FIXTURE_CHECK) for name in names),
     }
 
 
@@ -177,9 +195,11 @@ def changed_files() -> list[str]:
 
 
 def main(arguments: list[str]) -> int:
-    """Print which jobs the run needs, for the event given."""
-    (event,) = arguments
-    if event == "pull_request":
+    """Print which jobs the run needs, for the event and what is stacked above."""
+    event, stacked_above = arguments
+    if stacked_above:
+        needed = dict.fromkeys(jobs_needed([]), False)
+    elif event == "pull_request":
         needed = jobs_needed(changed_files())
     else:
         needed = dict.fromkeys(jobs_needed([]), True)
