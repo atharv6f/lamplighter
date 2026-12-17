@@ -47,7 +47,8 @@ NOT_PRIVATE = (
 KEPT = "[Safe mode keeps your message. It runs once safe mode ends.]"
 LEAVE_CODE = 130
 # The states in which the session waits for you, so the prompt is shown.
-_SETTLED = ("idle", "asking")
+# One whose message safe mode keeps takes more lines, kept the same way.
+_SETTLED = ("idle", "asking", "kept")
 _YES_OR_NO = ("yes", "no")
 
 

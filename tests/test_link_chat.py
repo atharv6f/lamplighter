@@ -744,8 +744,13 @@ def test_a_message_safe_mode_keeps_is_said_to_be_kept(short_tmp: Path) -> None:
     you = at_terminal()
 
     async def play() -> None:
+        # Safe mode kept a message before, so the session waits for you.
+        link.stream.messages.put_nowait(
+            changes(records.SessionChange(session=session(state="kept")))
+        )
+        await asyncio.sleep(0.05)
         you.keyboard.type(b"Hello.\n")
-        await until(you.shows(KEPT), "say it is kept")
+        await until(you.shows(f"{KEPT}\n> "), "say it is kept")
 
     assert chatting(short_tmp, link, you, play) == 0
 
