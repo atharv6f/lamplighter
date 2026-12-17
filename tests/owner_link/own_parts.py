@@ -7,10 +7,12 @@ every built handler, in safe mode too, find them.
 
 from collections.abc import Callable
 
-from lamplighter.app.link import OwnParts
+from lamplighter.app.link import JobsParts, OwnParts
 from tests.loop_kit import Loop
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = ()
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    lambda loop: JobsParts(ledger=loop.jobs),
+)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

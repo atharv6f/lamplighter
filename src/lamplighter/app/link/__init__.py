@@ -40,6 +40,7 @@ from lamplighter.app.link.tell import (
     Told,
     notice_change,
 )
+from lamplighter.app.link.wire_jobs import JobsParts, wire_jobs
 
 __all__ = [
     "ACTS",
@@ -54,6 +55,7 @@ __all__ = [
     "Feed",
     "FeedParts",
     "HelloFacts",
+    "JobsParts",
     "LinkContext",
     "LinkService",
     "LinkStores",
@@ -80,5 +82,6 @@ __all__ = [
     "built_capabilities",
     "listed_capabilities",
     "notice_change",
+    "wire_jobs",
     "wired",
 ]

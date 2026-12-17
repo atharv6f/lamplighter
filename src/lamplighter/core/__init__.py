@@ -318,7 +318,7 @@ from lamplighter.core.share_report import (
 )
 from lamplighter.core.share_runs import share_run_of
 from lamplighter.core.stage_verdict import StageVerdict
-from lamplighter.core.starting_mode import saves_no_mode
+from lamplighter.core.starting_mode import job_mode, saves_no_mode
 from lamplighter.core.status_text import (
     SAFE_LINE,
     Asking,
@@ -603,6 +603,7 @@ __all__ = [
     "auto_mode",
     "looser",
     "saves_no_mode",
+    "job_mode",
     "ToolCallEnded",
     "ToolCallStarted",
     "TraceProjector",

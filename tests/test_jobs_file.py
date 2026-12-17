@@ -310,7 +310,29 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'channel = "email"'),
             'job "a"',
-            "channel must be telegram or terminal",
+            "channel must be mac, phone, terminal or telegram",
+        ),
+        (
+            # A list cannot be looked up as a place, and is refused, not raised.
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'channel = ["mac"]'),
+            'job "a"',
+            "channel must be mac, phone, terminal or telegram",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'permission_mode = "yes"'),
+            'job "a"',
+            "permission_mode must be auto, ask or read_only",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'channel = "phone"',
+                "private = true",
+            ),
+            'job "a"',
+            'private = true needs channel = "mac" or "terminal"',
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "private = 1"),
@@ -495,7 +517,7 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "private = true"),
             'job "a"',
-            'private = true needs channel = "terminal"',
+            'private = true needs channel = "mac" or "terminal"',
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'connector_tools = "x"'),
@@ -844,3 +866,68 @@ def test_each_wrong_repository_or_base_is_refused(
     found = read_jobs_file((HEAD + lines).encode(), limits)
     assert isinstance(found, Failure), found
     assert found.message == f'jobs.toml: job "morning-notes": {what}.'
+
+
+@pytest.mark.parametrize(
+    ("named", "read_as"),
+    [("mac", "terminal"), ("phone", "telegram"), ("terminal", "terminal")],
+)
+def test_a_place_reads_as_the_channel_the_ledger_keeps(
+    named: str, read_as: str
+) -> None:
+    found = read(
+        one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"', f'channel = "{named}"')
+    )
+    assert found.jobs[0].channel == read_as
+
+
+def test_a_private_job_to_the_mac_reads() -> None:
+    found = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'channel = "mac"',
+            "private = true",
+        )
+    )
+    assert found.jobs[0].private
+    assert found.jobs[0].channel == "terminal"
+
+
+def test_a_job_s_mode_defaults_to_auto() -> None:
+    job = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
+    assert job.permission_mode == "auto"
+
+
+def test_a_job_at_the_defaults_has_the_text_it_had_before_modes() -> None:
+    # Written out, the defaults change nothing: every job in force today
+    # keeps its hash, so no run is read as made after a change.
+    bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
+    named = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'permission_mode = "auto"',
+            'channel = "phone"',
+        )
+    ).jobs[0]
+    assert job_json(named, "UTC") == job_json(bare, "UTC")
+    assert "permission_mode" not in job_json(bare, "UTC")
+
+
+def test_a_job_s_own_mode_is_in_its_text_and_read_back() -> None:
+    job = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'permission_mode = "read_only"',
+        )
+    ).jobs[0]
+    text = job_json(job, "UTC")
+    assert json.loads(text)["permission_mode"] == "read_only"
+    assert job_from_json(text) == (job, "UTC")
+    bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
+    assert job_hash(text) != job_hash(job_json(bare, "UTC"))
