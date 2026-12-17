@@ -29,6 +29,7 @@ from lamplighter.app.link import (
     listed_capabilities,
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
+from lamplighter.app.link.wire_connectors import ConnectorSources, wire_connectors
 from lamplighter.app.link.wire_improvement import (
     ImprovementParts,
     LoopBuilt,
@@ -437,5 +438,14 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     sites = wire_sites(sources)
     assert sites is not None and sites.secrets is keychain
     assert sites.sites == (() if browser is None else tuple(browser.sites))
+    # The connectors are read from your folder and the store, as the
+    # service reads them.
+    connectors = wire_connectors(sources)
+    assert connectors is not None
+    assert (connectors.own_dir, connectors.store_dir) == (
+        sources.config.context.own_dir,
+        sources.config.store.dir,
+    )
+    assert connectors.sources is sources.built.get(ConnectorSources)
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")

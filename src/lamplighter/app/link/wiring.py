@@ -8,8 +8,14 @@ imports.
 """
 
 from lamplighter.app.link.own_parts import Wire
+from lamplighter.app.link.wire_connectors import wire_connectors
 from lamplighter.app.link.wire_improvement import wire_improvement
 from lamplighter.app.link.wire_repos import wire_repos
 from lamplighter.app.link.wire_sites import wire_sites
 
-WIRES: tuple[Wire, ...] = (wire_improvement, wire_repos, wire_sites)
+WIRES: tuple[Wire, ...] = (
+    wire_connectors,
+    wire_improvement,
+    wire_repos,
+    wire_sites,
+)

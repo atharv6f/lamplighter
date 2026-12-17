@@ -115,7 +115,7 @@ async def _checked(server: str, text: bytes, parts: ReviewParts) -> Checked | st
     live = await _live(mapping, parts)
     if isinstance(live, str):
         return live
-    definitions = _definitions(mapping, live.tools)
+    definitions = used_definitions(mapping, live.tools)
     if isinstance(definitions, str):
         return definitions
     # The fourth check, against the live tools in place of a copy.
@@ -126,16 +126,39 @@ async def _checked(server: str, text: bytes, parts: ReviewParts) -> Checked | st
 
 
 async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
+    live = await live_tools(mapping, parts.broker, parts.link_for)
+    return live.line if isinstance(live, NotListed) else live
+
+
+@dataclass(frozen=True, slots=True)
+class NotListed:
+    """Why a server's live tools were not listed: its line, and whether a sign-in would.
+
+    `sign_in_needed` is true when the server asked for a sign-in, or the
+    sign-in it had was refused and could not be renewed.
+    """
+
+    line: str
+    sign_in_needed: bool
+
+
+async def live_tools(
+    mapping: MappingFile, broker: CredentialBroker, link_for: LinkFor
+) -> LiveTools | NotListed:
+    """List a server's live tools with its sign-in, renewed once if refused.
+
+    A server whose `tools/list` needs no token is listed before its first
+    sign-in, so only a token that is there but unreadable stops it first.
+    """
     server = mapping.server
     token: Secret | None = None
     if mapping.sign_in.kind != "none":
-        got = await parts.broker.token(server)
-        # A server whose `tools/list` needs no token can be reviewed before
-        # its first sign-in, so only a missing one is not yet a refusal.
+        got = await broker.token(server)
         if isinstance(got, Failure) and got.kind != "needs_user":
-            return f"The sign-in of {server} could not be read: {escaped(got.message)}"
+            line = f"The sign-in of {server} could not be read: {escaped(got.message)}"
+            return NotListed(line, sign_in_needed=False)
         token = got if isinstance(got, Secret) else None
-    link = parts.link_for(
+    link = link_for(
         mapping.server, mapping.transport, mapping.sign_in, {}, mapping.confirm
     )
     live = await listed_tools(link, mapping, token)
@@ -146,16 +169,22 @@ async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
     ):
         # As the provider does: a refused token is renewed once, so a token
         # that only ran out does not ask you for a new sign-in.
-        renewed = await parts.broker.renew(server, token)
+        renewed = await broker.renew(server, token)
         if isinstance(renewed, Secret):
             live = await listed_tools(link, mapping, renewed)
         elif renewed.kind != "needs_user":
-            return (
+            line = (
                 f"The sign-in of {server} could not be renewed:"
                 f" {escaped(renewed.message)}"
             )
+            return NotListed(line, sign_in_needed=False)
     if isinstance(live, SessionFailure):
-        return _not_listed(server, live, token is not None)
+        return NotListed(
+            _not_listed(server, live, token is not None),
+            sign_in_needed=live.kind == "sign_in_needed",
+        )
+    if isinstance(live, str):
+        return NotListed(live, sign_in_needed=False)
     return live
 
 
@@ -187,7 +216,7 @@ def _not_listed(server: str, failure: SessionFailure, had_token: bool) -> str:
     return f"{server} could not list its tools: {escaped(failure.message)}"
 
 
-def _definitions(
+def used_definitions(
     mapping: MappingFile, tools: list[dict[str, Any]]
 ) -> dict[str, JsonObject] | str:
     """Give each tool a row or an undo uses, as the server sent it."""

@@ -1,0 +1,382 @@
+"""The connectors as the owner link reads them: from the files, and from the server."""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lamplighter.adapters import FakeBroker
+from lamplighter.adapters.mcp_wire import MODERN
+from lamplighter.app.connector_approval import copy_path
+from lamplighter.app.connector_switches import write_switched_off
+from lamplighter.app.link.connectors import (
+    connector_get,
+    connector_list,
+    connectors_mark,
+)
+from lamplighter.app.link.wire_connectors import (
+    ConnectorParts,
+    ConnectorSources,
+    FolderBroker,
+    SignInEnds,
+)
+from lamplighter.ports import Failure
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import (
+    Connector,
+    ConnectorGetParams,
+    ConnectorGetReturns,
+    ConnectorListParams,
+    ConnectorListReturns,
+    ConnectorTool,
+)
+from tests.fake_clock import START, FakeClock
+from tests.link.act_kit import Linked, linked, run
+from tests.test_connector_approval import TOOLS, copy_text
+from tests.test_connector_file import HTTP_FILE
+from tests.test_connector_review import TOKEN, Review
+
+ENDS = START + timedelta(days=30)
+
+
+class EndsBroker(FakeBroker):
+    """A made-up broker that also says when each sign-in ends, and counts the reads."""
+
+    def __init__(self) -> None:
+        super().__init__({"notes": [TOKEN]})
+        self.ends: dict[str, datetime | None | Failure] = {"notes": ENDS}
+        self.reads = 0
+        self.opened = 0
+
+    async def saved_end(self, server: str) -> datetime | None | Failure:
+        self.reads += 1
+        return self.ends.get(
+            server,
+            Failure(kind="needs_user", effect="none", message="none", source="t"),
+        )
+
+
+@dataclass
+class Bench:
+    """A folder and a store holding the notes server, and a link reading them."""
+
+    review: Review
+    broker: EndsBroker
+    link: Linked
+    parts: ConnectorParts
+
+    def listed(self) -> list[Connector]:
+        found = run(connector_list(self.link.context, ConnectorListParams()))
+        assert isinstance(found, ConnectorListReturns), found
+        assert found.rev == connectors_mark(found.connectors)
+        return list(found.connectors)
+
+    def got(self, server: str = "notes") -> ConnectorGetReturns:
+        found = self.get(server)
+        assert isinstance(found, ConnectorGetReturns), found
+        return found
+
+    def get(self, server: str) -> object:
+        return run(connector_get(self.link.context, ConnectorGetParams(server=server)))
+
+    def approve(self, **changes: Any) -> None:
+        path = copy_path(str(self.review.store), "notes")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(copy_text(**changes))
+
+    def changes(self) -> dict[str, str]:
+        return {tool.name: tool.change for tool in self.got().tools}
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Bench:
+    review = Review(tmp_path)
+    broker = EndsBroker()
+
+    @asynccontextmanager
+    async def brokers() -> AsyncGenerator[FolderBroker]:
+        broker.opened += 1
+        yield broker
+
+    sources = ConnectorSources(brokers, review.link_for, review.limits)
+    parts = ConnectorParts(
+        str(review.own), str(review.store), sources, SignInEnds(brokers), {}
+    )
+    link = linked(tmp_path / "link", FakeClock(), parts)
+    return Bench(review, broker, link, parts)
+
+
+def test_a_server_with_no_copy_is_not_approved(bench: Bench) -> None:
+    [notes] = bench.listed()
+    assert (notes.server, notes.state, notes.approved_at) == (
+        "notes",
+        "not_approved",
+        None,
+    )
+    assert (notes.tools, notes.sign_in_ends) == (2, "2026-12-26T07:35:12.345Z")
+
+
+def test_an_approved_server_signed_in_is_ready(bench: Bench) -> None:
+    bench.approve()
+    [notes] = bench.listed()
+    assert (notes.state, notes.approved_at) == ("ready", "2026-11-29T09:14:00Z")
+
+
+def test_a_file_changed_since_its_copy_is_held_back(bench: Bench) -> None:
+    bench.approve()
+    bench.review.write(HTTP_FILE + "\n# A line added.\n")
+    assert [each.state for each in bench.listed()] == ["held_back"]
+
+
+@pytest.mark.parametrize(
+    "copy", [b"cut", None], ids=["copy does not read", "switches do not read"]
+)
+def test_a_copy_or_switches_that_do_not_read_hold_the_server_back(
+    bench: Bench, copy: bytes | None
+) -> None:
+    bench.approve()
+    if copy is not None:
+        copy_path(str(bench.review.store), "notes").write_bytes(copy)
+    else:
+        write_switched_off(str(bench.review.store), "notes", [])
+        (bench.review.store / "connectors" / "notes.off.json").write_bytes(b"cut")
+    assert [each.state for each in bench.listed()] == ["held_back"]
+
+
+@pytest.mark.parametrize(
+    ("end", "shown"),
+    [
+        (START, "2026-11-26T07:35:12.345Z"),
+        (Failure(kind="needs_user", effect="none", message="none", source="t"), None),
+        (
+            Failure(kind="unavailable", effect="none", message="locked", source="t"),
+            None,
+        ),
+    ],
+    ids=["ended", "none saved", "keychain refused"],
+)
+def test_a_sign_in_that_ended_or_is_not_there_is_needed(
+    bench: Bench, end: datetime | Failure, shown: str | None
+) -> None:
+    bench.approve()
+    bench.broker.ends["notes"] = end
+    [notes] = bench.listed()
+    assert (notes.state, notes.sign_in_ends) == ("sign_in_needed", shown)
+
+
+def test_a_sign_in_s_end_is_read_once_and_held(bench: Bench) -> None:
+    bench.approve()
+    bench.listed()
+    bench.listed()
+    # With every end held, a list opens no broker, nor its web client.
+    assert (bench.broker.reads, bench.broker.opened) == (1, 1)
+    bench.got()
+    assert bench.broker.reads == 1
+    bench.parts.ends.forget("notes")
+    bench.listed()
+    assert bench.broker.reads == 2
+
+
+def test_a_failed_read_of_a_sign_in_is_not_held(bench: Bench) -> None:
+    bench.broker.ends["notes"] = Failure(
+        kind="unavailable", effect="none", message="locked", source="t"
+    )
+    bench.listed()
+    bench.listed()
+    assert bench.broker.reads == 2
+
+
+def test_a_file_not_named_as_a_server_is_not_listed(bench: Bench) -> None:
+    (bench.review.own / "connectors" / "Not-A-Name.toml").write_text(HTTP_FILE)
+    assert [each.server for each in bench.listed()] == ["notes"]
+
+
+def test_get_names_each_row_with_its_mapping_and_the_server_s_words(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    got = bench.got()
+    assert got.connector == bench.listed()[0]
+    first, second = got.tools
+    assert _plain(first) == {
+        "name": "notes__list_notes",
+        "server_tool": "list_notes",
+        "action_class": "read",
+        "seen_by_others": False,
+        "can_undo": False,
+        "on": True,
+        "change": "same",
+        "allows": "With it on, a run may call notes__list_notes: a read, not seen"
+        " by others; nothing puts it back.",
+        "description": TOOLS["list_notes"]["description"],
+        "approved_description": None,
+    }
+    assert (second.server_tool, second.can_undo, second.action_class) == (
+        "create_note",
+        True,
+        "compensable",
+    )
+    assert second.allows is not None
+    assert second.allows.text.endswith("your file gives a way to put it back.")
+    assert first.allows is not None
+    assert (first.allows.source, first.description.source) == ("harness", "outside")
+
+
+def test_with_no_copy_every_row_is_new(bench: Bench) -> None:
+    assert bench.changes() == {
+        "notes__list_notes": "new",
+        "notes__add_note": "new",
+    }
+
+
+def test_a_row_added_since_the_copy_is_new_and_an_edited_one_changed(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    edited = HTTP_FILE.replace('class = "read"', 'class = "irreversible"')
+    added = (
+        '\n[[tool]]\nname = "list_again"\nserver_tool = "list_notes"\n'
+        'class = "read"\nseen_by_others = false\n'
+    )
+    bench.review.write(edited + added)
+    assert bench.changes() == {
+        "notes__list_notes": "changed",
+        "notes__add_note": "same",
+        "notes__list_again": "new",
+    }
+
+
+def test_a_tool_the_server_defines_otherwise_is_changed(bench: Bench) -> None:
+    bench.approve()
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+    got = bench.got()
+    assert {tool.name: tool.change for tool in got.tools} == {
+        "notes__list_notes": "changed",
+        "notes__add_note": "same",
+    }
+    first = got.tools[0]
+    assert first.description.text == "Lists every note, now."
+    assert first.approved_description is not None
+    assert first.approved_description.text == TOOLS["list_notes"]["description"]
+
+
+def test_a_tool_or_its_undo_no_longer_offered_is_gone(bench: Bench) -> None:
+    bench.approve()
+    bench.review.server.tools = [TOOLS["list_notes"], TOOLS["create_note"]]
+    assert bench.changes() == {
+        "notes__list_notes": "same",
+        "notes__add_note": "gone",
+    }
+
+
+def test_a_tool_switched_off_is_shown_off(bench: Bench) -> None:
+    bench.approve()
+    write_switched_off(str(bench.review.store), "notes", ["notes__add_note"])
+    assert [tool.on for tool in bench.got().tools] == [True, False]
+
+
+def test_the_hash_moves_with_the_file_the_definitions_and_the_switches(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    first = bench.listed()[0].tools_hash
+    # A get that reads the same definitions keeps the hash.
+    assert bench.got().connector.tools_hash == first
+    write_switched_off(str(bench.review.store), "notes", ["notes__add_note"])
+    switched = bench.listed()[0].tools_hash
+    assert switched != first
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+    # The list gives the hash of what was last read, so both agree.
+    read = bench.got().connector.tools_hash
+    assert read != switched
+    assert bench.listed()[0].tools_hash == read
+    bench.review.write(HTTP_FILE + "\n")
+    assert bench.listed()[0].tools_hash != read
+
+
+def test_what_a_get_read_is_kept_until_the_next_read(bench: Bench) -> None:
+    bench.approve()
+    bench.got()
+    kept = bench.parts.live["notes"]
+    assert kept.revision == MODERN
+    assert dict(kept.definitions) == {
+        name: TOOLS[name] for name in ("create_note", "delete_note", "list_notes")
+    }
+    bench.review.refusal = Failure(
+        kind="unavailable", effect="none", message="no answer", source="t"
+    )
+    assert bench.got().connector.state == "down"
+    assert "notes" not in bench.parts.live
+
+
+def test_a_server_that_does_not_list_is_down_and_told_against_the_copy(
+    bench: Bench,
+) -> None:
+    bench.approve()
+    bench.review.refusal = Failure(
+        kind="unavailable", effect="none", message="no answer", source="t"
+    )
+    got = bench.got()
+    assert got.connector.state == "down"
+    assert got.connector.tools_hash == bench.listed()[0].tools_hash
+    assert {tool.change for tool in got.tools} == {"same"}
+
+
+def test_a_server_that_asks_for_a_sign_in_needs_one(bench: Bench) -> None:
+    bench.approve()
+    bench.review.server.token = "made-up-token-2"
+    assert bench.got().connector.state == "sign_in_needed"
+
+
+def test_a_server_listing_a_tool_twice_is_down(bench: Bench) -> None:
+    bench.approve()
+    bench.review.server.tools = [*TOOLS.values(), TOOLS["list_notes"]]
+    assert bench.got().connector.state == "down"
+
+
+@pytest.mark.parametrize("server", ["mail", "Not-A-Name"])
+def test_get_of_no_such_server_is_refused(bench: Bench, server: str) -> None:
+    found = bench.get(server)
+    assert isinstance(found, Refusal)
+    assert found.reason == "no_such"
+
+
+def test_a_file_that_does_not_read_gets_no_tools(bench: Bench) -> None:
+    bench.approve()
+    bench.review.write("v = 2\n")
+    got = bench.got()
+    assert (got.connector.state, got.connector.tools, got.tools) == (
+        "held_back",
+        0,
+        (),
+    )
+
+
+def test_the_hash_covers_the_file_s_bytes(bench: Bench) -> None:
+    bench.approve()
+    before = bench.listed()[0].tools_hash
+    bench.review.write(HTTP_FILE.replace("Made-up.", "Made-up again."))
+    assert bench.listed()[0].tools_hash != before
+
+
+def _plain(tool: ConnectorTool) -> dict[str, object]:
+    return {
+        "name": tool.name,
+        "server_tool": tool.server_tool,
+        "action_class": tool.action_class,
+        "seen_by_others": tool.seen_by_others,
+        "can_undo": tool.can_undo,
+        "on": tool.on,
+        "change": tool.change,
+        "allows": None if tool.allows is None else tool.allows.text,
+        "description": tool.description.text,
+        "approved_description": None
+        if tool.approved_description is None
+        else tool.approved_description.text,
+    }

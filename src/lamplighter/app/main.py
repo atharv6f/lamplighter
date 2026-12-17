@@ -248,6 +248,7 @@ from lamplighter.app.link import (
     WireSources,
     wired,
 )
+from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
@@ -877,6 +878,25 @@ def review_parts(parts: ConnectorParts) -> ReviewParts:
     )
 
 
+def connector_sources(
+    config: Config, secrets: SecretStore, on_secret: Callable[[Secret], None]
+) -> ConnectorSources:
+    """Build what the owner link's connector calls read through.
+
+    Each read gets a broker of the folder as it is then, on a web client of
+    its own that is closed after, as a command's is.
+    """
+
+    @contextlib.asynccontextmanager
+    async def brokers() -> AsyncGenerator[OAuthBroker]:
+        async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
+            yield connector_broker(config, http, secrets, on_secret)
+
+    # A listing's refusal is in the answer, so a link says nothing.
+    link_for = connector_link_for(config, lambda server, text: None)
+    return ConnectorSources(brokers, link_for, connector_limits(config))
+
+
 def connector_limits(config: Config) -> FileLimits:
     """Give the limits a mapping file is read under, from the settings."""
     return FileLimits(
@@ -1307,7 +1327,9 @@ def _service(
         config_readers(browsers),
     )
     loop = loop_built(settings, config, clock, secrets)
-    wiring = LinkWiring(settings, WIRES, OwnParts([loop, SiteSecrets(secrets)]))
+    connectors = connector_sources(config, secrets, redaction.add)
+    own = OwnParts([loop, SiteSecrets(secrets), connectors])
+    wiring = LinkWiring(settings, WIRES, own)
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)
@@ -3359,7 +3381,10 @@ async def _read_until_closed(
     # whether each site's sign-in is kept, as the service does.
     keychain = KeychainSecrets()
     loop = loop_built(settings, config, clock, keychain)
-    built = OwnParts([loop, SiteSecrets(keychain)])
+    # It reads the connectors as the service does, and lists a server's
+    # tools when asked. A sign-in it reads is never logged.
+    connectors = connector_sources(config, keychain, lambda secret: None)
+    built = OwnParts([loop, SiteSecrets(keychain), connectors])
     sources = WireSources(
         config, settings, folder, clock, revision, stores, None, built
     )

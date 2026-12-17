@@ -11,6 +11,7 @@ from lamplighter.app.link import (
     candidate_moves,
     candidate_try,
     candidates,
+    connectors,
     delivery,
     improvement,
     link,
@@ -29,6 +30,7 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
     **candidates.READS,
+    **connectors.READS,
     **improvement.READS,
     **link.READS,
     **notices.READS,
