@@ -207,6 +207,7 @@ from lamplighter.ports.job_ledger import (
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
+    RowsQuery,
     check_move,
     check_tick_rows,
 )
@@ -699,6 +700,7 @@ __all__ = [
     "JobsFile",
     "OccurrenceMode",
     "JobSkip",
+    "RowsQuery",
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
