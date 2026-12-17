@@ -11,9 +11,11 @@ class HeldSecrets:
     """The model key, the bot's token and the heartbeat's URL, as they are now.
 
     Each holds None when the Keychain had none at the start. A new value
-    put in one is taken up where it is read: `key` at each build of a
-    config's models, `bot_token` when the Telegram channel starts, and
-    `ping_url` only at the service's start, when the heartbeat ping is made.
+    put in one is taken up where it is read: `key` at each model request,
+    `ping_url` at each heartbeat ping, and `bot_token` when the Telegram
+    channel starts. A hosted model or the ping that was off at the start,
+    as its secret was missing, stays off until a config change or restart.
+    A value put must have passed the same form checks as one read at start.
     """
 
     key: Held[Secret | None]
