@@ -18,6 +18,9 @@ import Observation
     /// "New chat" pressed on the home page. A page that must start afresh
     /// when the owner picks it again is drawn anew when this changes.
     public private(set) var moves = 0
+    /// The start of another kind the home page opens with, by its area's
+    /// name, until the home page takes it.
+    @ObservationIgnored private var homeStart: String?
 
     /// A shell at its top route.
     public init(top: Route = .home) {
@@ -38,22 +41,39 @@ import Observation
     /// opened before.
     public func openTop(_ route: Route) {
         trail = [route]
-        leftADeletedChat = false
-        moves += 1
+        moved()
+    }
+
+    /// Shows the home page as a top route with a start of another kind
+    /// already chosen in its composer, as "New skill" on Skills does.
+    public func openHome(choosing start: String) {
+        openTop(.home)
+        homeStart = start
     }
 
     /// Opens a page from the one shown, so "Back" comes back to it.
     public func open(_ route: Route) {
         trail.append(route)
-        leftADeletedChat = false
-        moves += 1
+        moved()
     }
 
     /// Goes back to the page this one was opened from.
     public func back() {
         guard canGoBack else { return }
         trail.removeLast()
+        moved()
+    }
+
+    /// The start the home page was opened with, given once: the home page
+    /// drawn after the next move starts plain.
+    func takeHomeStart() -> String? {
+        defer { homeStart = nil }
+        return homeStart
+    }
+
+    private func moved() {
         leftADeletedChat = false
+        homeStart = nil
         moves += 1
     }
 
@@ -63,8 +83,8 @@ import Observation
     public func sessionDeleted(_ session: SessionId) {
         guard trail.contains(where: { $0.session == session }) else { return }
         trail = [.home]
+        moved()
         leftADeletedChat = true
-        moves += 1
     }
 }
 
@@ -77,5 +97,12 @@ extension Route {
             session
         default: nil
         }
+    }
+
+    /// Whether the route is one of the set-up pages, which the window draws
+    /// whole, with no side menu or bands.
+    public var isSetUpPage: Bool {
+        if case .setUp = self { return true }
+        return false
     }
 }

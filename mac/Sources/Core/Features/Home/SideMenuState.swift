@@ -250,8 +250,10 @@ private func sideRow(of route: Route) -> SideRow? {
 /// The place a route's page belongs to.
 private func sidePlace(of route: RouteName) -> SidePlace? {
     switch route {
-    case .activity, .activityMissed, .questionHistory, .audit: .activity
-    case .jobs, .jobsDay, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
+    // The day by the hour opens from the board's Up next, so it is
+    // Activity's, though it reads the jobs.
+    case .activity, .activityMissed, .questionHistory, .audit, .jobsDay: .activity
+    case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact, .memoryTest: .memory
     case .skills, .skill, .newSkill, .candidate, .improvement, .configs, .experiments: .skills
     case .connections, .connector, .sites, .repos, .repoForm, .copies, .copyChanges: .connections
