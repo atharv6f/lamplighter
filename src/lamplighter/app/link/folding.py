@@ -76,6 +76,22 @@ async def built_fold(
     The two are read together in `pos` order, and the event at `before`
     and every one after it are left out.
     """
+    read = await session_events(log, outside, session_id, before)
+    if isinstance(read, Failure):
+        return read
+    state, events = read
+    for event in events:
+        state = fold(state, event).fold
+    return state
+
+
+async def session_events(
+    log: EventLog, outside: OutsideLookup, session_id: str, before: int
+) -> tuple[SessionFold, tuple[Event, ...]] | Failure:
+    """Give a session's fold before any event, and its events before `before`.
+
+    The events are its own and its side log's, together in `pos` order.
+    """
     own = await log.read(session_id, 0)
     if isinstance(own, Failure):
         return own
@@ -85,12 +101,9 @@ async def built_fold(
     found = await outside(session_id, own)
     if isinstance(found, Failure):
         return found
-    state = new_fold(session_id, found)
-    for event in heapq.merge(own, side, key=lambda event: event.pos):
-        if event.pos >= before:
-            break
-        state = fold(state, event).fold
-    return state
+    merged = heapq.merge(own, side, key=lambda event: event.pos)
+    events = tuple(event for event in merged if event.pos < before)
+    return new_fold(session_id, found), events
 
 
 def _starts(state: SessionFold, event: Event) -> bool:

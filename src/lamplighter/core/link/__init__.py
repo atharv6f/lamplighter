@@ -46,6 +46,13 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
+from lamplighter.core.link.timeline import (
+    Timeline,
+    page_around,
+    page_before,
+    runs_of,
+    timeline_of,
+)
 
 __all__ = [
     "ENDED_SHOWN",
@@ -63,6 +70,7 @@ __all__ = [
     "ServiceNow",
     "SessionFold",
     "StateFacts",
+    "Timeline",
     "as_sent",
     "attention_mark",
     "attention_of",
@@ -81,12 +89,16 @@ __all__ = [
     "operations_listed",
     "operations_mark",
     "outside_of",
+    "page_around",
+    "page_before",
     "question_as_sent",
     "question_entry",
     "request_hash",
+    "runs_of",
     "session_as_sent",
     "session_state",
     "status_record",
+    "timeline_of",
     "waiting_as_sent",
     "waiting_message",
     "waiting_session",
