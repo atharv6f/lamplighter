@@ -6,11 +6,24 @@ every built handler, in safe mode too, find them.
 """
 
 from collections.abc import Callable
+from zoneinfo import ZoneInfo
 
 from lamplighter.app.link import OwnParts
+from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.core.day_tally import DailyCaps
 from tests.loop_kit import Loop
+from tests.run_history import MAX_RECORD_BYTES
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = ()
+
+def _chat_parts(loop: Loop) -> ChatParts:
+    # No lane runs on the tests' link, so there is none to wake.
+    caps = DailyCaps(loop.log, loop.clock, 5.0, 10, lambda: ZoneInfo("UTC"))
+    return ChatParts(
+        wake_lanes=lambda: None, day=caps, max_record_bytes=MAX_RECORD_BYTES
+    )
+
+
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (_chat_parts,)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

@@ -1,19 +1,14 @@
 """You send a message to a session through the link: one inbox row on `mac`."""
 
-from collections.abc import Mapping
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
-from lamplighter.app.link import ActRow, ActRunner, Plan
-from lamplighter.app.link.context import LinkContext
-from lamplighter.app.link.sessions import (
-    CAP_REACHED,
-    LOCAL_MODEL_DOWN,
-    after_send,
-    plan_send,
-)
+from lamplighter.app.link import ActRunner
+from lamplighter.app.link.sessions import ACTS, CAP_REACHED, LOCAL_MODEL_DOWN
+from lamplighter.app.link.wire_sessions import wire_sessions
 from lamplighter.core.deleted_session import deleted_event
 from lamplighter.core.event_types import RUN_STARTED, SESSION_STARTED
 from lamplighter.ports import Failure, Inbound, inbound_event_id, service_session_id
@@ -30,22 +25,6 @@ def bench(tmp_path: Path) -> ChatBench:
     return chat_bench(tmp_path)
 
 
-def _rows(bench: ChatBench) -> Mapping[str, ActRow]:
-    parts = bench.parts
-
-    async def handler(
-        context: LinkContext, params: Any, client: str
-    ) -> Plan | Refusal | Failure:
-        return await plan_send(context, parts, params)
-
-    async def after(
-        context: LinkContext, params: Any, answer: JsonObject
-    ) -> JsonObject:
-        return await after_send(context, parts, answer)
-
-    return {"session.send": ActRow(handler=handler, after_save=after)}
-
-
 def _send(
     bench: ChatBench,
     text: str = "Tidy the made-up notes.",
@@ -57,7 +36,7 @@ def _send(
     params = SessionSendParams(
         session=session, text=text, skill=skill, request_id=request_id
     )
-    used = runner or bench.runner(_rows(bench))
+    used = runner or bench.runner(ACTS)
     return run(used.run("session.send", params, CLIENT))
 
 
@@ -118,7 +97,7 @@ def test_a_repeat_saves_nothing_more_and_gives_the_first_result(
     bench: ChatBench,
 ) -> None:
     bench.started(CHAT)
-    runner = bench.runner(_rows(bench))
+    runner = bench.runner(ACTS)
     first = _answer(_send(bench, runner=runner))
     again = _answer(_send(bench, runner=runner))
     assert again["message"] == first["message"]
@@ -128,7 +107,7 @@ def test_a_repeat_saves_nothing_more_and_gives_the_first_result(
 def test_a_message_to_a_session_whose_first_message_waits_joins_it(
     bench: ChatBench,
 ) -> None:
-    runner = bench.runner(_rows(bench))
+    runner = bench.runner(ACTS)
     bench.started(CHAT)
     _send(bench, request_id="req-1", runner=runner)
     _send(bench, text="And the made-up list.", request_id="req-2", runner=runner)
@@ -236,7 +215,7 @@ def test_a_repeat_of_a_message_saved_at_the_cap_gets_the_same_refusal(
 ) -> None:
     bench.started(CHAT)
     bench.day.micro_dollars = 5_000_000
-    runner = bench.runner(_rows(bench))
+    runner = bench.runner(ACTS)
     _refused(_send(bench, runner=runner), "cap_reached")
     bench.day.micro_dollars = 0
     assert _refused(_send(bench, runner=runner), "cap_reached").effect == "done"
@@ -260,3 +239,37 @@ def test_a_session_that_is_not_private_does_not_need_the_local_model(
     bench.started(CHAT)
     bench.service.local_model_up = False
     assert _answer(_send(bench))["kept"] is False
+
+
+def test_a_message_saved_at_the_cap_still_wakes_the_lanes_and_the_watches(
+    bench: ChatBench,
+) -> None:
+    # The row waits all the same, and the lane ends the run it starts.
+    bench.started(CHAT)
+    bench.day.micro_dollars = 5_000_000
+    _refused(_send(bench), "cap_reached")
+    assert bench.service.woken == ["lanes"]
+    assert bench.hub.waiting_told == 1
+
+
+def test_with_no_model_on_this_mac_a_private_session_is_told_it_is_down(
+    bench: ChatBench,
+) -> None:
+    bench.started(CHAT)
+    _private_run(bench)
+    bench.service.local_model_up = None
+    assert _refused(_send(bench), "local_model_down").effect == "done"
+
+
+def test_one_answering_model_on_this_mac_of_two_is_enough(bench: ChatBench) -> None:
+    bench.started(CHAT)
+    _private_run(bench)
+    bench.service.second_local_model = True
+    bench.service.local_model_up = False
+    assert _answer(_send(bench))["kept"] is False
+
+
+def test_the_reader_wires_no_parts_for_a_message(tmp_path: Path) -> None:
+    # The reader serves reads alone, so `session.send` is not offered there.
+    sources = cast(Any, SimpleNamespace(service=None))
+    assert wire_sessions(sources) is None

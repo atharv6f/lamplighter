@@ -34,6 +34,7 @@ ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
     **modes.ACTS,
     **operations.ACTS,
+    **sessions.ACTS,
     **settings.ACTS,
 }
 

@@ -8,7 +8,7 @@ transaction, and the handler reads what the act saved.
 import asyncio
 import sqlite3
 from collections.abc import Coroutine, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,7 @@ from lamplighter.app.link import (
     Feed,
     FeedParts,
     LinkContext,
+    OwnParts,
     RunnerParts,
     SignalHub,
 )
@@ -34,14 +35,21 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.core import JobSessions, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
-from lamplighter.core.link import LEVELS, Challenges, Outside, ServiceNow
+from lamplighter.core.link import (
+    LEVELS,
+    Challenges,
+    Outside,
+    ServiceNow,
+    status_record,
+)
 from lamplighter.ports import Event, Failure, NewEvent, utc_text
 from lamplighter.ports.json_value import JsonObject, JsonValue
-from lamplighter.ports.owner_records import Status
+from lamplighter.ports.owner_records import Program, Status
 from tests.fake_clock import FakeClock
 from tests.link.feeds import StillClock
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
+from tests.link.test_status_record import FACTS
 from tests.sqlite.helpers import opened
 
 LIMIT = 200_000
@@ -73,8 +81,22 @@ class MadeUpService:
     """What the service holds now, as a test sets it."""
 
     safe: bool = False
-    local_model_up: bool = True
+    # Whether the model on this Mac answers, or None when there is none.
+    local_model_up: bool | None = True
+    # A second model on this Mac, which answers.
+    second_local_model: bool = False
     woken: list[str] = field(default_factory=list[str])
+
+    async def status(self) -> Status | Failure:
+        """Give a status whose watch says whether each model on this Mac answers."""
+        # Phoenix answers: only a model on this Mac counts.
+        programs = [Program(name="Phoenix")]
+        if self.local_model_up is not None:
+            down = None if self.local_model_up else _DOWN
+            programs.append(Program(name="Local model first", down_since=down))
+        if self.second_local_model:
+            programs.append(Program(name="Local model second"))
+        return replace(SERVING, programs=tuple(programs))
 
 
 class CountingHub(SignalHub):
@@ -91,8 +113,9 @@ class CountingHub(SignalHub):
         super().waiting_changed()
 
 
-async def _no_status() -> Status | Failure:
-    raise AssertionError("the chat's acts read no status")
+_DOWN = "2026-11-26T07:00:00.000Z"
+# A status of a service that serves, which a test changes in part.
+SERVING = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
 
 
 @dataclass
@@ -200,9 +223,14 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         ),
         0,
     )
+    parts = ChatParts(
+        wake_lanes=lambda: service.woken.append("lanes"),
+        day=day,
+        max_record_bytes=LIMIT,
+    )
     context = LinkContext(
         log=log,
-        status=_no_status,
+        status=service.status,
         inbox=inbox,
         feed=feed,
         signals=hub,
@@ -212,12 +240,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         clock=clock,
         settings=settings_parts(),
         operations=no_long_work(hub),
-    )
-    parts = ChatParts(
-        wake_lanes=lambda: service.woken.append("lanes"),
-        day=day,
-        local_model_up=lambda: service.local_model_up,
-        max_record_bytes=LIMIT,
+        own=OwnParts([parts]),
     )
     acts = SqliteActStore(connection, clock, LIMIT)
     return ChatBench(

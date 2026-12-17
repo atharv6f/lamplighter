@@ -8,7 +8,7 @@ the row as they take a message typed at the terminal.
 
 from collections.abc import Mapping
 
-from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
+from lamplighter.app.link.act_runner import ActRow, Plan, Saved, SavedRefusal
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.folding import built_fold, session_events
@@ -58,6 +58,9 @@ LOCAL_MODEL_DOWN = (
     " model is not answering. Your message is saved, and the run it starts ends"
     " at once with nothing sent off this Mac. Run it again once the model answers."
 )
+# The start of the name the service's watch gives each model on this Mac:
+# "Local model", or "Local model <name>" when there is more than one.
+LOCAL_MODEL_PROGRAM = "Local model"
 # The sessions you do not talk to: the service's own, which holds its
 # notices, and a helper, which only its parent's run talks to.
 _NOT_YOURS = {
@@ -66,8 +69,8 @@ _NOT_YOURS = {
 }
 
 
-async def plan_send(
-    context: LinkContext, parts: ChatParts, params: records.SessionSendParams
+async def session_send(
+    context: LinkContext, params: records.SessionSendParams, client: str
 ) -> Plan | Refusal | Failure:
     """Plan the save of your message in a session, as an inbox row on `mac`.
 
@@ -78,6 +81,8 @@ async def plan_send(
     on this Mac down, the message is saved and the answer says so. In safe
     mode it is saved and kept, and nothing is refused for what holds now.
     """
+    del client
+    parts = context.own.get(ChatParts)
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
@@ -111,10 +116,15 @@ async def plan_send(
 
 
 async def after_send(
-    context: LinkContext, parts: ChatParts, answer: JsonObject
+    context: LinkContext, params: records.SessionSendParams, answer: JsonObject
 ) -> JsonObject:
-    """Wake the lanes for the saved row, and tell the watches a message waits."""
-    parts.wake_lanes()
+    """Wake the lanes for the saved row, and tell the watches a message waits.
+
+    It runs after a message saved at the cap too: the row waits all the
+    same, and the lane ends its run.
+    """
+    del params
+    context.own.get(ChatParts).wake_lanes()
     context.signals.waiting_changed()
     return answer
 
@@ -170,8 +180,12 @@ async def _why_it_ends(
     # Why the run the message goes to would end at once, or None. The
     # watch's last answer is read, so the act lock never waits on a
     # program that does not answer.
-    if session.private and not parts.local_model_up():
-        return refusal("local_model_down", LOCAL_MODEL_DOWN)
+    if session.private:
+        up = await _local_model_up(context)
+        if isinstance(up, Failure):
+            return up
+        if not up:
+            return refusal("local_model_down", LOCAL_MODEL_DOWN)
     used = await parts.day.used()
     if isinstance(used, Failure):
         return used
@@ -186,6 +200,19 @@ async def _why_it_ends(
     if isinstance(opens, Failure):
         return opens
     return refusal("cap_reached", CAP_REACHED) if opens else None
+
+
+async def _local_model_up(context: LinkContext) -> bool | Failure:
+    # Whether a model on this Mac answers, by the service's own watch of
+    # the programs beside it, as the status shows you. With none set up,
+    # none answers.
+    status = await context.status()
+    if isinstance(status, Failure):
+        return status
+    return any(
+        program.name.startswith(LOCAL_MODEL_PROGRAM) and program.down_since is None
+        for program in status.programs
+    )
 
 
 async def _starts_run(
@@ -325,4 +352,8 @@ READS: Mapping[str, ReadHandler] = {
     "session.get": session_get,
     "session.timeline": session_timeline,
     "session.waiting": session_waiting,
+}
+
+ACTS: Mapping[str, ActRow] = {
+    "session.send": ActRow(handler=session_send, after_save=after_send),
 }
