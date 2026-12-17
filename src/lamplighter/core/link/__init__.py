@@ -31,6 +31,19 @@ from lamplighter.core.link.copies import (
     unread_copies_mark,
 )
 from lamplighter.core.link.day_cap import cap_ends_its_run
+from lamplighter.core.link.fact_record import (
+    FORGOTTEN_IN_APP,
+    MOST_LOOK_AGAIN,
+    SHOWN_FIRST,
+    after_cursor,
+    cursor_of,
+    fact_of,
+    held_fact_entry,
+    listed_in_order,
+    look_again,
+    memory_mark,
+)
+from lamplighter.core.link.fact_uses import MOST_USES, FactUses, FactUseTally
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import marked, marked_up_to_limit
@@ -72,6 +85,19 @@ __all__ = [
     "copy_of",
     "sessions_by_copy",
     "unread_copies_mark",
+    "FORGOTTEN_IN_APP",
+    "MOST_LOOK_AGAIN",
+    "MOST_USES",
+    "SHOWN_FIRST",
+    "FactUseTally",
+    "FactUses",
+    "after_cursor",
+    "cursor_of",
+    "fact_of",
+    "held_fact_entry",
+    "listed_in_order",
+    "look_again",
+    "memory_mark",
     "ENDED_SHOWN",
     "LEVELS",
     "SIDE_LOG_TYPES",
