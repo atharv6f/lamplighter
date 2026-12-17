@@ -11,7 +11,13 @@ from lamplighter.core.link import status_record
 from lamplighter.ports import Failure, NewEvent
 from lamplighter.ports import owner_records as records
 from tests.fake_clock import FakeClock
-from tests.link.signal_samples import hearing, made_waiting
+from tests.link.signal_samples import (
+    hearing,
+    made_waiting,
+    no_marks,
+    no_operation,
+    no_running_work,
+)
 from tests.link.test_status_record import FACTS
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
@@ -67,10 +73,18 @@ def test_a_message_the_inbox_takes_is_told_to_the_signal_hub(short_tmp: Path) ->
 
     async def scene() -> None:
         hub = stores.signals
-        parts = SignalParts(status=status, waiting=now_waiting, ahead=dict)
+        parts = SignalParts(
+            status=status,
+            waiting=now_waiting,
+            ahead=dict,
+            collections=(),
+            marks=no_marks,
+            running=no_running_work,
+            operation=no_operation,
+        )
         running = asyncio.ensure_future(hub.run(parts))
         try:
-            hub.join(hearing(heard), STATUS, ())
+            hub.join(hearing(heard), STATUS, (), {})
             for _ in range(20):
                 await asyncio.sleep(0)
             assert heard == []

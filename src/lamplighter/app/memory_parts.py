@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import TextIO
 
+from lamplighter.app.memory_writes import FactWrites, record_line
 from lamplighter.core import escaped, source_lines, typed_answer
 from lamplighter.ports import (
     Clock,
@@ -98,23 +99,18 @@ def record_change(
     command: str,
 ) -> bool:
     """Add the line for one change to `changes.jsonl`, and say whether it was added."""
-    line: JsonObject = {
-        "v": 1,
-        "at": parts.now(),
-        "id": after.id,
-        "from": was,
-        "to": after.status,
-        "by": "you",
-        "reason": reason,
-        "command": command,
-    }
-    recorded = parts.record(line)
+    recorded = record_line(fact_writes(parts), was, after, reason, parts.now(), command)
     if isinstance(recorded, Failure):
         parts.warn(
             f"The change to {after.id} was made but not recorded: {recorded.message}"
         )
         return False
     return True
+
+
+def fact_writes(parts: MemoryParts) -> FactWrites:
+    """Give the parts the writes shared with the owner link work on."""
+    return FactWrites(parts.store, parts.record, parts.looks_secret)
 
 
 async def shown_lines(

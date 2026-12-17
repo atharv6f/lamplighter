@@ -54,6 +54,11 @@ SELECT last.session_id, last.seq, last.at, mark.type
  ORDER BY last.session_id
 """
 
+# The index `events_run` holds exactly these rows, so this reads one row.
+_SESSION_OF_RUN = (
+    "SELECT session_id FROM events WHERE type = 'run_started' AND run_id = ?"
+)
+
 
 class SqliteEventLog:
     """Keeps events in the store's events table. Satisfies EventLog.
@@ -167,6 +172,19 @@ class SqliteEventLog:
     async def head(self) -> int | Failure:
         """Give the newest position given out so far, or 0."""
         return read(self._connection, _SOURCE, head_pos)
+
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        """Give the session a run started in, or None for a run never saved."""
+        row = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                _SESSION_OF_RUN, (run_id,)
+            ).fetchone(),
+        )
+        if isinstance(row, Failure) or row is None:
+            return row
+        return row[0]
 
     def _events(self, rows: list[Any]) -> tuple[Event, ...] | Failure:
         events: list[Event] = []
