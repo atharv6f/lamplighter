@@ -132,7 +132,7 @@ def usage_on(loop: Loop) -> UsageParts:
 def privacy_on(loop: Loop) -> PrivacyParts:
     """Give the privacy parts for the tests' link, with no job of its own."""
     del loop
-    return PrivacyParts(jobs=InMemoryJobLedger())
+    return PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None)
 
 
 def models_on(loop: Loop) -> ModelsParts:
@@ -244,7 +244,7 @@ def version_link(
                 stores,
                 models or models_running(),
                 usage_parts(log, stores),
-                PrivacyParts(jobs=InMemoryJobLedger()),
+                PrivacyParts(jobs=InMemoryJobLedger(), alive_now=lambda: None),
             ]
         ),
     )

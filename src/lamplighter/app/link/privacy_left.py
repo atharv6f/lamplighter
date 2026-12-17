@@ -1,6 +1,7 @@
 """The call `privacy.left`: what left this Mac in a period, newest first, by pages.
 
-The account is read from the whole log and the outbox at each call:
+The account is read from the whole log and the outbox at each call, with
+the heartbeat pings counted from the starts the log saved:
 nothing keeps it apart from them, so it can never disagree with them. A
 period is from its start up to, not including, its end, so two periods
 side by side count nothing twice. The cursor is the key of the last entry
@@ -9,11 +10,13 @@ come.
 """
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
-from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.outward_left import Left, outward_left
 from lamplighter.app.link.phone_left import phone_left
+from lamplighter.app.link.pings_left import pings_left
+from lamplighter.app.link.wire_privacy import PrivacyParts
 from lamplighter.ports import Event, EventLog, Failure, is_time_text
 from lamplighter.ports.owner_link import PAGE, Refusal, refusal
 from lamplighter.ports.owner_records import PrivacyLeftParams, PrivacyLeftReturns
@@ -40,8 +43,13 @@ async def privacy_left(
     sent = await context.outbox.sent_between(params.from_, params.to)
     if isinstance(sent, Failure):
         return sent
-    found = _in_period((*outward_left(events), *phone_left(sent)), params)
-    sums = Counter(left.entry.outward_kind for left in found)
+    alive_now = context.own.get(PrivacyParts).alive_now()
+    pings = pings_left(events, params.from_, params.to, alive_now)
+    found = _in_period((*outward_left(events), *phone_left(sent), *pings), params)
+    sums: Counter[str] = Counter()
+    for left in found:
+        # A heartbeat entry stands for each ping it counts.
+        sums[left.entry.outward_kind] += left.entry.count
     later = [left for left in found if before is None or left.key < before]
     page = later[:limit]
     more = len(later) > limit
@@ -100,3 +108,6 @@ def _in_period(lefts: Iterable[Left], params: PrivacyLeftParams) -> list[Left]:
         and (kinds is None or left.entry.outward_kind in kinds)
     ]
     return sorted(found, key=lambda left: left.key, reverse=True)
+
+
+READS: Mapping[str, ReadHandler] = {"privacy.left": privacy_left}

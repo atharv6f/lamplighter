@@ -224,6 +224,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "workspace_saved",
         "workspace_marked",
         "outward_held",
+        "pings_began",
         "wake_checked",
         "session_named",
         "session_moved",

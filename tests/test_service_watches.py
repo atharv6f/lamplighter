@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 import logging
 from collections.abc import Callable, Coroutine
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -18,12 +18,13 @@ from lamplighter.adapters.telegram.channel import (
 )
 from lamplighter.app.config import Config
 from lamplighter.app.health_watch import DOWN_AFTER_TICKS, HealthWatch
+from lamplighter.app.heartbeat_file import write_heartbeat
 from lamplighter.app.heartbeat_watch import LOG_EVERY_S, PING_EVERY_S, HeartbeatWatch
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.core import Health
-from lamplighter.ports import Failure
+from lamplighter.ports import Failure, service_session_id
 from tests.fake_clock import START, FakeClock
 from tests.fake_telling import FakeTelling
 from tests.saved_notices import notices_in
@@ -38,6 +39,7 @@ from tests.service_kit import (
 )
 from tests.test_heartbeat_ping import URL, made_up
 from tests.test_safe_mode import safe_start
+from tests.test_service_run_config import every_event
 
 # More refusals than ten minutes of polls, one each `TAKEN_WAIT_S`.
 TAKEN_TIMES = int(TAKEN_AFTER_S / TAKEN_WAIT_S) + 30
@@ -323,3 +325,41 @@ def test_a_program_down_is_saved_as_a_notice_and_copied_to_a_paired_phone(
         "Phoenix is not answering.",
     )
     assert (notice.needs_you, notice.to_phone) == (True, paired)
+
+
+def test_a_start_that_pings_saves_when_and_where_the_process_before_left_off(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: web.asked == [URL], "ping at its first tick")
+        stop_politely()
+        return await ended(running)
+
+    web, phoenix = Web(), Program()
+    made = watched(served(short_tmp), web, phoenix)
+    before = datetime(2026, 11, 25, 21, 0, tzinfo=UTC)
+    assert write_heartbeat(made.folder, before) is None
+    assert asyncio.run(scene(made)) == 0
+    began = [e for e in every_event(made.folder) if e.type == "pings_began"]
+    assert [e.payload for e in began] == [
+        {
+            "every_s": 300,
+            "to": "hc-ping.com",
+            "alive_before": "2026-11-25T21:00:00.000Z",
+        }
+    ]
+    assert began[0].session_id == service_session_id()
+
+
+def test_a_start_that_does_not_ping_saves_no_pings(short_tmp: Path) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    made = served(short_tmp)
+    assert asyncio.run(scene(made)) == 0
+    assert not any(e.type == "pings_began" for e in every_event(made.folder))

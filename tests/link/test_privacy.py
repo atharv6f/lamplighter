@@ -114,7 +114,7 @@ def test_a_job_s_hold_names_the_job_and_when_it_is_given_up(tmp_path: Path) -> N
     jobs = InMemoryJobLedger()
     assert asyncio.run(jobs.record_tick((job_row(),), {}, ())) is None
     link.context = dataclasses.replace(
-        link.context, own=OwnParts([PrivacyParts(jobs=jobs)])
+        link.context, own=OwnParts([PrivacyParts(jobs=jobs, alive_now=lambda: None)])
     )
     link.saved(held_session(JOB_SESSION).events)
     (work,) = read(link).held
@@ -137,7 +137,7 @@ def test_a_failed_read_of_the_jobs_is_given_back(tmp_path: Path) -> None:
         kind="unavailable", effect="none", message="made-up", source="test"
     )
     link.context = dataclasses.replace(
-        link.context, own=OwnParts([PrivacyParts(jobs=jobs)])
+        link.context, own=OwnParts([PrivacyParts(jobs=jobs, alive_now=lambda: None)])
     )
     link.saved(held_session("sess-held").events)
     found = asyncio.run(privacy_keep_here(link.context, PrivacyKeepHereParams()))

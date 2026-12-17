@@ -8,6 +8,8 @@ import httpx
 from lamplighter.ports import Failure, Secret
 
 PING_NAME = "heartbeat"
+# Where every ping goes: the one host a ping URL may name.
+PING_HOST = "hc-ping.com"
 PING_TIMEOUT_S = 10.0
 # One plain part after the host: the check's own key. The form with a
 # project's key and a slug is refused, since its secret is not its last part,

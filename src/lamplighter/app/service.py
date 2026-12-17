@@ -75,6 +75,7 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
+from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
@@ -661,6 +662,9 @@ class _Service:
         owner_link = await self._owner_link_service(safe)
         if isinstance(owner_link, Failure):
             return _store_failed(owner_link)
+        pings = await self._pings_noted()
+        if pings is not None and not safe:
+            return _store_failed(pings)
         if safe:
             await self._safe_mode_told(off_since)
         else:
@@ -976,6 +980,22 @@ class _Service:
         if channel == "terminal" and self._link is not None:
             return self._link.channel_of(session_id)
         return None
+
+    async def _pings_noted(self) -> Failure | None:
+        # Before the first tick, which pings and writes the heartbeat file
+        # again, so the file still says when the process before was last
+        # alive. Safe mode pings too, so it saves the record if the store
+        # lets it, and goes on if not.
+        if self._heartbeat is None:
+            return None
+        at = utc_text(self._parts.clock.now())
+        change = pings_began(at, last_alive(self._folder))
+        async with self._act_lock:
+            saved = await self._opened.acts.save(None, change)
+        if not isinstance(saved, Failure):
+            return None
+        _log.error("The start of the heartbeat pings was not saved: %s", saved.message)
+        return saved
 
     async def _start_told(self, off_since: datetime | None) -> Failure | None:
         # What a start out of safe mode tells: a long time off, and that
