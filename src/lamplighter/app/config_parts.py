@@ -1,0 +1,202 @@
+"""The parts in which two versions of how Lamplighter behaves differ.
+
+A part is one behaviour table of the settings, the instructions, one
+skill or one tool's description. Each part that differs is given twice:
+as the value the level of a change reads, and as the text you are shown.
+"""
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import cast
+
+from lamplighter.app.model_settings import read_model_behaviour
+from lamplighter.app.own_files import SKILL_FILE
+from lamplighter.core.link import Difference
+from lamplighter.core.link.levels_draft import (
+    INSTRUCTIONS,
+    SKILL,
+    TOOL_DESCRIPTION,
+)
+from lamplighter.ports import JsonObject, JsonValue, Surface
+
+# A difference of a settings table is named by the table, as the stored
+# record's file of it is named.
+SETTINGS_FIELD = "settings/"
+# Said by a challenge that puts a draft in use while a candidate is tried:
+# putting a draft in use by hand ends its rollout.
+ENDS_ROLLOUT = (
+    "This ends the rollout of the candidate being tried, and puts it out of use."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """One part that differs: what it is, its value on each side, and its text.
+
+    `field` names it as the level of a change does. `before` and `after`
+    are its values, None on the side that lacks it. `before_text` and
+    `after_text` are those values as you are shown them.
+    """
+
+    surface: Surface
+    target: str
+    field: str
+    before: JsonValue
+    after: JsonValue
+    before_text: str | None
+    after_text: str | None
+
+    def difference(self) -> Difference:
+        """Give the part as the level of a change reads it."""
+        return Difference(self.field, self.before, self.after)
+
+
+def parts_between(old: JsonObject | None, new: JsonObject) -> tuple[Part, ...]:
+    """Give each part in which the stored record `new` differs from `old`.
+
+    `old` is None before any version was put in use, so every part of
+    `new` is new. The instructions come first, then the settings tables,
+    the skills and the tool descriptions, each by name.
+    """
+    return (
+        *_text_parts(
+            "instructions", INSTRUCTIONS, _instructions(old), _instructions(new)
+        ),
+        *_settings_parts(old, new),
+        *_text_parts("skill", SKILL, _skills(old), _skills(new)),
+        *_text_parts("tool_description", TOOL_DESCRIPTION, _tools(old), _tools(new)),
+    )
+
+
+def part_line(part: Part) -> str:
+    """Say in one line what happens to one part that goes in use."""
+    what = _part_name(part)
+    if part.before is None:
+        return f"{what} is new."
+    if part.after is None:
+        return f"{what} is removed."
+    return f"{what} changes."
+
+
+def _part_name(part: Part) -> str:
+    match part.surface:
+        case "instructions":
+            return "Your instructions"
+        case "skill":
+            return f"The skill {part.target}"
+        case "tool_description":
+            return f"The description of the tool {part.target}"
+        case "settings":
+            return f"The settings table {part.target}"
+
+
+def models_on_this_mac(*records: JsonObject | None) -> list[JsonValue]:
+    """Give the names of the models that run on this Mac in every record given.
+
+    A record whose models cannot be read gives none, so its routes are
+    read as sending everything off this Mac.
+    """
+    found: set[str] | None = None
+    for record in records:
+        if record is None:
+            continue
+        here = _on_this_mac(record)
+        found = here if found is None else found & here
+    names: list[JsonValue] = [*sorted(found or set())]
+    return names
+
+
+def _on_this_mac(record: JsonObject) -> set[str]:
+    settings = cast(Mapping[str, JsonValue], record["settings"])
+    try:
+        entries = read_model_behaviour(settings.get("models"))
+    except ValueError:
+        return set()
+    return {entry.name for entry in entries if entry.profile.stays_on_mac}
+
+
+def _settings_parts(old: JsonObject | None, new: JsonObject) -> list[Part]:
+    before = _settings(old)
+    after = _settings(new)
+    parts: list[Part] = []
+    for table in sorted(before.keys() | after.keys()):
+        was, now = before.get(table), after.get(table)
+        if was == now:
+            continue
+        parts.append(
+            Part(
+                surface="settings",
+                target=table,
+                field=SETTINGS_FIELD + table,
+                before=was,
+                after=now,
+                before_text=_table_text(was),
+                after_text=_table_text(now),
+            )
+        )
+    return parts
+
+
+def _text_parts(
+    surface: Surface,
+    field: str,
+    before: Mapping[str, str],
+    after: Mapping[str, str],
+) -> list[Part]:
+    return [
+        Part(
+            surface=surface,
+            target=name,
+            field=field,
+            before=before.get(name),
+            after=after.get(name),
+            before_text=before.get(name),
+            after_text=after.get(name),
+        )
+        for name in sorted(before.keys() | after.keys())
+        if before.get(name) != after.get(name)
+    ]
+
+
+def _settings(record: JsonObject | None) -> Mapping[str, JsonValue]:
+    if record is None:
+        return {}
+    return cast(Mapping[str, JsonValue], record["settings"])
+
+
+def _instructions(record: JsonObject | None) -> dict[str, str]:
+    # Named by the file it is read from, as a stored record's files are.
+    if record is None:
+        return {}
+    text = record["instructions"]
+    return {"AGENTS.md": text} if isinstance(text, str) else {}
+
+
+def _skills(record: JsonObject | None) -> dict[str, str]:
+    if record is None:
+        return {}
+    skills = cast(Mapping[str, Mapping[str, Mapping[str, str]]], record["skills"])
+    return {name: skill_text(skill["files"]) for name, skill in skills.items()}
+
+
+def skill_text(files: Mapping[str, str]) -> str:
+    """Give a skill's files as one text: SKILL.md, then each reference by name."""
+    text = files[SKILL_FILE]
+    for path in sorted(files):
+        if path != SKILL_FILE:
+            text += f"\n\n== {path} ==\n{files[path]}"
+    return text
+
+
+def _tools(record: JsonObject | None) -> dict[str, str]:
+    if record is None:
+        return {}
+    return dict(cast(Mapping[str, str], record["tool_descriptions"]))
+
+
+def _table_text(value: JsonValue) -> str | None:
+    # As `lamplighter config show` writes a table, so both read the same.
+    if value is None:
+        return None
+    return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
