@@ -8,8 +8,9 @@ check halfway through. It waits for a turn going on, and its line says so.
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from lamplighter.adapters.script_check import (
     labels_of,
@@ -28,9 +29,11 @@ from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
 from lamplighter.core.link import check_record
 from lamplighter.ports import (
+    ExperimentLedger,
     Failure,
     PlantedCase,
     PlantedRow,
+    ScheduledJob,
     is_check_name,
     owner_wire,
 )
@@ -73,34 +76,42 @@ async def check_read(
 async def check_now(
     context: LinkContext, name: str
 ) -> records.Check | Refusal | Failure:
-    """Give the check as its files and the book hold it now, or `no_such`.
-
-    The cases shown are those of the row its measured file names, so a
-    try of older bytes shows none.
-    """
+    """Give the check as its files and the book hold it now, or `no_such`."""
     parts = context.own.get(ChecksParts)
-    if not is_check_name(name):
-        return refusal("no_such", NO_CHECK)
-    disk = await asyncio.to_thread(_on_disk, parts, name)
-    if not isinstance(disk, _OnDisk):
-        return disk
-    planted = await _planted(parts, disk.row_id)
-    if isinstance(planted, Failure):
-        return planted
     reading = context.own.get(JobsParts).reading()
     jobs = () if reading.in_force is None else reading.in_force.jobs
+    return await check_in(parts.checks_dir, parts.ledger, name, jobs)
+
+
+async def check_in(
+    checks_dir: Path, ledger: ExperimentLedger, name: str, jobs: Sequence[ScheduledJob]
+) -> records.Check | Refusal | Failure:
+    """Give the check `name` of this checks folder, or `no_such`.
+
+    The cases shown are those of the book's row its measured file names,
+    so a try of older bytes shows none. `jobs` are the jobs in force,
+    whose checks are named in it.
+    """
+    if not is_check_name(name):
+        return refusal("no_such", NO_CHECK)
+    disk = await asyncio.to_thread(_on_disk, checks_dir, name)
+    if not isinstance(disk, _OnDisk):
+        return disk
+    planted = await _planted(ledger, disk.row_id)
+    if isinstance(planted, Failure):
+        return planted
     return check_record(name, disk.script, disk.script_hash, disk.worth, planted, jobs)
 
 
-def _on_disk(parts: ChecksParts, name: str) -> _OnDisk | Refusal:
-    if not script_path(parts.checks_dir, name).is_file():
+def _on_disk(checks_dir: Path, name: str) -> _OnDisk | Refusal:
+    if not script_path(checks_dir, name).is_file():
         return refusal("no_such", NO_CHECK)
-    script = read_script(parts.checks_dir, name)
+    script = read_script(checks_dir, name)
     if isinstance(script, str):
         # A script there that cannot be read is named as the jobs page
         # names it, so you can fix the file.
         return refusal("no_such", script)
-    path = measured_path(parts.checks_dir, name)
+    path = measured_path(checks_dir, name)
     measured = measured_of(path, script.hash)
     strength = strength_of(labels_of(script.text).strength, measured)
     row_id = measured_row_id(path, script.hash)
@@ -108,9 +119,9 @@ def _on_disk(parts: ChecksParts, name: str) -> _OnDisk | Refusal:
 
 
 async def _planted(
-    parts: ChecksParts, row_id: str | None
+    ledger: ExperimentLedger, row_id: str | None
 ) -> tuple[PlantedCase, ...] | Failure:
-    rows = await parts.ledger.rows()
+    rows = await ledger.rows()
     if isinstance(rows, Failure):
         return rows
     for row in rows:

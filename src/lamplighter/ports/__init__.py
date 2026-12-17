@@ -424,6 +424,7 @@ from lamplighter.ports.tests_verdict import (
     verdict_before_tests,
     verdict_on_tests,
 )
+from lamplighter.ports.toml_text import toml_string, toml_value
 from lamplighter.ports.tool_provider import (
     Plan,
     ServerQuestion,
@@ -548,6 +549,8 @@ __all__ = [
     "screen_test_fault",
     "screen_decision_fault",
     "TESTS_PREFIX",
+    "toml_string",
+    "toml_value",
     "verdict_before_tests",
     "verdict_on_tests",
     "check_id_of_tests",

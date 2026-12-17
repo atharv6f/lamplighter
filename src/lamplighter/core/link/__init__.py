@@ -26,6 +26,12 @@ from lamplighter.core.link.confirm_level import (
     level_of,
 )
 from lamplighter.core.link.due_times import day_span, due_times
+from lamplighter.core.link.job_drafts import (
+    changed_names,
+    job_differences,
+    job_draft_record,
+    save_lines,
+)
 from lamplighter.core.link.job_records import job_record, jobs_mark
 from lamplighter.core.link.job_use import (
     JOB_TRIGGERS,
@@ -75,6 +81,10 @@ __all__ = [
     "job_runs_mark",
     "occurrence_record",
     "job_record",
+    "changed_names",
+    "job_differences",
+    "job_draft_record",
+    "save_lines",
     "jobs_mark",
     "ENDED_SHOWN",
     "LEVELS",

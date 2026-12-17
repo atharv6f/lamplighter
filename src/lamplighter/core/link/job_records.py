@@ -87,6 +87,7 @@ def _script_text(script: str) -> records.MarkedText:
 
 def jobs_mark(
     jobs: Sequence[records.Job],
+    drafts: Sequence[records.JobDraft],
     problem: records.MarkedText | None,
     skips: Sequence[JobSkip],
 ) -> str:
@@ -99,6 +100,7 @@ def jobs_mark(
     """
     shown = [
         [to_wire(job) for job in jobs],
+        [to_wire(draft) for draft in drafts],
         None if problem is None else to_wire(problem),
         [[skip.job_id, skip.due_at] for skip in skips],
     ]

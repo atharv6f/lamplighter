@@ -265,4 +265,4 @@ def test_a_link_with_no_jobs_wired_marks_them_as_none(tmp_path: Path) -> None:
         Bench(tmp_path, in_force(JOBS)).context(), own=OwnParts()
     )
     found = asyncio.run(marks_of(context, ["jobs"]))
-    assert found == {"jobs": jobs_mark((), None, ())}
+    assert found == {"jobs": jobs_mark((), (), None, ())}

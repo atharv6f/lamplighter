@@ -134,7 +134,7 @@ class _Jobs:
             jobs=found,
             drafts=(),
             problem=problem,
-            rev=jobs_mark(found, problem, self.skips),
+            rev=jobs_mark(found, (), problem, self.skips),
             at_pos=self.at_pos(),
         )
 

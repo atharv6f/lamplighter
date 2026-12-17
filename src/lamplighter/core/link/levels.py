@@ -8,12 +8,14 @@ from collections.abc import Mapping
 
 from lamplighter.core.link.confirm_level import LevelRow
 from lamplighter.core.link.levels_draft import DRAFT_LEVELS
+from lamplighter.core.link.levels_job_edit import JOB_EDIT_LEVELS
 from lamplighter.core.link.levels_modes import MODE_LEVELS
 from lamplighter.core.link.levels_repos import REPO_LEVELS
 from lamplighter.core.link.levels_settings import SETTINGS_LEVELS
 
 LEVELS: Mapping[str, LevelRow] = {
     **DRAFT_LEVELS,
+    **JOB_EDIT_LEVELS,
     **MODE_LEVELS,
     **REPO_LEVELS,
     **SETTINGS_LEVELS,
