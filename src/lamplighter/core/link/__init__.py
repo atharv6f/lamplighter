@@ -57,6 +57,7 @@ from lamplighter.core.link.project_owner import deleted_notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
+from lamplighter.core.link.run_attention import FAILED_SHOWN, run_entries
 from lamplighter.core.link.session_fold import (
     Folded,
     Outside,
@@ -94,6 +95,8 @@ __all__ = [
     "job_record",
     "jobs_mark",
     "ENDED_SHOWN",
+    "FAILED_SHOWN",
+    "run_entries",
     "LEVELS",
     "SIDE_LOG_TYPES",
     "ChallengeAsk",

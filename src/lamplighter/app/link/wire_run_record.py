@@ -1,4 +1,4 @@
-"""The run record's parts, built from the store and the work folder."""
+"""The run record's parts, from the store and the work folder, and its folds of runs."""
 
 import logging
 
@@ -7,6 +7,7 @@ from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
 from lamplighter.adapters.sqlite import SqliteEffectLedger
 from lamplighter.app.link.own_parts import WireSources
+from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.ports import BlobStore, Undoer
 
@@ -32,6 +33,12 @@ def wire_run_record(sources: WireSources) -> RunRecordParts:
         # thinking block is a summary, or empty.
         summarized_by=frozenset({ANTHROPIC}),
     )
+
+
+def wire_idle_folds(sources: WireSources) -> IdleFolds:
+    """Give the attention list's folds of runs, in the service and the reader alike."""
+    del sources
+    return IdleFolds()
 
 
 def work_folder_undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:

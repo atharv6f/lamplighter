@@ -1,0 +1,193 @@
+"""The attention list's entries for runs that failed or that no check could judge."""
+
+import dataclasses
+from datetime import UTC, datetime
+
+from lamplighter.core.link import FAILED_SHOWN, run_entries
+from lamplighter.core.link.session_fold import Outside, SessionFold
+from lamplighter.ports import owner_records as records
+from lamplighter.ports import side_log_id, utc_text
+from tests.owner_link.samples import sample_record
+
+NOW = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
+ENDED = "2026-12-20T08:00:00.000Z"
+
+
+def verdict(outcome: str) -> records.Verdict:
+    return dataclasses.replace(sample_record(records.Verdict), outcome=outcome)
+
+
+def fold(
+    session_id: str,
+    *,
+    reason: str | None = "done",
+    outcome: str | None = None,
+    job: records.JobName | None = None,
+    name: str | None = None,
+    kind: records.SessionKind = "chat",
+    started_at: str = "2026-12-20T07:00:00.000Z",
+    ended_at: str | None = ENDED,
+    seen: bool = False,
+) -> SessionFold:
+    session = dataclasses.replace(
+        sample_record(records.Session),
+        id=session_id,
+        job=job,
+        name=name,
+        session_kind=kind if job is None else "job",
+    )
+    run = dataclasses.replace(
+        sample_record(records.Run),
+        id=f"run-of-{session_id[:4]}-{started_at[11:19]}",
+        session=session_id,
+        started_at=started_at,
+        ended_at=ended_at,
+        reason=reason,
+        verdict=None if outcome is None else verdict(outcome),
+        seen=seen,
+    )
+    return SessionFold(
+        session_id=session_id,
+        side_log=side_log_id(session_id),
+        outside=Outside(),
+        session=session,
+        run=run,
+    )
+
+
+def job(name: str, rehearsal: bool = False) -> records.JobName:
+    return records.JobName(job=name, private=False, rehearsal=rehearsal)
+
+
+def kinds(*folds: SessionFold) -> list[tuple[str, str]]:
+    return [(one.kind, one.id) for one in run_entries(folds, NOW)]
+
+
+def test_a_failed_run_and_a_run_whose_check_failed_each_need_you() -> None:
+    failed = fold("a" * 64, reason="failed")
+    check_failed = fold("b" * 64, outcome="fail")
+    entries = run_entries((failed, check_failed), NOW)
+
+    assert [one.kind for one in entries] == ["failed_run", "failed_run"]
+    first = entries[0]
+    assert first.run is not None and failed.run is not None
+    assert (first.id, first.run, first.session, first.since) == (
+        f"failed_run:{failed.run.id}",
+        failed.run.id,
+        "a" * 64,
+        ENDED,
+    )
+    assert first.line.source == "harness"
+    assert first.line.text == "A run in a chat failed."
+
+
+def test_a_run_no_check_could_judge_needs_you_once_it_ended_by_itself() -> None:
+    unchecked = fold("a" * 64, outcome="unknown")
+    at_limit = fold("b" * 64, reason="limit", outcome="unknown")
+    you_stopped = fold("c" * 64, reason="stopped", outcome="unknown")
+    passed = fold("d" * 64, outcome="pass")
+    no_verdict = fold("e" * 64)
+
+    found = kinds(unchecked, at_limit, you_stopped, passed, no_verdict)
+    assert [kind for kind, _ in found] == ["unchecked_run", "unchecked_run"]
+    assert found[0][1].startswith("unchecked_run:run-of-aaaa")
+
+
+def test_a_run_still_going_or_marked_seen_needs_nothing() -> None:
+    going = fold("a" * 64, reason=None, ended_at=None, outcome="fail")
+    seen = fold("b" * 64, reason="failed", seen=True)
+    assert kinds(going, seen) == []
+
+
+def test_a_session_with_no_run_or_not_yet_started_needs_nothing() -> None:
+    empty = fold("a" * 64)
+    no_run = dataclasses.replace(empty, run=None)
+    not_started = dataclasses.replace(empty, session=None)
+    assert kinds(no_run, not_started) == []
+
+
+def test_a_failed_run_drops_out_after_thirty_days() -> None:
+    last_day = utc_text(NOW - FAILED_SHOWN)
+    too_old = utc_text(NOW - FAILED_SHOWN - FAILED_SHOWN / 30 / 24 / 3600)
+    kept = fold("a" * 64, reason="failed", ended_at=last_day)
+    gone = fold("b" * 64, reason="failed", ended_at=too_old)
+    assert [kind for kind, _ in kinds(kept, gone)] == ["failed_run"]
+    assert kinds(gone) == []
+
+
+def test_a_run_not_checked_stays_however_old_it_is() -> None:
+    old = fold("a" * 64, outcome="unknown", ended_at="2026-01-01T00:00:00.000Z")
+    assert [kind for kind, _ in kinds(old)] == ["unchecked_run"]
+
+
+def test_a_rehearsal_s_run_never_needs_you() -> None:
+    rehearsal = fold("a" * 64, reason="failed", job=job("tidy", rehearsal=True))
+    unchecked = fold("b" * 64, outcome="unknown", job=job("tidy", rehearsal=True))
+    assert kinds(rehearsal, unchecked) == []
+
+
+def test_a_job_s_run_not_checked_goes_once_the_job_runs_again() -> None:
+    older = fold(
+        "a" * 64,
+        outcome="unknown",
+        job=job("tidy"),
+        started_at="2026-12-20T06:00:00.000Z",
+    )
+    newer = fold(
+        "b" * 64,
+        reason=None,
+        ended_at=None,
+        job=job("tidy"),
+        started_at="2026-12-20T07:30:00.000Z",
+    )
+    other_job = fold(
+        "c" * 64,
+        outcome="unknown",
+        job=job("other"),
+        started_at="2026-12-20T05:00:00.000Z",
+    )
+    rehearsed = fold(
+        "d" * 64,
+        reason=None,
+        ended_at=None,
+        job=job("other", rehearsal=True),
+        started_at="2026-12-20T07:40:00.000Z",
+    )
+
+    found = run_entries((older, newer, other_job, rehearsed), NOW)
+    assert [(one.kind, one.job) for one in found] == [("unchecked_run", "other")]
+    assert older.run is not None
+    assert kinds(older) == [("unchecked_run", f"unchecked_run:{older.run.id}")]
+
+
+def test_a_job_s_failed_run_stays_when_the_job_runs_again() -> None:
+    failed = fold(
+        "a" * 64,
+        reason="failed",
+        job=job("tidy"),
+        started_at="2026-12-20T06:00:00.000Z",
+    )
+    again = fold(
+        "b" * 64, outcome="pass", job=job("tidy"), started_at="2026-12-20T07:30:00.000Z"
+    )
+    assert [one.kind for one in run_entries((failed, again), NOW)] == ["failed_run"]
+
+
+def test_the_line_says_where_the_run_was_and_names_nothing_you_wrote() -> None:
+    of_job = fold("a" * 64, reason="failed", job=job("tidy"))
+    named = fold("b" * 64, outcome="unknown", name="Taxes")
+    coding = fold("c" * 64, reason="failed", kind="coding")
+    review = fold("d" * 64, reason="failed", kind="review")
+    entries = run_entries((of_job, named, coding, review), NOW)
+    assert [one.line.text for one in entries] == [
+        "A job's run failed.",
+        "A run in a chat ended, and no check could judge it.",
+        "A run in a coding session failed.",
+        "A run in a review failed.",
+    ]
+    assert [one.job for one in entries] == ["tidy", None, None, None]
+
+
+def test_a_helper_s_run_needs_you_only_through_its_parent() -> None:
+    helper = fold("a" * 64, reason="failed", kind="helper")
+    assert kinds(helper) == []

@@ -21,6 +21,7 @@ from lamplighter.app.link import (
     notices,
     operations,
     repos,
+    run_attention,
     run_record,
     sessions,
     settings,
@@ -74,7 +75,10 @@ MARKS: Mapping[CollectionName, MarkOf] = {
 }
 
 # The source of each kind of attention entry built so far.
-ATTENTION: tuple[AttentionSource, ...] = (attention.open_questions,)
+ATTENTION: tuple[AttentionSource, ...] = (
+    attention.open_questions,
+    run_attention.runs_to_look_at,
+)
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.

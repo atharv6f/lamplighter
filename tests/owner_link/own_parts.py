@@ -13,6 +13,7 @@ from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.run_attention import IdleFolds
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
 from lamplighter.app.link.shown_plans import ShownPlans
@@ -55,6 +56,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: RunRecordParts(
         effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()
     ),
+    lambda loop: IdleFolds(),
     # No lane runs on the tests' link, so work runs at once.
     lambda loop: QuietLanes(workers=lambda: None, working=tuple, clock=loop.clock),
     # No work folder either, so no undo can be worked out.
