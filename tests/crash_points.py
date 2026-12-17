@@ -142,7 +142,7 @@ READS: Mapping[str, frozenset[str]] = {
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
     "ActStore": frozenset({"find"}),
-    "FolderStore": frozenset({"all"}),
+    "FolderStore": frozenset({"all", "filed"}),
     "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
