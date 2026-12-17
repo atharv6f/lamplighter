@@ -66,6 +66,10 @@ async def config_list(
 ) -> ConfigListReturns | Failure:
     """Give every stored config, and how your draft stands against the one in use."""
     del params
+    # The place is read first: what is read after it is at least as new.
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
     stores = version_stores(context)
     now = await version_now(stores)
     if isinstance(now, Failure):
@@ -73,9 +77,6 @@ async def config_list(
     ids = await stores.configs.ids()
     if isinstance(ids, Failure):
         return ids
-    at_pos = await context.log.head()
-    if isinstance(at_pos, Failure):
-        return at_pos
     draft = now.draft
     listed = stored_configs(ids, now.rows, now.state)
     if isinstance(draft, str):
@@ -99,6 +100,10 @@ async def config_diff(
     context: LinkContext, params: ConfigDiffParams
 ) -> ConfigDiffReturns | Refusal | Failure:
     """Give each part in which `to` differs from `from`, with who wrote each text."""
+    # The place is read first: what is read after it is at least as new.
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
     stores = version_stores(context)
     now = await version_now(stores)
     if isinstance(now, Failure):
@@ -112,9 +117,6 @@ async def config_diff(
     sources = await part_sources(now.rows, stores.configs)
     if isinstance(sources, Failure):
         return sources
-    at_pos = await context.log.head()
-    if isinstance(at_pos, Failure):
-        return at_pos
     old, new = sides
     facts: JsonObject = {HELD_CHANGES: False, ON_THIS_MAC: models_on_this_mac(old, new)}
     parts = tuple(
