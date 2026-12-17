@@ -71,6 +71,7 @@ async def save_made(log: EventLog, *events: Event) -> None:
             at=event.at,
             run_id=event.run_id,
             event_id=own_id,
+            duration_ms=event.duration_ms,
         )
         saved = await log.append(event.session_id, [new], event.seq - 1)
         assert saved == event.seq, saved

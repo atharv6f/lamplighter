@@ -22,7 +22,15 @@ from lamplighter.core.link.confirm_level import (
     LevelRow,
     level_of,
 )
+from lamplighter.core.link.due_times import day_span, due_times
 from lamplighter.core.link.job_records import job_record, jobs_mark
+from lamplighter.core.link.job_use import (
+    JOB_TRIGGERS,
+    RunUse,
+    UseSums,
+    runs_used,
+    use_sums,
+)
 from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
@@ -39,6 +47,7 @@ from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
+from lamplighter.core.link.resume_facts import LastRun, changed_since, resume_lines
 from lamplighter.core.link.session_fold import (
     Folded,
     Outside,
@@ -50,6 +59,16 @@ from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
 
 __all__ = [
+    "LastRun",
+    "changed_since",
+    "resume_lines",
+    "JOB_TRIGGERS",
+    "RunUse",
+    "UseSums",
+    "runs_used",
+    "use_sums",
+    "day_span",
+    "due_times",
     "job_runs_mark",
     "occurrence_record",
     "job_record",

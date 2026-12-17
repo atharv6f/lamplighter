@@ -1,104 +1,18 @@
 """The run ledger over the link: pages of rows, each with its newest run, the mark."""
 
 import asyncio
-import dataclasses
-from pathlib import Path
 from typing import Any
 
-from lamplighter.adapters.in_memory import (
-    InMemoryEventLog,
-    InMemoryInbox,
-    InMemoryJobLedger,
-)
-from lamplighter.app.link import JobsParts, LinkContext, OwnParts, SignalHub
-from lamplighter.app.link.handlers import MARKS
 from lamplighter.app.link.job_runs import job_runs
 from lamplighter.app.link.marks import marks_of
-from lamplighter.core import NO_JOBS
-from lamplighter.core.occurrence_facts import facts_of
-from lamplighter.ports import (
-    JOBS_CHANNEL,
-    Event,
-    Failure,
-    OccurrenceRow,
-    OccurrenceState,
-    ScheduledJob,
-)
+from lamplighter.ports import Failure
 from lamplighter.ports.owner_link import Refusal
-from lamplighter.ports.owner_records import JobRunsParams, JobRunsReturns, Status
-from tests.fake_clock import FakeClock
-from tests.link.feeds import quiet_feed, save_made
-from tests.link.made_events import Log
-from tests.link.no_operations import no_long_work
-from tests.link.outbox_parts import outbox_parts
-from tests.link.settings_kit import settings_parts
-from tests.schedule_kit import job, jobs_file, utc
-
-LIMIT = 200_000
-NOTES = job("notes", every_minutes=60)
-PAGE_WATCH = dataclasses.replace(job("page-watch", every_minutes=30), private=True)
+from lamplighter.ports.owner_records import JobRunsParams, JobRunsReturns
+from tests.link.jobs_bench import NOTES, PAGE_WATCH, JobsBench, claimed, skipped
 
 
-def claimed(found: ScheduledJob, at: str) -> OccurrenceRow:
-    instant = utc(at)
-    facts = facts_of(found, jobs_file(NOTES, PAGE_WATCH), {}, instant)
-    return facts.claimed(instant, "on_time")
-
-
-def skipped(found: ScheduledJob, at: str) -> OccurrenceRow:
-    instant = utc(at)
-    facts = facts_of(found, jobs_file(NOTES, PAGE_WATCH), {}, instant)
-    return facts.skipped(instant, "collapsed")
-
-
-@dataclasses.dataclass
-class Bench:
-    """A link on a log, a ledger and a feed caught up with the log."""
-
-    log: InMemoryEventLog = dataclasses.field(
-        default_factory=lambda: InMemoryEventLog({}, LIMIT)
-    )
-    ledger: InMemoryJobLedger = dataclasses.field(default_factory=InMemoryJobLedger)
-    made: dict[str, Log] = dataclasses.field(default_factory=dict[str, Log])
-    started: int = 0
-
-    def write(self, *rows: OccurrenceRow) -> None:
-        assert asyncio.run(self.ledger.record_tick(rows, {}, ())) is None
-
-    def ran(self, row: OccurrenceRow, *triggers: str) -> None:
-        """Save a run started by each trigger, after the session's start."""
-        assert row.session_id is not None
-        made = self.made.get(row.session_id)
-        events: list[Event] = []
-        if made is None:
-            made = self.made[row.session_id] = Log(session=row.session_id)
-            events.append(made.started(channel=JOBS_CHANNEL))
-        for trigger in triggers:
-            self.started += 1
-            events.append(made.run(f"{row.job_id}-run-{self.started}", trigger=trigger))
-        asyncio.run(save_made(self.log, *events))
-
-    def move(self, row: OccurrenceRow, state: OccurrenceState, at: str) -> None:
-        assert asyncio.run(self.ledger.move(row.key, state, None, at)) is None
-
-    def context(self) -> LinkContext:
-        head = asyncio.run(self.log.head())
-        assert isinstance(head, int)
-        hub = SignalHub()
-        parts = JobsParts(self.ledger, lambda: NO_JOBS, Path("made-up-store"))
-        return LinkContext(
-            log=self.log,
-            status=_no_status,
-            inbox=InMemoryInbox(LIMIT),
-            feed=quiet_feed(self.log, place=head),
-            signals=hub,
-            ahead=lambda: {},
-            **vars(outbox_parts(self.log, FakeClock())),
-            settings=settings_parts(),
-            operations=no_long_work(hub),
-            marks=MARKS,
-            own=OwnParts([parts]),
-        )
+class Bench(JobsBench):
+    """The jobs bench, with the run ledger's own reads."""
 
     def runs(self, **params: Any) -> JobRunsReturns:
         found = asyncio.run(job_runs(self.context(), JobRunsParams(**params)))
@@ -114,10 +28,6 @@ class Bench:
         found = asyncio.run(marks_of(self.context(), ["job_runs"]))
         assert not isinstance(found, Failure), found
         return found["job_runs"]
-
-
-async def _no_status() -> Status | Failure:
-    raise AssertionError("the run ledger reads no status")
 
 
 def test_each_row_comes_with_its_newest_run_and_the_tries_its_job_took() -> None:

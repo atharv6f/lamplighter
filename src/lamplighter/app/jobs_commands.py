@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import TextIO
 from zoneinfo import ZoneInfo
 
-from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, NOT_OFFERED
+from lamplighter.app.job_ticker import NOT_OFFERED
+from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
 from lamplighter.core import counted, first_reading, next_after
 from lamplighter.ports import (
     Failure,

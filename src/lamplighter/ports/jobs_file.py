@@ -21,7 +21,7 @@ from zoneinfo import available_timezones
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.owner_records import PermissionMode, Telling
-from lamplighter.ports.value_rules import is_branch_name, is_job_id
+from lamplighter.ports.value_rules import is_branch_name, is_job_id, is_time_text
 from lamplighter.ports.verdict import CLAIMS, is_check_name
 
 type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -100,6 +100,8 @@ class ScheduledJob:
     `permission_mode` is the mode each of its sessions starts in.
     `telling` says whether a run that passed with nothing to look at again
     is still pushed to you.
+    `paused_at` is when a paused job was paused, in the saved time form, or
+    None: for a job that is on, or one paused by hand with no time written.
     """
 
     id: str
@@ -125,6 +127,7 @@ class ScheduledJob:
     base: str | None = None
     permission_mode: PermissionMode = "auto"
     telling: Telling = "always"
+    paused_at: str | None = None
 
 
 # The keys a job's JSON text gained with checks. A text written before
@@ -137,7 +140,7 @@ _CHECK_DEFAULTS: dict[str, Any] = {
 # The keys `job_json` leaves out of a job that has none of them, or has
 # their default.
 _LEFT_OUT_WHEN_EMPTY = frozenset(
-    {"connector_tools", "code", "base", "permission_mode", "telling"}
+    {"connector_tools", "code", "base", "permission_mode", "telling", "paused_at"}
 )
 # The keys of a job's JSON text: its fields, and the zone of its times.
 _JSON_KEYS = frozenset(field.name for field in dataclasses.fields(ScheduledJob)) | {
@@ -169,8 +172,9 @@ def job_json(job: ScheduledJob, zone: str) -> str:
     job's times are read in, so a row of the run ledger holds the whole job
     as it was when it was written. `connector_tools` is left out when there
     are none, `code` and `base` when the job does not code, and
-    `permission_mode` and `telling` at their defaults, so such a job has
-    the text and hash it had before jobs could name them.
+    `permission_mode` and `telling` at their defaults, and `paused_at` when
+    it is None, so such a job has the text and hash it had before jobs
+    could name them.
     """
     fields: dict[str, object] = {
         "id": job.id,
@@ -204,6 +208,8 @@ def job_json(job: ScheduledJob, zone: str) -> str:
         fields["permission_mode"] = job.permission_mode
     if job.telling != "always":
         fields["telling"] = job.telling
+    if job.paused_at is not None:
+        fields["paused_at"] = job.paused_at
     return canonical_json(fields)
 
 
@@ -356,6 +362,8 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
         return "wake_on_change is not allowed with private = true"
     if "base" in item and "code" not in item:
         return "base is only allowed with code"
+    if "paused_at" in item and item.get("enabled") is not False:
+        return "paused_at is only allowed with enabled = false"
     if "code" in item and "check" in item:
         # A coding job's check is its repository's tests.
         return "a job with code may not have check"
@@ -393,6 +401,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         base=cast(str | None, item.get("base")),
         permission_mode=cast(PermissionMode, item.get("permission_mode", "auto")),
         telling=cast(Telling, item.get("telling", "always")),
+        paused_at=cast(str | None, item.get("paused_at")),
     )
 
 
@@ -612,6 +621,13 @@ def _check_base(value: object, limits: JobLimits) -> str | None:
     return "base must be a branch name git takes"
 
 
+def _check_paused_at(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if isinstance(value, str) and is_time_text(value):
+        return None
+    return "paused_at must be a time as 2026-12-17T07:30:00.000Z"
+
+
 _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("id", _check_id),
     ("times", _check_times),
@@ -637,6 +653,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("wake_on_change", _check_wake_urls),
     ("permission_mode", _check_mode),
     ("telling", _check_telling),
+    ("paused_at", _check_paused_at),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "brief"})

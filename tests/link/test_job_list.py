@@ -4,7 +4,11 @@ import asyncio
 import dataclasses
 from pathlib import Path
 
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryRolloutLedger,
+)
 from lamplighter.app.link import JobsParts, LinkContext, OwnParts, SignalHub
 from lamplighter.app.link.handlers import MARKS
 from lamplighter.app.link.jobs import job_list
@@ -79,7 +83,13 @@ class Bench:
     def context(self) -> LinkContext:
         log = InMemoryEventLog({}, LIMIT)
         hub = SignalHub()
-        parts = JobsParts(self.ledger, lambda: self.reading, self.folder)
+        parts = JobsParts(
+            self.ledger,
+            lambda: self.reading,
+            self.folder,
+            LIMITS,
+            InMemoryRolloutLedger(),
+        )
         return LinkContext(
             log=log,
             status=_no_status,

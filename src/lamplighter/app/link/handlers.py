@@ -9,7 +9,11 @@ from collections.abc import Mapping
 from lamplighter.app.link import (
     attention,
     delivery,
+    job_acts,
+    job_day,
+    job_pause,
     job_runs,
+    job_use,
     jobs,
     link,
     modes,
@@ -25,7 +29,9 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
+    **job_day.READS,
     **job_runs.READS,
+    **job_use.READS,
     **jobs.READS,
     **link.READS,
     **notices.READS,
@@ -36,6 +42,8 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
+    **job_acts.ACTS,
+    **job_pause.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **repos.ACTS,
