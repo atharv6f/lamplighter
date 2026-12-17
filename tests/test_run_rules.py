@@ -475,6 +475,9 @@ class LosingResults:
     async def head(self) -> int | Failure:
         return await self.inner.head()
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        return await self.inner.session_of_run(run_id)
+
 
 def test_a_call_interrupted_again_and_again_is_warned_before_it_is_stopped() -> None:
     async def scenario() -> None:

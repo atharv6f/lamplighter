@@ -8,6 +8,7 @@ a wrapper's, and stay.
 """
 
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -76,7 +77,7 @@ def _what_it_wraps(inner: object, *rest: object) -> object:
 def _row_telegram(
     token: Secret,
     owner_id: int,
-    zone: ZoneInfo,
+    zone: Callable[[], ZoneInfo],
     clock: Clock,
     transport: httpx.AsyncBaseTransport,
     counter: object,
