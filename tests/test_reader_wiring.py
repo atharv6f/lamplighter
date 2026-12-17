@@ -489,4 +489,6 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
     # The service runs every capability's wire, with the settings it read.
-    assert served == [_MadeUpParts(LinkWiring(settings, WIRES))]
+    [given] = served
+    assert given.wiring is not None
+    assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)

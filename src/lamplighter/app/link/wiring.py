@@ -9,5 +9,6 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_jobs import wire_jobs
+from lamplighter.app.link.wire_repos import wire_repos
 
-WIRES: tuple[Wire, ...] = (wire_jobs,)
+WIRES: tuple[Wire, ...] = (wire_jobs, wire_repos)

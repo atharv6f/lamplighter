@@ -6,7 +6,7 @@ from typing import cast
 
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, JobTicker
-from lamplighter.app.link import JobsParts, LinkStores
+from lamplighter.app.link import JobsParts, LinkStores, OwnParts
 from lamplighter.app.link.own_parts import WireSources, wired
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import RunningService
@@ -38,6 +38,7 @@ def sources_on(
         code_revision="made-up",
         stores=stores,
         service=service,
+        built=OwnParts(),
     )
 
 

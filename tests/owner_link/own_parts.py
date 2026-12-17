@@ -9,14 +9,27 @@ from collections.abc import Callable
 from pathlib import Path
 
 from lamplighter.app.link import JobsParts, OwnParts
-from lamplighter.core import NO_JOBS
+from lamplighter.app.link.wire_repos import RepoParts
+from lamplighter.core import NO_JOBS, Held
 from tests.loop_kit import Loop
+
+
+def repo_parts(loop: Loop) -> RepoParts:
+    """Give the repositories' parts on a settings file that is not there.
+
+    A look reads no file, and a save or a removal is refused as one of a
+    file that cannot be read. `tests/link/test_repos.py` writes real files.
+    """
+    del loop
+    return RepoParts(Path("/made-up/settings.toml"), Held(None))
+
 
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     # No jobs file, and a store folder with no checks in it.
     lambda loop: JobsParts(
         ledger=loop.jobs, reading=lambda: NO_JOBS, folder=Path("made-up-store")
     ),
+    repo_parts,
 )
 
 

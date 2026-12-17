@@ -409,5 +409,7 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert sources.settings_file == Path(path)
     assert sources.folder == tmp_path / "store"
     assert sources.config == load_config(Path(path))
+    # The reader builds no part for a wire.
+    assert sources.built.find(_MadeUpParts) is None
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")

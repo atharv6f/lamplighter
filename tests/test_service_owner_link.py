@@ -15,7 +15,13 @@ from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
-from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
+from lamplighter.app.link import (
+    LinkContext,
+    LinkService,
+    LinkWiring,
+    OwnParts,
+    WireSources,
+)
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
     EXIT_STORE,
@@ -601,6 +607,11 @@ class _MadeUpParts:
     service: RunningService
 
 
+@dataclasses.dataclass(frozen=True)
+class _MadeUpBuilt:
+    """Stands in for a part `app/main.py` builds for a wire."""
+
+
 def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     short_tmp: Path,
 ) -> None:
@@ -618,7 +629,10 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
 
     settings_file = made.folder / "made-up-settings.toml"
     # Two wires that give nothing, as a wire that cannot serve here does.
-    wiring = LinkWiring(settings_file, (made_up, serves_nothing, serves_nothing))
+    built = _MadeUpBuilt()
+    wiring = LinkWiring(
+        settings_file, (made_up, serves_nothing, serves_nothing), OwnParts([built])
+    )
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:
@@ -639,6 +653,7 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert sources.folder == made.folder
     assert sources.config == made.config
     assert sources.code_revision == REVISION
+    assert sources.built.find(_MadeUpBuilt) is built
     running = sources.service
     assert isinstance(running, RunningService)
     assert running.parts is parts

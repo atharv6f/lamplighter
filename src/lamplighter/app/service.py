@@ -684,6 +684,7 @@ class _Service:
                 operations=operations,
             ),
             service=self._running_service(safe),
+            built=wiring.built,
         )
         return wired(wiring.wires, sources)
 
