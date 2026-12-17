@@ -35,6 +35,7 @@ from lamplighter.core import (
     DailyCaps,
     Deps,
     GrantedSet,
+    Held,
     Observers,
     OutOfUse,
     RunningSessions,
@@ -44,6 +45,7 @@ from lamplighter.core import (
     TurnParts,
     Wake,
     config_id,
+    day_caps,
     described,
     drive,
     front_texts,
@@ -485,11 +487,11 @@ class ChatConfigs:
         self._observers = observers
         self._say = say
         self._running = RunningSessions()
+        service = parts.place.service
         self._caps = DailyCaps(
             stores.log,
             parts.clock,
-            parts.place.service.daily_dollars,
-            parts.place.service.daily_runs,
+            Held(day_caps(service.daily_dollars, service.daily_runs)),
             self._day_zone,
         )
         self._toolings: list[Tooling] = []

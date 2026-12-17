@@ -58,6 +58,7 @@ from lamplighter.core import (
     ReplyPlaces,
     StatusFacts,
     Wake,
+    day_caps,
     results_waiting,
 )
 from lamplighter.core.held import Held
@@ -157,8 +158,7 @@ async def reader_link(
     caps = DailyCaps(
         stores.log,
         clock,
-        facts.daily_dollars,
-        facts.daily_runs,
+        Held(day_caps(facts.daily_dollars, facts.daily_runs)),
         lambda: day_zone(owner),
     )
     feed = Feed(

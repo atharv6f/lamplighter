@@ -127,6 +127,7 @@ from lamplighter.core import (
     Wake,
     Worker,
     WorkerParts,
+    day_caps,
     project_while_open,
     run_chat_intake,
     run_safe_intake,
@@ -469,13 +470,11 @@ class _Service:
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
         stores = opened.stores
-        self._caps = DailyCaps(
-            stores.log,
-            parts.clock,
-            config.service.daily_dollars,
-            config.service.daily_runs,
-            self._day_zone,
+        # The caps you set from the app are put here, and taken up at once.
+        self._day_caps = Held(
+            day_caps(config.service.daily_dollars, config.service.daily_runs)
         )
+        self._caps = DailyCaps(stores.log, parts.clock, self._day_caps, self._day_zone)
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
         # The queue of each lane: chats and coding sessions run at once.
