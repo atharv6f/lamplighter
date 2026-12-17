@@ -217,3 +217,11 @@ def _check_first(where: str, first: str) -> None:
         raise ValueError(
             f"{where}: command may not start with {first}, which runs other commands"
         )
+
+
+# The rules the settings file ships with, so a rule you kept as shipped can
+# be told from one you wrote. A test holds them equal to the file's.
+SHIPPED_RULES = (
+    Rule("reads", "allow", action_class="read"),
+    Rule("file_changes", "allow", action_class="reversible_write"),
+)
