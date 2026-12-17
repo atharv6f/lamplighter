@@ -1406,9 +1406,10 @@ def service_parts(
         feed_flag = Wake()
         log = NotifyingLog(stores.log, feed_flag.wake)
         # The link's signal hub is told of each message that starts or
-        # stops waiting, from any channel and any run, through this inbox.
+        # stops waiting, from any channel and any run, through this inbox,
+        # for the waiting set and the attention list.
         signals = SignalHub()
-        inbox = NotifyingInbox(stores.inbox, signals.waiting_changed)
+        inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),

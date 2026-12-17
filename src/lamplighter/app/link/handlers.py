@@ -16,6 +16,7 @@ from lamplighter.app.link import (
     notices,
     operations,
     reply_place,
+    safe_mode_messages,
     search,
     settings,
 )
@@ -41,6 +42,7 @@ ACTS: Mapping[str, ActRow] = {
     **modes.ACTS,
     **operations.ACTS,
     **reply_place.ACTS,
+    **safe_mode_messages.ACTS,
     **settings.ACTS,
 }
 
@@ -52,7 +54,10 @@ MARKS: Mapping[CollectionName, MarkOf] = {
 }
 
 # The source of each kind of attention entry built so far.
-ATTENTION: tuple[AttentionSource, ...] = (attention.open_questions,)
+ATTENTION: tuple[AttentionSource, ...] = (
+    attention.open_questions,
+    safe_mode_messages.kept_messages,
+)
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.

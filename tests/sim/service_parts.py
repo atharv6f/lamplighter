@@ -153,7 +153,7 @@ def service_parts(
         told = dataclasses.replace(
             counted,
             log=NotifyingLog(counted.log, flag.wake),
-            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+            inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         jobs = CountedJobs(ticks, counter)
         operations = CountedOperations(

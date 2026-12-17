@@ -247,7 +247,7 @@ def served(
         log = NotifyingLog(stores.log, flag.wake)
         signals = SignalHub()
         hubs.append(signals)
-        told = NotifyingInbox(inbox, signals.waiting_changed)
+        told = NotifyingInbox(inbox, signals.inbox_changed)
         stores = dataclasses.replace(stores, inbox=told, log=log)
         return ServiceStores(
             stores,

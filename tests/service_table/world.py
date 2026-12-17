@@ -919,7 +919,7 @@ def _parts(
         told = dataclasses.replace(
             counted,
             log=NotifyingLog(counted.log, flag.wake),
-            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+            inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         operations = CountedOperations(
             operation_store_on(connection, config, NO_SECRETS), counter
