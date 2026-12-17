@@ -58,3 +58,7 @@ class NotifyingLog:
     async def head(self) -> int | Failure:
         """Give the newest position given out so far, or 0."""
         return await self._log.head()
+
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        """Give the session a run started in, or None for a run never saved."""
+        return await self._log.session_of_run(run_id)
