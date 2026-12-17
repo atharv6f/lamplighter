@@ -6,7 +6,14 @@ from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
-from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
+from lamplighter.core.audit_sample import (
+    AuditedRun,
+    PassedRuns,
+    audit_sample,
+    ended_run,
+    sample_key,
+    week_left,
+)
 from lamplighter.core.by_hand import by_hand_row
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.coding_spec import (
@@ -527,8 +534,11 @@ __all__ = [
     "probe_answer",
     "probe_message",
     "probe_passes",
-    "PassedRun",
+    "AuditedRun",
     "PassedRuns",
+    "ended_run",
+    "week_left",
+    "sample_key",
     "audit_due",
     "audit_lines",
     "audit_sample",
