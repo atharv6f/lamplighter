@@ -14,10 +14,18 @@ public final class HandClock: Clock, @unchecked Sendable {
     private var count = 0.0
     private var nextWaiter = 0
     private var waiters: [Int: (until: Double, resume: CheckedContinuation<Bool, Never>)] = [:]
+    private let zoneName: String
 
-    /// Makes a clock that starts at the time given.
-    public init(startingAt start: Date) {
+    /// Makes a clock that starts at the time given, on a Mac in the zone
+    /// given.
+    public init(startingAt start: Date, zone: String = "UTC") {
         wallTime = start
+        zoneName = zone
+    }
+
+    /// The zone it was made with.
+    public func zone() -> String {
+        zoneName
     }
 
     /// The time now.

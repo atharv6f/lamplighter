@@ -133,6 +133,25 @@ def test_the_server_reads_and_writes_nothing_beside_its_folder(place: Place) -> 
     assert sorted(path.name for path in place.beside.iterdir()) == ["secret.txt"]
 
 
+def test_the_server_reads_no_keys_from_a_terminal_made_outside(place: Place) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    # Keys typed there wait to be read on its other side.
+    os.write(screen, b"made-up key\n")
+    try:
+        # head reads with no control call first, so only the read rule
+        # can stop it, and it ends at the waiting line's 12 bytes.
+        ended = place.ran("/usr/bin/head", "-c", "12", name)
+        assert ended.returncode != 0
+        assert b"made-up key" not in ended.stdout
+        os.set_blocking(child, False)
+        assert os.read(child, 64) == b"made-up key\n"
+    finally:
+        os.close(screen)
+        os.close(child)
+
+
 def test_the_server_cannot_read_or_list_the_store(place: Place) -> None:
     assert place.run(str(place.program), str(place.state / "store.txt")) != 0
     assert place.run("/bin/ls", str(place.state)) != 0
