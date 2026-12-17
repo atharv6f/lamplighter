@@ -403,6 +403,12 @@ from lamplighter.ports.screen_rows import (
     ScreenTestRow,
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.session_search import (
+    FoundName,
+    FoundSource,
+    FoundText,
+    SessionSearch,
+)
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
     LinesSeen,
@@ -530,6 +536,10 @@ __all__ = [
     "SentMark",
     "ServiceEvents",
     "SessionDelete",
+    "SessionSearch",
+    "FoundName",
+    "FoundSource",
+    "FoundText",
     "SideLogEvents",
     "check_act",
     "check_change",

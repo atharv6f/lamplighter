@@ -40,6 +40,8 @@ from lamplighter.ports import (
     Failure,
     FolderRow,
     FolderStore,
+    FoundName,
+    FoundText,
     Inbound,
     Inbox,
     InboxEntry,
@@ -67,6 +69,7 @@ from lamplighter.ports import (
     SavedAct,
     ServerQuestion,
     SessionInfo,
+    SessionSearch,
     SessionState,
     Snapshot,
     Span,
@@ -728,6 +731,26 @@ class CountedFolders:
 
     async def filed(self) -> Mapping[str, str] | Failure:
         return await self.counter.around("folders.filed", self.inner.filed)
+
+
+class CountedSessionSearch:
+    # A read, counted so a process that has died dies at it too.
+    def __init__(self, inner: SessionSearch, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def names(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundName, ...] | Failure:
+        return await self.counter.around(
+            "search.names", lambda: self.inner.names(words, limit)
+        )
+
+    async def texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        return await self.counter.around(
+            "search.texts", lambda: self.inner.texts(words, limit)
+        )
 
 
 class CountedProofs:

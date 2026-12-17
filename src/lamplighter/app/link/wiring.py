@@ -11,5 +11,11 @@ from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_reply_place import wire_reply_place
+from lamplighter.app.link.wire_search import wire_search
 
-WIRES: tuple[Wire, ...] = (wire_folders, wire_manage_sessions, wire_reply_place)
+WIRES: tuple[Wire, ...] = (
+    wire_folders,
+    wire_manage_sessions,
+    wire_reply_place,
+    wire_search,
+)

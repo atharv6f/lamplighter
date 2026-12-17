@@ -30,10 +30,12 @@ from lamplighter.adapters.sqlite.retention import (
     hashes_in_use,
     store_sizes,
 )
+from lamplighter.adapters.sqlite.session_search import SqliteSessionSearch
 
 __all__ = [
     "SqliteActStore",
     "SqliteFolderStore",
+    "SqliteSessionSearch",
     "SqliteOperationStore",
     "SqliteConversations",
     "DeletedNotice",
