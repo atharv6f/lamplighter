@@ -263,7 +263,9 @@ class ServiceParts:
     agent again on the port in force, or is None for an instance that
     shares another's viewer. `wiring` builds each capability's own parts
     for the owner link (see `app/link/wiring.py`), or is None in a service
-    a test builds, whose link holds no such parts.
+    a test builds, whose link holds no such parts. `loop_waits()` says
+    whether the settings switch the rollout's wait on now; a service a test
+    builds with no settings file has it off.
     """
 
     models: Callable[[Config], ModelSet]
@@ -293,6 +295,7 @@ class ServiceParts:
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
+    loop_waits: Callable[[], bool] = lambda: False
 
 
 @dataclass(frozen=True)
@@ -606,6 +609,7 @@ class _Service:
                 tell=self._told_taken,
                 zone=self._zone_now,
                 instance=self._config.service.instance,
+                waits=self._parts.loop_waits,
             )
         )
         self._jobs = JobTicker(self._job_parts())

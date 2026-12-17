@@ -251,7 +251,7 @@ from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
-from lamplighter.app.loop_settings import read_loop_settings
+from lamplighter.app.loop_settings import read_loop_settings, wait_is_on
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
@@ -1252,7 +1252,10 @@ def _service(
         config_readers(browsers),
     )
     wiring = LinkWiring(settings, WIRES)
-    parts = dataclasses.replace(parts, wiring=wiring)
+    # The wait is read from the settings file at each use, so switching it
+    # needs no restart.
+    loop_waits = functools.partial(wait_is_on, settings)
+    parts = dataclasses.replace(parts, wiring=wiring, loop_waits=loop_waits)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
 

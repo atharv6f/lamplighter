@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from lamplighter.app.rollout_notices import promoted_by_wait_notice
+from lamplighter.app.rollout_notices import promoted_by_wait_notice, ready_notice
 from lamplighter.core import RolloutRule
 from lamplighter.ports import (
     Approval,
@@ -156,6 +156,27 @@ def test_a_withdrawal_before_the_wait_ends_stops_it() -> None:
     rollout = in_share(waiting_rule())
     reported(rollout)
     assert asyncio.run(rollout.ledger.append(withdrawn(SECOND))) is None
+    rollout.clock.wall = datetime(2026, 12, 1, 20, 0, tzinfo=UTC)
+    assert tick(rollout) is None
+    assert promotions(rollout) == []
+    assert rollout.told == [TOLD]
+
+
+def test_with_the_wait_switched_off_a_report_within_limits_only_says_ready() -> None:
+    rollout = in_share(waiting_rule())
+    rollout.wait_on = False
+    report = reported(rollout)
+    assert not report.body.wait
+    assert rollout.told == [ready_notice(SECOND, "main")]
+    rollout.clock.wall = datetime(2026, 12, 1, 20, 0, tzinfo=UTC)
+    assert tick(rollout) is None
+    assert (notices(rollout), promotions(rollout)) == ([], [])
+
+
+def test_a_wait_switched_off_while_it_runs_promotes_nothing() -> None:
+    rollout = in_share(waiting_rule())
+    reported(rollout)
+    rollout.wait_on = False
     rollout.clock.wall = datetime(2026, 12, 1, 20, 0, tzinfo=UTC)
     assert tick(rollout) is None
     assert promotions(rollout) == []

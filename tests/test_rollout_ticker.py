@@ -147,6 +147,8 @@ class Rollout:
         self.inbox = InMemoryInbox(MOST)
         self.logs = Logs()
         self.told: list[str] = []
+        # Whether the settings switch the wait on: on, unless a test says.
+        self.wait_on = True
         clock = FakeClock()
         # The evening after the kit's shadow move, when its rows are due.
         clock.wall = datetime(2026, 11, 29, 20, 0, tzinfo=UTC)
@@ -164,6 +166,7 @@ class Rollout:
                 tell=self.tell,
                 zone=lambda: ZONE,
                 instance=instance,
+                waits=lambda: self.wait_on,
             )
         )
         # The failure of the next sends to Telegram, one each, which are

@@ -435,6 +435,7 @@ class _MadeUpParts:
     """Stands in for the service's parts, with only the field the start sets."""
 
     wiring: LinkWiring | None
+    loop_waits: Callable[[], bool]
 
 
 @pytest.mark.parametrize(
@@ -457,7 +458,7 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return _MadeUpParts(wiring=None)
+        return _MadeUpParts(wiring=None, loop_waits=lambda: False)
 
     def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
@@ -492,3 +493,9 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     [given] = served
     assert given.wiring is not None
     assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)
+    # The rollout's wait is read from the same file at each use: switching
+    # it on needs no restart.
+    assert not given.loop_waits()
+    text = settings.read_text()
+    settings.write_text(text.replace("wait = false", "wait = true"))
+    assert given.loop_waits()

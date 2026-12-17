@@ -302,6 +302,8 @@ def served(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        # The rollout's tests have the wait switched on; one switches it off.
+        loop_waits=lambda: True,
     )
     return Served(config, folder, clock, api, model, parts, inboxes, hubs)
 

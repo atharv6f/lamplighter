@@ -42,6 +42,8 @@ class RolloutParts:
     when Telegram did not take it. `zone` gives yours now, for the times a
     notice names. `instance` is the service's, for the commands a notice
     tells you to type: a notice the trial sends names the trial's.
+    `waits()` says whether the wait is switched on in the settings now:
+    while it is off, a candidate only waits for your yes.
     """
 
     rollout: RolloutLedger
@@ -55,6 +57,7 @@ class RolloutParts:
     tell: Callable[[str], Awaitable[Failure | None]]
     zone: Callable[[], ZoneInfo]
     instance: Instance
+    waits: Callable[[], bool]
 
 
 async def append_move(

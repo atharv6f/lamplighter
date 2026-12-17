@@ -61,6 +61,7 @@ from lamplighter.core import (
     RolloutRule,
     cost_per_valid_trial,
     held_out_counts,
+    month_machine_seconds,
     month_of,
     month_spend,
     room,
@@ -98,6 +99,8 @@ AT_SERVICE_REVISION = "The bench must run at the service's code revision."
 # takes a skill only once you have named the failures it is for, as every
 # other candidate was made for its type.
 UNTYPED = "Give it a type that has bench tasks first, or promote it with --unmeasured."
+# An hour, in the seconds the bench's run sets give.
+_HOUR_SECONDS = 3600
 # How much of an id a message shows, as `loop failures` shows it.
 SHOWN = 12
 # How much of the code revision an experiment's name holds.
@@ -400,7 +403,11 @@ async def _step(
     if not any(
         isinstance(r, DecisionRow) and r.experiment == name for r in read.ledger
     ):
-        refused = _spend_fault(read, chosen) or _held_out_fault(read, chosen)
+        refused = (
+            _spend_fault(read, chosen)
+            or _machine_fault(read)
+            or _held_out_fault(read, chosen)
+        )
         if refused is not None:
             return parts.refuse(refused)
     return await _through(parts, chosen, name, plan)
@@ -561,6 +568,22 @@ def _spend_fault(read: _Read, chosen: _Try) -> str | None:
         f"This would take the loop past ${most} this month:"
         f" {_dollars(spent)} spent, and about {_dollars(estimate)} for the"
         f" {left} trials still to run."
+    )
+
+
+def _machine_fault(read: _Read) -> str | None:
+    # No estimate of an experiment's time is made: a try stops before the
+    # next experiment once the month's time is used up.
+    hours = read.settings.machine_hours
+    if hours is None:
+        return None
+    used = month_machine_seconds(read.ledger, read.month)
+    if used < hours * _HOUR_SECONDS:
+        return None
+    limit = "1 hour" if hours == 1 else f"{hours} hours"
+    return (
+        f"The loop's experiments have used this month's machine time, {limit}"
+        " (loop.machine_hours)."
     )
 
 

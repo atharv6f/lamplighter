@@ -92,22 +92,31 @@ def test_a_notice_telegram_refused_starts_no_wait(short_tmp: Path) -> None:
     assert notice_rows(made) == []
 
 
+async def a_few_ticks(made: Served) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    await until_in_time(
+        lambda: (made.folder / HEARTBEAT_FILE).exists(), made.clock, "tick"
+    )
+    # Ticks enough for the rollout's step to have run.
+    for _ in range(3 * int(TICK_S)):
+        await made.clock.advance(1.0)
+        await asyncio.sleep(0.002)
+    stop_politely()
+    return await ended(running)
+
+
 def test_with_telegram_off_no_wait_starts(short_tmp: Path) -> None:
     made = served(short_tmp)
     made.parts = dataclasses.replace(made.parts, telegram_token=None)
     waiting(made)
-
-    async def scene(made: Served) -> int:
-        running = asyncio.ensure_future(run_service(made.config, made.parts))
-        await until_in_time(
-            lambda: (made.folder / HEARTBEAT_FILE).exists(), made.clock, "tick"
-        )
-        # Ticks enough for the rollout's step to have run.
-        for _ in range(3 * int(TICK_S)):
-            await made.clock.advance(1.0)
-            await asyncio.sleep(0.002)
-        stop_politely()
-        return await ended(running)
-
-    assert asyncio.run(scene(made)) == 0
+    assert asyncio.run(a_few_ticks(made)) == 0
     assert notice_rows(made) == []
+
+
+def test_with_the_wait_switched_off_no_notice_is_sent(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    made.parts = dataclasses.replace(made.parts, loop_waits=lambda: False)
+    variant = waiting(made)
+    assert asyncio.run(a_few_ticks(made)) == 0
+    assert notice_rows(made) == []
+    assert sent_starting(made.api, f"Candidate {variant[:8]}") == []

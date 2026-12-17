@@ -64,7 +64,8 @@ async def share_step(
     is written, at this tick or a later one: a report not within limits
     withdraws the candidate, and one with the wait sends the wait's notice
     until Telegram takes it, then promotes the candidate once the wait has
-    run out. `rollout` is the one in share, from `rows`, and `streak` the
+    run out. The wait runs only while the settings switch it on.
+    `rollout` is the one in share, from `rows`, and `streak` the
     promotions in a row the rows count.
     """
     if rollout.share_report is not None:
@@ -79,7 +80,8 @@ async def share_step(
         status = share_verdict(settled, rule)
     if status is None:
         return None
-    body = _report_body(rollout, status, rule, _waits(rows, rollout, streak, rule))
+    waits = parts.waits() and _waits(rows, rollout, streak, rule)
+    body = _report_body(rollout, status, rule, waits)
     report = await append_report(parts, body)
     if report is None or isinstance(report, Failure):
         return report
@@ -162,7 +164,9 @@ async def _report_written(
     body = report.body
     if body.why is not None:
         return await _withdraw(parts, rollout, body.why, "share_report", rule)
-    if not body.wait:
+    if not body.wait or not parts.waits():
+        # A wait switched off since the report stops: nothing goes in use
+        # without your yes.
         return None
     if rollout.notice is None:
         return await _tell_the_wait(parts, rollout, report, rule)

@@ -850,6 +850,26 @@ def test_a_try_that_would_pass_the_months_limit_is_refused(kit: Trying) -> None:
     assert kit.tried() == 0, kit.said()
 
 
+def test_a_try_stops_before_an_experiment_once_the_months_machine_time_is_used(
+    kit: Trying,
+) -> None:
+    text = kit.settings.read_text()
+    kit.settings.write_text(text.replace("[loop]\n", "[loop]\nmachine_hours = 1\n", 1))
+    # Each run set's three trials start a second apart, so trials of half an
+    # hour less two seconds make each run set half an hour: the dev
+    # experiment's two run sets use the month's hour exactly.
+    kit.bench.trial_ms = 30 * 60_000 - 2_000
+    assert kit.tried() == 1
+    assert kit.said() == (
+        "The loop's experiments have used this month's machine time, 1 hour"
+        " (loop.machine_hours).\n"
+    )
+    # The guard and held-out experiments that would come next never start.
+    dev, _ = kit.names()
+    started = {row.experiment for row in kit.bench.rows() if row.kind == "start"}
+    assert {name for name in started if name.startswith("loop-")} == {dev}
+
+
 def test_the_estimate_counts_the_guard_on_a_paid_model_only(tmp_path: Path) -> None:
     kit = Trying(tmp_path, edit=with_second_paid_model)
     kit.set_setting("month_dollars", 1)
