@@ -107,12 +107,12 @@ struct DeveloperTestRunView: View {
 private enum KillTestsWords {
     static let title: AppWords = "Kill tests"
     static let lead: AppWords =
-        "A test kills the real chat process at random moments. After every kill the saved state"
-        + " must be whole, with no action done twice."
+        "A test kills the real chat and the running service at each write they make. After every"
+        + " kill the saved state must be whole, with no action done twice."
     static let shown: AppWords = "What was shown"
     static let longForm: AppWords = "The long form"
     static let longFormDetail: AppWords =
-        "The real chat process, killed 200 times at random moments."
+        "The real chat and the running service, killed at every write of their tables."
     static let longFormOutcome: AppWords = "Nothing lost, nothing twice"
     static let checked: AppWords = "What is checked after every kill"
     static let checks: [AppWords] = [

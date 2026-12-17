@@ -300,6 +300,7 @@ private struct NoHomeFolder: FileFacts {
     #expect(services.alerting === rig.app.alerting)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
+    #expect(services.homeFolder == "/Users/made-up")
     #expect(frame.macZone() == "Europe/Lisbon")
     #expect(await services.opener?.showSettingsFile() == .opened)
     #expect(await rig.opener.opened == ["/Users/made-up/Lamplighter/lamplighter.toml"])
