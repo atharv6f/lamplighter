@@ -55,10 +55,30 @@ import Testing
     #expect(settingsMenuState(page: .developer) { _ in true }.closed.isEmpty)
 }
 
-@Test func everySettingsPageOpensOnAServiceThatListsTheSettings() {
+@Test func eachSettingsPageHasARouteNameOfItsOwn() {
+    let names = SettingsPage.allCases.map(\.routeName)
+    #expect(Set(names).count == SettingsPage.allCases.count)
+    for page in SettingsPage.allCases {
+        #expect(Route.settings(page).name == page.routeName)
+    }
+    // Whichever secret the form is opened on, it is one page.
+    #expect(Route.settings(.secretAdd(name: "anthropic")).name == .settingsSecretAdd)
+}
+
+@Test func eachSettingsPageOpensOnAServiceThatListsTheSettings() {
     let everyRoute = Set(RouteName.allCases)
-    #expect(
-        gate(.settings, lines: areaLines, offered: ["settings"], built: everyRoute)
-            == .opens(parts: []))
-    #expect(gate(.settings, lines: areaLines, offered: ["link"], built: everyRoute) == .needsNewer)
+    for page in SettingsPage.allCases where page != .signedConfirmation {
+        #expect(
+            gate(page.routeName, lines: areaLines, offered: ["settings"], built: everyRoute)
+                == .opens(parts: []), "\(page)")
+        #expect(
+            gate(page.routeName, lines: areaLines, offered: ["link"], built: everyRoute)
+                == .needsNewer, "\(page)")
+    }
+}
+
+@Test func theSignedConfirmationsPageIsLeftToItsOwnArea() {
+    let own = { (line: RouteLine) in line.route == .settingsSignedConfirmation }
+    #expect(areaLines.routes.filter(own) == SignedConfirmationRoutes.lines.filter(own))
+    #expect(!SettingsRoutes.lines.contains(where: own))
 }

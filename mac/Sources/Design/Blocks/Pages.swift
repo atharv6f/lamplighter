@@ -40,8 +40,10 @@ public struct PlainPage<Content: View>: View {
 /// A page outside the chat, in the canvas's fixed order: perhaps the way
 /// back, the title with at most one action, perhaps a lead line, then the
 /// page's lists. A panel may stand at its right.
-public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Panel: View>: View {
-    let title: AppWords
+public struct PlacePage<
+    Title: View, Back: View, Action: View, Lead: View, Content: View, Panel: View
+>: View {
+    let title: Title
     let width: PageWidth
     let back: Back
     let action: Action
@@ -49,10 +51,11 @@ public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Pan
     let content: Content
     let panel: Panel
 
-    /// The page. Any of the way back, the action, the lead line and the
-    /// panel may be left out.
+    /// The page, with a title that is a record's text: the view draws it in
+    /// the role `pageTitle`. Any of the way back, the action, the lead line
+    /// and the panel may be left out.
     public init(
-        _ title: AppWords,
+        @ViewBuilder title: () -> Title,
         width: PageWidth = .regular,
         @ViewBuilder back: () -> Back = { EmptyView() },
         @ViewBuilder action: () -> Action = { EmptyView() },
@@ -60,7 +63,7 @@ public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Pan
         @ViewBuilder panel: () -> Panel = { EmptyView() },
         @ViewBuilder content: () -> Content
     ) {
-        self.title = title
+        self.title = title()
         self.width = width
         self.back = back()
         self.action = action()
@@ -102,10 +105,42 @@ public struct PlacePage<Back: View, Action: View, Lead: View, Content: View, Pan
     }
 
     private var heading: some View {
-        Text(verbatim: title.text)
+        title.accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension PlacePage where Title == PageTitle {
+    /// The page, titled with the app's own words. Any of the way back, the
+    /// action, the lead line and the panel may be left out.
+    public init(
+        _ title: AppWords,
+        width: PageWidth = .regular,
+        @ViewBuilder back: () -> Back = { EmptyView() },
+        @ViewBuilder action: () -> Action = { EmptyView() },
+        @ViewBuilder lead: () -> Lead = { EmptyView() },
+        @ViewBuilder panel: () -> Panel = { EmptyView() },
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(
+            title: { PageTitle(title) }, width: width, back: back, action: action, lead: lead,
+            panel: panel, content: content)
+    }
+}
+
+/// A page's title in the app's own words.
+public struct PageTitle: View {
+    let words: AppWords
+
+    /// The title.
+    public init(_ words: AppWords) {
+        self.words = words
+    }
+
+    /// The words in the page title's style.
+    public var body: some View {
+        Text(verbatim: words.text)
             .textStyle(.pageTitle)
             .foregroundStyle(Palette.ink)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -147,12 +182,16 @@ public struct ChatPage<
     let above: Above
     let composer: ComposerPart
     let panel: Panel
+    let position: Binding<ScrollPosition>?
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
     /// the screen hands it in as a view. The note beside it, the band, what
-    /// stands above the composer and the panel may be left out.
+    /// stands above the composer and the panel may be left out. A screen
+    /// that moves the talk itself, such as to its newest row, hands in
+    /// where it is scrolled to; the rows of the talk are the targets.
     public init(
+        position: Binding<ScrollPosition>? = nil,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -170,6 +209,7 @@ public struct ChatPage<
         self.above = above()
         self.composer = composer()
         self.panel = panel()
+        self.position = position
     }
 
     /// The band, then the chat's column beside the panel.
@@ -208,16 +248,20 @@ public struct ChatPage<
         .padding(.bottom, 8)
     }
 
-    /// The talk scrolls, and opens at its newest part, at the foot.
+    /// The talk scrolls, and opens at its newest part, at the foot. Its rows
+    /// are made only as they come near the window, so a chat of thousands
+    /// of items scrolls as smoothly as a short one.
     private var talkColumn: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) { talk }
+            LazyVStack(alignment: .leading, spacing: 30) { talk }
+                .scrollTargetLayout()
                 .frame(maxWidth: PageWidth.regular.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 22)
                 .padding(.horizontal, 28)
         }
         .defaultScrollAnchor(.bottom)
+        .modifier(ScrolledTo(position: position))
     }
 
     private var composerColumn: some View {
@@ -230,6 +274,20 @@ public struct ChatPage<
         .padding(.top, 28)
         .padding(.horizontal, 28)
         .padding(.bottom, 26)
+    }
+}
+
+/// Ties a scroll view to where a screen says it is scrolled, when the screen
+/// says.
+private struct ScrolledTo: ViewModifier {
+    let position: Binding<ScrollPosition>?
+
+    func body(content: Content) -> some View {
+        if let position {
+            content.scrollPosition(position, anchor: .bottom)
+        } else {
+            content
+        }
     }
 }
 
