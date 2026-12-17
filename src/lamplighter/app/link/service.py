@@ -19,6 +19,7 @@ from lamplighter.app.link.marks import marks_of
 from lamplighter.app.link.operations import operation_now
 from lamplighter.app.link.signals import SignalParts
 from lamplighter.app.link.watch import waiting_now
+from lamplighter.core import PROOFS_WITHOUT_A_KEY
 from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.owner_link import (
     FRAME_BYTES,
@@ -37,8 +38,9 @@ from lamplighter.ports.owner_records import (
     ProofKind,
 )
 
-# The proofs a yes may carry while no signing key is enrolled.
-PROOFS: tuple[ProofKind, ...] = ("presence", "code")
+# The proofs a yes may carry while no signing key is enrolled: the same
+# kinds the lane checks a press against as it takes it.
+PROOFS: tuple[ProofKind, ...] = PROOFS_WITHOUT_A_KEY
 FAULT_TEXT = (
     "Something failed inside the service. It is stopping, and will start again."
 )

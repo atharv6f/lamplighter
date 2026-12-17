@@ -171,6 +171,7 @@ from lamplighter.core.prompt_front import (
     skills_index,
 )
 from lamplighter.core.prompt_limit import own_output, prompt_limit
+from lamplighter.core.proofs_taken import PROOFS_WITHOUT_A_KEY
 from lamplighter.core.proposer import (
     EARLIER_SHOWN,
     MOST_CASES,
@@ -375,6 +376,7 @@ __all__ = [
     "CANDIDATE_BENCH_PORT",
     "TRAINING_PORT",
     "SCREEN_HOME",
+    "PROOFS_WITHOUT_A_KEY",
     "STOP_COMMAND",
     "SCREEN_PORTS",
     "ScreenSettings",
