@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 import httpx
 
 from lamplighter.adapters.anthropic import AnthropicModel
+from lamplighter.core import Held
 from lamplighter.ports import ModelProfile, Secret
 from tests.anthropic.wire_text import MODEL
 from tests.fake_clock import FakeClock
@@ -66,7 +67,9 @@ def client_for(
 ) -> AnthropicModel:
     """Give an Anthropic client whose calls all go to the made-up server."""
     http = httpx.AsyncClient(transport=httpx.MockTransport(server))
-    return AnthropicModel(profile, Secret("anthropic", KEY), http, clock or FakeClock())
+    return AnthropicModel(
+        profile, Held(Secret("anthropic", KEY)).get, http, clock or FakeClock()
+    )
 
 
 def reply(body: bytes) -> httpx.Response:
