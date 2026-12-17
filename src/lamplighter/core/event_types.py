@@ -33,6 +33,8 @@ CHECK_VERDICT = "check_verdict"
 SCREEN_RESULT = "screen_result"
 WORKSPACE_SAVED = "workspace_saved"
 WORKSPACE_MARKED = "workspace_marked"
+# A call held because you keep all work on this Mac: once, when first held.
+OUTWARD_HELD = "outward_held"
 # What the owner link saves in a session's side log, a stream of its own
 # beside the session, so an owner's act never takes the run's place in it.
 SESSION_NAMED = "session_named"
@@ -81,6 +83,7 @@ READ_VERSION = {
     ANSWER_NOT_TAKEN: 1,
     WORKSPACE_SAVED: 1,
     WORKSPACE_MARKED: 1,
+    OUTWARD_HELD: 1,
     WAKE_CHECKED: 1,
     SESSION_NAMED: 1,
     SESSION_MOVED: 1,

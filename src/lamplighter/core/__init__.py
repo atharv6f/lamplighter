@@ -66,6 +66,7 @@ from lamplighter.core.failure_cases import (
     trial_run,
 )
 from lamplighter.core.held import Held
+from lamplighter.core.hold_step import Holding
 from lamplighter.core.intake import (
     ChatIntake,
     run_chat_intake,
@@ -342,7 +343,7 @@ from lamplighter.core.survey_counts import (
     run_spans,
     survey_days,
 )
-from lamplighter.core.tick import TickPlan, tick
+from lamplighter.core.tick import TickPlan, catch_up_ends, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.trace_projector import PassDone, TraceProjector
@@ -365,6 +366,7 @@ __all__ = [
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "day_caps",
+    "catch_up_ends",
     "deleted_event",
     "deleted_notice",
     "service_session_started",
@@ -442,6 +444,7 @@ __all__ = [
     "kept_from_proposer",
     "LOOP_EXPERIMENT",
     "HeldOutUses",
+    "Holding",
     "held_out_counts",
     "trials_not_run",
     "cost_per_valid_trial",
