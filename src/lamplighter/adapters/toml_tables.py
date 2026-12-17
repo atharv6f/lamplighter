@@ -124,6 +124,52 @@ def with_entry(
     return _checked(changed, expected)
 
 
+def with_entry_inserted(
+    text: str, path: TablePath, index: int, value: TomlTable
+) -> str | Failure:
+    """Give the text with a new entry put before entry `index` of the array at `path`.
+
+    The new entry goes above the comment lines written right above that
+    entry's header, so each comment stays with the entry it is about. An
+    index one past the last entry adds it after the last, as `with_entry`
+    does.
+    """
+    read = _read(text, value)
+    if isinstance(read, Failure):
+        return read
+    lines = text.splitlines(keepends=True)
+    headers = _headers(lines)
+    entries = [h for h in headers if h.keys == path and h.array]
+    array = _array_at(read, path)
+    if isinstance(array, Failure):
+        return array
+    if len(entries) != len(array):
+        return _unsure(path)
+    if index == len(array):
+        return with_entry(text, path, index, value)
+    if not 0 <= index < len(array):
+        return _no_entry(path, index)
+    expected = _copied(read)
+    parent = _parent(expected, path)
+    if isinstance(parent, Failure):
+        return parent
+    cast(list[object], parent[path[-1]]).insert(index, dict(value))
+    at = _comments_above(lines, entries[index].at)
+    # The new entry's header, its keys and a blank line. Entry `index`
+    # follows, so the line above `at` ends with a line end already.
+    written = [_header_line(path, array=True)]
+    written.extend(_key_line(key, plain) for key, plain in value.items())
+    return _checked([*lines[:at], *written, "\n", *lines[at:]], expected)
+
+
+def _comments_above(lines: Sequence[str], at: int) -> int:
+    # The first of the comment lines right above a header, with no blank
+    # line between them and it.
+    while at > 0 and lines[at - 1].strip().startswith("#"):
+        at -= 1
+    return at
+
+
 def without_entry(text: str, path: TablePath, index: int) -> str | Failure:
     """Give the text with entry `index` of the array of tables at `path` gone.
 
