@@ -1,0 +1,162 @@
+// The quiet line under a run that ended: how its check judged it, what it
+// changed by the action ledger's count and never by the model's words, and
+// what can be opened. Then what follows the line: the first evidence of a
+// failed check, and, under a private run that wrote files, that other chats
+// can read them.
+
+import LinkRecords
+import Words
+
+/// How a verdict's dot looks, as the line draws it beside its words.
+public enum VerdictLook: Sendable, Equatable {
+    /// A pass that verifies the work.
+    case pass
+    /// A pass that only says nothing obvious is wrong.
+    case light
+    /// A fail.
+    case fail
+    /// Not checked.
+    case unknown
+    /// Nothing to judge: a read-only run that changed nothing.
+    case idle
+}
+
+/// One fact on a run's line, perhaps set apart from the rest.
+public struct RunFact: Sendable, Equatable {
+    /// The fact.
+    public let words: AppWords
+    /// Drawn in the darker ink, since it says something the owner must not
+    /// miss, such as a reply that does not match the record.
+    public let standsOut: Bool
+}
+
+/// The line under a run that ended.
+public struct RunLine: Sendable, Equatable {
+    /// The run.
+    public let run: RunId
+    /// Its verdict's dot.
+    public let look: VerdictLook
+    /// The verdict's words.
+    public let verdict: AppWords
+    /// What it changed, and anything else the line says of it.
+    public let facts: [RunFact]
+    /// The reply does not match the record, and the record's own words need
+    /// its action ledger read.
+    public let differs: Bool
+    /// The skills the run used, each a link to the skill.
+    public let skills: [SkillName]
+    /// Whether "Undo" is offered: the ledger holds a change that can be put
+    /// back. The gate still decides whether the undo's page can open.
+    public let canUndo: Bool
+}
+
+/// What follows the last item of a run.
+func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
+    var rows = rows
+    let steps = input.items.compactMap { item -> StepItem? in
+        guard case .step(let step) = item, step.run == run.id else { return nil }
+        return step
+    }
+    guard run.state == .ended else {
+        return rows + [.stepsAtWork(run.id, stepsAtWork(steps))]
+    }
+    let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
+    if let at = rows.lastIndex(where: { $0.isNotice(of: run.id, in: input.items) }) {
+        if case .notice(var notice) = rows[at] {
+            notice.ending = ending
+            rows[at] = .notice(notice)
+        }
+    } else if run.reason != .done, let detail = run.detail {
+        rows.append(
+            .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: detail, ending: ending)))
+    }
+    rows.append(.runLine(runLine(run, steps: steps, session: input.session)))
+    if run.verdict?.outcome == .fail, let evidence = run.verdict?.evidence.first {
+        rows.append(
+            .notice(NoticeRow(id: "evidence:" + run.id.rawValue, text: evidence.text, ending: nil)))
+    }
+    if run.private, run.changes > 0 {
+        rows.append(.privateWrote(run.id, ChatWords.privateWrote(run.changes)))
+    }
+    return rows
+}
+
+/// What the owner can do about how the run ended: only for the chat's
+/// newest run, only while the chat is idle, and not once the owner left it.
+private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) -> EndingChoices? {
+    guard session.run == run.id, session.state == .idle, !leftAlone.contains(run.id) else {
+        return nil
+    }
+    switch run.reason {
+    case .cancelled?:
+        return .stopped(run.id, undo: run.canUndo && run.changes > 0 ? run.changes : nil)
+    case .limit? where run.limit?.resetsAt != nil:
+        // Only the day's cap starts again by itself; a run's own limit does
+        // not, and has nothing to raise here.
+        return .capReached(run.id)
+    default:
+        return nil
+    }
+}
+
+/// The run's line: its verdict and what it changed.
+func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
+    let (look, verdict) = verdictWords(run, kind: session.sessionKind)
+    let changing = steps.filter { $0.actionClass != .read }
+    let labels = Set(changing.map(\.label))
+    var facts: [RunFact] = []
+    let failed = changing.filter { $0.state == .failed }.count
+    let refused = changing.filter { $0.state == .refused }.count
+    if failed > 0 {
+        facts.append(
+            RunFact(
+                words: StepWords.failed(failed, of: changing.count, labels: labels),
+                standsOut: false))
+    } else if refused > 0, run.changes == 0 {
+        facts.append(RunFact(words: StepWords.refused(refused, labels: labels), standsOut: false))
+    } else if run.differs {
+        facts.append(RunFact(words: ChatWords.recordDiffers, standsOut: true))
+    } else if !(look == .idle) {
+        facts.append(
+            RunFact(words: StepWords.changed(run.changes, labels: labels), standsOut: false))
+    }
+    if run.private {
+        facts.append(RunFact(words: ChatWords.nothingLeftThisMac, standsOut: false))
+    }
+    return RunLine(
+        run: run.id, look: look, verdict: verdict, facts: facts, differs: run.differs,
+        skills: run.totals?.skills ?? [], canUndo: run.canUndo && run.changes > 0)
+}
+
+/// The verdict in a dot and words, from how the run ended and what its
+/// check said.
+func verdictWords(_ run: Run, kind: SessionKind) -> (VerdictLook, AppWords) {
+    let outcome = run.verdict?.outcome ?? .unknown
+    if outcome == .fail { return (.fail, "Failed") }
+    switch run.reason {
+    case .done?:
+        if kind == .review { return (.light, "A review changes nothing") }
+        if run.mode == .readOnly, run.changes == 0 { return (.idle, "Read only. Nothing changed") }
+        guard outcome == .pass else { return (.unknown, "Done, not checked") }
+        return run.verdict?.strength == .verifies
+            ? (.pass, "Done, verified") : (.light, "Done, not verified")
+    case .cancelled?, .limit?:
+        return outcome == .pass
+            ? (.light, "Stopped, not verified") : (.unknown, "Stopped, not checked")
+    case .failed?:
+        return (.fail, "Did not finish")
+    default:
+        return (.unknown, "Not checked")
+    }
+}
+
+extension ChatRow {
+    /// Whether the row is a notice the service sent in the run's own items.
+    fileprivate func isNotice(of run: RunId, in items: [Item]) -> Bool {
+        guard case .notice(let notice) = self else { return false }
+        return items.contains { item in
+            guard case .reply(let reply) = item else { return false }
+            return reply.id.rawValue == notice.id && reply.run == run
+        }
+    }
+}

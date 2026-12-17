@@ -125,6 +125,8 @@ from lamplighter.core.memory_gate import (
 )
 from lamplighter.core.memory_index import index_order
 from lamplighter.core.memory_moves import (
+    HELD_DAYS,
+    LOOK_AGAIN_DAYS,
     approved,
     confirmed,
     expired,
@@ -139,7 +141,7 @@ from lamplighter.core.memory_replies import (
     remember_text,
 )
 from lamplighter.core.memory_settings import MemorySettings
-from lamplighter.core.memory_source import source_lines
+from lamplighter.core.memory_source import outside_text, source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser
@@ -441,6 +443,9 @@ __all__ = [
     "SubRunSettings",
     "offered_sub_runs",
     "open_helpers",
+    "outside_text",
+    "HELD_DAYS",
+    "LOOK_AGAIN_DAYS",
     "run_tools",
     "review_tools",
     "FORK_NOT_RUN",
