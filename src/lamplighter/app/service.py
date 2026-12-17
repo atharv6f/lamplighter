@@ -68,6 +68,7 @@ from lamplighter.app.link import (
     TellParts,
     Told,
     WireSources,
+    first_shown,
     listed_capabilities,
     wired,
 )
@@ -606,8 +607,8 @@ class _Service:
                 ids=parts.ids,
                 code_revision=parts.code_revision,
                 rule=parts.rollout_rule,
-                tell=self._told_taken,
-                zone=self._zone_now,
+                tell=self._teller,
+                first_shown=lambda told: first_shown(stores.log, stores.outbox, told),
                 instance=self._config.service.instance,
                 waits=self._parts.loop_waits,
             )
@@ -1467,23 +1468,6 @@ class _Service:
             failed = await self._teller.tell(told)
             if failed is not None:
                 return failed
-
-    async def _told_taken(self, text: str) -> Failure | None:
-        # The rollout's notices, which must know if Telegram took one: the
-        # wait starts only from a notice you were sent.
-        if self._telegram is None:
-            return Failure(
-                kind="unavailable",
-                effect="none",
-                message="The service has no Telegram to tell you through.",
-                source="service",
-            )
-        failed = await self._telegram.tell_taken(text)
-        if failed is None:
-            _log.info("A service notice was sent to Telegram: %s", text.split(",")[0])
-        else:
-            _log.warning("A service notice was not sent: %s", failed.message)
-        return failed
 
     def _woken(self) -> None:
         self._sender.wake.wake()

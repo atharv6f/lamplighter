@@ -14,6 +14,7 @@ from datetime import timedelta
 
 from lamplighter.app.rollout_notices import (
     code_changed_notice,
+    rollout_told,
     shadow_notice,
     share_notice,
     withdrawn_notice,
@@ -112,7 +113,8 @@ class RolloutTicker:
                 approved_by=Approval(kind="rule", rule="code_changed"),
                 why="code_changed",
             )
-            notice = code_changed_notice(rollout.candidate, self._parts.instance)
+            text = code_changed_notice(rollout.candidate, self._parts.instance)
+            notice = rollout_told(rollout.candidate, "withdrawn", text, needs_you=False)
             return await append_move(self._parts, withdrawn, notice)
         if rollout.stage == "gate_passed":
             shadow = ShadowMove(
@@ -120,9 +122,9 @@ class RolloutTicker:
                 candidate=rollout.candidate,
                 approved_by=Approval(kind="rule", rule="gate_passed"),
             )
-            return await append_move(
-                self._parts, shadow, shadow_notice(rollout.candidate)
-            )
+            text = shadow_notice(rollout.candidate)
+            notice = rollout_told(rollout.candidate, "shadow", text, needs_you=False)
+            return await append_move(self._parts, shadow, notice)
         if rollout.stage == "share":
             return await share_step(self._parts, rows, rollout, state.streak, rule)
         if rollout.stage != "shadow":
@@ -200,7 +202,8 @@ class RolloutTicker:
                 approved_by=approved,
                 why=why,
             )
-            notice = withdrawn_notice(rollout.candidate, why, "shadow", rule)
+            text = withdrawn_notice(rollout.candidate, why, "shadow", rule)
+            notice = rollout_told(rollout.candidate, "withdrawn", text, needs_you=False)
             return await append_move(self._parts, withdrawn, notice)
         share = ShareMove(
             stage="share",
@@ -209,7 +212,8 @@ class RolloutTicker:
             report=report.row_id,
             share_permille=rule.share_permille,
         )
-        notice = share_notice(rollout.candidate, rule.share_permille)
+        text = share_notice(rollout.candidate, rule.share_permille)
+        notice = rollout_told(rollout.candidate, "share", text, needs_you=False)
         return await append_move(self._parts, share, notice)
 
     async def _rehearsal_put(
