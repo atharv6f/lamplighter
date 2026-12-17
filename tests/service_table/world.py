@@ -54,6 +54,7 @@ from lamplighter.adapters import (
     WorldTools,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
+from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
@@ -80,6 +81,7 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
@@ -101,6 +103,7 @@ from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     CodingLimits,
+    Held,
     NoCoding,
     ReviewStartParts,
     Wake,
@@ -1070,7 +1073,9 @@ def _parts(
         clock=clock,
         ids=world.ids,
         open_stores=open_stores,
-        telegram_token=MadeUpToken(),
+        held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
+        secrets=FakeSecrets({}),
+        redaction=NO_SECRETS,
         telegram=telegram,
         terminals=terminals,
         ping=None,
