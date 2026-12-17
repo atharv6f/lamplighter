@@ -17,6 +17,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.footer_undo import undo_lines
+from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import with_footer
 from lamplighter.core.run_changes import changes_of_chain
@@ -24,6 +25,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import Ending, RunReason, RunView
+from lamplighter.core.second_look import second_look
 from lamplighter.core.tool_step import harness_result
 from lamplighter.ports import (
     RUN_END,
@@ -31,6 +33,7 @@ from lamplighter.ports import (
     Failure,
     InboxEntry,
     JsonObject,
+    JsonValue,
     NewEvent,
     Outbound,
     TestRules,
@@ -172,6 +175,7 @@ async def close_run(
     A rehearsal's reply goes to no outbox: it is in its log, as every
     reply is, and nobody is sent it. A held reply is not enqueued either:
     it stays in the log, and the repair that follows it answers instead.
+    `run_end` holds why a run that passed is worth a second look.
     """
     run_id = open_run_id(view)
     for stop in stops:
@@ -183,17 +187,38 @@ async def close_run(
         queued = await _enqueue_ending(session_id, view, ending, deps)
         if queued is not None:
             return queued
-    # No run is looked at a second time yet, so it names no reason to.
+    looks = await _second_look(session_id, view, spec, deps)
+    if isinstance(looks, Failure):
+        return looks
     payload: JsonObject = {
         "reason": ending.run_reason,
         "detail": ending.run_detail,
-        "second_look": [],
+        "second_look": list[JsonValue](looks),
     }
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)
     if isinstance(seq, Failure):
         return seq
     return TurnEnd(run_id=run_id, last_seq=seq, reason=ending.run_reason)
+
+
+async def _second_look(
+    session_id: str, view: RunView, spec: RunSpec, deps: Deps
+) -> list[JsonObject] | Failure:
+    # Worked out once, as the run ends, and saved with it: a later change
+    # to the reasons never rewrites an old run. Only a pass has any, so
+    # only a pass reads the log and the ledger again.
+    if view.verdict is None or view.verdict.outcome != "pass":
+        return []
+    events = await deps.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    job = None
+    if deps.jobs is not None:
+        job = await job_facts(session_id, view.trigger, deps.log, deps.jobs)
+        if isinstance(job, Failure):
+            return job
+    return second_look(events, view, spec, job)
 
 
 async def _enqueue_ending(

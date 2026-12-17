@@ -20,6 +20,19 @@ from lamplighter.ports.json_value import JsonValue
 # The workspace mode of a review's copy, which makes its session a review.
 _REVIEW = "review"
 
+# The harness's line for each reason, but a pass after repairs, which
+# counts them.
+_LINES: dict[records.SecondLookReason | None, str] = {
+    "ran_late": "Ran late, as a catch-up.",
+    "moved_up": "Moved up to a larger model part way.",
+    "near_limit": "Ended close to one of its limits.",
+    "step_refused": "A step was refused or not approved, and the run went on.",
+    "flagged_text": "Read text the screen flagged, and went on.",
+    "first_after_change": (
+        "First run since the job, its check or the version in use changed."
+    ),
+}
+
 
 def run_started(fold: SessionFold, event: Event) -> Folded | None:
     """Make the run, and make it the session's run.
@@ -173,6 +186,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         reason=reason,
         detail=marked(detail, "harness") if detail else None,
         totals=_totals(fold),
+        second_look=_second_looks(event.payload.get("second_look"), run.attempt),
     )
     ended = replace(fold, run=run)
     changes: list[records.Change] = [records.RunChange(run=run)]
@@ -183,6 +197,36 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def _second_looks(saved: JsonValue, attempt: int) -> tuple[records.SecondLook, ...]:
+    # The saved reasons a run is worth a second look, each with its line.
+    # An entry this code cannot read, or a reason it has no line for, is
+    # left out rather than shown wrong.
+    if not isinstance(saved, list):
+        return ()
+    looks: list[records.SecondLook] = []
+    for entry in saved:
+        reason = entry.get("reason") if isinstance(entry, dict) else None
+        step = entry.get("step") if isinstance(entry, dict) else None
+        known: records.SecondLookReason | None = next(
+            (one for one in records.SECOND_LOOK_REASON_VALUES if one == reason), None
+        )
+        line = _repairs(attempt) if known == "after_repair" else _LINES.get(known)
+        if known is None or line is None:
+            continue
+        looks.append(
+            records.SecondLook(
+                reason=known,
+                line=marked(line, "harness"),
+                step=step if isinstance(step, str) else None,
+            )
+        )
+    return tuple(looks)
+
+
+def _repairs(attempt: int) -> str:
+    return f"Passed after {attempt} repair{'' if attempt == 1 else 's'}."
 
 
 def _own_run(fold: SessionFold, event: Event) -> records.Run | None:
