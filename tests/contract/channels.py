@@ -61,7 +61,7 @@ def telegram(lines: Sequence[str]) -> Played:
     for line in lines:
         api.message(line)
     channel = TelegramChannel(
-        MadeUpToken(), OWNER_ID, ZoneInfo("UTC"), clock, api.transport
+        MadeUpToken(), OWNER_ID, lambda: ZoneInfo("UTC"), clock, api.transport
     )
     return Played(channel, lambda: "\n".join(api.sent_texts()), len(lines))
 
