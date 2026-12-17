@@ -37,6 +37,8 @@ private func occurrence(
                 occurrence(
                     "late", "ok", fields: #""late": true, "claimed_at": "2026-12-09T06:14:00Z","#),
                 occurrence("skipped", "skipped", reason: "collapsed"),
+                // The first look found nothing new: the job ran as it is meant to.
+                occurrence("quiet", "skipped", reason: "nothing_new"),
                 occurrence("refused", "refused", reason: "local_model_down"),
                 occurrence("expired", "expired"),
                 occurrence("undelivered", "delivery_failed"),
@@ -69,15 +71,20 @@ private func occurrence(
                 occurrence("skipped", "skipped", reason: "collapsed"),
                 occurrence("odd", "skipped", reason: "made_up_reason"),
                 occurrence("plain", "expired"),
+                // Caught up this morning, from a time due last night.
+                occurrence(
+                    "overnight", "ok", due: "2026-12-08T23:30:00Z",
+                    fields: #""late": true, "claimed_at": "2026-12-09T05:00:00Z","#),
             ])
         ], more: .end)
     let rows = activityMissedState(list, now: now, zone: london).today
-    #expect(rows.map(\.when) == ["06:14", "03:00", "03:00", "03:00"])
-    #expect(rows.map(\.job) == Array(repeating: JobId(rawValue: "release-watch"), count: 4))
+    #expect(rows.map(\.when) == ["06:14", "03:00", "03:00", "03:00", "05:00"])
+    #expect(rows.map(\.job) == Array(repeating: JobId(rawValue: "release-watch"), count: 5))
     #expect(
         rows.map(\.why) == [
             .words("It was due at 02:00."), .words("A later time ran in its place."),
             .said([.value(RecordText("made_up_reason", look: .mono))]), nil,
+            .words("It was due at Tue 23:30."),
         ])
 }
 
@@ -93,6 +100,26 @@ private func occurrence(
     #expect(state.earlier.map(\.id) == ["tuesday"])
     #expect(state.earlier.map(\.when) == ["Tue 07:30"])
     #expect(state.more == .ready)
+}
+
+@Test func todayIsTheOwnersDayNotUTCs() {
+    // 14:16 UTC is 23:16 in Tokyo, so 20:00 UTC the day before is 05:00
+    // there, today.
+    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo")
+    let list = PagedList(
+        pages: [page([occurrence("early", "skipped", due: "2026-12-08T20:00:00Z")])],
+        more: .end)
+    let state = activityMissedState(list, now: now, zone: tokyo)
+    #expect(state.today.map(\.id) == ["early"])
+    #expect(state.today.map(\.when) == ["05:00"])
+}
+
+@Test func thePageNeedsOnlyTheJobsItReads() {
+    let line = ActivityRoutes.lines.first { $0.route == .activityMissed }
+    #expect(
+        line
+            == RouteLine(
+                route: .activityMissed, screens: ["ActivityMissed"], needs: ["watch", "jobs"]))
 }
 
 @Test func theWeekIsReadFromTheStartOfTheDaySixDaysAgo() {
