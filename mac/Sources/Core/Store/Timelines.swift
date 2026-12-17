@@ -42,14 +42,19 @@ extension Store {
     }
 
     /// Applies the newest page of a held timeline, then lays over it the items
-    /// that came on the stream after the page's place.
+    /// that came on the stream after the page's place. A page read again
+    /// while the timeline is held whole keeps the items written after it,
+    /// so an item the stream brought while the read was on its way is not
+    /// lost.
     public func applyNewestPage(_ page: SessionTimelineReturns, of session: SessionId) {
         guard var timeline = timelines[session] else { return }
         applyRuns(page.runs, at: page.atPos)
+        let newer =
+            timeline.loaded ? itemsWritten(after: page.atPos, in: timeline, of: session) : []
         timeline.items = page.items
         timeline.earlier = page.earlier
         timeline.loaded = true
-        let kept = timeline.keptAside.filter { $0.place > page.atPos }
+        let kept = timeline.keptAside.filter { $0.place > page.atPos } + newer
         timeline.keptAside = []
         for item in timeline.items {
             noteItemWritten(item, of: session, at: page.atPos)
@@ -120,6 +125,19 @@ extension Store {
             timeline.items.append(item)
         }
         timelines[session] = timeline
+    }
+
+    /// The held items written from a place after this one, each with its
+    /// place.
+    private func itemsWritten(after place: Pos, in timeline: Timeline, of session: SessionId)
+        -> [KeptItem]
+    {
+        timeline.items.compactMap { item in
+            guard let id = item.idText, let written = writtenAt[.item(session, id)],
+                written > place
+            else { return nil }
+            return KeptItem(item: item, place: written)
+        }
     }
 
     private func applyRuns(_ told: [Run], at place: Pos) {

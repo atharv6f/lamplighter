@@ -3,7 +3,13 @@
 import asyncio
 import contextlib
 import dataclasses
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Generator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Generator,
+)
 from dataclasses import dataclass
 
 import httpx
@@ -62,15 +68,21 @@ class _Refused:
 
 
 class _KeyAuth(httpx.Auth):
-    """Sets the key on each request as it is sent, so no header store holds it."""
+    """Sets the key on each request as it is sent, so no header store holds it.
 
-    def __init__(self, key: Secret) -> None:
+    The key is asked for at each request, so a new one is used at once. A
+    request sent with none is refused by the API as unauthorised.
+    """
+
+    def __init__(self, key: Callable[[], Secret | None]) -> None:
         self._key = key
 
     def auth_flow(
         self, request: httpx.Request
     ) -> Generator[httpx.Request, httpx.Response]:
-        request.headers["x-api-key"] = self._key.reveal()
+        key = self._key()
+        if key is not None:
+            request.headers["x-api-key"] = key.reveal()
         yield request
 
 
@@ -86,11 +98,11 @@ class AnthropicModel:
     def __init__(
         self,
         profile: ModelProfile,
-        key: Secret,
+        key: Callable[[], Secret | None],
         http: httpx.AsyncClient,
         clock: Clock,
     ) -> None:
-        """Take the profile to report, the account's key, and what to call with."""
+        """Take the profile to report, what gives the key now, and the client."""
         if profile.adapter != ADAPTER:
             # This adapter puts its own name on reasoning parts and failures.
             # A profile under another name would disagree with them.

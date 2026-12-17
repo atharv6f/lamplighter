@@ -354,7 +354,7 @@ def test_with_no_usable_token_the_service_runs_without_telegram_and_says_why(
         return await ended(running)
 
     made = served(short_tmp)
-    made.parts = dataclasses.replace(made.parts, telegram_token=token)
+    made.parts.held.bot_token.put(token)
     with caplog.at_level(logging.WARNING, logger="lamplighter.app.service"):
         assert asyncio.run(scene(made)) == 0
     assert made.api.calls == []
