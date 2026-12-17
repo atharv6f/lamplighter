@@ -213,19 +213,19 @@ private let withAPaidModel = StatusReads(
 }
 
 @Test func aNoticeThatNeedsTheOwnerOffersThePlaceItIsAbout() {
-    let connector = NoticeRow(
+    let connector = SavedNoticeRow(
         notice("ntc_a", at: "2026-12-09T10:12:00Z", kind: "connector", needsYou: true),
         now: now, zone: london)
     #expect(connector.opens == NoticeOpens(words: "Review", route: .connections))
-    let improvement = NoticeRow(
+    let improvement = SavedNoticeRow(
         notice("ntc_b", at: "2026-12-09T10:12:00Z", kind: "improvement", needsYou: true),
         now: now, zone: london)
     #expect(improvement.opens == NoticeOpens(words: "Look", route: .improvement))
     // One that only tells offers nothing, and nor does a kind with no place.
-    let told = NoticeRow(
+    let told = SavedNoticeRow(
         notice("ntc_c", at: "2026-12-09T10:12:00Z", kind: "connector"), now: now, zone: london)
     #expect(told.opens == nil)
-    let noPlace = NoticeRow(
+    let noPlace = SavedNoticeRow(
         notice("ntc_d", at: "2026-12-09T10:12:00Z", kind: "made_up", needsYou: true), now: now,
         zone: london)
     #expect(noPlace.opens == nil)
