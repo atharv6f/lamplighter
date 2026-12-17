@@ -287,6 +287,7 @@ from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
 from lamplighter.app.screen_test import ScreenTestParts
+from lamplighter.app.secret_change import SECRET_NAMES, change_secret
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -671,6 +672,12 @@ def _parser() -> argparse.ArgumentParser:
     reads.add_parser(
         "scan", help="look for the secrets in the log, inbox, ledger, blobs"
     )
+    putting = reads.add_parser(
+        "put", help="save one secret from standard input, for the app"
+    )
+    putting.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
+    removing = reads.add_parser("remove", help="delete one secret, for the app")
+    removing.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
     add_memory_parts(
         commands.add_parser("memory", help="look at and look after what is kept")
     )
@@ -1521,6 +1528,10 @@ def _keyed(
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
+    if args.action in ("put", "remove"):
+        # No key is read: the key itself may be the secret being put.
+        streams = (sys.stdin.buffer, sys.stdout, sys.stderr)
+        return change_secret(args.action, args.name, store, *streams)
     return _secrets(args.action, config, store, key_in_shell)
 
 
