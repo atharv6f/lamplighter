@@ -19,6 +19,7 @@ from lamplighter.app.link import (
     operations,
     repos,
     settings,
+    sites,
 )
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import AttentionSource, MarkOf, ReadHandler
@@ -34,6 +35,7 @@ READS: Mapping[str, ReadHandler] = {
     **operations.READS,
     **repos.READS,
     **settings.READS,
+    **sites.READS,
 }
 
 ACTS: Mapping[str, ActRow] = {
@@ -45,6 +47,7 @@ ACTS: Mapping[str, ActRow] = {
     **operations.ACTS,
     **repos.ACTS,
     **settings.ACTS,
+    **sites.ACTS,
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {
@@ -53,6 +56,7 @@ MARKS: Mapping[CollectionName, MarkOf] = {
     **operations.MARKS,
     **repos.MARKS,
     **settings.MARKS,
+    **sites.MARKS,
 }
 
 # The source of each kind of attention entry built so far.

@@ -248,6 +248,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
+from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
@@ -1304,7 +1305,7 @@ def _service(
         config_readers(browsers),
     )
     loop = loop_built(settings, config, clock, secrets)
-    wiring = LinkWiring(settings, WIRES, OwnParts([loop]))
+    wiring = LinkWiring(settings, WIRES, OwnParts([loop, SiteSecrets(secrets)]))
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)
@@ -3278,10 +3279,13 @@ async def _read_until_closed(
         trace_setting=config.traces.phoenix_url,
     )
     # The reader reads the loop where the service would. It refuses every
-    # act, so it never tries a candidate and never reads the key.
-    loop = loop_built(settings, config, clock, KeychainSecrets())
+    # act, so it never tries a candidate and never reads the key. It reads
+    # whether each site's sign-in is kept, as the service does.
+    keychain = KeychainSecrets()
+    loop = loop_built(settings, config, clock, keychain)
+    built = OwnParts([loop, SiteSecrets(keychain)])
     sources = WireSources(
-        config, settings, folder, clock, revision, stores, None, OwnParts([loop])
+        config, settings, folder, clock, revision, stores, None, built
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):

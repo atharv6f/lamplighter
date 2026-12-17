@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from tests.owner_link.fake_improvement import improvement_calls
 from tests.owner_link.fake_repos import repos_calls
+from tests.owner_link.fake_sites import sites_calls
 
 if TYPE_CHECKING:
     # Only for the type: the fake imports this list.
@@ -18,4 +19,4 @@ if TYPE_CHECKING:
 
 type FakeCalls = Callable[["FakeService"], Mapping[str, "Handler"]]
 
-FAKE_CALLS: tuple[FakeCalls, ...] = (improvement_calls, repos_calls)
+FAKE_CALLS: tuple[FakeCalls, ...] = (improvement_calls, repos_calls, sites_calls)

@@ -235,6 +235,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
         "operations",
         "repos",
         "settings",
+        "sites",
     }
     # A typed answer is not a waiting message.
     [waiting] = snapshot.waiting

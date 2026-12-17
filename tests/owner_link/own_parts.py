@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
-from lamplighter.adapters import CountingIds
+from lamplighter.adapters import CountingIds, FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
 from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
@@ -21,6 +21,7 @@ from lamplighter.app.link.wire_improvement import (
     OwnFolder,
 )
 from lamplighter.app.link.wire_repos import RepoParts
+from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.core import Held
 from lamplighter.ports import Failure
@@ -78,7 +79,21 @@ def no_try(out: TextIO, stop_asked: Callable[[], bool]) -> LoopParts | Failure:
     )
 
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = (improvement_parts, repo_parts)
+def site_parts(loop: Loop) -> SiteParts:
+    """Give the sites' parts on settings with no sites, and an empty Keychain.
+
+    `tests/link/test_sites.py` builds made-up sites and sign-ins.
+    """
+    del loop
+    secrets = FakeSecrets({})
+    return SiteParts((), secrets, SignInsKept(secrets))
+
+
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    improvement_parts,
+    repo_parts,
+    site_parts,
+)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

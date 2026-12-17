@@ -34,6 +34,7 @@ from lamplighter.app.link.wire_improvement import (
     LoopBuilt,
     wire_improvement,
 )
+from lamplighter.app.link.wire_sites import SiteSecrets, wire_sites
 from lamplighter.app.main import main
 from lamplighter.app.reader import (
     SOCKET_FAILED,
@@ -429,5 +430,12 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     )
     # A move would write your folder where the settings put it.
     assert built.folder.own_dir == Path(sources.config.context.own_dir)
+    # The sites are the settings', and their sign-ins are read from the
+    # Keychain main built.
+    keychain = sources.built.get(SiteSecrets).secrets
+    browser = sources.config.browser
+    sites = wire_sites(sources)
+    assert sites is not None and sites.secrets is keychain
+    assert sites.sites == (() if browser is None else tuple(browser.sites))
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")
