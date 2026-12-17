@@ -152,13 +152,15 @@ def _with_run_event(state: SessionFold, event: Event) -> SessionFold:
 
 
 def _with_newest_time(state: SessionFold, event: Event) -> SessionFold:
-    # A session's newest time moves with each event of its own stream, and
-    # is sent with the session's next change. The owner's own acts in the
-    # side log, such as marking a run seen, do not move it, so a list sorted
-    # by it does not reorder when the owner looks. A writer stamps its time
-    # before its transaction, so an event later in `pos` may carry an
-    # earlier time: the later of the two is kept.
+    # A session's newest time and place move with each event of its own
+    # stream, and are sent with the session's next change. The owner's own
+    # acts in the side log, such as marking a run seen, do not move them,
+    # so a list sorted by the time does not reorder when the owner looks,
+    # and a rename does not stop a delete the owner asked for. A writer
+    # stamps its time before its transaction, so an event later in `pos`
+    # may carry an earlier time: the later of the two is kept.
     if state.session is None:
         return state
     newest = max(state.session.last_at, event.at)
-    return replace(state, session=replace(state.session, last_at=newest))
+    moved_on = replace(state.session, last_at=newest, newest_pos=event.pos)
+    return replace(state, session=moved_on)

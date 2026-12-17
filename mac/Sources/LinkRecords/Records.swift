@@ -1263,6 +1263,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// When its newest event was saved.
     public let lastAt: Time
 
+    /// The place in the event log of its newest event. The owner's own acts on it, such as a name,
+    /// do not move it. Null while its first message waits. `session.delete` takes it as `expect`.
+    public let newestPos: Pos?
+
     /// What it is doing now.
     public let state: SessionState
 
@@ -1273,7 +1277,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let question: QuestionId?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, state: SessionState, run: RunId? = nil, question: QuestionId? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -1289,6 +1293,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.parent = parent
         self.startedAt = startedAt
         self.lastAt = lastAt
+        self.newestPos = newestPos
         self.state = state
         self.run = run
         self.question = question
@@ -1310,6 +1315,7 @@ public struct Session: Codable, Sendable, Equatable {
         case parent
         case startedAt = "started_at"
         case lastAt = "last_at"
+        case newestPos = "newest_pos"
         case state
         case run
         case question

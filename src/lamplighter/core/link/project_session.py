@@ -59,6 +59,7 @@ def session_started(fold: SessionFold, event: Event) -> Folded | None:
         parent=parent,
         started_at=event.at,
         last_at=event.at,
+        newest_pos=event.pos,
         state=UNSENT_STATE,
     )
     started = replace(started, session=session)
