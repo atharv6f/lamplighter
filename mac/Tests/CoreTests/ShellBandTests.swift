@@ -78,3 +78,19 @@ private let alive = Time(Date(timeIntervalSince1970: 1_796_825_760))
     #expect(
         shellBands(state: .serving, source: .trial, store: store(readAgain: true)) == [.readAgain])
 }
+
+@MainActor @Test func aDownModelHasItsBandOnlyWhileTheServiceServes() {
+    let down = ModelDown(since: alive, onlyModel: false)
+    #expect(
+        shellBands(state: .serving, source: .main, store: store(), modelDown: down)
+            == [.modelDown(down)])
+    // Safe mode's band already says nothing runs; the reader's says the
+    // service is not there.
+    #expect(
+        shellBands(state: .safeMode, source: .main, store: store(), modelDown: down)
+            == [.safeMode(nil)])
+    #expect(
+        shellBands(
+            state: .serving, source: .reader(lastAlive: alive), store: store(), modelDown: down)
+            == [.reader(lastAlive: alive)])
+}
