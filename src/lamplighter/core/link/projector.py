@@ -119,6 +119,7 @@ SIDE_CASES: Mapping[str, Case] = {
     SESSION_NAMED: project_owner.session_named,
     SESSION_MOVED: project_owner.session_moved,
     MESSAGE_TAKEN_BACK: project_owner.message_taken_back,
+    RUN_SEEN: project_run.run_seen,
 }
 
 

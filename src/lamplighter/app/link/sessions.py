@@ -7,6 +7,7 @@ from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.folding import session_events
 from lamplighter.app.link.question_answer import after_answer, question_answer
 from lamplighter.app.link.run_get import run_get
+from lamplighter.app.link.run_mark_seen import run_mark_seen
 from lamplighter.app.link.session_list import session_list
 from lamplighter.app.link.session_now import session_now
 from lamplighter.app.link.session_send import after_send, session_send
@@ -164,4 +165,5 @@ ACTS: Mapping[str, ActRow] = {
     "question.answer": ActRow(
         handler=question_answer, after_save=after_answer, on_repeat=after_answer
     ),
+    "run.mark_seen": ActRow(handler=run_mark_seen),
 }

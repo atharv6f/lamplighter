@@ -1,4 +1,4 @@
-"""The fold's cases for a run: its start, what it used, its limit, verdict and end."""
+"""The fold's cases for a run: start, use, limit, verdict, end and seen mark."""
 
 from dataclasses import replace
 
@@ -185,6 +185,26 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def run_seen(fold: SessionFold, event: Event) -> Folded | None:
+    """Mark the session's run seen, when the owner's mark names it.
+
+    The fold holds only the session's newest run. An older run the mark
+    names is marked by the timeline, which holds every run of the session.
+    """
+    run = fold.run
+    if run is None or run.seen or run.id not in seen_runs(event):
+        return None
+    return _with_run(fold, replace(run, seen=True))
+
+
+def seen_runs(event: Event) -> frozenset[str]:
+    """Give the runs a `run_seen` names, leaving out any that is not a run's id."""
+    runs = event.payload.get("runs")
+    if not isinstance(runs, list):
+        return frozenset()
+    return frozenset(run for run in runs if isinstance(run, str))
 
 
 def _own_run(fold: SessionFold, event: Event) -> records.Run | None:

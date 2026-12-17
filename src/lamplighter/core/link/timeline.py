@@ -6,8 +6,10 @@ stream are the same record.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from lamplighter.core.event_types import RUN_SEEN
+from lamplighter.core.link.project_run import seen_runs
 from lamplighter.core.link.projector import fold
 from lamplighter.core.link.session_fold import SessionFold
 from lamplighter.ports import Event
@@ -43,7 +45,17 @@ def timeline_of(state: SessionFold, events: Iterable[Event]) -> Timeline:
                 items[change.item.id] = change.item
             elif isinstance(change, records.RunChange):
                 runs[change.run.id] = change.run
+        if event.type == RUN_SEEN:
+            _mark_seen(runs, seen_runs(event))
     return Timeline(state, tuple(items.values()), runs)
+
+
+def _mark_seen(runs: dict[records.RunId, records.Run], seen: frozenset[str]) -> None:
+    # The fold marks only the newest run, the one it holds. An older run
+    # the mark names ended long ago and no event changes it again, so it
+    # is marked here, where its record is kept.
+    for run_id in seen & runs.keys():
+        runs[run_id] = replace(runs[run_id], seen=True)
 
 
 def page_before(count: int, limit: int, before: int | None) -> range:

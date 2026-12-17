@@ -2,6 +2,7 @@
 
 from lamplighter.app.link import LinkContext
 from lamplighter.app.link.run_get import run_get
+from lamplighter.core.event_types import RUN_SEEN
 from lamplighter.ports import RUN_END, Event, Failure
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonObject
@@ -57,3 +58,19 @@ def test_the_answer_is_read_at_the_log_head() -> None:
 def test_a_run_never_saved_is_no_such() -> None:
     found = _get(saved(*_two_runs(Log())), "run-none")
     assert isinstance(found, Refusal) and found.reason == "no_such", found
+
+
+def test_a_run_marked_seen_is_given_seen_however_old() -> None:
+    log = Log()
+    seen = log.side(RUN_SEEN, {"session": log.session, "runs": ["run-1", "run-2"]})
+    context = saved(*_two_runs(log), seen, log.in_run(RUN_END, _DONE, run_id="run-2"))
+    # The first run is older than the fold's own; both are marked.
+    assert _found(context, "run-1").seen
+    assert _found(context, "run-2").seen
+
+
+def test_a_run_no_mark_names_is_not_seen() -> None:
+    log = Log()
+    seen = log.side(RUN_SEEN, {"session": log.session, "runs": ["run-2"]})
+    context = saved(*_two_runs(log), seen)
+    assert not _found(context, "run-1").seen
