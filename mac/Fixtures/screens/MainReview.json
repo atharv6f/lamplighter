@@ -358,7 +358,8 @@
               "test_seconds": 120
             }
           ],
-          "rev": "made-up-repos-1"
+          "rev": "made-up-repos-1",
+          "at_pos": 120
         }
       }
     },
@@ -383,7 +384,8 @@
             }
           ],
           "holders_known": true,
-          "rev": "made-up-copies-1"
+          "rev": "made-up-copies-1",
+          "at_pos": 120
         }
       }
     },
@@ -399,7 +401,8 @@
             "trace_viewer_up": false,
             "day_follows_zone": false
           },
-          "rev": "made-up-settings-1"
+          "rev": "made-up-settings-1",
+          "at_pos": 120
         }
       }
     }
