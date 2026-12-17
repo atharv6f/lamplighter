@@ -6,6 +6,7 @@ acts one at a time, the watch's messages after its snapshot.
 """
 
 import asyncio
+import dataclasses
 import json
 import logging
 import os
@@ -97,6 +98,10 @@ class Calls:
     faults: set[str] = field(default_factory=set[str])
     # Text added to every answer, to make answers as long as a test needs.
     pad: str = ""
+    # A call whose tag is here gives this refusal once it is let go.
+    refusals: dict[str, Refusal] = field(default_factory=dict[str, Refusal])
+    # What every watch opened gives first.
+    snapshot: WatchOpenReturns = SNAPSHOT
 
     def hold(self, *tags: str) -> None:
         for tag in tags:
@@ -127,9 +132,9 @@ class HeldLink:
     async def watch(self, after_pos: int | None) -> Watch | Refusal:
         stream = HeldStream()
         self.calls.streams.append(stream)
-        return Watch(snapshot=SNAPSHOT, stream=stream)
+        return Watch(snapshot=self.calls.snapshot, stream=stream)
 
-    async def _held(self, params: JsonObject) -> JsonObject:
+    async def _held(self, params: JsonObject) -> JsonObject | Refusal:
         tag = str(params["tag"])
         self.calls.started.append(tag)
         if tag in self.calls.faults:
@@ -141,7 +146,7 @@ class HeldLink:
             self.calls.cancelled.append(tag)
             raise
         self.calls.finished.append(tag)
-        return {"tag": tag, "pad": self.calls.pad}
+        return self.calls.refusals.get(tag) or {"tag": tag, "pad": self.calls.pad}
 
 
 @dataclass
@@ -388,6 +393,126 @@ def test_a_line_one_byte_too_long_closes_with_no_answer(short_tmp: Path) -> None
         await (await connect(server)).greeted()
 
     scene(server, play())
+
+
+def pad_to_answer(server: Server, number: int, tag: str, length: int) -> None:
+    """Pad every answer so the one to call `number` of `tag` is `length` bytes."""
+    empty = {"jsonrpc": "2.0", "id": number, "result": {"tag": tag, "pad": ""}}
+    server.calls.pad = "x" * (length - len(json.dumps(empty, separators=(",", ":"))))
+
+
+@pytest.mark.parametrize("method", ["status.get", "session.send"])
+def test_an_answer_of_the_longest_length_goes_out_whole(
+    short_tmp: Path, method: str
+) -> None:
+    server = Server(short_tmp)
+
+    async def play() -> None:
+        client = await connect(server)
+        await client.greeted()
+        pad_to_answer(server, 1, "c1", FRAME_BYTES)
+        await client.call(1, method, "c1")
+        answer = await client.next()
+        assert answer is not None and answer["result"]["tag"] == "c1"
+
+    scene(server, play())
+
+
+@pytest.mark.parametrize(
+    ("method", "effect"), [("status.get", "none"), ("session.send", "done")]
+)
+def test_an_answer_one_byte_too_long_is_refused_as_too_large_and_logged(
+    short_tmp: Path, caplog: pytest.LogCaptureFixture, method: str, effect: str
+) -> None:
+    server = Server(short_tmp)
+
+    async def play() -> None:
+        client = await connect(server)
+        await client.greeted()
+        pad_to_answer(server, 1, "c1", FRAME_BYTES + 1)
+        await client.call(1, method, "c1")
+        answer = await client.next()
+        assert reason_of(answer) == "too_large"
+        assert answer is not None and answer["id"] == 1
+        # An act that ran says so, so the client does not send it again.
+        assert answer["error"]["data"]["effect"] == effect
+        # The connection goes on.
+        server.calls.pad = ""
+        await client.call(2, "status.get", "r2")
+        assert await client.next() == {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {"tag": "r2", "pad": ""},
+        }
+
+    with caplog.at_level(logging.ERROR):
+        scene(server, play())
+    assert [record.getMessage() for record in caplog.records] == [
+        f"The answer to '{method}' is {FRAME_BYTES + 1} bytes, over the frame "
+        f"of {FRAME_BYTES}; it was refused."
+    ]
+
+
+def test_a_refusal_too_long_keeps_its_own_effect(short_tmp: Path) -> None:
+    server = Server(short_tmp)
+    long = refusal("bad_request", "x" * FRAME_BYTES)
+    server.calls.refusals["a1"] = dataclasses.replace(long, effect="unknown")
+
+    async def play() -> None:
+        client = await connect(server)
+        await client.greeted()
+        await client.call(1, "session.send", "a1")
+        answer = await client.next()
+        assert reason_of(answer) == "too_large"
+        assert answer is not None and answer["error"]["data"]["effect"] == "unknown"
+
+    scene(server, play())
+
+
+def test_a_snapshot_too_long_is_refused_and_opens_no_watch(short_tmp: Path) -> None:
+    server = Server(short_tmp)
+    # Far over the frame: each question is a few thousand bytes.
+    server.calls.snapshot = dataclasses.replace(
+        SNAPSHOT, questions=SNAPSHOT.questions * 1000
+    )
+
+    async def play() -> None:
+        client = await connect(server)
+        await client.greeted()
+        await client.call(1, "watch.open")
+        assert reason_of(await client.next()) == "too_large"
+        assert server.calls.streams[0].closed
+        # The connection holds no watch, so it may open one again.
+        server.calls.snapshot = SNAPSHOT
+        await client.call(2, "watch.open")
+        answer = await client.next()
+        assert answer is not None and "result" in answer
+
+    scene(server, play())
+
+
+def test_a_stream_message_too_long_ends_the_connection_and_is_raised(
+    short_tmp: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    server = Server(short_tmp)
+    changes = sample_record(WatchChangesParams)
+    # Far over the frame: each change is a few hundred bytes.
+    huge = dataclasses.replace(changes, changes=changes.changes * 5000)
+
+    async def play() -> None:
+        client = await connect(server)
+        await client.greeted()
+        await client.call(1, "watch.open")
+        assert await client.next() is not None
+        server.calls.streams[0].messages.put_nowait(huge)
+        assert await client.next() is None
+        await until(lambda: faults_logged(caplog) != [], "raise the fault")
+
+    with caplog.at_level(logging.ERROR):
+        scene(server, play())
+    [fault] = faults_logged(caplog)
+    assert fault.startswith("A watch.changes message is ")
+    assert fault.endswith(f"bytes, over the frame of {FRAME_BYTES}.")
 
 
 def test_acts_are_done_one_at_a_time_in_order_while_reads_answer_at_once(
