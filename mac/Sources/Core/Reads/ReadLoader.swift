@@ -56,6 +56,8 @@ public struct InTheStore: Sendable, Equatable {
     var entries: [ReadKey: ReadEntry] = [:]
     /// The told marks as the last arrival left them, to see which moved.
     private var marksSeen: [String: Rev] = [:]
+    /// Answers that stand for reads, in a picture. None in the apps.
+    var heldAnswers: [HeldAnswer] = []
 
     /// Makes the loader of one source, with that source's client and store.
     public init(client: LinkClient, store: Store, clock: any Clock) {
@@ -67,6 +69,7 @@ public struct InTheStore: Sendable, Equatable {
     /// A screen that names the read has opened. The read is sent, unless a
     /// send of it is on its way already, and this returns once it settled.
     public func open<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params) async {
+        guard heldAnswer(call, params) == nil else { return }
         await hold(ReadKey(call.row.name, params)) { [weak self] entry in
             await self?.send(call, params, entry)
         }
@@ -99,7 +102,10 @@ public struct InTheStore: Sendable, Equatable {
     public func state<Params, Returns>(_ call: Call<Params, Returns>, _ params: Params)
         -> ReadState<Returns>
     {
-        switch entries[ReadKey(call.row.name, params)]?.state {
+        if let held = heldAnswer(call, params) {
+            return held.state(as: Returns.self)
+        }
+        return switch entries[ReadKey(call.row.name, params)]?.state {
         case nil, .notAsked: .notAsked
         case .loading: .loading
         case .failed(let failure): .failed(failure)
