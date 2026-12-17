@@ -90,7 +90,9 @@ class OccurrenceRow:
     row has `check_hash` and `wake_hash`: the SHA-256 of the job's check
     file and of its wake test's at the claim, `missing` for a file that
     was not there, and None for the claim check or a job with no wake
-    test. A version 1 row has both None.
+    test. A version 1 row has both None. `on_this_mac` says the run of a
+    row by hand is to use only the model on this Mac; any other row, and
+    a row saved before it existed, has it False.
     """
 
     key: str
@@ -109,6 +111,7 @@ class OccurrenceRow:
     v: int = 1
     check_hash: str | None = None
     wake_hash: str | None = None
+    on_this_mac: bool = False
 
 
 class JobLedger(Protocol):

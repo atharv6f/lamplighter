@@ -1,24 +1,29 @@
-"""`run.again`: a chat's run done again, as its last message sent again in its session.
+"""`run.again`: a run done again, as a new run. The old run stays in the record.
 
-The old run stays in the record. The new message is an inbox row on
-`mac`, as `session.send` saves one, so the lanes start its run as they
-start any other.
+A chat's run is its last message sent again in its session, as an inbox
+row on `mac`, so the lanes start its run as they start any other. A
+job's run is a run by hand of the job as it is now, as `job.run_now`
+saves one, which the tick starts in a session of its own.
 """
 
 import dataclasses
 
 from lamplighter.app.link.act_runner import Plan, Saved
+from lamplighter.app.link.by_hand_rows import run_by_hand
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.mac_rows import mac_message, unfit, why_it_ends
 from lamplighter.app.link.quiet_lanes import going_on
+from lamplighter.core import job_of
 from lamplighter.ports import (
     USER_MESSAGE,
     ActChange,
     Event,
     Failure,
     Inbound,
+    OccurrenceRow,
     utc_text,
 )
 from lamplighter.ports import owner_records as records
@@ -27,7 +32,7 @@ from lamplighter.ports.owner_link import Refusal, refusal
 NO_RUN = "No run has that id."
 NO_MESSAGE = "The run has no message to send again."
 NOT_YOURS = "Only a run of a session you talk to can be run again."
-JOB_RUN = "A job's run cannot be run again here yet. Use Run now on the job."
+REHEARSAL = "A rehearsal is not run again: rehearse the job instead."
 # The refusals' own words: unlike a message sent, nothing is saved.
 CAP_REACHED = (
     "Today's cap is reached, so the run did not start. Run it again once the"
@@ -48,8 +53,9 @@ async def run_again(
     """Plan the save of a run's newest message again, in the run's session.
 
     Expected refusals: `no_such` for a run that is not saved or has no
-    message, `bad_request` for a run of a session you do not talk to or
-    of a job, `work_going_on` while the session has a run open, which the
+    message, or a job's run whose job is not in force, `bad_request` for
+    a run of a session you do not talk to or of a rehearsal, and, for a
+    chat, `work_going_on` while the session has a run open, which the
     message would join instead of starting its own. At the cap, or with
     the model on this Mac down when the run must stay on it, the act is
     refused and nothing is saved.
@@ -71,7 +77,7 @@ async def run_again(
     if session is None:
         return refusal("no_such", NO_RUN)
     if session.session_kind == "job":
-        return refusal("bad_request", JOB_RUN)
+        return await _job_again(context, params, session.job)
     if session.session_kind not in _YOURS:
         return refusal("bad_request", NOT_YOURS)
     if fold.run is not None and fold.run.state != "ended":
@@ -102,6 +108,35 @@ async def _again(
     return Plan(
         Saved(ActChange(accept=(row,)), result), state="", session_id=session.id
     )
+
+
+async def _job_again(
+    context: LinkContext, params: records.RunAgainParams, job: records.JobName | None
+) -> Plan | Refusal | Failure:
+    # A run by hand of the job in force now, due at this second or the
+    # next free one, with no hold: a run of the job that goes on does not
+    # stop another, which waits for a lane in its own session.
+    if job is None:
+        return refusal("no_such", NO_RUN)
+    if job.rehearsal:
+        return refusal("bad_request", REHEARSAL)
+    parts = context.own.get(JobsParts)
+    row = await run_by_hand(parts, job.job, context.clock.now())
+    if not isinstance(row, OccurrenceRow):
+        return row
+    # The job as it is now says whether its run is private.
+    on_this_mac = params.on_this_mac is True
+    private = job_of(row)[0].private
+    why = await why_it_ends(context, private or on_this_mac, _starts)
+    if isinstance(why, Failure):
+        return why
+    if why is not None:
+        return refusal(why.reason, _WORDS[why.reason])
+    if row.session_id is None:
+        raise ValueError(f"a row by hand of {job.job} names no session")
+    kept = dataclasses.replace(row, on_this_mac=on_this_mac)
+    result = records.RunAgainReturns(session=row.session_id, at_pos=0)
+    return Plan(Saved(ActChange(ledger_row=kept), result), state=row.key)
 
 
 async def _newest_message(

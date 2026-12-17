@@ -6,17 +6,20 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.sqlite import SqliteJobLedger
 from lamplighter.app.link.feed import Feed
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.app.link.run_again import (
     CAP_REACHED,
-    JOB_RUN,
     LOCAL_MODEL_DOWN,
     NO_MESSAGE,
     NO_RUN,
     NOT_YOURS,
+    REHEARSAL,
 )
 from lamplighter.app.link.sessions import ACTS
+from lamplighter.core import JobsReading
 from lamplighter.core.link import Outside
 from lamplighter.ports import (
     RUN_END,
@@ -24,6 +27,8 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    OccurrenceRow,
+    ScheduledJob,
     inbound_event_id,
 )
 from lamplighter.ports import owner_records as records
@@ -32,6 +37,7 @@ from lamplighter.ports.owner_link import Refusal
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
+from tests.schedule_kit import job, jobs_file
 
 DONE: JsonObject = {"reason": "done", "detail": "", "second_look": []}
 
@@ -171,20 +177,6 @@ def test_a_helper_s_run_is_not_yours_to_run_again(tmp_path: Path) -> None:
     _refused(_again(made), "bad_request", NOT_YOURS)
 
 
-def test_a_job_s_run_is_refused_for_now(bench: ChatBench) -> None:
-    digest = records.JobName(job="made-up-job", private=False, rehearsal=False)
-
-    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
-        del session_id, own
-        return Outside(job=digest)
-
-    parts = dataclasses.replace(bench.context.feed.parts, outside=outside)
-    context = dataclasses.replace(bench.context, feed=Feed(parts, 0))
-    _refused(
-        _again(dataclasses.replace(bench, context=context)), "bad_request", JOB_RUN
-    )
-
-
 def test_at_the_dollars_cap_nothing_is_saved_unless_kept_on_this_mac(
     bench: ChatBench,
 ) -> None:
@@ -227,3 +219,95 @@ def test_a_message_over_the_inbox_bound_now_is_too_large(bench: ChatBench) -> No
     found = _again(dataclasses.replace(bench, context=context))
     assert isinstance(found, Refusal) and found.reason == "too_large", found
     assert _waiting(bench) == []
+
+
+# A job's run: a run by hand of the job in force now.
+
+NOTES = job("notes", every_minutes=60)
+PRIVATE_NOTES = dataclasses.replace(NOTES, private=True)
+
+
+def _job_bench(tmp_path: Path, *in_force: ScheduledJob) -> ChatBench:
+    # A job's session with one ended run, its job found by the ledger's
+    # lookup, and the jobs in force read from a made-up file.
+    made = chat_bench(tmp_path)
+    log = Log()
+    events = (log.started("jobs"), log.run("run-1"), log.in_run(RUN_END, DONE, "run-1"))
+    run(save_made(made.log, *events))
+    digest = records.JobName(job="notes", private=False, rehearsal=False)
+
+    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
+        del session_id, own
+        return Outside(job=digest)
+
+    jobs = JobsParts(
+        SqliteJobLedger(made.connection),
+        lambda: JobsReading(jobs_file(*in_force), None, None),
+        tmp_path,
+    )
+    parts = dataclasses.replace(made.context.feed.parts, outside=outside)
+    context = dataclasses.replace(
+        made.context,
+        feed=Feed(parts, 0),
+        own=OwnParts([made.parts, jobs]),
+    )
+    return dataclasses.replace(made, context=context)
+
+
+def _rows(bench: ChatBench) -> tuple[OccurrenceRow, ...]:
+    found = run(SqliteJobLedger(bench.connection).unsettled())
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def test_a_job_s_run_is_run_again_by_hand_in_a_session_of_its_own(
+    tmp_path: Path,
+) -> None:
+    bench = _job_bench(tmp_path, NOTES)
+    answer = _again(bench)
+    assert isinstance(answer, dict), answer
+    (row,) = _rows(bench)
+    assert (row.job_id, row.mode, row.state) == ("notes", "by_hand", "running")
+    assert answer["session"] == row.session_id != Log().session
+    assert not row.on_this_mac
+    # A second one in the same second takes the next second: no clash.
+    assert isinstance(_again(bench, request_id="req-2"), dict)
+    assert len({one.key for one in _rows(bench)}) == 2
+    assert _waiting(bench) == []
+
+
+def test_a_job_s_run_kept_on_this_mac_says_so_in_its_row(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path, NOTES)
+    bench.day.micro_dollars = 5_000_000
+    _refused(_again(bench), "cap_reached", CAP_REACHED)
+    assert _rows(bench) == ()
+    assert isinstance(_again(bench, on_this_mac=True, request_id="req-2"), dict)
+    assert [row.on_this_mac for row in _rows(bench)] == [True]
+
+
+def test_a_job_no_longer_in_force_is_no_such(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path)
+    found = _again(bench)
+    assert isinstance(found, Refusal) and found.reason == "no_such", found
+    assert _rows(bench) == ()
+
+
+def test_a_private_job_needs_the_model_on_this_mac(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path, PRIVATE_NOTES)
+    bench.service.local_model_up = False
+    _refused(_again(bench), "local_model_down", LOCAL_MODEL_DOWN)
+    assert _rows(bench) == ()
+
+
+def test_a_rehearsal_s_run_is_not_run_again(bench: ChatBench) -> None:
+    digest = records.JobName(job="notes", private=False, rehearsal=True)
+
+    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
+        del session_id, own
+        return Outside(job=digest)
+
+    parts = dataclasses.replace(bench.context.feed.parts, outside=outside)
+    context = dataclasses.replace(bench.context, feed=Feed(parts, 0))
+    _refused(
+        _again(dataclasses.replace(bench, context=context)), "bad_request", REHEARSAL
+    )

@@ -123,6 +123,7 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
         outside=job.outside,
         private=job.private,
         workspace=ask,
+        on_this_mac=row.on_this_mac,
     )
 
 

@@ -21,7 +21,8 @@ from lamplighter.ports import (
 _SOURCE = "JobLedger/sqlite"
 _COLUMNS = (
     "key, job_id, due_at, state, reason, mode, session_id, deliver_to,"
-    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash"
+    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash,"
+    " on_this_mac"
 )
 
 
@@ -247,7 +248,7 @@ def insert_occurrences(
     """
     connection.executemany(
         f"INSERT INTO occurrences ({_COLUMNS})"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [_values(row) for row in rows],
     )
 
@@ -270,6 +271,7 @@ def _values(row: OccurrenceRow) -> tuple[object, ...]:
         row.v,
         row.check_hash,
         row.wake_hash,
+        int(row.on_this_mac),
     )
 
 
@@ -291,6 +293,7 @@ def _row(values: tuple[object, ...]) -> OccurrenceRow:
         v=cast(int, values[13]),
         check_hash=cast(str | None, values[14]),
         wake_hash=cast(str | None, values[15]),
+        on_this_mac=values[16] == 1,
     )
 
 

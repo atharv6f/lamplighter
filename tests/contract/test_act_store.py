@@ -322,6 +322,13 @@ def test_a_run_started_by_hand_is_a_running_row_of_the_ledger(world: World) -> N
     assert failure_of(again).kind == "conflict"
 
 
+def test_a_run_by_hand_kept_on_this_mac_is_read_back_so(world: World) -> None:
+    ledger = SqliteJobLedger(world.connection)
+    kept = dataclasses.replace(ledger_row(), mode="by_hand", on_this_mac=True)
+    saved(world, act(), ActChange(ledger_row=kept))
+    assert run(ledger.unsettled()) == (kept,)
+
+
 # --- repeats
 
 
