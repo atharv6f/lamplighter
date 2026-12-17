@@ -58,22 +58,6 @@ class Hello:
 
 
 @dataclass(frozen=True)
-class UndoAsk:
-    """A first frame that asks for the plan of an undo, as `lamplighter undo` names it.
-
-    `run` and `effect` are None when not named. `all` asks for every path
-    of each item, not only the first ones.
-    """
-
-    v: int
-    session: str
-    run: int | None
-    and_later: bool
-    effect: int | None
-    all: bool
-
-
-@dataclass(frozen=True)
 class CodeAsk:
     """A first frame that asks for a coding chat on a new session.
 
@@ -116,9 +100,8 @@ class CodeOnAsk:
     private: bool
 
 
-type FirstFrame = Hello | UndoAsk | CodeAsk | ReviewAsk | CodeOnAsk
+type FirstFrame = Hello | CodeAsk | ReviewAsk | CodeOnAsk
 
-_UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
 _CODE_KEYS = {"v", "type", "repo", "base", "private"}
 _REVIEW_KEYS = {"v", "type", "repo", "pull", "base"}
 
@@ -327,27 +310,6 @@ class TerminalConnection:
         await self.write({"type": "refused", "text": text})
         await self.close()
 
-    async def show_undo(self, text: str, plan_hash: str) -> bool:
-        """Show an undo's plan, with the hash its yes is bound to."""
-        return await self.write(
-            {"type": "undo_shown", "text": text, "plan_hash": plan_hash}
-        )
-
-    async def read_undo_go(self) -> str | None:
-        """Give the plan hash of the chat's `undo_go`, or None at anything else."""
-        frame = await self.read_frame()
-        if frame is None:
-            return None
-        plan_hash = frame.get("plan_hash")
-        if set(frame) != {"type", "plan_hash"} or frame.get("type") != "undo_go":
-            return None
-        return plan_hash if isinstance(plan_hash, str) else None
-
-    async def end_undo(self, text: str) -> None:
-        """Say how the undo ended, and end the connection."""
-        await self.write({"type": "undo_done", "text": text})
-        await self.close()
-
     async def read_frame(self) -> dict[str, JsonValue] | None:
         """Give the next frame, or None at the end or at a line that does not read."""
         line, self._first_line = self._first_line, None
@@ -404,6 +366,9 @@ class SocketTerminals:
       a chat, and that connection is handed to `handle`.
     - Each connection is served once its peer is checked, and is closed
       once it is done.
+    - `close` ends the work of every connection still being served, as a
+      kill would, so nothing a connection asked for runs once the service
+      has stopped.
     """
 
     def __init__(
@@ -427,6 +392,9 @@ class SocketTerminals:
         self._own_uid = own_uid
         self._peer_uid = peer_uid
         self._server: asyncio.Server | None = None
+        # The task serving each connection: closing a connection does not
+        # end it, and an act it serves may wait for a turn to end.
+        self._serving: set[asyncio.Task[None]] = set()
 
     async def open(
         self, handle: Callable[[TerminalConnection], Awaitable[None]]
@@ -440,7 +408,14 @@ class SocketTerminals:
         async def connected(
             reader: asyncio.StreamReader, writer: asyncio.StreamWriter
         ) -> None:
-            await self._serve_one(reader, writer, handle)
+            serving = asyncio.current_task()
+            if serving is None:
+                raise ValueError("a connection is served in a task")
+            self._serving.add(serving)
+            try:
+                await self._serve_one(reader, writer, handle)
+            finally:
+                self._serving.discard(serving)
 
         try:
             self._path.unlink(missing_ok=True)
@@ -475,7 +450,7 @@ class SocketTerminals:
             await close_writer(writer, self._clock)
 
     async def close(self) -> None:
-        """Stop taking connections, end every chat, and remove the socket file."""
+        """Stop taking connections, end each one's work, remove the socket file."""
         server = self._server
         if server is None:
             return
@@ -487,34 +462,21 @@ class SocketTerminals:
             # A chat that does not read keeps its connection open.
             server.abort_clients()
             await server.wait_closed()
+        await self._end_serving()
+
+    async def _end_serving(self) -> None:
+        # An act that waits for a turn would begin once the workers end, on
+        # stores about to close. It is ended now, as a kill would end it.
+        serving = set(self._serving)
+        for task in serving:
+            task.cancel()
+        if serving:
+            await asyncio.wait(serving)
 
     def _failed(self, message: str) -> Failure:
         return Failure(
             kind="unavailable", effect="none", message=message, source=_SOURCE
         )
-
-
-def _undo_ask(v: int, frame: dict[str, JsonValue]) -> UndoAsk | None:
-    if v != VERSION:
-        # Another version's ask may hold other fields: it is refused for
-        # its version alone.
-        return UndoAsk(v, "", None, False, None, False)
-    session, run, effect = frame.get("session"), frame.get("run"), frame.get("effect")
-    and_later, every = frame.get("and_later"), frame.get("all")
-    # JSON's true and false are Python's bool, which is an int: neither
-    # names a run or an effect.
-    if (
-        set(frame) != _UNDO_KEYS
-        or not isinstance(session, str)
-        or not (run is None or (isinstance(run, int) and not isinstance(run, bool)))
-        or not (
-            effect is None or (isinstance(effect, int) and not isinstance(effect, bool))
-        )
-        or not isinstance(and_later, bool)
-        or not isinstance(every, bool)
-    ):
-        return None
-    return UndoAsk(v, session, run, and_later, effect, every)
 
 
 def _code_ask(v: int, frame: dict[str, JsonValue]) -> CodeAsk | None:
@@ -568,7 +530,6 @@ def _code_on_ask(v: int, frame: dict[str, JsonValue]) -> CodeOnAsk | None:
 
 # The first frames with fields of their own, each read by its own reader.
 _ASKS: dict[str, Callable[[int, dict[str, JsonValue]], FirstFrame | None]] = {
-    "undo_plan": _undo_ask,
     "code": _code_ask,
     "review": _review_ask,
     "code_on": _code_on_ask,

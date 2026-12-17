@@ -523,6 +523,27 @@ def test_a_client_that_goes_lets_its_act_finish_and_drops_the_rest(
     scene(server, play())
 
 
+def test_a_close_of_the_server_ends_the_act_at_work_as_a_kill_would(
+    short_tmp: Path,
+) -> None:
+    # An act that waits for a turn to end would otherwise run once the
+    # service's workers have ended.
+    server = Server(short_tmp)
+
+    async def whole() -> None:
+        assert await server.terminals.open(server.chat) is None
+        server.calls.hold("a1")
+        client = await connect(server)
+        await client.greeted()
+        await client.call(1, "session.send", "a1")
+        await until(lambda: "a1" in server.calls.started, "start the act")
+        await asyncio.wait_for(server.terminals.close(), WAIT_S)
+        assert server.calls.cancelled == ["a1"]
+        assert server.calls.finished == []
+
+    asyncio.run(whole())
+
+
 def test_a_client_that_stops_reading_is_cut_off_and_holds_nothing(
     short_tmp: Path,
 ) -> None:

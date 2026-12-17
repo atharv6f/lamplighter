@@ -16,8 +16,6 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.socket_terminal import (
     SocketTerminals,
-    TerminalConnection,
-    UndoAsk,
 )
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.built_configs import BuiltConfigs
@@ -88,7 +86,6 @@ from lamplighter.app.service_code_on import RUNS_NOT_READ as COPY_RUNS_NOT_READ
 from lamplighter.app.service_code_on import copy_ask
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
-from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.terminal_link import (
     LinkParts,
@@ -183,7 +180,6 @@ EXIT_CRASH = 70
 EXIT_STORE = 74
 EXIT_LOCK_HELD = 75
 LOCK_HELD = "Another process holds the store."
-NO_UNDOER = "This service's tools cannot put files back, so it cannot undo."
 OFF_A_DAY = (
     "The service was off for more than a day. Telegram keeps messages for a day,"
     " so older ones may be lost."
@@ -849,7 +845,6 @@ class _Service:
             refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
             zone=self._zone_now,
-            undo=self._answer_undo,
             copy_for=self._copy_for,
             default_branches=_default_branches(self._parts.coding),
             instance=self._config.service.instance,
@@ -905,16 +900,6 @@ class _Service:
 
     def _safe_notice(self) -> str:
         return safe_notice(self._config.service.instance)
-
-    async def _answer_undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
-        await self._workers_made.wait()
-        workers, undo = self._workers, self._undo
-        if workers is None:
-            raise ValueError("the workers are made before they are said to be")
-        if undo is None:
-            await connection.refuse(NO_UNDOER)
-            return
-        await answer_undo(connection, ask, workers, undo)
 
     async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
         coding, holders = self._coding, self._holders()
@@ -1566,11 +1551,6 @@ class _Service:
         await _cancel(() if intake is None else (intake,), clock)
         # No line comes in after this, from Telegram or from a chat.
         await terminals.close()
-        # Closing a connection does not end the task that answers it, so
-        # an undo or a discard waiting for a turn would begin once the
-        # workers end.
-        if self._link is not None:
-            await self._link.end_asks_between_turns()
         # The copies' start step waits for the coding lane, so it ends with
         # it; a discard it cut off is finished at the next start.
         workers = (tasks["chat worker"], tasks["coding worker"], tasks["copies"])

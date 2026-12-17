@@ -82,10 +82,16 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
-from lamplighter.app.service import ServiceParts, ServiceStores, run_service
+from lamplighter.app.service import (
+    LinkWiring,
+    ServiceParts,
+    ServiceStores,
+    run_service,
+)
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
@@ -185,6 +191,7 @@ from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
     at_socket,
+    undo_at_terminal,
     use_terminal,
 )
 from tests.service_table.scripted_work import (
@@ -1009,6 +1016,9 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        # Each capability's own parts, wired as `main` wires them. No
+        # settings file is written, as with none on the Mac.
+        wiring=LinkWiring(world.store / "made-up-settings.toml", WIRES),
     )
 
 
@@ -1074,7 +1084,12 @@ def _users(
     # each app at the owner link.
     you = world.terminal
     at_terminal: tuple[_Use, ...] = (
-        () if you is None else (lambda: use_terminal(at_socket(path), clock, you),)
+        ()
+        if you is None
+        else (
+            lambda: use_terminal(at_socket(path), clock, you),
+            partial(undo_at_terminal, owner_link, clock, you),
+        )
     )
     apps = tuple(partial(use_link, owner_link, app) for app in world.apps)
     asker = world.asker

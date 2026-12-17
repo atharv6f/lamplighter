@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+from lamplighter.app.link.undo_lines import plan_record
 from lamplighter.core.undo_plan import UndoHeading, UndoItem, UndoPlan, UndoScope
 from lamplighter.core.undo_text import EARLIER_UNDO, NOTHING_TO_UNDO, plan_text
 from lamplighter.ports import Entry, JsonObject, PathChange
@@ -34,7 +35,9 @@ def item(
 
 
 def text(*items: UndoItem, scope: UndoScope = RUN, most: int | None = 50) -> str:
-    return plan_text(UndoPlan("sess-a", scope, items), most)
+    """Give the plan's text, from its record as the link gives it."""
+    record = plan_record(UndoPlan("sess-a", scope, items), "a" * 64)
+    return plan_text(record, scope, most)
 
 
 def test_the_plan_lists_each_heading_and_asks_for_a_yes() -> None:

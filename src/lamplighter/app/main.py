@@ -2114,7 +2114,7 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
     `secrets` only when an undo calls its server, and `redaction` scrubs
     it from the store, the log and any traceback from then on.
     """
-    clock = SystemClock()
+    clock, ids = SystemClock(), SystemIds()
     work_dir = config.tools.work_dir
 
     def open_stores(folder: Path) -> Stores | Failure:
@@ -2150,9 +2150,7 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         ask=sys.stdin.readline,
         out=sys.stdout,
         errors=sys.stderr,
-        # The plan's text names what its blob holds, as printable ASCII, so
-        # eight bytes of frame for each byte of the blob is more than enough.
-        frame_bytes=8 * config.store.max_blob_bytes,
+        ids=ids,
     )
 
 

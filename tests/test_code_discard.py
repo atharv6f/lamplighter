@@ -486,7 +486,7 @@ def test_the_running_service_discards_a_copy_once_its_run_has_ended(
     assert state_of(workspace, copy) == "discarded"
 
 
-def test_a_stop_while_a_discard_waits_for_a_turn_leaves_it_unanswered(
+def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = wired_as_main(
@@ -509,9 +509,9 @@ def test_a_stop_while_a_discard_waits_for_a_turn_leaves_it_unanswered(
         assert await ended(running) == 0
         return await discarding
 
-    # The stop ends the turn, so the discard may run before the link
-    # closes: the command cannot know, and says so.
+    # The stop ends the discard as a kill would, before the turn ends.
     assert asyncio.run(scene_()) == Unanswered()
+    assert state_of(workspace, ONE) == "ready"
 
 
 @pytest.mark.parametrize(

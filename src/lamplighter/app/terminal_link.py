@@ -16,7 +16,6 @@ from lamplighter.adapters.socket_terminal import (
     ReviewAsk,
     SocketChannel,
     TerminalConnection,
-    UndoAsk,
 )
 from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
 from lamplighter.app.config import Instance, command_of
@@ -88,12 +87,10 @@ class LinkParts:
 
     `is_working(session_id)` says whether a worker of either lane is
     carrying that session on now. `refusing`, when set, is the text every
-    hello, undo, code and review ask is refused with, as in safe mode.
+    hello, code and review ask is refused with, as in safe mode.
     `jobs` tells a job's session, whose result waiting for a terminal is
     named to any chat that attaches, with its time in the zone `zone`
     gives now.
-    `undo` answers a connection that asks for an undo, from its plan to its
-    end.
     `copy_for(workspace_id, private)` gives the ask for an existing copy
     that a new session's first line carries, as the copy's record has it,
     or the text that refuses it. `default_branches` gives each repository
@@ -115,7 +112,6 @@ class LinkParts:
     refusing: str | None
     jobs: JobSessions
     zone: Callable[[], ZoneInfo]
-    undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
     copy_for: Callable[[str, bool], Awaitable[WorkspaceAsk | str]]
     default_branches: Mapping[str, str]
     instance: Instance = "main"
@@ -134,8 +130,7 @@ class TerminalLink:
     - A chat that asks to code is attached to a new session, and the
       first line typed in it, and no other, asks for the copy.
     - A `Failure` from a store, or an exception, ends `until_failed`, so
-      the service ends with it. An undo's `Failure` is the exception: it
-      is said to the chat that asked, as `undo` says.
+      the service ends with it.
     """
 
     def __init__(self, parts: LinkParts) -> None:
@@ -143,9 +138,6 @@ class TerminalLink:
         self._parts = parts
         self._attached: dict[str, _Attached] = {}
         self._failed: asyncio.Future[Failure] | None = None
-        # The tasks answering an undo, each of which waits for
-        # the workers' turns to end, so a stop can end them.
-        self._between_turns: set[asyncio.Task[object]] = set()
 
     def channel_of(self, session_id: str) -> Channel | None:
         """Give the chat attached to the session, if one is, for the sender."""
@@ -156,19 +148,6 @@ class TerminalLink:
         attached = self._attached.get(session_id)
         if attached is not None:
             await attached.channel.show_line(text)
-
-    async def end_asks_between_turns(self) -> None:
-        """End each undo being answered, as a kill would, and wait for it.
-
-        A stop calls it before it ends the workers, so no undo begins once
-        the service is asked to stop. What an undo saved is carried on by
-        the next start.
-        """
-        waiting = set(self._between_turns)
-        for task in waiting:
-            task.cancel()
-        if waiting:
-            await asyncio.wait(waiting)
 
     async def until_failed(self) -> Failure:
         """Wait until a chat's answer meets a store that fails, and give it."""
@@ -202,9 +181,6 @@ class TerminalLink:
         if self._parts.refusing is not None:
             await connection.refuse(self._parts.refusing)
             return None
-        if isinstance(first, UndoAsk):
-            await self._between(self._parts.undo(connection, first))
-            return None
         return await self._start(connection, first)
 
     async def _start(
@@ -220,18 +196,6 @@ class TerminalLink:
         if isinstance(first, CodeOnAsk):
             return await self._code_on(connection, first)
         return await self._hello(connection, first)
-
-    async def _between(self, answer: Awaitable[None]) -> None:
-        # Gives an answer that waits for the workers' turns, kept where a
-        # stop can end it.
-        task = asyncio.current_task()
-        if task is None:
-            raise ValueError("a connection is answered in a task")
-        self._between_turns.add(task)
-        try:
-            await answer
-        finally:
-            self._between_turns.discard(task)
 
     async def _hello(
         self, connection: TerminalConnection, hello: Hello

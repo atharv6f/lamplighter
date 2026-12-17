@@ -1,7 +1,7 @@
 """The `undo` command: shows what undoing a run would put back, and does it at your yes.
 
 When the service runs, it holds the store, so the command asks it over
-its socket and it does the undo with no turn of either lane going on.
+the owner link and it does the undo with no turn of either lane going on.
 Otherwise the command runs alone with the store's lock, as `chat` does.
 Either way no run, repair or message of the session starts while the
 undo works.
@@ -19,29 +19,25 @@ from typing import TextIO
 
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
+from lamplighter.app.link.undo_lines import plan_record
+from lamplighter.app.link_undo import NOTHING_UNDONE, YES, UndoTalk, undo_over_link
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.socket_client import VERSION, read_frame, write_frame
 from lamplighter.core import (
     UndoDeps,
     UndoPlan,
     UndoScope,
     cut_off_finished,
+    plan_hash,
     plan_text,
     undo_offered,
     undone_at_yes,
 )
-from lamplighter.ports import BlobStore, Clock, Failure, JsonValue, Undoer, is_id
+from lamplighter.ports import BlobStore, Clock, Failure, IdSource, Undoer, is_id
 
 # The signals that end the command at once: the terminal closed, or a `kill`.
 _ENDINGS = (signal.SIGHUP, signal.SIGTERM)
-YES = "yes"
-NOTHING_UNDONE = "Nothing was undone."
 # Every path of an item is listed up to this many, unless you ask for all.
 MOST_PATHS_SHOWN = 50
-ENDED_EARLY = (
-    "The service ended before it said how the undo ended."
-    " Run undo again to see what is left."
-)
 
 
 @dataclass(frozen=True)
@@ -56,7 +52,7 @@ class UndoParts:
     command runs in a process that goes on. `connectors` builds the
     sessions to your connectors that an undo of a connector change calls,
     only when the command runs alone. `ask` reads the line you type.
-    `frame_bytes` is the longest frame the service may send.
+    `ids` gives the id of each yes sent to the service.
     """
 
     store_dir: Path
@@ -67,7 +63,7 @@ class UndoParts:
     ask: Callable[[], str]
     out: TextIO
     errors: TextIO
-    frame_bytes: int
+    ids: IdSource
 
 
 def add_undo_parts(undo: argparse.ArgumentParser) -> None:
@@ -93,7 +89,10 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
         return _refused(scope, parts)
     if not is_id(args.session):
         return _refused(f"The session id {args.session!r} breaks the id rule.", parts)
-    asked = asyncio.run(_through_service(args, parts))
+    most = None if args.all else MOST_PATHS_SHOWN
+    talk = UndoTalk(parts.ask, parts.out, parts.errors, parts.ids.new_id)
+    path = parts.store_dir / SOCKET_FILE
+    asked = asyncio.run(undo_over_link(path, args.session, scope, most, talk))
     if asked is not None:
         return asked
     held = lock_store(parts.store_dir)
@@ -117,7 +116,6 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
                     undoer,
                     connectors.compensator,
                 )
-                most = None if args.all else MOST_PATHS_SHOWN
                 undo = _undo(args.session, scope, most, deps, parts)
                 return asyncio.run(_closing(undo, connectors))
         finally:
@@ -126,83 +124,8 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
         os.close(held)
 
 
-async def _through_service(args: argparse.Namespace, parts: UndoParts) -> int | None:
-    """Ask the running service for the undo, or give None when no service answers."""
-    path = parts.store_dir / SOCKET_FILE
-    try:
-        reader, sending = await asyncio.open_unix_connection(
-            path, limit=parts.frame_bytes
-        )
-    except OSError:
-        # No file, no process behind it, or not ours to open.
-        return None
-    try:
-        ask: dict[str, JsonValue] = {
-            "v": VERSION,
-            "type": "undo_plan",
-            "session": args.session,
-            "run": args.run,
-            "and_later": args.and_later,
-            "effect": args.effect,
-            "all": args.all,
-        }
-        if not await write_frame(sending, ask):
-            return None
-        first = await read_frame(reader)
-        if first is None:
-            # The service closed with no answer, as it does for another user.
-            return None
-        return await _answered(first, reader, sending, parts)
-    finally:
-        sending.close()
-        with contextlib.suppress(OSError):
-            await sending.wait_closed()
-
-
-async def _answered(
-    frame: dict[str, JsonValue],
-    reader: asyncio.StreamReader,
-    sending: asyncio.StreamWriter,
-    parts: UndoParts,
-) -> int:
-    """Show each frame of the service's answer, and give the exit code.
-
-    Your yes goes back with the hash of the plan it answers, so the
-    service carries out only the plan you read.
-    """
-    while True:
-        kind, text = frame.get("type"), _text_of(frame)
-        if kind == "refused":
-            return _refused(text, parts)
-        if kind == "undo_done":
-            print(text, file=parts.out)
-            return 0
-        plan_hash = frame.get("plan_hash")
-        if kind != "undo_shown" or not isinstance(plan_hash, str):
-            return _refused(ENDED_EARLY, parts)
-        print(text, file=parts.out)
-        if parts.ask().strip() != YES:
-            print(NOTHING_UNDONE, file=parts.out)
-            return 0
-        if not await write_frame(sending, {"type": "undo_go", "plan_hash": plan_hash}):
-            return _refused(ENDED_EARLY, parts)
-        next_frame = await read_frame(reader)
-        if next_frame is None:
-            return _refused(ENDED_EARLY, parts)
-        frame = next_frame
-
-
-def _text_of(frame: dict[str, JsonValue]) -> str:
-    text = frame.get("text")
-    return text if isinstance(text, str) else ""
-
-
 def scope_of(run: int | None, and_later: bool, effect: int | None) -> UndoScope | str:
-    """Read the scope you named, or say why the arguments do not name one.
-
-    The service reads the scope of an `undo_plan` frame with it too, so
-    a frame names what the command could.
-    """
+    """Read the scope you named, or say why the arguments do not name one."""
     if effect is not None:
         if run is not None or and_later:
             return "Name a run or an effect, not both."
@@ -258,7 +181,8 @@ async def _undo(
     while True:
         if isinstance(plan, Failure):
             return _refused(plan.message, parts)
-        print(plan_text(plan, most_paths), file=parts.out)
+        record = plan_record(plan, plan_hash(plan))
+        print(plan_text(record, plan.scope, most_paths), file=parts.out)
         if not will_undo(plan):
             return 0
         if parts.ask().strip() != YES:

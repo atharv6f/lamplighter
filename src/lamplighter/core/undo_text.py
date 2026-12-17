@@ -1,4 +1,4 @@
-"""Writes an undo's plan as you see it before your yes. Pure.
+"""Writes an undo's plan, as the link gives it, as you see it before your yes. Pure.
 
 Your yes covers each path that will be written, so every one is listed,
 up to a bound an item, with what is done to it. A target, a command, a
@@ -8,8 +8,9 @@ so a file name cannot add a line that is not in the plan.
 
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.question import escaped
-from lamplighter.core.undo_plan import UndoHeading, UndoItem, UndoPlan, UndoScope
-from lamplighter.ports import JsonObject, PathChange, saved_json
+from lamplighter.core.undo_plan import UndoHeading, UndoScope
+from lamplighter.ports import JsonObject, saved_json
+from lamplighter.ports import owner_records as records
 
 NOTHING_TO_UNDO = "Nothing can be undone."
 EARLIER_UNDO = (
@@ -22,22 +23,22 @@ _HEADINGS: tuple[tuple[UndoHeading, str], ...] = (
 )
 
 
-def plan_text(plan: UndoPlan, most_paths: int | None) -> str:
+def plan_text(plan: records.UndoPlan, scope: UndoScope, most_paths: int | None) -> str:
     """Give the plan as text, ending in its question, or in why there is none.
 
-    `most_paths` is how many paths of an item are shown, or None for all.
-    Every item is under one heading, so the counts add up to the first
-    line's.
+    `scope` is what the plan covers, as it was asked for. `most_paths` is
+    how many paths of a line are shown, or None for all. Every line is
+    under one heading, so the counts add up to the first line's.
     """
-    lines = [_first_line(plan), ""]
+    lines = [_first_line(plan, scope), ""]
     for heading, title in _HEADINGS:
-        items = [item for item in plan.items if item.heading == heading]
-        if items:
-            lines.append(f"{title} ({len(items)}):")
-            for item in items:
-                lines.extend(_item_lines(item, most_paths))
+        found = [line for line in plan.lines if line.heading == heading]
+        if found:
+            lines.append(f"{title} ({len(found)}):")
+            for line in found:
+                lines.extend(_line_words(line, most_paths))
     lines.append("")
-    undone = sum(1 for item in plan.items if item.heading == "will_undo")
+    undone = sum(1 for line in plan.lines if line.heading == "will_undo")
     if undone == 0:
         lines.append(NOTHING_TO_UNDO)
     else:
@@ -45,10 +46,10 @@ def plan_text(plan: UndoPlan, most_paths: int | None) -> str:
     return "\n".join(lines)
 
 
-def _first_line(plan: UndoPlan) -> str:
-    count = len(plan.items)
+def _first_line(plan: records.UndoPlan, scope: UndoScope) -> str:
+    count = len(plan.lines)
     effects = "1 effect" if count == 1 else f"{count} effects"
-    return f"Undo of {scope_words(plan.scope)} of session {plan.session_id}: {effects}."
+    return f"Undo of {scope_words(scope)} of session {plan.session}: {effects}."
 
 
 def scope_words(scope: UndoScope) -> str:
@@ -60,40 +61,39 @@ def scope_words(scope: UndoScope) -> str:
     return f"run {scope.run}"
 
 
-def _item_lines(item: UndoItem, most_paths: int | None) -> list[str]:
-    name = _name(item)
-    if item.heading != "will_undo":
-        return [f"  {name}: {escaped(item.reason or '')}"]
-    if item.compensate is not None:
-        return _compensate_lines(name, item.compensate, item.unsure_before)
-    if not item.paths:
+def _line_words(line: records.UndoLine, most_paths: int | None) -> list[str]:
+    name = _name(line)
+    if line.heading != "will_undo":
+        return [f"  {name}: {escaped(_text(line.reason))}"]
+    if line.makes_up_by is not None:
+        return _makes_up_lines(name, line)
+    if not line.paths:
         # A command that changed nothing undo looks at: it is only marked.
         return [f"  {name}: nothing to put back"]
-    only = item.paths[0] if len(item.paths) == 1 else None
-    if item.tool != SHELL and only is not None and only.path == item.target:
+    only = line.paths[0] if len(line.paths) == 1 else None
+    if line.tool != SHELL and only is not None and only.path == line.target.text:
         # A file tool's one path is its target, so the verb alone says it.
         return [f"  {name}: {'remove' if only.before is None else 'put back'}"]
-    ordered = _in_write_order(item.paths)
+    ordered = _in_write_order(line.paths)
     shown = ordered if most_paths is None else ordered[:most_paths]
-    lines = [f"  {name}:", *(f"    {_path_words(change)}" for change in shown)]
+    words = [f"  {name}:", *(f"    {_path_words(change)}" for change in shown)]
     if len(ordered) > len(shown):
-        lines.append(f"    and {len(ordered) - len(shown)} more")
-    return lines
+        words.append(f"    and {len(ordered) - len(shown)} more")
+    return words
 
 
-def _compensate_lines(name: str, recipe: JsonObject, unsure_before: bool) -> list[str]:
-    """Give the one call your yes allows, its note, and whether it may run twice.
+def _makes_up_lines(name: str, line: records.UndoLine) -> list[str]:
+    """Give the one call your yes allows, your note, and whether it may run twice.
 
-    The arguments hold values the server gave, so the call is escaped, and
-    so is the note.
+    The call's arguments hold values the server gave, so the call is
+    escaped, and so is the note.
     """
-    lines = [f"  {name}: make up for it: {escaped(makes_up_call(recipe))}"]
-    note = makes_up_note(recipe)
-    if note is not None:
-        lines.append(f"    {escaped(note)}")
-    if unsure_before:
-        lines.append(f"    {EARLIER_UNDO}")
-    return lines
+    words = [f"  {name}: make up for it: {escaped(_text(line.makes_up_by))}"]
+    if line.makes_up_note is not None:
+        words.append(f"    {escaped(line.makes_up_note.text)}")
+    if line.unsure:
+        words.append(f"    {EARLIER_UNDO}")
+    return words
 
 
 def makes_up_call(recipe: JsonObject) -> str:
@@ -110,13 +110,17 @@ def makes_up_note(recipe: JsonObject) -> str | None:
     return note if isinstance(note, str) else None
 
 
-def _name(item: UndoItem) -> str:
-    if item.tool == SHELL and item.command is not None:
-        return f'{SHELL} "{escaped(item.command)}"'
-    return f"{item.tool} {escaped(item.target)}"
+def _name(line: records.UndoLine) -> str:
+    if line.tool == SHELL and line.command is not None:
+        return f'{SHELL} "{escaped(line.command.text)}"'
+    return f"{line.tool} {escaped(line.target.text)}"
 
 
-def _in_write_order(paths: tuple[PathChange, ...]) -> list[PathChange]:
+def _text(marked: records.MarkedText | None) -> str:
+    return "" if marked is None else marked.text
+
+
+def _in_write_order(paths: tuple[records.PathChange, ...]) -> list[records.PathChange]:
     """Order the paths to list: removals deepest first, then the rest shallowest first.
 
     So they read in the order the removals and makes are written: what is
@@ -130,11 +134,11 @@ def _in_write_order(paths: tuple[PathChange, ...]) -> list[PathChange]:
     return [*removals, *others]
 
 
-def _depth(change: PathChange) -> int:
+def _depth(change: records.PathChange) -> int:
     return change.path.count("/")
 
 
-def _path_words(change: PathChange) -> str:
+def _path_words(change: records.PathChange) -> str:
     path = escaped(change.path)
     if change.before is None:
         return f"remove {path}"
@@ -143,11 +147,11 @@ def _path_words(change: PathChange) -> str:
     return f"put back {path}"
 
 
-def _mode_only(change: PathChange) -> bool:
+def _mode_only(change: records.PathChange) -> bool:
     """Say whether the path is the same thing on both sides but for its mode."""
     after, before = change.after, change.before
-    if after is None or before is None or after.kind != before.kind:
+    if after is None or before is None or after.path_kind != before.path_kind:
         return False
-    if before.kind == "dir":
+    if before.path_kind == "dir":
         return True
-    return before.kind == "file" and after.hash == before.hash
+    return before.path_kind == "file" and after.hash == before.hash
