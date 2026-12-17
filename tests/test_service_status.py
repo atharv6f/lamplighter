@@ -177,7 +177,9 @@ def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
                 text="Made up.",
             )
             assert await parts.outbox.enqueue(out) is None
-        status = await link_status(parts, safe_mode=False, reading=False)
+        status = await link_status(
+            parts, safe_mode=False, reading=False, keep_here=False
+        )
         assert not isinstance(status, Failure), status
         return status.results_waiting
 

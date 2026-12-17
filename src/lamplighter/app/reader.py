@@ -250,7 +250,8 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
         health=(),
         unused_copies=None,
     )
-    record = status_record(facts, False, results_waiting=waiting, keep_here=False)
+    keep_here = parts.owner.keep_here
+    record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
     return dataclasses.replace(record, state="not_running")
 
 

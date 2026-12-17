@@ -21,8 +21,9 @@ from lamplighter.app.config import Config
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.model_set import ModelSet
-from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
+from lamplighter.app.owner import OWNER_FILE, Owner, read_owner, write_owner
 from lamplighter.app.service import (
     EXIT_STORE,
     STATUS_TICKS,
@@ -55,6 +56,7 @@ from lamplighter.ports.owner_records import (
     WaitingSignal,
     WatchSignalParams,
 )
+from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
@@ -72,7 +74,11 @@ from tests.service_kit import (
     until_in_time,
 )
 from tests.test_safe_mode import safe_start
+from tests.test_service_run_config import every_event
 from tests.test_trace_commands import settings
+
+# When a test's owner file says all work was kept here.
+KEPT_SINCE = "2026-11-25T18:00:00.000Z"
 
 
 async def _status(client: OwnerSocketClient) -> StatusGetReturns:
@@ -771,3 +777,76 @@ def test_the_settings_mark_shows_the_draft_of_the_settings_file_the_service_read
     assert not isinstance(owner, Failure), owner
     assert read["rev"] == settings_mark(owner, versions)
     assert read["rev"] != settings_mark(owner, None)
+
+
+def test_keeping_all_work_here_is_switched_through_the_link_with_no_restart(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Privacy is built but not listed until all of its calls are, so the
+    # link offers it here as a client of a later service would see it.
+    def offered() -> tuple[str, ...]:
+        return ("link", "privacy")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+
+    async def switched(client: OwnerSocketClient, on: bool, n: int) -> object:
+        read = await client.read("privacy.keep_here", {})
+        assert not isinstance(read, Refusal), read
+        params: JsonObject = {"on": on, "request_id": f"req-{n}"}
+        if not on:
+            params = {**params, "held_hash": read["held_hash"]}
+        asked = await client.act("privacy.set_keep_here", params)
+        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
+        confirm: JsonObject = {"challenge": asked.challenge.id}
+        if asked.challenge.level == "strong":
+            proof: JsonObject = {"kind": "presence", "by": "touch_id"}
+            confirm = {**confirm, "proof": proof}
+        return await client.act("privacy.set_keep_here", {**params, "confirm": confirm})
+
+    async def scene(made: Served) -> tuple[list[bool], Owner | Failure, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        seen = [(await _status(client)).status.keep_here]
+        assert isinstance(await switched(client, True, 1), dict)
+        seen.append((await _status(client)).status.keep_here)
+        on = read_owner(made.folder)
+        assert isinstance(await switched(client, False, 2), dict)
+        seen.append((await _status(client)).status.keep_here)
+        await client.close()
+        stop_politely()
+        return seen, on, await ended(running)
+
+    made = served(short_tmp, paired=False)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", (wire_privacy,))
+    made = dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, wiring=wiring)
+    )
+    seen, on, code = asyncio.run(scene(made))
+    assert code == 0
+    assert seen == [False, True, False]
+    assert isinstance(on, Owner) and on.keep_here
+    assert read_owner(made.folder) == Owner()
+
+
+def test_a_run_under_the_switch_is_routed_as_private_from_your_settings(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    made = served(short_tmp)
+    owner = Owner(OWNER_ID, ZONE, keep_here=True, keep_here_since=KEPT_SINCE)
+    assert write_owner(made.folder, owner) is None
+    assert asyncio.run(scene(made)) == 0
+    events = every_event(made.folder)
+    routes = [event.payload for event in events if event.type == "route_decided"]
+    assert [(route["route_id"], route["private"]) for route in routes] == [
+        ("private", True)
+    ]
+    # The run itself is not made private: only where its model calls go.
+    (started,) = [event for event in events if event.type == "run_started"]
+    assert started.payload["private"] is False

@@ -34,7 +34,7 @@ from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.main import main, rollout_ledger
-from lamplighter.app.owner import read_owner
+from lamplighter.app.owner import Owner, read_owner, write_owner
 from lamplighter.app.reader import (
     SOCKET_FAILED,
     input_closed,
@@ -249,6 +249,34 @@ def test_the_status_says_the_service_is_not_running_and_what_the_day_used(
         await _status(socket, cap_runs)
 
     assert _read_while(path, short_tmp / "reader.sock", status, monkeypatch) == 0
+
+
+def test_the_status_says_all_work_is_kept_here_as_your_settings_say(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    owner = Owner(keep_here=True, keep_here_since="2026-11-25T18:00:00.000Z")
+    assert write_owner(tmp_path / "store", owner) is None
+    kept: list[object] = []
+
+    async def status(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            hello = await link.hello(HELLO)
+            assert isinstance(hello, LinkHelloReturns), hello
+            found = await link.read("status.get", {})
+            assert not isinstance(found, Refusal), found
+            status = found["status"]
+            assert isinstance(status, dict)
+            kept.append(status["keep_here"])
+        finally:
+            await link.close()
+
+    assert _read_while(path, short_tmp / "reader.sock", status, monkeypatch) == 0
+    assert kept == [True]
 
 
 def test_the_reader_does_not_start_while_another_process_holds_the_store(

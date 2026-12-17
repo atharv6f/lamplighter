@@ -852,7 +852,8 @@ class _Service:
 
     async def _link_status(self, safe: bool) -> Status | Failure:
         reading = not self._open_runs_noted
-        return await link_status(self._status_parts(), safe, reading)
+        keep_here = self._settings.get().keep_here
+        return await link_status(self._status_parts(), safe, reading, keep_here)
 
     def _link_parts(self, safe: bool) -> LinkParts:
         stores = self._opened.stores
@@ -1321,6 +1322,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             default_mode=self._default_mode,
+            keep_here=self._keep_here,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1441,6 +1443,11 @@ class _Service:
         # start; a change made while it runs is taken up through the link's
         # settings, not a hand edit of the file.
         return self._settings.get().default_mode
+
+    def _keep_here(self) -> bool:
+        # Read at each pass of a run, and at each pick while a run holds a
+        # call, so switching it through the link is taken up at once.
+        return self._settings.get().keep_here
 
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while

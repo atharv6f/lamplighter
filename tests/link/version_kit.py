@@ -13,6 +13,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryEventLog,
     InMemoryInbox,
+    InMemoryJobLedger,
     InMemoryRolloutLedger,
 )
 from lamplighter.adapters.sqlite import SqliteActStore
@@ -27,7 +28,9 @@ from lamplighter.app.link import (
     RunnerParts,
     SignalHub,
 )
+from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.wire_models import ModelsParts
+from lamplighter.app.link.wire_privacy import PrivacyParts
 from lamplighter.app.link.wire_usage import UsageParts
 from lamplighter.core import DailyCaps, Held, NoCoding, day_caps
 from lamplighter.core.link import LEVELS, Challenges
@@ -47,6 +50,7 @@ from lamplighter.ports.owner_records import (
     InstructionsSaveParams,
     ModelChooseParams,
     PresenceProof,
+    PrivacySetKeepHereParams,
     RulePutParams,
     RuleRemoveParams,
     SkillGoBackParams,
@@ -84,6 +88,7 @@ PARAMS: dict[str, Any] = {
     "skill.remove": SkillRemoveParams,
     "model.choose": ModelChooseParams,
     "usage.set_caps": UsageSetCapsParams,
+    "privacy.set_keep_here": PrivacySetKeepHereParams,
 }
 
 
@@ -122,6 +127,12 @@ def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
 def usage_on(loop: Loop) -> UsageParts:
     """Give the usage parts for the tests' link, over its log."""
     return usage_parts(loop.log, version_on(loop))
+
+
+def privacy_on(loop: Loop) -> PrivacyParts:
+    """Give the privacy parts for the tests' link, with no job of its own."""
+    del loop
+    return PrivacyParts(jobs=InMemoryJobLedger())
 
 
 def models_on(loop: Loop) -> ModelsParts:
@@ -207,11 +218,12 @@ def version_link(
     acts: str = "acts.db",
     stores: VersionStores | None = None,
     models: ModelsParts | None = None,
+    settings: SettingsParts | None = None,
 ) -> VersionLink:
     """Give a link on the version's stores in `folder`, or on `stores`.
 
     The link is the running service's, with its models' parts: `models`,
-    or those of `models_running`.
+    or those of `models_running`, and your `settings`, or the defaults.
     """
     clock = FakeClock()
     log = InMemoryEventLog({}, LIMIT)
@@ -225,9 +237,16 @@ def version_link(
         signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log, clock)),
-        settings=settings_parts(),
+        settings=settings_parts() if settings is None else settings,
         operations=no_long_work(hub),
-        own=OwnParts([stores, models or models_running(), usage_parts(log, stores)]),
+        own=OwnParts(
+            [
+                stores,
+                models or models_running(),
+                usage_parts(log, stores),
+                PrivacyParts(jobs=InMemoryJobLedger()),
+            ]
+        ),
     )
     parts = RunnerParts(
         acts=SqliteActStore(opened(folder / acts), clock, LIMIT),

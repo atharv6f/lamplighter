@@ -506,6 +506,14 @@ class ChatConfigs:
         owner = read_owner(Path(self._parts.place.store.dir))
         return day_zone(Owner() if isinstance(owner, Failure) else owner)
 
+    def _keep_here(self) -> bool:
+        # Read at each pass, from the file, which the service writes when
+        # you switch it through the app. A file that does not read keeps
+        # all work here: it may be one that had it on, and the chat says
+        # what is wrong with the file when its session starts.
+        owner = read_owner(Path(self._parts.place.store.dir))
+        return isinstance(owner, Failure) or owner.keep_here
+
     def _default_mode(self) -> PermissionMode:
         # Read once for each session the chat starts, before its first
         # event is saved, so it is your default at that moment.
@@ -577,6 +585,7 @@ class ChatConfigs:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             default_mode=self._default_mode,
+            keep_here=self._keep_here,
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),

@@ -76,11 +76,12 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
 
 
 async def link_status(
-    parts: StatusParts, safe_mode: bool, reading: bool
+    parts: StatusParts, safe_mode: bool, reading: bool, keep_here: bool
 ) -> Status | Failure:
     """Give the status as the owner link's record, or the store's failure.
 
-    `reading` says the lanes are still noting the runs a kill left open.
+    `reading` says the lanes are still noting the runs a kill left open,
+    and `keep_here` that all work is kept on this Mac.
     """
     facts = await facts_of(parts, safe_mode, leaves_mac=False)
     if isinstance(facts, Failure):
@@ -88,8 +89,7 @@ async def link_status(
     waiting = await results_waiting(parts.outbox, parts.places)
     if isinstance(waiting, Failure):
         return waiting
-    # There is no setting yet that keeps all work here.
-    return status_record(facts, reading, results_waiting=waiting, keep_here=False)
+    return status_record(facts, reading, results_waiting=waiting, keep_here=keep_here)
 
 
 async def facts_of(
