@@ -1037,3 +1037,56 @@ def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
             listener.accept()
     finally:
         listener.close()
+
+
+# A program that reads keys sets its terminal's mode and size.
+_OWN_TERMINAL = """
+import fcntl, os, struct, termios
+screen, child = os.openpty()
+termios.tcsetattr(child, termios.TCSANOW, termios.tcgetattr(child))
+fcntl.ioctl(child, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+os.write(child, b"hi")
+assert os.read(screen, 2) == b"hi"
+"""
+
+
+def test_a_coding_wall_opens_a_terminal_of_its_own(place: Place) -> None:
+    assert walled_python(place, coding_wall(place), "-c", _OWN_TERMINAL) == 0
+
+
+def test_a_coding_wall_opens_no_terminal_made_outside_it(place: Place) -> None:
+    # A terminal made outside stands for the one you type in.
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    write_to = (
+        "import os, sys; os.write(os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY), b'hi')"
+    )
+    try:
+        os.set_blocking(screen, False)
+        ran = walled_python(place, coding_wall(place), "-c", write_to, name)
+        assert ran not in (0, None)
+        with pytest.raises(BlockingIOError):
+            os.read(screen, 2)
+    finally:
+        os.close(screen)
+        os.close(child)
+
+
+def test_a_coding_wall_reads_no_keys_from_a_terminal_made_outside_it(
+    place: Place,
+) -> None:
+    screen, child = os.openpty()
+    name = os.ttyname(child)
+    # Keys typed in the terminal wait to be read on its other side.
+    os.write(screen, b"made-up key\n")
+    read_from = (
+        "import os, sys; os.read(os.open(sys.argv[1], os.O_RDONLY | os.O_NOCTTY), 64)"
+    )
+    try:
+        ran = walled_python(place, coding_wall(place), "-c", read_from, name)
+        assert ran not in (0, None)
+        os.set_blocking(child, False)
+        assert os.read(child, 64) == b"made-up key\n"
+    finally:
+        os.close(screen)
+        os.close(child)

@@ -1,0 +1,204 @@
+"""`secrets put` and `secrets remove`: one secret in or out, none of it printed."""
+
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters import FakeSecrets
+from lamplighter.app.main import main
+from lamplighter.app.secret_change import MOST_BYTES, SECRET_NAMES, change_secret
+from lamplighter.ports import Failure, Secret
+
+# Made-up values in each secret's form. None is a real key, token or URL.
+KEY = "made-up-key-4b1e9c07d2a8f6e3"
+TOKEN = "123456789:made-up-bot-token-AbCdEfGhIjKlMnOp"
+PING = "https://hc-ping.com/made-up-ping-0a1b2c3d"
+SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
+
+
+class RefusingStore:
+    """A Keychain that refuses every write, as a locked one does."""
+
+    def __init__(self) -> None:
+        self.inner = FakeSecrets({})
+
+    def get(self, name: str) -> Secret | Failure:
+        return self.inner.get(name)
+
+    def put(self, name: str, value: Secret) -> None | Failure:
+        return _locked()
+
+    def remove(self, name: str) -> None | Failure:
+        return _locked()
+
+
+def _locked() -> Failure:
+    return Failure(
+        kind="needs_user",
+        effect="none",
+        message="The Keychain is locked.",
+        source="SecretStore/made-up",
+    )
+
+
+def run(
+    action: str, name: str, given: bytes, store: FakeSecrets | RefusingStore
+) -> tuple[int, dict[str, object], str]:
+    """Run the command over `store`; give its exit code, its line and its words."""
+    out, err = io.StringIO(), io.StringIO()
+    code = change_secret(action, name, store, io.BytesIO(given), out, err)
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 1, lines
+    return code, json.loads(lines[0]), err.getvalue()
+
+
+def revealed(store: FakeSecrets, name: str) -> str:
+    found = store.get(name)
+    assert isinstance(found, Secret), found
+    return found.reveal()
+
+
+def test_a_put_saves_the_value_and_prints_only_the_name() -> None:
+    store = FakeSecrets({})
+    code, line, words = run("put", "anthropic", KEY.encode(), store)
+    assert (code, line, words) == (0, {"ok": True, "name": "anthropic"}, "")
+    assert revealed(store, "anthropic") == KEY
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n"])
+def test_the_line_break_a_pipe_adds_is_not_part_of_the_value(ending: str) -> None:
+    store = FakeSecrets({})
+    code, _, _ = run("put", "telegram", f"{TOKEN}{ending}".encode(), store)
+    assert code == 0
+    assert revealed(store, "telegram") == TOKEN
+
+
+def test_a_put_takes_the_place_of_the_value_there() -> None:
+    store = FakeSecrets({"heartbeat": "https://hc-ping.com/old-made-up-ping"})
+    assert run("put", "heartbeat", PING.encode(), store)[0] == 0
+    assert revealed(store, "heartbeat") == PING
+
+
+def test_each_of_the_four_names_is_taken() -> None:
+    assert SECRET_NAMES == ("anthropic", "telegram", "heartbeat", "github_git")
+    values = {"anthropic": KEY, "telegram": TOKEN, "heartbeat": PING}
+    store = FakeSecrets({})
+    for name in SECRET_NAMES:
+        given = values.get(name, "made-up-git-token-9f8e7d6c")
+        assert run("put", name, given.encode(), store)[0] == 0
+    assert sorted(store.saved) == sorted(SECRET_NAMES)
+
+
+def test_a_name_that_is_not_a_secret_is_refused_and_nothing_saved() -> None:
+    store = FakeSecrets({})
+    code, line, words = run("put", "notion", KEY.encode(), store)
+    assert (code, line["ok"], line["reason"]) == (1, False, "bad_name")
+    assert line["message"] == (
+        "That name is not one of the secrets: "
+        "anthropic, telegram, heartbeat, github_git."
+    )
+    assert words == f"{line['message']}\n"
+    assert store.saved == {}
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        b"",
+        b"\n",
+        b"made-up key with a space",
+        b"made-up\nkey-on-two-lines",
+        b"made-up-\xff-not-text",
+        b"k" * (MOST_BYTES + 1),
+    ],
+    ids=["empty", "a line break", "a space", "two lines", "not text", "too long"],
+)
+def test_a_value_that_cannot_be_a_secret_is_refused(given: bytes) -> None:
+    store = FakeSecrets({})
+    code, line, _ = run("put", "anthropic", given, store)
+    assert (code, line["reason"]) == (1, "bad_value")
+    assert store.saved == {}
+
+
+def test_the_longest_value_is_taken() -> None:
+    store = FakeSecrets({})
+    assert run("put", "anthropic", b"k" * MOST_BYTES, store)[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "given"),
+    [("telegram", "made-up-not-a-bot-token"), ("heartbeat", "https://example.com/x")],
+)
+def test_a_value_not_in_its_secrets_form_is_refused(name: str, given: str) -> None:
+    store = FakeSecrets({})
+    code, line, _ = run("put", name, given.encode(), store)
+    assert (code, line["reason"]) == (1, "bad_value")
+    assert (
+        line["message"] == f"The value for {name} is not in the form that secret has."
+    )
+
+
+@pytest.mark.parametrize("given", [KEY, f"{KEY} and more", "made-up-\nsecond"])
+def test_no_refusal_holds_any_part_of_the_value(given: str) -> None:
+    store = FakeSecrets({})
+    for name in ("anthropic", "telegram", "notion", given):
+        _, line, words = run("put", name, given.encode(), store)
+        for part in given.split():
+            assert part not in json.dumps(line)
+            assert part not in words
+
+
+def test_a_keychain_that_refuses_a_put_is_said_so() -> None:
+    code, line, words = run("put", "anthropic", KEY.encode(), RefusingStore())
+    assert (code, line["reason"]) == (1, "keychain_refused")
+    assert line["message"] == "The Keychain is locked."
+    assert words == "The Keychain is locked.\n"
+
+
+def test_a_remove_deletes_the_value() -> None:
+    store = FakeSecrets({"anthropic": KEY, "telegram": TOKEN})
+    code, line, _ = run("remove", "anthropic", b"", store)
+    assert (code, line) == (0, {"ok": True, "name": "anthropic"})
+    assert sorted(store.saved) == ["telegram"]
+
+
+def test_a_remove_of_a_name_with_no_value_works() -> None:
+    store = FakeSecrets({})
+    assert run("remove", "heartbeat", b"", store)[:2] == (
+        0,
+        {"ok": True, "name": "heartbeat"},
+    )
+
+
+def test_a_remove_of_a_name_that_is_not_a_secret_is_refused() -> None:
+    store = FakeSecrets({"anthropic": KEY})
+    code, line, _ = run("remove", "anthropic_old", b"", store)
+    assert (code, line["reason"]) == (1, "bad_name")
+    assert sorted(store.saved) == ["anthropic"]
+
+
+def test_a_keychain_that_refuses_a_remove_is_said_so() -> None:
+    code, line, _ = run("remove", "anthropic", b"", RefusingStore())
+    assert (code, line["reason"]) == (1, "keychain_refused")
+
+
+def test_the_command_reads_the_value_from_standard_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = tmp_path / "lamplighter.toml"
+    settings.write_text(
+        SETTINGS.read_text().replace(
+            'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+        )
+    )
+    piped = io.TextIOWrapper(io.BytesIO(f"{KEY}\n".encode()))
+    monkeypatch.setattr("sys.stdin", piped)
+    store = FakeSecrets({})
+    argv = ["--config", str(settings), "secrets", "put", "anthropic"]
+    assert main(argv, secrets=store) == 0
+    assert json.loads(capsys.readouterr().out) == {"ok": True, "name": "anthropic"}
+    assert revealed(store, "anthropic") == KEY
+    assert main([*argv[:3], "remove", "anthropic"], secrets=store) == 0
+    assert store.saved == {}
