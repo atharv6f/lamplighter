@@ -1,4 +1,4 @@
-"""The level row of `improvement.set`: how much a yes a change of the loop's settings takes.
+"""The level row of `improvement.set`: how strong a yes a change of the loop takes.
 
 The test is whether the loop can do more with nobody watching after the
 change. Switching the wait on lets a change go in use with no answer
