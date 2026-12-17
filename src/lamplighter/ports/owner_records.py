@@ -940,7 +940,8 @@ class Status:
     """Everything the status says, gathered at one moment. It follows the code's
     `StatusFacts`."""
 
-    # Over the link: `reading`, `serving` or `safe_mode`.
+    # Over the link: `reading`, `serving` or `safe_mode`, and `not_running` from the
+    # reader.
     state: ServiceState
 
     # When this was gathered.
@@ -1053,13 +1054,13 @@ class Asking:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DayUse:
-    """One day's use against the service's caps. Today the day is the UTC day."""
+    """One day's use against the service's caps. The day is the UTC day, or the
+    owner's when `day_follows_zone` is on and a zone is set."""
 
     # The day counted.
     day: Day
 
-    # When the count starts again. Today: the next midnight UTC. Counting by the owner's
-    # day is new to build.
+    # When the count starts again: the next midnight of the zone the day is counted in.
     resets_at: Time
 
     # Spent so far.
@@ -3198,8 +3199,8 @@ class OwnerSettings:
     # Whether the trace viewer answers now.
     trace_viewer_up: bool
 
-    # Whether the spending day starts at the owner's midnight. False today: it is the
-    # UTC day.
+    # Whether the spending day starts at the owner's midnight. False unless set: it is
+    # then the UTC day.
     day_follows_zone: bool
 
 
