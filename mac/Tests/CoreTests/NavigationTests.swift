@@ -52,6 +52,23 @@ private let run = RunId(rawValue: "made-up-run")
     #expect(!navigation.leftADeletedChat)
 }
 
+@MainActor @Test func everyMoveIsCountedAlsoToTheRouteShown() {
+    let navigation = Navigation()
+    navigation.openTop(.home)
+    #expect(navigation.moves == 1)
+    navigation.open(.jobs)
+    navigation.back()
+    #expect(navigation.moves == 3)
+    // Nowhere to go back to: no move.
+    navigation.back()
+    #expect(navigation.moves == 3)
+    navigation.sessionDeleted(chat)
+    #expect(navigation.moves == 3)
+    navigation.open(.chat(chat))
+    navigation.sessionDeleted(chat)
+    #expect(navigation.moves == 5)
+}
+
 @Test func eachRouteThatShowsASessionNamesIt() {
     let item = ItemId(rawValue: "made-up-item")
     for route: Route in [

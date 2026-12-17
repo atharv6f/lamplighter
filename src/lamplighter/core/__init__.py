@@ -65,6 +65,7 @@ from lamplighter.core.failure_cases import (
     source_cases,
     trial_run,
 )
+from lamplighter.core.held import Held
 from lamplighter.core.intake import (
     ChatIntake,
     run_chat_intake,
@@ -360,6 +361,7 @@ from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "Held",
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
     "deleted_event",
