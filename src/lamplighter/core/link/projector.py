@@ -31,6 +31,7 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     ROUTE_DECIDED,
     RUN_SEEN,
+    SESSION_DELETED,
     SESSION_MOVED,
     SESSION_NAMED,
     SESSION_STARTED,
@@ -39,6 +40,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.link import (
     project_message,
     project_notice,
+    project_owner,
     project_question,
     project_run,
     project_session,
@@ -85,6 +87,7 @@ OWN_CASES: Mapping[str, Case] = {
     APPROVAL_EXPIRED: project_question.approval_expired,
     APPROVAL_SUPERSEDED: project_question.approval_superseded,
     NOTICE_SAVED: project_notice.notice_saved,
+    SESSION_DELETED: project_owner.session_deleted,
 }
 
 # The types of a run's events that its totals are summed from, as the
@@ -104,6 +107,9 @@ SUMMED_TYPES = frozenset(
 # The case of each type a side log holds.
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
+    SESSION_NAMED: project_owner.session_named,
+    SESSION_MOVED: project_owner.session_moved,
+    MESSAGE_TAKEN_BACK: project_owner.message_taken_back,
 }
 
 
