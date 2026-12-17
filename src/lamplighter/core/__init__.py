@@ -156,6 +156,7 @@ from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
 from lamplighter.core.packet import RULE_PREFIX, packet
+from lamplighter.core.planted_answer import right_answer
 from lamplighter.core.policy import (
     RESERVED_IDS,
     PolicySettings,
@@ -538,6 +539,7 @@ __all__ = [
     "PassedRuns",
     "ended_run",
     "week_left",
+    "right_answer",
     "sample_key",
     "audit_due",
     "audit_lines",

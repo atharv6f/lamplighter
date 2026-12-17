@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from tests.owner_link.fake_audit import audit_calls
+from tests.owner_link.fake_checks import checks_calls
 from tests.owner_link.fake_jobs import jobs_calls
 from tests.owner_link.fake_repos import repos_calls
 
@@ -19,4 +20,4 @@ if TYPE_CHECKING:
 
 type FakeCalls = Callable[["FakeService"], Mapping[str, "Handler"]]
 
-FAKE_CALLS: tuple[FakeCalls, ...] = (audit_calls, jobs_calls, repos_calls)
+FAKE_CALLS: tuple[FakeCalls, ...] = (audit_calls, checks_calls, jobs_calls, repos_calls)

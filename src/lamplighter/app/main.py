@@ -248,6 +248,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.bench_book import BenchBook
+from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
@@ -381,6 +382,7 @@ from lamplighter.ports import (
     Executor,
     Failure,
     HttpServer,
+    IdSource,
     ModelClient,
     OperationStore,
     Screen,
@@ -1256,7 +1258,8 @@ def _service(
     book = _bench_book()
     if isinstance(book, Failure):
         return _failed(book)
-    wiring = LinkWiring(settings, WIRES, built=OwnParts((book,)))
+    running = check_running(config, clock, SystemIds())
+    wiring = LinkWiring(settings, WIRES, built=OwnParts((book, running)))
     parts = dataclasses.replace(parts, wiring=wiring)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
@@ -3296,19 +3299,14 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
     clock = SystemClock()
     ids = SystemIds()
-    wall = check_wall(config, clock)
-
-    def check_in(work: str) -> Check:
-        return ScriptCheck(str(checks_dir), work, config.checks.scratch_dir, wall, ids)
-
+    running = check_running(config, clock, ids)
     return CheckParts(
-        checks_dir=checks_dir,
+        checks_dir=Path(config.store.dir) / CHECKS_FOLDER,
         store_dir=Path(config.store.dir),
-        scratch_dir=Path(config.checks.scratch_dir),
-        check_in=check_in,
+        scratch_dir=running.scratch_dir,
+        check_in=running.check_in,
         ledger=FileLedger(folder / "ledger.jsonl"),
         clock=clock,
         ids=ids,
@@ -3318,6 +3316,21 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
         out=sys.stdout,
         errors=sys.stderr,
     )
+
+
+def check_running(config: Config, clock: Clock, ids: IdSource) -> CheckRunning:
+    """Give a check run on a planted case's copy, behind the check's own wall.
+
+    `lamplighter checks plant` and a try from the app both run cases so.
+    """
+    checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
+    scratch = config.checks.scratch_dir
+    wall = check_wall(config, clock)
+
+    def check_in(work: str) -> Check:
+        return ScriptCheck(checks_dir, work, scratch, wall, ids)
+
+    return CheckRunning(check_in, Path(scratch))
 
 
 def check_wall(config: Config, clock: Clock) -> CheckWall:

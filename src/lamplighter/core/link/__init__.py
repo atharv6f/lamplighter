@@ -17,6 +17,7 @@ from lamplighter.core.link.attention import (
 from lamplighter.core.link.audit_rates import check_rates, second_look_rates
 from lamplighter.core.link.audit_runs import audit_run, week_of
 from lamplighter.core.link.challenges import ChallengeAsk, Challenges
+from lamplighter.core.link.check_records import check_record
 from lamplighter.core.link.confirm_level import (
     Difference,
     FieldRule,
@@ -104,6 +105,7 @@ __all__ = [
     "marked",
     "marked_cut",
     "audit_run",
+    "check_record",
     "check_rates",
     "second_look_rates",
     "week_of",

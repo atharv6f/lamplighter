@@ -12,10 +12,23 @@ from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryRolloutLedger
 from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
+from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts, CheckTrying
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.core import NO_JOBS, Held
+from lamplighter.ports import Check
 from tests.loop_kit import Loop
 from tests.schedule_kit import RUN_LIMITS
+
+
+def _no_check(work: str) -> Check:
+    raise AssertionError(f"a law ran a check in {work}")
+
+
+def check_trying(loop: Loop) -> CheckTrying:
+    """Give a try's parts, which no law reaches: no check is in the made-up folder."""
+    del loop
+    running = CheckRunning(_no_check, Path("made-up-scratch"))
+    return CheckTrying(running, CountingIds("try"), "made-up-revision", lambda: None)
 
 
 def repo_parts(loop: Loop) -> RepoParts:
@@ -33,6 +46,9 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     # ended, which no law's made-up run id names.
     lambda loop: AuditParts(InMemoryLedger(), loop.log, Path("made-up-store")),
     lambda loop: LabelGiving(loop.ledger, CountingIds("label"), "made-up-revision"),
+    # A checks folder that is not there, so every check is no_such.
+    lambda loop: ChecksParts(Path("made-up-store/checks"), InMemoryLedger()),
+    check_trying,
     # No jobs file, and a store folder with no checks in it.
     lambda loop: JobsParts(
         ledger=loop.jobs,
