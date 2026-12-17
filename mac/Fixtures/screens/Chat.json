@@ -346,6 +346,19 @@
         "seen": true,
         "ended_at": "2026-12-09T14:01:41Z",
         "reason": "done",
+        "totals": {
+          "steps": 4,
+          "tool_calls": 22,
+          "tokens_in": 18400,
+          "tokens_out": 900,
+          "cost": null,
+          "cost_at_least": 0,
+          "models": [
+            "local"
+          ],
+          "moved_up": false,
+          "skills": []
+        },
         "verdict": {
           "outcome": "pass",
           "strength": "necessary_only",
@@ -353,7 +366,18 @@
           "check": "claims",
           "check_hash": "made-up-hash",
           "read_outside": false,
-          "evidence": []
+          "evidence": [
+            {
+              "evidence_kind": "note",
+              "text": {
+                "text": "All 9 edits went through.",
+                "source": "harness",
+                "unseen": [],
+                "cut": false
+              },
+              "ref": null
+            }
+          ]
         }
       }
     ],
@@ -378,7 +402,7 @@
           "kind": "step",
           "id": "itm_made_up_2",
           "run": "run_made_up_1",
-          "at": "2026-12-09T14:01:04Z",
+          "at": "2026-12-09T14:01:01Z",
           "step": 1,
           "tool": "find_files",
           "label": "searched_files",
@@ -405,14 +429,19 @@
         },
         {
           "kind": "step",
-          "id": "itm_made_up_3",
+          "id": "itm_made_up_r0",
           "run": "run_made_up_1",
-          "at": "2026-12-09T14:01:09Z",
+          "at": "2026-12-09T14:01:04Z",
           "step": 2,
           "tool": "read_file",
           "label": "read_file",
-          "target": null,
-          "size": null,
+          "target": {
+            "text": "work/invoices/2026/inv-2026-01.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
           "action_class": "read",
           "outward": false,
           "decision": "allow",
@@ -429,14 +458,565 @@
         },
         {
           "kind": "step",
-          "id": "itm_made_up_4",
+          "id": "itm_made_up_r1",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:05Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-02.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r2",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:06Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-03.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r3",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:07Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-04.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r4",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:08Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-05.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r5",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:09Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-06.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r6",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:10Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-07.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r7",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:11Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-08.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r8",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:12Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-09.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r9",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:13Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-10.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r10",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:14Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-11.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_r11",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:15Z",
+          "step": 2,
+          "tool": "read_file",
+          "label": "read_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-12.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": 3,
+          "action_class": "read",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e0",
           "run": "run_made_up_1",
           "at": "2026-12-09T14:01:20Z",
           "step": 3,
           "tool": "edit_file",
           "label": "edited_file",
           "target": {
+            "text": "work/invoices/2026/inv-2026-01.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e1",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:21Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-02.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e2",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:22Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-03.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e3",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:23Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
             "text": "work/invoices/2026/inv-2026-04.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e4",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:24Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-06.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e5",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:25Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-07.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e6",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:26Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-09.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e7",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:27Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-10.txt",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
+          "size": null,
+          "action_class": "reversible_write",
+          "outward": false,
+          "decision": "allow",
+          "rule": "rule_made_up_files",
+          "rule_reason": {
+            "text": "Work inside the work folder is allowed by the rule for files.",
+            "source": "harness",
+            "unseen": [],
+            "cut": false
+          },
+          "state": "done",
+          "read_outside": false,
+          "flagged": false
+        },
+        {
+          "kind": "step",
+          "id": "itm_made_up_e8",
+          "run": "run_made_up_1",
+          "at": "2026-12-09T14:01:28Z",
+          "step": 3,
+          "tool": "edit_file",
+          "label": "edited_file",
+          "target": {
+            "text": "work/invoices/2026/inv-2026-12.txt",
             "source": "model",
             "unseen": [],
             "cut": false

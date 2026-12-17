@@ -253,7 +253,7 @@ private struct RunLineView: View {
             }
             if context.opens(.runDetails(session, line.run)) {
                 ChatLink(ChatWords.details) {
-                    context.navigation.open(.runDetails(session, line.run))
+                    context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
             }
         }
@@ -261,15 +261,7 @@ private struct RunLineView: View {
         .padding(.top, -14)
     }
 
-    private var dot: DotKind {
-        switch line.look {
-        case .pass: .pass
-        case .light: .light
-        case .fail: .fail
-        case .unknown: .unknown
-        case .idle: .idle
-        }
-    }
+    private var dot: DotKind { line.look.dot }
 }
 
 /// The steps of a run at work: the model calls done, quiet, and the one at
