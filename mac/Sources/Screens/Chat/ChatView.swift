@@ -17,8 +17,8 @@ struct ChatView: View {
     let parts: [PartLine]
     @State private var chat: OpenChat
     @State private var menuOpen = false
-    /// The rows the service sent that are on screen now, by row id.
-    @State private var sentOnScreen: [String: OutId] = [:]
+    /// The rows the service sent that are on screen now.
+    @State private var sentOnScreen: SentRowsOnScreen
 
     let panel: ChatPanelPlace?
 
@@ -48,6 +48,7 @@ struct ChatView: View {
         _chat = State(
             initialValue: OpenChat(
                 session: session, source: context.source, acts: context.acts, typed: typed))
+        _sentOnScreen = State(initialValue: SentRowsOnScreen(context: context))
     }
 
     var body: some View {
@@ -57,9 +58,11 @@ struct ChatView: View {
                 in: context.source.loader
             )
             .task { await chat.timeline.open() }
-            .tellingRowsOnScreen(sentOnScreen, page: ObjectIdentifier(chat), context: context)
             // Nothing is confirmed, or sent again, on a page the owner left.
-            .onDisappear { chat.close() }
+            .onDisappear {
+                chat.close()
+                sentOnScreen.pageGone()
+            }
             .environment(
                 \.chatPart,
                 ChatPartContext(
@@ -103,7 +106,7 @@ struct ChatView: View {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .environment(\.chatParts, parts)
-                    .onScreenWhenSent(row, in: $sentOnScreen)
+                    .onScreenWhenSent(row, in: sentOnScreen)
             }
         } above: {
             ChatAbove(chat: chat, zone: context.source.loader.ownerZone)
