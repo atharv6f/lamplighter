@@ -18,6 +18,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.app.chat import Connectors, run_spec
+from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
@@ -29,7 +30,14 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import CLAIMS_REF, MAX_REPAIRS, UPCASTERS, GrantedSet, WakePages
+from lamplighter.core import (
+    CLAIMS_REF,
+    MAX_REPAIRS,
+    UPCASTERS,
+    GrantedSet,
+    WakePages,
+    by_hand_row,
+)
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
@@ -573,6 +581,46 @@ def test_a_claim_keeps_the_hash_of_the_job_s_check_and_runs(tmp_path: Path) -> N
     assert row.wake_hash is None
     pending = run(jobs.inbox.pending())
     assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+def by_hand(jobs: Jobs) -> OccurrenceRow:
+    """Write the row of a run by hand of the notes now, as the press saves it."""
+    in_force = jobs.ticker.reading.in_force
+    assert in_force is not None
+    (job,) = in_force.jobs
+    hashes = check_hashes(jobs.folder, in_force, file_bytes)
+    row = by_hand_row(job, in_force, hashes, jobs.clock.now(), set())
+    assert run(jobs.ledger.record_tick((row,), {}, ())) is None
+    return row
+
+
+def test_a_run_by_hand_is_started_by_the_next_tick_as_a_scheduled_one(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    with_check(tmp_path, "notes-tidy")
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    row = by_hand(jobs)
+    assert row.check_hash == hashlib.sha256(SCRIPT).hexdigest()
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    (entry,) = pending
+    assert (entry.inbound.native_id, entry.inbound.sent_at) == (row.key, row.due_at)
+
+
+def test_a_run_by_hand_whose_check_is_not_there_is_refused_as_a_scheduled_one(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    row = by_hand(jobs)
+    jobs.tick()
+    (found,) = (one for one in jobs.rows() if one.key == row.key)
+    assert (found.state, found.reason) == ("refused", "check_missing")
+    assert run(jobs.inbox.pending()) == ()
 
 
 @pytest.mark.parametrize(("text", "name"), [(CHECKED, "notes-tidy"), (WOKEN, "is-new")])

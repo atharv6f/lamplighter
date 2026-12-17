@@ -6,7 +6,6 @@ keeps once, and settling reads only what is saved.
 """
 
 import dataclasses
-import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
-from lamplighter.app.check_parts import CHECKS_FOLDER
+from lamplighter.app.check_hashes import check_hashes
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.link.tell import BEGAN, Telling, Told
@@ -246,24 +245,8 @@ class JobTicker:
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
 
     def _check_hashes(self) -> dict[str, str | None]:
-        """Give the hash of the file of each check and wake test the jobs in force name.
-
-        None is for a file that is not there. One that cannot be read is
-        logged and counted as not there, since no run could use it.
-        """
-        in_force = self.reading.in_force
-        jobs = in_force.jobs if in_force is not None else ()
-        # The same names `tick` asks for: the claims check has no file.
-        names = {job.check for job in jobs if job.check != CLAIMS} | {
-            job.wake_test for job in jobs if job.wake_test is not None
-        }
-        found: dict[str, str | None] = {}
-        for name in sorted(names):
-            data = self._read(self._parts.folder / CHECKS_FOLDER / f"{name}.sh")
-            found[name] = (
-                hashlib.sha256(data).hexdigest() if isinstance(data, bytes) else None
-            )
-        return found
+        # A file that cannot be read is logged once while it lasts.
+        return check_hashes(self._parts.folder, self.reading.in_force, self._read)
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()

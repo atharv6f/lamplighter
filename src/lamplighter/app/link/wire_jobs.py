@@ -6,8 +6,7 @@ imports this file: the job ticker it reads the file with imports the
 link.
 """
 
-from pathlib import Path
-
+from lamplighter.app.check_hashes import file_bytes
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
     LAST_GOOD_FILE,
@@ -31,18 +30,8 @@ def wire_jobs(sources: WireSources) -> JobsParts:
     def on_disk() -> JobsReading:
         # The reader runs while the service is down, so it reads the jobs
         # a start of the service would put in force.
-        data = _bytes(folder / JOBS_FILE)
-        last_good = _bytes(folder / LAST_GOOD_FILE)
+        data = file_bytes(folder / JOBS_FILE)
+        last_good = file_bytes(folder / LAST_GOOD_FILE)
         return start_outcome(data, last_good, limits).reading
 
     return JobsParts(sources.stores.jobs, on_disk, folder)
-
-
-def _bytes(path: Path) -> bytes | None | OSError:
-    # None for a missing file, which the service reads as no jobs.
-    try:
-        return path.read_bytes()
-    except FileNotFoundError:
-        return None
-    except OSError as error:
-        return error

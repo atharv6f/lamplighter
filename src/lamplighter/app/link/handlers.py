@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from lamplighter.app.link import (
     attention,
     delivery,
+    job_acts,
     job_day,
     job_runs,
     job_use,
@@ -38,6 +39,7 @@ READS: Mapping[str, ReadHandler] = {
 
 ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
+    **job_acts.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **settings.ACTS,
