@@ -145,6 +145,9 @@ class KilledLedger:
     async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
         return await self.inner.effects_of(session_id)
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        return await self.inner.effect(effect_id)
+
 
 def _folders(work: Path) -> list[Path]:
     return [work, *(path for path in work.rglob("*") if _is_folder(path))]
