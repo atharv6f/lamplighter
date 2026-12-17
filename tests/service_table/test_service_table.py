@@ -15,25 +15,36 @@ each process after such a kill is killed again at each of its writes.
 """
 
 import asyncio
+import sqlite3
 from collections.abc import Iterator, Sequence
 
 import pytest
 
 from lamplighter.core.button_answers import TYPED_NOTICE
-from lamplighter.core.event_types import NOTICE_SAVED
+from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
+from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.undo_plan import UNDO_TOOL
-from lamplighter.ports import Effect, Failure, service_session_id, session_id_for
+from lamplighter.ports import (
+    Effect,
+    Event,
+    Failure,
+    service_session_id,
+    session_id_for,
+    side_log_id,
+)
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
-from tests.invariants import Saved, problems
+from tests.invariants import Saved, of, problems
 from tests.real_folder import snapshot
 from tests.service_table.scenarios import (
     CODING,
     JOB_ON_TIME,
     LONG_RUN,
     NEW_SESSION,
+    NOTES,
     NOTICE_IN_SAFE_MODE,
+    NOTICE_SHOWN,
     NOTICE_TOLD,
     PRIVATE_JOB_REFUSED,
     REPAIR_CAPPED,
@@ -41,6 +52,7 @@ from tests.service_table.scenarios import (
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
+    TIGHTENED,
     TWICE_AND_LONG,
     TYPED_YES,
     UNDONE_AT_THE_TERMINAL,
@@ -48,6 +60,7 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
+from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
     is_done,
@@ -67,8 +80,59 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     saved = world.saved()
     checked = problems(saved, world.seen(), world.expected())
     spun = [] if world.spun is None else [world.spun]
-    kept = spun + world.terminal_wrong + world.wake_wrong + new_kept(world, saved)
+    apps = [line for app in world.apps for line in app.wrong]
+    if world.asker is not None:
+        apps += world.asker.wrong + work_wrong(world.asker, world.store)
+    if world.changer is not None:
+        apps += world.changer.wrong + yes_ran_a_change(saved)
+    kept = spun + world.terminal_wrong + apps + world.wake_wrong
+    kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def yes_ran_a_change(saved: Saved) -> list[str]:
+    """Each call a yes let run where you say yes only after a move to read only.
+
+    You answer a question only once the move is saved, so the first result
+    of each call you said yes to must be the mode's refusal. A call may
+    still run with no question at all, when a kill kept you from seeing
+    the helper in time.
+    """
+    wrong: list[str] = []
+    for session_id, events in sorted(saved.events.items()):
+        wrong += [
+            f"{session_id}: the call {call_id} ran after a yes"
+            for at, call_id in _said_yes_to(events)
+            if _ran_after(events, at, call_id)
+        ]
+    return wrong
+
+
+def _said_yes_to(events: Sequence[Event]) -> list[tuple[int, str]]:
+    # The seq of each yes, and the call its question asked about.
+    asked = {
+        str(e.payload["approval_id"]): str(e.payload["call_id"])
+        for e in of(events, "approval_asked")
+    }
+    return [
+        (e.seq, asked[str(e.payload["approval_id"])])
+        for e in of(events, "approval_answered")
+        if e.payload["answer"] == "yes"
+    ]
+
+
+def _ran_after(events: Sequence[Event], at: int, call_id: str) -> bool:
+    # Whether the call's first result after `at` is anything but the
+    # mode's refusal. A kill may leave it with no result at all.
+    first = next(
+        (
+            e
+            for e in of(events, "tool_result")
+            if e.seq > at and e.payload["call_id"] == call_id
+        ),
+        None,
+    )
+    return first is not None and first.payload.get("rule_id") != MODE_READ_ONLY
 
 
 def folder_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -346,6 +410,35 @@ def test_a_notice_is_saved_once_and_its_phone_copy_pushed_once(
     assert shown.text == notice.payload["text"]
 
 
+def test_a_notice_two_apps_showed_is_marked_sent_once() -> None:
+    world = calm(NOTICE_SHOWN)
+    saved = world.saved()
+    rows = {row.out.place: row for row in saved.outbox}
+    assert {place: row.state for place, row in rows.items()} == {
+        "mac": "sent",
+        "phone": "sent",
+    }
+    mac = rows["mac"]
+    # Each app said so once, under its own request, and the first marked it.
+    assert [app.drawn for app in world.apps] == [[mac.out.out_id]] * 2
+    assert _receipts(world) == sorted(
+        app.request_id(mac.out.out_id) for app in world.apps
+    )
+
+
+def _receipts(world: ServiceWorld) -> list[str]:
+    # The request id of each receipt the link saved.
+    path = (world.store / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        rows = connection.execute(
+            "SELECT request_id FROM act_requests WHERE call = 'delivery.shown'"
+        ).fetchall()
+    finally:
+        connection.close()
+    return sorted(row[0] for row in rows)
+
+
 def test_the_run_undone_at_the_terminal_puts_the_file_back() -> None:
     world = calm(UNDONE_AT_THE_TERMINAL)
     assert world.folder is not None and world.terminal is not None
@@ -361,6 +454,36 @@ def test_a_yes_typed_to_a_question_with_buttons_runs_nothing() -> None:
     world = calm(TYPED_YES)
     assert TYPED_NOTICE in [out.text for out in world.shown]
     assert world.made.started == []
+
+
+def test_a_yes_after_a_move_to_read_only_runs_nothing() -> None:
+    world = calm(TIGHTENED)
+    saved = world.saved()
+    chat, helper = _chat_and_helper(saved)
+    assert _moves(saved, chat) == [("ask", "you"), ("read_only", "you")]
+    assert _moves(saved, helper) == [("ask", "parent")]
+    answered = [
+        e.payload["answer"] for e in of(saved.events[chat], "approval_answered")
+    ]
+    assert answered == ["yes"]
+    results = of(saved.events[chat], "tool_result")
+    assert [e.payload.get("rule_id") for e in results] == [None, "mode_read_only"]
+    assert world.folder is not None
+    assert NOTES not in snapshot(world.folder.root)
+
+
+def _chat_and_helper(saved: Saved) -> tuple[str, str]:
+    # The chat's helper names its parent's call in its first event.
+    sessions = [s for s in saved.events if of(saved.events[s], "session_started")]
+    helpers = [s for s in sessions if "parent" in saved.events[s][0].payload]
+    chats = [s for s in sessions if s not in helpers]
+    assert len(chats) == 1 and len(helpers) == 1, sessions
+    return chats[0], helpers[0]
+
+
+def _moves(saved: Saved, session_id: str) -> list[tuple[object, object]]:
+    events = saved.events.get(side_log_id(session_id), [])
+    return [(e.payload["to"], e.payload["by"]) for e in of(events, MODE_CHANGED)]
 
 
 @pytest.mark.parametrize(
@@ -389,10 +512,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
     "acts.note": "the service has no owner link yet",
-    "acts.drop_before": "the service has no owner link yet",
-    "operations.progress": "the service has no owner link yet",
-    "operations.end": "the service has no owner link yet",
-    "operations.fail_running": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
