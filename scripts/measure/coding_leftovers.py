@@ -1,8 +1,9 @@
 """Finds what a measurement of coding work left: processes, and files beside the copies.
 
 A process counts as left when its command line names the measurement's
-folder or its working folder lies in it. A wall's process need not name
-the folder, but it works in a copy or an export, which do lie in it.
+folder, or a tests' run's scratch, or its working folder lies in one. A
+wall's process need not name the folder, but it works in a copy or an
+export, which do lie in it, or in its run's scratch.
 """
 
 import contextlib
@@ -11,6 +12,9 @@ import re
 import signal
 import subprocess
 from pathlib import Path
+
+from lamplighter.adapters.test_runner import SCRATCH_PREFIX
+from lamplighter.app.main import TESTS_SCRATCHES
 
 # Where the workspace keeps what is under way: the tests' runs, and the
 # folders set aside to be removed. The cache fill clears its own folder
@@ -46,8 +50,20 @@ def working_in(listing: str, root: Path) -> dict[int, str]:
     return found
 
 
-def left_processes(root: Path) -> dict[int, str]:
-    """Give each process, but this one, that names `root` or works in it."""
+def run_scratches(code_dir: Path) -> list[Path]:
+    """Give the scratch of each tests' run whose folder is beside the copies.
+
+    A run's scratch is removed before its folder, so a scratch left has its
+    run's folder left too. Another instance's runs are never named.
+    """
+    return [
+        Path(TESTS_SCRATCHES, f"{SCRATCH_PREFIX}{name}")
+        for name in sorted(_names(code_dir / "checks"))
+    ]
+
+
+def left_processes(*roots: Path) -> dict[int, str]:
+    """Give each process, but this one, that names one of `roots` or works in it."""
     named = subprocess.run(
         ["/bin/ps", "-axww", "-o", "pid=,args="], capture_output=True, text=True
     )
@@ -57,7 +73,9 @@ def left_processes(root: Path) -> dict[int, str]:
         capture_output=True,
         text=True,
     )
-    found = {**named_in(named.stdout, root), **working_in(cwd.stdout, root)}
+    found: dict[int, str] = {}
+    for root in roots:
+        found |= named_in(named.stdout, root) | working_in(cwd.stdout, root)
     found.pop(os.getpid(), None)
     return found
 
