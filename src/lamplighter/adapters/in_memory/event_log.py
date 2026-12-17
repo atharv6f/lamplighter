@@ -102,6 +102,13 @@ class InMemoryEventLog:
         """Give the newest position given out so far, or 0."""
         return self._last_pos
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        """Give the session a run started in, or None for a run never saved."""
+        for event in self._in_order:
+            if event.type == RUN_STARTED and event.run_id == run_id:
+                return event.session_id
+        return None
+
     def _newest(self, event: Event) -> Event:
         v, payload = upcast(
             event.type, event.v, event.payload, event.at, self._upcasters

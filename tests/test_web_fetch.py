@@ -7,13 +7,11 @@ certificate tests, which run a real TLS server on a local socket.
 import asyncio
 import gzip
 import random
-import shutil
 import socket
 import ssl
-import tempfile
 import tracemalloc
 import zlib
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -421,11 +419,9 @@ def ca() -> trustme.CA:
 
 
 @pytest.fixture
-def socket_folder() -> Iterator[Callable[[], str]]:
+def socket_folder(short_tmp: Path) -> Callable[[], str]:
     # A socket path must be short, so it is not under pytest's long temp path.
-    folder = tempfile.mkdtemp(prefix="ll-", dir="/tmp")
-    yield lambda: f"{folder}/s"
-    shutil.rmtree(folder, ignore_errors=True)
+    return lambda: f"{short_tmp}/s"
 
 
 async def serve(
