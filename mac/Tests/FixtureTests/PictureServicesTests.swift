@@ -25,6 +25,7 @@ private let mainFixture = URL(fileURLWithPath: #filePath)
     #expect(services.opener == nil)
     #expect(services.trial?.state == .off)
     #expect(services.appVersion == "fixture")
+    #expect(services.homeFolder == nil)
     #expect(!services.switches.value(of: .showDeveloper))
     #expect(frame.macZone() == "UTC")
 }

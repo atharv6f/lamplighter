@@ -1,6 +1,6 @@
 // What a screen may use beyond the records it draws: the steps, the rows
 // seen, the trial copy's entry, the app's switches and notifications, the
-// opener, the app's version and new ids. The owner's app gives its own; the
+// opener, the app's version, new ids and the owner's home folder. The owner's app gives its own; the
 // trial app and a picture give ones that reach nothing on the Mac.
 
 import Ports
@@ -46,12 +46,17 @@ import Ports
     public let appVersion: String
     /// New ids.
     public let ids: any IdSource
+    /// The owner's home folder, as the user's record gives it, so a screen
+    /// can show a path under it the way the owner writes it. None when the
+    /// record gives none, in the trial app and in a picture; a screen then
+    /// shows the path as it is.
+    public let homeFolder: String?
 
     /// Gathers the services.
     public init(
         steps: StepRunner?, stepSource: StepSource, setUpDone: @escaping @MainActor () -> Void,
         seen: SeenTracker?, trial: TrialEntry?, switches: AppSwitches, alerting: Alerting?,
-        opener: (any Opener)?, appVersion: String, ids: any IdSource
+        opener: (any Opener)?, appVersion: String, ids: any IdSource, homeFolder: String?
     ) {
         self.steps = steps
         self.stepSource = stepSource
@@ -63,6 +68,7 @@ import Ports
         self.opener = opener
         self.appVersion = appVersion
         self.ids = ids
+        self.homeFolder = homeFolder
     }
 }
 

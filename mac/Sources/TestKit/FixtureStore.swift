@@ -88,8 +88,18 @@ extension Fixture {
                 maySend: { act in state.maySend(act, offered: source.store.facts).sends })
         return ShellFrame(
             source: source, shell: shellSource, state: state, main: source, acts: acts,
-            navigation: Navigation(top: route.route), clock: clock, services: services,
-            local: local)
+            navigation: navigation, clock: clock, services: services, local: local)
+    }
+
+    /// The fixture's route open. A home page whose `local` names a start in
+    /// `home.start` opens with that start chosen, as a page's "New" link
+    /// opens it in the app.
+    @MainActor private var navigation: Navigation {
+        let navigation = Navigation(top: route.route)
+        if route.route == .home, case .string(let start) = local["home.start"] {
+            navigation.openHome(choosing: start)
+        }
+        return navigation
     }
 }
 
