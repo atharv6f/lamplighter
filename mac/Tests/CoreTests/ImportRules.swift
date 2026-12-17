@@ -34,7 +34,11 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // The system's own calls read a path without following a link, and its
     // access list; Foundation has no call for either.
     "DiskFacts.swift": ("DiskFacts", ["Darwin"]),
-    "EnclaveKey.swift": ("EnclaveKey", []),
+    // CryptoKit makes the key in the Secure Enclave and signs with it.
+    // LocalAuthentication asks the owner, with Security's access control
+    // that names who may use the key. The system's own call reads the home
+    // folder from the user's record.
+    "EnclaveKey.swift": ("EnclaveKey", ["CryptoKit", "Darwin", "LocalAuthentication", "Security"]),
     "MacAdapters.swift": ("", []),
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.
@@ -45,7 +49,9 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     "SystemIds.swift": ("SystemIds", []),
     // The Mac's own log, the unified log, is written through the `os` module.
     "SystemLog.swift": ("SystemLog", ["os"]),
-    "TouchPresence.swift": ("TouchPresence", []),
+    // LocalAuthentication shows the Mac's own prompt, and Security makes the
+    // access control that says which proof may answer it.
+    "TouchPresence.swift": ("TouchPresence", ["LocalAuthentication", "Security"]),
     // The Mac's notification centre is the UserNotifications framework's.
     "UserNotifier.swift": ("UserNotifier", ["UserNotifications"]),
     // The workspace, which opens an address in the browser and shows a file
