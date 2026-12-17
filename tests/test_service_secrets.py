@@ -19,6 +19,7 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.heartbeat_watch import PING_EVERY_S
 from lamplighter.app.service import run_service
 from lamplighter.app.service_log import log_to_file
+from lamplighter.core import Held
 from lamplighter.ports import Secret
 from tests.fake_bot_api import TOKEN
 from tests.service_kit import (
@@ -124,7 +125,7 @@ def test_no_part_of_either_secret_reaches_a_file(short_tmp: Path) -> None:
         return await ended(running)
 
     made = served(short_tmp / "s", redaction=redaction)
-    ping = HeartbeatPing(ping_url, httpx.MockTransport(web.handle))
+    ping = HeartbeatPing(Held(ping_url).get, httpx.MockTransport(web.handle))
     made = dataclasses.replace(made, parts=dataclasses.replace(made.parts, ping=ping))
     assert asyncio.run(scene(made)) == 0
     # The records after this are of the error the test raises on purpose.

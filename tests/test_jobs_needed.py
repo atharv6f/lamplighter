@@ -276,11 +276,11 @@ def test_the_workflow_skips_each_job_only_on_a_no_from_the_script() -> None:
     assert "== 'yes'" not in workflow
 
 
-def printed(checkout: Path, event: str) -> str:
+def printed(checkout: Path, event: str, stacked_above: str = "") -> str:
     output = checkout.parent / "output"
     output.write_text("")
     done = subprocess.run(
-        [sys.executable, str(SCRIPT), event],
+        [sys.executable, str(SCRIPT), event, stacked_above],
         cwd=checkout,
         capture_output=True,
         text=True,
@@ -364,6 +364,23 @@ def test_a_pull_request_of_docs_alone_needs_no_job(tmp_path: Path) -> None:
     assert printed(checkout, "pull_request") == (
         "python=yes\ncontainers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\nmac-fixtures=no\n"
     )
+
+
+def test_a_pull_request_with_another_stacked_on_it_needs_no_job(tmp_path: Path) -> None:
+    # The lower branch changes a task, which alone would need the task
+    # check. The run of the pull request above checks it instead.
+    checkout = stack_on_main(tmp_path)
+    git(checkout, "checkout", "-q", "lower")
+    assert "bench=yes\n" in printed(checkout, "pull_request")
+    assert printed(checkout, "pull_request", "#12 #15") == (
+        "python=no\ncontainers=no\nsimulation=no\nbench=no\nmac=no\nmac-app-next=no\nmac-link=no\nmac-fixtures=no\n"
+    )
+
+
+def test_the_workflow_gives_the_script_what_is_stacked_above() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text()
+    assert "STACKED_ABOVE: ${{ steps.stacked.outputs.above }}\n" in workflow
+    assert 'scripts/jobs_needed.py "$EVENT" "$STACKED_ABOVE"\n' in workflow
 
 
 def test_any_other_event_needs_every_job(tmp_path: Path) -> None:
