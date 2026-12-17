@@ -34,7 +34,11 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // The system's own calls read a path without following a link, and its
     // access list; Foundation has no call for either.
     "DiskFacts.swift": ("DiskFacts", ["Darwin"]),
-    "EnclaveKey.swift": ("EnclaveKey", []),
+    // CryptoKit makes the key in the Secure Enclave and signs with it.
+    // LocalAuthentication asks the owner, with Security's access control
+    // that names who may use the key. The system's own call reads the home
+    // folder from the user's record.
+    "EnclaveKey.swift": ("EnclaveKey", ["CryptoKit", "Darwin", "LocalAuthentication", "Security"]),
     "MacAdapters.swift": ("", []),
     // The system's own `posix_spawn` starts a program in a group of its own,
     // which Foundation's `Process` cannot.
