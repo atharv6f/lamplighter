@@ -121,7 +121,6 @@ from lamplighter.adapters.seatbelt import (
     server_wall,
 )
 from lamplighter.adapters.socket_terminal import (
-    MAX_LINE_BYTES,
     SOCKET_FILE,
     SocketTerminals,
 )
@@ -247,6 +246,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.wiring import WIRES
+from lamplighter.app.link_status import ask_status
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -327,7 +327,6 @@ from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
-from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.terminal_link import other_version
@@ -1301,8 +1300,7 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
     if args.action == "install":
         return _install(mac, config, args)
     if args.action == "status":
-        asked = ask_status(store / SOCKET_FILE, MAX_LINE_BYTES)
-        return status(mac, store, asyncio.run(asked))
+        return status(mac, store, asyncio.run(ask_status(store / SOCKET_FILE)))
     if args.action == "resume":
         return resume(mac, store)
     if args.action == "stop":

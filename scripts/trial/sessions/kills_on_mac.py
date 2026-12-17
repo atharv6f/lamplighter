@@ -17,6 +17,7 @@ from lamplighter.adapters import SystemClock
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.chat import service_frame_bytes
 from lamplighter.app.config import Config
+from lamplighter.app.link_status import NO_STATUS, ask_status
 from lamplighter.app.safe_mode import STARTS_FILE, kept_starts
 from lamplighter.app.service_commands import (
     BOOTOUT_S,
@@ -24,7 +25,6 @@ from lamplighter.app.service_commands import (
     installed_clone,
     main_store,
 )
-from lamplighter.app.socket_client import NO_STATUS, ask_status
 from lamplighter.ports import JsonObject
 from scripts.trial.kills_plan import KillsPlan
 from scripts.trial.mac_checker import mac_problems
@@ -73,7 +73,7 @@ def trial_of(mac: OnMac) -> Trial:
     socket = mac.store / SOCKET_FILE
 
     async def run_open() -> bool:
-        return is_working(await ask_status(socket, mac.frame_bytes))
+        return is_working(await ask_status(socket))
 
     def kickstart(_pid: int) -> bool:
         target = f"gui/{mac.uid}/{TRIAL_LABEL}"
@@ -126,9 +126,7 @@ def last_start(store: Path, now: datetime) -> tuple[datetime, int] | None:
     return (starts[-1].at, starts[-1].pid) if starts else None
 
 
-async def your_instance_in_the_way(
-    home: Path, clone: Path, frame_bytes: int
-) -> str | None:
+async def your_instance_in_the_way(home: Path, clone: Path) -> str | None:
     """Give why your own instance stops the session now, or None when it does not.
 
     Your instance's store is read from the settings of the clone your
@@ -143,7 +141,7 @@ async def your_instance_in_the_way(
     store = main_store(home, clone_of_yours / MAIN_SETTINGS)
     if store is None or isinstance(store, str):
         return store
-    status = await ask_status(store / SOCKET_FILE, frame_bytes)
+    status = await ask_status(store / SOCKET_FILE)
     if status == NO_STATUS:
         return f"Your own instance: {NO_STATUS}"
     if is_working(status):

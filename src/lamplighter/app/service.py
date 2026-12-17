@@ -848,7 +848,6 @@ class _Service:
             wake_worker=self._wake_worker,
             wake_sender=self._sender.wake.wake,
             is_working=lambda session_id: session_id in working_sessions(self._readies),
-            status=lambda: self._status(safe, leaves_mac=False),
             refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
             zone=self._zone_now,
@@ -1360,7 +1359,7 @@ class _Service:
             running=self._running,
             wake=(lambda: None) if workers is None else workers.wake,
             tell=telegram.tell,
-            status=lambda: self._status(safe, leaves_mac=True),
+            status=lambda: self._status(safe),
             workspaces=self._workspaces,
             roots=SessionRoots(stores.log),
             default_branches=_default_branches(self._parts.coding),
@@ -1504,8 +1503,9 @@ class _Service:
         self._sender.wake.wake()
         self._wake_worker()
 
-    async def _status(self, safe: bool, leaves_mac: bool) -> str:
-        return await status_of(self._status_parts(), safe, leaves_mac)
+    async def _status(self, safe: bool) -> str:
+        # Only the phone asks for the status as text, and it is off this Mac.
+        return await status_of(self._status_parts(), safe, leaves_mac=True)
 
     def _status_parts(self) -> StatusParts:
         return StatusParts(

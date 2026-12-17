@@ -58,13 +58,6 @@ class Hello:
 
 
 @dataclass(frozen=True)
-class StatusAsk:
-    """A first frame that asks only for the status text."""
-
-    v: int
-
-
-@dataclass(frozen=True)
 class UndoAsk:
     """A first frame that asks for the plan of an undo, as `lamplighter undo` names it.
 
@@ -146,14 +139,7 @@ class DiscardAsk:
 
 
 type FirstFrame = (
-    Hello
-    | StatusAsk
-    | UndoAsk
-    | CodeAsk
-    | ReviewAsk
-    | CodeOnAsk
-    | HoldersAsk
-    | DiscardAsk
+    Hello | UndoAsk | CodeAsk | ReviewAsk | CodeOnAsk | HoldersAsk | DiscardAsk
 )
 
 _UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
@@ -332,8 +318,6 @@ class TerminalConnection:
         v = frame.get("v")
         if type(v) is not int:
             return None
-        if frame.get("type") == "status" and set(frame) == {"v", "type"}:
-            return StatusAsk(v)
         if frame.get("type") == "holders" and set(frame) == {"v", "type"}:
             return HoldersAsk(v)
         kind = frame.get("type")
@@ -367,11 +351,6 @@ class TerminalConnection:
     async def refuse(self, text: str) -> None:
         """Say why the chat is not attached, and end the connection."""
         await self.write({"type": "refused", "text": text})
-        await self.close()
-
-    async def answer_status(self, text: str) -> None:
-        """Give the status text, and end the connection."""
-        await self.write({"type": "status", "text": text})
         await self.close()
 
     async def answer_holders(self, holders: dict[str, str]) -> None:

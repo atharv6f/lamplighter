@@ -322,6 +322,7 @@ from lamplighter.core.share_report import (
 from lamplighter.core.share_runs import share_run_of
 from lamplighter.core.stage_verdict import StageVerdict
 from lamplighter.core.starting_mode import job_mode, saves_no_mode
+from lamplighter.core.status_of_record import status_facts_of
 from lamplighter.core.status_text import (
     SAFE_LINE,
     Asking,
@@ -702,6 +703,7 @@ __all__ = [
     "asking_of",
     "run_chat_intake",
     "run_safe_intake",
+    "status_facts_of",
     "status_text",
     "working_of",
     "ScreenFamily",

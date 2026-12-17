@@ -15,8 +15,11 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.launchd import plist_path, unit
-from lamplighter.app.socket_client import NO_STATUS, read_frame, write_frame
+from lamplighter.app.link_status import NO_STATUS
+from lamplighter.app.socket_client import read_frame, write_frame
+from lamplighter.core.status_text import StatusFacts
 from lamplighter.ports import Event, event_id_for, inbound_event_id
 from lamplighter.ports.jobs_file import JobsFile, read_jobs_file
 from scripts.trial.kills_plan import (
@@ -47,8 +50,12 @@ from scripts.trial.socket_client import Line, Talk
 from tests.invariants import OutboxRow, Saved
 from tests.scaled_clock import WALL, ScaledClock
 from tests.service_table.scripted_terminal import Frame, at_socket
+from tests.test_chat_attach import with_server
 from tests.test_invariants import clean
 from tests.test_job_runs import LIMITS
+from tests.test_link_status import HELLOED, made_up, status_answers
+from tests.test_status_of_record import BUSY
+from tests.test_status_text import FACTS
 
 SESSION = "sess-kills"
 STAMP = "20261205T000000Z"
@@ -447,34 +454,16 @@ def test_the_report_holds_no_line_s_text_or_reply(short_tmp: Path) -> None:
     assert written.count('"restart": ') == 6
 
 
-def _your_instance(
-    home: Path, clone: Path, status: str | None, answers: bool = True
-) -> str | None:
-    # Your instance's settings name a store whose socket answers `status`,
-    # or takes the ask and never answers.
+def _your_instance(home: Path, clone: Path, status: StatusFacts | None) -> str | None:
+    # Your instance's settings name a store whose socket gives the status
+    # of `status` over the link, or takes the ask and never answers.
     store = home / "store"
     store.mkdir()
     clone.mkdir(exist_ok=True)
     (clone / "lamplighter.toml").write_text(f'[store]\ndir = "{store}"\n')
-
-    async def answer(
-        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        await read_frame(reader)
-        if answers:
-            await write_frame(writer, {"type": "status", "text": status})
-        else:
-            await reader.read()
-        writer.close()
-
-    async def ask() -> str | None:
-        server = await asyncio.start_unix_server(answer, store / "service.sock")
-        try:
-            return await your_instance_in_the_way(home, home / "trial", 65_536)
-        finally:
-            server.close()
-
-    return asyncio.run(ask())
+    answers = HELLOED if status is None else status_answers(status)
+    played = made_up(store / SOCKET_FILE, answers)
+    return asyncio.run(with_server(played, your_instance_in_the_way(home, clone)))
 
 
 def _installed_from(home: Path, clone: Path) -> None:
@@ -485,15 +474,13 @@ def _installed_from(home: Path, clone: Path) -> None:
 
 
 def test_your_instance_with_a_run_open_is_in_the_way(short_tmp: Path) -> None:
-    working = f"{UP_LINE}\nWorking: the chat, step 1, for 0 min."
-    assert _your_instance(short_tmp, short_tmp / "trial", working) == (
+    assert _your_instance(short_tmp, short_tmp / "trial", BUSY) == (
         "Your own instance has a run open. Try again once it has ended."
     )
 
 
 def test_your_instance_with_nothing_running_is_not_in_the_way(short_tmp: Path) -> None:
-    idle = f"{UP_LINE}\nNothing is running."
-    assert _your_instance(short_tmp, short_tmp / "trial", idle) is None
+    assert _your_instance(short_tmp, short_tmp / "trial", FACTS) is None
 
 
 def test_your_settings_are_read_in_the_clone_your_service_runs(
@@ -502,15 +489,14 @@ def test_your_settings_are_read_in_the_clone_your_service_runs(
     # The trial's clone has no settings of yours: your service runs another.
     yours = short_tmp / "service-clone"
     _installed_from(short_tmp, yours)
-    working = f"{UP_LINE}\nWorking: the chat, step 1, for 0 min."
-    assert _your_instance(short_tmp, yours, working) is not None
+    assert _your_instance(short_tmp, yours, BUSY) is not None
 
 
 def test_your_instance_that_gives_no_status_is_in_the_way(
     short_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("lamplighter.app.socket_client.STATUS_S", 0.05)
-    found = _your_instance(short_tmp, short_tmp / "trial", None, answers=False)
+    monkeypatch.setattr("lamplighter.app.link_status.STATUS_S", 0.05)
+    found = _your_instance(short_tmp, short_tmp / "trial", None)
     assert found == f"Your own instance: {NO_STATUS}"
 
 
@@ -518,19 +504,19 @@ def test_settings_of_yours_that_cannot_be_read_are_in_the_way(
     short_tmp: Path,
 ) -> None:
     (short_tmp / "lamplighter.toml").write_text("[store\n")
-    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp, 65_536))
+    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp))
     assert found is not None and "could not be read" in found
 
 
 def test_a_plist_of_yours_that_cannot_be_read_is_in_the_way(short_tmp: Path) -> None:
     _installed_from(short_tmp, short_tmp)
     plist_path(short_tmp, unit("main", "service")).write_text("not a plist")
-    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp, 65_536))
+    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp))
     assert found is not None and "could not be read" in found
 
 
 def test_no_settings_of_yours_is_no_run_open(short_tmp: Path) -> None:
-    assert asyncio.run(your_instance_in_the_way(short_tmp, short_tmp, 65_536)) is None
+    assert asyncio.run(your_instance_in_the_way(short_tmp, short_tmp)) is None
 
 
 def test_the_jobs_file_is_written_for_you_alone(short_tmp: Path) -> None:

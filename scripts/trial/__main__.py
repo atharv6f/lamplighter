@@ -781,9 +781,7 @@ def _day_has_room(config: Config) -> bool:
 
 def _your_instance_clear(mac: OnMac) -> bool:
     # A session that loads the Mac starts only with no run of yours open.
-    in_the_way = asyncio.run(
-        your_instance_in_the_way(Path.home(), CLONE, mac.frame_bytes)
-    )
+    in_the_way = asyncio.run(your_instance_in_the_way(Path.home(), CLONE))
     print(in_the_way or "Your own instance has no run open.", flush=True)
     return in_the_way is None
 

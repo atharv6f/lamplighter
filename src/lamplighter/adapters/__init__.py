@@ -22,6 +22,7 @@ from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
 from lamplighter.adapters.no_signatures import NoSignatures
 from lamplighter.adapters.notifying_inbox import NotifyingInbox
 from lamplighter.adapters.notifying_log import NotifyingLog
+from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.recorded_model import RecordingModel, ReplayedModel
 from lamplighter.adapters.scripted_channel import ScriptedChannel
 from lamplighter.adapters.scripted_model import (
@@ -73,6 +74,7 @@ __all__ = [
     "NoSignatures",
     "NotifyingInbox",
     "NotifyingLog",
+    "OwnerSocketClient",
     "FakeSecrets",
     "FakeWallProcesses",
     "KeychainSecrets",

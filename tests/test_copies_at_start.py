@@ -18,8 +18,8 @@ from lamplighter.app.copies_at_start import (
     finish_discards,
     log_unused,
 )
+from lamplighter.app.link_status import ask_status
 from lamplighter.app.service import run_service
-from lamplighter.app.socket_client import ask_status
 from lamplighter.core.status_text import NOT_COUNTED_LINE, SAFE_LINE
 from lamplighter.ports import (
     Failure,
@@ -29,7 +29,6 @@ from lamplighter.ports import (
 )
 from tests.service_kit import ended, served, stop_politely, until
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import FRAME_BYTES
 from tests.test_code_command import parts_on
 from tests.test_coding_parts import coding_on, runs_started
 from tests.test_safe_mode import safe_start
@@ -148,7 +147,7 @@ async def counted_status(path: Path) -> str | None:
     """Ask for the status until it no longer says the copies are not counted."""
     status: str | None = None
     for _ in range(200):
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         if status is not None and NOT_COUNTED_LINE not in status.splitlines():
             break
         await asyncio.sleep(0.01)
@@ -187,7 +186,7 @@ def test_copies_that_cannot_be_listed_at_the_start_are_said_not_counted(
             lambda: "The workspaces could not be read at start" in caplog.text,
             "say the list failed",
         )
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         stop_politely()
         assert await ended(running) == 0
         return status
@@ -334,7 +333,7 @@ def test_no_coding_turn_begins_while_the_copies_are_seen_to(
         running = asyncio.ensure_future(run_service(made.config, parts))
         await until(path.exists, "open its socket")
         await until(workspace.listing.is_set, "list the copies")
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         assert status is not None and NOT_COUNTED_LINE in status.splitlines()
         chat = asyncio.ensure_future(start_coding("shop", None, False, chat_parts))
         try:
@@ -366,7 +365,7 @@ def test_safe_mode_counts_no_copies_and_says_nothing_of_them(
     async def play() -> str | None:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(path.exists, "open its socket")
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         stop_politely()
         assert await ended(running) == 0
         return status

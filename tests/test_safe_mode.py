@@ -20,6 +20,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, last_alive, write_heartbeat
+from lamplighter.app.link_status import ask_status
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import (
     SAFE_NOTICE,
@@ -264,7 +265,7 @@ def test_the_trial_in_safe_mode_sends_the_trial_s_notice(short_tmp: Path) -> Non
     notice = safe_notice("trial")
 
     hello = {"v": VERSION, "type": "hello", "session": None, "private": False}
-    old = {"v": 0, "type": "status"}
+    old = {"v": 0, "type": "holders"}
     answered: list[object] = []
 
     async def scene() -> int:
@@ -278,6 +279,7 @@ def test_the_trial_in_safe_mode_sends_the_trial_s_notice(short_tmp: Path) -> Non
         )
         for frame in (hello, old):
             answered.append(await _answer(made.folder / SOCKET_FILE, frame))
+        answered.append(await ask_status(made.folder / SOCKET_FILE))
         stop_politely()
         return await ended(running)
 
@@ -286,7 +288,11 @@ def test_the_trial_in_safe_mode_sends_the_trial_s_notice(short_tmp: Path) -> Non
     assert answered == [
         {"type": "refused", "text": notice},
         {"type": "refused", "text": other_version("trial")},
+        answered[-1],
     ]
+    # The status is given in safe mode too, over the owner link.
+    status = answered[-1]
+    assert isinstance(status, str) and status.startswith(SAFE_LINE), status
 
 
 async def _answer(path: Path, frame: Mapping[str, object]) -> object:

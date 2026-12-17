@@ -75,7 +75,6 @@ from tests.service_kit import until
 from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import WaitingClock
 
-STATUS = "Up since made-up time."
 UNDO_TEXT = "Made-up undo answer."
 TERM = "sess-terminal"
 QUESTION_ID = hashlib.sha256(b"made-up question").hexdigest()
@@ -172,7 +171,6 @@ class Served:
                 wake_worker=self._wake_worker,
                 wake_sender=self._wake_sender,
                 is_working=lambda session_id: session_id in self.working,
-                status=self._status,
                 refusing=self.refusing,
                 jobs=JobSessions(self.jobs),
                 zone=lambda: ZoneInfo("Pacific/Chatham"),
@@ -209,9 +207,6 @@ class Served:
 
     def _wake_sender(self) -> None:
         self.sender_woken += 1
-
-    async def _status(self) -> str:
-        return STATUS
 
     async def started(self, session_id: str, channel: str, private: bool) -> None:
         at = utc_text(self.clock.now())
@@ -409,7 +404,7 @@ def test_this_process_s_own_user_id_is_read_from_its_peer() -> None:
         {"v": 2, "type": "hello", "session": None, "private": False},
         # Another version's hello may carry other fields.
         {"v": 2, "type": "hello", "token": "made-up"},
-        {"v": 0, "type": "status"},
+        {"v": 0, "type": "holders"},
     ],
 )
 def test_another_version_is_refused(short_tmp: Path, hello: Frame) -> None:
@@ -529,18 +524,12 @@ def test_a_chat_that_asks_to_be_private_is_so(short_tmp: Path) -> None:
     scene(served, play())
 
 
-def test_in_safe_mode_a_hello_is_refused_and_the_status_is_given(
-    short_tmp: Path,
-) -> None:
+def test_in_safe_mode_a_hello_is_refused(short_tmp: Path) -> None:
     served = Served(short_tmp, refusing=SAFE_NOTICE)
 
     async def play() -> None:
         chat = await connect(served)
         assert await chat.hello(TERM) == {"type": "refused", "text": SAFE_NOTICE}
-        asking = await connect(served)
-        await asking.write({"v": 1, "type": "status"})
-        assert await asking.read() == {"type": "status", "text": STATUS}
-        assert await asking.read() is None
 
     scene(served, play())
 

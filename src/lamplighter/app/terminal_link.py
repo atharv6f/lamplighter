@@ -17,7 +17,6 @@ from lamplighter.adapters.socket_terminal import (
     HoldersAsk,
     ReviewAsk,
     SocketChannel,
-    StatusAsk,
     TerminalConnection,
     UndoAsk,
 )
@@ -94,11 +93,11 @@ class LinkParts:
     """What the link reads and wakes.
 
     `is_working(session_id)` says whether a worker of either lane is
-    carrying that session on now. `status()` gives the status text.
-    `refusing`, when set, is the text every hello, undo, code, review,
-    holders and discard ask is refused with, as in safe mode. `jobs` tells
-    a job's session, whose result waiting for a terminal is named to any
-    chat that attaches, with its time in the zone `zone` gives now.
+    carrying that session on now. `refusing`, when set, is the text every
+    hello, undo, code, review, holders and discard ask is refused with, as
+    in safe mode. `jobs` tells a job's session, whose result waiting for
+    a terminal is named to any chat that attaches, with its time in the
+    zone `zone` gives now.
     `undo` answers a connection that asks for an undo, from its plan to its
     end. `holders()` gives each copy an open run holds, by its id, with that
     run's session, or None while that is not known. `discard` answers a
@@ -121,7 +120,6 @@ class LinkParts:
     wake_worker: Callable[[], None]
     wake_sender: Callable[[], None]
     is_working: Callable[[str], bool]
-    status: Callable[[], Awaitable[str]]
     refusing: str | None
     jobs: JobSessions
     zone: Callable[[], ZoneInfo]
@@ -211,9 +209,6 @@ class TerminalLink:
             return None
         if first.v != VERSION:
             await connection.refuse(other_version(self._parts.instance))
-            return None
-        if isinstance(first, StatusAsk):
-            await connection.answer_status(await self._parts.status())
             return None
         if self._parts.refusing is not None:
             await connection.refuse(self._parts.refusing)
