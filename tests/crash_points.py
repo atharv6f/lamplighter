@@ -232,6 +232,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "spend_noted",
     }
 )
 

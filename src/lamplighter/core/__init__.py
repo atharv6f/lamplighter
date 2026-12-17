@@ -41,7 +41,7 @@ from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
-from lamplighter.core.day_tally import DailyCaps, DayCount
+from lamplighter.core.day_tally import DailyCaps, DayCaps, DayCount, day_caps
 from lamplighter.core.deleted_session import (
     deleted_event,
     deleted_notice,
@@ -381,6 +381,7 @@ __all__ = [
     "Held",
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
+    "day_caps",
     "deleted_event",
     "deleted_notice",
     "service_session_started",
@@ -594,6 +595,7 @@ __all__ = [
     "MODEL_RESPONSE",
     "TOOL_RESULT",
     "DailyCaps",
+    "DayCaps",
     "DayCount",
     "DayReport",
     "Deps",
