@@ -79,6 +79,7 @@ _HOLD_CHECKS = frozenset(
         "outbox_row_open",
         "job_not_running",
         "log_unchanged",
+        "run_open",
     }
 )
 
@@ -88,13 +89,14 @@ class Saved:
     """A change made in one transaction, and the act's result.
 
     `result` is the call's result record, built with `at_pos` 0, which the
-    runner sets from the save. `clash` is the refusal to give when a thing the change
-    says must hold no longer does.
+    runner sets from the save. `clash` is what to answer when a thing the change
+    says must hold no longer does: a refusal, or an answer of a change of
+    nothing, saved with the request as `Unchanged`'s is.
     """
 
     change: ActChange
     result: object
-    clash: Refusal | None = None
+    clash: "Refusal | Unchanged | None" = None
 
 
 @dataclass(frozen=True)
@@ -394,11 +396,29 @@ class ActRunner:
             plan.session_id,
             _asked_with(asked),
         )
-        saved = _without_pos(plan.result)
+        return await self._noted(act, plan.result)
+
+    async def _noted(self, act: "_Unsaved", result: object) -> "_Answered | Failure":
+        # Only the request is saved, with its answer.
+        saved = _without_pos(result)
         pos = await self._parts.acts.note(act.saved({"result": saved}, self._now()))
         if isinstance(pos, Failure):
             return pos
         return _Answered({**saved, "at_pos": pos})
+
+    async def _clashed(
+        self, failure: Failure, clash: "Refusal | Unchanged | None", act: "_Unsaved"
+    ) -> "_Answered | Refusal | Failure":
+        # A save refused because a thing it held to moved answers with the
+        # plan's clash. Any other failure stays the failure it is.
+        check = failure.detail.get("check")
+        if clash is None or failure.kind != "conflict" or check not in _HOLD_CHECKS:
+            return failure
+        if isinstance(clash, Refusal):
+            return clash
+        # Nothing was changed, as the end state already held: the request
+        # is saved with that answer, so a repeat gets it too.
+        return await self._noted(act, clash.result)
 
     def _state_refusal(self, call: str) -> Refusal | None:
         # Only acts that would run work now are refused; a message is kept.
@@ -468,7 +488,7 @@ class ActRunner:
                 saved = _without_pos(result)
                 pos = await acts.save(act.saved({"result": saved}, self._now()), change)
                 if isinstance(pos, Failure):
-                    return _clash_or(pos, clash)
+                    return await self._clashed(pos, clash, act)
                 self._changed()
                 return _Answered({**saved, "at_pos": pos})
             case Written(write=write):
@@ -615,13 +635,6 @@ def _without_pos(result: object) -> dict[str, JsonValue]:
     wire = owner_wire.to_wire(result)
     del wire["at_pos"]
     return wire
-
-
-def _clash_or(failure: Failure, clash: Refusal | None) -> Refusal | Failure:
-    check = failure.detail.get("check")
-    if clash is not None and failure.kind == "conflict" and check in _HOLD_CHECKS:
-        return clash
-    return failure
 
 
 def _saved_refusal(saved: JsonValue) -> Refusal | Failure:

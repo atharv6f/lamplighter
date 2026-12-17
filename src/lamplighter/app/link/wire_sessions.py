@@ -16,6 +16,7 @@ def wire_sessions(sources: WireSources) -> ChatParts | None:
         return None
     return ChatParts(
         wake_lanes=service.wake_lanes,
+        ask_stop=service.running.ask_stop,
         day=service.caps,
         max_record_bytes=sources.config.store.max_record_bytes,
     )

@@ -20,7 +20,10 @@ def _chat_parts(loop: Loop) -> ChatParts:
     # No lane runs on the tests' link, so there is none to wake.
     caps = DailyCaps(loop.log, loop.clock, 5.0, 10, lambda: ZoneInfo("UTC"))
     return ChatParts(
-        wake_lanes=lambda: None, day=caps, max_record_bytes=MAX_RECORD_BYTES
+        wake_lanes=lambda: None,
+        ask_stop=lambda session_id: None,
+        day=caps,
+        max_record_bytes=MAX_RECORD_BYTES,
     )
 
 

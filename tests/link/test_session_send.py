@@ -7,7 +7,8 @@ from typing import Any, cast
 import pytest
 
 from lamplighter.app.link import ActRunner
-from lamplighter.app.link.sessions import ACTS, CAP_REACHED, LOCAL_MODEL_DOWN
+from lamplighter.app.link.mac_rows import CAP_REACHED, LOCAL_MODEL_DOWN
+from lamplighter.app.link.sessions import ACTS
 from lamplighter.app.link.wire_sessions import wire_sessions
 from lamplighter.core.deleted_session import deleted_event
 from lamplighter.core.event_types import RUN_STARTED, SESSION_STARTED

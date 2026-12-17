@@ -40,6 +40,7 @@ from lamplighter.core.link import (
     Challenges,
     Outside,
     ServiceNow,
+    is_waiting,
     status_record,
 )
 from lamplighter.ports import Event, Failure, NewEvent, utc_text
@@ -86,6 +87,8 @@ class MadeUpService:
     # A second model on this Mac, which answers.
     second_local_model: bool = False
     woken: list[str] = field(default_factory=list[str])
+    # Each session whose lane was asked to stop its run, in order.
+    stops_asked: list[str] = field(default_factory=list[str])
 
     async def status(self) -> Status | Failure:
         """Give a status whose watch says whether each model on this Mac answers."""
@@ -204,10 +207,16 @@ def chat_bench(tmp_path: Path) -> ChatBench:
     async def outside(session_id: str, own: Sequence[Event]) -> Outside:
         return Outside()
 
-    async def service_now() -> ServiceNow:
+    async def service_now() -> ServiceNow | Failure:
+        # As the service holds it: a session waits while a row of it waits.
+        pending = await inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
         return ServiceNow(
             safe=service.safe,
-            waiting=frozenset(),
+            waiting=frozenset(
+                entry.inbound.conversation for entry in pending if is_waiting(entry)
+            ),
             carried=frozenset(),
             proofs=PROOFS,
         )
@@ -225,6 +234,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
     )
     parts = ChatParts(
         wake_lanes=lambda: service.woken.append("lanes"),
+        ask_stop=service.stops_asked.append,
         day=day,
         max_record_bytes=LIMIT,
     )

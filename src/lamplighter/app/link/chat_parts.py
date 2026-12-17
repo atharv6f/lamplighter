@@ -26,10 +26,12 @@ class ChatParts:
     """What a message from you needs beside the stores.
 
     `wake_lanes` wakes both lanes, once a row is saved for them.
+    `ask_stop` raises a session's stop flag, once its stop is saved.
     `day` is today's use against the caps. `max_record_bytes` is the
     inbox's bound on one row.
     """
 
     wake_lanes: Callable[[], None]
+    ask_stop: Callable[[str], None]
     day: DayUse
     max_record_bytes: int
