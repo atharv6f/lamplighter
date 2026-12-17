@@ -12,8 +12,11 @@ class RunRecordParts:
     `effects` is the action ledger, `blobs` the saved bodies, and `undoer`
     reads an effect's undo recipe into the paths it changed. It is None
     when the work folder could not be opened, and then no path is known.
+    `summarized_by` names the model adapters whose saved reasoning is a
+    summary the provider wrote, never the model's thinking itself.
     """
 
     effects: EffectLedger
     blobs: BlobStore
     undoer: Undoer | None
+    summarized_by: frozenset[str]

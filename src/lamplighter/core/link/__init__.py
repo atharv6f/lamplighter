@@ -25,7 +25,7 @@ from lamplighter.core.link.confirm_level import (
 from lamplighter.core.link.day_cap import cap_ends_its_run
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
-from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.marked_text import marked, marked_up_to_limit
 from lamplighter.core.link.operations import (
     ENDED_SHOWN,
     error_of,
@@ -48,6 +48,7 @@ from lamplighter.core.link.session_fold import (
 )
 from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
+from lamplighter.core.link.step_in_full import step_in_full
 from lamplighter.core.link.timeline import (
     Timeline,
     page_around,
@@ -87,6 +88,8 @@ __all__ = [
     "level_of",
     "listed",
     "marked",
+    "marked_up_to_limit",
+    "step_in_full",
     "new_fold",
     "now_of",
     "operation_of",

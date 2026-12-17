@@ -3,6 +3,7 @@
 import logging
 
 from lamplighter.adapters import FileBlobStore
+from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
 from lamplighter.adapters.sqlite import SqliteEffectLedger
 from lamplighter.app.link.own_parts import WireSources
@@ -23,7 +24,14 @@ def wire_run_record(sources: WireSources) -> RunRecordParts:
     effects = SqliteEffectLedger(
         sources.stores.connection, sources.clock, store.max_record_bytes
     )
-    return RunRecordParts(effects=effects, blobs=blobs, undoer=_undoer(sources, blobs))
+    return RunRecordParts(
+        effects=effects,
+        blobs=blobs,
+        undoer=_undoer(sources, blobs),
+        # Claude models never give their thinking itself: the text of a
+        # thinking block is a summary, or empty.
+        summarized_by=frozenset({ANTHROPIC}),
+    )
 
 
 def _undoer(sources: WireSources, blobs: BlobStore) -> Undoer | None:

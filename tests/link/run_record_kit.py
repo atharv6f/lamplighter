@@ -96,6 +96,7 @@ def record_context(
         effects=record.ledger,
         blobs=InMemoryBlobStore(1_000),
         undoer=undoer,
+        summarized_by=frozenset(),
     )
     return dataclasses.replace(context_of(store), own=OwnParts([parts]))
 

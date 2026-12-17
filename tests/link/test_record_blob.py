@@ -31,7 +31,12 @@ def _held(*bodies: bytes) -> tuple[LinkContext, list[records.BlobRef]]:
         handle = run(blobs.put(body, "text/plain"))
         assert isinstance(handle, BlobHandle), handle
         refs.append(records.BlobRef(id=handle.sha256, bytes=handle.size))
-    parts = RunRecordParts(effects=saved_record().ledger, blobs=blobs, undoer=None)
+    parts = RunRecordParts(
+        effects=saved_record().ledger,
+        blobs=blobs,
+        undoer=None,
+        summarized_by=frozenset(),
+    )
     return dataclasses.replace(context_of(log), own=OwnParts([parts])), refs
 
 

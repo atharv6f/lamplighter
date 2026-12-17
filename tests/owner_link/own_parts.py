@@ -34,7 +34,9 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: SessionShelf(),
     folder_parts,
     # No work folder on the tests' link, so no path of a change is known.
-    lambda loop: RunRecordParts(effects=loop.ledger, blobs=loop.blobs, undoer=None),
+    lambda loop: RunRecordParts(
+        effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()
+    ),
 )
 
 
