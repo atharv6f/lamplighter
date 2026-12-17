@@ -1,18 +1,21 @@
-"""You name a session and file it in a folder, through the act runner.
+"""You name, file and export a session, through the act runner.
 
 The stores are the real SQLite ones on one file, as the service has them.
 What a client then sees of the session is read back through the fold.
 """
 
 import asyncio
+import os
 import sqlite3
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
+from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryJobLedger
 from lamplighter.adapters.sqlite import (
@@ -23,8 +26,9 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
 from lamplighter.app.link.folders import FolderParts
-from lamplighter.app.link.own_parts import OwnParts
+from lamplighter.app.link.own_parts import OwnParts, WireSources
 from lamplighter.app.link.session_now import session_now
+from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.core import JobSessions, ReplyPlaces
 from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED, SESSION_STARTED
 from lamplighter.core.link import LEVELS, Challenges
@@ -41,6 +45,7 @@ from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     FolderCreateParams,
+    SessionExportParams,
     SessionFileParams,
     SessionRenameParams,
     Status,
@@ -73,6 +78,7 @@ class Bench:
     inbox: InMemoryInbox
     runner: ActRunner
     context: LinkContext
+    blobs: FileBlobStore
     asked: list[int]
 
     def started(self, session_id: str) -> None:
@@ -82,9 +88,15 @@ class Bench:
             "conversation": session_id,
             "mode": "auto",
         }
+        self.save(session_id, SESSION_STARTED, payload)
+
+    def save(self, stream: str, kind: str, payload: JsonObject) -> None:
+        """Save one made-up event at the end of a stream."""
+        held = run(self.log.read(stream, 0))
+        assert not isinstance(held, Failure), held
         at = utc_text(self.clock.now())
-        event = NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], payload, at)
-        assert not isinstance(run(self.log.append(session_id, [event], 0)), Failure)
+        event = NewEvent(kind, READ_VERSION.get(kind, 1), payload, at)
+        assert not isinstance(run(self.log.append(stream, [event], len(held))), Failure)
 
     def waiting(self, session_id: str) -> None:
         """Put a first message in the inbox, which no run has taken yet."""
@@ -138,6 +150,13 @@ class Bench:
         )
         return self.act("session.file", params)
 
+    def export(self, session_id: str, to: Path, request_id: str = "") -> object:
+        """Export a session into a folder, under a new request id unless given one."""
+        params = SessionExportParams(
+            session=session_id, to=str(to), request_id=request_id or self.request()
+        )
+        return self.act("session.export", params)
+
     def folder(self, name: str) -> str:
         """Make a folder and give its id."""
         params = FolderCreateParams(name=name, request_id=self.request())
@@ -155,6 +174,14 @@ def bench(tmp_path: Path) -> Bench:
     inbox = InMemoryInbox(LIMIT)
     hub = SignalHub()
     folders = FolderParts(store=SqliteFolderStore(connection), ids=CountingIds("f"))
+    blobs = FileBlobStore(tmp_path / "blobs", clock, LIMIT)
+    # The service's own wire, given only what it reads of the service.
+    running = SimpleNamespace(
+        opened=SimpleNamespace(stores=SimpleNamespace(blobs=blobs))
+    )
+    stores = SimpleNamespace(connection=connection)
+    sources = SimpleNamespace(clock=clock, stores=stores, service=running)
+    exports = wire_manage_sessions(cast(WireSources, sources))
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -167,7 +194,7 @@ def bench(tmp_path: Path) -> Bench:
         clock=clock,
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([folders]),
+        own=OwnParts([folders, exports]),
     )
     parts = RunnerParts(
         acts=SqliteActStore(connection, clock, LIMIT),
@@ -180,7 +207,7 @@ def bench(tmp_path: Path) -> Bench:
         ids=CountingIds("op"),
     )
     runner = ActRunner(context, parts, ACTS, LEVELS)
-    return Bench(clock, log, inbox, runner, context, [0])
+    return Bench(clock, log, inbox, runner, context, blobs, [0])
 
 
 def _at_pos(found: object, bench: Bench) -> None:
@@ -302,3 +329,123 @@ def test_a_repeated_filing_gives_its_first_answer(bench: Bench) -> None:
     _at_pos(bench.act("session.file", params), bench)
     assert bench.shown(CHAT).folder is None
     assert len(bench.named(CHAT)) == 2
+
+
+# Exporting.
+
+
+def _exported(found: object) -> JsonObject:
+    assert isinstance(found, dict), found
+    return cast(JsonObject, found)
+
+
+def _files_in(folder: Path) -> dict[str, int]:
+    return {
+        str(path.relative_to(folder)): path.stat().st_size
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
+def test_an_export_is_written_in_its_own_folder_and_measured(
+    bench: Bench, tmp_path: Path
+) -> None:
+    bench.started(CHAT)
+    bench.save(CHAT, "note", {"text": "made up"})
+    to = tmp_path / "exports"
+    to.mkdir()
+    answer = _exported(bench.export(CHAT, to, request_id="req-export-1"))
+    folder = to / "sess-cha-req-expo"
+    assert answer["path"] == str(folder)
+    assert answer["events"] == 2
+    assert answer["at_pos"] == run(bench.log.head())
+    files = _files_in(folder)
+    assert "manifest.json" in files
+    assert answer["bytes"] == sum(files.values())
+
+
+def test_a_repeated_export_finds_its_first_folder_whole(
+    bench: Bench, tmp_path: Path
+) -> None:
+    bench.started(CHAT)
+    first = _exported(bench.export(CHAT, tmp_path, request_id="req-same"))
+    written = _files_in(Path(str(first["path"])))
+    again = _exported(bench.export(CHAT, tmp_path, request_id="req-same"))
+    assert {**again, "at_pos": 0} == {**first, "at_pos": 0}
+    assert _files_in(Path(str(first["path"]))) == written
+
+
+def test_an_export_cut_off_part_way_is_written_again(
+    bench: Bench, tmp_path: Path
+) -> None:
+    # A kill left the folder without its list of contents.
+    bench.started(CHAT)
+    cut = tmp_path / "sess-cha-req-cut0"
+    cut.mkdir()
+    (cut / "events.jsonl").write_text("half a line")
+    answer = _exported(bench.export(CHAT, tmp_path, request_id="req-cut0"))
+    assert answer["path"] == str(cut)
+    assert (cut / "manifest.json").is_file()
+    assert (cut / "events.jsonl").read_text() != "half a line"
+
+
+# Root may write in any folder, so a folder it may not write in cannot be
+# made for it; the build machines and the Mac run the tests as a user.
+_READ_ONLY = pytest.param(
+    "read only",
+    marks=pytest.mark.skipif(os.geteuid() == 0, reason="root writes anywhere"),
+)
+
+
+@pytest.mark.parametrize("where", ["relative", "missing", "a file", _READ_ONLY])
+def test_a_folder_the_service_cannot_write_in_is_refused(
+    bench: Bench, tmp_path: Path, where: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A relative path names a folder that is there, but the service's own
+    # working folder is not one you chose.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "exports").mkdir()
+    bench.started(CHAT)
+    to = {
+        "relative": Path("exports"),
+        "missing": tmp_path / "missing",
+        "a file": tmp_path / "a-file",
+        "read only": tmp_path / "read-only",
+    }[where]
+    if where == "a file":
+        to.write_text("not a folder")
+    if where == "read only":
+        to.mkdir(mode=0o500)
+    _refused(bench.export(CHAT, to), "bad_request")
+    assert list(tmp_path.glob("**/sess-cha-*")) == []
+    if where == "read only":
+        os.chmod(to, 0o700)
+
+
+def test_a_session_whose_message_waits_has_nothing_to_export(
+    bench: Bench, tmp_path: Path
+) -> None:
+    bench.waiting(CHAT)
+    _refused(bench.export(CHAT, tmp_path), "bad_request")
+    assert list(tmp_path.glob("sess-cha-*")) == []
+
+
+def test_a_session_that_is_not_there_is_not_exported(
+    bench: Bench, tmp_path: Path
+) -> None:
+    _refused(bench.export("sess-gone", tmp_path), "no_such")
+
+
+def test_a_session_naming_a_file_by_its_hash_alone_is_refused_not_a_fault(
+    bench: Bench, tmp_path: Path
+) -> None:
+    # The export cannot copy and check that file, so it writes nothing and
+    # says which. It is the session's state, not a failed store.
+    put = run(bench.blobs.put(b"the file as it was", "text/plain"))
+    assert not isinstance(put, Failure), put
+    bench.started(CHAT)
+    bench.save(CHAT, "note", {"blob": put.sha256})
+    to = tmp_path / "exports"
+    to.mkdir()
+    _refused(bench.export(CHAT, to), "bad_request")
+    assert list(to.iterdir()) == []

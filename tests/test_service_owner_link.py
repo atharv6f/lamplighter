@@ -17,6 +17,7 @@ from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
 from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.manage_sessions import ManageSessionsParts
 from lamplighter.app.link.reply_place import ReplyPlaceParts
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
@@ -743,3 +744,5 @@ def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
         dataclasses.replace(running.settings.get(), telegram_user_id=4242)
     )
     assert moves.phone() == "chat:4242"
+    # The exports' parts are wired in the service too.
+    assert context.own.find(ManageSessionsParts) is not None
