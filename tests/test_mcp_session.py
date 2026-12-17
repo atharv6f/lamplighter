@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import subprocess
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -24,6 +23,7 @@ from lamplighter.adapters.mcp_wire import (
 )
 from tests.child_env import given_env
 from tests.fake_clock import FakeClock
+from tests.process_state import is_running
 
 SERVER = Path(__file__).with_name("mcp_test_server.py")
 # An older legacy version a server may answer the handshake with.
@@ -288,7 +288,7 @@ def test_a_cancel_during_the_legacy_handshake_closes_the_session(
     assert run(scenario) is True
     assert "notifications/cancelled" not in served.methods()
     (started,) = served.starts()
-    assert not _alive(started["started"])
+    assert not is_running(started["started"])
 
 
 def test_a_legacy_server_that_offers_the_older_legacy_version_is_spoken_in_it(
@@ -788,9 +788,9 @@ def test_close_ends_the_program_and_its_group(
 
     assert run(scenario) < most_seconds
     (started,) = served.starts()
-    assert not _alive(started["started"])
+    assert not is_running(started["started"])
     if "grandchild" in started:
-        assert not _alive(started["grandchild"])
+        assert not is_running(started["grandchild"])
 
 
 STUBBORN = ("--ignore-stdin-close", "--ignore-term", "--grandchild")
@@ -801,7 +801,7 @@ async def _until_dead(*pids: int) -> bool:
     # less than the 4 seconds a close takes to reach SIGKILL for a program
     # that ignores its input closing and SIGTERM.
     for _ in range(75):
-        if not any(_alive(pid) for pid in pids):
+        if not any(is_running(pid) for pid in pids):
             return True
         await asyncio.sleep(0.02)
     return False
@@ -889,16 +889,3 @@ def _cancelled(served: Served) -> list[int]:
         for each in served.read()
         if each.get("method") == "notifications/cancelled"
     ]
-
-
-def _alive(pid: int) -> bool:
-    # A process killed but not yet reaped by its parent is a zombie, which
-    # runs nothing; `ps` names its state Z.
-    shown = subprocess.run(
-        ["/bin/ps", "-o", "stat=", "-p", str(pid)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    state = shown.stdout.strip()
-    return bool(state) and not state.startswith("Z")

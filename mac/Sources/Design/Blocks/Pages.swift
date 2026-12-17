@@ -182,12 +182,16 @@ public struct ChatPage<
     let above: Above
     let composer: ComposerPart
     let panel: Panel
+    let position: Binding<ScrollPosition>?
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
     /// the screen hands it in as a view. The note beside it, the band, what
-    /// stands above the composer and the panel may be left out.
+    /// stands above the composer and the panel may be left out. A screen
+    /// that moves the talk itself, such as to its newest row, hands in
+    /// where it is scrolled to; the rows of the talk are the targets.
     public init(
+        position: Binding<ScrollPosition>? = nil,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -205,6 +209,7 @@ public struct ChatPage<
         self.above = above()
         self.composer = composer()
         self.panel = panel()
+        self.position = position
     }
 
     /// The band, then the chat's column beside the panel.
@@ -243,16 +248,20 @@ public struct ChatPage<
         .padding(.bottom, 8)
     }
 
-    /// The talk scrolls, and opens at its newest part, at the foot.
+    /// The talk scrolls, and opens at its newest part, at the foot. Its rows
+    /// are made only as they come near the window, so a chat of thousands
+    /// of items scrolls as smoothly as a short one.
     private var talkColumn: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) { talk }
+            LazyVStack(alignment: .leading, spacing: 30) { talk }
+                .scrollTargetLayout()
                 .frame(maxWidth: PageWidth.regular.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 22)
                 .padding(.horizontal, 28)
         }
         .defaultScrollAnchor(.bottom)
+        .modifier(ScrolledTo(position: position))
     }
 
     private var composerColumn: some View {
@@ -265,6 +274,20 @@ public struct ChatPage<
         .padding(.top, 28)
         .padding(.horizontal, 28)
         .padding(.bottom, 26)
+    }
+}
+
+/// Ties a scroll view to where a screen says it is scrolled, when the screen
+/// says.
+private struct ScrolledTo: ViewModifier {
+    let position: Binding<ScrollPosition>?
+
+    func body(content: Content) -> some View {
+        if let position {
+            content.scrollPosition(position, anchor: .bottom)
+        } else {
+            content
+        }
     }
 }
 
