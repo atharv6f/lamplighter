@@ -7,6 +7,7 @@ from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from lamplighter.app.config import Config
+from lamplighter.app.trace_address import trace_url
 from lamplighter.core import SCREEN_PORTS
 
 _LSOF_SECONDS = 10
@@ -14,7 +15,7 @@ _SCHEME_PORTS = {"http": 80, "https": 443}
 _log = logging.getLogger(__name__)
 
 
-def ports_named(config: Config) -> frozenset[int]:
+def ports_named(config: Config, trace_port: int | None) -> frozenset[int]:
     """Give the ports on this Mac that the settings send anything to.
 
     They are the traces store's, each local model's and the screen's,
@@ -22,9 +23,12 @@ def ports_named(config: Config) -> frozenset[int]:
     while its program is down. The first two are place settings, the same
     for every config of the settings file, and the screen's are shut even
     while it is off, since another config may turn it on. So one config
-    gives the ports for a run on any.
+    gives the ports for a run on any. `trace_port` is yours, or None.
     """
-    urls = [config.traces.phoenix_url]
+    # Your trace port and the settings file's both: the viewer is on the
+    # old one until its agent starts it again on yours.
+    setting = config.traces.phoenix_url
+    urls = [setting, trace_url(setting, trace_port)]
     urls.extend(entry.local.base_url for entry in config.models if entry.local)
     ports = {port for url in urls if (port := _local_port(url)) is not None}
     return frozenset({*ports, *SCREEN_PORTS})
@@ -72,7 +76,9 @@ def listening_now() -> frozenset[int] | None:
 
 
 def shut_ports(
-    config: Config, listening: Callable[[], frozenset[int] | None]
+    config: Config,
+    trace_port: int | None,
+    listening: Callable[[], frozenset[int] | None],
 ) -> tuple[int, ...] | None:
     """Give the ports a wall with loopback shuts, or None when they are not known.
 
@@ -82,7 +88,7 @@ def shut_ports(
     now = listening()
     if now is None:
         return None
-    return tuple(sorted(ports_named(config) | now))
+    return tuple(sorted(ports_named(config, trace_port) | now))
 
 
 def _local_port(url: str) -> int | None:

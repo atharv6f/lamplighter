@@ -300,6 +300,7 @@ private struct NoHomeFolder: FileFacts {
     #expect(services.alerting === rig.app.alerting)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
+    #expect(services.homeFolder == "/Users/made-up")
     #expect(frame.macZone() == "Europe/Lisbon")
     #expect(await services.opener?.showSettingsFile() == .opened)
     #expect(await rig.opener.opened == ["/Users/made-up/Lamplighter/lamplighter.toml"])
@@ -316,6 +317,7 @@ private struct NoHomeFolder: FileFacts {
     let since = Time(Date(timeIntervalSince1970: 1_796_854_504))
     #expect(StepSource.of(.main, at: .home) == .main)
     #expect(StepSource.of(.main, at: .setUp(.welcome)) == .setUp)
+    #expect(StepSource.of(.main, at: .setUp(.models)) == .setUp)
     #expect(StepSource.of(.reader(lastAlive: since), at: .setUp(.welcome)) == .reader)
     #expect(StepSource.of(.trial, at: .setUp(.welcome)) == .trial)
     let rig = AppRig()
@@ -361,6 +363,50 @@ private struct NoHomeFolder: FileFacts {
         Issue.record("The watcher stayed not set up")
     }
     running.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theFirstSetUpPageOpensWhenTheAppIsNotSetUp() async {
+    let rig = AppRig(commandThere: false)
+    rig.app.navigation.openTop(.jobs)
+    let following = Task { await rig.app.followSetUp() }
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.navigation.current == .setUp(.welcome) }
+    #expect(rig.app.navigation.current == .setUp(.welcome))
+    running.cancel()
+    following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSetUpPageAlreadyOpenStays() async {
+    let rig = AppRig(commandThere: false)
+    let running = Task { await rig.app.watcher.run() }
+    await waitUntil { rig.app.watcher.state != .connecting }
+    rig.app.navigation.openTop(.setUp(.model))
+    let following = Task { await rig.app.followSetUp() }
+    for _ in 0..<100 { await Task.yield() }
+    #expect(rig.app.navigation.current == .setUp(.model))
+    running.cancel()
+    following.cancel()
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func thePanelIsDrawnFromTheMainSourceWithNoRowsSeen()
+    async
+{
+    let rig = AppRig()
+    rig.app.navigation.openTop(.setUp(.welcome))
+    async let opened: Void = rig.app.trial.open()
+    let farEnd = await rig.transport.nextFarEnd()
+    let hello = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: "trial")))
+    await opened
+    #expect(rig.app.drawn.shell == .trial)
+    let panel = rig.app.panelFrame(navigation: Navigation(top: .menuBar))
+    #expect(panel.source === rig.app.main)
+    #expect(panel.shell == .main)
+    #expect(panel.acts === rig.app.acts)
+    #expect(panel.navigation.current == .menuBar)
+    #expect(panel.services.seen == nil)
+    #expect(panel.services.steps === rig.app.steps)
+    #expect(panel.services.stepSource == .main)
 }
 
 /// Yields until the condition holds; the test's time limit ends a wait that
