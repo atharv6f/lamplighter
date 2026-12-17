@@ -87,8 +87,20 @@ def scene_of(
 
     tools = ScriptedTools([ScriptedTool(FETCH, fetch)])
     loop = in_memory(ModelByRequest(in_order(DONE), clock), clock, tools)
-    asyncio.run(loop.inbox.accept(job_brief()))
-    return Scene(loop, InMemoryJobLedger(), fetched)
+    brief = job_brief()
+    asyncio.run(loop.inbox.accept(brief))
+    # The occurrence's row is claimed before its brief is put, as the tick
+    # claims it: the session starts in the mode of the job it names.
+    jobs = InMemoryJobLedger()
+    claimed = dataclasses.replace(
+        row_of(),
+        key=brief.native_id,
+        job_id="notes",
+        due_at="2026-11-30T07:40:00.000Z",
+        session_id=SESSION,
+    )
+    assert asyncio.run(jobs.record_tick([claimed], {}, [])) is None
+    return Scene(loop, jobs, fetched)
 
 
 def last_good(
