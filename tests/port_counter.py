@@ -400,6 +400,11 @@ class CountedLedger:
             "effects.effects_of", lambda: self.inner.effects_of(session_id)
         )
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        return await self.counter.around(
+            "effects.effect", lambda: self.inner.effect(effect_id)
+        )
+
 
 class CountedBlobs:
     def __init__(self, inner: BlobStore, counter: Counter) -> None:
