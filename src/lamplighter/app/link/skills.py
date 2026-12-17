@@ -30,7 +30,12 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
 from lamplighter.app.own_files import SKILL_FILE, SKILLS, left_out_skill
-from lamplighter.app.skill_header import SkillFile, read_skill_file, skill_file_text
+from lamplighter.app.skill_header import (
+    SkillFile,
+    other_header_lines,
+    read_skill_file,
+    skill_file_text,
+)
 from lamplighter.app.skill_history import (
     SkillHistory,
     SkillText,
@@ -47,8 +52,10 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     RolloutRow,
+    RolloutState,
     canonical_json,
     owner_wire,
+    rollout_state,
     utc_text,
 )
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -73,14 +80,9 @@ from lamplighter.ports.owner_records import (
     TextSource,
 )
 
-# Where a candidate's stage puts its skill. A promoted one is listed from
+# The stages of a candidate in its rollout. A promoted one is listed from
 # the config in use; a withdrawn or reverted one is listed no more.
-_OFFERED: Mapping[CandidateStage, SkillState] = {
-    "suggested": "suggested",
-    "gate_passed": "waiting",
-    "shadow": "on_trial",
-    "share": "on_trial",
-}
+_IN_ROLLOUT: frozenset[CandidateStage] = frozenset({"gate_passed", "shadow", "share"})
 # The list's order: the ones that wait for you first.
 _ORDER: Mapping[SkillState, int] = {
     "suggested": 0,
@@ -159,7 +161,13 @@ async def skill_save(
         return draft
     if "\n" in params.description or "\r" in params.description:
         return refusal("bad_skill", "The one line of a skill holds a line break.")
-    file = skill_file_text(params.name, params.description, params.text)
+    in_use = _in_use_text(now, params.name)
+    # An edit keeps the header's other keys, such as a license, which the
+    # app does not show.
+    other = (
+        () if params.skill_rev is None or in_use is None else other_header_lines(in_use)
+    )
+    file = skill_file_text(params.name, params.description, params.text, other)
     # The checks of a stored config take in every rule of a skill's name,
     # header and length, so a name is never a path, and a saved skill is
     # never one the reading of your folder leaves out.
@@ -171,14 +179,16 @@ async def skill_save(
     # A draft that holds this text already was written by this act before a
     # kill, or by your hand: either way it is the text you asked for.
     if old != file:
-        stale = _stale_save(now, draft, params, old)
+        stale = _stale_save(draft, params, in_use, old)
         if stale is not None:
             return stale
-    since = utc_text(stores.clock.now())
+    saved = await _saved(stores, now, params.name, file)
+    if isinstance(saved, Failure):
+        return saved
     change = DraftChange(
         after=after,
         write=_write_skill(stores, params.name, old, file),
-        result=SkillSaveReturns(skill=_yours(params.name, file, since), at_pos=0),
+        result=SkillSaveReturns(skill=saved, at_pos=0),
         lines=(_line(f"Your skill {params.name} gets the text you wrote."),),
     )
     return draft_plan(context, now, draft, None, change)
@@ -236,6 +246,15 @@ async def skill_remove(
     if isinstance(draft, Refusal):
         return draft
     files = _draft_files(draft, params.name)
+    in_use = _files_of(_skills_of(now.active).get(params.name))
+    if any(in_use.get(path) != text for path, text in files.items()):
+        # A file of your draft's copy that is not the one in use is nowhere
+        # else, so removing it would lose it. Files the copy lacks are the
+        # ones a remove cut short by a kill took already.
+        return _changed(
+            f"Your draft's copy of the skill {params.name} differs from the one in"
+            " use. Put your draft in use, or take the edit out, first."
+        )
     after = _without_skill(draft.record, params.name)
     change = DraftChange(
         after=after,
@@ -275,12 +294,12 @@ async def _offered(
     configs: ConfigStore, rows: Sequence[RolloutRow]
 ) -> list[Skill] | Failure:
     # Each skill a candidate offers that has not gone in use or ended.
+    in_rollout = rollout_state(rows)
     found: list[Skill] = []
     for row in rows:
         if not isinstance(row, CandidateRow) or row.body.surface != "skill":
             continue
-        stage = candidate_stage(rows, row.body.candidate)
-        state = None if stage is None else _OFFERED.get(stage.stage)
+        state = _offered_state(rows, in_rollout, row.body)
         if state is None:
             continue
         record = await configs.get(row.body.candidate)
@@ -289,6 +308,31 @@ async def _offered(
         text = skill_texts(record)[row.body.target]
         found.append(_offered_skill(row.body, state, text))
     return found
+
+
+def _offered_state(
+    rows: Sequence[RolloutRow], state: RolloutState, body: CandidateBody
+) -> SkillState | None:
+    # A suggestion made from another config than the one in use can be
+    # neither tried nor put in use, so it is offered no more. One in its
+    # rollout is on trial, and waits for you once its share report is in
+    # and within limits.
+    stage = candidate_stage(rows, body.candidate)
+    if stage is None:
+        return None
+    if stage.stage == "suggested":
+        return "suggested" if body.parent == state.active else None
+    if stage.stage not in _IN_ROLLOUT:
+        return None
+    rollout = state.rollout
+    if (
+        rollout is not None
+        and rollout.candidate == body.candidate
+        and rollout.share_report is not None
+        and rollout.share_report.body.why is None
+    ):
+        return "waiting"
+    return "on_trial"
 
 
 def _offered_skill(body: CandidateBody, state: SkillState, text: str) -> Skill:
@@ -318,8 +362,24 @@ def _in_use(name: str, held: SkillText) -> Skill:
     )
 
 
-def _yours(name: str, file: str, since: str) -> Skill:
+async def _saved(
+    stores: VersionStores, now: VersionNow, name: str, file: str
+) -> Skill | Failure:
+    # The skill as the save leaves it. A text in use already, as after a
+    # kill past the override, is as its history says; a new one is yours
+    # from now.
+    history = await read_skill_history(stores.configs, now.rows)
+    if isinstance(history, Failure):
+        return history
+    held = history.get(name)
+    if held is not None and held.current is not None and held.current.text == file:
+        return _in_use(name, held.current)
+    since = utc_text(stores.clock.now())
     return _in_use(name, SkillText(skill_rev(file), file, since, "you", False, False))
+
+
+def _in_use_text(now: VersionNow, name: str) -> str | None:
+    return None if now.active is None else skill_texts(now.active).get(name)
 
 
 def _left_out(draft: Draft | str) -> list[Skill]:
@@ -366,7 +426,7 @@ def _go_back_plan(
     refused = refused_config(after)
     if refused is not None:
         return _changed(
-            f"The earlier text of {name} no longer loads: {refused.message}"
+            f"Your draft with the earlier text of {name} is refused: {refused.message}"
         )
     back = SkillText(
         target.rev,
@@ -386,16 +446,16 @@ def _go_back_plan(
 
 
 def _stale_save(
-    now: VersionNow, draft: Draft, params: SkillSaveParams, old: str | None
+    draft: Draft, params: SkillSaveParams, in_use: str | None, old: str | None
 ) -> Refusal | None:
     # Why the save is not of the skill you saw, or None when it is.
-    in_use = None if now.active is None else skill_texts(now.active).get(params.name)
     if params.skill_rev is None:
-        if in_use is not None or old is not None or _is_left_out(draft, params.name):
-            return _changed(
-                f"A skill named {params.name} is there already. Open it to edit it."
-            )
-        return None
+        if in_use is None and old is None:
+            # Only a copy your draft leaves out can stand in the way.
+            return _unseen_copy(draft, params.name, None, None)
+        return _changed(
+            f"A skill named {params.name} is there already. Open it to edit it."
+        )
     if in_use is None or skill_rev(in_use) != params.skill_rev:
         return _changed(f"The skill {params.name} changed since you looked.")
     return _unseen_copy(draft, params.name, in_use, old)

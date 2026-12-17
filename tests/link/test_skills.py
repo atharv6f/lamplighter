@@ -31,7 +31,15 @@ from tests.link.version_kit import (
     stored,
     version_link,
 )
-from tests.rollout_kit import candidate, gate_passed, override, shadow, withdrawn
+from tests.rollout_kit import (
+    candidate,
+    gate_passed,
+    override,
+    report,
+    shadow,
+    share,
+    withdrawn,
+)
 
 WORDS = "Read the whole file before you change it.\n"
 OTHER_WORDS = "Read the file, then change only what was asked.\n"
@@ -379,11 +387,15 @@ def offered_config(link: VersionLink, name: str) -> str:
 
 def test_offered_skills_come_first_with_their_stage(tmp_path: Path) -> None:
     link = in_use_link(tmp_path)
+    old = rollout_state(rows_of(link.stores)).active
+    assert old is not None
+    stale = offered_config(link, "stale-now")
+    offer(link, [candidate(stale, old, target="stale-now")])
     save(link)
     active = rollout_state(rows_of(link.stores)).active
     assert active is not None
     suggested = offered_config(link, "plan-first")
-    waiting = offered_config(link, "ask-first")
+    tried = offered_config(link, "ask-first")
     ended = offered_config(link, "gone-now")
     offer(
         link,
@@ -392,14 +404,15 @@ def test_offered_skills_come_first_with_their_stage(tmp_path: Path) -> None:
             gate_passed(ended, active),
             withdrawn(ended),
             candidate(suggested, active, target="plan-first", from_outside=True),
-            candidate(waiting, active, target="ask-first"),
-            gate_passed(waiting, active),
+            candidate(tried, active, target="ask-first"),
+            gate_passed(tried, active),
         ],
     )
     found = listed(link).skills
+    # The suggestion made from a config no longer in use is gone.
     assert [(each.name, each.state) for each in found] == [
         ("plan-first", "suggested"),
-        ("ask-first", "waiting"),
+        ("ask-first", "on_trial"),
         ("careful", "in_use"),
     ]
     first = found[0]
@@ -411,21 +424,48 @@ def test_offered_skills_come_first_with_their_stage(tmp_path: Path) -> None:
     assert first.description.source == "model"
 
 
-def test_a_skill_in_its_rollout_is_on_trial(tmp_path: Path) -> None:
-    link = in_use_link(tmp_path)
+def in_share_now(link: VersionLink, name: str) -> str:
+    # A candidate of the skill in the share stage of its rollout.
     active = rollout_state(rows_of(link.stores)).active
     assert active is not None
-    tried = offered_config(link, "test-first")
+    tried = offered_config(link, name)
+    shadow_report = report(tried, "shadow")
     offer(
         link,
         [
-            candidate(tried, active, target="test-first"),
+            candidate(tried, active, target=name),
             gate_passed(tried, active),
             shadow(tried),
+            shadow_report,
+            share(tried, shadow_report.row_id),
         ],
     )
-    found = listed(link).skills
-    assert [(each.name, each.state) for each in found] == [("test-first", "on_trial")]
+    return tried
+
+
+def states(link: VersionLink) -> list[str]:
+    return [each.state for each in listed(link).skills]
+
+
+def test_a_skill_in_its_rollout_is_on_trial(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    in_share_now(link, "test-first")
+    assert states(link) == ["on_trial"]
+
+
+def test_a_skill_whose_share_report_is_in_waits_for_you(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    tried = in_share_now(link, "test-first")
+    offer(link, [report(tried, "share")])
+    assert states(link) == ["waiting"]
+
+
+def test_a_skill_whose_share_report_failed_is_still_on_trial(tmp_path: Path) -> None:
+    # It is withdrawn at the next tick, not handed to you.
+    link = in_use_link(tmp_path)
+    tried = in_share_now(link, "test-first")
+    offer(link, [report(tried, "share", why="worse")])
+    assert states(link) == ["on_trial"]
 
 
 def test_a_promoted_skill_is_listed_in_use_as_lamplighters(tmp_path: Path) -> None:
@@ -464,3 +504,110 @@ def test_reading_a_skill_not_in_use_is_refused(tmp_path: Path) -> None:
     link = in_use_link(tmp_path)
     found = asyncio.run(skill_get(link.context, SkillGetParams(name="careful")))
     assert isinstance(found, Refusal) and found.reason == "no_such"
+
+
+# What the review asked to be tested.
+
+
+def test_a_go_back_repeated_after_a_kill_before_the_override_puts_it_in_use(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    first = got(link).skill.skill_rev
+    save(link, OTHER_WORDS, first)
+    # The earlier text written, with the later one still in use.
+    skill_file(link).write_text(skill_file_text("careful", LINE, WORDS))
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    confirm, _ = asked(
+        after_kill.act("skill.go_back", name="careful", to=first), "press"
+    )
+    found = after_kill.act("skill.go_back", name="careful", to=first, confirm=confirm)
+    assert saved_skill(found)["skill_rev"] == first
+    assert got(link).text.text == WORDS
+
+
+def test_a_go_back_does_not_write_over_a_copy_you_edited_by_hand(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    first = got(link).skill.skill_rev
+    save(link, OTHER_WORDS, first)
+    by_hand = skill_file_text("careful", LINE, "Edited at the Mac.\n")
+    skill_file(link).write_text(by_hand)
+    refused(link.act("skill.go_back", name="careful", to=first), "changed_since_shown")
+    assert skill_file(link).read_text() == by_hand
+
+
+def test_a_remove_does_not_take_a_copy_you_edited_by_hand(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+    by_hand = skill_file_text("careful", LINE, "Edited at the Mac.\n")
+    skill_file(link).write_text(by_hand)
+    refused(link.act("skill.remove", name="careful"), "changed_since_shown")
+    assert skill_file(link).read_text() == by_hand
+    assert "careful" in in_use_skills(link)
+
+
+def test_a_copy_your_draft_leaves_out_stops_a_save(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    skill_file(link).parent.mkdir(parents=True)
+    skill_file(link).write_text("Not a header.\n")
+    found = refused(save(link), "changed_since_shown")
+    assert "is left out" in found.message.text
+    assert skill_file(link).read_text() == "Not a header.\n"
+
+
+def test_an_edit_keeps_the_header_lines_the_app_does_not_show(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    skill_file(link).parent.mkdir(parents=True)
+    skill_file(link).write_text(
+        f'---\nname: careful\ndescription: "{LINE}"\nlicense: Made-up-1.0\n'
+        f"metadata:\n  team: made-up\n---\n{WORDS}"
+    )
+    link.draft_put_in_use()
+    save(link, OTHER_WORDS, got(link).skill.skill_rev)
+    text = skill_file(link).read_text()
+    assert "license: Made-up-1.0\nmetadata:\n  team: made-up\n" in text
+    assert text.endswith(OTHER_WORDS)
+
+
+def test_saving_a_skill_of_lamplighters_as_it_is_keeps_who_wrote_it(
+    tmp_path: Path,
+) -> None:
+    link = in_use_link(tmp_path)
+    active = rollout_state(rows_of(link.stores)).active
+    assert active is not None
+    made = offered_config(link, "plan-first")
+    offer(
+        link,
+        [
+            candidate(made, active, target="plan-first"),
+            override(made, active, candidate=made),
+        ],
+    )
+    shown = got(link, "plan-first")
+    found = link.act(
+        "skill.save",
+        name="plan-first",
+        description=shown.skill.description.text,
+        text=shown.text.text,
+        skill_rev=shown.skill.skill_rev,
+    )
+    skill = saved_skill(found)
+    assert (skill["author"], skill["in_use_since"]) == (
+        "lamplighter",
+        shown.skill.in_use_since,
+    )
+
+
+def test_the_skills_mark_is_the_lists(tmp_path: Path) -> None:
+    link = in_use_link(tmp_path)
+    save(link)
+
+    async def marked_now() -> object:
+        return await skills.MARKS["skills"](link.context)
+
+    mark = asyncio.run(marked_now())
+    assert mark == listed(link).rev != skills_mark(())
