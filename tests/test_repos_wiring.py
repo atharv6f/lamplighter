@@ -86,9 +86,9 @@ def test_jobs_may_name_the_repositories_coding_sessions_hold_now(
     with patch.object(service, "JobTicker", ticker):
         assert asyncio.run(scene()) == 0
     [parts] = given
-    # The service started on settings naming the shop, and holds none.
     before = parts.limits().coding
-    assert before is not None and before.repos == ()
-    coding.code.put(dataclasses.replace(coding.code.get(), repos=config_code.repos))
+    assert before is not None and before.repos == ("shop",)
+    # The shop taken out while the service runs.
+    coding.code.put(dataclasses.replace(config_code, repos=()))
     after = parts.limits().coding
-    assert after is not None and after.repos == ("shop",)
+    assert after is not None and after.repos == ()

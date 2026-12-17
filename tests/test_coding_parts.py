@@ -331,7 +331,8 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         ),
         default_branches={"shop": "main"},
         tests=InMemoryTestRunner(lambda _: PASSED_TESTS),
-        code=Held(CODE),
+        # As the service's own build holds the `[code]` it started with.
+        code=Held(made.config.code or CODE),
     )
     parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)
