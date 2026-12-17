@@ -46,6 +46,10 @@ BENCH_CODE = (
     "src/lamplighter/app/bench_",
     "src/lamplighter/app/task_",
 )
+# The scripts that take measurements and run trials on the owner's Mac. The
+# task check runs the harness's own command, and nothing under `src/` or
+# `bench/` reads them. The tests do, so the other jobs still run.
+MAC_RUNS = ("scripts/measure/", "scripts/trial/")
 # The Mac app's own folder. Nothing of the service, its tasks or its
 # simulation reads it.
 MAC = "mac/"
@@ -136,7 +140,9 @@ def leaves_tasks_alone(name: str) -> bool:
     """
     if name.startswith("src/"):
         return not name.startswith(BENCH_CODE)
-    return is_doc(name) or name.startswith(("tests/", MAC)) or name == "pyproject.toml"
+    if name.startswith(("tests/", MAC, *MAC_RUNS)):
+        return True
+    return is_doc(name) or name == "pyproject.toml"
 
 
 def leaves_mac_alone(name: str) -> bool:
