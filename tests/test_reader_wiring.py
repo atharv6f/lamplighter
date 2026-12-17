@@ -40,6 +40,7 @@ from lamplighter.app.main import (
     sweep_leftovers,
     trial_parts,
 )
+from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
@@ -432,9 +433,10 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
 
 @dataclass(frozen=True)
 class _MadeUpParts:
-    """Stands in for the service's parts, with only the field the start sets."""
+    """Stands in for the service's parts, with only the fields the start sets."""
 
     wiring: LinkWiring | None
+    memory_probe: ProbeParts | None = None
 
 
 @pytest.mark.parametrize(
@@ -488,5 +490,8 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert made == moves
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
-    # The service runs every capability's wire, with the settings it read.
-    assert served == [_MadeUpParts(LinkWiring(settings, WIRES))]
+    # The service runs every capability's wire, with the settings it read,
+    # and is given what the memory test runs its probes with.
+    [parts] = served
+    assert parts.wiring == LinkWiring(settings, WIRES)
+    assert isinstance(parts.memory_probe, ProbeParts)

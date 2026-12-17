@@ -10,6 +10,7 @@ reached and stops when what it spent reaches what the day has left.
 
 import dataclasses
 import json
+import logging
 import shutil
 from collections.abc import Mapping
 from pathlib import Path
@@ -21,7 +22,7 @@ from lamplighter.app.link.long_work import Progress
 from lamplighter.app.link.wire_memory_test import MemoryTester, MemoryTestParts
 from lamplighter.app.memory_probe import Arm, ProbeRequest, probe_attempt
 from lamplighter.app.own_context import OwnContext
-from lamplighter.app.probe_set import ProbeSet, load_probe_set
+from lamplighter.app.probe_set import ProbeSet
 from lamplighter.ports import Failure, utc_text
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -33,6 +34,7 @@ from lamplighter.ports.owner_records import (
 )
 from lamplighter.ports.owner_wire import read_result, to_wire
 
+_log = logging.getLogger(__name__)
 CAP_REACHED = "The day's cap is reached, so no memory test starts until tomorrow."
 SPENT = "The test stopped: what it spent reached what the day's cap had left."
 LOCAL_DOWN = "The model on this Mac is not answering, and your settings use it."
@@ -58,13 +60,10 @@ async def memory_test(
     budget = await _day_left(tester)
     if isinstance(budget, Refusal | Failure):
         return budget
-    probe_set = load_probe_set(tester.probe_set)
-    if isinstance(probe_set, Failure):
-        return probe_set
     config = config_for_test(tester.config)
     if not await _model_answers(tester, config):
         return refusal("local_model_down", LOCAL_DOWN)
-    test = _TestRun(tester, parts.result_file, probe_set, config, budget)
+    test = _TestRun(tester, parts.result_file, tester.probe_set, config, budget)
     return Plan(way=Started(test.work), state="")
 
 
@@ -89,7 +88,12 @@ def config_for_test(config: Config) -> Config:
 
 
 def read_last(result_file: Path) -> MemoryTestResult | None | Failure:
-    """Read the last result, written whole by the test that made it."""
+    """Read the last result, written whole by the test that made it.
+
+    A file that is not a result, such as one an older version wrote in
+    another shape, reads as no result, with a line in the log: the next
+    test writes a whole new one. A drive that cannot read it is a fault.
+    """
     try:
         text = result_file.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -99,11 +103,15 @@ def read_last(result_file: Path) -> MemoryTestResult | None | Failure:
     try:
         plain = json.loads(text)
     except json.JSONDecodeError:
-        return _file_failure(result_file, "it is not JSON")
+        return _no_result(result_file, "it is not JSON")
     last = read_result(MemoryTestResult, plain)
     if not isinstance(last, MemoryTestResult):
-        return _file_failure(result_file, "it is not a test's result")
+        return _no_result(result_file, "it is not a test's result")
     return last
+
+
+def _no_result(result_file: Path, why: str) -> None:
+    _log.warning("The memory test's result at %s is not read: %s.", result_file, why)
 
 
 @dataclasses.dataclass(frozen=True)

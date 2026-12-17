@@ -19,6 +19,7 @@ from lamplighter.app.link.memory_test import (
 )
 from lamplighter.app.link.wire_memory_test import MemoryTester, MemoryTestParts
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.probe_set import ProbeSet, load_probe_set
 from lamplighter.core import DailyCaps
 from lamplighter.ports import Failure, NewEvent, owner_wire, utc_text
 from lamplighter.ports.json_value import JsonValue
@@ -108,6 +109,12 @@ class MemoryDesk:
         return found.last
 
 
+def _loaded(set_file: Path) -> ProbeSet:
+    probe_set = load_probe_set(set_file)
+    assert isinstance(probe_set, ProbeSet), probe_set
+    return probe_set
+
+
 def desk_for(
     tmp_path: Path, dollars: float = 3.0, spent: int = 0, **changes: Any
 ) -> MemoryDesk:
@@ -128,7 +135,7 @@ def desk_for(
     caps = DailyCaps(log, clock, dollars, 100, lambda: ZoneInfo("UTC"))
     tester = MemoryTester(
         probe=probing.parts(),
-        probe_set=probing.set_file,
+        probe_set=_loaded(probing.set_file),
         config=probing.config,
         caps=caps,
         scratch=tmp_path / "store" / "memory-test",
@@ -294,9 +301,15 @@ def test_a_tests_settings_hold_nothing_of_your_folder_and_memory_is_on(
     assert used.routes == config.routes
 
 
-def test_a_last_result_that_cannot_be_read_is_a_failure(tmp_path: Path) -> None:
+def test_a_last_result_in_another_shape_reads_as_none(tmp_path: Path) -> None:
     broken = tmp_path / "test_last.json"
     broken.write_text("not json")
-    assert isinstance(read_last(broken), Failure)
+    assert read_last(broken) is None
     broken.write_text(json.dumps({"questions": 4}))
-    assert isinstance(read_last(broken), Failure)
+    assert read_last(broken) is None
+
+
+def test_a_last_result_the_drive_cannot_read_is_a_failure(tmp_path: Path) -> None:
+    # A folder where the file should be: reading it fails as a drive does.
+    (tmp_path / "test_last.json").mkdir()
+    assert isinstance(read_last(tmp_path / "test_last.json"), Failure)
