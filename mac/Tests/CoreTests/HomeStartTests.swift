@@ -191,3 +191,20 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     navigation.openTop(.home)
     #expect(HomeStart(acts: nil, navigation: navigation).chosen == nil)
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPlainChatDoesItsWorkOnceStartedAndStaysPlain()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let start = HomeStart(acts: rig.runner, navigation: Navigation())
+    var given: [SessionId] = []
+    start.doOnceStarted { given.append($0) }
+    #expect(start.chosen == nil)
+    start.draft = "Plan the made-up trip"
+    async let sent: Void = start.send()
+    let line = await sentCall(farEnd)
+    await farEnd.write(resultLine(callNumber(line), started))
+    await sent
+    #expect(given == [SessionId(rawValue: "made-up-new")])
+}
