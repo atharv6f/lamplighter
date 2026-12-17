@@ -433,8 +433,9 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
 
 @dataclass(frozen=True)
 class _MadeUpParts:
-    """Stands in for the service's parts, with only the field the start sets."""
+    """Stands in for the service's parts: only the fields the start reads and sets."""
 
+    code_revision: str
     wiring: LinkWiring | None
     loop_waits: Callable[[], bool]
 
@@ -459,7 +460,7 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return _MadeUpParts(wiring=None, loop_waits=lambda: False)
+        return _MadeUpParts(REVISION, wiring=None, loop_waits=lambda: False)
 
     def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
@@ -495,7 +496,12 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert given.wiring is not None
     assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)
     # And the parts it builds for the improvement calls.
-    assert given.wiring.built.find(LoopBuilt) is not None
+    # Its experiments run at the code the service started on, which the
+    # loop does not read from the checkout again.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    loop = given.wiring.built.get(LoopBuilt).loop()
+    assert not isinstance(loop, Failure)
+    assert loop.revision == REVISION
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.
     assert not given.loop_waits()
