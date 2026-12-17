@@ -102,7 +102,9 @@ async def owed_writes(
     done: list[str] = []
     failed: list[str] = []
     for name in changed_files(old_files, new_files):
-        line = _write(own_dir, name, old_files.get(name), new_files.get(name), ids)
+        line = write_own_file(
+            own_dir, name, old_files.get(name), new_files.get(name), ids
+        )
         if isinstance(line, Failure):
             failed.append(line.message)
         elif line is not None:
@@ -214,9 +216,17 @@ def _loop_files(record: JsonObject) -> dict[str, str]:
     }
 
 
-def _write(
+def write_own_file(
     own_dir: Path, name: str, old: str | None, new: str | None, ids: IdSource
 ) -> str | Failure | None:
+    """Change one file of your folder from `old` to `new`, where it still holds `old`.
+
+    None for `old` is no file, and for `new` a file to remove. It gives a
+    line that says what it did, or why it left the file as it is: a file
+    that holds neither text, or a link on the way to it. A file that holds
+    `new` already gives None. A drive that fails is `unavailable`, with
+    the effect unknown.
+    """
     try:
         if not os.path.lexists(own_dir):
             # A folder that is not there is read as holding nothing: no

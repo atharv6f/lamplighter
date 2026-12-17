@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 from lamplighter.adapters import (
@@ -383,8 +384,8 @@ def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None]:
     given: list[tuple[JobLedger, str | None]] = []
     build = made.parts.job_tools
 
-    def recorded(ledger: JobLedger, zone: str | None) -> ToolProvider:
-        given.append((ledger, zone))
+    def recorded(ledger: JobLedger, zone: Callable[[], str | None]) -> ToolProvider:
+        given.append((ledger, zone()))
         return build(ledger, zone)
 
     parts = dataclasses.replace(made.parts, job_tools=recorded)
@@ -424,7 +425,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         FakeClock(),
         no_reader,
     )
-    jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
+    jobs = built.job_tools(InMemoryJobLedger(), lambda: "Pacific/Auckland")
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)
     arguments: JsonObject = {
@@ -453,7 +454,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
 def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
     made = served(short_tmp)
     assert make_tool_folders(made.config.tools) is None
-    jobs = made.parts.job_tools(InMemoryJobLedger(), "UTC")
+    jobs = made.parts.job_tools(InMemoryJobLedger(), lambda: "UTC")
     blobs = InMemoryBlobStore(made.config.store.max_blob_bytes)
     ordinary, private = session_toolings(made.parts, made.config, blobs, jobs)
 
