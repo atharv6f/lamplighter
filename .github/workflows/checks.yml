@@ -70,7 +70,7 @@ jobs:
           && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: claude/project-thread-yfmnhz-own-parts
+          BRANCH: ${{ github.event.pull_request.head.ref }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: >-
           uv run --no-project python scripts/stacked_above.py
