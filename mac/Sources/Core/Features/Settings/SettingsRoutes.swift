@@ -21,12 +21,13 @@ private func screens(_ page: SettingsPage) -> [String] {
     case .modelTest: ["ModelTest"]
     case .usage: ["SetUsage", "SetUsageLocal"]
     case .limits: ["Limits"]
+    case .privacy: ["SetPrivacy"]
+    case .privacyLeft: ["PrivacyLeft"]
     case .protections: ["Protections"]
     case .phone: ["SetPhone"]
     case .general: ["SetGeneral"]
     case .developer: ["SetDeveloper"]
-    case .ruleTry, .privacy, .privacyLeft, .permissions, .secrets, .secretAdd, .signedConfirmation:
-        []
+    case .ruleTry, .permissions, .secrets, .secretAdd, .signedConfirmation: []
     }
 }
 

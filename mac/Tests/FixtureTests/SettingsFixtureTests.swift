@@ -127,6 +127,35 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(lines.count == 6)
 }
 
+@MainActor @Test func privacySumsTodayAndListsItOneByOne() throws {
+    let privacy = try frame("SetPrivacy")
+    let loader = privacy.source.loader
+    let today = privacyLeftParams(.today, kind: nil, now: privacy.now(), zone: privacy.zone)
+    let state = setPrivacyState(
+        SetPrivacyInputs(
+            today: loader.list(Calls.privacyLeft, today),
+            keepHere: loader.state(Calls.privacyKeepHere, .init()), zone: privacy.zone,
+            leftOpens: true, secretsOpens: true, protectionsOpens: true))
+    guard case .summed = state.today else {
+        Issue.record("SetPrivacy drew \(state.today)")
+        return
+    }
+    #expect(state.keepHere == .off)
+    let left = try frame("PrivacyLeft")
+    let rows = privacyLeftState(
+        left.source.loader.list(
+            Calls.privacyLeft,
+            privacyLeftParams(.today, kind: nil, now: left.now(), zone: left.zone)),
+        sessions: left.source.store.sessions, zone: left.zone)
+    guard case .listed(let listed, _) = rows else {
+        Issue.record("PrivacyLeft drew \(rows)")
+        return
+    }
+    let times: [AppWords] = listed.map(\.time)
+    #expect(times == ["14:15", "13:25", "13:00", "10:12", "07:31"])
+    #expect(listed[1].chat == RecordText("Fix the failing date test"))
+}
+
 @MainActor @Test func thePhoneIsPairedAndSendsWhatNeedsTheOwner() throws {
     let frame = try frame("SetPhone")
     let loader = frame.source.loader
