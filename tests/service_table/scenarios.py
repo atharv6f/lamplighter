@@ -149,7 +149,10 @@ class ServiceScenario:
     a new one; `said_in_delete`, if given, you send from the phone in the
     moment between the delete's export and its save, the first time.
     With `resumes` you take the oldest kept message back in the app once
-    safe mode keeps them all, then leave safe mode.
+    safe mode keeps them all, then leave safe mode; with `takes_back_at`
+    you leave safe mode first, and take the message back at that read of
+    the inbox in the next process, or the first read after it that the
+    service is ready for.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -182,6 +185,7 @@ class ServiceScenario:
     deletes_chat: bool = False
     said_in_delete: str | None = None
     resumes: bool = False
+    takes_back_at: int | None = None
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -196,6 +200,10 @@ class ServiceScenario:
         return (0 if self.stopped is _never else 1) + self.resumes
 
 
+# The inbox reads of the process after a resume, just after which a
+# scenario takes a kept message back: the lane's read as it picks a
+# session, and its first read as it takes that session's messages.
+TAKE_BACK_READS = (1, 2)
 # Past the time a question stays open, as the policy below sets it.
 APPROVAL_MINUTES = 30
 LATER_S = APPROVAL_MINUTES * 60 + 1
@@ -728,6 +736,18 @@ RESUMED = ServiceScenario(
     reaches=frozenset({"acts.save"}),
 )
 
+# The same two messages, but you take the first back only after the
+# resume, just after a lane has read the inbox, before it acts on what it
+# read. The take back or the lane wins, never both.
+RACED = tuple(
+    dataclasses.replace(
+        RESUMED,
+        name=f"a kept message taken back at the lane's read {read} after the resume",
+        takes_back_at=read,
+    )
+    for read in TAKE_BACK_READS
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -752,4 +772,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     MOVED,
     DELETED,
     RESUMED,
+    *RACED,
 )

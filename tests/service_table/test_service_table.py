@@ -51,6 +51,7 @@ from tests.service_table.scenarios import (
     NOTICE_SHOWN,
     NOTICE_TOLD,
     PRIVATE_JOB_REFUSED,
+    RACED,
     REPAIR_CAPPED,
     REPAIRED,
     RESUMED,
@@ -359,6 +360,12 @@ def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> N
     # sender's round had pushed it, so the round showed it, not a repeat.
     asked = [out for out in world.shown if out.kind == "approval_request"]
     assert [out.maybe_duplicate for out in asked] == [False]
+
+
+def test_a_take_back_after_the_lane_picks_wins_and_one_after_it_reads_loses() -> None:
+    picked, reading = (calm(scenario).resumer for scenario in RACED)
+    assert picked is not None and picked.taken is not None
+    assert reading is not None and reading.lost and reading.taken is None
 
 
 def test_a_message_taken_back_in_safe_mode_never_runs_and_the_other_does() -> None:

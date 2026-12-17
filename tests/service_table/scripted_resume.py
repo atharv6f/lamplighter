@@ -49,16 +49,30 @@ class Resumer:
     because more had come in, so each new one has a request id of its
     own. `done` says the service answered the resume, or left safe mode
     before you needed to ask. `wrong` holds each way the service did what
-    the contract does not say.
+    the contract does not say. With `late` you do not take the message
+    back in safe mode: you leave safe mode first and take it back after,
+    in the moment a lane reads the inbox, through `take_back_late`. `lost`
+    then says a lane took the message before your take back was saved.
     """
 
     kept: int
+    late: bool = False
+    lost: bool = False
     taking: tuple[str | None, str] | None = None
     taken: str | None = None
     seen: list[str] | None = None
     tries: int = 0
     done: bool = False
     wrong: list[str] = field(default_factory=list[str])
+
+    @property
+    def raced(self) -> bool:
+        """Say whether your late take back has had its answer, or has none to make.
+
+        A kill can end safe mode on its own before you chose a message:
+        then both run, and there is nothing to take back.
+        """
+        return self.taken is not None or self.lost or self.taking is None
 
     def resume_id(self) -> str:
         """Give the request id of the resume now due, the same at each send."""
@@ -119,7 +133,7 @@ async def _acted(
             return True
         oldest = kept[0]
         you.taking = (oldest.session, oldest.id.removeprefix(_KEPT))
-    if you.taken is None:
+    if you.taken is None and not you.late:
         session, item = you.taking
         params = {"session": session, "message": item, "request_id": "take-1"}
         found = await connection.act("session.take_back", params)
@@ -134,6 +148,35 @@ async def _acted(
     if isinstance(found, Refusal):
         return _not_now(you, found)
     you.done = True
+    return True
+
+
+async def take_back_late(connect: NewConnection, you: Resumer) -> bool:
+    """Take back the message you chose, now that safe mode has ended.
+
+    False when the service was not ready to take it, so you try again at
+    the next read. A lane that took the message first is not wrong: it
+    runs.
+    """
+    assert you.taking is not None, "a late take back is sent once one is chosen"
+    connection = connect()
+    hello = await connection.hello(
+        LinkHelloParams(protocols=(1,), client=ClientInfo(name="app", version="1"))
+    )
+    if not isinstance(hello, LinkHelloReturns):
+        return False
+    session, item = you.taking
+    params = {"session": session, "message": item, "request_id": "take-1"}
+    found = await connection.act("session.take_back", params)
+    if not isinstance(found, Refusal):
+        you.taken = item
+        return True
+    if found.reason in ("no_such", "already_running"):
+        you.lost = True
+        return True
+    if found.reason == "not_ready":
+        return False
+    you.wrong.append(f"the late take back was refused with {found.reason}")
     return True
 
 

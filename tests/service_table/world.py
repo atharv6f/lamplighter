@@ -194,7 +194,7 @@ from tests.service_table.scripted_delete import ChatDeleter, delete_chat
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_place import PlaceChanger, change_place
-from tests.service_table.scripted_resume import Resumer, resume
+from tests.service_table.scripted_resume import Resumer, resume, take_back_late
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
@@ -274,7 +274,10 @@ class ServiceWorld:
     time passing, without end. `copies` are the copies of your made-up
     repository, which outlive every process as the disk would, when the
     scenario's settings have a `[code]` table. `exits` holds the exit
-    code of each process that ended by itself, in order. `said_in_delete`
+    code of each process that ended by itself, in order. `link` is the
+    running process's owner link, `reads` counts its reads of the inbox,
+    `racing` says a late take back is being sent from inside one, and
+    `resumed_before` says the process started after your resume. `said_in_delete`
     says your message from the phone in the delete's moment was sent.
     """
 
@@ -313,6 +316,10 @@ class ServiceWorld:
     stopped: bool = False
     processes: int = 0
     exits: list[int] = field(default_factory=list[int])
+    link: NewConnection | None = None
+    reads: int = 0
+    racing: bool = False
+    resumed_before: bool = False
     said_in_delete: bool = False
 
     @property
@@ -417,7 +424,8 @@ def is_done(world: ServiceWorld) -> bool:
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
     deleted = deleter is None or deleter.deleted is not None
-    resumed = world.resumer is None or world.resumer.done
+    resumer = world.resumer
+    resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -488,7 +496,8 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         exports.mkdir(mode=0o700)
         world.deleter = ChatDeleter(exports)
     if scenario.resumes:
-        world.resumer = Resumer(kept=len(scenario.said))
+        late = scenario.takes_back_at is not None
+        world.resumer = Resumer(kept=len(scenario.said), late=late)
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -651,6 +660,8 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     clock.seconds = world.clock.seconds + (RESTART_S if world.processes else 0)
     world.clock = clock
     world.processes += 1
+    world.link, world.reads, world.racing = None, 0, False
+    world.resumed_before = world.resumer is not None and world.resumer.done
     loop = asyncio.new_event_loop()
     loop.set_default_executor(_ThreadsInPlace())
     hook = FaultHook(
@@ -740,7 +751,29 @@ class _TimeMoves:
                 f" with no time passing, up to {call}"
             )
             self._hook.dead = True
+        await _race(self._world, when, call)
         await self._hook(number, when, call)
+
+
+async def _race(world: ServiceWorld, when: When, call: str) -> None:
+    # Your late take back, sent from inside a lane's read of the inbox, at
+    # the read the scenario names or the first after it the service is
+    # ready for, so it lands between the lane's reads and its writes. The
+    # take back's own reads do not count.
+    you, at = world.resumer, world.scenario.takes_back_at
+    if you is None or at is None or world.racing or you.raced:
+        return
+    if when != "after" or call != "inbox.pending" or not world.resumed_before:
+        return
+    world.reads += 1
+    link = world.link
+    if world.reads < at or link is None:
+        return
+    world.racing = True
+    try:
+        await take_back_late(link, you)
+    finally:
+        world.racing = False
 
 
 def frozen(loop: asyncio.AbstractEventLoop) -> Callable[[], Coroutine[Any, Any, None]]:
@@ -1016,6 +1049,7 @@ def _parts(
         return CountedTelegram(secret, user_id, zone, clock, transport, counter)
 
     def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
+        world.link = owner_link
         path = at / SOCKET_FILE
         users = _users(world, path, clock, owner_link)
         if not users:
