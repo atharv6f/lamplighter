@@ -37,6 +37,7 @@ from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, of, problems
 from tests.real_folder import snapshot
+from tests.service_table.rollout_play import rollout_wrong
 from tests.service_table.scenarios import (
     CODING,
     JOB_ON_TIME,
@@ -87,6 +88,9 @@ def wrong_in(world: ServiceWorld) -> list[str]:
         apps += world.changer.wrong + yes_ran_a_change(saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
+    play = world.scenario.in_share
+    if play is not None:
+        kept += rollout_wrong(world.store, play)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
 
 
@@ -523,7 +527,6 @@ NOT_YET: dict[str, str] = {
     "memory.put": "no scenario's model calls a memory tool",
     "memory.change": "no scenario's model calls a memory tool",
     "config.put": "no scenario's model proposes a skill",
-    "rollout.append": "no scenario proposes a skill or has a candidate config",
     "broker.token": "no scenario's service has a connector",
     "broker.renew": "no scenario's service has a connector",
     "broker.ensure_fresh": "no scenario's service has a connector",

@@ -45,6 +45,7 @@ from tests.folder_scenarios import write
 from tests.kill_kit import HARNESS_NOTE, answers, last_said
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
+from tests.service_table.rollout_play import InShare
 from tests.summary_log import log_lines, texts_from
 
 type Asked = Callable[[ModelRequest], bool]
@@ -147,7 +148,9 @@ class ServiceScenario:
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
     check or the wake test the jobs file names, if any, and `pages` the made-up pages
-    `web_fetch` gives, by address, beside the other tools.
+    `web_fetch` gives, by address, beside the other tools. `in_share` puts
+    a candidate in share in the store before the first process, its report
+    within limits.
     """
 
     name: str
@@ -175,6 +178,7 @@ class ServiceScenario:
     undoes: bool = False
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    in_share: InShare | None = None
 
     @property
     def stops(self) -> int:
@@ -672,6 +676,18 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+# A candidate in share whose wait may promote it: the service tells you,
+# and starts the wait from when the app first shows you the notice.
+WAIT_SEEN = ServiceScenario(
+    name="a candidate's wait, started when the app first shows its notice",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    link_clients=("app",),
+    in_share=InShare(waits=True),
+    reaches=frozenset({"rollout.append"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -693,4 +709,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    WAIT_SEEN,
 )

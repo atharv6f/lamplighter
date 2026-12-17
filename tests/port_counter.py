@@ -64,6 +64,8 @@ from lamplighter.ports import (
     Plan,
     ProofCheck,
     PutBack,
+    RolloutLedger,
+    RolloutRow,
     SavedAct,
     ServerQuestion,
     SessionInfo,
@@ -741,3 +743,16 @@ class CountedProofs:
         return self.counter.around_at_once(
             "proofs.signed", lambda: self.inner.signed(public_key, signature, text)
         )
+
+
+class CountedRollout:
+    def __init__(self, inner: RolloutLedger, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def append(self, row: RolloutRow) -> Failure | None:
+        return await self.counter.around(
+            "rollout.append", lambda: self.inner.append(row)
+        )
+
+    async def rows(self) -> Sequence[RolloutRow] | Failure:
+        return await self.counter.around("rollout.rows", self.inner.rows)

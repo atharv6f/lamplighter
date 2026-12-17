@@ -84,7 +84,12 @@ from lamplighter.app.config_record import refused_config
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import SignalHub
-from lamplighter.app.main import act_store_on, operation_store_on, stores_on
+from lamplighter.app.main import (
+    act_store_on,
+    operation_store_on,
+    rollout_ledger,
+    stores_on,
+)
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
@@ -119,6 +124,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OccurrenceState,
     Outbound,
+    RolloutLedger,
     Secret,
     TestReport,
     WakeAnswer,
@@ -161,6 +167,7 @@ from tests.port_counter import (
     CountedModel,
     CountedOperations,
     CountedOutbox,
+    CountedRollout,
     CountedSink,
     CountedTestRunner,
     CountedTools,
@@ -174,6 +181,7 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
+from tests.service_table.rollout_play import put_in_share, rollout_done
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     CheckFile,
@@ -364,6 +372,7 @@ def is_done(world: ServiceWorld) -> bool:
     row is in an end state, and an undo you want once one has ended: you
     want one once a reply has shown you its undo line. With an app at the
     owner link, a row on the Mac is done once the app said it showed it.
+    A candidate in share is done once its wait started, or you promoted it.
     """
     saved = world.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -374,6 +383,8 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    play = world.scenario.in_share
+    moved = play is None or rollout_done(world.store, play)
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -386,6 +397,7 @@ def is_done(world: ServiceWorld) -> bool:
         and undone
         and shown
         and worked
+        and moved
         and nothing_left(saved)
     )
 
@@ -405,14 +417,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     world = ServiceWorld(root=root, config=config, scenario=scenario, folder=folder)
     if config.code is not None:
         world.copies = InMemoryWorkspace(root / "copies", REPOS, {"shop": CODE_RULES})
-    world.store.mkdir(mode=0o700, parents=True)
-    assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
-    if scenario.jobs:
-        (world.store / JOBS_FILE).write_text(scenario.jobs)
-    if scenario.safe_mode:
-        _crashed_thrice(world.store, world.clock.now())
-    if scenario.check_file is not None:
-        world.check = _with_check_file(world.store, scenario.check_file)
+    _fill_store(world)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
     if scenario.asks_long_work:
@@ -428,6 +433,22 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _fill_store(world: ServiceWorld) -> None:
+    # What the store holds before the first process: you, and whatever
+    # the scenario puts there.
+    scenario = world.scenario
+    world.store.mkdir(mode=0o700, parents=True)
+    assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
+    if scenario.jobs:
+        (world.store / JOBS_FILE).write_text(scenario.jobs)
+    if scenario.safe_mode:
+        _crashed_thrice(world.store, world.clock.now())
+    if scenario.check_file is not None:
+        world.check = _with_check_file(world.store, scenario.check_file)
+    if scenario.in_share is not None:
+        put_in_share(world.config, scenario.in_share)
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -977,8 +998,14 @@ def _parts(
         )
 
     # The settings' config is the one in use, and no scenario stores
-    # another, so every run takes the same models and tools.
-    rollout = in_use(config)
+    # another, so every run takes the same models and tools. A candidate
+    # in share is read from the store's ledger, which outlives the process.
+    play = world.scenario.in_share
+    rollout: RolloutLedger = (
+        in_use(config)
+        if play is None
+        else CountedRollout(rollout_ledger(config.store.dir), counter)
+    )
     configs = InMemoryConfigStore(refused_config)
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
@@ -1010,6 +1037,7 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        loop_waits=lambda: play is not None and play.waits,
     )
 
 
