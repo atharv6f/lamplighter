@@ -16,6 +16,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryEventLog,
     InMemoryInbox,
     InMemoryJobLedger,
+    InMemoryRolloutLedger,
 )
 from lamplighter.app.link import (
     ATTENTION,
@@ -121,6 +122,7 @@ class Bench:
                         reading=lambda: NO_JOBS,
                         folder=Path("made-up-store"),
                         limits=RUN_LIMITS,
+                        rollout=InMemoryRolloutLedger(),
                     )
                 ]
             ),

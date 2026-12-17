@@ -47,6 +47,7 @@ from lamplighter.core.link.project_notice import notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
+from lamplighter.core.link.resume_facts import LastRun, changed_since, resume_lines
 from lamplighter.core.link.session_fold import (
     Folded,
     Outside,
@@ -58,6 +59,9 @@ from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
 
 __all__ = [
+    "LastRun",
+    "changed_since",
+    "resume_lines",
     "JOB_TRIGGERS",
     "RunUse",
     "UseSums",

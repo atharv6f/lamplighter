@@ -16,6 +16,9 @@ from typing import (
 from lamplighter.ports import owner_records
 from lamplighter.ports.json_value import JsonValue
 
+# A value of each kind of text whose form a handler checks, so a made-up
+# request is one a client could send.
+_TEXT_OF = {"Day": "2026-12-09", "Time": "2026-12-09T07:30:00.000Z"}
 # Past this depth an optional field is left empty and a list is left empty,
 # so a sample stays small.
 _DEEP = 3
@@ -29,6 +32,8 @@ def sample(hint: Any, depth: int = 0) -> Any:
         tagged = owner_records.UNIONS.get(hint.__name__)
         if tagged is not None:
             return _record(next(iter(tagged.cases.values())), depth, {})
+        if hint.__name__ in _TEXT_OF:
+            return _TEXT_OF[hint.__name__]
         return sample(hint.__value__, depth)
     origin = get_origin(hint)
     if origin is Literal:

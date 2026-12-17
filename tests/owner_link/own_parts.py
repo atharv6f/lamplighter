@@ -8,6 +8,7 @@ every built handler, in safe mode too, find them.
 from collections.abc import Callable
 from pathlib import Path
 
+from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.app.link import JobsParts, OwnParts
 from lamplighter.core import NO_JOBS
 from tests.loop_kit import Loop
@@ -20,6 +21,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         reading=lambda: NO_JOBS,
         folder=Path("made-up-store"),
         limits=RUN_LIMITS,
+        rollout=InMemoryRolloutLedger(),
     ),
 )
 

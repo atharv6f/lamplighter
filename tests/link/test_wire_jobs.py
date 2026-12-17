@@ -4,17 +4,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, JobTicker
 from lamplighter.app.link import JobsParts, LinkStores
 from lamplighter.app.link.own_parts import WireSources, wired
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import RunningService
 from lamplighter.core import JobsReading
-from lamplighter.ports import EventLog, Inbox, OperationStore, Outbox
+from lamplighter.ports import ConfigStore, EventLog, Inbox, OperationStore, Outbox
 from tests.fake_clock import FakeClock
 from tests.service_kit import service_config
 
+ROLLOUT = InMemoryRolloutLedger()
 GOOD = 'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:30"]\nbrief = "x"\n'
 
 
@@ -37,6 +38,8 @@ def sources_on(
         clock=FakeClock(),
         code_revision="made-up",
         stores=stores,
+        configs=cast(ConfigStore, None),
+        rollout=ROLLOUT,
         service=service,
     )
 
@@ -50,6 +53,7 @@ def test_the_reader_s_jobs_are_wired_on_the_run_ledger(tmp_path: Path) -> None:
     found = wired(WIRES, sources_on(tmp_path, jobs, None)).get(JobsParts)
     assert found.ledger is jobs
     assert found.folder == tmp_path
+    assert found.rollout is ROLLOUT
 
 
 def test_the_reader_reads_the_file_at_each_call(tmp_path: Path) -> None:

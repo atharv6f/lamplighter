@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters.counting_ids import CountingIds
-from lamplighter.adapters.in_memory import InMemoryInbox
+from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryRolloutLedger
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog, SqliteJobLedger
 from lamplighter.app.link import (
     ACTS,
@@ -21,11 +21,12 @@ from lamplighter.app.link import (
 )
 from lamplighter.core import JobsReading
 from lamplighter.core.link import LEVELS, Challenges
-from lamplighter.ports import Failure, OccurrenceRow
+from lamplighter.ports import Failure, OccurrenceRow, RolloutLedger
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     JobPauseParams,
+    JobResumeParams,
     JobRunNowParams,
     JobSkipParams,
     Status,
@@ -43,6 +44,7 @@ _PARAMS: dict[str, Any] = {
     "job.run_now": JobRunNowParams,
     "job.skip": JobSkipParams,
     "job.pause": JobPauseParams,
+    "job.resume": JobResumeParams,
 }
 
 
@@ -84,14 +86,22 @@ async def _no_status() -> Status | Failure:
     raise AssertionError("no jobs act reads the status")
 
 
-def job_act_bench(folder: Path, reading: Callable[[], JobsReading]) -> JobActBench:
-    """Give a bench whose store and jobs file are in `folder`; close its connection."""
+def job_act_bench(
+    folder: Path,
+    reading: Callable[[], JobsReading],
+    rollout: RolloutLedger | None = None,
+) -> JobActBench:
+    """Give a bench whose store and jobs file are in `folder`; close its connection.
+
+    `rollout` says which config is in use, none when it is not given.
+    """
     connection = opened(folder / "state.db")
     clock = FakeClock()
     log = SqliteEventLog(connection, {}, LIMIT)
     ledger = SqliteJobLedger(connection)
     hub = SignalHub()
-    parts = JobsParts(ledger, reading, folder, RUN_LIMITS)
+    in_use = InMemoryRolloutLedger() if rollout is None else rollout
+    parts = JobsParts(ledger, reading, folder, RUN_LIMITS, in_use)
     context = LinkContext(
         log=log,
         status=_no_status,

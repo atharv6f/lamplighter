@@ -21,7 +21,13 @@ def wire_jobs(sources: WireSources) -> JobsParts:
     limits = run_limits(sources.config)
     if service is not None:
         ticker = service.jobs
-        return JobsParts(sources.stores.jobs, lambda: ticker.reading, folder, limits)
+        return JobsParts(
+            sources.stores.jobs,
+            lambda: ticker.reading,
+            folder,
+            limits,
+            sources.rollout,
+        )
 
     def on_disk() -> JobsReading:
         # The reader runs while the service is down, so it reads the jobs
@@ -30,4 +36,4 @@ def wire_jobs(sources: WireSources) -> JobsParts:
         last_good = file_bytes(folder / LAST_GOOD_FILE)
         return start_outcome(data, last_good, limits).reading
 
-    return JobsParts(sources.stores.jobs, on_disk, folder, limits)
+    return JobsParts(sources.stores.jobs, on_disk, folder, limits, sources.rollout)
