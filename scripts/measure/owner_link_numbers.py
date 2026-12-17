@@ -46,9 +46,11 @@ from lamplighter.adapters.sqlite import (
     open_read_only,
 )
 from lamplighter.app.config import load_config
+from lamplighter.app.link import LinkStores, WireSources, wired
 from lamplighter.app.link.marks import every_mark
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.owner import Owner, read_owner
-from lamplighter.app.reader import ReaderFacts, ReaderStores, reader_link
+from lamplighter.app.reader import ReaderFacts, reader_link
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
@@ -263,7 +265,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         raise SystemExit(connection.message)
     limit = config.store.max_record_bytes
     clock = SystemClock()
-    stores = ReaderStores(
+    stores = LinkStores(
         log=SqliteEventLog(connection, UPCASTERS, limit),
         inbox=SqliteInbox(connection, limit),
         outbox=SqliteOutbox(connection, clock, limit),
@@ -280,7 +282,11 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         trace_setting=config.traces.phoenix_url,
     )
     try:
-        link = await reader_link(stores, facts, clock)
+        # The wires the reader runs, so the marks are the reader's own.
+        sources = WireSources(
+            config, settings, store, clock, "measure", stores, service=None
+        )
+        link = await reader_link(stores, facts, clock, wired(WIRES, sources))
         if isinstance(link, Failure):
             raise SystemExit(link.message)
         times: list[float] = []

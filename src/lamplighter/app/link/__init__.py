@@ -21,6 +21,14 @@ from lamplighter.app.link.handlers import (
 )
 from lamplighter.app.link.long_work import PROGRESS_EVERY_S, LongWork, Progress, Work
 from lamplighter.app.link.marks import MOVED_BY_EVENTS
+from lamplighter.app.link.own_parts import (
+    LinkStores,
+    LinkWiring,
+    OwnParts,
+    Wire,
+    WireSources,
+    wired,
+)
 from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.app.link.sweep import LinkSweep, SweepParts
@@ -48,8 +56,11 @@ __all__ = [
     "HelloFacts",
     "LinkContext",
     "LinkService",
+    "LinkStores",
+    "LinkWiring",
     "LinkSweep",
     "LongWork",
+    "OwnParts",
     "Plan",
     "Progress",
     "RunnerParts",
@@ -62,9 +73,12 @@ __all__ = [
     "Teller",
     "Telling",
     "Told",
+    "Wire",
+    "WireSources",
     "Work",
     "Written",
     "built_capabilities",
     "listed_capabilities",
     "notice_change",
+    "wired",
 ]

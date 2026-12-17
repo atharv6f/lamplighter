@@ -46,7 +46,9 @@ from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
     LinkService,
+    LinkStores,
     LongWork,
+    OwnParts,
     SignalHub,
     listed_capabilities,
 )
@@ -71,11 +73,8 @@ from lamplighter.core.link import (
 from lamplighter.ports import (
     Clock,
     Event,
-    EventLog,
     Failure,
     Inbox,
-    JobLedger,
-    OperationStore,
     Outbox,
 )
 from lamplighter.ports.owner_records import OwnerFacts, Status
@@ -89,17 +88,6 @@ STORE_IN_USE_TEXT = (
     " check. While the service runs, read from its own socket."
 )
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
-
-
-@dataclass(frozen=True)
-class ReaderStores:
-    """The stores the reader reads, all on one connection opened to read only."""
-
-    log: EventLog
-    inbox: Inbox
-    outbox: Outbox
-    jobs: JobLedger
-    operations: OperationStore
 
 
 @dataclass(frozen=True)
@@ -141,12 +129,13 @@ def service_holds(store: Path) -> bool:
 
 
 async def reader_link(
-    stores: ReaderStores, facts: ReaderFacts, clock: Clock
+    stores: LinkStores, facts: ReaderFacts, clock: Clock, own: OwnParts
 ) -> LinkService | Failure:
     """Build the link the reader serves, on the store as it is now.
 
     It offers what the service lists, so every read answers as the
     service's would, and it has no act runner, so every act is refused.
+    `own` holds the parts the capabilities' wires gave for the reader.
     """
     place = await stores.log.head()
     if isinstance(place, Failure):
@@ -196,6 +185,7 @@ async def reader_link(
         default_mode=lambda: owner.default_mode,
         marks=MARKS,
         attention=ATTENTION,
+        own=own,
     )
     hello = HelloFacts(
         role="reader",
