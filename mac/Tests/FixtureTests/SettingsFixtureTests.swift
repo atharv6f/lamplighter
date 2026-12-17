@@ -38,3 +38,16 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(state.showInMenuBar)
     #expect(!state.notifyMe)
 }
+
+@MainActor @Test func developerShowsTheViewerAnsweringAndOpensNothingInAPicture() throws {
+    let frame = try frame("SetDeveloper")
+    let services = frame.services
+    let state = setDeveloperState(
+        state: frame.state, settings: frame.source.loader.state(Calls.settingsGet, .init()),
+        facts: frame.source.store.facts, developerOpens: true, switches: services.switches,
+        presses: SetDeveloperPresses(
+            acts: nil, switches: services.switches, opener: services.opener))
+    #expect(state.viewer == .answering(TraceAddress(port: 6006, path: "/")))
+    #expect(state.port.saved == 6006)
+    #expect(!state.opens)
+}
