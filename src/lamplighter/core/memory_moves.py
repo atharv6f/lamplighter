@@ -12,6 +12,11 @@ from collections.abc import Sequence
 from lamplighter.core.memory_gate import reaches_as_far, twins
 from lamplighter.ports import MemoryItem, in_use
 
+# How long a held item waits for your answer before it is refused.
+HELD_DAYS = 30
+# How long an item in use goes unconfirmed before you are asked to look at it again.
+LOOK_AGAIN_DAYS = 90
+
 
 def retired(item: MemoryItem, by: str, at: str) -> MemoryItem:
     """Give `item` moved to `replaced`, by the item `by`."""
