@@ -1,4 +1,4 @@
-"""The trial sessions' check that this UTC day's caps leave the trial room to run."""
+"""The trial sessions' check that this day's caps leave the trial room to run."""
 
 import asyncio
 import dataclasses
@@ -10,9 +10,10 @@ import pytest
 import scripts.trial.__main__ as trial_main
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.owner import OWNER_FILE
 from lamplighter.core.event_types import MODEL_RESPONSE
 from lamplighter.ports import RUN_STARTED, Failure, NewEvent, utc_text
-from scripts.trial.day_caps import AFTER_MIDNIGHT, STATE_FILE, NoRoom, day_cap_reached
+from scripts.trial.day_caps import STATE_FILE, NoRoom, after_midnight, day_cap_reached
 from scripts.trial.macos import Ran
 from tests.fake_clock import START, FakeClock
 from tests.in_use_kit import in_use_of
@@ -72,7 +73,7 @@ def test_a_spend_at_the_cap_has_none(tmp_path: Path) -> None:
     assert day_cap_reached(config_on(store), FakeClock()) == NoRoom(
         "The trial has spent $1.00 this UTC day, and its cap is $1.00:"
         " each run would end at once, with no model call.",
-        AFTER_MIDNIGHT,
+        after_midnight("UTC"),
     )
 
 
@@ -94,7 +95,7 @@ def test_the_runs_at_the_cap_have_none(tmp_path: Path) -> None:
     assert day_cap_reached(config_on(store), FakeClock()) == NoRoom(
         "The trial has started 3 runs this UTC day, its cap:"
         " each run would end at once, with no model call.",
-        AFTER_MIDNIGHT,
+        after_midnight("UTC"),
     )
 
 
@@ -175,10 +176,25 @@ def test_a_session_does_nothing_on_a_day_with_no_room(
     assert trial_main.main(arguments) == 1
     printed = capsys.readouterr().out
     assert "FAIL  daily cap: The trial has spent $1.00 this UTC day" in printed
-    assert f"To fix: {AFTER_MIDNIGHT}" in printed
+    assert f"To fix: {after_midnight('UTC')}" in printed
     # No report, jobs file or anything else beside the store's own files.
     assert {path.name for path in store.iterdir()} <= {
         STATE_FILE,
         f"{STATE_FILE}-wal",
         f"{STATE_FILE}-shm",
     }
+
+
+def test_a_day_that_turns_at_your_midnight_counts_from_it(tmp_path: Path) -> None:
+    # The clock reads 07:35 UTC on 26 November, 23:35 on the 25th in Los
+    # Angeles, so the spend of an hour before midnight UTC is that day's.
+    store = saved(tmp_path / "store", reply(YESTERDAY, 1_000_000))
+    (store / OWNER_FILE).write_text(
+        'v = 2\nzone = "America/Los_Angeles"\nday_follows_zone = true\n'
+    )
+    assert day_cap_reached(config_on(store), FakeClock()) == NoRoom(
+        "The trial has spent $1.00 this day in America/Los_Angeles, and its cap"
+        " is $1.00: each run would end at once, with no model call.",
+        "start the session after midnight, America/Los_Angeles time, when the"
+        " day starts again.",
+    )
