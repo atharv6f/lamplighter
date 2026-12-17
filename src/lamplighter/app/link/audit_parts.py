@@ -7,17 +7,6 @@ from lamplighter.ports import EffectLedger, EventLog, ExperimentLedger, IdSource
 
 
 @dataclass(frozen=True)
-class AuditBook:
-    """The book of experiments the labels are kept in, which `app/main.py` opens.
-
-    It is a file of the bench's, beside the store, so no store the link
-    holds has it.
-    """
-
-    ledger: ExperimentLedger
-
-
-@dataclass(frozen=True)
 class AuditParts:
     """What the sample is read from: the labels, the log, and the store's folder.
 

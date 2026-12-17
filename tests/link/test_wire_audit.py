@@ -11,7 +11,8 @@ from lamplighter.adapters.in_memory import (
     InMemoryLedger,
 )
 from lamplighter.app.link import OwnParts
-from lamplighter.app.link.audit_parts import AuditBook, AuditParts, LabelGiving
+from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
+from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.own_parts import wired
 from lamplighter.app.link.wire_audit import wire_audit, wire_label_giving
 from lamplighter.app.link.wiring import WIRES
@@ -21,7 +22,7 @@ from tests.link.test_wire_jobs import sources_on
 
 
 def test_the_reader_reads_labels_from_the_book_and_gives_none() -> None:
-    book = AuditBook(InMemoryLedger())
+    book = BenchBook(InMemoryLedger())
     folder = Path("/made-up/store")
     sources = dataclasses.replace(
         sources_on(folder, InMemoryJobLedger(), None), built=OwnParts((book,))

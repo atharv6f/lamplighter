@@ -247,7 +247,7 @@ from lamplighter.app.link import (
     WireSources,
     wired,
 )
-from lamplighter.app.link.audit_parts import AuditBook
+from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
@@ -1253,7 +1253,7 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    book = _audit_book()
+    book = _bench_book()
     if isinstance(book, Failure):
         return _failed(book)
     wiring = LinkWiring(settings, WIRES, built=OwnParts((book,)))
@@ -3153,7 +3153,7 @@ def _audit(args: argparse.Namespace) -> int:
     return _label(load_config(args.config), ledger)
 
 
-def _audit_book() -> AuditBook | Failure:
+def _bench_book() -> BenchBook | Failure:
     # The bench's book, which the audit's labels are kept in, for the
     # owner link. The settings loaded once already, as a config's load
     # reads them to keep the bench's folder out of a tool's reach, so a
@@ -3172,7 +3172,7 @@ def _audit_book() -> AuditBook | Failure:
             message=f"The bench's folder {folder} could not be made: {error.strerror}.",
             source="audit",
         )
-    return AuditBook(FileLedger(folder / "ledger.jsonl"))
+    return BenchBook(FileLedger(folder / "ledger.jsonl"))
 
 
 def _label(config: Config, ledger: FileLedger) -> int:
@@ -3251,7 +3251,7 @@ async def _read_until_closed(
         trace_setting=config.traces.phoenix_url,
         versions=functools.partial(versions_shown, settings, rollout),
     )
-    book = _audit_book()
+    book = _bench_book()
     if isinstance(book, Failure):
         sys.stdout.write(failed(STORE_UNREADABLE, book.message))
         return 1
