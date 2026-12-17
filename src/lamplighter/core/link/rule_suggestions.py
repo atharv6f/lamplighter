@@ -12,8 +12,8 @@ import re
 from collections.abc import Sequence
 
 from lamplighter.core.link.past_questions import PastQuestion
-from lamplighter.core.link.rule_trial import asked_by_the_table
-from lamplighter.core.policy import Rule, table_decision
+from lamplighter.core.link.rule_trial import asked_by_the_table, lets_through
+from lamplighter.core.policy import Rule
 from lamplighter.core.shell_words import shell_words
 
 # How many yeses, with no no, make a call worth a rule.
@@ -33,7 +33,8 @@ def suggested_rules(
     """Give a rule for each call you said yes to often enough, and never no.
 
     `questions` are newest first, and so are the offers. A call the table
-    allows already is not offered.
+    allows already, or that a stricter rule of it asks, is not offered,
+    nor one asked after the session read outside text.
     """
     yeses: dict[_Call, int] = {}
     refused: set[_Call] = set()
@@ -41,6 +42,10 @@ def suggested_rules(
     for question in questions:
         call = _call(question)
         if call is None or not asked_by_the_table(question):
+            continue
+        if question.after_outside_text:
+            # Outside text may have chosen the call, so your yes to it is
+            # no reason to allow it without asking.
             continue
         newest.setdefault(call, question)
         if question.answer == "no":
@@ -52,12 +57,14 @@ def suggested_rules(
     for call, question in newest.items():
         if call in refused or yeses.get(call, 0) < YESES_FOR_A_RULE:
             continue
-        now = table_decision(question.tool, question.action_class, question.args, table)
-        if now.decision == "allow":
-            continue
         rule_id = _free_id(call, taken)
+        offer = Rule(rule_id, "allow", tool=call[0], command=call[1])
+        # An offer must change the answer: not where the table allows the
+        # call already, nor where a stricter rule of it still asks.
+        if not lets_through(question, table, offer):
+            continue
         taken.add(rule_id)
-        offers.append(Rule(rule_id, "allow", tool=call[0], command=call[1]))
+        offers.append(offer)
     return tuple(offers)
 
 
