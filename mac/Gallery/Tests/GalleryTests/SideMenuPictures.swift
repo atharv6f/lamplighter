@@ -1,6 +1,7 @@
 // Pictures of the two side menus: the main one with a chat open inside a
 // folder, the same while the service is not running, the first one before
-// any chat, and the settings' menu. Every word is made up.
+// any chat, one naming a new folder, and the settings' menu. Every word is
+// made up.
 
 import Design
 import SwiftUI
@@ -44,6 +45,31 @@ import Testing
     }
     .frame(width: 260, height: 520)
     expectPicture(of: view, named: "Side menu, first", in: "blocks")
+}
+
+@Test @MainActor func theSideMenuNamingAFolder() {
+    let view = SideMenu {
+        SideBrand(
+            "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, tone: .quiet, isHere: false
+        ) {}
+    } top: {
+        SideItem("New chat", icon: .plus, isHere: false) {}
+    } places: {
+        SideItem("Activity", icon: .activity, isHere: false) {}
+    } chats: {
+        SideHeading("Chats") {
+            IconButton(.folderPlus, "New folder", size: .small) {}
+        }
+        NamingField(
+            .constant("Trips"), icon: .folder, label: "Name of the new folder",
+            hint: "Return to save. Esc to cancel.", onSave: {}, onCancel: {})
+        SideItem("Larkspur", icon: .folder, level: .chat, isHere: false) {}
+        SideItem("Invoices for 2026", level: .chat, isHere: false) {}
+    } foot: {
+        SideItem("Settings", icon: .sliders, isHere: false) {}
+    }
+    .frame(width: 260, height: 480)
+    expectPicture(of: view, named: "Side menu, naming a folder", in: "blocks")
 }
 
 @Test @MainActor func theSettingsMenu() {

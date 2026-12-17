@@ -4,8 +4,10 @@ The text and the record are made from one gathering of facts, so the
 terminal's status line and the app's status page never disagree.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
+from lamplighter.core.day_tally import next_midnight
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.status_text import (
     Asking,
@@ -71,13 +73,12 @@ def _safe_mode(facts: StatusFacts) -> records.SafeModeFacts | None:
 
 
 def _today(facts: StatusFacts) -> records.DayUse:
-    # The caps count by the UTC day, so the count starts again at the next
-    # midnight UTC. The day is the one counted, not today's by `now`.
+    # The count starts again at the next midnight of the zone that turns
+    # the day. The day is the one counted, not today's by `now`.
     day = facts.counted_day
-    midnight = datetime.fromisoformat(f"{day}T00:00:00+00:00") + timedelta(days=1)
     return records.DayUse(
         day=day,
-        resets_at=utc_text(midnight),
+        resets_at=next_midnight(day, ZoneInfo(facts.counted_zone)),
         spent=facts.spent_micro_dollars,
         cap=facts.cap_micro_dollars,
         unpriced_calls=facts.unpriced_calls,

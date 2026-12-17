@@ -1,7 +1,7 @@
-// Which ground a block stands on. Most of the app is on the page's white; the
-// menu bar's panel is on the dark ground, and the canvas draws its chat parts
-// there in the night colours. The panel sets this once, and every block in it
-// reads it, so no block takes a switch for it.
+// Which ground a block stands on. The app is on the page's white, the menu
+// bar's panel included; a private chat is on the dark ground, and the canvas
+// draws its chat parts there in the night colours. The page sets this once,
+// and every block in it reads it, so no block takes a switch for it.
 
 import SwiftUI
 
@@ -9,7 +9,7 @@ import SwiftUI
 public enum Ground: Sendable {
     /// The page's white.
     case day
-    /// The dark ground of the menu bar's panel.
+    /// The dark ground of a private chat.
     case night
 }
 

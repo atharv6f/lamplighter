@@ -59,7 +59,7 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     let transport = PipeTransport(listeningOn: [socket])
     let client: LinkClient
     let notifier = NotificationList()
-    let settings = SettingsTable()
+    let switches = AppSwitches(settings: SettingsTable())
     let alerting: Alerting
     let openedPlaces: OpenedPlaces
     var opened: [Route] { openedPlaces.routes }
@@ -70,11 +70,11 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
             store: store, transport: transport,
             clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
             log: LogList(), role: .service, appVersion: "0.0.1")
-        settings.set(.notifyMe, to: switchedOn)
+        switches.set(.notifyMe, to: switchedOn)
         let opened = OpenedPlaces()
         self.openedPlaces = opened
         alerting = Alerting(
-            store: store, notifier: notifier, settings: settings, ids: CountingIds(),
+            store: store, notifier: notifier, switches: switches, ids: CountingIds(),
             open: { opened.routes.append($0) })
         let alerting = alerting
         running = Task { await alerting.run() }
@@ -165,13 +165,13 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     await rig.write(message("watch.changes", asked(11, "q1")), to: farEnd)
     #expect(await rig.shownNow().isEmpty)
     #expect(await rig.alerting.turnOn() == .allowed)
-    #expect(rig.settings.value(of: .notifyMe))
+    #expect(rig.switches.value(of: .notifyMe))
     // What came while it was off raises nothing once it is on.
     await rig.write(message("watch.changes", asked(12, "q2")), to: farEnd)
     #expect(await rig.shown(atLeast: 1).count == 1)
     #expect(await rig.notifier.shown.map(\.token) == ["made-up-id-2"])
     rig.alerting.turnOff()
-    #expect(rig.settings.value(of: .notifyMe) == false)
+    #expect(rig.switches.value(of: .notifyMe) == false)
     await rig.write(message("watch.changes", asked(13, "q3")), to: farEnd)
     #expect(await rig.shownNow().count == 1)
     rig.stop()
@@ -180,10 +180,12 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
 @MainActor @Test func theSwitchStaysOffWhenTheOwnerDoesNotAllowThem() async {
     let notifier = NotificationList(ownerAnswers: .refused)
     let settings = SettingsTable()
+    let switches = AppSwitches(settings: settings)
     let alerting = Alerting(
-        store: Store(), notifier: notifier, settings: settings, ids: CountingIds(),
+        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
         open: { _ in })
     #expect(await alerting.turnOn() == .refused)
+    #expect(switches.value(of: .notifyMe) == false)
     #expect(settings.value(of: .notifyMe) == false)
 }
 
