@@ -227,6 +227,7 @@ from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
@@ -294,6 +295,7 @@ from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
 from lamplighter.app.screen_test import ScreenTestParts
+from lamplighter.app.secret_change import SECRET_NAMES, change_secret
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -352,6 +354,7 @@ from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
     CodingLimits,
+    Held,
     NoCoding,
     ReviewStartParts,
     ScreenSettings,
@@ -428,7 +431,7 @@ _log = logging.getLogger(__name__)
 
 
 def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
-    """Build a client for each model entry of the settings, by its name.
+    """Build a client for each model entry of the settings, by its name, with `key`.
 
     The Anthropic models share one HTTP client, which reads no proxy, no
     `.netrc` and no key-log setting from the environment. With no key they
@@ -436,13 +439,26 @@ def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
     on this Mac builds its own client, which reads no proxy either, and is
     also its health check.
     """
+    return models_with_held_key(config, Held(key), clock)
+
+
+def models_with_held_key(
+    config: Config, key: Held[Secret | None], clock: Clock
+) -> ModelSet:
+    """Build the models as `build_models` does, each reading the held key per call.
+
+    A new key put in `key` is used by the next request. The Anthropic
+    models are left out when `key` holds none as they are built.
+    """
     http = httpx.AsyncClient(trust_env=False)
     clients: dict[str, ModelClient] = {}
     local: dict[str, OpenAIChatModel] = {}
     for entry in config.models:
         if entry.local is None:
-            if key is not None:
-                clients[entry.name] = AnthropicModel(entry.profile, key, http, clock)
+            if key.get() is not None:
+                clients[entry.name] = AnthropicModel(
+                    entry.profile, key.get, http, clock
+                )
             continue
         server = entry.local
         local[entry.name] = OpenAIChatModel(
@@ -679,6 +695,12 @@ def _parser() -> argparse.ArgumentParser:
     reads.add_parser(
         "scan", help="look for the secrets in the log, inbox, ledger, blobs"
     )
+    putting = reads.add_parser(
+        "put", help="save one secret from standard input, for the app"
+    )
+    putting.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
+    removing = reads.add_parser("remove", help="delete one secret, for the app")
+    removing.add_argument("name", help=f"one of {', '.join(SECRET_NAMES)}")
     add_memory_parts(
         commands.add_parser("memory", help="look at and look after what is kept")
     )
@@ -1408,6 +1430,7 @@ def service_parts(
     `secrets`. `readers` builds each config's reader tools, and gives
     None for a config with no browser.
     """
+    held = HeldSecrets(Held(key), Held(token), Held(ping_url))
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -1454,7 +1477,8 @@ def service_parts(
     revision = code_revision(REPO_ROOT)
     skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
-        models=lambda each: build_models(each, key, clock),
+        # Each request reads the key as it is then: a new one is used at once.
+        models=lambda each: models_with_held_key(each, held.key, clock),
         tooling=lambda each, blobs: connectors.joined(
             each, builtin_tooling(each, clock, system_web(), work)(blobs)
         ),
@@ -1468,10 +1492,12 @@ def service_parts(
         clock=clock,
         ids=ids,
         open_stores=open_stores,
-        telegram_token=token,
+        held=held,
+        secrets=secrets,
+        redaction=redaction,
         telegram=telegram,
         terminals=terminals,
-        ping=_ping(ping_url),
+        ping=_ping(held.ping_url),
         phoenix=_phoenix(config),
         sink=trace_sinks(config, clock),
         restart_viewer=viewer_restart(config),
@@ -1488,7 +1514,10 @@ def service_parts(
     )
 
 
-def _ping(url: Secret | None) -> HeartbeatPing | None:
+def _ping(held: Held[Secret | None]) -> HeartbeatPing | None:
+    # The ping is on when the Keychain had a URL at the start. It reads the
+    # URL held at each ping, so a new one is used at once.
+    url = held.get()
     if url is None:
         return None
     if not has_ping_form(url):
@@ -1496,7 +1525,7 @@ def _ping(url: Secret | None) -> HeartbeatPing | None:
             "The heartbeat ping is off: its URL in the Keychain has the wrong form."
         )
         return None
-    return HeartbeatPing(url)
+    return HeartbeatPing(held.get)
 
 
 def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
@@ -1544,6 +1573,10 @@ def _keyed(
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
+    if args.action in ("put", "remove"):
+        # No key is read: the key itself may be the secret being put.
+        streams = (sys.stdin.buffer, sys.stdout, sys.stderr)
+        return change_secret(args.action, args.name, store, *streams)
     return _secrets(args.action, config, store, key_in_shell)
 
 
