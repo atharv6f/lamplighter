@@ -25,6 +25,7 @@ from lamplighter.adapters.sqlite import (
     SqliteFolderStore,
     SqliteInbox,
     SqliteOutbox,
+    export_folder_name,
 )
 from lamplighter.app.link import ACTS, ActRunner, LinkContext, RunnerParts, SignalHub
 from lamplighter.app.link.folders import FolderParts
@@ -412,7 +413,7 @@ def test_an_export_is_written_in_its_own_folder_and_measured(
     to = tmp_path / "exports"
     to.mkdir()
     answer = _exported(bench.export(CHAT, to, request_id="req-export-1"))
-    folder = to / "sess-cha-req-expo"
+    folder = to / export_folder_name(CHAT, "req-export-1")
     assert answer["path"] == str(folder)
     assert answer["events"] == 2
     assert answer["at_pos"] == run(bench.log.head())
@@ -437,7 +438,7 @@ def test_an_export_cut_off_part_way_is_written_again(
 ) -> None:
     # A kill left the folder without its list of contents.
     bench.started(CHAT)
-    cut = tmp_path / "sess-cha-req-cut0"
+    cut = tmp_path / export_folder_name(CHAT, "req-cut0")
     cut.mkdir()
     (cut / "events.jsonl").write_text("half a line")
     answer = _exported(bench.export(CHAT, tmp_path, request_id="req-cut0"))
@@ -536,7 +537,7 @@ def test_a_delete_exports_then_removes_every_row_and_says_so(
     bench.save(CHAT, "note", {"text": "made up"})
     assert bench.rename(CHAT, "Porto trip") is not None
     answer = _exported(bench.delete(CHAT, tmp_path, request_id="req-delete-1"))
-    folder = tmp_path / "sess-cha-req-dele"
+    folder = tmp_path / export_folder_name(CHAT, "req-delete-1")
     assert answer["path"] == str(folder)
     assert answer["events"] == 2
     assert answer["at_pos"] == run(bench.log.head())

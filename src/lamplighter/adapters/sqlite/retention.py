@@ -274,10 +274,15 @@ async def export_session(
 def export_folder_name(session_id: str, request_id: str) -> str:
     """Name the folder of an export a request asked for.
 
-    The first 8 characters of the session's id and of the request's, so a
-    request tried again names the same folder.
+    The first 8 characters of the session's id, then 16 of the request
+    id's hash, so a request tried again names the same folder. Not the
+    request id's own start: the client makes the id, and two ids that
+    begin alike, such as `delete-chat-1` and `delete-chat-2`, would name
+    one folder, so the second request would find the first's export and
+    take it as its own. A hash also keeps a `/` or `..` in the id from
+    naming a folder elsewhere.
     """
-    return f"{session_id[:8]}-{request_id[:8]}"
+    return f"{session_id[:8]}-{_sha256(request_id)[:16]}"
 
 
 async def export_for_request(
