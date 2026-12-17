@@ -119,7 +119,7 @@ async def a_few_ticks(made: Served) -> int:
 
 def test_with_no_phone_no_wait_starts_until_the_mac_shows_it(short_tmp: Path) -> None:
     made = served(short_tmp)
-    made.parts = dataclasses.replace(made.parts, telegram_token=None)
+    made.parts.held.bot_token.put(None)
     waiting(made)
     assert asyncio.run(a_few_ticks(made)) == 0
     assert notice_rows(made) == []
