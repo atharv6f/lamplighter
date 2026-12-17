@@ -1,16 +1,19 @@
-"""How many runs moved up to a paid model, for the models page."""
+"""Which runs moved up to a paid model, and why, for the models and usage pages."""
 
+from collections import Counter
 from collections.abc import Iterable
 
-from lamplighter.core.run_summary import moved_up_to
+from lamplighter.core.run_summary import moves_up
 from lamplighter.ports import RUN_STARTED, Event
 
 
-def runs_moved_up(events: Iterable[Event], since: str, paid: frozenset[str]) -> int:
+def moves_up_by_reason(
+    events: Iterable[Event], since: str, paid: frozenset[str]
+) -> Counter[str]:
     """Count the runs started at `since` or after that moved up to a model in `paid`.
 
-    A run counts once it moved up its ladder on a signal to a paid model and
-    asked it, as the run's summary reads a move: also when it moved up
+    Each run counts once, under the signal of its first move to a paid
+    model, as the run's summary reads a move: also when it moved up
     between models on this Mac first. `since` is a saved time's text.
     """
     by_run: dict[str, list[Event]] = {}
@@ -21,6 +24,16 @@ def runs_moved_up(events: Iterable[Event], since: str, paid: frozenset[str]) -> 
         if event.type == RUN_STARTED and event.at >= since:
             started.append(event.run_id)
         by_run.setdefault(event.run_id, []).append(event)
-    return sum(
-        any(model in paid for model in moved_up_to(by_run[run])) for run in started
-    )
+    counted: Counter[str] = Counter()
+    for run in started:
+        first = next(
+            (move for move in moves_up(by_run[run]) if move.model in paid), None
+        )
+        if first is not None:
+            counted[first.reason] += 1
+    return counted
+
+
+def runs_moved_up(events: Iterable[Event], since: str, paid: frozenset[str]) -> int:
+    """Count the runs started at `since` or after that moved up to a model in `paid`."""
+    return sum(moves_up_by_reason(events, since, paid).values())

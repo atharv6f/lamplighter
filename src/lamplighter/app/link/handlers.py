@@ -18,6 +18,7 @@ from lamplighter.app.link import (
     rules,
     settings,
     skills,
+    usage,
 )
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import AttentionSource, MarkOf, ReadHandler
@@ -34,6 +35,7 @@ READS: Mapping[str, ReadHandler] = {
     **rules.READS,
     **settings.READS,
     **skills.READS,
+    **usage.READS,
 }
 
 ACTS: Mapping[str, ActRow] = {
@@ -45,6 +47,7 @@ ACTS: Mapping[str, ActRow] = {
     **rules.ACTS,
     **settings.ACTS,
     **skills.ACTS,
+    **usage.ACTS,
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {

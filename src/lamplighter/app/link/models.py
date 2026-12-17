@@ -30,6 +30,7 @@ from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.draft_act import DraftChange, draft_plan
+from lamplighter.app.link.recent_sessions import sessions_since
 from lamplighter.app.link.settings_edit import Edit, settings_edit
 from lamplighter.app.link.wire_models import ModelsParts
 from lamplighter.app.model_settings import ModelEntry, read_model_behaviour
@@ -193,19 +194,10 @@ def _live(
 
 
 async def _moved_up(log: EventLog, since: str, paid: frozenset[str]) -> int | Failure:
-    # Only sessions with an event since then can hold a run started since.
-    sessions = await log.sessions(None)
+    sessions = await sessions_since(log, since)
     if isinstance(sessions, Failure):
         return sessions
-    count = 0
-    for info in sessions:
-        if info.last_at < since:
-            continue
-        events = await log.read(info.session_id, 0)
-        if isinstance(events, Failure):
-            return events
-        count += runs_moved_up(events, since, paid)
-    return count
+    return sum(runs_moved_up(events, since, paid) for events in sessions)
 
 
 def _refused_choice(

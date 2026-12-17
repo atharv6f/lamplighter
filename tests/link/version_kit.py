@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import (
@@ -27,9 +28,12 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link.wire_models import ModelsParts
+from lamplighter.app.link.wire_usage import UsageParts
+from lamplighter.core import DailyCaps, Held, NoCoding, day_caps
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import (
     Event,
+    EventLog,
     Failure,
     JsonObject,
     NewEvent,
@@ -49,6 +53,7 @@ from lamplighter.ports.owner_records import (
     SkillRemoveParams,
     SkillSaveParams,
     Status,
+    UsageSetCapsParams,
 )
 from tests.config_kit import settings_file
 from tests.fake_clock import FakeClock
@@ -62,6 +67,10 @@ from tests.settings_text import GOOD
 from tests.sqlite.helpers import opened
 
 REVISION = "b" * 40
+# The types of event that carry their own id when saved.
+_OWN_IDS = frozenset(
+    {"user_message", "approval_answered", "answer_not_taken", "wake_checked"}
+)
 LIMIT = 200_000
 CLIENT = "Made-up Mac app"
 # The params of each act a test runs, by its call.
@@ -74,6 +83,7 @@ PARAMS: dict[str, Any] = {
     "skill.go_back": SkillGoBackParams,
     "skill.remove": SkillRemoveParams,
     "model.choose": ModelChooseParams,
+    "usage.set_caps": UsageSetCapsParams,
 }
 
 
@@ -95,6 +105,23 @@ def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
 def models_running(has_key: bool = True) -> ModelsParts:
     """Give a running service's models' parts: no check, none down, the key read."""
     return ModelsParts(health={}, down=lambda: {}, has_key=has_key)
+
+
+def usage_parts(log: EventLog, stores: VersionStores) -> UsageParts:
+    """Give the usage parts over `log`: the settings' caps, UTC's days, no coding."""
+    caps = Held(day_caps(3.0, 100))
+    zone = ZoneInfo("UTC")
+    return UsageParts(
+        tally=DailyCaps(log, stores.clock, caps, lambda: zone),
+        caps=caps,
+        day_zone=lambda: zone,
+        coding=lambda: NoCoding("Coding sessions are not set up."),
+    )
+
+
+def usage_on(loop: Loop) -> UsageParts:
+    """Give the usage parts for the tests' link, over its log."""
+    return usage_parts(loop.log, version_on(loop))
 
 
 def models_on(loop: Loop) -> ModelsParts:
@@ -168,8 +195,8 @@ class VersionLink:
                 at=event.at,
                 run_id=event.run_id,
                 cause=event.cause,
-                # Only a few types carry their own id, each a hash.
-                event_id=event.event_id if len(event.event_id) == 64 else None,
+                # Only a few types carry their own id; the log makes the rest.
+                event_id=event.event_id if event.type in _OWN_IDS else None,
             )
             found = asyncio.run(log.append(event.session_id, [new], event.seq - 1))
             assert not isinstance(found, Failure), found
@@ -200,7 +227,7 @@ def version_link(
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
         operations=no_long_work(hub),
-        own=OwnParts([stores, models or models_running()]),
+        own=OwnParts([stores, models or models_running(), usage_parts(log, stores)]),
     )
     parts = RunnerParts(
         acts=SqliteActStore(opened(folder / acts), clock, LIMIT),

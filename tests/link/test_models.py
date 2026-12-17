@@ -17,7 +17,7 @@ from lamplighter.app.link.models import (
     models_mark,
 )
 from lamplighter.app.link.wire_models import ModelsParts
-from lamplighter.ports import Event, Failure
+from lamplighter.ports import Failure
 from lamplighter.ports.owner_records import (
     ModelChooseParams,
     ModelListParams,
@@ -64,16 +64,6 @@ class Answers:
 
 
 GONE = Failure(kind="unavailable", effect="none", message="Refused.", source="local")
-
-
-def own_ids_only(events: list[Event]) -> list[Event]:
-    # Only your message carries its own id; the log makes the rest.
-    return [
-        event
-        if event.type == "user_message"
-        else dataclasses.replace(event, event_id="")
-        for event in events
-    ]
 
 
 def link_on(
@@ -160,7 +150,7 @@ def test_runs_that_moved_up_in_the_last_week_are_counted(tmp_path: Path) -> None
     # A week and a moment before the link's clock.
     week_ago = "2026-11-19T07:35:12.344Z"
     old_events = [dataclasses.replace(e, at=week_ago) for e in old.events]
-    link.saved(own_ids_only([*recent.events, *old_events]))
+    link.saved([*recent.events, *old_events])
     assert listed(link).moved_up == 2
 
 

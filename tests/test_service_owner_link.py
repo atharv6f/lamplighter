@@ -31,6 +31,7 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
+from lamplighter.core import DayCaps
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
     ActChange,
@@ -653,6 +654,10 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert running.parts is parts
     assert running.safe is False
     assert running.opened.stores.log is sources.stores.log
+    # A cap put in the holder is the one the day's tally counts against.
+    running.day_caps.put(DayCaps(7_000_000, 9))
+    assert running.caps.caps == (7_000_000, 9)
+    assert running.day_zone().key == "UTC"
     [context] = contexts
     assert context.own.get(_MadeUpParts).service is running
 

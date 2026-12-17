@@ -110,6 +110,7 @@ from lamplighter.core import (
     CopyDeps,
     CopyParts,
     DailyCaps,
+    DayCaps,
     Deps,
     Held,
     JobSessions,
@@ -308,7 +309,9 @@ class RunningService:
     `parts` and `opened` are what the service was built from and the
     stores it opened. `settings` holds your own settings as they are now.
     `teller` tells you a notice. `safe` says whether the service runs in
-    safe mode, where nothing runs. `caps` is the day's caps and use.
+    safe mode, where nothing runs. `caps` is the day's caps and use,
+    `day_caps` holds the caps it reads, and `day_zone` gives the zone
+    whose midnight starts the day now.
     `running` marks each session a run holds now, and `questions` each
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
@@ -330,6 +333,8 @@ class RunningService:
     teller: Teller
     safe: bool
     caps: DailyCaps
+    day_caps: Held[DayCaps]
+    day_zone: Callable[[], ZoneInfo]
     running: RunningSessions
     questions: OpenQuestions
     sender: Sender
@@ -714,6 +719,8 @@ class _Service:
             teller=self._teller,
             safe=safe,
             caps=self._caps,
+            day_caps=self._day_caps,
+            day_zone=self._day_zone,
             running=self._running,
             questions=self._questions,
             sender=self._sender,
