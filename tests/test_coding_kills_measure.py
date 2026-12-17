@@ -40,6 +40,7 @@ from lamplighter.ports import (
 from scripts.measure import coding_kills
 from scripts.measure.coding_kills import (
     DATA_FILES,
+    EXPORT,
     KILLED,
     LEFT,
     PASSED,
@@ -48,11 +49,14 @@ from scripts.measure.coding_kills import (
     Point,
     Service,
     Sessions,
+    a_save_due,
     being_made,
+    carried_to_review,
     ended,
     exported,
+    joined_kills,
     judged_kills,
-    killed_at,
+    kills_while,
     local_only,
     open_calls,
     question,
@@ -206,6 +210,26 @@ def test_a_save_is_due_after_a_reply_calling_the_tests_and_before_its_save() -> 
     assert not save_due([])
 
 
+def test_a_save_is_due_before_a_review_too() -> None:
+    asks = reply(1, ("call-1", "review_change"))
+    assert save_due([asks])
+    assert not save_due([asks, event(2, WORKSPACE_SAVED, {})])
+    assert not save_due([reply(1, ("call-1", "write_file"))])
+
+
+def test_only_a_root_session_is_due_a_save() -> None:
+    asks = reply(2, ("call-1", "run_tests"))
+    assert a_save_due({"code": (ROOT, asks)})
+    # A child has no copy: a call it names is never saved for.
+    assert not a_save_due({"child": (child_of("review"), asks)})
+
+
+def test_a_saving_call_answered_with_no_intent_has_no_save_due() -> None:
+    # As a call with bad arguments is answered, never run.
+    asks = reply(1, ("call-1", "review_change"))
+    assert not save_due([asks, result(2, "call-1")])
+
+
 def test_a_save_waits_for_the_calls_before_it_in_the_reply() -> None:
     asks = reply(1, ("call-1", "write_file"), ("call-2", "run_tests"))
     writing = [asks, intent(2, "write_file")]
@@ -237,9 +261,19 @@ def test_an_exported_tree_is_seen_once_it_holds_a_file(tmp_path: Path) -> None:
     tree = tmp_path / "checks" / "made-up" / "tree"
     assert not exported(tmp_path)
     tree.mkdir(parents=True)
+    (tmp_path / "walls").mkdir()
+    (tmp_path / "walls" / "made-up").touch()
     assert not exported(tmp_path)
     (tree / "shop.py").write_text("")
     assert exported(tmp_path)
+
+
+def test_a_cache_fill_s_export_is_not_a_tests_run(tmp_path: Path) -> None:
+    # A fill exports into checks too, but outside a wall, with no marker.
+    tree = tmp_path / "checks" / "fill-shop" / "tree"
+    tree.mkdir(parents=True)
+    (tree / "shop.py").write_text("")
+    assert not exported(tmp_path)
 
 
 def test_a_question_is_found_by_its_summary() -> None:
@@ -355,7 +389,7 @@ def test_a_point_the_work_passed_is_not_killed(tmp_path: Path) -> None:
     service = Service(own_in(tmp_path), sleeper())
     try:
         point = Point("made-up point", lambda _: False, lambda _: False)
-        assert killed_at(service, point, lambda _: True) == PASSED
+        assert kills_while(service, [point], lambda _: True) == ({}, [point])
         assert service.process.poll() is None
     finally:
         service.process.kill()
@@ -399,7 +433,8 @@ def test_a_seen_point_is_killed_and_the_service_started_again(
 
     try:
         point = Point("made-up point", lambda _: True, still)
-        assert killed_at(service, point, lambda _: False) == outcome
+        went = kills_while(service, [point], lambda _: False)
+        assert went == ({"made-up point": outcome}, [])
         # Looked at again only once the old service was gone.
         assert seen_after == [-9]
         assert service.process is started[0]
@@ -410,6 +445,66 @@ def test_a_seen_point_is_killed_and_the_service_started_again(
         for process in (first, *started):
             process.kill()
             process.wait()
+
+
+def test_every_point_is_watched_at_once_and_killed_in_the_order_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    own = own_in(tmp_path)
+    socket = own.store / SOCKET_FILE
+    socket.touch()
+    started: list[subprocess.Popen[bytes]] = []
+
+    def start(given: Own) -> subprocess.Popen[bytes]:
+        # Each new service binds a socket file of its own at once.
+        socket.unlink()
+        socket.touch()
+        later = time.time_ns() + (len(started) + 1) * 1_000_000_000
+        os.utime(socket, ns=(later, later))
+        started.append(sleeper())
+        return started[-1]
+
+    monkeypatch.setattr(coding_kills, "start_service", start)
+    service = Service(own, sleeper())
+    first = service.process
+    # The later point comes first; the earlier one only after that kill.
+    early = Point("early", lambda _: len(started) == 1, lambda _: True)
+    late = Point("late", lambda _: not started, lambda _: True)
+    never = Point("never", lambda _: False, lambda _: True)
+    try:
+        went, unseen = kills_while(
+            service, [early, late, never], lambda _: len(started) == 2
+        )
+        assert list(went.items()) == [("late", KILLED), ("early", KILLED)]
+        assert unseen == [never]
+    finally:
+        for process in (first, *started):
+            process.kill()
+            process.wait()
+
+
+def test_only_the_export_is_carried_to_the_review() -> None:
+    def point(name: str) -> Point:
+        return Point(name, lambda _: False, lambda _: False)
+
+    save, export, child = point("save"), point(EXPORT), point("child")
+    assert carried_to_review([save, export, child]) == [export]
+
+
+def test_a_point_the_chat_missed_may_be_killed_in_the_review() -> None:
+    def point(name: str) -> Point:
+        return Point(name, lambda _: False, lambda _: False)
+
+    coding = {"create": KILLED}
+    review = {"review preparation": KILLED, EXPORT: LEFT}
+    unseen = [point("save"), point(EXPORT), point("child")]
+    assert joined_kills(coding, review, unseen) == {
+        "create": KILLED,
+        "review preparation": KILLED,
+        EXPORT: LEFT,
+        "save": PASSED,
+        "child": PASSED,
+    }
 
 
 PRINTS = {"/made/up": "0123456789abcdef"}

@@ -31,6 +31,7 @@ FIXED_PROGRAMS = {
     "app/screen_env.py": {"uv"},
     "app/screen_python.py": {"/usr/bin/env"},
     "app/screen_server.py": {"/bin/sh"},
+    "app/trace_viewer.py": {"/bin/sh"},
 }
 # Files that start only the program a setting names, such as `[browser]
 # docker`, which the person writes and no model can. Each start there must
@@ -91,10 +92,12 @@ def sources() -> dict[str, ast.AST]:
 
 
 def programs_started(tree: ast.AST) -> list[str | None]:
-    """Give the program of each `subprocess.run` or `Popen`, by its first word.
+    """Give the program of each `subprocess.run`, `Popen` or `os.exec` call.
 
-    A first word that is not written in the code, such as a variable, is
-    None, and so is a start of any other kind.
+    The first two name it by the first word of their list, and an
+    `os.exec` call by its first argument. A program that is not written in
+    the code, such as a variable, is None, and so is a start of any other
+    kind.
     """
     found: list[str | None] = []
     for node in ast.walk(tree):
@@ -105,16 +108,28 @@ def programs_started(tree: ast.AST) -> list[str | None]:
             ("os.exec", "os.spawn")
         )
         if name.startswith(("subprocess.", "asyncio.create_subprocess")) or starts_os:
-            found.append(_first_word(node) if name in NAMED_STARTS else None)
+            found.append(_program(node, name))
     return found
+
+
+def _program(call: ast.Call, name: str) -> str | None:
+    if name in NAMED_STARTS:
+        return _first_word(call)
+    if name.startswith("os.exec") and call.args:
+        return _written(call.args[0])
+    return None
 
 
 def _first_word(call: ast.Call) -> str | None:
     if not call.args or not isinstance(call.args[0], ast.List | ast.Tuple):
         return None
     first = call.args[0].elts[0] if call.args[0].elts else None
-    if isinstance(first, ast.Constant) and isinstance(first.value, str):
-        return first.value
+    return None if first is None else _written(first)
+
+
+def _written(word: ast.expr) -> str | None:
+    if isinstance(word, ast.Constant) and isinstance(word.value, str):
+        return word.value
     return None
 
 
@@ -192,5 +207,16 @@ def test_the_checks_see_an_import_and_a_call_written_each_way() -> None:
         "subprocess.call(['git'])\n"
         "os.system('git')\n"
         "os.path.realpath('git')\n"
+        "os.execv('/bin/sh', ['/bin/sh'])\n"
+        "os.execv(program, [program])\n"
     )
-    assert programs_started(starts) == ["git", None, "git", None, None, None]
+    assert programs_started(starts) == [
+        "git",
+        None,
+        "git",
+        None,
+        None,
+        None,
+        "/bin/sh",
+        None,
+    ]
