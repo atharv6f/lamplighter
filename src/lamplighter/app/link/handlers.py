@@ -14,6 +14,7 @@ from lamplighter.app.link import (
     modes,
     notices,
     operations,
+    rules,
     settings,
 )
 from lamplighter.app.link.act_runner import ActRow
@@ -27,6 +28,7 @@ READS: Mapping[str, ReadHandler] = {
     **link.READS,
     **notices.READS,
     **operations.READS,
+    **rules.READS,
     **settings.READS,
 }
 
@@ -35,6 +37,7 @@ ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
     **modes.ACTS,
     **operations.ACTS,
+    **rules.ACTS,
     **settings.ACTS,
 }
 

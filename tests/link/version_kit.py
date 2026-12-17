@@ -2,20 +2,70 @@
 
 import asyncio
 import tempfile
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from lamplighter.adapters import CountingIds
-from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryRolloutLedger,
+)
+from lamplighter.adapters.sqlite import SqliteActStore
 from lamplighter.app.config import read_place
-from lamplighter.app.config_record import refused_config
+from lamplighter.app.config_record import read_draft, refused_config
 from lamplighter.app.draft_in_use import VersionStores
-from lamplighter.ports import Failure, JsonObject, RolloutRow
+from lamplighter.app.link import (
+    ACTS,
+    ActRunner,
+    LinkContext,
+    OwnParts,
+    RunnerParts,
+    SignalHub,
+)
+from lamplighter.core.link import LEVELS, Challenges
+from lamplighter.ports import (
+    Event,
+    Failure,
+    JsonObject,
+    NewEvent,
+    RolloutRow,
+    rollout_state,
+)
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import (
+    ConfigUseDraftParams,
+    Confirm,
+    InstructionsSaveParams,
+    PresenceProof,
+    RulePutParams,
+    RuleRemoveParams,
+    Status,
+)
 from tests.config_kit import settings_file
 from tests.fake_clock import FakeClock
+from tests.link.feeds import quiet_feed
+from tests.link.no_operations import no_long_work
+from tests.link.outbox_parts import outbox_parts
+from tests.link.settings_kit import settings_parts
 from tests.loop_kit import Loop
+from tests.rollout_kit import override
 from tests.settings_text import GOOD
+from tests.sqlite.helpers import opened
 
 REVISION = "b" * 40
+LIMIT = 200_000
+CLIENT = "Made-up Mac app"
+# The params of each act a test runs, by its call.
+PARAMS: dict[str, Any] = {
+    "config.use_draft": ConfigUseDraftParams,
+    "rule.put": RulePutParams,
+    "rule.remove": RuleRemoveParams,
+    "instructions.save": InstructionsSaveParams,
+}
 
 
 def version_stores(folder: Path, text: str = GOOD) -> VersionStores:
@@ -51,3 +101,113 @@ def rows_of(stores: VersionStores) -> list[RolloutRow]:
     found = asyncio.run(stores.rollout.rows())
     assert not isinstance(found, Failure), found
     return list(found)
+
+
+async def _no_status() -> Status | Failure:
+    raise AssertionError("the version in use reads no status")
+
+
+@dataclass
+class VersionLink:
+    """The version's stores, a link context holding them, and the act runner."""
+
+    stores: VersionStores
+    context: LinkContext
+    runner: ActRunner
+    requests: list[int]
+
+    def act(self, call: str, **given: Any) -> object:
+        """Run the act `call` with params `given`, under a new request id."""
+        self.requests[0] += 1
+        params = PARAMS[call](request_id=f"req-{self.requests[0]}", **given)
+        return asyncio.run(self.runner.run(call, params, CLIENT))
+
+    def edit(self, added: str) -> None:
+        """Add to the settings file by hand, as you would."""
+        path = self.stores.settings
+        path.write_text(path.read_text() + added)
+
+    def draft_put_in_use(self) -> str:
+        """Put your draft in use as it is, by an override row, as `config use` does."""
+        draft = read_draft(self.stores.settings)
+        assert not isinstance(draft, str), draft
+        config_id = stored(self.stores, draft.record)
+        row = override(config_id, rollout_state(rows_of(self.stores)).active)
+        refused = asyncio.run(self.stores.rollout.append(row))
+        assert refused is None, refused
+        return config_id
+
+    def saved(self, events: Sequence[Event]) -> None:
+        """Save made-up events to the link's log, each batch of one session."""
+        log = self.context.log
+        for event in events:
+            new = NewEvent(
+                type=event.type,
+                v=event.v,
+                payload=event.payload,
+                at=event.at,
+                run_id=event.run_id,
+                cause=event.cause,
+                # Only a few types carry their own id, each a hash.
+                event_id=event.event_id if len(event.event_id) == 64 else None,
+            )
+            found = asyncio.run(log.append(event.session_id, [new], event.seq - 1))
+            assert not isinstance(found, Failure), found
+
+
+def version_link(
+    folder: Path, acts: str = "acts.db", stores: VersionStores | None = None
+) -> VersionLink:
+    """Give a link on the version's stores in `folder`, or on `stores`."""
+    clock = FakeClock()
+    log = InMemoryEventLog({}, LIMIT)
+    hub = SignalHub()
+    stores = version_stores(folder) if stores is None else stores
+    context = LinkContext(
+        log=log,
+        status=_no_status,
+        inbox=InMemoryInbox(LIMIT),
+        feed=quiet_feed(log),
+        signals=hub,
+        ahead=lambda: {},
+        **vars(outbox_parts(log, clock)),
+        settings=settings_parts(),
+        operations=no_long_work(hub),
+        own=OwnParts([stores]),
+    )
+    parts = RunnerParts(
+        acts=SqliteActStore(opened(folder / acts), clock, LIMIT),
+        challenges=Challenges(clock, CountingIds("ch")),
+        clock=clock,
+        safe=False,
+        reading=lambda: False,
+        saved=lambda: None,
+        lock=asyncio.Lock(),
+        ids=CountingIds("op"),
+    )
+    return VersionLink(stores, context, ActRunner(context, parts, ACTS, LEVELS), [0])
+
+
+def in_use_link(folder: Path) -> VersionLink:
+    """Give a link whose draft is the config in use, as after `config use`."""
+    link = version_link(folder)
+    link.draft_put_in_use()
+    return link
+
+
+def asked(found: object, level: str) -> tuple[Confirm, list[str]]:
+    """Give the yes to the challenge of `level` the act answered, and its lines."""
+    assert isinstance(found, Refusal), found
+    assert found.reason == "confirmation_needed", found
+    challenge = found.challenge
+    assert challenge is not None and challenge.level == level, challenge
+    proof = PresenceProof(by="touch_id") if level == "strong" else None
+    lines = [line.text for line in challenge.statement]
+    return Confirm(challenge=challenge.id, proof=proof), lines
+
+
+def refused(found: object, reason: str) -> Refusal:
+    """Give the refusal, which must be for `reason`."""
+    assert isinstance(found, Refusal), found
+    assert found.reason == reason, found
+    return found

@@ -2,26 +2,13 @@
 
 import asyncio
 from collections.abc import Coroutine
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from lamplighter.adapters.counting_ids import CountingIds
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
-from lamplighter.adapters.sqlite import SqliteActStore
 from lamplighter.app.config_record import read_draft
 from lamplighter.app.draft_in_use import VersionStores, draft_hash
-from lamplighter.app.link import (
-    ACTS,
-    ActRunner,
-    LinkContext,
-    OwnParts,
-    RunnerParts,
-    SignalHub,
-)
 from lamplighter.app.link.configs import config_diff, config_list
-from lamplighter.core.link import LEVELS, Challenges
-from lamplighter.ports import Failure, OverrideRow, config_record_id
+from lamplighter.ports import OverrideRow, config_record_id
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     ConfigDiffParams,
@@ -30,35 +17,28 @@ from lamplighter.ports.owner_records import (
     ConfigListReturns,
     ConfigUseDraftParams,
     Confirm,
-    PresenceProof,
-    Status,
 )
-from tests.fake_clock import FakeClock
-from tests.link.feeds import quiet_feed
-from tests.link.no_operations import no_long_work
-from tests.link.outbox_parts import outbox_parts
-from tests.link.settings_kit import settings_parts
-from tests.link.version_kit import rows_of, stored, version_stores
-from tests.rollout_kit import override
-from tests.sqlite.helpers import opened
+from tests.link.version_kit import (
+    VersionLink,
+    asked,
+    refused,
+    rows_of,
+    version_link,
+)
 
 LIMIT = 200_000
 CLIENT = "Made-up Mac app"
 RULE_LINE = '\n[[policy.rules]]\nid = "mail_out"\ndecision = "allow"\ntool = "shell"\n'
 
 
-async def _no_status() -> Status | Failure:
-    raise AssertionError("the configs read no status")
-
-
-@dataclass
 class Bench:
-    """The version's stores, a link context holding them, and the act runner."""
+    """A link on the version's stores, with the calls of the capability."""
 
-    stores: VersionStores
-    context: LinkContext
-    runner: ActRunner
-    requests: list[int]
+    def __init__(self, link: VersionLink) -> None:
+        self.link = link
+        self.stores = link.stores
+        self.context = link.context
+        self.runner = link.runner
 
     def listed(self) -> ConfigListReturns:
         found = run(config_list(self.context, ConfigListParams()))
@@ -69,27 +49,15 @@ class Bench:
         return run(config_diff(self.context, ConfigDiffParams(from_=from_, to=to)))
 
     def use(self, confirm: Confirm | None = None, mark: str | None = None) -> object:
-        self.requests[0] += 1
         shown = self.listed().draft_hash if mark is None else mark
         assert shown is not None
-        params = ConfigUseDraftParams(
-            draft_hash=shown, request_id=f"req-{self.requests[0]}", confirm=confirm
-        )
-        return run(self.runner.run("config.use_draft", params, CLIENT))
+        return self.link.act("config.use_draft", draft_hash=shown, confirm=confirm)
 
     def in_use_now(self) -> str:
-        """Put the draft in use as it is, by an override row."""
-        draft = read_draft(self.stores.settings)
-        assert not isinstance(draft, str), draft
-        config_id = stored(self.stores, draft.record)
-        refused = run(self.stores.rollout.append(override(config_id, None)))
-        assert refused is None, refused
-        return config_id
+        return self.link.draft_put_in_use()
 
     def edit(self, added: str) -> None:
-        """Change the settings file by hand, as you would."""
-        path = self.stores.settings
-        path.write_text(path.read_text() + added)
+        self.link.edit(added)
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
@@ -99,49 +67,15 @@ def run[T](call: Coroutine[Any, Any, T]) -> T:
 def bench(
     tmp_path: Path, acts: str = "acts.db", stores: VersionStores | None = None
 ) -> Bench:
-    clock = FakeClock()
-    log = InMemoryEventLog({}, LIMIT)
-    hub = SignalHub()
-    stores = version_stores(tmp_path) if stores is None else stores
-    context = LinkContext(
-        log=log,
-        status=_no_status,
-        inbox=InMemoryInbox(LIMIT),
-        feed=quiet_feed(log),
-        signals=hub,
-        ahead=lambda: {},
-        **vars(outbox_parts(log, clock)),
-        settings=settings_parts(),
-        operations=no_long_work(hub),
-        own=OwnParts([stores]),
-    )
-    parts = RunnerParts(
-        acts=SqliteActStore(opened(tmp_path / acts), clock, LIMIT),
-        challenges=Challenges(clock, CountingIds("ch")),
-        clock=clock,
-        safe=False,
-        reading=lambda: False,
-        saved=lambda: None,
-        lock=asyncio.Lock(),
-        ids=CountingIds("op"),
-    )
-    return Bench(stores, context, ActRunner(context, parts, ACTS, LEVELS), [0])
+    return Bench(version_link(tmp_path, acts, stores))
 
 
 def _strong(found: object) -> tuple[Confirm, list[str]]:
-    assert isinstance(found, Refusal), found
-    assert found.reason == "confirmation_needed", found
-    challenge = found.challenge
-    assert challenge is not None and challenge.level == "strong", challenge
-    proof = PresenceProof(by="touch_id")
-    lines = [line.text for line in challenge.statement]
-    return Confirm(challenge=challenge.id, proof=proof), lines
+    return asked(found, "strong")
 
 
 def _refused(found: object, reason: str) -> Refusal:
-    assert isinstance(found, Refusal), found
-    assert found.reason == reason, found
-    return found
+    return refused(found, reason)
 
 
 # Reading.
