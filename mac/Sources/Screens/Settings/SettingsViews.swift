@@ -28,7 +28,8 @@ enum SettingsViews {
 
     /// The pages built so far.
     @MainActor private static let built: [ViewLine] = [
-        SetGeneralPage.line, SetPhonePage.line, SetDeveloperPage.line,
+        SetGeneralPage.line, SetModelsPage.line, ModelTestPage.line, SetPhonePage.line,
+        SetDeveloperPage.line,
     ]
 }
 

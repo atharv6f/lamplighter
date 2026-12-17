@@ -17,11 +17,13 @@ public enum SettingsRoutes {
 /// screen is the same page when the owner chose only the model on this Mac.
 private func screens(_ page: SettingsPage) -> [String] {
     switch page {
+    case .models: ["SetModels", "SetModelsLocal"]
+    case .modelTest: ["ModelTest"]
     case .phone: ["SetPhone"]
     case .general: ["SetGeneral"]
     case .developer: ["SetDeveloper"]
-    case .models, .modelTest, .ruleTry, .usage, .limits, .privacy, .privacyLeft, .protections,
-        .permissions, .secrets, .secretAdd, .signedConfirmation:
+    case .ruleTry, .usage, .limits, .privacy, .privacyLeft, .protections, .permissions, .secrets,
+        .secretAdd, .signedConfirmation:
         []
     }
 }

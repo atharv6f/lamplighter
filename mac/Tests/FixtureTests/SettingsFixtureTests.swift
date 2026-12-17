@@ -22,6 +22,55 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     try Fixture(contentsOf: screensFolder.appendingPathComponent(screen + ".json")).pictureFrame()
 }
 
+@MainActor private func models(_ screen: String) throws -> (SetModelsState, ShellFrame) {
+    let frame = try frame(screen)
+    let state = setModelsState(
+        SetModelsInputs(
+            state: frame.state, models: frame.source.loader.state(Calls.modelList, .init()),
+            facts: frame.source.store.facts, zone: frame.zone, modelTestOpens: true,
+            secretAddOpens: true),
+        presses: SetModelsPresses(acts: nil))
+    return (state, frame)
+}
+
+@MainActor @Test func theModelsPageOffersThePaidModelOnlyWhenOneIsSetUp() throws {
+    let (paid, frame) = try models("SetModels")
+    #expect(frame.navigation.current == .settings(.models))
+    guard case .listed(let listed) = paid.shown else {
+        Issue.record("SetModels drew \(paid.shown)")
+        return
+    }
+    #expect(listed.usesPaid)
+    #expect(listed.choice == .thisMacFirst)
+    #expect(listed.onThisMac.map(\.name) == [RecordText("qwen4")])
+    let (local, _) = try models("SetModelsLocal")
+    guard case .listed(let alone) = local.shown else {
+        Issue.record("SetModelsLocal drew \(local.shown)")
+        return
+    }
+    #expect(!alone.usesPaid)
+    #expect(alone.choice == .thisMacOnly)
+}
+
+@MainActor @Test func tryAnotherModelShowsTheLastComparisonOfTheModelPicked() throws {
+    let frame = try frame("ModelTest")
+    let loader = frame.source.loader
+    let state = modelTestState(
+        ModelTestInputs(
+            state: frame.state, models: loader.state(Calls.modelList, .init()),
+            compared: loader.state(Calls.modelCompared, .init()),
+            facts: frame.source.store.facts, operations: [:], zone: frame.zone),
+        presses: ModelTestPresses(acts: nil))
+    #expect(state.choices.map(\.shown) == [RecordText("qwen4"), RecordText("example-20b")])
+    #expect(state.picked == 1)
+    guard case .shown(let shown) = state.comparison else {
+        Issue.record("ModelTest drew \(state.comparison)")
+        return
+    }
+    #expect(shown.rows.count == 4)
+    #expect(shown.verdict == .words("No clear difference"))
+}
+
 @MainActor @Test func thePhoneIsPairedAndSendsWhatNeedsTheOwner() throws {
     let frame = try frame("SetPhone")
     let loader = frame.source.loader
