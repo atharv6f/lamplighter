@@ -3,7 +3,7 @@
 import dataclasses
 from typing import Any
 
-from lamplighter.core import source_lines
+from lamplighter.core import outside_text, source_lines
 from lamplighter.ports import Event, MemoryItem
 from tests.memory_kit import by_command, item
 from tests.run_history import History, call
@@ -76,3 +76,21 @@ def test_a_run_that_started_with_sets_loaded_names_them_as_its_outside_text() ->
     fact = made_at(len(history.events) + 1, tainted=True)
     lines = source_lines(fact, history.events)
     assert lines[1] == "Outside text before it: run_started: the sets notes"
+
+
+def test_the_outside_text_before_a_tainted_item_is_given_whole() -> None:
+    long = "y" * 400
+    history, results = log_with("The first page.", long, "After the reply.")
+    reply_seq = results[2].seq - 1
+    assert outside_text(made_at(reply_seq, tainted=True), history.events) == long
+
+
+def test_only_a_tainted_item_from_a_call_has_outside_text() -> None:
+    history, results = log_with("The first page.")
+    after = results[0].seq + 1
+    assert outside_text(made_at(after), history.events) is None
+    command = by_command("m-0000000000cc", "Sam.", tainted=True)
+    assert outside_text(command, history.events) is None
+    clean_log, _ = log_with()
+    end = len(clean_log.events) + 1
+    assert outside_text(made_at(end, tainted=True), clean_log.events) == ""

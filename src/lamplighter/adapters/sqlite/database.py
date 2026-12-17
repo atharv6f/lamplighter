@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 7
+LAYOUT_VERSION = 8
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -220,6 +220,15 @@ LINK_LAYOUT = (
   PRIMARY KEY (job_id, due_at)
 ) STRICT""",
     "ALTER TABLE inbox ADD COLUMN taken_back INTEGER NOT NULL DEFAULT 0",
+)
+
+# What layout version 8 added to version 7: the session each run started in,
+# found from the run's id. Run ids are random, and the owner link names a
+# run by its id alone. The name `run_started` is fixed for good, so a
+# partial index on it is safe.
+RUN_LOOKUP_LAYOUT = (
+    """CREATE INDEX events_run ON events (run_id)
+  WHERE type = 'run_started'""",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -465,6 +474,7 @@ _STEPS = (
     UNDONE_LAYOUT,
     CHECKED_JOBS_LAYOUT,
     LINK_LAYOUT,
+    RUN_LOOKUP_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 
