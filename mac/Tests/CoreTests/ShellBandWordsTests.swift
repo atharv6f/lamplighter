@@ -50,3 +50,15 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
         ShellBand.readAgain.words(in: london)
             == "A change could not be read. What this app shows was read again from Lamplighter.")
 }
+
+@Test func theDownModelsBandSaysWhatWaits() {
+    let since = Time(Date(timeIntervalSince1970: 1_796_824_320))
+    #expect(
+        ShellBand.modelDown(ModelDown(since: since, onlyModel: false)).words(in: london).text
+            == "The model on this Mac is not answering, since 13:52. Private chats and private jobs wait. Other work uses the paid model."
+    )
+    #expect(
+        ShellBand.modelDown(ModelDown(since: since, onlyModel: true)).words(in: london).text
+            == "The model on this Mac is not answering, since 13:52. Nothing can run until it is back."
+    )
+}

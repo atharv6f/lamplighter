@@ -11,7 +11,7 @@ import Ports
 @MainActor public final class Alerting {
     private let store: Store
     private let notifier: any Notifier
-    private let settings: any AppSettings
+    private let switches: AppSwitches
     private let rules: AlertRules
     private let open: @MainActor (Route) -> Void
     /// Fired when something the rules read, but the store does not hold,
@@ -27,12 +27,12 @@ import Ports
     /// Makes the alerts of the main source's store. `open` brings the window
     /// forward at a place.
     public init(
-        store: Store, notifier: any Notifier, settings: any AppSettings, ids: any IdSource,
+        store: Store, notifier: any Notifier, switches: AppSwitches, ids: any IdSource,
         open: @escaping @MainActor (Route) -> Void
     ) {
         self.store = store
         self.notifier = notifier
-        self.settings = settings
+        self.switches = switches
         self.rules = AlertRules(ids: ids)
         self.open = open
     }
@@ -41,13 +41,13 @@ import Ports
     /// first time, and the switch stays off unless the owner allows them.
     public func turnOn() async -> NotificationPermission {
         let permission = await notifier.askPermission()
-        settings.set(.notifyMe, to: permission == .allowed)
+        switches.set(.notifyMe, to: permission == .allowed)
         return permission
     }
 
     /// The owner turned the switch off. Nothing is shown from now on.
     public func turnOff() {
-        settings.set(.notifyMe, to: false)
+        switches.set(.notifyMe, to: false)
     }
 
     /// The owner saw the notice that a key was enrolled or removed, so its
@@ -60,7 +60,7 @@ import Ports
     /// Raises notifications and opens the window from clicks, until the task
     /// is cancelled.
     public func run() async {
-        if settings.value(of: .notifyMe) {
+        if switches.value(of: .notifyMe) {
             // macOS asks only the first time; after that it says what the
             // owner chose, which the notifier needs before it shows one.
             _ = await notifier.askPermission()
@@ -93,7 +93,7 @@ import Ports
     private func take(_ step: AlertStep) async {
         switch step {
         case .show(let title, let token):
-            guard settings.value(of: .notifyMe) else { return }
+            guard switches.value(of: .notifyMe) else { return }
             _ = await notifier.show(title: title.text, token: token)
         case .takeBack(let token):
             await notifier.takeBack(token: token)

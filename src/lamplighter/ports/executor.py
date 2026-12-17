@@ -68,9 +68,9 @@ class Executor(Protocol):
       itself is not root. A write outside the work folder lands in the
       container and is deleted with it. `read_only` and `check` are not
       enforced there. Behind both: a command has no network, but for a
-      coding wall's loopback below, and the store's folder cannot be read
+      coding wall's sockets and loopback below, and the store's folder cannot be read
       or written from inside.
-    - A coding session's wall behind the macOS sandbox adds three things. A
+    - A coding session's wall behind the macOS sandbox adds four things. A
       frozen file can be read and not written, made, renamed or removed. A
       frozen folder can be read and nothing under it written. A kept
       folder, and each folder that holds a frozen file, cannot be renamed
@@ -79,7 +79,8 @@ class Executor(Protocol):
       written nowhere in the work folder, in any case, but inside a folder
       that is moved in whole: no rule looks inside a folder that moves, so
       a check of what the copy holds must take such files from elsewhere.
-      With loopback, a
+      A command can serve and reach a unix socket in the work folder and
+      the scratch folder, and in no other folder. With loopback, a
       command can reach and serve the Mac's own addresses but for the shut
       ports, and nothing else. Its marker file can be read from inside
       this wall and no other.
