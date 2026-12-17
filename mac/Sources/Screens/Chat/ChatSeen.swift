@@ -7,31 +7,54 @@ import Core
 import LinkRecords
 import SwiftUI
 
-extension View {
-    /// Keeps `onScreen` holding this row's outbox row while any of the row
-    /// is on screen, when the service sent it.
-    func onScreenWhenSent(_ row: ChatRow, in onScreen: Binding<[String: OutId]>) -> some View {
-        modifier(SentRowOnScreen(row: row, onScreen: onScreen))
+/// The sent rows on one chat's screen. They are kept outside the view's
+/// state on purpose: a row coming into sight must not draw the page again,
+/// since drawing it again lays the lazily made rows out anew, which moves
+/// them in and out of sight and calls here again without end.
+@MainActor final class SentRowsOnScreen {
+    private var rows: [String: OutId] = [:]
+    private let context: ScreenContext
+
+    /// The rows of one page, told under this object's own key, so the page
+    /// that comes next keeps its rows whichever is told first.
+    init(context: ScreenContext) {
+        self.context = context
     }
 
-    /// Tells the tracker of the sent rows on screen each time they change,
-    /// and that none are once the page goes. `page` is the page's own key,
-    /// so the page that comes next keeps its rows whichever is told first.
-    func tellingRowsOnScreen(
-        _ onScreen: [String: OutId], page: AnyHashable, context: ScreenContext
-    ) -> some View {
-        self
-            .onChange(of: onScreen, initial: true) { _, rows in
-                tell(rows.values, page: page, context: context)
-            }
-            .onDisappear { tell([], page: page, context: context) }
+    /// A row came into sight or left it. The tracker is told only of a
+    /// change.
+    func row(_ id: String, sent outId: OutId, shown: Bool) {
+        let now = shown ? outId : nil
+        guard rows[id] != now else { return }
+        rows[id] = now
+        tell(rows.values)
+    }
+
+    /// The page went: none of its rows are on screen.
+    func pageGone() {
+        rows = [:]
+        tell([])
+    }
+
+    private func tell(_ outIds: some Collection<OutId>) {
+        context.seen?.rowsOnScreen(
+            outIds.map { DrawnRow(outId: $0, source: context.source, place: .mainWindow) },
+            drawnBy: ObjectIdentifier(self))
+    }
+}
+
+extension View {
+    /// Tells `onScreen` while any of this row is on screen, when the service
+    /// sent it.
+    func onScreenWhenSent(_ row: ChatRow, in onScreen: SentRowsOnScreen) -> some View {
+        modifier(SentRowWatched(row: row, onScreen: onScreen))
     }
 }
 
 /// A row the service sent, watched while it is on screen.
-private struct SentRowOnScreen: ViewModifier {
+private struct SentRowWatched: ViewModifier {
     let row: ChatRow
-    @Binding var onScreen: [String: OutId]
+    let onScreen: SentRowsOnScreen
 
     /// A reply taller than the window can never be half on screen, so any
     /// of the row counts, as the rule for a receipt says: the row is on
@@ -41,18 +64,10 @@ private struct SentRowOnScreen: ViewModifier {
     func body(content: Content) -> some View {
         if let outId = row.outId {
             content.onScrollVisibilityChange(threshold: Self.anyOfIt) { shown in
-                onScreen[row.id] = shown ? outId : nil
+                onScreen.row(row.id, sent: outId, shown: shown)
             }
         } else {
             content
         }
     }
-}
-
-@MainActor private func tell(
-    _ outIds: some Collection<OutId>, page: AnyHashable, context: ScreenContext
-) {
-    context.seen?.rowsOnScreen(
-        outIds.map { DrawnRow(outId: $0, source: context.source, place: .mainWindow) },
-        drawnBy: page)
 }
