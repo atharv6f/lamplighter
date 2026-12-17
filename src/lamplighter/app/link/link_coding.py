@@ -9,10 +9,17 @@ from lamplighter.ports import TestRules, Workspace
 
 @dataclass(frozen=True)
 class Copies:
-    """The copies of your repositories, and each repository's test rules by name."""
+    """The copies of your repositories, and what a coding session knows of each one.
+
+    By each repository's name: `rules` are its test rules, `default_branches`
+    its default branch, and `github` its name on GitHub, for each that has
+    one.
+    """
 
     workspace: Workspace
     rules: Mapping[str, TestRules]
+    default_branches: Mapping[str, str]
+    github: Mapping[str, str]
 
     def runner_files(self, repo: str) -> tuple[str, ...]:
         """Give the files a repository's tests load on their own.

@@ -38,6 +38,7 @@ class CopiesBench:
     blobs: InMemoryBlobStore = field(default_factory=lambda: InMemoryBlobStore(10**8))
     holders: dict[str, str] | None = field(default_factory=dict[str, str])
     coding_on: bool = True
+    github: dict[str, str] = field(default_factory=lambda: {"shop": "made-up/shop"})
 
     def context(self) -> LinkContext:
         coding = LinkCoding(copies=self._copies, holders=lambda: self.holders)
@@ -74,7 +75,12 @@ class CopiesBench:
     def _copies(self) -> Copies | None:
         if not self.coding_on:
             return None
-        return Copies(self.workspace, {"shop": CODE_RULES})
+        return Copies(
+            self.workspace,
+            {"shop": CODE_RULES},
+            {"shop": "main"},
+            self.github,
+        )
 
 
 def copies_bench(folder: Path) -> CopiesBench:

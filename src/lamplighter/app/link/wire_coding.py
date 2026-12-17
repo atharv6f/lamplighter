@@ -26,7 +26,9 @@ def wire_coding(sources: WireSources) -> LinkCoding:
 def _copies_of(coding: CodingBuild | NoCoding) -> Copies | None:
     if isinstance(coding, NoCoding):
         return None
-    return Copies(coding.workspace, coding.rules)
+    return Copies(
+        coding.workspace, coding.rules, coding.default_branches, coding.review.github
+    )
 
 
 def _reader_copies(sources: WireSources) -> Copies | None:
@@ -34,4 +36,9 @@ def _reader_copies(sources: WireSources) -> Copies | None:
     if code is None:
         return None
     rules = {repo.name: rules_of_repo(repo, code) for repo in code.repos}
-    return Copies(code_workspace(sources.config, code, sources.clock), rules)
+    return Copies(
+        code_workspace(sources.config, code, sources.clock),
+        rules,
+        {repo.name: repo.default_branch for repo in code.repos},
+        {repo.name: repo.github for repo in code.repos if repo.github},
+    )

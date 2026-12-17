@@ -1,5 +1,6 @@
 """`session.start`: a new chat, saved with its first message so it is never empty."""
 
+from collections.abc import Callable
 from dataclasses import replace
 
 from lamplighter.app.link.act_runner import Plan, Saved, SavedRefusal
@@ -18,6 +19,7 @@ from lamplighter.core.link import (
 from lamplighter.ports import (
     ActChange,
     Failure,
+    Inbound,
     NewEvent,
     SideLogEvents,
     inbound_event_id,
@@ -48,37 +50,56 @@ async def session_start(
         folder = await folder_row(context, params.folder)
         if isinstance(folder, Refusal | Failure):
             return folder
-    parts = context.own.get(ChatParts)
     session_id = session_id_for(MAC_CHANNEL, params.request_id)
     now = utc_text(context.clock.now())
     row = mac_message(
         params.request_id, session_id, params.private, params.text, params.skill, now
     )
-    problem = unfit(row, parts.max_record_bytes)
+
+    def answer(session: records.Session, kept: bool) -> records.SessionStartReturns:
+        message = inbound_event_id(MAC_CHANNEL, params.request_id)
+        return records.SessionStartReturns(
+            session=session, message=message, kept=kept, at_pos=0
+        )
+
+    mode = params.mode or context.default_mode()
+    return await new_session_plan(context, row, mode, params.folder, client, answer)
+
+
+async def new_session_plan(
+    context: LinkContext,
+    row: Inbound,
+    mode: records.PermissionMode,
+    folder: str | None,
+    client: str,
+    answer: Callable[[records.Session, bool], object],
+) -> Plan | Refusal | Failure:
+    """Plan a new session's first row, its mode and its folder, saved as one.
+
+    `row` is the first message's inbox row, which names the session.
+    `answer(session, kept)` gives the act's result from the new session as
+    the list shows it, and whether its message is only kept, as in safe
+    mode. Refused as `session.send` is for a message the inbox would not
+    take. At the cap, or private with the model on this Mac down, the
+    session is saved and the answer says why its run ends.
+    """
+    session_id = row.conversation
+    problem = unfit(row, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
-    mode = params.mode or context.default_mode()
-    side = replace(
-        new_fold(session_id, Outside()), changed_mode=mode, filed=params.folder
-    )
+    side = replace(new_fold(session_id, Outside()), changed_mode=mode, filed=folder)
     facts = StateFacts(
         safe=service.safe, waiting=True, carried=False, asking=False, working=False
     )
     session = replace(waiting_session(row, side, mode), state=session_state(facts))
-    result = records.SessionStartReturns(
-        session=session,
-        message=inbound_event_id(MAC_CHANNEL, params.request_id),
-        kept=service.safe,
-        at_pos=0,
-    )
-    first = _mode_set(session_id, mode, client, now)
+    first = _mode_set(session_id, mode, client, row.received_at)
     side_events = (
         (first,)
-        if params.folder is None
-        else (first, _filed(session_id, params.folder, now))
+        if folder is None
+        else (first, _filed(session_id, folder, row.received_at))
     )
     change = ActChange(
         side_logs=(SideLogEvents(session_id, side_events),), accept=(row,)
@@ -87,11 +108,10 @@ async def session_start(
     async def starts_run() -> bool:
         return True
 
-    why = (
-        None if service.safe else await why_it_ends(context, params.private, starts_run)
-    )
+    why = None if service.safe else await why_it_ends(context, row.private, starts_run)
     if isinstance(why, Failure):
         return why
+    result = answer(session, service.safe)
     way = Saved(change, result) if why is None else SavedRefusal(change, why)
     return Plan(way, state="", session_id=session_id)
 

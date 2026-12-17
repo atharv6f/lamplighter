@@ -39,6 +39,7 @@ READS: Mapping[str, ReadHandler] = {
 }
 
 ACTS: Mapping[str, ActRow] = {
+    **coding.ACTS,
     **delivery.ACTS,
     **folders.ACTS,
     **modes.ACTS,

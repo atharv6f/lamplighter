@@ -159,7 +159,7 @@ def test_a_repository_s_runner_files_come_from_its_rules_or_the_first_names(
     tmp_path: Path,
 ) -> None:
     bench = copies_bench(tmp_path)
-    copies = Copies(bench.workspace, {})
+    copies = Copies(bench.workspace, {}, {}, {})
 
     assert copies.runner_files("shop") == (
         "conftest.py",

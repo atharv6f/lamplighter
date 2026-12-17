@@ -46,6 +46,8 @@ def test_the_reader_reads_the_copies_the_settings_name_and_never_a_holder(
     assert copies is not None and parts.copies() is copies
     assert isinstance(copies.workspace, GitWorkspace)
     assert copies.runner_files("shop") == ("conftest.py",)
+    # The made-up repository names no remote and no GitHub name.
+    assert (copies.default_branches, copies.github) == ({"shop": "main"}, {})
     assert asyncio.run(copies.workspace.workspaces()) == ()
     assert parts.holders() is None
 
@@ -58,8 +60,18 @@ def test_the_service_s_copies_are_its_coding_as_it_is_now(tmp_path: Path) -> Non
     parts = wire_coding(sources(load_config(SETTINGS), service))
 
     assert parts.copies() is None
-    now[0] = SimpleNamespace(workspace=workspace, rules={"shop": CODE_RULES})
+    review = SimpleNamespace(github={"shop": "made-up/shop"})
+    now[0] = SimpleNamespace(
+        workspace=workspace,
+        rules={"shop": CODE_RULES},
+        default_branches={"shop": "trunk"},
+        review=review,
+    )
     copies = parts.copies()
     assert copies is not None and copies.workspace is workspace
     assert copies.runner_files("shop") == CODE_RULES.runner_files
+    assert (copies.default_branches, copies.github) == (
+        {"shop": "trunk"},
+        {"shop": "made-up/shop"},
+    )
     assert parts.holders() is held

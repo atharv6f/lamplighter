@@ -1,4 +1,4 @@
-"""The capability `coding`: the working copies, and a copy's change against its base.
+"""The capability `coding`: coding sessions and reviews, and the working copies.
 
 What a handler expects to fail, and what each becomes:
 - The copies cannot be listed, or one copy's line cannot be read, as when
@@ -13,6 +13,8 @@ import hashlib
 from collections.abc import Mapping, Sequence
 
 from lamplighter.app.copy_info import info_of
+from lamplighter.app.link.act_runner import ActRow
+from lamplighter.app.link.code_starts import code_carry_on, code_review, code_start
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.run_record_parts import RunRecordParts
@@ -217,6 +219,12 @@ async def _copies_rev(context: LinkContext) -> records.Rev | Failure:
         return unread_copies_mark(infos.message.text)
     return copies_mark(infos)
 
+
+ACTS: Mapping[str, ActRow] = {
+    "code.start": ActRow(handler=code_start),
+    "code.review": ActRow(handler=code_review),
+    "code.carry_on": ActRow(handler=code_carry_on),
+}
 
 READS: Mapping[str, ReadHandler] = {
     "copy.list": copy_list,
