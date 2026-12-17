@@ -11,7 +11,6 @@ from lamplighter.app.link.candidates import (
     candidate_list,
     candidates_ready,
 )
-from lamplighter.app.link.wire_improvement import ImprovementParts
 from lamplighter.ports import Event, Failure, ReportRow, RolloutRow
 from lamplighter.ports.owner_records import (
     AttentionEntry,
@@ -21,6 +20,7 @@ from lamplighter.ports.owner_records import (
     CandidateListReturns,
 )
 from tests.link.act_kit import Linked, linked, refused, run
+from tests.owner_link.own_parts import parts_reading
 from tests.question_kit import acted, asks, put, scene_of, send
 from tests.rollout_kit import (
     FOURTH,
@@ -60,7 +60,7 @@ class Candidates:
     def __init__(self, tmp_path: Path) -> None:
         self.kit = Trying(tmp_path)
         self.link: Linked = linked(
-            tmp_path, self.kit.bench.clock, ImprovementParts(self.kit.read)
+            tmp_path, self.kit.bench.clock, self.kit.improvement_parts()
         )
 
     def list(self, ended: bool | None = None) -> CandidateListReturns:
@@ -221,7 +221,7 @@ def test_a_loop_that_does_not_read_is_refused_and_needs_nothing_from_you(
         source="bench_settings",
     )
     kit = Trying(tmp_path)
-    link = linked(tmp_path, kit.bench.clock, ImprovementParts(lambda: gone))
+    link = linked(tmp_path, kit.bench.clock, parts_reading(lambda: gone))
     found = run(candidate_list(link.context, CandidateListParams()))
     assert refused(found, "bad_request").message.text == gone.message
     assert run(candidates_ready(link.context)) == ()

@@ -20,7 +20,12 @@ from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_record
-from lamplighter.app.link.wire_improvement import LoopRead
+from lamplighter.app.folder_writes import writes_done_file
+from lamplighter.app.link.wire_improvement import (
+    ImprovementParts,
+    LoopRead,
+    OwnFolder,
+)
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import (
     AT_SERVICE_REVISION,
@@ -249,6 +254,14 @@ class Trying:
             settings_file=self.settings,
             clock=self.bench.clock,
         )
+
+    def improvement_parts(self) -> ImprovementParts:
+        """Give the improvement calls' parts on this loop, writing its own folder."""
+        place = read_place(self.settings)
+        folder = OwnFolder(
+            own_dir=Path(place.own_dir), done_file=writes_done_file(place.store.dir)
+        )
+        return ImprovementParts(self.read, folder, self.ids, self.bench.revision())
 
     def parts(self) -> LoopParts:
         running = self.service_at()

@@ -424,6 +424,10 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     # The made-up home has no bench folder yet, and reading makes none.
     assert read.ledger is None
     assert not (tmp_path / "home").exists()
-    assert wire_improvement(sources) == ImprovementParts(built.read)
+    assert wire_improvement(sources) == ImprovementParts(
+        built.read, built.folder, built.ids, sources.code_revision
+    )
+    # A move would write your folder where the settings put it.
+    assert built.folder.own_dir == Path(sources.config.context.own_dir)
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")

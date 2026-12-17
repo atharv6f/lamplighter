@@ -1,6 +1,8 @@
 """The capability `improvement` on the fake service: the loop, its settings, candidates.
 
-The fake's loop has a config in use, no candidate and no move yet.
+The fake's loop has a config in use, no candidate and no move yet, so a
+promotion or a withdrawal names no candidate, and there is no config to
+go back to.
 Its settings are held in memory, at what a new settings file ships with,
 and a change of them moves the mark. The fake sends no challenge, so a
 change is done at once.
@@ -17,8 +19,11 @@ from lamplighter.ports.owner_records import (
     CandidateGetParams,
     CandidateListParams,
     CandidateListReturns,
+    CandidatePromoteParams,
+    CandidateWithdrawParams,
     ImprovementGetParams,
     ImprovementGetReturns,
+    ImprovementGoBackParams,
     ImprovementSetParams,
     ImprovementSetReturns,
     LoopLimits,
@@ -78,6 +83,18 @@ def improvement_calls(service: "FakeService") -> Mapping[str, "Handler"]:
         del params
         return refusal("no_such", "No candidate has that id.")
 
+    async def move_candidate(
+        params: CandidatePromoteParams | CandidateWithdrawParams,
+    ) -> Refusal:
+        del params
+        return refusal("no_such", "No candidate has that id.")
+
+    async def go_back(params: ImprovementGoBackParams) -> Refusal:
+        del params
+        return refusal(
+            "changed_since_shown", "It changed since you saw it. Look again."
+        )
+
     async def set_loop(params: ImprovementSetParams) -> ImprovementSetReturns:
         given = {
             "month_cost": params.month_cost,
@@ -101,4 +118,7 @@ def improvement_calls(service: "FakeService") -> Mapping[str, "Handler"]:
         "improvement.set": set_loop,
         "candidate.list": list_candidates,
         "candidate.get": get_candidate,
+        "candidate.promote": move_candidate,
+        "candidate.withdraw": move_candidate,
+        "improvement.go_back": go_back,
     }

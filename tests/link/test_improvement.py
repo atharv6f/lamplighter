@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.link.improvement import improvement_get
-from lamplighter.app.link.wire_improvement import ImprovementParts
 from lamplighter.app.loop_settings import LoopSettings, read_loop_settings
 from lamplighter.core import month_machine_seconds, month_of, month_spend
 from lamplighter.ports import Failure, utc_text
@@ -19,6 +18,7 @@ from lamplighter.ports.owner_records import (
     WhoApproved,
 )
 from tests.link.act_kit import Linked, asked, linked, present, refused, run
+from tests.owner_link.own_parts import parts_reading
 from tests.rollout_kit import AT, gate_passed
 from tests.test_loop_try import Trying
 
@@ -31,7 +31,7 @@ class Glance:
     def __init__(self, tmp_path: Path) -> None:
         self.kit = Trying(tmp_path)
         self.link: Linked = linked(
-            tmp_path, self.kit.bench.clock, ImprovementParts(self.kit.read)
+            tmp_path, self.kit.bench.clock, self.kit.improvement_parts()
         )
 
     def get(self) -> ImprovementGetReturns:
@@ -199,9 +199,7 @@ def test_a_bench_that_cannot_be_built_is_refused(tmp_path: Path) -> None:
         message="bench/bench.toml: made-up problem.",
         source="bench_settings",
     )
-    link = linked(
-        tmp_path, Trying(tmp_path).bench.clock, ImprovementParts(lambda: gone)
-    )
+    link = linked(tmp_path, Trying(tmp_path).bench.clock, parts_reading(lambda: gone))
     found = run(improvement_get(link.context, ImprovementGetParams()))
     assert refused(found, "bad_request").message.text == gone.message
 
@@ -234,7 +232,10 @@ def test_a_bench_with_no_book_yet_reads_as_no_experiments(glance: Glance) -> Non
     link = linked(
         kit.store.parent,
         kit.bench.clock,
-        ImprovementParts(lambda: dataclasses.replace(kit.read(), ledger=None)),
+        dataclasses.replace(
+            kit.improvement_parts(),
+            read=lambda: dataclasses.replace(kit.read(), ledger=None),
+        ),
     )
     found = run(improvement_get(link.context, ImprovementGetParams()))
     assert isinstance(found, ImprovementGetReturns), found

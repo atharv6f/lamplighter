@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
@@ -22,7 +23,7 @@ from lamplighter.app.link import (
     OwnParts,
     WireSources,
 )
-from lamplighter.app.link.wire_improvement import ImprovementParts, LoopBuilt
+from lamplighter.app.link.wire_improvement import ImprovementParts, LoopBuilt, OwnFolder
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
@@ -671,7 +672,11 @@ def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
     gone = Failure(
         kind="invalid_input", effect="none", message="Made up.", source="bench"
     )
-    built = LoopBuilt(lambda: gone)
+    built = LoopBuilt(
+        lambda: gone,
+        OwnFolder(made.folder / "own", made.folder / "folder_written"),
+        CountingIds("loop"),
+    )
     wiring = LinkWiring(made.folder / "settings.toml", WIRES, OwnParts([built]))
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
@@ -689,7 +694,9 @@ def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
     with patch.object(service, "LinkService", linked):
         assert asyncio.run(scene()) == 0
     [context] = contexts
-    assert context.own.get(ImprovementParts).read is built.read
+    found = context.own.get(ImprovementParts)
+    assert (found.read, found.folder) == (built.read, built.folder)
+    assert found.ids is built.ids
 
 
 def test_a_service_with_no_wiring_gives_its_handlers_no_parts(

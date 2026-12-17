@@ -247,7 +247,7 @@ from lamplighter.app.link import (
     WireSources,
     wired,
 )
-from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead
+from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
@@ -1134,14 +1134,15 @@ def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_built(settings: Path, store_dir: str, clock: Clock) -> LoopBuilt:
-    """Build where the improvement calls read the loop from.
+def loop_built(settings: Path, config: Config, clock: Clock) -> LoopBuilt:
+    """Build where the improvement calls read the loop from, and write your folder.
 
     The bench's settings are read at each call, as `lamplighter loop`
     reads them at each start, so a change of its folder is taken up with
     no restart. Only files are read: no key, no git and no new folder, so
     the reader may build it too.
     """
+    store_dir = config.store.dir
 
     def read() -> LoopRead | Failure:
         bench = load_bench_settings(BENCH / "bench.toml", Path.home())
@@ -1159,7 +1160,11 @@ def loop_built(settings: Path, store_dir: str, clock: Clock) -> LoopBuilt:
             clock=clock,
         )
 
-    return LoopBuilt(read)
+    folder = OwnFolder(
+        own_dir=Path(config.context.own_dir),
+        done_file=writes_done_file(store_dir),
+    )
+    return LoopBuilt(read, folder, SystemIds())
 
 
 def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
@@ -1280,7 +1285,7 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    loop = loop_built(settings, config.store.dir, clock)
+    loop = loop_built(settings, config, clock)
     wiring = LinkWiring(settings, WIRES, OwnParts([loop]))
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
@@ -3255,7 +3260,7 @@ async def _read_until_closed(
         trace_setting=config.traces.phoenix_url,
     )
     # The reader reads the loop where the service would.
-    loop = loop_built(settings, config.store.dir, clock)
+    loop = loop_built(settings, config, clock)
     sources = WireSources(
         config, settings, folder, clock, revision, stores, None, OwnParts([loop])
     )

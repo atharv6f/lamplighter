@@ -10,6 +10,7 @@ from lamplighter.ports import (
     ConfigStore,
     ExperimentLedger,
     Failure,
+    IdSource,
     RolloutLedger,
 )
 
@@ -35,23 +36,47 @@ class LoopRead:
 
 
 @dataclass(frozen=True)
+class OwnFolder:
+    """Where a move of the config in use writes your own folder, as `loop` does.
+
+    `own_dir` is your folder, and `done_file` names the last row whose
+    writes are done.
+    """
+
+    own_dir: Path
+    done_file: Path
+
+
+@dataclass(frozen=True)
 class LoopBuilt:
     """What `app/main.py` builds for the improvement calls.
 
     `read()` gives where to read the loop from, or says why it cannot,
     such as a bench settings file that does not read. It is built again
     at each call, as each `loop` command reads the bench's settings at its
-    start, so a change of them is taken up with no restart.
+    start, so a change of them is taken up with no restart. `folder` is
+    where a move writes your folder, and `ids` names each row a move
+    appends and the temporary files its writes go through.
     """
 
     read: Callable[[], LoopRead | Failure]
+    folder: OwnFolder
+    ids: IdSource
 
 
 @dataclass(frozen=True)
 class ImprovementParts:
-    """The improvement calls' parts: where to read the loop from, built at each call."""
+    """The improvement calls' parts: where to read the loop from, built at each call.
+
+    `folder` is where a move of the config in use writes your folder,
+    `ids` names each row and temporary file, and `revision` is the code
+    the process runs, saved on each row it writes.
+    """
 
     read: Callable[[], LoopRead | Failure]
+    folder: OwnFolder
+    ids: IdSource
+    revision: str
 
 
 def wire_improvement(sources: WireSources) -> ImprovementParts | None:
@@ -63,4 +88,4 @@ def wire_improvement(sources: WireSources) -> ImprovementParts | None:
     built = sources.built.find(LoopBuilt)
     if built is None:
         return None
-    return ImprovementParts(built.read)
+    return ImprovementParts(built.read, built.folder, built.ids, sources.code_revision)

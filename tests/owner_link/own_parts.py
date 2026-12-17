@@ -8,8 +8,13 @@ every built handler, in safe mode too, find them.
 from collections.abc import Callable
 from pathlib import Path
 
+from lamplighter.adapters import CountingIds
 from lamplighter.app.link import OwnParts
-from lamplighter.app.link.wire_improvement import ImprovementParts
+from lamplighter.app.link.wire_improvement import (
+    ImprovementParts,
+    LoopRead,
+    OwnFolder,
+)
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.core import Held
 from lamplighter.ports import Failure
@@ -39,7 +44,16 @@ def improvement_parts(loop: Loop) -> ImprovementParts:
         message="The made-up bench settings do not read.",
         source="bench_settings",
     )
-    return ImprovementParts(lambda: gone)
+    return parts_reading(lambda: gone)
+
+
+def parts_reading(read: Callable[[], LoopRead | Failure]) -> ImprovementParts:
+    """Give the improvement calls' parts on `read`, with a made-up folder of yours.
+
+    For a loop whose reads give a failure, so no move writes the folder.
+    """
+    folder = OwnFolder(Path("/made-up/own"), Path("/made-up/folder_written"))
+    return ImprovementParts(read, folder, CountingIds("loop"), "1" * 40)
 
 
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (improvement_parts, repo_parts)
