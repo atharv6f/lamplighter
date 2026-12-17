@@ -231,7 +231,7 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.json_line import failed, worked
+from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import (
     AGENT_NAMES,
@@ -419,6 +419,7 @@ _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _UNINSTALL = "stop the agents and remove them"
 _RESTART = "kill the service and start it again"
 _UPDATE = "pull the clone, sync it, and restart"
+_JSON_HELP = "print one JSON line, for the app"
 _PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
     "lamplighter code --workspace takes only --private: the workspace names"
@@ -745,17 +746,20 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _add_browser_parts(browser: argparse.ArgumentParser) -> None:
+    browser.set_defaults(json=False)
     actions = browser.add_subparsers(dest="action", required=True)
     actions.add_parser("pull", help="fetch the browser's and the guard's images")
     actions.add_parser("sites", help="list the sites, and which have a sign-in")
     sign_in = actions.add_parser("sign-in", help="sign in to a site in a window")
-    sign_in.add_argument("site")
+    sign_in.add_argument("site", help="its name, or its first origin's host")
+    sign_in.add_argument("--json", action="store_true", help=_JSON_HELP)
     sign_out = actions.add_parser("sign-out", help="remove a site's sign-in")
     sign_out.add_argument("site")
     actions.add_parser("sweep", help="remove what browsers of ended processes left")
 
 
 def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
+    connectors.set_defaults(json=False)
     actions = connectors.add_subparsers(dest="action", required=True)
     actions.add_parser("list", help="one line for each server file")
     actions.add_parser("check", help="check each server as a job would use it")
@@ -766,6 +770,7 @@ def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
     sign_in.add_argument(
         "--register", action="store_true", help="register a new client first"
     )
+    sign_in.add_argument("--json", action="store_true", help=_JSON_HELP)
     sign_out = actions.add_parser("sign-out", help="remove a server's sign-in")
     sign_out.add_argument("server")
 
@@ -804,9 +809,43 @@ async def _connectors(
             return await check_command(parts)
         if args.action == "review":
             return await review_command(args.server, review_parts(parts))
+        if args.action == "sign-in" and args.json:
+            return await _sign_in_json(args, parts)
         if args.action == "sign-in":
             return await sign_in_command(args.server, args.register, parts)
         return await sign_out_command(args.server, parts)
+
+
+async def _sign_in_json(args: argparse.Namespace, parts: ConnectorParts) -> int:
+    piped = piped_parts(parts)
+    ended = await sign_in_command(args.server, args.register, piped)
+    sys.stdout.write(step_line(ended, piped.refusals))
+    return ended
+
+
+def piped_parts(parts: ConnectorParts) -> ConnectorParts:
+    """Give the commands' parts for the app, which reads standard output as JSON.
+
+    Every word for a person, the prompts too, goes to standard error, for
+    the log. A value the app pipes in, a secret too, is read from standard
+    input as a line.
+    """
+    to_log = functools.partial(print, file=sys.stderr)
+    client = functools.partial(
+        typed_client,
+        on_new_secret=parts.on_new_secret,
+        ask=_piped_line,
+        read_hidden=_piped_line,
+    )
+    sign_in = dataclasses.replace(parts.sign_in, say=to_log, typed_client=client)
+    return dataclasses.replace(
+        parts, sign_in=sign_in, read_hidden=_piped_line, ask=_piped_line, say=to_log
+    )
+
+
+def _piped_line(prompt: str) -> str:
+    print(prompt, file=sys.stderr)
+    return sys.stdin.readline()
 
 
 def connector_parts(
@@ -824,7 +863,12 @@ def connector_parts(
         clock=clock,
         say=print,
         open_url=open_in_browser,
-        typed_client=functools.partial(typed_client, on_new_secret=redaction.add),
+        typed_client=functools.partial(
+            typed_client,
+            on_new_secret=redaction.add,
+            ask=stops_at_ctrl_c(input),
+            read_hidden=stops_at_ctrl_c(getpass.getpass),
+        ),
     )
     return ConnectorParts(
         own_dir=config.context.own_dir,
@@ -970,19 +1014,19 @@ def connector_wall(config: Config, sign_in: SignIn) -> WallPrefix:
 
 
 def typed_client(
-    with_secret: bool, on_new_secret: Callable[[Secret], None]
+    with_secret: bool,
+    on_new_secret: Callable[[Secret], None],
+    ask: Callable[[str], str],
+    read_hidden: Callable[[str], str],
 ) -> tuple[str, Secret | None]:
     """Read the id of a client you made at the service, and its secret unshown.
 
     The scrub is told of the secret before it is first sent.
     """
-    client_id = stops_at_ctrl_c(input)("Client id: ").strip()
+    client_id = ask("Client id: ").strip()
     if not with_secret:
         return client_id, None
-    secret = Secret(
-        "connector_client_secret",
-        stops_at_ctrl_c(getpass.getpass)("Client secret: ").strip(),
-    )
+    secret = Secret("connector_client_secret", read_hidden("Client secret: ").strip())
     on_new_secret(secret)
     return client_id, secret
 
@@ -2505,18 +2549,31 @@ def fixture_reader(place: ReaderPlace) -> OpenChild:
 
 def _browser(args: argparse.Namespace, config: Config, secrets: SecretStore) -> int:
     if config.browser is None:
-        print("The settings have no [browser] section.", file=sys.stderr)
+        said = "The settings have no [browser] section."
+        print(said, file=sys.stderr)
+        if args.json:
+            sys.stdout.write(failed("bad_request", said))
         return 1
     parts = browser_parts(config.browser, secrets, SystemClock())
     if args.action == "pull":
         return browser_pull(parts)
     if args.action == "sites":
         return browser_sites(parts)
+    if args.action == "sign-in" and args.json:
+        return _site_sign_in_json(args.site, parts)
     if args.action == "sign-in":
         return browser_sign_in(args.site, parts)
     if args.action == "sign-out":
         return browser_sign_out(args.site, parts)
     return browser_sweep(parts)
+
+
+def _site_sign_in_json(site: str, parts: BrowserParts) -> int:
+    # As a connector's: one line of JSON out, the words for the log.
+    told = dataclasses.replace(parts, out=sys.stderr, errors=sys.stderr)
+    ended = browser_sign_in(site, told)
+    sys.stdout.write(step_line(ended, told.refusals))
+    return ended
 
 
 def browser_parts(
