@@ -12,6 +12,7 @@ from lamplighter.adapters import (
     TomlPlain,
     TomlTable,
     with_entry,
+    with_entry_inserted,
     with_table,
     without_entry,
 )
@@ -355,3 +356,40 @@ def walk(doc: dict[str, Any], path: TablePath) -> dict[str, Any]:
 
 def walk_array(doc: dict[str, Any], path: TablePath) -> list[dict[str, Any]]:
     return walk(doc, path[:-1])[path[-1]]
+
+
+# Putting an entry in before another.
+
+
+def test_an_entry_put_before_another_goes_above_that_entry_s_comments() -> None:
+    text = changed(with_entry_inserted(TEXT, ("code", "repos"), 0, {"name": "made-up"}))
+    assert read(text)["code"]["repos"][0] == {"name": "made-up"}
+    assert [repo["name"] for repo in read(text)["code"]["repos"]] == [
+        "made-up",
+        "notes",
+        "site",
+    ]
+    # The comment about the first repository stays right above it.
+    assert '[[code.repos]]\nname = "made-up"\n\n# The first repository.\n' in text
+    assert text.replace('[[code.repos]]\nname = "made-up"\n\n', "") == TEXT
+
+
+def test_an_entry_put_between_two_keeps_the_sub_table_of_the_first() -> None:
+    text = changed(with_entry_inserted(TEXT, ("code", "repos"), 1, {"name": "mid"}))
+    repos = read(text)["code"]["repos"]
+    assert [repo["name"] for repo in repos] == ["notes", "mid", "site"]
+    assert repos[0]["tests"] == {"seconds": 900}
+
+
+def test_an_entry_put_one_past_the_last_is_added_after_it() -> None:
+    text = changed(with_entry_inserted(TEXT, ("code", "repos"), 2, {"name": "last"}))
+    assert changed(with_entry(TEXT, ("code", "repos"), 2, {"name": "last"})) == text
+
+
+def test_an_entry_put_past_the_end_is_refused() -> None:
+    assert (
+        "no entry 5"
+        in refused(
+            with_entry_inserted(TEXT, ("code", "repos"), 5, {"name": "x"})
+        ).message
+    )
