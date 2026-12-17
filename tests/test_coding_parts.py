@@ -16,6 +16,7 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
+from lamplighter.app.code_settings import CodeSettings
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
@@ -25,6 +26,7 @@ from lamplighter.core import (
     NO_CODE_SETTINGS,
     UPCASTERS,
     CodingLimits,
+    Held,
     ReviewStartParts,
 )
 from lamplighter.core.coding_refusal import TURNED_AWAY
@@ -282,6 +284,23 @@ def coding_served(
     return dataclasses.replace(coded, served=dataclasses.replace(made, parts=parts))
 
 
+# The `[code]` settings held beside the made-up parts. Nothing here reads
+# them: the maps above are given whole.
+CODE = CodeSettings(
+    dir="/made-up/copies",
+    git="/usr/bin/git",
+    uv="/usr/bin/true",
+    author=None,
+    max_lines=400,
+    max_files=20,
+    max_steps=30,
+    max_seconds=900,
+    max_tokens=200_000,
+    max_micro_dollars=700_000,
+    repos=(),
+)
+
+
 def coding_on(made: Served, copies: Path, git_said: str | None = None) -> CodingServed:
     """Give the service with coding on, its copies under `copies`."""
     shown, private = Builds(made.clock), Builds(made.clock)
@@ -312,6 +331,7 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         ),
         default_branches={"shop": "main"},
         tests=InMemoryTestRunner(lambda _: PASSED_TESTS),
+        code=Held(CODE),
     )
     parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)

@@ -91,6 +91,7 @@ from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
     NO_CODE_SETTINGS,
     CodingLimits,
+    Held,
     NoCoding,
     ReviewStartParts,
     Wake,
@@ -1044,6 +1045,7 @@ def _coding(
         review=ReviewStartParts(InMemoryRepoRemote(REPOS, {}), runner, {}),
         default_branches={"shop": "main"},
         tests=runner,
+        code=Held(code),
     )
 
 

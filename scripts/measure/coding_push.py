@@ -44,6 +44,7 @@ from lamplighter.adapters.stage import stage_path
 from lamplighter.app.code_settings import rules_of_repo
 from lamplighter.app.config import Config
 from lamplighter.app.main import code_remote, code_workspace, pushing_of
+from lamplighter.core import Held
 from lamplighter.ports import Failure, Plan, ToolResult, WorkspaceRequest, utc_text
 from scripts.measure.coding_settings import (
     GITHUB,
@@ -154,8 +155,9 @@ async def saved_copy(
     assert code is not None, "the settings were written with [code]"
     (repo,) = code.repos
     clock = SystemClock()
-    workspace = code_workspace(config, code, clock)
-    remote = code_remote(code, KeychainSecrets(), lambda _secret: None)
+    held = Held(code)
+    workspace = code_workspace(config, held, clock)
+    remote = code_remote(held, KeychainSecrets(), lambda _secret: None)
     request = WorkspaceRequest(REPO, base, None, "code", None, False, False, None)
     handle = await workspace.create(workspace_id, request, utc_text(clock.now()))
     if isinstance(handle, Failure):
@@ -169,7 +171,7 @@ async def saved_copy(
             yield handle.base, f"the copy was not saved: {saved.message}"
             return
         rules = {REPO: rules_of_repo(repo, code)}
-        pushing = pushing_of(code, workspace, remote, rules, handle)
+        pushing = pushing_of(held, workspace, remote, rules, handle)
         assert pushing is not None, "the settings name a remote and an author"
         yield handle.base, pushing
     finally:

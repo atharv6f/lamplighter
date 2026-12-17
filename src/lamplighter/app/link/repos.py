@@ -6,6 +6,9 @@ change writes the file first, forced to the drive, and then puts the new
 takes it up with no restart. A kill between the two leaves the file, which
 the next start reads.
 
+A service that started with coding sessions off refuses a change, as
+`bad_repo`: nothing would take it up until a restart.
+
 What a handler expects to fail, and what each becomes:
 - The settings file cannot be read, does not read as TOML, or its
   repositories cannot be found for sure: `bad_repo`, with the line that
@@ -102,6 +105,8 @@ def save_plan(parts: RepoParts, params: RepoSaveParams) -> Plan | Refusal | Fail
     The repository is named by `name`. One the file names already changes
     in place; any other is added.
     """
+    if parts.held is None:
+        return _bad_repo(CODING_OFF)
     text = parts.read()
     if isinstance(text, Failure):
         return _bad_repo(text.message)
@@ -138,6 +143,8 @@ async def repo_remove(
 
 def remove_plan(parts: RepoParts, params: RepoRemoveParams) -> Plan | Refusal | Failure:
     """Plan the removal: the file's new text, or none when it names no such one."""
+    if parts.held is None:
+        return _bad_repo(CODING_OFF)
     text = parts.read()
     if isinstance(text, Failure):
         return _bad_repo(text.message)
@@ -153,7 +160,10 @@ def _writer(
 ) -> Callable[[], Awaitable[object]]:
     # The write the act makes: the settings file, then the held `[code]`,
     # and then `answer`. With no new text nothing changes, and nothing is
-    # written.
+    # written. The plan is made only with something held.
+    held = parts.held
+    assert held is not None
+
     async def write() -> object:
         if new_text is None:
             return answer
@@ -162,7 +172,9 @@ def _writer(
             return _bad_repo(place.line)
         if isinstance(place, Failure):
             return place
-        parts.held.put(place.code)
+        # Adding or removing an entry of `code.repos` leaves a `[code]`.
+        assert place.code is not None
+        held.put(place.code)
         return answer
 
     return write
@@ -203,6 +215,14 @@ def _same(name: str, before: JsonValue, after: JsonValue) -> bool:
     if name == "path" and isinstance(before, str) and isinstance(after, str):
         return Path(before).expanduser().resolve() == Path(after).expanduser().resolve()
     return before == after
+
+
+# Why a change is refused by a service that started with no `[code]`.
+CODING_OFF = (
+    "Coding sessions are off in this service, as the settings had no [code]"
+    " table when it started. Add one to the settings file, then restart the"
+    " service."
+)
 
 
 def _bad_repo(line: str) -> Refusal:

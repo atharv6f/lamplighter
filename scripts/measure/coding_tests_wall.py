@@ -29,6 +29,7 @@ import time
 from lamplighter.adapters import SystemClock
 from lamplighter.app.code_settings import rules_of_repo
 from lamplighter.app.main import code_workspace, tests_runner
+from lamplighter.core import Held
 from lamplighter.ports import Failure, TestJob, TestReport, WorkspaceRequest, utc_text
 from scripts.measure.coding_settings import (
     REPO,
@@ -100,7 +101,7 @@ async def wall_runs() -> Runs | str:
         assert code is not None, "the settings were written with [code]"
         (repo,) = code.repos
         clock = SystemClock()
-        workspace = code_workspace(config, code, clock)
+        workspace = code_workspace(config, Held(code), clock)
         runner = tests_runner(config, code, clock, workspace)
         request = WorkspaceRequest(REPO, None, None, "code", None, False, False, None)
         handle = await workspace.create(WORKSPACE_ID, request, utc_text(clock.now()))
