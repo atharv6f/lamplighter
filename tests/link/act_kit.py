@@ -8,8 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters.counting_ids import CountingIds
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
-from lamplighter.adapters.sqlite import SqliteActStore, SqliteOperationStore
+from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteInbox,
+    SqliteOperationStore,
+)
 from lamplighter.app.link import (
     ACTS,
     MARKS,
@@ -77,7 +81,9 @@ def linked(
     context = LinkContext(
         log=log,
         status=_no_status,
-        inbox=InMemoryInbox(LIMIT),
+        # On the acts' database, as the service has it, so an act's rows
+        # for the inbox are read back from it.
+        inbox=SqliteInbox(connection, LIMIT),
         feed=quiet_feed(log),
         signals=hub,
         ahead=lambda: {},

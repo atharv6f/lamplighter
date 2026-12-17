@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
-from lamplighter.app.check_hashes import check_hashes
+from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.jobs_file_lock import JOBS_FILE, LAST_GOOD_FILE
@@ -35,6 +35,7 @@ from lamplighter.core import (
     job_of,
     narrowed_sets,
     next_reading,
+    rehearsal_row,
     repair_inbound,
     run_is_open,
     server_of,
@@ -242,6 +243,21 @@ class JobTicker:
             {(skip.job_id, skip.due_at) for skip in skips},
         )
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
+
+    def rehearsal_row(self, key: str) -> OccurrenceRow | None:
+        """Give the row of a rehearsal you asked for, from the jobs in force now.
+
+        None once its job is gone. The jobs are those the next tick would
+        put in force, as the link shows them, so a job saved since the last
+        tick can be rehearsed at once. Nothing is told or saved here.
+        """
+        folder = self._parts.folder
+        reading = self.reading
+        data = file_bytes(folder / JOBS_FILE)
+        if not isinstance(data, OSError):
+            reading = next_reading(reading, data, self._parts.limits).reading
+        hashes = check_hashes(folder, reading.in_force, file_bytes)
+        return rehearsal_row(key, reading.in_force, hashes)
 
     def _check_hashes(self) -> dict[str, str | None]:
         # A file that cannot be read is logged once while it lasts.

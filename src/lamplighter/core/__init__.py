@@ -165,7 +165,11 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
-from lamplighter.core.occurrence_facts import BY_HAND_KEY_END
+from lamplighter.core.occurrence_facts import (
+    BY_HAND_KEY_END,
+    facts_of,
+    is_rehearsal_key,
+)
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
@@ -211,7 +215,14 @@ from lamplighter.core.proposer import (
 )
 from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
-from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
+from lamplighter.core.rehearsals import (
+    owner_rehearsal_inbound,
+    rehearsal_ended,
+    rehearsal_of,
+    rehearsal_refused,
+    rehearsal_row,
+    shadow_inbound,
+)
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.reply_places import MAC_CHANNEL, PHONE_CHANNEL, ReplyPlaces
 from lamplighter.core.results_waiting import results_waiting
@@ -493,7 +504,13 @@ __all__ = [
     "SHADOW_BUDGET",
     "RunEnd",
     "Rehearsal",
+    "rehearsal_ended",
     "rehearsal_of",
+    "rehearsal_refused",
+    "rehearsal_row",
+    "owner_rehearsal_inbound",
+    "is_rehearsal_key",
+    "facts_of",
     "shadow_inbound",
     "shadow_ran_out",
     "shadow_report",

@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from lamplighter.core.coding_start import CopyParts
 from lamplighter.core.job_runs import job_of
 from lamplighter.core.observers import Observers
-from lamplighter.core.run_config import RunFrom, config_for_run
+from lamplighter.core.occurrence_facts import is_rehearsal_key
+from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
@@ -31,7 +32,7 @@ class ConfigRunParts:
     has the web closed, for a session that is private. A job's session
     runs on `job_spec(row, private)`, built from the job its row holds and
     private when the session is. A shadow session rehearses the job of its
-    row on `shadow_spec(row)`, with `deps`: no private job is rehearsed.
+    row on `shadow_spec(row, private)`, private when the job is.
     `copies` give the ports of a run in a coding session's copy, or are
     None when no copy can be made.
     """
@@ -40,7 +41,7 @@ class ConfigRunParts:
     private_deps: Deps
     spec: Callable[[bool], RunSpec]
     job_spec: Callable[[OccurrenceRow, bool], RunSpec]
-    shadow_spec: Callable[[OccurrenceRow], RunSpec]
+    shadow_spec: Callable[[OccurrenceRow, bool], RunSpec]
     copies: CopyParts | None
 
 
@@ -70,8 +71,11 @@ class RunConfigs:
       revert is seen by the next run that starts.
     - `needs_user` with `NO_CONFIG` when the ledger names no active config,
       and a failure of the ledger or of `built` as it is.
-    - A rehearsal that has not started gets None once its rollout has left
-      the shadow stage, so it never starts.
+    - A rehearsal beside a job that has not started gets None once its
+      rollout has left the shadow stage, so it never starts. A rehearsal
+      you asked for takes the active config.
+    - A rehearsal of a private job is private: it runs on the deps with
+      the web closed, on a model of this Mac.
     """
 
     def __init__(
@@ -106,10 +110,12 @@ class RunConfigs:
     ) -> TurnParts | None | Failure:
         """Give the parts of a turn of a shadow session, which rehearses `row`.
 
-        `events` is the session's log. None when the rehearsal is not to
-        start: no candidate is in shadow.
+        `events` is the session's log. None when a rehearsal beside a job
+        is not to start: no candidate is in shadow.
         """
-        run = RunFrom("shadow", row.key, private=False, first_config=None)
+        origin: RunOrigin = "rehearsal" if is_rehearsal_key(row.key) else "shadow"
+        private = job_of(row)[0].private
+        run = RunFrom(origin, row.key, private=private, first_config=None)
         config_id = await _config_id(self._rollout, events, run)
         if config_id is None or isinstance(config_id, Failure):
             return config_id
@@ -117,9 +123,10 @@ class RunConfigs:
         if isinstance(parts, Failure):
             return parts
         # Nobody watches a rehearsal, so no line of it is shown anywhere.
-        deps = dataclasses.replace(parts.deps, observers=Observers())
+        chosen = parts.private_deps if private else parts.deps
+        deps = dataclasses.replace(chosen, observers=Observers())
         # A rehearsal is never carried on in a copy.
-        return TurnParts(parts.shadow_spec(row), deps, None)
+        return TurnParts(parts.shadow_spec(row, private), deps, None)
 
 
 async def run_config_id(

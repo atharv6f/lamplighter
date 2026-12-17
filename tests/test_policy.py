@@ -16,6 +16,7 @@ from lamplighter.core.policy import (
     PROTECTED_PATH,
     READER_CHANGE,
     RESERVED_IDS,
+    SHADOW_READ,
     SHADOW_RUN,
     STANDING_CHANGE,
     STANDING_FLAGS,
@@ -229,8 +230,14 @@ def test_a_change_in_a_shadow_run_is_skipped_whatever_the_table_says(
     assert found == SKIPPED
 
 
-def test_an_outward_read_in_a_shadow_run_is_skipped() -> None:
-    assert decide(fetch(), SHADOW, ALLOW_ALL) == SKIPPED
+def test_an_outward_read_in_a_shadow_run_is_skipped_by_a_rule_of_its_own() -> None:
+    # A rehearsal says it saw nothing off this Mac by this rule.
+    found = decide(fetch(), SHADOW, ALLOW_ALL)
+    assert found == Decision("skipped", SHADOW_READ, "this run is a rehearsal")
+
+
+def test_an_outward_change_in_a_shadow_run_is_skipped_as_a_change() -> None:
+    assert decide(post(seen_by_others=True), SHADOW, ALLOW_ALL) == SKIPPED
 
 
 def test_a_read_in_a_shadow_run_follows_the_table() -> None:

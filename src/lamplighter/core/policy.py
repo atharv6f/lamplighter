@@ -26,6 +26,8 @@ STANDING_CHANGE = "standing_change"
 # A change a page reader makes may act as you on the site, so it always asks.
 READER_CHANGE = "reader_change"
 SHADOW_RUN = "shadow_run"
+# A rehearsal's read that would leave this Mac, such as a fetch of a page.
+SHADOW_READ = "shadow_read"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
@@ -54,6 +56,7 @@ RESERVED_IDS = (
     STANDING_CHANGE,
     READER_CHANGE,
     SHADOW_RUN,
+    SHADOW_READ,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,
@@ -167,7 +170,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "this session is private, and nothing in it is sent off this Mac",
         )
     if context.shadow and (action.action_class != "read" or action.outward):
-        return Decision("skipped", SHADOW_RUN, "this run is a rehearsal")
+        return _rehearsal_skip(action)
     if context.standing and not _marks_match(action, context):
         return Decision(
             "deny",
@@ -197,6 +200,13 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "ask", READER_CHANGE, "a reader asks before each step that can act as you"
         )
     return found
+
+
+def _rehearsal_skip(action: Action) -> Decision:
+    # A read off this Mac has a rule of its own, so a rehearsal can say it
+    # saw nothing of what the job reads there.
+    rule = SHADOW_READ if action.action_class == "read" else SHADOW_RUN
+    return Decision("skipped", rule, "this run is a rehearsal")
 
 
 def _moded(table: Decision, action: Action, mode: PermissionMode) -> Decision:

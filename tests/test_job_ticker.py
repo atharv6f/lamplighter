@@ -61,6 +61,7 @@ from lamplighter.ports import (
     job_notice_out_id,
     job_workspace_id,
     out_id_for,
+    rehearsal_session_id,
 )
 from tests.fake_clock import FakeClock
 from tests.fake_telling import FakeTelling
@@ -1177,3 +1178,23 @@ def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
     # With the job's hash at the claim, so an edit is compared with no older run.
     assert spec.wake == WakePages(urls, row.job_hash)
     assert spec.config_id == plain.config_id
+
+
+def test_a_rehearsal_s_row_is_built_from_the_jobs_the_next_tick_takes(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD)
+    started(jobs)
+    key = f"notes@{jobs.clock.wall.strftime('%Y-%m-%dT%H:%M:%SZ')}#rehearsal"
+    assert jobs.ticker.rehearsal_row(key) is None
+    # A job saved since the last tick is rehearsed at once.
+    jobs.write(HEAD + EVERY)
+    row = jobs.ticker.rehearsal_row(key)
+    assert row is not None
+    assert (row.key, row.job_id) == (key, "notes")
+    assert row.session_id == rehearsal_session_id(key)
+    # Reading it told nothing and saved nothing: the ticker keeps its jobs.
+    assert jobs.ticker.reading.in_force is not None
+    assert jobs.ticker.reading.in_force.jobs == ()
+    assert jobs.rows() == ()

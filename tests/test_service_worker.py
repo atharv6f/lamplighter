@@ -18,8 +18,9 @@ from lamplighter.core.coding_start import (
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, USER_MESSAGE
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END
 from lamplighter.core.open_questions import OpenQuestions
-from lamplighter.core.rehearsals import shadow_inbound
+from lamplighter.core.rehearsals import owner_rehearsal_inbound, shadow_inbound
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
@@ -46,6 +47,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     inbound_event_id,
+    rehearsal_session_id,
     shadow_session_id,
     utc_text,
 )
@@ -132,6 +134,8 @@ class Service:
         self.settled: list[OccurrenceRow] = []
         self.job_specs: list[tuple[OccurrenceRow, bool]] = []
         self.rehearsed: list[OccurrenceRow] = []
+        # The rows of the rehearsals you asked for, while their jobs are in force.
+        self.yours: dict[str, OccurrenceRow] = {}
         # Whether a rehearsal still has a candidate in shadow to run on.
         self.in_shadow = True
         channels = ReplyPlaces(self.loop.log, JobSessions(self.ledger))
@@ -155,6 +159,7 @@ class Service:
                     deps=self.deps,
                     run_parts=self.run_parts,
                     rehearsal_parts=self.rehearsal_parts,
+                    rehearsal_row=self.yours.get,
                     jobs=JobSessions(self.ledger),
                     settled=self.settle,
                     ready=ready,
@@ -847,3 +852,47 @@ def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -
 
     assert asyncio.run(scenario()) == [JOB_SESSION, SHADOW_SESSION]
     assert made.rehearsed == [row]
+
+
+def your_rehearsal() -> OccurrenceRow:
+    """Give the row of a rehearsal you asked for, of the made-up job."""
+    key = job_row().key + REHEARSAL_KEY_END
+    return dataclasses.replace(job_row(), key=key, session_id=rehearsal_session_id(key))
+
+
+def test_a_rehearsal_you_asked_for_runs_with_no_job_s_session() -> None:
+    made = service()
+    row = your_rehearsal()
+    made.yours[row.key] = row
+    session_id = rehearsal_session_id(row.key)
+
+    async def scenario() -> tuple[Event, ...]:
+        # No ledger row and no job's brief: the rehearsal waits for neither.
+        await made.say(owner_rehearsal_inbound(row))
+        await made.work_until(lambda: False, most_s=60)
+        return await made.events(session_id)
+
+    events = asyncio.run(scenario())
+    assert [e.payload["trigger"] for e in events if e.type == RUN_STARTED] == ["shadow"]
+    assert [e.type for e in events if e.type == RUN_END] == [RUN_END]
+    assert made.rehearsed == [row]
+    # Nothing is settled and nothing is sent.
+    assert made.settled == []
+    assert made.phone.sent == []
+
+
+def test_a_rehearsal_you_asked_for_whose_job_is_gone_uses_up_its_brief() -> None:
+    made = service()
+    row = your_rehearsal()
+
+    async def scenario() -> tuple[tuple[Event, ...], tuple[InboxEntry, ...]]:
+        await made.say(owner_rehearsal_inbound(row))
+        await made.work_until(lambda: False, most_s=60)
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        return await made.events(rehearsal_session_id(row.key)), pending
+
+    events, pending = asyncio.run(scenario())
+    assert [event.type for event in events] == [SESSION_STARTED]
+    assert pending == ()
+    assert made.rehearsed == []
