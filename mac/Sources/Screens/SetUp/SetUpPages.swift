@@ -45,7 +45,8 @@ private struct FirstWelcome: View {
     let flow: SetUpFlow?
 
     var body: some View {
-        SetUpFrame(.welcome, heading: SetUpWords.welcome, lead: SetUpWords.welcomeLead) {
+        SetUpFrame(.welcome, flow: flow, heading: SetUpWords.welcome, lead: SetUpWords.welcomeLead)
+        {
             Button(action: { flow?.welcomed() }) { Text(verbatim: SetUpWords.continuePress.text) }
                 .buttonStyle(.canvas(.ink))
         }
@@ -59,7 +60,8 @@ private struct FirstService: View {
     let notSetUp: Bool
 
     var body: some View {
-        SetUpFrame(.service, heading: SetUpWords.service, lead: SetUpWords.serviceLead) {
+        SetUpFrame(.service, flow: flow, heading: SetUpWords.service, lead: SetUpWords.serviceLead)
+        {
             VStack(alignment: .leading, spacing: 14) {
                 ActButton(
                     SetUpWords.letItRun, kind: .ink,
@@ -91,7 +93,7 @@ private struct FirstModel: View {
     }
 
     var body: some View {
-        SetUpFrame(.model, heading: SetUpWords.model, lead: SetUpWords.modelLead) {
+        SetUpFrame(.model, flow: flow, heading: SetUpWords.model, lead: SetUpWords.modelLead) {
             RowList {
                 ModelRow(title: nil, name: plan?.name) {
                     Phrase(SetUpWords.runsHere, .choiceDetail)
@@ -169,7 +171,8 @@ private struct FirstUpdates: View {
     let flow: SetUpFlow?
 
     var body: some View {
-        SetUpFrame(.updates, heading: SetUpWords.updates, lead: SetUpWords.updatesLead) {
+        SetUpFrame(.updates, flow: flow, heading: SetUpWords.updates, lead: SetUpWords.updatesLead)
+        {
             VStack(alignment: .leading, spacing: 10) {
                 SetUpChoice(
                     title: SetUpWords.updatesNo, detail: SetUpWords.updatesNoDetail, chosen: true,
@@ -206,7 +209,9 @@ private struct FirstRun: View {
     }
 
     private var page: some View {
-        SetUpFrame(.firstRun, heading: SetUpWords.firstRun, lead: SetUpWords.firstRunLead) {
+        SetUpFrame(
+            .firstRun, flow: flow, heading: SetUpWords.firstRun, lead: SetUpWords.firstRunLead
+        ) {
             RowList {
                 FirstRunRow(
                     number: 1, title: SetUpWords.modelRow,
@@ -352,7 +357,7 @@ private struct FirstModels: View {
     }
 
     private var page: some View {
-        SetUpFrame(.models, heading: SetUpWords.models, lead: SetUpWords.modelsLead) {
+        SetUpFrame(.models, flow: flow, heading: SetUpWords.models, lead: SetUpWords.modelsLead) {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(SetUpWords.routes.indices, id: \.self) { index in
                     let choice = SetUpWords.routes[index]
