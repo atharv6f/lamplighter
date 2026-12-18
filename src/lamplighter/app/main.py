@@ -249,6 +249,7 @@ from lamplighter.app.link import (
     WireSources,
     wired,
 )
+from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_sites import SiteSecrets
@@ -3399,6 +3400,8 @@ async def _read_until_closed(
     folder = Path(config.store.dir)
     owner = read_owner(folder)
     revision = code_revision(REPO_ROOT)
+    # Both files are only read here: a read of either makes nothing.
+    rollout = rollout_ledger(config.store.dir)
     facts = ReaderFacts(
         # An owner file that does not read is taken as the defaults, as the
         # service takes it.
@@ -3408,6 +3411,7 @@ async def _read_until_closed(
         code_revision=revision,
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
+        versions=functools.partial(versions_shown, settings, rollout),
     )
     # The reader reads the loop where the service would. It refuses every
     # act, so it never tries a candidate and never reads the key. It reads
@@ -3419,7 +3423,16 @@ async def _read_until_closed(
     connectors = connector_sources(config, keychain, lambda secret: None)
     built = OwnParts([loop, SiteSecrets(keychain), connectors])
     sources = WireSources(
-        config, settings, folder, clock, revision, stores, None, built
+        config,
+        settings,
+        folder,
+        clock,
+        revision,
+        stores,
+        configs=config_store(config.store.dir),
+        rollout=rollout,
+        service=None,
+        built=built,
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):
