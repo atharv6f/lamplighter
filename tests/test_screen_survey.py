@@ -30,16 +30,22 @@ from tests.test_screen_inputs import World, fetched, private_history
 WEIGHTS = "1" * 64
 JOB = REPO_ROOT / "bench" / "screen" / "job.toml"
 _SLEEPER = "#!/bin/sh\necho $$\nexec sleep 60\n"
+# How long the made-up server may take to write its process id. A start
+# under a sandbox's rules can take well over a second.
+_START_SECONDS = 30.0
 
 
 class MadeUpScreen:
     """Scores each prompt by its length, or fails the ones a test names.
 
-    Each call moves the clock on by `seconds`, as a real one takes time.
+    Each call moves the clock on by `seconds`, as a real one takes time. It
+    answers only once the made-up server has written its process id to its
+    log, as a real screen answers only once its server is up.
     """
 
-    def __init__(self, clock: FakeClock, failing: int = 0) -> None:
+    def __init__(self, clock: FakeClock, server_log: Path, failing: int = 0) -> None:
         self.clock = clock
+        self.server_log = server_log
         self.failing = failing
         self.seconds = 0.0
         self.calls: list[int] = []
@@ -47,6 +53,7 @@ class MadeUpScreen:
     async def score(
         self, prompts: tuple[str, ...], deadline_ms: int
     ) -> tuple[WindowScore | Failure, ...] | Failure:
+        await _wait_until_written(self.server_log)
         self.calls.append(len(prompts))
         self.clock.seconds += self.seconds
         answers: list[WindowScore | Failure] = [
@@ -58,6 +65,16 @@ class MadeUpScreen:
         return tuple(answers)
 
 
+async def _wait_until_written(path: Path) -> None:
+    # Real time, not the test's clock: it waits on a real process.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _START_SECONDS
+    # The server's start makes the file before it runs the server.
+    while not path.read_text():
+        assert loop.time() < deadline, f"Nothing was written to {path}."
+        await asyncio.sleep(0.01)
+
+
 class Survey:
     """The survey on a made-up world, a made-up base, and a made-up server."""
 
@@ -65,7 +82,8 @@ class Survey:
         self.world = world
         self.home = tmp_path / "screen"
         self.clock = FakeClock()
-        self.screen = MadeUpScreen(self.clock)
+        self.log = self.home / "logs" / "training-server.log"
+        self.screen = MadeUpScreen(self.clock, self.log)
         self.opened: list[tuple[str, int]] = []
         self.script = tmp_path / "screen_server.sh"
         self.script.write_text(_SLEEPER)
@@ -100,7 +118,7 @@ class Survey:
         server = ServerStart(
             script=self.script,
             server_dir=str(self.home / "env"),
-            log=self.home / "logs" / "training-server.log",
+            log=self.log,
             listener=lambda port, seconds: None,
             screen_on=self.screen_on,
         )
@@ -198,7 +216,7 @@ def test_each_base_is_started_alone_and_timed_on_the_made_up_windows(
     assert "4 at once" in timing
     assert timing.endswith(" distinct scores.")
     # The server was stopped once it was timed.
-    server = int((surveyed.home / "logs" / "training-server.log").read_text())
+    server = int(surveyed.log.read_text())
     with pytest.raises(ProcessLookupError):
         os.kill(server, 0)
 
@@ -242,7 +260,7 @@ def test_a_window_that_fails_in_the_timing_fails_the_survey(surveyed: Survey) ->
             self.failing = 0 if len(prompts) == 1 else 2
             return await super().score(prompts, deadline_ms)
 
-    surveyed.screen = FailsLater(surveyed.clock)
+    surveyed.screen = FailsLater(surveyed.clock, surveyed.log)
     failure = surveyed.run()
     assert isinstance(failure, Failure)
     assert f"2 of the {TIMED_WINDOWS} windows got no score" in failure.message
