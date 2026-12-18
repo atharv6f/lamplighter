@@ -10,8 +10,10 @@ from lamplighter.core.link.as_sent import (
     waiting_as_sent,
 )
 from lamplighter.core.link.attention import (
+    KEPT_LINE,
     attention_mark,
     attention_of,
+    kept_entry,
     question_entry,
 )
 from lamplighter.core.link.challenges import ChallengeAsk, Challenges
@@ -22,6 +24,19 @@ from lamplighter.core.link.confirm_level import (
     LevelRow,
     level_of,
 )
+from lamplighter.core.link.fact_record import (
+    FORGOTTEN_IN_APP,
+    MOST_LOOK_AGAIN,
+    SHOWN_FIRST,
+    after_cursor,
+    cursor_of,
+    fact_of,
+    held_fact_entry,
+    listed_in_order,
+    look_again,
+    memory_mark,
+)
+from lamplighter.core.link.fact_uses import MOST_USES, FactUses, FactUseTally
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
 from lamplighter.core.link.marked_text import marked
@@ -34,6 +49,7 @@ from lamplighter.core.link.operations import (
 )
 from lamplighter.core.link.project_message import is_waiting, waiting_message
 from lamplighter.core.link.project_notice import notice_of
+from lamplighter.core.link.project_owner import deleted_notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
@@ -48,6 +64,19 @@ from lamplighter.core.link.session_state import StateFacts, session_state
 from lamplighter.core.link.status_record import status_record
 
 __all__ = [
+    "FORGOTTEN_IN_APP",
+    "MOST_LOOK_AGAIN",
+    "MOST_USES",
+    "SHOWN_FIRST",
+    "FactUseTally",
+    "FactUses",
+    "after_cursor",
+    "cursor_of",
+    "fact_of",
+    "held_fact_entry",
+    "listed_in_order",
+    "look_again",
+    "memory_mark",
     "ENDED_SHOWN",
     "LEVELS",
     "SIDE_LOG_TYPES",
@@ -67,6 +96,7 @@ __all__ = [
     "attention_mark",
     "attention_of",
     "built",
+    "deleted_notice_of",
     "error_of",
     "fold",
     "is_waiting",
@@ -82,6 +112,8 @@ __all__ = [
     "operations_mark",
     "outside_of",
     "question_as_sent",
+    "KEPT_LINE",
+    "kept_entry",
     "question_entry",
     "request_hash",
     "session_as_sent",

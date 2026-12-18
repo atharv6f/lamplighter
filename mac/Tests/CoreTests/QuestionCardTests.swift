@@ -1,6 +1,7 @@
 // A question's card: each answer sends the drawn mark, only once armed;
 // the yes waits for every text whole and every field shown; and the answers
 // follow whether the question is open, its time, and the source's state.
+// The reader's card shows the question whole and offers no answer.
 
 import Core
 import Foundation
@@ -20,10 +21,14 @@ private let cutArgument: Json = .object([
     ]),
 ])
 
-/// A part a test plugs in, whole or not.
+/// A part a test plugs in, whole or not, that keeps the records it is told
+/// of.
 @MainActor private final class MadeUpPart: CardPart {
     var isWhole: Bool
+    var cannotReadWhole = false
+    var told: [Question] = []
     init(isWhole: Bool) { self.isWhole = isWhole }
+    func recordChanged(to question: Question) { told.append(question) }
 }
 
 extension ActRig {
@@ -146,6 +151,27 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
     #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .notWhole)
     part.isWhole = true
     #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .enabled)
+    part.cannotReadWhole = true
+    #expect(plugged.controls(.yes, pick: nil, now: beforeItCloses).yes == .cannotReadWhole)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPartIsToldOfANewRecordOnlyWhenItsMarkChanged()
+    async
+{
+    let skill: [String: Json] = [
+        "proposes_skill": .object([
+            "text": .string("made-up skill"), "source": .string("model"), "unseen": .array([]),
+            "cut": .bool(false),
+        ])
+    ]
+    let rig = ActRig()
+    let part = MadeUpPart(isWhole: true)
+    let card = rig.card(question(skill), parts: [.skill: part])
+    card.update(question(skill.merging(["rule": .string("made-up other rule")]) { $1 }))
+    #expect(part.told.isEmpty)
+    let newer = question(skill.merging(["shown": .string("made-up-new-hash")]) { $1 })
+    card.update(newer)
+    #expect(part.told.map(\.shown) == [newer.shown])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func answersAreOfferedOnlyForAnOpenQuestionInTime() async
@@ -260,7 +286,7 @@ private func question(_ fields: [String: Json] = [:]) -> Question {
         await Task.yield()
     }
     card.update(question(["level": .string("strong"), "shown": .string("made-up-new-hash")]))
-    #expect(card.answer.state == .ended(.recordChanged))
+    #expect(card.answer?.state == .ended(.recordChanged))
     while await rig.presence.isAsking, !Task.isCancelled {
         await Task.yield()
     }
@@ -337,4 +363,31 @@ func anAnswerRefusedAsNotOpenOffersNoneUntilTheStreamSpeaks()
     await pressed
     #expect(!card.refusedAsNotOpen)
     #expect(card.controls(.yes, pick: nil, now: beforeItCloses).no == .enabled)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theReadersCardShowsTheQuestionWholeAndTakesNoAnswer()
+    async
+{
+    let rig = ActRig()
+    let farEnd = await rig.link.connect()
+    let asked = question(["arguments": .array([cutArgument])])
+    _ = rig.link.store.applySnapshot(MadeUp.snapshot(head: 1, questions: [asked]))
+    let card = QuestionCard(question: asked, readingThrough: rig.link.client, clock: rig.clock)
+    await rig.arm(card)
+    // Whatever the source's state says, the reader's card offers no answer.
+    #expect(
+        card.controls(.yes, pick: .presence, now: beforeItCloses)
+            == AnswerControls(no: .leftOut, yes: .leftOut))
+    await card.pressNo()
+    await card.pressUnexpected()
+    // The first call that reaches the service is the read of the cut text:
+    // the presses sent nothing.
+    async let shown: Void = card.showWhole(argument: 0)
+    let read = await sentCall(farEnd)
+    #expect(read["method"] == .string(Calls.recordBlob.row.name))
+    let whole = MarkedText(
+        text: "https://example.invalid/a/whole", source: .model, unseen: [], cut: false)
+    await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
+    await shown
+    #expect(card.arguments[0].value == whole)
 }

@@ -2,7 +2,7 @@
 
 import dataclasses
 
-from lamplighter.core.link.moved_up import runs_moved_up
+from lamplighter.core.link.moved_up import moves_up_by_reason, runs_moved_up
 from lamplighter.ports import Event
 from tests.run_history import History
 
@@ -67,3 +67,28 @@ def test_a_run_that_moves_up_on_this_mac_first_then_to_a_paid_model_counts() -> 
     history.chose("frontier", 2, "model_failed")
     asked(history, "frontier")
     assert runs_moved_up(history.events, SINCE, PAID) == 1
+
+
+def test_a_run_counts_under_the_signal_of_its_move_to_a_paid_model() -> None:
+    history = History()
+    history.start()
+    history.chose("local")
+    asked(history, "local")
+    history.chose("local-large", 1, "empty_reply")
+    asked(history, "local-large")
+    history.chose("frontier", 2, "too_large")
+    asked(history, "frontier")
+    assert moves_up_by_reason(history.events, SINCE, PAID) == {"too_large": 1}
+
+
+def test_a_run_that_moves_up_between_paid_models_counts_its_first_move() -> None:
+    history = History()
+    history.start()
+    history.chose("local")
+    asked(history, "local")
+    history.chose("frontier", 1, "model_failed")
+    asked(history, "frontier")
+    history.chose("frontier-large", 2, "too_large")
+    asked(history, "frontier-large")
+    paid = frozenset({"frontier", "frontier-large"})
+    assert moves_up_by_reason(history.events, SINCE, paid) == {"model_failed": 1}

@@ -6,7 +6,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.core import TurnEnd, run_turn
+from lamplighter.core import Held, TurnEnd, day_caps, run_turn
 from lamplighter.core.day_tally import DailyCaps
 from lamplighter.ports import (
     Failure,
@@ -67,7 +67,10 @@ class Capped:
         self.model = model
         self.loop: Loop = in_memory(model, self.clock)
         caps = DailyCaps(
-            self.loop.log, self.clock, dollars, runs, lambda: ZoneInfo("UTC")
+            self.loop.log,
+            self.clock,
+            Held(day_caps(dollars, runs)),
+            lambda: ZoneInfo("UTC"),
         )
         self.deps = replace(self.loop.deps, daily_cap=caps)
 

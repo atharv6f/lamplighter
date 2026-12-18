@@ -1,0 +1,89 @@
+// The general settings page's words: the canvas's own, and the cards the
+// owner's build adds before its two steps.
+
+import Ports
+import Words
+
+/// The general page's words, as the canvas writes them, and the cards the
+/// owner's build adds before its two steps.
+public enum SetGeneralWords {
+    /// The page's title.
+    public static let title: AppWords = "General"
+    /// The first group's label.
+    public static let thisMac: AppWords = "This Mac"
+    /// The row the owner's build draws disabled.
+    public static let keepRunning: AppWords = "Keep Lamplighter running"
+    /// Under it.
+    public static let keepRunningDetail: AppWords =
+        "It starts when you log in and comes back after a crash."
+    /// The app's switch for the lamp.
+    public static let menuBar: AppWords = "Show in the menu bar"
+    /// Under it.
+    public static let menuBarDetail: AppWords =
+        "What needs you and a way to stop work, without opening the app."
+    /// The app's switch for notifications.
+    public static let notify: AppWords = "Notify me when something needs me"
+    /// Under it.
+    public static let notifyDetail: AppWords = "A question, a failed job or safe mode."
+    /// The zone's row.
+    public static let zone: AppWords = "Time zone"
+    /// The zone's one choice, and what the row shows when it is this Mac's.
+    public static let sameAsThisMac: AppWords = "Same as this Mac"
+    /// The row with no zone set, when every time is drawn in UTC.
+    public static let zoneNotSet: AppWords = "Not set. Times are shown in UTC"
+    /// The second group's label.
+    public static let lamplighter: AppWords = "Lamplighter"
+    /// The version's row.
+    public static let appVersion: AppWords = "App version"
+    /// After the checkout's revision on the version's row.
+    public static let builtHere: AppWords = ". This copy was built on this Mac"
+    /// The version row's control.
+    public static let checkNow: AppWords = "Check now"
+    /// The switch the owner's build draws off and disabled.
+    public static let checksByItself: AppWords = "Check for new versions by itself"
+    /// Under it, as the canvas writes it.
+    public static let checksByItselfDetail: AppWords =
+        "Off. When on, it asks Lamplighter's update page now and then, "
+        + "and tells you before installing anything."
+    /// The row that opens the set-up.
+    public static let setUpAgain: AppWords = "Set it up again"
+    /// Under it.
+    public static let setUpAgainDetail: AppWords = "The model on this Mac, a key, your phone"
+    /// The last row, and its control.
+    public static let uninstall: AppWords = "Uninstall"
+    /// Under it.
+    public static let uninstallDetail: AppWords = "Your saved data stays where it is."
+
+    /// The card before an update: the press pulls new code and restarts the
+    /// service, which cuts the runs open now.
+    public static let updateCard: AppWords =
+        "This pulls the newest code into this copy and restarts Lamplighter. "
+        + "Runs that are open now are cut off."
+    /// The card's control that runs the update.
+    public static let updateConfirm: AppWords = "Update and restart"
+    /// The card before uninstalling, with the canvas's own line in it.
+    public static let uninstallCard: AppWords =
+        "Lamplighter stops, and no longer starts when you log in. "
+        + "Your saved data stays where it is."
+    /// While the update runs.
+    public static let updating: AppWords = "Updating and restarting"
+    /// While Lamplighter is uninstalled.
+    public static let uninstalling: AppWords = "Uninstalling"
+    /// When the update ended well.
+    public static let updated: AppWords = "Updated. Lamplighter restarted with the new code."
+    /// When uninstalling ended well.
+    public static let uninstalled: AppWords =
+        "Uninstalled. Lamplighter no longer runs. Your saved data stays where it is."
+
+    /// What the page says when macOS did not allow notifications, and nothing
+    /// when it did.
+    public static func notifyRefused(_ answer: NotificationPermission) -> AppWords? {
+        switch answer {
+        case .allowed: nil
+        case .refused:
+            "macOS did not allow notifications. "
+                + "You can allow them in System Settings, under Notifications."
+        case .notPossible: "This copy of Lamplighter cannot show notifications on this Mac."
+        }
+    }
+}

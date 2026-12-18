@@ -55,7 +55,7 @@ import Ports
 
     /// The proof the table picks for what the service takes. Only the main
     /// source asks this Mac which keys it holds, since only it signs.
-    func pick(accepts: [ProofKind]) async -> ProofPick {
+    public func pick(accepts: [ProofKind]) async -> ProofPick {
         let held =
             accepts.contains(.signature) && client.role == .service ? await signer.heldKeys() : []
         return pickProof(

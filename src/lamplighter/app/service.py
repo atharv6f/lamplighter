@@ -5,6 +5,7 @@ import dataclasses
 import logging
 import os
 import signal
+import sqlite3
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -13,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import (
     DiscardAsk,
     SocketTerminals,
@@ -42,6 +44,7 @@ from lamplighter.app.copies_at_start import (
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
@@ -73,8 +76,10 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
+from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
@@ -110,6 +115,7 @@ from lamplighter.core import (
     CopyDeps,
     CopyParts,
     DailyCaps,
+    DayCaps,
     Deps,
     Held,
     JobSessions,
@@ -133,6 +139,7 @@ from lamplighter.core import (
     Wake,
     Worker,
     WorkerParts,
+    day_caps,
     project_while_open,
     run_chat_intake,
     run_safe_intake,
@@ -163,6 +170,7 @@ from lamplighter.ports import (
     OperationStore,
     RolloutLedger,
     Secret,
+    SecretStore,
     ToolProvider,
     TraceCursor,
     TraceSink,
@@ -180,6 +188,9 @@ from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 EXIT_CRASH = 70
 EXIT_STORE = 74
 EXIT_LOCK_HELD = 75
+# Not a success, so launchd starts the service again, out of safe mode
+# since the count of starts was emptied before.
+EXIT_LEFT_SAFE_MODE = 76
 LOCK_HELD = "Another process holds the store."
 NO_UNDOER = "This service's tools cannot put files back, so it cannot undo."
 OFF_A_DAY = (
@@ -218,6 +229,8 @@ class ServiceStores:
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
     each time a message starts or stops waiting for a worker.
+    `connection` is the store's database, which a capability of the link
+    reads through its own adapter, such as the folders.
     """
 
     stores: Stores
@@ -227,6 +240,7 @@ class ServiceStores:
     operations: OperationStore
     feed_flag: Wake
     signals: SignalHub
+    connection: sqlite3.Connection
 
 
 @dataclass(frozen=True)
@@ -240,9 +254,12 @@ class ServiceParts:
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
     store's ledger and a reader of your zone, which gives None when none
     is set. `skill_tools` is the tool that proposes a skill. `open_stores`
-    opens the stores once the folder is locked. `telegram_token` is the
-    bot's token from the Keychain, or None when it could not be read, and
-    `telegram(token, user_id, zone)` makes the Telegram channel to that
+    opens the stores once the folder is locked. `held` holds the model
+    key, the bot's token and the ping URL from the Keychain (see
+    `HeldSecrets` for when each is read), `secrets` is the Keychain store
+    itself, and `redaction` the scrubber every store and log line was
+    built with, which a new secret is added to. `telegram(token, user_id,
+    zone)` makes the Telegram channel to that
     account, which reads your zone from `zone` at each message.
     `terminals(folder, owner_link)` makes the socket in the store that a
     chat attaches to, which also serves the owner link's connections.
@@ -267,7 +284,9 @@ class ServiceParts:
     for the owner link (see `app/link/wiring.py`), or is None in a service
     a test builds, whose link holds no such parts. `has_key` says the key
     of the paid model was read at the start, which every paid model's
-    client of this process is built with.
+    client of this process is built with. `memory_probe` builds the memory
+    test's throwaway runs, or is None in a service a test builds, which
+    then offers no memory test.
     """
 
     models: Callable[[Config], ModelSet]
@@ -278,7 +297,9 @@ class ServiceParts:
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
-    telegram_token: Secret | None
+    held: HeldSecrets
+    secrets: SecretStore
+    redaction: Redaction
     telegram: Callable[[Secret, int, Callable[[], ZoneInfo]], TelegramChannel]
     terminals: Callable[[Path, NewConnection], SocketTerminals]
     ping: HeartbeatPing | None
@@ -298,6 +319,7 @@ class ServiceParts:
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     has_key: bool = False
+    memory_probe: ProbeParts | None = None
 
 
 @dataclass(frozen=True)
@@ -307,7 +329,9 @@ class RunningService:
     `parts` and `opened` are what the service was built from and the
     stores it opened. `settings` holds your own settings as they are now.
     `teller` tells you a notice. `safe` says whether the service runs in
-    safe mode, where nothing runs. `caps` is the day's caps and use.
+    safe mode, where nothing runs. `caps` is the day's caps and use,
+    `day_caps` holds the caps it reads, and `day_zone` gives the zone
+    whose midnight starts the day now.
     `running` marks each session a run holds now, and `questions` each
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
@@ -321,6 +345,8 @@ class RunningService:
     so each is given as a function that gives it as it is now: `workers`
     gives None in safe mode and before they are made. `wake_lanes` wakes
     the sender and the workers, as a message saved for them does.
+    `end_safe_mode` stops the service in safe mode with `EXIT_LEFT_SAFE_MODE`,
+    once the count of starts is empty, so launchd starts it again.
     """
 
     parts: ServiceParts
@@ -329,6 +355,8 @@ class RunningService:
     teller: Teller
     safe: bool
     caps: DailyCaps
+    day_caps: Held[DayCaps]
+    day_zone: Callable[[], ZoneInfo]
     running: RunningSessions
     questions: OpenQuestions
     sender: Sender
@@ -341,6 +369,7 @@ class RunningService:
     wake_lanes: Callable[[], None]
     model_health: Mapping[str, HealthCheck]
     models_down: Callable[[], Mapping[str, datetime]]
+    end_safe_mode: Callable[[], None]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -444,7 +473,7 @@ def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | N
     owner = settings.get()
     if owner.telegram_user_id is None:
         return None
-    token = parts.telegram_token
+    token = parts.held.bot_token.get()
     if token is None:
         _log.warning("Telegram is off: its token could not be read.")
         return None
@@ -525,13 +554,11 @@ class _Service:
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
         stores = opened.stores
-        self._caps = DailyCaps(
-            stores.log,
-            parts.clock,
-            config.service.daily_dollars,
-            config.service.daily_runs,
-            self._day_zone,
+        # The caps you set from the app are put here, and taken up at once.
+        self._day_caps = Held(
+            day_caps(config.service.daily_dollars, config.service.daily_runs)
         )
+        self._caps = DailyCaps(stores.log, parts.clock, self._day_caps, self._day_zone)
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
         # The queue of each lane: chats and coding sessions run at once.
@@ -563,6 +590,8 @@ class _Service:
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
         self._safe = False
+        # Set when you leave safe mode through the link.
+        self._leaving_safe_mode = False
         self._heartbeat = (
             None
             if parts.ping is None
@@ -657,6 +686,9 @@ class _Service:
         owner_link = await self._owner_link_service(safe)
         if isinstance(owner_link, Failure):
             return _store_failed(owner_link)
+        pings = await self._pings_noted()
+        if pings is not None and not safe:
+            return _store_failed(pings)
         if safe:
             await self._safe_mode_told(off_since)
         else:
@@ -694,8 +726,11 @@ class _Service:
                 outbox=stores.outbox,
                 jobs=self._opened.jobs,
                 operations=operations,
+                connection=self._opened.connection,
             ),
             service=self._running_service(safe),
+            bench_ledger=wiring.bench_ledger,
+            compare=wiring.compare,
         )
         return wired(wiring.wires, sources)
 
@@ -715,6 +750,8 @@ class _Service:
             teller=self._teller,
             safe=safe,
             caps=self._caps,
+            day_caps=self._day_caps,
+            day_zone=self._day_zone,
             running=self._running,
             questions=self._questions,
             sender=self._sender,
@@ -727,6 +764,7 @@ class _Service:
             wake_lanes=self._woken,
             model_health=self._models.health,
             models_down=self._models_down,
+            end_safe_mode=self._end_safe_mode,
         )
 
     def _models_down(self) -> Mapping[str, datetime]:
@@ -846,7 +884,8 @@ class _Service:
 
     async def _link_status(self, safe: bool) -> Status | Failure:
         reading = not self._open_runs_noted
-        return await link_status(self._status_parts(), safe, reading)
+        keep_here = self._settings.get().keep_here
+        return await link_status(self._status_parts(), safe, reading, keep_here)
 
     def _link_parts(self, safe: bool) -> LinkParts:
         stores = self._opened.stores
@@ -970,6 +1009,22 @@ class _Service:
             return self._link.channel_of(session_id)
         return None
 
+    async def _pings_noted(self) -> Failure | None:
+        # Before the first tick, which pings and writes the heartbeat file
+        # again, so the file still says when the process before was last
+        # alive. Safe mode pings too, so it saves the record if the store
+        # lets it, and goes on if not.
+        if self._heartbeat is None:
+            return None
+        at = utc_text(self._parts.clock.now())
+        change = pings_began(at, last_alive(self._folder))
+        async with self._act_lock:
+            saved = await self._opened.acts.save(None, change)
+        if not isinstance(saved, Failure):
+            return None
+        _log.error("The start of the heartbeat pings was not saved: %s", saved.message)
+        return saved
+
     async def _start_told(self, off_since: datetime | None) -> Failure | None:
         # What a start out of safe mode tells: a long time off, and that
         # safe mode was left. A start again in either tells nothing new.
@@ -1029,10 +1084,21 @@ class _Service:
                 run_safe_intake(intake, self._safe_notice())
             )
         try:
-            return await self._until_stopped(tasks)
+            ended = await self._until_stopped(tasks)
         finally:
             await self._sender_stopped(tasks["sender"])
             await _cancel(tasks.values(), self._parts.clock)
+        if ended == 0 and self._leaving_safe_mode:
+            return EXIT_LEFT_SAFE_MODE
+        return ended
+
+    def _end_safe_mode(self) -> None:
+        # Stops as a polite stop does, then ends with a status that is not
+        # a success. Out of safe mode it is never called: the act refuses.
+        if not self._safe:
+            raise ValueError("only a service in safe mode can leave it")
+        self._leaving_safe_mode = True
+        self._stopping.set()
 
     async def _serving(
         self, link: TerminalLink, terminals: SocketTerminals, owner_link: LinkService
@@ -1315,6 +1381,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             default_mode=self._default_mode,
+            keep_here=self._keep_here,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1435,6 +1502,11 @@ class _Service:
         # start; a change made while it runs is taken up through the link's
         # settings, not a hand edit of the file.
         return self._settings.get().default_mode
+
+    def _keep_here(self) -> bool:
+        # Read at each pass of a run, and at each pick while a run holds a
+        # call, so switching it through the link is taken up at once.
+        return self._settings.get().keep_here
 
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while

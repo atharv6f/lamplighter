@@ -112,7 +112,7 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
         micro_dollars=sum(known) if len(known) == len(costs) else None,
         least_micro_dollars=sum(known),
         models_called=_models_called(events),
-        escalated=bool(moved_up_to(events)),
+        escalated=bool(moves_up(events)),
         output_fault=_output_fault(events),
         skills_loaded=_skills_loaded(events),
     )
@@ -170,26 +170,36 @@ def _skills_loaded(events: list[Event]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(loaded))
 
 
-def moved_up_to(events: Iterable[Event]) -> tuple[str, ...]:
-    """Give each model a run moved up to on a signal and then asked, once each.
+@dataclass(frozen=True, slots=True)
+class MoveUp:
+    """One move of a run up its ladder: the model moved to, and the signal why."""
+
+    model: str
+    reason: str
+
+
+def moves_up(events: Iterable[Event]) -> tuple[MoveUp, ...]:
+    """Give each move a run made up its ladder on a signal and then asked, in order.
 
     A choice at the start, or of a model skipped, is no move up; nor is a
     move to a model the run never asked.
     """
-    moved_to: str | None = None
-    found: list[str] = []
+    moved: MoveUp | None = None
+    found: list[MoveUp] = []
     for event in events:
         if event.type == ROUTE_DECIDED:
             reason = event.payload.get("reason")
             model = _text(event.payload.get("model"))
-            moved_to = None if reason in _NOT_SIGNALS else model
+            moved = None
+            if isinstance(reason, str) and reason not in _NOT_SIGNALS and model:
+                moved = MoveUp(model, reason)
             continue
         called = event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
         asked = event.payload.get("model_name") if called else None
-        if moved_to is not None and asked == moved_to:
-            found.append(moved_to)
-            moved_to = None
-    return tuple(dict.fromkeys(found))
+        if moved is not None and asked == moved.model:
+            found.append(moved)
+            moved = None
+    return tuple(found)
 
 
 def _output_fault(events: list[Event]) -> str | None:

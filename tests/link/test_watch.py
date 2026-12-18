@@ -228,9 +228,11 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert (snapshot.head_pos, snapshot.start_over) == (1, False)
     assert snapshot.status.state == "serving"
     assert (snapshot.questions, snapshot.attention) == ((), ())
-    # Only the collections whose list is built have a mark.
+    # Only the collections whose capability is built have a mark.
     assert set(snapshot.revs) == {
         "attention",
+        "folders",
+        "memory",
         "models",
         "operations",
         "settings",

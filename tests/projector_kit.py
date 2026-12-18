@@ -69,6 +69,9 @@ class ListedLog:
         self.calls.append("log.head")
         return max((event.pos for event in self.events[: self.shown]), default=0)
 
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        raise AssertionError("the projector never looks a run up")
+
     async def append(
         self, session_id: str, events: Sequence[NewEvent], expected_seq: int
     ) -> int | Failure:
