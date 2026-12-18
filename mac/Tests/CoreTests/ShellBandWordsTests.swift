@@ -41,11 +41,16 @@ private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
 }
 
 @Test func theBandsNobodyDrewSayTheAppsOwnWords() {
-    #expect(ShellBand.reconnecting.words(in: london) == "Reconnecting")
-    #expect(ShellBand.catchingUp.words(in: london) == "Catching up")
     #expect(
-        ShellBand.notKnown(ServiceState(rawValue: "made_up")).words(in: london)
-            == "Lamplighter is in a state this app does not know:")
+        ShellBand.reconnecting.words(in: london)
+            == "Reconnecting to Lamplighter. Counts and lists may be out of date until it is back.")
+    #expect(
+        ShellBand.catchingUp.words(in: london)
+            == "Catching up with what changed while this app was away")
+    // The state's name is a name from the code, so the words do not show it.
+    let notKnown = ShellBand.notKnown(ServiceState(rawValue: "made_up")).words(in: london).text
+    #expect(notKnown.hasPrefix("Lamplighter is in a state this app does not know"))
+    #expect(!notKnown.contains("made_up"))
     #expect(
         ShellBand.readAgain.words(in: london)
             == "A change could not be read. What this app shows was read again from Lamplighter.")
