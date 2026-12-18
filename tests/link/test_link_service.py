@@ -102,7 +102,7 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
         protocol=1,
         minor=owner_records.MINOR,
         role="trial",
-        capabilities=("link", "watch", "notices", "operations"),
+        capabilities=("link", "watch", "notices", "operations", "secrets"),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
         ),
@@ -125,8 +125,8 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
     # The moves, the acts on whole sessions, the modes, the skills, the safe
     # mode messages, the folders, the memory, its test, the settings, the
-    # configs and privacy need the sessions, which are not built, and the
-    # rules, the models and usage need the settings.
+    # configs, privacy and the phone need the sessions, which are not built,
+    # and the rules, the models and usage need the settings.
     assert built_capabilities() == (
         "link",
         "watch",
@@ -146,8 +146,16 @@ def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
         "models",
         "usage",
         "privacy",
+        "secrets",
+        "phone",
     )
-    assert listed_capabilities() == ("link", "watch", "notices", "operations")
+    assert listed_capabilities() == (
+        "link",
+        "watch",
+        "notices",
+        "operations",
+        "secrets",
+    )
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:

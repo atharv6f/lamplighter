@@ -15,10 +15,12 @@ from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_memory import wire_memory
 from lamplighter.app.link.wire_memory_test import wire_memory_test
 from lamplighter.app.link.wire_models import wire_models
+from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_search import wire_search
+from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_usage import wire_usage
 from lamplighter.app.link.wire_version import wire_version
 
@@ -36,4 +38,6 @@ WIRES: tuple[Wire, ...] = (
     wire_compare,
     wire_memory,
     wire_memory_test,
+    wire_secrets,
+    wire_phone,
 )

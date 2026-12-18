@@ -8,11 +8,17 @@ every built handler, in safe mode too, find them.
 from collections.abc import Callable
 from pathlib import Path
 
+from lamplighter.adapters import FakeSecrets
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.link import OwnParts
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
+from lamplighter.app.link.wire_secrets import SecretsParts
+from lamplighter.app.secret_change import SECRET_NAMES
+from lamplighter.core import Held
 from lamplighter.core.link import FactUses
-from lamplighter.ports import Failure, JsonObject
+from lamplighter.ports import Failure, JsonObject, Secret
+from lamplighter.ports.owner_records import Secret as SecretRecord
 from tests.link.version_kit import (
     bench_on,
     models_on,
@@ -42,6 +48,22 @@ def _memory_test(loop: Loop) -> MemoryTestParts:
     return MemoryTestParts(Path("/var/empty") / RESULT_FILE, None)
 
 
+def _secrets(loop: Loop) -> SecretsParts:
+    # An empty made-up Keychain: no secret is set, so none is held, and a
+    # scan of the store's folder, which has no database here, is refused.
+    del loop
+    held: dict[str, Held[Secret | None]] = {
+        name: Held(None) for name in ("anthropic", "telegram", "heartbeat")
+    }
+    return SecretsParts(
+        keychain=FakeSecrets({}),
+        redaction=Redaction((), lambda _store, _name: None),
+        held=held,
+        found={name: SecretRecord(name=name, set=False) for name in SECRET_NAMES},
+        folder=Path("/var/empty"),
+    )
+
+
 def _kept_nowhere(line: JsonObject) -> None | Failure:
     return None
 
@@ -59,6 +81,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     manage_sessions_parts,
     _memory,
     _memory_test,
+    _secrets,
 )
 
 

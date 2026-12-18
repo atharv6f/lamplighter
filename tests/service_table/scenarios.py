@@ -156,6 +156,9 @@ class ServiceScenario:
     you leave safe mode first, and take the message back at that read of
     the inbox in the next process, or the first read after it that the
     service is ready for.
+    With `changes_phone` you pair a second phone from the app once your
+    chat has its reply, unpair it, and say the made-up key is in the
+    Keychain.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -190,6 +193,7 @@ class ServiceScenario:
     said_in_delete: str | None = None
     resumes: bool = False
     takes_back_at: int | None = None
+    changes_phone: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -764,6 +768,20 @@ RACED = tuple(
     for read in TAKE_BACK_READS
 )
 
+PLANS = "Plan my made-up week."
+
+# Your chat on the phone has its reply. You then pair a second phone from
+# the app, unpair it, which moves your chat back to the Mac, and say the
+# made-up key is in the Keychain.
+PHONE_CHANGED = ServiceScenario(
+    name="a phone paired and unpaired from the app, and a secret taken",
+    action_class=None,
+    said=(Said(PLANS),),
+    choose=answers({PLANS: (text("Monday: rest."),)}),
+    changes_phone=True,
+    reaches=frozenset({"acts.note", "acts.save"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -790,4 +808,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     DELETED,
     RESUMED,
     *RACED,
+    PHONE_CHANGED,
 )
