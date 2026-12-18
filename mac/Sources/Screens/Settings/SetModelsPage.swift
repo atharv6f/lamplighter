@@ -106,11 +106,14 @@ private struct SetModelsGroups: View {
                             .itemDetail)
                     },
                     control: {
+                        // The same button as the Secrets page's own for this
+                        // key, so one action looks one way.
                         if listed.replaceKey {
-                            TextLink(keySet ? SetModelsWords.replace : SetModelsWords.add) {
+                            Button((keySet ? SetModelsWords.replace : SetModelsWords.add).text) {
                                 context.navigation.open(
                                     .settings(.secretAdd(name: SettingsSecret.anthropic.rawValue)))
                             }
+                            .buttonStyle(.canvas(.line, height: .small))
                         }
                     })
             }
