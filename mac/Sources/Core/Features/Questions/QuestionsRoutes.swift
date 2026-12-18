@@ -35,8 +35,8 @@ public enum QuestionsRoutes {
         into: .chat, kind: .cardBody, screens: [], needs: "coding")
 
     /// In a coding chat's details, how much its copy has changed and the
-    /// way to the whole change: "ChatCodeDetails". The copy's change is read
-    /// through coding.
+    /// way to the whole change: "ChatCodeDetails". The details are their own
+    /// route beside the chat. The copy's change is read through coding.
     public static let chatCopyDetails = PartLine(
-        into: .chat, kind: .chatDetails, screens: ["ChatCodeDetails"], needs: "coding")
+        into: .runDetails, kind: .chatDetails, screens: ["ChatCodeDetails"], needs: "coding")
 }
