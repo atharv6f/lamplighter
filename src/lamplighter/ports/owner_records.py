@@ -3295,6 +3295,9 @@ class Model:
     # Its name in the settings.
     name: str
 
+    # The plain name the settings file gives it to show, such as Qwen4 35B, if any.
+    label: str | None = None
+
     # Whether it runs on this Mac.
     on_this_mac: bool
 

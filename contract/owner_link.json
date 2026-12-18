@@ -4311,6 +4311,11 @@
      "Its name in the settings."
     ],
     [
+     "label",
+     "string?",
+     "The plain name the settings file gives it to show, such as Qwen4 35B, if any."
+    ],
+    [
      "on_this_mac",
      "bool",
      "Whether it runs on this Mac."

@@ -95,8 +95,9 @@ async def model_list(
         parts.health, [entry.name for entry in entries if entry.name in parts.health]
     )
     down = {name: utc_text(at) for name, at in parts.down().items()}
+    labels = _labels(now)
     models = tuple(
-        _live(_model(entry, parts.has_key), answers, down) for entry in entries
+        _live(_model(entry, parts.has_key, labels), answers, down) for entry in entries
     )
     return ModelListReturns(
         models=models,
@@ -165,16 +166,26 @@ def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
 
 
 def _mark(now: VersionNow) -> str:
+    labels = _labels(now)
     return models_mark(
-        [_model(entry, None) for entry in _entries(now.active)], _routes(now.active)
+        [_model(entry, None, labels) for entry in _entries(now.active)],
+        _routes(now.active),
     )
 
 
-def _model(entry: ModelEntry, has_key: bool | None) -> Model:
+def _labels(now: VersionNow) -> Mapping[str, str]:
+    # The names to show come from your settings file, since a stored config
+    # leaves them out. A draft that does not load gives none, and the app
+    # shows each model by its name in the settings.
+    return {} if isinstance(now.draft, str) else now.draft.labels
+
+
+def _model(entry: ModelEntry, has_key: bool | None, labels: Mapping[str, str]) -> Model:
     # The model as the settings hold it, before its live reading.
     local = entry.local
     return Model(
         name=entry.name,
+        label=labels.get(entry.name),
         on_this_mac=on_this_mac(entry),
         priced=entry.prices is not None,
         weights_hash=None if local is None else local.weights_sha256,
@@ -191,6 +202,7 @@ def _live(
         return model
     return Model(
         name=model.name,
+        label=model.label,
         on_this_mac=model.on_this_mac,
         priced=model.priced,
         up=answers[model.name] is None,
