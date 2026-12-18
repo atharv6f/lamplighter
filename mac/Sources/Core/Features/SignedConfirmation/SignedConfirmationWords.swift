@@ -115,6 +115,12 @@ public enum SignedConfirmationWords {
     /// is pressed.
     public static let removeHow: AppWords =
         "Paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press I ran it."
+    /// Under the steps when the anchor holds a key that was never tried.
+    public static let anchorStranded: AppWords =
+        "A key is in the anchor but was never tried, so Lamplighter cannot take a yes that needs a key. Set up a key to go on, or empty the anchor to go back to Touch ID alone."
+    /// Over the command that empties the anchor.
+    public static let emptyHow: AppWords =
+        "To empty it, paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press I ran it."
     /// The control that tells the service the anchor changed.
     public static let ranIt: AppWords = "I ran it"
     /// The label over the limits once a key is enrolled.

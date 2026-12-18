@@ -63,7 +63,8 @@ public struct KeySetUpFacts: Sendable, Equatable {
     public let newKey: MadeKey?
     /// The keys this Mac holds.
     public let held: [String]
-    /// The removal, once "Remove" is pressed.
+    /// The removal, once "Remove" is pressed, or while "I ran it" is on its
+    /// way, as after emptying the anchor from the steps.
     public let removal: KeyRemoval?
     /// Why the set-up or the last act did not go through.
     public let problem: KeyProblem?
@@ -262,7 +263,9 @@ public struct KeyRemoval: Sendable, Equatable {
     public var facts: KeySetUpFacts {
         KeySetUpFacts(
             step: step, newKey: step == .offered || step == .trying ? key : nil,
-            held: held, removal: removalShown ? KeyRemoval(sending: took.state == .sending) : nil,
+            held: held,
+            removal: removalShown || took.state == .sending
+                ? KeyRemoval(sending: took.state == .sending) : nil,
             problem: lastProblem)
     }
 

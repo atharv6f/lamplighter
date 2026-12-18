@@ -40,6 +40,10 @@ import Observation
     /// The keys the service takes a signature from. Nil until read. Only the
     /// main source reads them.
     public internal(set) var enrolledKeys: [SigningKey]?
+    /// The proofs the service takes now, as the keys' last read said. Nil
+    /// until read. Unlike the hello's, this follows a key enrolled or taken
+    /// out of the anchor.
+    public internal(set) var keyProofs: [ProofKind]?
     /// The mark the service last told for each collection, by its name.
     public internal(set) var toldMarks: [String: Rev] = [:]
     /// The newest place of the event log this store has applied.
@@ -91,6 +95,7 @@ import Observation
         notices = [:]
         operations = [:]
         enrolledKeys = nil
+        keyProofs = nil
         toldMarks = [:]
         appliedPlace = nil
         caughtUp = false

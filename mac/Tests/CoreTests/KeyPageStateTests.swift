@@ -91,6 +91,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
             == .steps(
                 KeySteps(
                     made: .none, registered: .none, tried: .none, newKey: nil, addCommand: nil,
+                    emptyAnchor: nil,
                     start: .setUp(sending: false), problem: nil)))
 }
 
@@ -198,7 +199,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
                     made: .made, registered: .waitingForMacOS, tried: .next,
                     newKey: RecordText("4f2a 91c7"),
                     addCommand: anchorAddCommand(keyId: madeUpId, publicKey: madeUpHalf),
-                    start: nil,
+                    emptyAnchor: nil, start: nil,
                     problem: .setUp(.notAnchored(message)))))
 }
 
@@ -215,7 +216,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
                     made: .made, registered: .none, tried: .working,
                     newKey: RecordText("4f2a 91c7"),
                     addCommand: anchorAddCommand(keyId: madeUpId, publicKey: madeUpHalf),
-                    start: nil, problem: nil)))
+                    emptyAnchor: nil, start: nil, problem: nil)))
 }
 
 @MainActor @Test func aMacThatCannotMakeAKeyHasNoSetUpButton() {
@@ -229,6 +230,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
             == .steps(
                 KeySteps(
                     made: .none, registered: .none, tried: .none, newKey: nil, addCommand: nil,
+                    emptyAnchor: nil,
                     start: .cannotMakeKey, problem: nil)))
 }
 
@@ -254,4 +256,48 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
                 step: .offered, newKey: madeUpKey, held: [madeUpId],
                 removal: KeyRemoval(sending: false)))
     #expect(KeySetUpFacts(pictured: [:]) == KeySetUpFacts())
+}
+
+@MainActor @Test func anAnchorHoldingAKeyNeverTriedOffersToBeEmptied() {
+    let rig = ActRig(capabilities: ["link", "signed_confirmation"])
+    rig.link.store.applyRead(
+        KeyListReturns(keys: [], anchors: [.adminFile], proofs: [.signature], atPos: 3))
+    #expect(
+        keyPageState(
+            role: .service, store: rig.link.store, setUp: KeySetUpFacts(), zone: utc,
+            now: quarterPast)
+            == .steps(
+                KeySteps(
+                    made: .none, registered: .none, tried: .none, newKey: nil, addCommand: nil,
+                    emptyAnchor: AnchorEmptying(command: anchorEmptyCommand, sending: false),
+                    start: .setUp(sending: false), problem: nil)))
+    let sending = KeySetUpFacts(removal: KeyRemoval(sending: true))
+    guard
+        case .steps(let steps) = keyPageState(
+            role: .service, store: rig.link.store, setUp: sending, zone: utc, now: quarterPast)
+    else {
+        Issue.record("Not the steps")
+        return
+    }
+    #expect(steps.emptyAnchor?.sending == true)
+}
+
+@MainActor @Test func anAnchorIsNotStrandedWhileTouchIdAloneIsTakenOrAKeyIsBeingSetUp() {
+    let rig = ActRig(capabilities: ["link", "signed_confirmation"])
+    rig.link.store.applyRead(
+        KeyListReturns(keys: [], anchors: [.adminFile], proofs: [.presence, .signature], atPos: 3))
+    #expect(steps(rig.link.store, KeySetUpFacts())?.emptyAnchor == nil)
+    rig.link.store.applyRead(
+        KeyListReturns(keys: [], anchors: [.adminFile], proofs: [.signature], atPos: 4))
+    #expect(
+        steps(rig.link.store, KeySetUpFacts(step: .offered, newKey: madeUpKey))?.emptyAnchor == nil)
+    #expect(steps(rig.link.store, KeySetUpFacts(step: .making))?.emptyAnchor == nil)
+}
+
+@MainActor private func steps(_ store: Store, _ facts: KeySetUpFacts) -> KeySteps? {
+    guard
+        case .steps(let steps) = keyPageState(
+            role: .service, store: store, setUp: facts, zone: utc, now: quarterPast)
+    else { return nil }
+    return steps
 }

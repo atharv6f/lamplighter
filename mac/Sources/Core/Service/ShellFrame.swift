@@ -116,7 +116,8 @@ extension OwnersApp {
         ShellFrame(
             source: main, shell: .main, state: watcher.state, main: main, acts: acts,
             navigation: navigation, clock: ports.clock,
-            services: services(stepSource: .main, seen: nil, keepHere: keepHere))
+            services: services(
+                stepSource: .main, seen: nil, keepHere: keepHere, keySetUp: keySetUp))
     }
 
     /// The services of the owner's app, for the shell drawn. The reader
@@ -125,16 +126,18 @@ extension OwnersApp {
         services(
             stepSource: .of(shell, at: navigation.current),
             seen: shell == .main || shell == .trial ? seen : nil,
-            keepHere: shell == .main ? keepHere : nil)
+            keepHere: shell == .main ? keepHere : nil,
+            keySetUp: shell == .main ? keySetUp : nil)
     }
 
-    private func services(stepSource: StepSource, seen: SeenTracker?, keepHere: KeepHereSwitch?)
-        -> ShellServices
-    {
+    private func services(
+        stepSource: StepSource, seen: SeenTracker?, keepHere: KeepHereSwitch?,
+        keySetUp: KeySetUp?
+    ) -> ShellServices {
         ShellServices(
             steps: steps, stepSource: stepSource,
             setUpDone: { [watcher] in watcher.setUpDone() }, setUp: setUp, keepHere: keepHere,
-            seen: seen,
+            keySetUp: keySetUp, seen: seen,
             trial: TrialEntry(
                 state: trial.state, open: { [trial] in Task { await trial.open() } }),
             switches: switches, alerting: alerting, opener: ports.opener,

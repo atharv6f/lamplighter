@@ -61,12 +61,16 @@ func aSnapshotThatStartsOverOrWentBackDropsEverything(startOver: Bool, head: Pos
         MadeUp.snapshot(
             head: 40, waiting: [MadeUp.waiting("m1", session: MadeUp.session("s1"))],
             revs: ["folders": Rev(rawValue: "f1")]))
+    store.applyRead(
+        KeyListReturns(keys: [MadeUp.key("k1")], anchors: [], proofs: [.signature], atPos: 41))
     let followUps = store.applySnapshot(
         MadeUp.snapshot(
             head: head, startOver: startOver, questions: [MadeUp.question("q9", session: "s9")]))
     #expect(followUps == [.everyScreenReadsAgain])
     #expect(store.sessions.isEmpty)
     #expect(store.toldMarks.isEmpty)
+    #expect(store.enrolledKeys == nil)
+    #expect(store.keyProofs == nil)
     #expect(store.openQuestions.keys.map(\.rawValue) == ["q9"])
     #expect(store.appliedPlace == head)
 }

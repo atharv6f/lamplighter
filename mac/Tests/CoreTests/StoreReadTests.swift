@@ -91,10 +91,14 @@ private func page(_ sessions: Session..., at place: Pos) -> SessionListReturns {
 @MainActor @Test func theEnrolledKeysFollowTheKeyReadsAndActs() {
     let store = Store()
     #expect(store.enrolledKeys == nil)
-    store.applyRead(KeyListReturns(keys: [MadeUp.key("k1")], anchors: [], proofs: [], atPos: 1))
+    #expect(store.keyProofs == nil)
+    store.applyRead(
+        KeyListReturns(keys: [MadeUp.key("k1")], anchors: [], proofs: [.signature], atPos: 1))
+    #expect(store.keyProofs == [.signature])
     store.applyRead(KeyEnrollReturns(key: MadeUp.key("k2"), atPos: 2))
     store.applyRead(KeyEnrollReturns(key: MadeUp.key("k2"), atPos: 3))
     #expect(store.enrolledKeys?.map(\.id) == ["k1", "k2"])
-    store.applyRead(KeyTookReturns(keys: [MadeUp.key("k2")], proofs: [], atPos: 4))
+    store.applyRead(KeyTookReturns(keys: [MadeUp.key("k2")], proofs: [.presence], atPos: 4))
     #expect(store.enrolledKeys?.map(\.id) == ["k2"])
+    #expect(store.keyProofs == [.presence])
 }

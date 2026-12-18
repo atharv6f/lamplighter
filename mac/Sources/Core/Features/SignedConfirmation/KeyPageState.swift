@@ -36,6 +36,9 @@ public struct KeySteps: Sendable, Equatable {
     /// While the key is offered or tried: the command that puts it into the
     /// anchor, for the owner to paste into Terminal.
     public let addCommand: String?
+    /// When the anchor holds a key that was never tried: the way back to
+    /// Touch ID alone. Nil otherwise.
+    public let emptyAnchor: AnchorEmptying?
     /// Under the steps: the "Set up" button, or the words that this Mac
     /// cannot make a key. Nil once the key is made.
     public let start: KeyStart?
@@ -55,6 +58,18 @@ public enum KeyStepMark: Sendable, Equatable {
     case waitingForMacOS
     /// The control that tries the key.
     case next
+}
+
+/// The anchor holds a key that was never tried, so the service takes only a
+/// signature and no key can give one: every yes that needs a key is stuck
+/// until a key is set up or the anchor is emptied. A set-up cut short after
+/// the owner ran the command leaves the anchor so.
+public struct AnchorEmptying: Sendable, Equatable {
+    /// The command that empties the anchor, for the owner to paste into
+    /// Terminal.
+    public let command: String
+    /// Whether "I ran it" is on its way.
+    public let sending: Bool
 }
 
 /// The control under the steps before the key is made.
@@ -109,7 +124,10 @@ public struct KeyNotice: Sendable, Equatable {
     guard role == .service else { return .notHere }
     guard let enrolled = store.enrolledKeys else { return .reading }
     let atRest = setUp.step == .notStarted || setUp.step == .enrolled
-    guard atRest, !enrolled.isEmpty else { return .steps(keySteps(setUp)) }
+    guard atRest, !enrolled.isEmpty else {
+        let stranded = enrolled.isEmpty && store.keyProofs.map(takesOnlyASignature) == true
+        return .steps(keySteps(setUp, anchorStranded: stranded))
+    }
     return .done(
         KeysInUse(
             keys: enrolled.map { keyRow($0, held: setUp.held, zone: zone, now: now) },
@@ -118,30 +136,40 @@ public struct KeyNotice: Sendable, Equatable {
             removeCommands: enrolled.compactMap { anchorRemoveCommand(keyId: $0.id) }))
 }
 
-/// The steps as the set-up stands.
-private func keySteps(_ setUp: KeySetUpFacts) -> KeySteps {
+/// Whether the service takes a signature and nothing weaker, which with no
+/// key enrolled means the anchor holds a key that was never tried.
+private func takesOnlyASignature(_ proofs: [ProofKind]) -> Bool {
+    proofs.contains(.signature) && !proofs.contains(.presence)
+}
+
+/// The steps as the set-up stands. With the anchor stranded, the way to
+/// empty it stands beside "Set up".
+private func keySteps(_ setUp: KeySetUpFacts, anchorStranded: Bool) -> KeySteps {
     let newKey = setUp.newKey.map { shortName(of: $0.id) }
     let command = setUp.newKey.flatMap { anchorAddCommand(keyId: $0.id, publicKey: $0.publicKey) }
     switch setUp.step {
     case .notStarted, .enrolled:
         let cannot = setUp.problem == .setUp(.cannotMakeKey)
+        let emptying =
+            anchorStranded
+            ? AnchorEmptying(
+                command: anchorEmptyCommand, sending: setUp.removal?.sending ?? false) : nil
         return KeySteps(
             made: .none, registered: .none, tried: .none, newKey: nil, addCommand: nil,
-            start: cannot ? .cannotMakeKey : .setUp(sending: false),
+            emptyAnchor: emptying, start: cannot ? .cannotMakeKey : .setUp(sending: false),
             problem: cannot ? nil : setUp.problem)
     case .making:
         return KeySteps(
             made: .working, registered: .none, tried: .none, newKey: nil, addCommand: nil,
-            start: .setUp(sending: true), problem: nil)
+            emptyAnchor: nil, start: .setUp(sending: true), problem: nil)
     case .offered:
         return KeySteps(
             made: .made, registered: .waitingForMacOS, tried: .next, newKey: newKey,
-            addCommand: command,
-            start: nil, problem: setUp.problem)
+            addCommand: command, emptyAnchor: nil, start: nil, problem: setUp.problem)
     case .trying:
         return KeySteps(
             made: .made, registered: .none, tried: .working, newKey: newKey,
-            addCommand: command, start: nil, problem: nil)
+            addCommand: command, emptyAnchor: nil, start: nil, problem: nil)
     }
 }
 

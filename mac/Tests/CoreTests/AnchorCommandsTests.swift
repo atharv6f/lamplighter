@@ -28,6 +28,10 @@ private let half: [UInt8] =
             == "sudo /bin/rm -f /private/etc/lamplighter/keys/\(keyId)")
 }
 
+@Test func theEmptyCommandTakesOutEveryFileOfTheAnchorAndNothingElse() {
+    #expect(anchorEmptyCommand == "sudo /bin/sh -c '/bin/rm -f /private/etc/lamplighter/keys/*'")
+}
+
 @Test func anIdOrHalfOfTheWrongFormGivesNoCommand() {
     let wrongIds = [
         "", String(keyId.dropLast()), keyId + "0", keyId.uppercased(),

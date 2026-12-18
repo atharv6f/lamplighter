@@ -19,13 +19,17 @@ struct SignedConfirmationPage: View {
 
     /// The route's view line.
     static let line = ViewLine(route: .settingsSignedConfirmation) { _, _, context in
-        AnyView(SignedConfirmationPage(context: context))
+        AnyView(SignedConfirmationPage(context: context).id(ObjectIdentifier(context.source)))
     }
 
     init(context: ScreenContext) {
         self.context = context
+        // The main source's set-up is the app's, so a key being set up
+        // outlives the page; another source's is made here. SwiftUI keeps
+        // the first.
         _setUp = State(
-            initialValue: context.acts.map { KeySetUp(acts: $0, loader: context.source.loader) })
+            initialValue: context.keySetUp
+                ?? context.acts.map { KeySetUp(acts: $0, loader: context.source.loader) })
     }
 
     var body: some View {
@@ -110,6 +114,19 @@ private struct KeyStepsView: View {
         }
         if let problem = steps.problem {
             KeyProblemLines(problem: problem, setUp: setUp)
+        }
+        if let emptying = steps.emptyAnchor {
+            VStack(alignment: .leading, spacing: 12) {
+                Phrase(SignedConfirmationWords.anchorStranded, .note)
+                Phrase(SignedConfirmationWords.emptyHow, .note)
+                AnchorCommand(command: emptying.command)
+                ActButton(
+                    SignedConfirmationWords.ranIt, kind: .line,
+                    state: emptying.sending ? .sending : .ready
+                ) {
+                    Task { await setUp?.ranRemoval() }
+                }
+            }
         }
         RowGroup(SignedConfirmationWords.changesLabel) {
             ListRow(
