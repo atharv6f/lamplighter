@@ -2,14 +2,14 @@
  "plan": {
   "faults": [
    {
-    "at": 3952,
+    "at": 4015,
     "kind": "kill",
     "side": "after",
     "size": 5629.787669996781,
     "target": "outbox.enqueue"
    },
    {
-    "at": 4288,
+    "at": 4358,
     "kind": "kill",
     "side": "before",
     "size": 4503.092726194628,

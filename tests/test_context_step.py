@@ -25,13 +25,14 @@ from lamplighter.core import (
     harness_texts,
     run_turn,
 )
-from lamplighter.core.context_build import build_request
+from lamplighter.core.context_build import SHOWN_UNDER, build_request
 from lamplighter.core.context_plan import Compact, PlanInput, plan_context
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
 from lamplighter.ports import (
     BlobHandle,
+    BlobStore,
     Event,
     Failure,
     JsonObject,
@@ -224,6 +225,7 @@ def test_every_sent_request_names_a_saved_blob_of_the_text_it_is_shown_under() -
         steps = [r for r in model.requests if r.tools]
         for event in sent:
             under = event.payload["built_under"]
+            assert isinstance(under, str)
             handles = {h.sha256: h for h in listed_before(events, event.seq)}
             assert under in handles, event.seq
             data = await loop.blobs.get(handles[under])
@@ -236,6 +238,46 @@ def test_every_sent_request_names_a_saved_blob_of_the_text_it_is_shown_under() -
             assert shown["limit"] == LIMIT
         # One front, so one blob, listed by the first request alone.
         assert listed(sent[0])[0].sha256 == sent[0].payload["built_under"]
+
+    asyncio.run(scenario())
+
+
+class ShownPutsFail:
+    """Blobs that refuse only the text a request is shown under."""
+
+    def __init__(self, inner: BlobStore) -> None:
+        self.inner = inner
+
+    async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
+        if media_type == SHOWN_UNDER:
+            return Failure(kind="unavailable", effect="none", message="No.", source="t")
+        return await self.inner.put(data, media_type)
+
+    async def get(self, handle: BlobHandle) -> bytes | Failure:
+        return await self.inner.get(handle)
+
+    async def exists(self, handle: BlobHandle) -> bool | Failure:
+        return await self.inner.exists(handle)
+
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        return await self.inner.renew(handle)
+
+
+def test_a_request_whose_shown_text_cannot_be_saved_is_sent_listing_none() -> None:
+    async def scenario() -> None:
+        model = ModelByRequest(Reader(24))
+        loop = reading(model)
+        loop = dataclasses.replace(loop, blobs=ShownPutsFail(loop.blobs))  # type: ignore[arg-type]
+        await asked(loop)
+        events = await loop.events(SESSION)
+        sent = [e for e in events if e.type in ("model_request", "compaction_request")]
+        # The run still read every page and sent every request; the
+        # request names the hash it was built under, with no blob for it.
+        assert len(sent) == len(model.requests)
+        assert [r.text for r in await loop.due()] == [passed("Read them all.")]
+        for event in sent:
+            assert isinstance(event.payload["built_under"], str)
+            assert SHOWN_UNDER not in {h.media_type for h in listed(event)}
 
     asyncio.run(scenario())
 
