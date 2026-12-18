@@ -9,7 +9,7 @@ public enum QuestionsRoutes {
     /// Its part lines.
     public static let parts: [PartLine] = [
         homeMode, homeStarts, homeCentre, chatAsk, chatOutside, chatRefused, chatMode,
-        chatHelpers, chatPushBody,
+        chatHelpers, chatReviewStart, chatCopyNote, chatPushBody,
     ]
 
     /// The mode chip in the home page's composer. It needs the modes; the
@@ -57,6 +57,16 @@ public enum QuestionsRoutes {
     /// asking before a page that can act as the owner.
     public static let chatHelpers = PartLine(
         into: .chat, kind: .chatAboveComposer, screens: ["ChatReader"], needs: "sessions")
+
+    /// A review's first message, which the service writes, drawn as the
+    /// review's start line: "ChatReview".
+    public static let chatReviewStart = PartLine(
+        into: .chat, kind: .chatItem, screens: ["ChatReview"], needs: "sessions")
+
+    /// Beside a chat's name, the copy of a repository its runs work in. The
+    /// copies are listed by coding.
+    public static let chatCopyNote = PartLine(
+        into: .chat, kind: .chatHeadNote, screens: [], needs: "coding")
 
     /// A push's body on its question's card in a chat, "ChatCode": the
     /// files, the start of the change, and "See all of it". A push comes

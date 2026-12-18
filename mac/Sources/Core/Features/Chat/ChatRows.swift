@@ -129,6 +129,8 @@ struct ChatRowsInput: Sendable {
     let ahead: WorkAhead?
     /// The runs whose ending the owner chose to leave as it is.
     let leftAlone: Set<RunId>
+    /// Whether the oldest item held is the session's first.
+    let holdsStart: Bool
 }
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
@@ -139,9 +141,10 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
     for (index, item) in input.items.enumerated() {
         if let run = item.run { lastOfRun[run] = index }
     }
+    let opensReview = opensWithReview(input)
     var rows: [ChatRow] = []
     for (index, item) in input.items.enumerated() {
-        rows += itemRows(item, ahead: input.ahead)
+        rows += index == 0 && opensReview ? [.handedOn(item)] : itemRows(item, ahead: input.ahead)
         if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
             rows = afterRun(run, rows: rows, input: input)
         }
@@ -151,6 +154,16 @@ func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
         rows.append(.message(MessageRow(saved: message, ahead: input.ahead)))
     }
     return rows + input.sends.map { .message($0) }
+}
+
+/// Whether the first item held is a review's first message. The service
+/// writes it so that a review starts with no words of the owner's, so
+/// another area draws it as the review's start, not as the owner's message.
+private func opensWithReview(_ input: ChatRowsInput) -> Bool {
+    guard input.session.sessionKind == .review, input.holdsStart,
+        case .message = input.items.first
+    else { return false }
+    return true
 }
 
 /// The rows an item gives by itself.

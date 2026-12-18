@@ -1,0 +1,71 @@
+// A review in a chat, "ChatReview": its first message, which the service
+// writes so that a review starts with no words of the owner's, drawn as the
+// review's start line rather than as the owner's message; and, beside the
+// chat's name, the copy its runs work in.
+
+import Core
+import Design
+import LinkRecords
+import SwiftUI
+
+extension QuestionsViews {
+    /// A review's start line.
+    @MainActor static let chatReviewStart = PartViewLine(
+        line: QuestionsRoutes.chatReviewStart
+    ) { context in AnyView(QuestionsReviewStart(context: context)) }
+
+    /// The note for the copy a chat works in.
+    @MainActor static let chatCopyNote = PartViewLine(line: QuestionsRoutes.chatCopyNote) {
+        context in AnyView(QuestionsCopyNoteView(context: context))
+    }
+}
+
+/// The review's first message, as a quiet line with the idle dot, in the
+/// service's own words.
+struct QuestionsReviewStart: View {
+    let context: ScreenContext
+    @Environment(\.chatItem) private var item
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        if case .message(let message) = item {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Dot(.idle, size: .size7)
+                MarkedTextView(
+                    message.text, role: TextRole.chatLine.on(ground),
+                    outsideLabel: ShellWords.fromOutside)
+            }
+        }
+    }
+}
+
+/// "A copy of site-tools" beside the chat's name, from the copies listed.
+struct QuestionsCopyNoteView: View {
+    let context: ScreenContext
+    @Environment(\.chatPart) private var chat
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        if let session = chat.flatMap({ context.source.store.sessions[$0.session] }),
+            session.workspace != nil
+        {
+            Group {
+                if let note = note(for: session) {
+                    HStack(spacing: 4) {
+                        Phrase(note.words, TextRole.note.on(ground))
+                        RecordTextView(RecordText(note.repo), role: TextRole.note.on(ground))
+                    }
+                }
+            }
+            .holdingRead(Calls.copyList, CopyListParams(), in: context.source.loader)
+        }
+    }
+
+    private func note(for session: Session) -> QuestionsCopyNote? {
+        guard
+            case .loaded(let list) = context.source.loader.state(
+                Calls.copyList, CopyListParams())
+        else { return nil }
+        return questionsCopyNote(session, copies: list.copies)
+    }
+}
