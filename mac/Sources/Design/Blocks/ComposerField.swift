@@ -156,4 +156,16 @@ final class PlainTextView: NSTextView {
         ).height
         return Int((height / ComposerField.style.lineHeight.rawValue).rounded(.up))
     }
+
+    /// Tab leaves the composer for the next control, as it leaves any
+    /// field. Option-Tab, which AppKit sends as its own command, still types
+    /// a tab.
+    override func insertTab(_ sender: Any?) {
+        window?.selectNextKeyView(self)
+    }
+
+    /// Shift-Tab leaves the composer for the control before it.
+    override func insertBacktab(_ sender: Any?) {
+        window?.selectPreviousKeyView(self)
+    }
 }
