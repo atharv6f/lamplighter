@@ -25,6 +25,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from lamplighter.app.link_chat_lines import reply_text
 from lamplighter.core import MAC_CHANNEL
 from lamplighter.ports import (
     Clock,
@@ -45,6 +46,7 @@ from lamplighter.ports.owner_records import (
     DeliveryShownParams,
     ItemChange,
     LinkHelloParams,
+    PermissionMode,
     ReplyItem,
     SessionChange,
     SessionGetParams,
@@ -82,7 +84,7 @@ class Line:
 
 @dataclass
 class Talk:
-    """What the script saw in one of its sessions, over every try.
+    """The mode one of the script's sessions starts in, and what it saw there.
 
     `session_id` is None until the first line is sent. `taken` is each line
     id the service took, once, and `shown` each reply or notice the watch
@@ -90,6 +92,7 @@ class Talk:
     keeping across tries: `after_pos` is the newest place its watch
     applied, `drawn` each row it noted, `owed` each receipt the service has
     not answered yet, and `parents` each session's parent, as far as known.
+    `mode` is the mode its session starts in, None for the owner's default.
     """
 
     session_id: str | None = None
@@ -99,6 +102,7 @@ class Talk:
     drawn: set[str] = field(default_factory=set[str])
     owed: list[str] = field(default_factory=list[str])
     parents: dict[str, str | None] = field(default_factory=dict[str, str | None])
+    mode: PermissionMode | None = None
 
 
 class Connection(OwnerLink, Protocol):
@@ -278,7 +282,7 @@ async def _typed(link: OwnerLink, talk: Talk, line: Line, sent: list[Line]) -> b
     if not talk.taken:
         talk.session_id = session_id_for(CHANNEL, line.native_id)
         start = SessionStartParams(
-            text=line.text, private=False, request_id=line.native_id
+            text=line.text, private=False, mode=talk.mode, request_id=line.native_id
         )
         found = await link.act("session.start", owner_wire.to_wire(start))
     else:
@@ -381,7 +385,8 @@ async def _reply_seen(
             out_id=item.out_id,
             session_id=session_id,
             kind=item.reply_kind,
-            text=item.text.text,
+            # Shown as the terminal shows it, with the footer under the words.
+            text=reply_text(item),
             maybe_duplicate=item.maybe_repeat,
         )
     )

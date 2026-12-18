@@ -13,6 +13,26 @@ import Testing
     #expect(start.chosen == "skills.new")
 }
 
+@Test @MainActor func theSideMenuLightsSkillsWhileTheNewSkillStartIsChosen() {
+    let navigation = Navigation(top: .skills)
+    navigation.openHome(choosing: SkillsStart.name)
+    let start = HomeStart(acts: nil, navigation: navigation)
+    #expect(navigation.lightsAs == .skills)
+    // A plain chat instead: the page is "New chat" again.
+    start.choose(nil)
+    #expect(navigation.lightsAs == .home)
+}
+
+@Test @MainActor func movingOnFromTheNewSkillStartLightsWhereTheOwnerWent() {
+    let navigation = Navigation(top: .skills)
+    navigation.openHome(choosing: SkillsStart.name)
+    _ = HomeStart(acts: nil, navigation: navigation)
+    navigation.openTop(.memory)
+    #expect(navigation.lightsAs == .memory)
+    navigation.openTop(.home)
+    #expect(navigation.lightsAs == .home)
+}
+
 @Test func theStartIsTheHomePagesCentreAndNeedsChats() {
     #expect(
         SkillsRoutes.parts == [

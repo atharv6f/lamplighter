@@ -15,9 +15,25 @@ import Testing
     #expect(lines[1].unseen == [Unseen(start: 1, end: 2, name: "ZWSP")])
 }
 
-@Test func aLineBreakInsideAHiddenRangeIsNotAPlaceToCut() {
+@Test func aLineEndTheServiceMarkedStillCutsTheText() {
+    // The service marks each line end as unseen, as a skill's text comes.
+    let text = modelText(
+        "---\nname: tidy\r\n---",
+        unseen: [
+            Unseen(start: 3, end: 4, name: "U+000A"), Unseen(start: 14, end: 15, name: "U+000D"),
+            Unseen(start: 15, end: 16, name: "U+000A"),
+        ])
+    let lines = skillsLines(of: text)
+    #expect(lines.map(\.text) == ["---", "name: tidy", "---"])
+    #expect(lines.allSatisfy { $0.unseen.isEmpty })
+}
+
+@Test func aHiddenRangeThatRunsOverALineEndKeepsItsPartOnEachLine() {
     let text = modelText("a\u{2028}\nb", unseen: [Unseen(start: 1, end: 3, name: "BREAKS")])
-    #expect(skillsLines(of: text).map(\.text) == ["a\u{2028}\nb"])
+    let lines = skillsLines(of: text)
+    #expect(lines.map(\.text) == ["a\u{2028}", "b"])
+    #expect(lines[0].unseen == [Unseen(start: 1, end: 2, name: "BREAKS")])
+    #expect(lines[1].unseen.isEmpty)
 }
 
 @Test func anEmptyLineIsALine() {

@@ -10,6 +10,9 @@ import Words
 /// The Developer page.
 struct DeveloperPage: View {
     let context: ScreenContext
+    /// Whether the page opens brought to the trial copy's row, the last on
+    /// a page taller than most windows.
+    let atTrial: Bool
 
     var body: some View {
         let loader = context.source.loader
@@ -20,56 +23,64 @@ struct DeveloperPage: View {
                 settings: loader.state(Calls.settingsGet, SettingsGetParams()),
                 trial: context.trial?.state)
         }) { state in
-            PlacePage(
-                DeveloperWords.title, lead: { Phrase(DeveloperWords.Page.lead, .lead) }
-            ) {
-                RowGroup(DeveloperWords.Page.lookIntoARun) {
-                    ListRow {
-                        Text(verbatim: DeveloperWords.Page.traces.text)
-                    } detail: {
-                        Text(verbatim: DeveloperWords.Page.tracesDetail.text)
-                    } trailing: {
-                        // The trial app and a picture have no opener, so
-                        // there the link opens nothing.
-                        if let phoenix = state.phoenix {
-                            OutLink(DeveloperWords.Page.openPhoenix) {
-                                guard let opener = context.opener else { return }
-                                Task { _ = await opener.open(phoenix) }
+            ScrollViewReader { page in
+                PlacePage(
+                    DeveloperWords.title, lead: { Phrase(DeveloperWords.Page.lead, .lead) }
+                ) {
+                    RowGroup(DeveloperWords.Page.lookIntoARun) {
+                        ListRow {
+                            Text(verbatim: DeveloperWords.Page.traces.text)
+                        } detail: {
+                            Text(verbatim: DeveloperWords.Page.tracesDetail.text)
+                        } trailing: {
+                            // The trial app and a picture have no opener, so
+                            // there the link opens nothing.
+                            if let phoenix = state.phoenix {
+                                OutLink(DeveloperWords.Page.openPhoenix) {
+                                    guard let opener = context.opener else { return }
+                                    Task { _ = await opener.open(phoenix) }
+                                }
                             }
                         }
+                        runRow(
+                            DeveloperWords.Page.sent, detail: DeveloperWords.Page.sentDetail,
+                            to: state.newestRun.map { Route.recordSent($0) })
+                        goRow(
+                            DeveloperWords.Page.compare, detail: DeveloperWords.Page.compareDetail,
+                            to: .recordCompare(first: nil, second: nil))
+                        runRow(
+                            DeveloperWords.Page.rerun, detail: DeveloperWords.Page.rerunDetail,
+                            to: state.newestRun.map { Route.rerun($0, step: 1) })
                     }
-                    runRow(
-                        DeveloperWords.Page.sent, detail: DeveloperWords.Page.sentDetail,
-                        to: state.newestRun.map { Route.recordSent($0) })
-                    goRow(
-                        DeveloperWords.Page.compare, detail: DeveloperWords.Page.compareDetail,
-                        to: .recordCompare(first: nil, second: nil))
-                    runRow(
-                        DeveloperWords.Page.rerun, detail: DeveloperWords.Page.rerunDetail,
-                        to: state.newestRun.map { Route.rerun($0, step: 1) })
+                    RowGroup(DeveloperWords.Page.evidence) {
+                        goRow(
+                            DeveloperWords.Page.safetyRecord,
+                            detail: DeveloperWords.Page.safetyRecordDetail, to: .safetyRecord)
+                        goRow(
+                            DeveloperWords.Page.killTests,
+                            detail: DeveloperWords.Page.killTestsDetail,
+                            to: .killTests)
+                        goRow(
+                            DeveloperWords.Page.machinery,
+                            detail: DeveloperWords.Page.machineryDetail,
+                            to: .machinery)
+                        goRow(
+                            DeveloperWords.Page.improvement,
+                            detail: DeveloperWords.Page.improvementDetail, to: .improvement)
+                        goRow(
+                            DeveloperWords.Page.words, detail: DeveloperWords.Page.wordsDetail,
+                            to: .words)
+                    }
+                    RowGroup(DeveloperWords.Page.build) {
+                        goRow(
+                            DeveloperWords.Page.parts, detail: DeveloperWords.Page.partsDetail,
+                            to: .parts)
+                        DeveloperTrialRowView(row: state.trial) { context.trial?.open() }
+                            .id(DeveloperTrialMark.row)
+                    }
                 }
-                RowGroup(DeveloperWords.Page.evidence) {
-                    goRow(
-                        DeveloperWords.Page.safetyRecord,
-                        detail: DeveloperWords.Page.safetyRecordDetail, to: .safetyRecord)
-                    goRow(
-                        DeveloperWords.Page.killTests, detail: DeveloperWords.Page.killTestsDetail,
-                        to: .killTests)
-                    goRow(
-                        DeveloperWords.Page.machinery, detail: DeveloperWords.Page.machineryDetail,
-                        to: .machinery)
-                    goRow(
-                        DeveloperWords.Page.improvement,
-                        detail: DeveloperWords.Page.improvementDetail, to: .improvement)
-                    goRow(
-                        DeveloperWords.Page.words, detail: DeveloperWords.Page.wordsDetail,
-                        to: .words)
-                }
-                RowGroup(DeveloperWords.Page.build) {
-                    goRow(
-                        DeveloperWords.Page.parts, detail: DeveloperWords.Page.partsDetail,
-                        to: .parts)
-                    DeveloperTrialRowView(row: state.trial) { context.trial?.open() }
+                .onAppear {
+                    if atTrial { page.scrollTo(DeveloperTrialMark.row, anchor: .center) }
                 }
             }
         }
@@ -101,6 +112,11 @@ struct DeveloperPage: View {
             }
         }
     }
+}
+
+/// The trial copy's row, as the page scrolls to it.
+private enum DeveloperTrialMark: Hashable {
+    case row
 }
 
 /// The trial copy's row: a press opens it, unless it is being opened or

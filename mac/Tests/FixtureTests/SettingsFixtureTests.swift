@@ -256,7 +256,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         return
     }
     #expect(rows.map(\.secret) == SettingsSecret.allCases.map(SetSecretsName.known))
-    #expect(rows.allSatisfy { $0.checked?.works == true })
+    #expect(rows.allSatisfy { $0.checked?.found == .works })
     let add = try frame("SecretAdd")
     #expect(add.navigation.current == .settings(.secretAdd(name: "anthropic")))
 }
