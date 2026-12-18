@@ -1005,7 +1005,7 @@ public struct SessionDeleteParams: Codable, Sendable, Equatable {
     /// The folder the export is written in before anything is removed.
     public let exportTo: String
 
-    /// The session's newest place as the owner saw it. A session that has moved on since is not
+    /// The session's `newest_pos` as the owner saw it. A session that has moved on since is not
     /// deleted.
     public let expect: Pos
 
@@ -1684,8 +1684,8 @@ public struct FolderRemoveReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search
-/// leaves the Mac or is saved.
+/// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills.
+/// Nothing about a search leaves the Mac or is saved.
 public struct SearchFindParams: Codable, Sendable, Equatable {
     /// What to look for.
     public let words: String
@@ -1705,8 +1705,8 @@ public struct SearchFindParams: Codable, Sendable, Equatable {
     }
 }
 
-/// Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search
-/// leaves the Mac or is saved.
+/// Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills.
+/// Nothing about a search leaves the Mac or is saved.
 public struct SearchFindReturns: Codable, Sendable, Equatable {
     /// Best first.
     public let hits: [SearchHit]

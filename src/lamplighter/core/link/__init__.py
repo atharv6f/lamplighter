@@ -10,8 +10,10 @@ from lamplighter.core.link.as_sent import (
     waiting_as_sent,
 )
 from lamplighter.core.link.attention import (
+    KEPT_LINE,
     attention_mark,
     attention_of,
+    kept_entry,
     question_entry,
 )
 from lamplighter.core.link.challenges import ChallengeAsk, Challenges
@@ -163,6 +165,8 @@ __all__ = [
     "page_around",
     "page_before",
     "question_as_sent",
+    "KEPT_LINE",
+    "kept_entry",
     "question_entry",
     "request_hash",
     "runs_of",

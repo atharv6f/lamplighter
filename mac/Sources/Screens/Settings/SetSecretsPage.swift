@@ -241,10 +241,14 @@ struct SecretAddPage: View {
 
     init(context: ScreenContext, picked: SettingsSecret) {
         self.context = context
+        // Only the first run's "Add a key" goes back into the set-up; from
+        // the secrets page, the page stays to show what was saved.
+        let fromFirstRun = secretAddOpenedFromFirstRun(context.navigation.trail)
         _presses = State(
             initialValue: SecretAddPresses(
                 acts: context.acts, steps: context.steps, source: context.stepSource,
-                picked: picked))
+                picked: picked,
+                whenSaved: { if fromFirstRun { context.setUp?.savedAKey() } }))
     }
 
     var body: some View {

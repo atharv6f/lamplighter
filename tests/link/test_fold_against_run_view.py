@@ -15,7 +15,11 @@ import pytest
 from lamplighter.core.link import Outside, SessionFold, fold, new_fold
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import Event, side_log_id
-from tests.service_table.scenarios import SCENARIOS, ServiceScenario
+from tests.service_table.scenarios import (
+    PROMOTED_IN_THE_APP,
+    SCENARIOS,
+    ServiceScenario,
+)
 from tests.service_table.world import played, remove
 
 
@@ -93,8 +97,13 @@ def _begun_calls(view: RunView) -> list[str]:
     ]
 
 
-# Long work saves no session, so it has nothing to fold.
-_WITH_SESSIONS = [s for s in SCENARIOS if not s.asks_long_work]
+# Long work, a rule put from the app and a promotion in the app save no
+# session, so they have nothing to fold.
+_WITH_SESSIONS = [
+    s
+    for s in SCENARIOS
+    if not s.asks_long_work and not s.puts_rule and s is not PROMOTED_IN_THE_APP
+]
 
 
 @pytest.mark.parametrize(

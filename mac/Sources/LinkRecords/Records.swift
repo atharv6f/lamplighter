@@ -1263,6 +1263,10 @@ public struct Session: Codable, Sendable, Equatable {
     /// When its newest event was saved.
     public let lastAt: Time
 
+    /// The place in the event log of its newest event. The owner's own acts on it, such as a name,
+    /// do not move it. Null while its first message waits. `session.delete` takes it as `expect`.
+    public let newestPos: Pos?
+
     /// What it is doing now.
     public let state: SessionState
 
@@ -1273,7 +1277,7 @@ public struct Session: Codable, Sendable, Equatable {
     public let question: QuestionId?
 
     /// Makes the record from its fields.
-    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, state: SessionState, run: RunId? = nil, question: QuestionId? = nil) {
+    public init(id: SessionId, sessionKind: SessionKind, name: String? = nil, firstWords: MarkedText? = nil, beganOn: Place, replyPlace: Place, `private`: Bool, readOutside: Bool, mode: PermissionMode, folder: FolderId? = nil, job: JobName? = nil, workspace: WorkspaceId? = nil, parent: SessionId? = nil, startedAt: Time, lastAt: Time, newestPos: Pos? = nil, state: SessionState, run: RunId? = nil, question: QuestionId? = nil) {
         self.id = id
         self.sessionKind = sessionKind
         self.name = name
@@ -1289,6 +1293,7 @@ public struct Session: Codable, Sendable, Equatable {
         self.parent = parent
         self.startedAt = startedAt
         self.lastAt = lastAt
+        self.newestPos = newestPos
         self.state = state
         self.run = run
         self.question = question
@@ -1310,6 +1315,7 @@ public struct Session: Codable, Sendable, Equatable {
         case parent
         case startedAt = "started_at"
         case lastAt = "last_at"
+        case newestPos = "newest_pos"
         case state
         case run
         case question
@@ -2760,19 +2766,21 @@ public struct Folder: Codable, Sendable, Equatable {
 
 /// One place the words were found.
 public struct SearchHit: Codable, Sendable, Equatable {
-    /// `session`, `job`, `fact` or `skill`.
+    /// `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due
+    /// and did not run: its state is `skipped` or `refused`, and the words are in its job's name.
     public let what: String
 
-    /// The id of the thing found.
+    /// The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
     public let id: String
 
     /// For a session, the item the words are in.
     public let item: ItemId?
 
-    /// The words in their surroundings.
+    /// The words in their surroundings. For an `occurrence`, its job's name and why it did not run,
+    /// in the harness's words.
     public let line: MarkedText
 
-    /// When it was saved.
+    /// When it was saved. For an `occurrence`, when it was due.
     public let at: Time?
 
     /// Whether it is from a private session or job.

@@ -46,7 +46,7 @@ from tests.service_kit import (
     stop_politely,
     until,
     until_in_time,
-    wired_as_main,
+    wired_to_watch,
 )
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_code_command import parts_on
@@ -288,7 +288,7 @@ def test_workspaces_in_safe_mode_says_why_it_lists_none_and_nothing_else(
 def test_the_holders_are_refused_until_the_open_runs_are_noted(
     short_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    made = wired_as_main(served(short_tmp, paired=False))
+    made = wired_to_watch(served(short_tmp, paired=False))
     noting = asyncio.Event()
 
     async def held_back(log: EventLog, ledger: EffectLedger) -> object:
@@ -322,7 +322,7 @@ def test_the_holders_are_refused_until_the_open_runs_are_noted(
 def test_a_run_a_kill_left_open_is_named_once_the_start_has_noted_it(
     short_tmp: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    made = wired_as_main(
+    made = wired_to_watch(
         coding_on(
             served(short_tmp, paired=False, held=True), tmp_path / "copies"
         ).served

@@ -19,7 +19,7 @@ from lamplighter.app.service import run_service
 from lamplighter.ports import JsonValue
 from lamplighter.ports.owner_link import refusal as refused_with
 from tests.config_kit import put_in_use
-from tests.service_kit import ended, served, stop_politely, until, wired_as_main
+from tests.service_kit import ended, served, stop_politely, until, wired_to_watch
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_code_command import WAIT_S, parts_on
 from tests.test_coding_parts import coding_on
@@ -141,7 +141,7 @@ def test_the_review_command_is_checked_by_the_running_service(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = coding_on(
-        wired_as_main(served(short_tmp, paired=False)), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False)), tmp_path / "copies"
     ).served
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(made.folder / SOCKET_FILE, keyboard, screen, errs)

@@ -12,7 +12,12 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.core.attempts import attempt_of
 from lamplighter.core.counted import counted
-from lamplighter.core.event_types import APPROVAL_EXPIRED, CHECK_VERDICT, REPLY_READY
+from lamplighter.core.event_types import (
+    APPROVAL_EXPIRED,
+    CHECK_VERDICT,
+    REPLY_READY,
+    TOOL_RESULT,
+)
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
@@ -226,7 +231,7 @@ def settle(
     repair = _repair_after(run)
     if repair is not None:
         return repair
-    if any(event.type == APPROVAL_EXPIRED for event in run):
+    if any(_closed_unanswered(event) for event in run):
         return Settled("expired", None)
     return _after_end(row, run, ended, outbox_rows)
 
@@ -251,12 +256,23 @@ def _found_nothing_new(events: Sequence[Event]) -> bool:
     )
 
 
+def _closed_unanswered(event: Event) -> bool:
+    # A question nobody answered in time, or a held call whose time to
+    # catch up ended: either way the run went on without it.
+    if event.type == APPROVAL_EXPIRED:
+        return True
+    return event.type == TOOL_RESULT and event.payload.get("harness") == "lapsed"
+
+
 def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:
     view = view_of(events)
     if isinstance(view, Failure):
         # The worker fails on the same events: the row waits for a fix.
         return None
-    state: OccurrenceState = "waiting" if view.open_requests else "running"
+    # A call held while all work is kept on this Mac waits as a question
+    # does: for you.
+    held = any(call.held_at is not None for call in view.open_calls)
+    state: OccurrenceState = "waiting" if view.open_requests or held else "running"
     return None if state == row.state else Settled(state, None)
 
 

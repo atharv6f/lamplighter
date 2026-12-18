@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping
 from datetime import datetime
 
-from lamplighter.core.tick import TickPlan, tick
+from lamplighter.core.tick import ON_TIME, TickPlan, catch_up_ends, tick
 from lamplighter.ports import JobsFile, job_session_id, utc_text
 from tests.schedule_kit import disabled, job, jobs_file, utc
 
@@ -292,3 +292,9 @@ def test_a_skip_of_another_job_or_time_changes_nothing() -> None:
         skips=skips,
     )
     assert summary(found) == [("hourly@2026-11-30T07:00:00Z", "running", "on_time")]
+
+
+def test_an_occurrence_may_catch_up_for_its_hours_and_at_least_its_minutes() -> None:
+    due = "2026-11-26T07:00:00.000Z"
+    assert catch_up_ends(due, 12) == "2026-11-26T19:00:00.000Z"
+    assert catch_up_ends(due, 0) == utc_text(datetime.fromisoformat(due) + ON_TIME)

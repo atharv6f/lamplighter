@@ -27,7 +27,7 @@ from lamplighter.ports import (
     WorkspaceInfo,
     session_workspace_id,
 )
-from tests.service_kit import ended, served, stop_politely, until, wired_as_main
+from tests.service_kit import ended, served, stop_politely, until, wired_to_watch
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_code_command import parts_on
 from tests.test_coding_parts import coding_on, runs_started
@@ -247,7 +247,7 @@ def test_a_copy_a_run_a_kill_left_open_holds_is_not_counted(
     short_tmp: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     made = coding_on(
-        wired_as_main(served(short_tmp, paired=False, held=True)), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False, held=True)), tmp_path / "copies"
     ).served
     coding = made.parts.coding
     assert isinstance(coding, CodingBuild)
@@ -319,7 +319,7 @@ def test_no_coding_turn_begins_while_the_copies_are_seen_to(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = coding_on(
-        wired_as_main(served(short_tmp, paired=False)), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False)), tmp_path / "copies"
     ).served
     coding = made.parts.coding
     assert isinstance(coding, CodingBuild)

@@ -10,7 +10,7 @@ import pytest
 from lamplighter.adapters import MadeUpWorld, ScriptedReply, WorldTools
 from lamplighter.adapters.in_memory import InMemoryEffectLedger
 from lamplighter.adapters.made_up_world import text_hash
-from lamplighter.core import TurnEnd, Waiting, harness_texts, run_turn
+from lamplighter.core import Holding, TurnEnd, Waiting, harness_texts, run_turn
 from lamplighter.core.action import action_hash
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -100,7 +100,9 @@ class Scene:
     tools: Hooked
     rows: dict[int, Effect]
 
-    async def turn(self, spec: RunSpec = SPEC) -> TurnEnd | Waiting | Failure | None:
+    async def turn(
+        self, spec: RunSpec = SPEC
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         return await run_turn(SESSION, spec, self.loop.deps)
 
     async def events(self) -> tuple[Event, ...]:

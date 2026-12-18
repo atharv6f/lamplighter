@@ -29,6 +29,7 @@ from lamplighter.core.next_move import (
     CallModel,
     CloseRun,
     DropStops,
+    DropTakenBack,
     EndRun,
     Escalate,
     FinishRouting,
@@ -156,6 +157,26 @@ def test_with_no_run_the_stops_at_the_front_are_dropped() -> None:
     done = opened()
     done.answered()
     assert move(done, rows) == DropStops(rows[:2], new_session=False)
+
+
+def taken_back(entry: InboxEntry) -> InboxEntry:
+    return dataclasses.replace(entry, taken_back=True)
+
+
+def test_messages_you_took_back_are_used_up_before_any_other_row() -> None:
+    rows = (
+        row(1, stop("s1")),
+        taken_back(row(2, inbound("m2"))),
+        row(3, inbound("m3")),
+        taken_back(row(4, inbound("m4"))),
+    )
+    used = (rows[1], rows[3])
+    assert move(History(), rows) == DropTakenBack(used, new_session=True)
+    done = opened()
+    done.answered()
+    assert move(done, rows) == DropTakenBack(used, new_session=False)
+    # An open run never takes one into its next request.
+    assert move(opened(), rows) == DropTakenBack(used, new_session=False)
 
 
 def test_with_no_run_the_messages_at_the_front_start_one() -> None:

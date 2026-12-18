@@ -21,6 +21,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.loop_kit import Loop
+from tests.no_pairing import no_pairing
 from tests.run_history import AT, SESSION, inbound, stop
 from tests.sub_run_kit import (
     POSTING_CHILD_TURNS,
@@ -244,6 +245,7 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
         workspaces=status,
         roots=SessionRoots(loop.log),
         default_branches={},
+        pairing=no_pairing,
     )
 
 

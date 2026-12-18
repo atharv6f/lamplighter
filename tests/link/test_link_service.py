@@ -110,11 +110,27 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
             "sessions",
             "run_record",
             "undo",
+            "reply_place",
+            "manage_sessions",
             "modes",
+            "safe_mode_messages",
             "folders",
+            "memory",
+            "memory_test",
+            "skills",
+            "improvement",
+            "configs",
             "coding",
             "repos",
+            "connectors",
+            "sites",
             "settings",
+            "rules",
+            "models",
+            "usage",
+            "privacy",
+            "secrets",
+            "phone",
         ),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
@@ -136,8 +152,9 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
-    # The run record, the undo, the modes, the folders, the coding and the
-    # settings need the sessions, and the repositories need the coding.
+    # Every capability built so far has its needs built: the sessions, the
+    # coding the repositories need, and the settings the rules, the models
+    # and usage need.
     built = (
         "link",
         "watch",
@@ -146,11 +163,27 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
         "sessions",
         "run_record",
         "undo",
+        "reply_place",
+        "manage_sessions",
         "modes",
+        "safe_mode_messages",
         "folders",
+        "memory",
+        "memory_test",
+        "skills",
+        "improvement",
+        "configs",
         "coding",
         "repos",
+        "connectors",
+        "sites",
         "settings",
+        "rules",
+        "models",
+        "usage",
+        "privacy",
+        "secrets",
+        "phone",
     )
     assert built_capabilities() == built
     assert listed_capabilities() == built
@@ -206,7 +239,7 @@ def test_the_status_carries_the_log_s_place_from_before_it_was_read() -> None:
         ("read", "session.send", {}, "not_offered"),
         # Known, but its capability is not listed.
         ("read", "job.list", {}, "not_offered"),
-        ("act", "session.rename", {"request_id": "q1"}, "not_offered"),
+        ("act", "job.pause", {"request_id": "q1"}, "not_offered"),
         # Listed, with params that do not fit.
         ("read", "status.get", {"made_up": 1}, "bad_request"),
     ],

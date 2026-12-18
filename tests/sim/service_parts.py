@@ -39,6 +39,7 @@ from lamplighter.app.config_record import refused_config
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.link import LinkWiring, SignalHub
+from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.model_set import ModelSet
@@ -155,7 +156,7 @@ def service_parts(
         told = dataclasses.replace(
             counted,
             log=NotifyingLog(counted.log, flag.wake),
-            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+            inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         jobs = CountedJobs(ticks, counter)
         operations = CountedOperations(
@@ -230,8 +231,13 @@ def service_parts(
         reader=no_reader,
         # Each capability's own parts, wired as `main` wires them, since
         # your terminal calls them. No settings file is written, as with
-        # none on the Mac.
-        wiring=LinkWiring(outside.store / "made-up-settings.toml", WIRES),
+        # none on the Mac. The version in use is left out: your terminal
+        # watches, which reads every page's mark, and the version's pages
+        # read the config in use, whose made-up models the store refuses.
+        wiring=LinkWiring(
+            outside.store / "made-up-settings.toml",
+            tuple(wire for wire in WIRES if wire is not wire_version),
+        ),
     )
     held += [parts, made, lying, tools, seeded, failing, check, model, configs]
     return parts

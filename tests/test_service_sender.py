@@ -317,6 +317,17 @@ def test_a_question_this_process_sent_is_not_shown_again(world: World) -> None:
     assert [shown.maybe_duplicate for shown in world.phone.sent] == [False]
 
 
+def test_a_question_not_yet_sent_is_left_to_the_round_and_shown_once(
+    world: World,
+) -> None:
+    out = question(TG)
+    assert run(world.outbox.enqueue(out)) is None
+    assert run(world.sender.show_again(out)) is None
+    assert world.phone.sent == []
+    world.round()
+    assert [shown.maybe_duplicate for shown in world.phone.sent] == [False]
+
+
 def test_a_private_sessions_question_is_not_shown_again_off_the_mac(
     world: World,
 ) -> None:

@@ -60,6 +60,7 @@ from lamplighter.core import (
     ReplyPlaces,
     StatusFacts,
     Wake,
+    day_caps,
     results_waiting,
 )
 from lamplighter.core.held import Held
@@ -149,8 +150,7 @@ async def reader_link(
     caps = DailyCaps(
         stores.log,
         clock,
-        facts.daily_dollars,
-        facts.daily_runs,
+        Held(day_caps(facts.daily_dollars, facts.daily_runs)),
         lambda: day_zone(owner),
     )
     feed = Feed(
@@ -250,7 +250,8 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
         health=(),
         unused_copies=None,
     )
-    record = status_record(facts, False, results_waiting=waiting, keep_here=False)
+    keep_here = parts.owner.keep_here
+    record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
     return dataclasses.replace(record, state="not_running")
 
 

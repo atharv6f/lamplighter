@@ -41,6 +41,7 @@ from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.link import LinkWiring, SignalHub
+from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.model_settings import ServerPlace
@@ -250,7 +251,7 @@ def served(
         log = NotifyingLog(stores.log, flag.wake)
         signals = SignalHub()
         hubs.append(signals)
-        told = NotifyingInbox(inbox, signals.waiting_changed)
+        told = NotifyingInbox(inbox, signals.inbox_changed)
         stores = dataclasses.replace(stores, inbox=told, log=log)
         return ServiceStores(
             stores,
@@ -306,6 +307,8 @@ def served(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        # The rollout's tests have the wait switched on; one switches it off.
+        loop_waits=lambda: True,
     )
     return Served(config, folder, clock, api, model, parts, inboxes, hubs)
 
@@ -350,6 +353,22 @@ def wired_as_main(made: Served) -> Served:
     The settings file is not there, as with no settings file written.
     """
     wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    return dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, wiring=wiring)
+    )
+
+
+def wired_to_watch(made: Served) -> Served:
+    """Give the service `made` wired as `main` does, but for the version in use.
+
+    A watch reads the mark of every page, and the version's pages read the
+    config in use from the store and your draft from the settings file. The
+    config of a test's service runs made-up models, which neither may hold,
+    so for a client that watches, as your terminal does, those pages are
+    empty.
+    """
+    wires = tuple(wire for wire in WIRES if wire is not wire_version)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires)
     return dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, wiring=wiring)
     )

@@ -204,9 +204,10 @@ class FlakyActs:
         self.inner = inner
         self.find_fails = False
         self.note_fails = False
+        self.save_fails = False
 
     async def save(self, act: SavedAct | None, change: ActChange) -> int | Failure:
-        return await self.inner.save(act, change)
+        return MADE_UP if self.save_fails else await self.inner.save(act, change)
 
     async def note(self, act: SavedAct) -> int | Failure:
         return MADE_UP if self.note_fails else await self.inner.note(act)
@@ -844,6 +845,89 @@ def test_a_write_made_then_a_failed_note_says_the_change_is_done(
         return await _act_on(service, "job.pause", {"job": "j-2", "request_id": "r-2"})
 
     assert _refused(asyncio.run(scene()), "service_fault").effect == "done"
+
+
+def _paused_then_filed(world: World, params: Any) -> Plan:
+    # Illustration only: a write outside the store, then a change built
+    # from what the world holds once it is made.
+    async def write() -> object:
+        world.paused.append(params.job)
+        row = FolderRow(
+            f"f-{len(world.paused)}", params.job, "2026-11-26T07:35:12.345Z"
+        )
+        # An event too, so the log's place moves.
+        named = NewEvent(
+            "session_named",
+            1,
+            {"session": "s-1", "folder": row.folder_id},
+            "2026-11-26T07:35:12.345Z",
+        )
+        change = ActChange(folders=(row,), side_logs=(SideLogEvents("s-1", (named,)),))
+        return Saved(change, JobPauseReturns(at_pos=0))
+
+    return Plan(Written(write), state="")
+
+
+def _paused_then_clashed(world: World, params: Any) -> Plan:
+    async def write() -> object:
+        world.paused.append(params.job)
+        change = ActChange(holds=(OutboxRowOpen("0" * 64),))
+        clash = refusal("not_open", "That chat is no longer open.")
+        return Saved(change, JobPauseReturns(at_pos=0), clash)
+
+    return Plan(Written(write), state="")
+
+
+def _folder_names(bench: Bench) -> list[str]:
+    rows = bench.connection.execute("SELECT name FROM folders").fetchall()
+    return [name for (name,) in rows]
+
+
+def test_a_write_s_change_is_saved_with_the_request(bench: Bench) -> None:
+    bench.with_row("job.pause", _row(_paused_then_filed, bench.world))
+    first = _answer(bench.act("job.pause", job="j-1", request_id="r-1"))
+    assert first["at_pos"] == asyncio.run(bench.log.head()) != 0
+    assert _folder_names(bench) == ["j-1"] and len(bench.saves) == 1
+    found = asyncio.run(bench.acts.find("r-1"))
+    assert isinstance(found, SavedAct)
+    # A repeat finds the request and neither writes nor saves again.
+    assert _answer(bench.act("job.pause", job="j-1", request_id="r-1")) == first
+    assert bench.world.paused == ["j-1"] and _folder_names(bench) == ["j-1"]
+
+
+def test_a_failed_save_after_a_write_says_the_change_is_done(bench: Bench) -> None:
+    bench.with_row("job.pause", _row(_paused_then_filed, bench.world))
+    hub = cast(CountingHub, bench.context.signals)
+    bench.acts.save_fails = True
+    found = bench.act("job.pause", job="j-1", request_id="r-1")
+    assert isinstance(found, Failure) and found.effect == "done"
+    assert bench.world.paused == ["j-1"] and _folder_names(bench) == []
+    assert asyncio.run(bench.acts.find("r-1")) is None
+    # The write stands, so the marks are worked out again.
+    assert hub.every_changed == 1 and bench.saves == []
+
+
+def test_a_repeat_after_a_failed_save_writes_again_and_saves(bench: Bench) -> None:
+    bench.with_row("job.pause", _row(_paused_then_filed, bench.world))
+    bench.acts.save_fails = True
+    bench.act("job.pause", job="j-1", request_id="r-1")
+    bench.acts.save_fails = False
+    _answer(bench.act("job.pause", job="j-1", request_id="r-1"))
+    # The second write built its change from the world as it was then.
+    assert bench.world.paused == ["j-1", "j-1"]
+    assert _folder_names(bench) == ["j-1"]
+    rows = bench.connection.execute("SELECT folder_id FROM folders").fetchall()
+    assert rows == [("f-2",)]
+
+
+def test_a_clash_after_a_write_is_the_plan_s_refusal_and_says_done(
+    bench: Bench,
+) -> None:
+    bench.with_row("job.pause", _row(_paused_then_clashed, bench.world))
+    found = _refused(bench.act("job.pause", job="j-1", request_id="r-1"), "not_open")
+    assert found.effect == "done"
+    assert bench.world.paused == ["j-1"]
+    assert asyncio.run(bench.acts.find("r-1")) is None
 
 
 def test_a_last_step_s_refusal_still_says_the_act_is_saved(bench: Bench) -> None:

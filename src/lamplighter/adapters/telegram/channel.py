@@ -98,7 +98,9 @@ class TelegramChannel:
     only once it is saved or dropped, so a kill before that makes Telegram
     give it again. `from_others` counts the messages from anyone else, and
     `taken_since` is set, in the saved time form, while another program
-    reads the bot's messages.
+    reads the bot's messages. `pairing_code` is the code of the pairing
+    open now, or None: a private message that is that code keeps its text,
+    from anyone, so the intake can pair the account that sent it.
     """
 
     def __init__(
@@ -125,6 +127,7 @@ class TelegramChannel:
         self._progress: dict[str, tuple[int, str]] = {}
         self.from_others = 0
         self.taken_since: str | None = None
+        self.pairing_code: str | None = None
 
     @property
     def capabilities(self) -> Capabilities:
@@ -138,6 +141,15 @@ class TelegramChannel:
     async def close(self) -> None:
         """Close the HTTP client."""
         await self._http.aclose()
+
+    def carry_on_from(self, other: "TelegramChannel") -> None:
+        """Read on from where `other` stopped, so no update it moved past comes again.
+
+        A channel that replaces another, for a newly paired account, takes
+        its place in Telegram's queue: else the message with the pairing's
+        code, not yet confirmed to Telegram, would come again as yours.
+        """
+        self._offset = other._offset
 
     async def receive(self) -> AsyncGenerator[Inbound]:
         """Yield each update for the intake, in order, for as long as it runs.
@@ -225,19 +237,6 @@ class TelegramChannel:
         sent = await self._send_parts({"text": parts.message}, parts.file_text)
         if isinstance(sent, Failure):
             _log.warning("Telling your chat failed: %s", sent.message)
-
-    async def tell_taken(self, text: str) -> Failure | None:
-        """Send a line straight to your chat, and give why if Telegram did not take it.
-
-        Telegram took it when it answered the send with ok. A send cut off
-        on the way may still have reached you, so a caller that tries again
-        may tell you twice.
-        """
-        await self._paced()
-        sent = await self._api.call(
-            "sendMessage", self._message_body(text), 10, "unknown"
-        )
-        return sent if isinstance(sent, Failure) else None
 
     async def _progress_once(self, run_id: str, text: str) -> None:
         shown = self._progress.get(run_id)
@@ -334,7 +333,8 @@ class TelegramChannel:
         return update_list(found)
 
     async def _read(self, update: Any) -> Inbound | None:
-        found = read_update(update, self._owner, utc_text(self._clock.now()))
+        at = utc_text(self._clock.now())
+        found = read_update(update, self._owner, at, self.pairing_code)
         if isinstance(found, Skipped):
             await self._skip(found)
             return None

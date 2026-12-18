@@ -86,11 +86,19 @@ class CopyToolings:
     """
 
     def __init__(
-        self, build: Callable[[Config, WorkspaceHandle], CopyTooling | Failure]
+        self,
+        build: Callable[[Config, WorkspaceHandle], CopyTooling | Failure],
+        swaps: Callable[[], int],
     ) -> None:
-        """Make each copy's tools on a config with `build`."""
+        """Make each copy's tools on a config with `build`.
+
+        `swaps` counts how many times your connectors were built again,
+        which the tools hold: tools kept from before a swap are not given
+        again, and are closed once idle as another copy's are.
+        """
         self._build = build
-        self._kept: dict[tuple[str, str], CopyTooling] = {}
+        self._swaps = swaps
+        self._kept: dict[tuple[str, str, int], CopyTooling] = {}
 
     def of(
         self, config_id: str, config: Config, handle: WorkspaceHandle
@@ -100,7 +108,7 @@ class CopyToolings:
         Every other kept set that is idle is closed first. Tools that could
         not be built are not kept, so the next turn tries again.
         """
-        key = (config_id, handle.workspace_id)
+        key = (config_id, handle.workspace_id, self._swaps())
         for other, kept in list(self._kept.items()):
             if other != key and not kept.busy():
                 del self._kept[other]

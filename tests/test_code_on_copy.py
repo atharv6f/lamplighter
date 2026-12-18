@@ -42,7 +42,7 @@ from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed_in_copy
 from tests.owner_link.greeted import HELLO
-from tests.service_kit import ended, served, stop_politely, until, wired_as_main
+from tests.service_kit import ended, served, stop_politely, until, wired_to_watch
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_code_command import parts_on
 from tests.test_coding_parts import coding_on, runs_started
@@ -143,7 +143,7 @@ def test_a_new_session_carries_a_copy_on_through_the_running_service(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = coding_on(
-        wired_as_main(served(short_tmp, paired=False)), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False)), tmp_path / "copies"
     ).served
     path = made.folder / SOCKET_FILE
     again = at_terminal()
@@ -191,7 +191,7 @@ def test_a_new_session_carries_a_copy_on_through_the_running_service(
 def test_the_running_service_refuses_the_copy_with_coding_off(
     short_tmp: Path,
 ) -> None:
-    made = wired_as_main(served(short_tmp))
+    made = wired_to_watch(served(short_tmp))
     path = made.folder / SOCKET_FILE
 
     async def play() -> tuple[str, str] | None:

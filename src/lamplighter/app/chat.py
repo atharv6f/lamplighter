@@ -40,6 +40,7 @@ from lamplighter.core import (
     DailyCaps,
     Deps,
     GrantedSet,
+    Held,
     Observers,
     OutOfUse,
     RunningSessions,
@@ -49,6 +50,7 @@ from lamplighter.core import (
     TurnParts,
     Wake,
     config_id,
+    day_caps,
     described,
     drive,
     front_texts,
@@ -471,11 +473,11 @@ class ChatConfigs:
         self._observers = observers
         self._say = say
         self._running = RunningSessions()
+        service = parts.place.service
         self._caps = DailyCaps(
             stores.log,
             parts.clock,
-            parts.place.service.daily_dollars,
-            parts.place.service.daily_runs,
+            Held(day_caps(service.daily_dollars, service.daily_runs)),
             self._day_zone,
         )
         self._toolings: list[Tooling] = []
@@ -489,6 +491,14 @@ class ChatConfigs:
         # what is wrong with it when its session starts.
         owner = read_owner(Path(self._parts.place.store.dir))
         return day_zone(Owner() if isinstance(owner, Failure) else owner)
+
+    def _keep_here(self) -> bool:
+        # Read at each pass, from the file, which the service writes when
+        # you switch it through the app. A file that does not read keeps
+        # all work here: it may be one that had it on, and the chat says
+        # what is wrong with the file when its session starts.
+        owner = read_owner(Path(self._parts.place.store.dir))
+        return isinstance(owner, Failure) or owner.keep_here
 
     def _default_mode(self) -> PermissionMode:
         # Read once for each session the chat starts, before its first
@@ -561,6 +571,7 @@ class ChatConfigs:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             default_mode=self._default_mode,
+            keep_here=self._keep_here,
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),

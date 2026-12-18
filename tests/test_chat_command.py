@@ -147,6 +147,7 @@ from tests.span_count import promised_spans
 from tests.store_samples import action
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Keyboard, Screen, typed
+from tests.test_service_run_config import every_event
 from tests.tooling_kit import (
     ENDED_WELL,
     Answer,
@@ -1563,3 +1564,28 @@ def test_only_a_brief_in_this_session_holds_a_chat_back(
     code, _, errors = chat_with(tmp_path, typed(b""), session="sess-j")
     assert JOB_RUN_WAITS not in errors
     assert code == 0
+
+
+@pytest.mark.parametrize(
+    "owner_text",
+    [
+        "v = 2\nkeep_here = true\n",
+        # A file that does not read may be one that had it on.
+        "not toml [",
+    ],
+)
+def test_the_chat_keeps_all_work_on_this_mac_when_your_settings_say_so(
+    tmp_path: Path, owner_text: str
+) -> None:
+    config = config_in(tmp_path)
+    store = Path(config.store.dir)
+    store.mkdir(mode=0o700)
+    (store / OWNER_FILE).write_text(owner_text)
+    code, _, _ = chat_with(tmp_path, typed(b"Hello.\n"), config=config)
+    assert code == 0
+    routes = [
+        event.payload for event in every_event(store) if event.type == "route_decided"
+    ]
+    assert [(route["route_id"], route["private"]) for route in routes] == [
+        ("private", True)
+    ]

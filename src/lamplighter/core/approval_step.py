@@ -238,24 +238,30 @@ async def _planned_then_asked(
 def _action(
     session_id: str, call: OpenCall, entry: ToolEntry, spec: RunSpec, deps: Deps
 ) -> Action:
-    arguments = call.call.arguments
-    if arguments is None:
-        raise ValueError("a call whose arguments did not parse is never decided")
-    kind = kind_of_tool(call.call.name, spec.sub_runs)
-    if _is_memory(call, spec):
-        target = MEMORY_TARGET
-    elif kind is not None:
-        target = sub_run_target(kind)
-    else:
-        target = deps.tools.target(call.call.name, arguments)
     return action_for(
         session_id,
         call,
         entry.action_class,
-        target,
+        target_of(call, spec, deps),
         entry.outward,
         entry.seen_by_others,
     )
+
+
+def target_of(call: OpenCall, spec: RunSpec, deps: Deps) -> str:
+    """Give the one short text that names what the call touches, as the policy reads it.
+
+    Only a call whose arguments parsed is ever decided or held.
+    """
+    arguments = call.call.arguments
+    if arguments is None:
+        raise ValueError("a call whose arguments did not parse is never decided")
+    if _is_memory(call, spec):
+        return MEMORY_TARGET
+    kind = kind_of_tool(call.call.name, spec.sub_runs)
+    if kind is not None:
+        return sub_run_target(kind)
+    return deps.tools.target(call.call.name, arguments)
 
 
 def _asked_hash(action: Action, entry: ToolEntry, view: RunView, spec: RunSpec) -> str:
@@ -708,7 +714,8 @@ def _expired_batch(
 async def make_way(session_id: str, view: RunView, deps: Deps) -> Failure | None:
     """Answer each open call of the reply `superseded`, for a message that came first.
 
-    It is the move of a call that would ask while a message waits. No
+    It is the move of a call that would ask while a message waits, and of
+    one held while you keep all work on this Mac when a row comes. No
     question was put, so there is none to close and no notice.
     """
     at = utc_text(deps.clock.now())

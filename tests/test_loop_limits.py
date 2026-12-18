@@ -7,6 +7,7 @@ from lamplighter.core import (
     HeldOutUses,
     cost_per_valid_trial,
     held_out_counts,
+    month_machine_seconds,
     month_spend,
     room,
     trials_not_run,
@@ -41,6 +42,11 @@ def planned(experiment: str, *tasks: str) -> PlanRow:
 
 def held_start(experiment: str, when: str = "2026-11-28T10:01:00.000000Z") -> StartRow:
     return at(start(experiment, split="held_out"), when)
+
+
+def timed(row: RunSetRow, started: str, ended: str, when: str) -> RunSetRow:
+    body = dataclasses.replace(row.body, started_at=started, ended_at=ended)
+    return dataclasses.replace(row, body=body, at=when)
 
 
 # The month's spend.
@@ -222,3 +228,39 @@ def test_the_trials_not_run_are_those_of_sides_with_no_run_set() -> None:
     planned = {"loop-dev": 10, "loop-held": 4}
     assert trials_not_run(ledger, planned, 3) == 4 * 3
     assert trials_not_run([], planned, 3) == (10 + 4) * 3 * 2
+
+
+# The month's machine time.
+
+
+def test_machine_time_is_each_loop_run_set_s_own_span_in_the_month() -> None:
+    ledger: list[LedgerRow] = [
+        # Forty minutes, and a run set beside it for its own half hour.
+        timed(
+            run_set("loop-aaaa-dev"),
+            "2026-11-02T10:00:00+00:00",
+            "2026-11-02T10:40:00+00:00",
+            "2026-11-02T10:40:01.000Z",
+        ),
+        timed(
+            run_set("loop-aaaa-held"),
+            "2026-11-02T10:10:00+00:00",
+            "2026-11-02T10:40:00.5+00:00",
+            "2026-11-02T10:40:02.000Z",
+        ),
+        # Last month's, and one that is no loop's.
+        timed(
+            run_set("loop-bbbb-dev"),
+            "2026-10-31T20:00:00+00:00",
+            "2026-10-31T23:00:00+00:00",
+            "2026-10-31T23:00:01.000Z",
+        ),
+        timed(
+            run_set("made-up"),
+            "2026-11-03T10:00:00+00:00",
+            "2026-11-03T12:00:00+00:00",
+            "2026-11-03T12:00:01.000Z",
+        ),
+    ]
+    assert month_machine_seconds(ledger, NOVEMBER) == 40 * 60 + 30 * 60
+    assert month_machine_seconds([], NOVEMBER) == 0

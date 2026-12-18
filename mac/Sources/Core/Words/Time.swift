@@ -48,9 +48,14 @@ public func hourOfDay(_ date: Date, in zone: DrawingZone) -> Int {
 
 /// The day and the time, as "9 Dec, 14:02".
 public func dayAndTime(_ date: Date, in zone: DrawingZone) -> AppWords {
+    dayAndMonth(date, in: zone) + ", " + clockTime(date, in: zone)
+}
+
+/// The day of the month and the month, as "9 Dec".
+public func dayAndMonth(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = zone.parts(of: date)
     let month = monthNames[(parts.month ?? 1) - 1]
-    return "\(parts.day ?? 1) \(AppWords(month)), " + clockTime(date, in: zone)
+    return "\(parts.day ?? 1) \(AppWords(month))"
 }
 
 /// The owner's day now, for a call that takes a `Day`: "2026-12-09".

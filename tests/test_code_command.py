@@ -36,7 +36,7 @@ from lamplighter.ports.owner_link import refusal
 from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed_in_copy
-from tests.service_kit import ended, served, stop_politely, until, wired_as_main
+from tests.service_kit import ended, served, stop_politely, until, wired_to_watch
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_coding_parts import coding_on, runs_started
 from tests.test_link_chat import ScriptedLink, params_of, with_link
@@ -157,7 +157,7 @@ def test_the_code_command_works_in_a_copy_through_the_running_service(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = coding_on(
-        wired_as_main(served(short_tmp, paired=False)), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False)), tmp_path / "copies"
     ).served
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(made.folder / SOCKET_FILE, keyboard, screen, errs)
@@ -199,7 +199,7 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = coding_on(
-        wired_as_main(served(short_tmp, paired=False, held=True)), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False, held=True)), tmp_path / "copies"
     ).served
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(made.folder / SOCKET_FILE, keyboard, screen, errs)

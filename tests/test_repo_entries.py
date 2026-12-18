@@ -4,14 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.app.config import Place
-from lamplighter.app.repo_entries import (
-    NotTaken,
-    repo_entries,
-    with_repo,
-    without_repo,
-    write_settings,
-)
+from lamplighter.app.repo_entries import repo_entries, with_repo, without_repo
 from lamplighter.ports import Failure
 from tests.repos_kit import Home, repo
 
@@ -106,31 +99,3 @@ def test_a_file_whose_repositories_cannot_be_found_for_sure_is_refused(
 
 def test_a_file_with_no_code_table_has_no_repositories() -> None:
     assert repo_entries('[store]\ndir = "~/made-up"\n') == []
-
-
-def test_a_text_the_settings_take_replaces_the_file(home: Home) -> None:
-    changed = with_repo(home.settings.read_text(), repo("shop"))
-    assert isinstance(changed, str)
-    place = write_settings(home.settings, changed)
-    assert isinstance(place, Place) and place.code is not None
-    assert [each.name for each in place.code.repos] == ["notes-app", "shop"]
-    assert place.code.repos[1].path == str(home.shop)
-    assert home.settings.read_text() == changed
-    assert list(home.settings.parent.iterdir()) == [home.settings]
-
-
-def test_a_text_the_settings_refuse_leaves_the_file_as_it_was(home: Home) -> None:
-    before = home.settings.read_text()
-    changed = with_repo(before, repo("shop", path="~/code/nowhere"))
-    assert isinstance(changed, str)
-    answer = write_settings(home.settings, changed)
-    assert isinstance(answer, NotTaken)
-    assert "code.repos 'shop'" in answer.line
-    assert home.settings.read_text() == before
-    assert list(home.settings.parent.iterdir()) == [home.settings]
-
-
-def test_a_drive_that_refuses_is_unavailable(tmp_path: Path) -> None:
-    answer = write_settings(tmp_path / "gone" / "settings.toml", "")
-    assert isinstance(answer, Failure)
-    assert (answer.kind, answer.effect) == ("unavailable", "unknown")

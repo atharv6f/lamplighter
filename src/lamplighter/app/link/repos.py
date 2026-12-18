@@ -28,14 +28,9 @@ from lamplighter.app.code_settings import REPO_DEFAULTS, CodeRepo
 from lamplighter.app.link.act_runner import ActRow, Plan, Written
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.wire_repos import RepoParts
-from lamplighter.app.repo_entries import (
-    NotTaken,
-    repo_entries,
-    with_repo,
-    without_repo,
-    write_settings,
-)
+from lamplighter.app.repo_entries import repo_entries, with_repo, without_repo
 from lamplighter.app.repo_look import look_at
+from lamplighter.app.settings_write import NotTaken, write_settings
 from lamplighter.core.link import Difference, marked
 from lamplighter.core.link.repo_lines import repo_lines
 from lamplighter.ports import Failure, canonical_json

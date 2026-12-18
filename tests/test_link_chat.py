@@ -48,7 +48,7 @@ from tests.service_kit import (
     served,
     stop_politely,
     until,
-    wired_as_main,
+    wired_to_watch,
 )
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_owner_socket import HeldStream
@@ -105,7 +105,7 @@ def with_service[T](made: Served, scene: Callable[[Path], Awaitable[T]]) -> T:
 def test_a_new_session_starts_with_your_first_line_and_its_reply_is_shown(
     short_tmp: Path,
 ) -> None:
-    made = wired_as_main(served(short_tmp, paired=False))
+    made = wired_to_watch(served(short_tmp, paired=False))
     you = at_terminal()
 
     async def scene(path: Path) -> int | None:

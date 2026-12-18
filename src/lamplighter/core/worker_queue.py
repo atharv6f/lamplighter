@@ -67,7 +67,7 @@ class ReadySessions:
     def __init__(self, moved: Callable[[], None] = lambda: None) -> None:
         """Start with nothing ready, parked or working."""
         self._ready: dict[str, str] = {}
-        self._parked: dict[str, str] = {}
+        self._parked: dict[str, str | None] = {}
         self._working: str | None = None
         self._moved = moved
         # The ready sessions in the order the last pick put them in.
@@ -78,8 +78,11 @@ class ReadySessions:
         self._parked.pop(session_id, None)
         self._ready.setdefault(session_id, now)
 
-    def park(self, session_id: str, until: str) -> None:
-        """Set the session aside until `until`, or until it is marked ready."""
+    def park(self, session_id: str, until: str | None) -> None:
+        """Set the session aside until `until`, or until it is marked ready.
+
+        A session parked until None waits only for being marked ready.
+        """
         self._ready.pop(session_id, None)
         self._parked[session_id] = until
 
@@ -90,7 +93,9 @@ class ReadySessions:
     def wake_parked(self, now: str) -> tuple[str, ...]:
         """Make ready each parked session whose time has come, and give them."""
         woken = sorted(
-            session_id for session_id, until in self._parked.items() if until <= now
+            session_id
+            for session_id, until in self._parked.items()
+            if until is not None and until <= now
         )
         for session_id in woken:
             self.mark_ready(session_id, now)
@@ -151,8 +156,8 @@ class ReadySessions:
         return self._working
 
     @property
-    def parked(self) -> dict[str, str]:
-        """A copy of the parked sessions, each with the time it waits until."""
+    def parked(self) -> dict[str, str | None]:
+        """A copy of the parked sessions, each with the time it waits until, if any."""
         return dict(self._parked)
 
     def is_ready(self, session_id: str) -> bool:

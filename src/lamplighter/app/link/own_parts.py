@@ -5,12 +5,14 @@ its store, its file's path, a part of the running service. Each capability
 writes a frozen record of its parts and a wire that builds it from what
 the process holds, in its own `wire_<capability>.py`. The wires are listed
 once, in `wiring.py`, and the service and the reader each run them all
-when they build the link, so a capability adds nothing to either.
+when they build the link, so a capability adds nothing to either. A part
+that needs an adapter the process does not hold is built by `app/main.py`,
+the only place that builds adapters, and handed to the wires as `built`.
 """
 
 import sqlite3
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -19,6 +21,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     EventLog,
+    ExperimentLedger,
     Inbox,
     JobLedger,
     OperationStore,
@@ -28,6 +31,7 @@ from lamplighter.ports import (
 
 if TYPE_CHECKING:
     # Only for the type: the service builds the link, so it imports this.
+    from lamplighter.app.model_compare import CompareParts
     from lamplighter.app.service import RunningService
 
 
@@ -93,7 +97,12 @@ class WireSources:
     the code the process runs. `configs` is the store of configs and
     `rollout` the rollout ledger, both files in the store's folder.
     `service` is what only the running service has, and None in the
-    reader, which serves reads alone while the service is down.
+    reader, which serves reads alone while the service is down. `built`
+    holds the parts `app/main.py` built for the capabilities, found by
+    type: a wire uses `built.find`, as a process may build none.
+    `bench_ledger` is the bench's book of experiments, in the bench's
+    folder, or None where none is given. `compare` is what a comparison of
+    models runs on, which only the service is given.
     """
 
     config: Config
@@ -105,6 +114,9 @@ class WireSources:
     configs: ConfigStore
     rollout: RolloutLedger
     service: "RunningService | None"
+    built: OwnParts = field(default_factory=OwnParts)
+    bench_ledger: ExperimentLedger | None = None
+    compare: "CompareParts | None" = None
 
 
 # A capability's wire: its parts, or None where it cannot serve, such as
@@ -114,10 +126,19 @@ type Wire = Callable[[WireSources], object | None]
 
 @dataclass(frozen=True)
 class LinkWiring:
-    """The wires a process runs as it builds the link, and the settings file it read."""
+    """The wires a process runs as it builds the link, and the settings file it read.
+
+    `built` holds the parts `app/main.py` built for the wires to use.
+    `bench_ledger` is the bench's book of experiments, which the service
+    gives its wires, or None where none is given. `compare` is what a
+    comparison of models runs on, or None where none is given.
+    """
 
     settings_file: Path
     wires: Sequence[Wire]
+    built: OwnParts = field(default_factory=OwnParts)
+    bench_ledger: ExperimentLedger | None = None
+    compare: "CompareParts | None" = None
 
 
 def wired(wires: Sequence[Wire], sources: WireSources) -> OwnParts:

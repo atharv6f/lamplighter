@@ -52,12 +52,15 @@ def sources_on(
 
 
 def reader_parts(folder: Path) -> JobsParts:
-    return wired(WIRES, sources_on(folder, InMemoryJobLedger(), None)).get(JobsParts)
+    return wire_jobs(sources_on(folder, InMemoryJobLedger(), None))
 
 
 def test_the_reader_s_jobs_are_wired_on_the_run_ledger(tmp_path: Path) -> None:
+    # The jobs' wire is one `main` runs, and the only one these stores
+    # stand for: the others' stores are not opened here.
+    assert wire_jobs in WIRES
     jobs = InMemoryJobLedger()
-    found = wired(WIRES, sources_on(tmp_path, jobs, None)).get(JobsParts)
+    found = wired((wire_jobs,), sources_on(tmp_path, jobs, None)).get(JobsParts)
     assert found.ledger is jobs
     assert found.folder == tmp_path
 

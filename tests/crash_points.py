@@ -138,11 +138,15 @@ READS: Mapping[str, frozenset[str]] = {
     "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
     "BlobStore": frozenset({"get", "exists"}),
-    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of", "row"}),
+    "Outbox": frozenset(
+        {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
+    ),
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
+    "SessionSearch": frozenset({"names", "texts"}),
+    "MissedRunSearch": frozenset({"missed"}),
     "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
@@ -223,6 +227,8 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "screen_result",
         "workspace_saved",
         "workspace_marked",
+        "outward_held",
+        "pings_began",
         "wake_checked",
         "session_named",
         "session_moved",
@@ -232,6 +238,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "answer_saved",
         "notice_saved",
         "session_deleted",
+        "spend_noted",
     }
 )
 
@@ -286,6 +293,8 @@ _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
 _SHORTS = {write.port: write.short for write in WRITES} | {
     "Check": "check",
     "FolderStore": "folders",
+    "SessionSearch": "search",
+    "MissedRunSearch": "missed",
     "ProofCheck": "proofs",
 }
 # A job tick that writes nothing is counted as a read of its own name, so

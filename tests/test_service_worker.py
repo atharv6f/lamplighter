@@ -432,6 +432,7 @@ def test_a_run_that_asks_parks_its_session_and_opens_its_question() -> None:
 
     asyncio.run(scenario())
     (until,) = made.ready.parked.values()
+    assert until is not None
     question = made.questions.of("sess-a")
     assert question is not None
     assert [out.text for out in made.phone.sent] == [question.text]
@@ -492,6 +493,7 @@ def test_a_parked_session_is_taken_up_when_its_question_closes() -> None:
         await made.say(chat("n1", "sess-a", "telegram", AT_1))
         await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
         (until,) = made.ready.parked.values()
+        assert until is not None
         await made.work_until(
             lambda: made.questions.of("sess-a") is None and len(made.phone.sent) >= 2,
             most_s=24 * 3600,
