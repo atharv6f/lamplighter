@@ -35,8 +35,10 @@ struct JobFormReviewView: View {
                         cancel: { Task { await flow.backToTheForm() } },
                         cancelWords: JobFormReviewWords.backToTheForm)
                 }
-            case .drafted, .none:
-                draftedCard
+            case .drafted(let lines):
+                draftedCard(lines)
+            case .none:
+                EmptyView()
             }
             if let saving = flow.saving,
                 let after = actAfter(
@@ -55,14 +57,19 @@ struct JobFormReviewView: View {
     }
 
     /// The card as the page draws it before the press, from the draft.
-    private var draftedCard: some View {
+    private func draftedCard(_ lines: [JobsCardLine]) -> some View {
         AskCard {
             Text(
                 JobsLineView.drawn(
                     JobsLine(words.asks)
                         + JobsLine([.record(RecordText(draft.job.id.rawValue))]) + "?"))
         } exact: {
-            JobsCardView(draft: draft, zone: context.zone)
+            JobsCardView(
+                lines: lines, check: flow.reviewText(.check),
+                firstLook: flow.reviewText(.firstLook), foot: foot
+            ) { which in
+                Task { await flow.showWholeInReview(which) }
+            }
         } why: {
             Text(verbatim: words.why.text)
         } actions: {
@@ -76,9 +83,18 @@ struct JobFormReviewView: View {
                 ) {
                     Task { await flow.setUp() }
                 }
-                .disabled(flow.saving == nil || draft.checkText == nil)
+                .disabled(flow.saving == nil || draft.checkText == nil || !flow.reviewIsWhole)
             }
         }
+    }
+}
+
+extension JobFormReviewView {
+    /// What a cut text's foot says now.
+    private var foot: JobsCardFoot {
+        if flow.reviewCannotReadWhole { return .notRead }
+        if let reading = flow.reviewReading { return .reading(reading) }
+        return .showAll
     }
 }
 

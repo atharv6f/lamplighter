@@ -177,3 +177,64 @@ func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
     #expect(sundays.pieces.last == .record(RecordText("18:00")))
     #expect(jobsFormWhen(.every(minutes: 120)) == JobsLine("Every 2 hours"))
 }
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func setUpWaitsUntilACutCheckIsReadWhole() async throws {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit", "run_record"])
+    let farEnd = await rig.link.connect()
+    let flow = JobsFormFlow(
+        store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
+    var fields = try JSONDecoder().decode(
+        [String: Json].self, from: JSONEncoder().encode(drafted))
+    fields["check_text"] = .object([
+        "source": .string("model"), "text": .string("made-up check, its start"),
+        "cut": .bool(true), "unseen": .array([]),
+        "whole": .object(["id": .string("made-up-blob"), "bytes": .int(900)]),
+    ])
+    let cut = try JSONDecoder().decode(
+        JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
+    flow.reopen(cut)
+    #expect(!flow.reviewIsWhole)
+    // "Set up" sends nothing while the check is shown cut: the next line
+    // the far end reads is the read of the check's rest.
+    await flow.setUp()
+    let whole = MarkedText(
+        text: "made-up check, its start and its end", source: .model, unseen: [], cut: false)
+    async let shown: Void = flow.showWholeInReview(.check)
+    let read = await sentCall(farEnd)
+    #expect(read["method"] == .string("record.blob"))
+    await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
+    await shown
+    #expect(flow.reviewText(.check) == whole)
+    #expect(flow.reviewIsWhole)
+    async let pressed: Void = flow.setUp()
+    let save = await sentCall(farEnd)
+    #expect(save["method"] == .string("job.save"))
+    await farEnd.write(refusalLine(callNumber(save), kind: "invalid_input", reason: "no_such"))
+    await pressed
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func aCheckThatCannotBeReadKeepsSetUpOff() async throws {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit", "run_record"])
+    let farEnd = await rig.link.connect()
+    let flow = JobsFormFlow(
+        store: rig.link.store, acts: rig.runner, navigation: Navigation(top: .jobs))
+    var fields = try JSONDecoder().decode(
+        [String: Json].self, from: JSONEncoder().encode(drafted))
+    fields["check_text"] = .object([
+        "source": .string("model"), "text": .string("made-up check, its start"),
+        "cut": .bool(true), "unseen": .array([]),
+        "whole": .object(["id": .string("made-up-blob"), "bytes": .int(900)]),
+    ])
+    let cut = try JSONDecoder().decode(
+        JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
+    flow.reopen(cut)
+    async let shown: Void = flow.showWholeInReview(.check)
+    let read = await sentCall(farEnd)
+    await farEnd.write(refusalLine(callNumber(read), kind: "invalid_input", reason: "no_such"))
+    await shown
+    #expect(flow.reviewCannotReadWhole)
+    #expect(!flow.reviewIsWhole)
+    #expect(flow.reviewReading == nil)
+}

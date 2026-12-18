@@ -1,28 +1,41 @@
-// A job about to be set up, as its card draws it: its lines in the exact box,
-// then its check and its first-look script whole, each in the box for text
-// the app did not write.
+// A job about to be set up, as the form's review draws it: its lines in the
+// exact box, then its check and its first-look script, each in the box for
+// text the app did not write. Under a text the draft carries only the start
+// of, a line says so beside "Show all of it".
 
 import Core
 import Design
 import LinkRecords
 import SwiftUI
 
-/// The lines of a drafted job, and its check and script whole.
+/// The lines of a drafted job, then its check and script.
 struct JobsCardView: View {
-    let draft: JobDraft
-    let zone: DrawingZone
+    let lines: [JobsCardLine]
+    let check: MarkedText?
+    let firstLook: MarkedText?
+    let foot: JobsCardFoot
+    let showAll: (JobsCardText) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ExactBox { JobsCardLineRows(lines: jobsCardLines(draft, zone: zone)) }
-            if let check = draft.checkText {
-                LabelledPart(JobsWords.itsCheck) {
-                    MarkedTextView(check, role: .exact, outsideLabel: JobsWords.fromOutside)
+            ExactBox {
+                JobsCardLineRows(lines: lines)
+                if lines.contains(where: \.isCutBrief) {
+                    JobsCutFoot(text: .brief, foot: foot, showAll: showAll)
                 }
             }
-            if let script = draft.firstLookScript {
+            if let check {
+                LabelledPart(JobsWords.itsCheck) {
+                    MarkedTextView(check, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    if check.cut { JobsCutFoot(text: .check, foot: foot, showAll: showAll) }
+                }
+            }
+            if let firstLook {
                 LabelledPart(JobsWords.itsFirstLook) {
-                    MarkedTextView(script, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    MarkedTextView(firstLook, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    if firstLook.cut {
+                        JobsCutFoot(text: .firstLook, foot: foot, showAll: showAll)
+                    }
                 }
             }
         }
