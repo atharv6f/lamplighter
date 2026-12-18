@@ -52,7 +52,8 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // LocalAuthentication shows the Mac's own prompt, and Security makes the
     // access control that says which proof may answer it.
     "TouchPresence.swift": ("TouchPresence", ["LocalAuthentication", "Security"]),
-    "UserNotifier.swift": ("UserNotifier", []),
+    // The Mac's notification centre is the UserNotifications framework's.
+    "UserNotifier.swift": ("UserNotifier", ["UserNotifications"]),
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
     "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),
