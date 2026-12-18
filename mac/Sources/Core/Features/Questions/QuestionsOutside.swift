@@ -27,6 +27,16 @@ public struct QuestionsOutsideNote: Sendable, Equatable {
     }
 }
 
+/// The step of a chat's item that a chat draws this box for: one that read
+/// outside text, or whose text the detector flagged. A refused step did not
+/// run, so it read nothing; its own line says why it was refused.
+public func questionsReadOutside(_ item: Item) -> StepItem? {
+    guard case .step(let step) = item, step.state != .refused,
+        step.readOutside || step.flagged
+    else { return nil }
+    return step
+}
+
 /// The box for a step, with its result once read.
 public func questionsOutsideNote(_ step: StepItem, result: MarkedText?) -> QuestionsOutsideNote {
     QuestionsOutsideNote(

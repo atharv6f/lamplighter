@@ -8,7 +8,7 @@ import Testing
 
 @testable import Core
 
-private func step(flagged: Bool) -> StepItem {
+private func step(flagged: Bool, readOutside: Bool = true, state: StepState = .done) -> StepItem {
     StepItem(
         id: ItemId(rawValue: "made-up-step"), run: RunId(rawValue: "made-up-run"),
         at: Time(text: "2026-12-09T14:15:04Z")!, step: 1, tool: "web_read",
@@ -17,7 +17,7 @@ private func step(flagged: Bool) -> StepItem {
             text: "made-up.example/releases", source: .outside, unseen: [], cut: false),
         actionClass: .read, outward: true, decision: .allow, rule: "made-up-rule",
         ruleReason: MarkedText(text: "Made-up reason", source: .harness, unseen: [], cut: false),
-        state: .done, readOutside: true, flagged: flagged)
+        state: state, readOutside: readOutside, flagged: flagged)
 }
 
 @Test func questionsOutsideNoteCountsTheUnseenCharactersOnceTheResultIsRead() {
@@ -40,4 +40,15 @@ private func step(flagged: Bool) -> StepItem {
     #expect(QuestionsOutsideWords.unseen(0) == nil)
     #expect(QuestionsOutsideWords.unseen(1) == "It also holds one character you cannot see.")
     #expect(QuestionsOutsideWords.unseen(1_204) == "It also holds 1,204 characters you cannot see.")
+}
+
+@Test func aChatDrawsTheBoxForAStepThatReadOutsideTextOrWasFlagged() {
+    let read = step(flagged: false)
+    let flagged = step(flagged: true, readOutside: false)
+    #expect(questionsReadOutside(.step(read)) == read)
+    #expect(questionsReadOutside(.step(flagged)) == flagged)
+    #expect(questionsReadOutside(.step(step(flagged: false, readOutside: false))) == nil)
+    // A refused step ran nothing, so it read nothing.
+    #expect(questionsReadOutside(.step(step(flagged: true, state: .refused))) == nil)
+    #expect(questionsReadOutside(.unknown(kind: "made-up")) == nil)
 }

@@ -30,7 +30,7 @@ enum QuestionsViews {
                     QuestionsMainReviewPart(context: context)
                 })
         },
-        chatAsk,
+        chatAsk, chatOutside, chatRefused,
     ]
     /// The bodies it plugs into the ask card.
     @MainActor static let cardBodies: [CardBodyLine] = [pushBody]
