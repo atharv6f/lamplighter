@@ -34,6 +34,9 @@ struct QuestionsChatHelpers: View {
                             context: context)
                     }
                 }
+                // The space over the composer is short, and a card squeezed
+                // into it cuts its own words; the card takes its full height.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
