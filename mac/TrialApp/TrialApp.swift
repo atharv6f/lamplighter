@@ -141,7 +141,7 @@ struct TrialApp: App {
         // A fixture that cannot be read is the test's mistake, and the
         // trial app has nothing else to draw.
         guard let fixture = try? Fixture(contentsOf: URL(fileURLWithPath: path)) else {
-            fatalError("The fixture \(path) could not be read")
+            fatalError("A fixture the trial app was given could not be read")
         }
         return TrialShell(
             fixture: fixture,
