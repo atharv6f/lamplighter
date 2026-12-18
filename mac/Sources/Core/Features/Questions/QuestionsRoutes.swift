@@ -8,7 +8,8 @@ public enum QuestionsRoutes {
     public static let lines: [RouteLine] = []
     /// Its part lines.
     public static let parts: [PartLine] = [
-        homeMode, homeStarts, homeCentre, chatAsk, chatOutside, chatRefused, chatPushBody,
+        homeMode, homeStarts, homeCentre, chatAsk, chatOutside, chatRefused, chatMode,
+        chatPushBody,
     ]
 
     /// The mode chip in the home page's composer. It needs the modes; the
@@ -43,6 +44,13 @@ public enum QuestionsRoutes {
     /// refused.
     public static let chatRefused = PartLine(
         into: .chat, kind: .chatItem, screens: ["ChatReadOnly"], needs: "sessions")
+
+    /// The mode chip in a chat's composer, and the list it opens: "ChatMode",
+    /// and "ChatModeOutside" in a chat that has read outside text. A pick
+    /// sends `session.set_mode`, which the modes offer.
+    public static let chatMode = PartLine(
+        into: .chat, kind: .chatComposer, screens: ["ChatMode", "ChatModeOutside"],
+        needs: "modes")
 
     /// A push's body on its question's card in a chat: the files, the start
     /// of the change, and "See all of it". A push comes only from coding.

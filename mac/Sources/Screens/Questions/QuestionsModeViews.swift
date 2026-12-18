@@ -194,7 +194,7 @@ struct QuestionsNewChatMode: View {
 /// How far the list's foot stands above the chip's: past the rest of the
 /// composer above the chip, and a gap, so the list sits over the composer
 /// as the canvas draws it.
-private let questionsModeListLift: CGFloat = 96
+let questionsModeListLift: CGFloat = 96
 
 /// What opens a route from a page of this area, or nil when the service
 /// lacks what the route needs, so the control that leads there is left out.
