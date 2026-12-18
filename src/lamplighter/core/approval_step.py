@@ -540,8 +540,8 @@ def _answered_at_once(
             # trial's choice standing. Such a call is asked by a standing
             # rule, or as steered. A server's question is put to a person
             # only, since the server takes the yes as yours. A trial runs
-            # under Auto, so a page read, a reader's start included, is not
-            # asked at all.
+            # under Auto, so with a table that allows reads, a page read, a
+            # reader's start included, is not asked at all.
             refused = code_refuses or decision.rule_id in STANDING_RULES
             answer, by = ("no" if refused else "yes"), "bench"
     return answered_payload(approval_id, answer, by)

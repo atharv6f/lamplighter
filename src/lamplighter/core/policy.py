@@ -153,7 +153,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     applied to it: under `read_only` a change is refused, and under `ask` a
     change the table allows asks. In a tainted session, an
     action others can see that the table allows or asks about asks as
-    `tainted_outward`, so its question always says why.
+    `tainted_outward`, so its question says why, but for the reads spared
+    below, which keep the table's answer.
     A standing one the table allows or asks about always asks. No table can
     make either looser.
 
