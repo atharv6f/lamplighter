@@ -10,7 +10,7 @@ import LinkRecords
 let memoryNow = Date(timeIntervalSince1970: 1_797_084_900)
 
 /// The owner's zone in the tests.
-let memoryZone = DrawingZone(ownerZone: "Europe/Lisbon")
+let memoryZone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 
 /// A moment some whole days before now.
 func memoryDaysAgo(_ days: Double) -> Time {

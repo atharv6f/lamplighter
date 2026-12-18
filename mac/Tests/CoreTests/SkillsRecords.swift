@@ -8,7 +8,7 @@ import Words
 @testable import Core
 
 /// The owner's zone in these tests: London, where December is on UTC.
-let skillsLondon = DrawingZone(ownerZone: "Europe/London")
+let skillsLondon = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 
 /// A moment in UTC, written as the service writes one.
 func skillsAt(_ text: String) -> Date {

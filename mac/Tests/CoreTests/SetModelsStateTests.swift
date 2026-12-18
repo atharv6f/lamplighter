@@ -11,7 +11,7 @@ import Testing
 @testable import Core
 
 private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "models", "operations"]))
-private let zone = DrawingZone(ownerZone: "Europe/Lisbon")
+private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 private let downSince = Time(Date(timeIntervalSince1970: 1_796_854_504))
 
 private func models(_ choice: RouteChoice?, keySet: Bool = true) -> ReadState<ModelListReturns> {
