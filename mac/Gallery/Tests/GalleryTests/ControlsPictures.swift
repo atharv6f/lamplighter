@@ -90,6 +90,9 @@ import Testing
         TextField("Name", text: .constant("Trips")).fieldLook()
         TextField("Branch", text: .constant("lamplighter/7c2e")).monoFieldLook()
         TextField("Folder", text: .constant("")).fieldLook()
+        TextField(text: .constant(""), prompt: Text(verbatim: "")) { Text(verbatim: "Search") }
+            .fieldLook()
+            .emptyWords("Search what Lamplighter remembers", isEmpty: true)
         TextEditor(text: .constant("Each morning, file the invoices under their year."))
             .textAreaLook()
     }

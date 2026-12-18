@@ -73,10 +73,11 @@ private struct MemoryFactField: View {
     @Binding var text: String
 
     var body: some View {
-        TextField(text: $text, prompt: Text(verbatim: MemoryWords.factPrompt.text)) {
+        TextField(text: $text, prompt: Text(verbatim: "")) {
             Text(verbatim: words.text)
         }
         .fieldLook()
+        .emptyWords(MemoryWords.factPrompt, isEmpty: text.isEmpty)
     }
 }
 
