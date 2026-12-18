@@ -163,6 +163,9 @@ public enum ActivityWords {
     public static let allRanOnTime: AppWords = "Every job ran as planned this week."
     /// The way back to the board.
     public static let backToActivity: AppWords = "Activity"
+    /// After a job's name, as the title of the page of its question:
+    /// "flat-rota is asking".
+    public static let isAsking: AppWords = " is asking"
 
     /// Why an occurrence was skipped or not run, as a sentence. The reasons
     /// are the contract's known values; any other is shown as its own text.

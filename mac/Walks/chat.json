@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"start_chat": "Write a made-up packing list for a weekend at the coast, with a heading and a list"},
+    {"start_chat": "In one sentence, what is a made-up good name for a small boat?"}
+  ]
+}
