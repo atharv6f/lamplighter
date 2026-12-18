@@ -107,7 +107,7 @@ public struct SendButton: View {
     /// The round button.
     public var body: some View {
         Button(action: action) { mark }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.mark(radius: 17)))
             .frame(width: 34, height: 34)
             .background(Circle().fill(roundColour))
             .contentShape(Circle())

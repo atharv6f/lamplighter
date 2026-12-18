@@ -1,0 +1,28 @@
+// A pressable control answers the pointer: a light shade while it is over
+// it, a deeper one while held, none at rest; and a menu in the window closes
+// on a click outside it, never on one inside it or in another window.
+
+import AppKit
+import Testing
+
+@testable import Design
+
+@Test func theShadeIsDeeperWhileHeldThanWhileHovered() {
+    #expect(PressShade.opacity(hovering: false, held: false) == 0)
+    #expect(PressShade.opacity(hovering: true, held: false) == PressShade.hover)
+    #expect(PressShade.opacity(hovering: true, held: true) == PressShade.held)
+    #expect(PressShade.opacity(hovering: false, held: true) == PressShade.held)
+    #expect(PressShade.held > PressShade.hover)
+}
+
+@MainActor @Test func aMenuClosesOnAClickOutsideItInItsOwnWindowOnly() {
+    let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.titled],
+        backing: .buffered, defer: false)
+    let menu = OutsideClickView(frame: CGRect(x: 100, y: 100, width: 80, height: 60))
+    window.contentView?.addSubview(menu)
+    let number = window.windowNumber
+    #expect(menu.isOutside(NSPoint(x: 20, y: 20), inWindow: number))
+    #expect(!menu.isOutside(NSPoint(x: 120, y: 130), inWindow: number))
+    #expect(!menu.isOutside(NSPoint(x: 20, y: 20), inWindow: number + 1))
+}
