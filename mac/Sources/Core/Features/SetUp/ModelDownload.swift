@@ -13,15 +13,15 @@ public struct ModelPlan: Sendable, Equatable {
     public let name: String
     /// Its size, in bytes.
     public let sizeBytes: Int
-    /// Where it comes from, as the settings name it. The app did not write
-    /// it.
+    /// Where it comes from: the repository the settings name. The app did
+    /// not write it.
     public let source: String
 
     /// The plan a plan step's result gives, or none when a field is missing.
     public init?(_ result: [String: Json]) {
         guard case .string(let name) = result["name"],
-            case .int(let size) = result["size_bytes"],
-            case .string(let source) = result["source"]
+            case .int(let size) = result["bytes"],
+            case .string(let source) = result["repo"]
         else { return nil }
         self.name = name
         sizeBytes = size
@@ -116,9 +116,14 @@ public struct ModelPlan: Sendable, Equatable {
         return false
     }
 
-    /// A progress line says how many bytes have come so far.
+    /// A progress line says how many bytes of the whole download have come
+    /// so far, and of how many. A line for one file alone also carries the
+    /// whole, so it is read from there.
     private func took(_ line: [String: Json], of plan: ModelPlan) {
-        guard case .int(let done) = line["done_bytes"], plan.sizeBytes > 0 else { return }
-        part = min(1, Double(done) / Double(plan.sizeBytes))
+        guard case .object(let progress) = line["progress"],
+            case .int(let done) = progress["all_done_bytes"],
+            case .int(let all) = progress["all_bytes"], all > 0
+        else { return }
+        part = min(1, Double(done) / Double(all))
     }
 }
