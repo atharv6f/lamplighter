@@ -64,10 +64,10 @@ public enum PartKind: String, Sendable, Hashable, CaseIterable {
     /// In a chat: its header's menu, its side panel, the line above its
     /// composer, the list that opens over its composer, a control in its
     /// composer, a control under a message of the owner's, an item of its
-    /// timeline another area draws, a band over its rows, and the note
-    /// beside its title.
+    /// timeline another area draws, a band over its rows, the note beside
+    /// its title, and a part of a run's details panel.
     case chatMenu, chatPanel, chatAboveComposer, chatComposerList, chatComposer
-    case chatRowControl, chatItem, chatBand, chatHeadNote
+    case chatRowControl, chatItem, chatBand, chatHeadNote, chatDetails
 }
 
 extension PartKind {

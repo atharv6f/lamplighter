@@ -31,7 +31,7 @@ enum QuestionsViews {
                 })
         },
         chatAsk, chatOutside, chatRefused, chatMode, chatHelpers,
-        chatReviewStart, chatCopyNote,
+        chatReviewStart, chatCopyNote, chatCopyDetails,
     ]
     /// The bodies it plugs into the ask card.
     @MainActor static let cardBodies: [CardBodyLine] = [pushBody]

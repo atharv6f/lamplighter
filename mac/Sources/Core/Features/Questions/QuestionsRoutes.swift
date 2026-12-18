@@ -9,7 +9,7 @@ public enum QuestionsRoutes {
     /// Its part lines.
     public static let parts: [PartLine] = [
         homeMode, homeStarts, homeCentre, chatAsk, chatOutside, chatRefused, chatMode,
-        chatHelpers, chatReviewStart, chatCopyNote, chatPushBody,
+        chatHelpers, chatReviewStart, chatCopyNote, chatPushBody, chatCopyDetails,
     ]
 
     /// The mode chip in the home page's composer. It needs the modes; the
@@ -73,4 +73,10 @@ public enum QuestionsRoutes {
     /// only from coding.
     public static let chatPushBody = PartLine(
         into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "coding")
+
+    /// In a coding chat's details, how much its copy has changed and the
+    /// way to the whole change: "ChatCodeDetails". The details are their own
+    /// route beside the chat. The copy's change is read through coding.
+    public static let chatCopyDetails = PartLine(
+        into: .runDetails, kind: .chatDetails, screens: ["ChatCodeDetails"], needs: "coding")
 }
