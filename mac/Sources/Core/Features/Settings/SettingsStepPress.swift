@@ -39,7 +39,7 @@ extension SettingsStepControl {
 extension SettingsStepPress {
     /// The control as drawn from a source, in the main source's state:
     /// left out where that source may not run the step.
-    func control(_ state: WatcherState) -> SettingsStepControl {
+    public func control(_ state: WatcherState) -> SettingsStepControl {
         step.mayRun(from: source, notSetUp: state.isNotSetUp) ? .drawn(stage) : .leftOut
     }
 }
