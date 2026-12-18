@@ -17,6 +17,7 @@ struct ChatView: View {
     let parts: [PartLine]
     @State private var chat: OpenChat
     @State private var menuOpen = false
+    @State private var asks = QuestionAsks()
 
     /// The route's view line. A new chat, or a new source, gets a page of
     /// its own, since its reads and its acts are another's.
@@ -52,7 +53,8 @@ struct ChatView: View {
             .environment(
                 \.chatPart,
                 ChatPartContext(
-                    session: chat.session, chat: chat, closeMenu: { menuOpen = false }))
+                    session: chat.session, chat: chat, closeMenu: { menuOpen = false },
+                    asks: asks))
     }
 
     @ViewBuilder private var content: some View {

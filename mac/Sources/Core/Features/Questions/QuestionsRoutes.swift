@@ -7,7 +7,9 @@ public enum QuestionsRoutes {
     /// Its route lines.
     public static let lines: [RouteLine] = []
     /// Its part lines.
-    public static let parts: [PartLine] = [homeMode, homeStarts, homeCentre, chatPushBody]
+    public static let parts: [PartLine] = [
+        homeMode, homeStarts, homeCentre, chatAsk, chatPushBody,
+    ]
 
     /// The mode chip in the home page's composer. It needs the modes; the
     /// chip is drawn once the owner's default mode is read.
@@ -24,6 +26,11 @@ public enum QuestionsRoutes {
     /// "MainCode" and "MainReview".
     public static let homeCentre = PartLine(
         into: .home, kind: .homeCentre, screens: ["MainCode", "MainReview"], needs: "coding")
+
+    /// An open question in a chat, drawn as its ask card: "ChatAsk". The
+    /// card answers with `question.answer`, which the sessions offer.
+    public static let chatAsk = PartLine(
+        into: .chat, kind: .chatItem, screens: ["ChatAsk"], needs: "sessions")
 
     /// A push's body on its question's card in a chat: the files, the start
     /// of the change, and "See all of it". A push comes only from coding.

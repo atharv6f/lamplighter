@@ -42,10 +42,10 @@ struct ChatRowView: View {
             ChatDivider { Phrase(words, TextRole.chatLine.on(ground)) }
         case .asked(let asked):
             AskedRowView(asked: asked)
-        case .question:
-            // The open question's card is drawn by the questions' card view,
-            // which this page hands each question in its own change.
-            EmptyView()
+        case .question(let question):
+            // The open question's ask card is the questions area's part.
+            PartsHost(kind: .chatItem, plugged: parts, context: context)
+                .environment(\.chatItem, .question(question))
         case .handedOn(let item):
             PartsHost(kind: .chatItem, plugged: parts, context: context)
                 .environment(\.chatItem, item)
