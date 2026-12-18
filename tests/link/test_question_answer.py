@@ -8,9 +8,13 @@ from typing import cast
 
 import pytest
 
-from lamplighter.app.link import Feed
+from lamplighter.adapters import FakeProofs, made_up_signature
+from lamplighter.app.link import Feed, OwnParts
+from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.sessions import ACTS
+from lamplighter.core import ProofsNow
 from lamplighter.core.event_types import ANSWER_SAVED
+from lamplighter.core.signed_texts import question_text
 from lamplighter.ports import (
     APPROVAL_ANSWERED,
     ApprovalAsk,
@@ -23,15 +27,25 @@ from lamplighter.ports import (
     side_log_id,
 )
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.clock import utc_text
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from tests.fake_clock import FakeClock
 from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
 from tests.link.feeds import save_made
-from tests.link.made_events import SESSION, Log
+from tests.link.made_events import SESSION, Log, at
 from tests.link.test_project_question import CALL, OTHER
 
 SHOWN = "a" * 64
+EXPIRES_AT = at(59)
+# A made-up key, anchored and enrolled, and the text a yes to `q1` is
+# signed over: its id, the action it showed, and its expiry.
+KEY_ID = "1" * 64
+PUBLIC_KEY = "made-up-public-key"
+ENROLLED = ProofsNow(
+    anchored=True, keys={KEY_ID: PUBLIC_KEY}, check=FakeProofs(PUBLIC_KEY)
+)
+QUESTION_TEXT = question_text("q1", SHOWN, EXPIRES_AT)
 PRESS = inbound_event_id("mac", "req-answer")
 
 
@@ -190,11 +204,82 @@ def test_an_earlier_question_of_the_session_is_not_open(bench: ChatBench) -> Non
 
 
 def test_a_proof_of_a_kind_not_taken_now_is_refused(bench: ChatBench) -> None:
-    # Once a key is enrolled, only a signature is taken.
+    # Once a key is anchored, only a signature is taken.
     _strong(bench)
-    bench.service.proofs = ("signature",)
+    bench.service.proofs = ENROLLED
     touched = records.PresenceProof(kind="presence", by="touch_id")
     _refused(_answer(bench, proof=touched), "proof_refused")
+    code = records.CodeProof(kind="code", code=approval_code("q1"))
+    _refused(_answer(bench, proof=code), "proof_refused")
+    _nothing_saved(bench)
+
+
+def _signature(text: str = QUESTION_TEXT, key: str = KEY_ID) -> records.Proof:
+    signature = made_up_signature(PUBLIC_KEY, text)
+    return records.SignatureProof(kind="signature", key=key, signature=signature)
+
+
+def test_a_yes_signed_by_an_enrolled_key_is_saved_with_the_text_it_signed(
+    bench: ChatBench,
+) -> None:
+    _strong(bench)
+    bench.service.proofs = ENROLLED
+    question = _question(_answer(bench, proof=_signature()))
+    (press,) = _waiting(bench)
+    assert press.proof == SavedProof(
+        kind="signature",
+        key=KEY_ID,
+        signature=made_up_signature(PUBLIC_KEY, QUESTION_TEXT),
+        signed_text=QUESTION_TEXT,
+    )
+    # The use is counted, when the yes came, and the question as sent
+    # says only a signature is taken now.
+    assert bench.service.keys_used == [(KEY_ID, utc_text(bench.clock.now()))]
+    assert question["accepts"] == ["signature"]
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [
+        # Over the text of another question.
+        _signature(question_text("q0", SHOWN, EXPIRES_AT)),
+        # Over this question, as it showed another action.
+        _signature(question_text("q1", "b" * 64, EXPIRES_AT)),
+        # By a key that is not enrolled.
+        _signature(key="2" * 64),
+    ],
+)
+def test_a_signature_that_is_not_good_for_this_question_is_refused(
+    bench: ChatBench, proof: records.Proof
+) -> None:
+    _strong(bench)
+    bench.service.proofs = ENROLLED
+    _refused(_answer(bench, proof=proof), "proof_refused")
+    _nothing_saved(bench)
+    assert bench.service.keys_used == []
+
+
+def test_a_signed_yes_whose_use_cannot_be_counted_saves_nothing(
+    bench: ChatBench,
+) -> None:
+    _strong(bench)
+    bench.service.proofs = ENROLLED
+    bench.service.key_file_fails = Failure(
+        kind="unavailable", effect="none", message="made up", source="KeyFile/test"
+    )
+    found = _answer(bench, proof=_signature())
+    assert found == bench.service.key_file_fails
+    _nothing_saved(bench)
+
+
+def test_a_signed_yes_too_large_to_save_counts_no_use(bench: ChatBench) -> None:
+    _strong(bench)
+    bench.service.proofs = ENROLLED
+    chat = replace(bench.context.own.get(ChatParts), max_record_bytes=1)
+    bench.context = replace(bench.context, own=OwnParts([chat]))
+    found = _answer(bench, proof=_signature())
+    assert isinstance(found, Refusal), found
+    assert bench.service.keys_used == []
     _nothing_saved(bench)
 
 

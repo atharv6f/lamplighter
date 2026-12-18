@@ -16,8 +16,10 @@ from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold, session_events
 from lamplighter.app.link.mac_rows import MAC_CHANNEL, MAC_SENDER, unfit
+from lamplighter.core import ProofsNow
 from lamplighter.core.event_types import ANSWER_SAVED, READ_VERSION
 from lamplighter.core.link import SessionFold, now_of, question_as_sent, timeline_of
+from lamplighter.core.signed_texts import question_text
 from lamplighter.ports import (
     ActChange,
     Failure,
@@ -66,7 +68,7 @@ async def question_answer(
     service = await context.feed.parts.service_now()
     if isinstance(service, Failure):
         return service
-    proof = _proof_of(params, question, service.proofs)
+    proof = _proof_of(params, question, context.proofs())
     if isinstance(proof, Refusal):
         return proof
     waits = await _answer_waits(context, question.id)
@@ -79,6 +81,11 @@ async def question_answer(
     problem = unfit(press, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
+    # Counted once nothing is left to refuse the yes, before it is saved.
+    if proof is not None and proof.key is not None:
+        counted = await context.key_used(proof.key, now)
+        if counted is not None:
+            return counted
     saved = _answer_saved(params, question, now)
     change = ActChange(
         accept=(press,), side_logs=(SideLogEvents(question.session, (saved,)),)
@@ -140,25 +147,36 @@ async def _open_question(
 def _proof_of(
     params: records.QuestionAnswerParams,
     question: records.Question,
-    taken: tuple[records.ProofKind, ...],
+    proofs: ProofsNow,
 ) -> SavedProof | None | Refusal:
     # The proof saved with the press. Only a yes to a strong question needs
-    # one, and only one of a kind taken now, which is checked here.
+    # one, and only one of a kind taken now, which is checked here. A
+    # signature is saved with the text it is over, so the lane, and any
+    # later look, can check it again.
     if params.answer != "yes" or question.level != "strong":
         return None
     proof = params.proof
     if proof is None:
         return refusal("proof_needed", _PROOF_NEEDED)
-    if proof.kind not in taken:
+    if proof.kind not in proofs.for_questions:
         return refusal("proof_refused", _PROOF_REFUSED)
+    signed = question_text(question.id, question.shown, question.expires_at)
     match proof:
         case records.PresenceProof():
             return SavedProof(kind="presence", by=proof.by)
         case records.CodeProof() if proof.code == approval_code(question.id):
             return SavedProof(kind="code")
+        case records.SignatureProof() if proofs.signed(
+            proof.key, proof.signature, signed
+        ):
+            return SavedProof(
+                kind="signature",
+                key=proof.key,
+                signature=proof.signature,
+                signed_text=signed,
+            )
         case _:
-            # A wrong code. A signature is never taken until a key can be
-            # enrolled, so it is refused above.
+            # A wrong code, or a signature that is not good for this question.
             return refusal("proof_refused", _PROOF_REFUSED)
 
 

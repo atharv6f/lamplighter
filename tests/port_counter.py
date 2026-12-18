@@ -15,6 +15,8 @@ from lamplighter.ports import (
     ActChange,
     Action,
     ActStore,
+    Anchor,
+    AnchoredKeys,
     Begun,
     BlobHandle,
     BlobStore,
@@ -34,6 +36,7 @@ from lamplighter.ports import (
     Effect,
     EffectLedger,
     EffectResult,
+    EnrolledKey,
     Entry,
     Event,
     EventLog,
@@ -52,6 +55,7 @@ from lamplighter.ports import (
     JobResult,
     JobSkip,
     JsonObject,
+    KeyFile,
     MissedRunSearch,
     ModelClient,
     ModelEvent,
@@ -98,6 +102,7 @@ from lamplighter.ports import (
     WorkspaceInfo,
     WorkspaceRequest,
 )
+from lamplighter.ports.owner_records import KeyAnchor
 
 type When = Literal["before", "after"]
 type Hook = Callable[[int, When, str], Awaitable[None]]
@@ -804,6 +809,26 @@ class CountedProofs:
         return self.counter.around_at_once(
             "proofs.signed", lambda: self.inner.signed(public_key, signature, text)
         )
+
+
+class CountedAnchor:
+    def __init__(self, inner: Anchor, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+        self.kind: KeyAnchor = inner.kind
+
+    async def read(self) -> AnchoredKeys:
+        return await self.counter.around("anchor.read", self.inner.read)
+
+
+class CountedKeyFile:
+    def __init__(self, inner: KeyFile, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def read(self) -> tuple[EnrolledKey, ...] | Failure:
+        return await self.counter.around("keys.read", self.inner.read)
+
+    async def write(self, keys: tuple[EnrolledKey, ...]) -> Failure | None:
+        return await self.counter.around("keys.write", lambda: self.inner.write(keys))
 
 
 class CountedConfigs:

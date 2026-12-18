@@ -236,6 +236,8 @@ from lamplighter.ports.json_text import (
     saved_size,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.key_anchor import Anchor, AnchoredKeys, key_id_of
+from lamplighter.ports.key_file import EnrolledKey, KeyFile
 from lamplighter.ports.ledger_check import (
     AUDIT_FOLDER,
     LEAST_RIGHT_CASES,
@@ -868,6 +870,11 @@ __all__ = [
     "Executor",
     "Profile",
     "ProofCheck",
+    "Anchor",
+    "AnchoredKeys",
+    "key_id_of",
+    "EnrolledKey",
+    "KeyFile",
     "EffectState",
     "ErrorEvent",
     "Event",

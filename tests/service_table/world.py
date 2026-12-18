@@ -45,11 +45,14 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import (
     FakeCheck,
     FakeExecutor,
+    FakeProofs,
     HeldCheck,
     JobProposals,
+    JsonKeyFile,
     MadeUpWorld,
     NotifyingInbox,
     NotifyingLog,
+    StoreKeyFolder,
     WorldTools,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
@@ -102,6 +105,7 @@ from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_recor
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
+from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
 from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.main import (
@@ -118,6 +122,7 @@ from lamplighter.app.service import (
     ServiceStores,
     run_service,
 )
+from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
@@ -177,12 +182,14 @@ from tests.invariants import (
 )
 from tests.kill_kit import Killed
 from tests.lying_tools import Lie, LyingTools
+from tests.made_up_keys import KEY
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
 from tests.owner_link.own_parts import no_try
 from tests.port_counter import (
     CountedActs,
+    CountedAnchor,
     CountedBlobs,
     CountedCheck,
     CountedConfigs,
@@ -191,11 +198,13 @@ from tests.port_counter import (
     CountedExecutor,
     CountedInbox,
     CountedJobs,
+    CountedKeyFile,
     CountedLedger,
     CountedLog,
     CountedModel,
     CountedOperations,
     CountedOutbox,
+    CountedProofs,
     CountedRollout,
     CountedSink,
     CountedTestRunner,
@@ -238,6 +247,7 @@ from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_promote import Promoter, promote_in_the_app
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
 from tests.service_table.scripted_rules import RulePutter, put_rule
+from tests.service_table.scripted_signer import Signer, anchor_your_key, sign_in_the_app
 from tests.service_table.scripted_terminal import TerminalYou, undo_at_terminal
 from tests.service_table.scripted_work import (
     TRY,
@@ -302,7 +312,8 @@ class ServiceWorld:
     and moving it there while it asks you, `deleter` you deleting your
     chat there, `resumer` you taking a message back and leaving safe
     mode there, `putter` you adding a rule there, and `phone` you pairing
-    a second phone there, then unpairing it. `held_press` is your
+    a second phone there, then unpairing it, and `signer` you setting up
+    your key there and saying yes with it. `held_press` is your
     answer to a question, held until you have tightened the mode, or named
     and moved the chat. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
@@ -350,6 +361,7 @@ class ServiceWorld:
     resumer: Resumer | None = None
     promoter: Promoter | None = None
     phone: PhoneChanger | None = None
+    signer: Signer | None = None
     redaction: Redaction = NO_SECRETS
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
@@ -491,6 +503,7 @@ def is_done(world: ServiceWorld) -> bool:
     resumer = world.resumer
     resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
     phoned = world.phone is None or world.phone.done
+    signed = world.signer is None or world.signer.enrolled
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -510,6 +523,7 @@ def is_done(world: ServiceWorld) -> bool:
         and moved
         and seen_in_use
         and phoned
+        and signed
         and nothing_left(saved)
     )
 
@@ -559,6 +573,8 @@ def _fill_store(world: ServiceWorld) -> None:
         made = put_in_share(world.config, play)
         # With no wait, nothing goes in use until you promote it.
         world.promoter = None if play.waits else Promoter(made)
+    if scenario.signs:
+        anchor_your_key(world.store)
 
 
 def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -580,6 +596,8 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         world.resumer = Resumer(kept=len(scenario.said), late=late)
     if scenario.puts_rule:
         world.putter = RulePutter()
+    if scenario.signs:
+        world.signer = Signer()
     if scenario.changes_phone:
         world.phone = PhoneChanger()
         # The key you take is a secret from then on: any store it reaches
@@ -801,25 +819,10 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
     # builds no act that starts long work yet. So a scenario whose app
     # uses one has the service list it, and gives it a made-up act for
     # long work, for the length of the process.
-    added: tuple[str, ...] = ()
     acts = dict(service.ACTS)
     if world.asker is not None:
         acts[TRY] = made_up_try(lambda: world.clock)
-        added += ("checks",)
-    if world.changer is not None:
-        added += ("modes",)
-    if world.promoter is not None:
-        added += ("improvement",)
-    if world.putter is not None:
-        added += ("rules",)
-    if world.placer is not None:
-        added += ("reply_place", "manage_sessions")
-    if world.deleter is not None:
-        added += ("manage_sessions",)
-    if world.resumer is not None:
-        added += ("safe_mode_messages",)
-    if world.phone is not None:
-        added += ("phone",)
+    added = _capabilities_used(world)
     if not added:
         yield
         return
@@ -829,6 +832,22 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         patch.object(service, "listed_capabilities", lambda: (*listed(), *added)),
     ):
         yield
+
+
+def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
+    # The capabilities each scripted you in an app uses, beyond the chat's.
+    used: tuple[tuple[object, tuple[str, ...]], ...] = (
+        (world.asker, ("checks",)),
+        (world.changer, ("modes",)),
+        (world.promoter, ("improvement",)),
+        (world.putter, ("rules",)),
+        (world.placer, ("reply_place", "manage_sessions")),
+        (world.deleter, ("manage_sessions",)),
+        (world.resumer, ("safe_mode_messages",)),
+        (world.phone, ("phone",)),
+        (world.signer, ("signed_confirmation",)),
+    )
+    return tuple(name for you, names in used if you is not None for name in names)
 
 
 class _TimeMoves:
@@ -1226,6 +1245,20 @@ def _parts(
         reader=no_reader,
         loop_waits=lambda: play is not None and play.waits,
         wiring=_wiring(world, clock, counter),
+        signing=_signing(world, counter),
+    )
+
+
+def _signing(world: ServiceWorld, counter: Counter) -> KeySources | None:
+    # Your keys as the trial copy takes them: its anchor is a folder in the
+    # store. Only a scenario where you set up a key has them, so no other
+    # counts their reads.
+    if world.signer is None:
+        return None
+    return KeySources(
+        CountedAnchor(StoreKeyFolder(world.store), counter),
+        CountedKeyFile(JsonKeyFile(world.store), counter),
+        CountedProofs(FakeProofs(KEY), counter),
     )
 
 
@@ -1264,6 +1297,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
         *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
+        *(() if world.signer is None else (wire_signed_confirmation,)),
     )
     settings = world.store / "made-up-settings.toml" if owed is None else owed.settings
     built = OwnParts() if promoter is None else OwnParts([_loop(world, clock, counter)])
@@ -1447,6 +1481,10 @@ def _users(
     putting: tuple[_Use, ...] = (
         () if putter is None else (partial(put_rule, owner_link, putter),)
     )
+    signer = world.signer
+    signing: tuple[_Use, ...] = (
+        () if signer is None else (partial(sign_in_the_app, owner_link, signer),)
+    )
     return (
         *at_terminal,
         *apps,
@@ -1458,6 +1496,7 @@ def _users(
         *putting,
         *promoting,
         *phoning,
+        *signing,
     )
 
 

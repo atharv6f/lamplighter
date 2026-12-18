@@ -21,7 +21,6 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
 )
 from lamplighter.app.link import (
-    PROOFS,
     ActRow,
     ActRunner,
     Feed,
@@ -33,7 +32,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.folders import FolderParts
-from lamplighter.core import JobSessions, ReplyPlaces, Wake
+from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.link import (
@@ -46,7 +45,7 @@ from lamplighter.core.link import (
 )
 from lamplighter.ports import Event, Failure, FolderRow, NewEvent, utc_text
 from lamplighter.ports.json_value import JsonObject, JsonValue
-from lamplighter.ports.owner_records import Program, ProofKind, Status
+from lamplighter.ports.owner_records import Program, Status
 from tests.fake_clock import FakeClock
 from tests.link.no_operations import no_long_work
 from tests.link.settings_kit import settings_parts
@@ -87,8 +86,12 @@ class MadeUpService:
     # A second model on this Mac, which answers.
     second_local_model: bool = False
     woken: list[str] = field(default_factory=list[str])
-    # The kinds of proof a yes to a strong question is taken with now.
-    proofs: tuple[ProofKind, ...] = PROOFS
+    # What a strong yes is taken with now: the anchor and the enrolled keys.
+    proofs: ProofsNow = NO_KEY
+    # Each use of a key counted, by its id and when.
+    keys_used: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+    # What counting a key's use gives, as the key file's write would.
+    key_file_fails: Failure | None = None
     # The folders you made.
     folders: list[FolderRow] = field(default_factory=list[FolderRow])
     # Each session whose lane was asked to stop its run, in order.
@@ -104,6 +107,13 @@ class MadeUpService:
         if self.second_local_model:
             programs.append(Program(name="Local model second"))
         return replace(SERVING, programs=tuple(programs))
+
+    async def key_used(self, key_id: str, at: str) -> Failure | None:
+        """Count one use of a key, unless the test made the key file fail."""
+        if self.key_file_fails is not None:
+            return self.key_file_fails
+        self.keys_used.append((key_id, at))
+        return None
 
 
 @dataclass
@@ -237,7 +247,7 @@ def chat_bench(tmp_path: Path) -> ChatBench:
                 entry.inbound.conversation for entry in pending if is_waiting(entry)
             ),
             carried=frozenset(),
-            proofs=service.proofs,
+            proofs=service.proofs.for_questions,
         )
 
     feed = Feed(
@@ -274,6 +284,8 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         own=OwnParts(
             [parts, FolderParts(store=MadeUpFolders(service), ids=CountingIds("f"))]
         ),
+        proofs=lambda: service.proofs,
+        key_used=service.key_used,
     )
     acts = SqliteActStore(connection, clock, LIMIT)
     return ChatBench(

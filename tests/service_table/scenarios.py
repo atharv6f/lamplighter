@@ -12,7 +12,8 @@ by its page that runs one time and skips the next, a private job
 refused and its notice kept on the Mac, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
 its own limit, a notice with a copy for the phone, while serving and
-in safe mode, and a rule put from the app.
+in safe mode, a rule put from the app, and a key set up in the app that
+then says yes to a strong question.
 """
 
 import dataclasses
@@ -167,6 +168,9 @@ class ServiceScenario:
     a candidate in share in the store before the first process, its report
     within limits; when it has no wait, you promote it in the app, with
     your presence.
+    With `signs` your key is in the store's anchor before the first
+    process; you set it up in the app, and say yes in the app to each
+    strong question, signed with it, instead of on the phone.
     """
 
     name: str
@@ -201,6 +205,7 @@ class ServiceScenario:
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     in_share: InShare | None = None
+    signs: bool = False
 
     @property
     def stops(self) -> int:
@@ -806,6 +811,17 @@ PHONE_CHANGED = ServiceScenario(
     reaches=frozenset({"acts.note", "acts.save"}),
 )
 
+# Your key is in the anchor, so from the first start a strong yes takes a
+# signature alone. You set the key up in the app, and say yes there to
+# the question an irreversible call asks, signed with it.
+SIGNED = dataclasses.replace(
+    of_class(next(s for s in CLASS_SCENARIOS if s.name == "launch, asked, yes")),
+    name="a key set up in the app, then a strong yes signed with it",
+    answer=None,
+    signs=True,
+    reaches=frozenset({"acts.save", "keys.write"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -835,4 +851,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     RESUMED,
     *RACED,
     PHONE_CHANGED,
+    SIGNED,
 )

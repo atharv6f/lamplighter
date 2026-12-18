@@ -40,7 +40,6 @@ from lamplighter.app.json_line import failed, worked
 from lamplighter.app.link import (
     ATTENTION,
     MARKS,
-    PROOFS,
     Feed,
     FeedParts,
     HelloFacts,
@@ -55,6 +54,7 @@ from lamplighter.app.link import (
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.owner import Owner, day_zone, zone_in_use
 from lamplighter.core import (
+    PROOFS_WITHOUT_A_KEY,
     DailyCaps,
     JobSessions,
     ReplyPlaces,
@@ -273,7 +273,9 @@ async def _service_now(inbox: Inbox) -> ServiceNow | Failure:
     waiting = frozenset(
         entry.inbound.conversation for entry in pending if is_waiting(entry)
     )
-    return ServiceNow(safe=False, waiting=waiting, carried=frozenset(), proofs=PROOFS)
+    return ServiceNow(
+        safe=False, waiting=waiting, carried=frozenset(), proofs=PROOFS_WITHOUT_A_KEY
+    )
 
 
 def _never_written(owner: Owner) -> Failure | None:

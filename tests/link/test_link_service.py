@@ -152,10 +152,11 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
-    # Every capability built so far has its needs built: the sessions, the
-    # coding the repositories need, and the settings the rules, the models
-    # and usage need.
-    built = (
+    # Every capability built so far but one has its needs built: the
+    # sessions, the coding the repositories need, and the settings the
+    # rules, the models and usage need. Your keys wait for the page of
+    # protections, which says whether the signed confirmation is on.
+    listed = (
         "link",
         "watch",
         "notices",
@@ -185,8 +186,9 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
         "secrets",
         "phone",
     )
+    built = (*listed[:-2], "signed_confirmation", *listed[-2:])
     assert built_capabilities() == built
-    assert listed_capabilities() == built
+    assert listed_capabilities() == listed
 
 
 def test_a_version_the_service_does_not_speak_is_refused_with_what_to_run() -> None:

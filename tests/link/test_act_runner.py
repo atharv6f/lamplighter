@@ -8,6 +8,7 @@ nothing is seen byte for byte.
 
 import asyncio
 import dataclasses
+import json
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -16,6 +17,7 @@ from typing import Any, cast
 
 import pytest
 
+from lamplighter.adapters import FakeProofs, made_up_signature
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryInbox
 from lamplighter.adapters.sqlite import SqliteActStore, SqliteEventLog
@@ -34,8 +36,11 @@ from lamplighter.app.link import (
     Unchanged,
     Written,
 )
+from lamplighter.core import NO_KEY, ProofsNow
 from lamplighter.core.link import Challenges, Difference, LevelRow
 from lamplighter.core.link.challenges import LIFETIME
+from lamplighter.core.link.request_hash import request_hash
+from lamplighter.core.signed_texts import act_text
 from lamplighter.ports import (
     ActChange,
     ActStore,
@@ -46,6 +51,7 @@ from lamplighter.ports import (
     SideLogEvents,
     owner_wire,
 )
+from lamplighter.ports.clock import utc_text
 from lamplighter.ports.folder_store import FolderRow
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -236,6 +242,11 @@ class Bench:
     log: SqliteEventLog
     # One entry for each time the runner said the store saved a change.
     saves: list[None]
+    # What a strong yes is taken with now, which a test sets at [0].
+    proofs: list[ProofsNow]
+    # Each use of a key counted, by its id and when, or what counting gives.
+    keys_used: list[tuple[str, str]]
+    key_file_fails: list[Failure]
 
     def with_row(self, call: str, row: ActRow) -> None:
         """Run `call` with `row` from now on."""
@@ -282,6 +293,16 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
     saves: list[None] = []
     log = SqliteEventLog(connection, {}, LIMIT)
     hub = CountingHub()
+    proofs = [NO_KEY]
+    keys_used: list[tuple[str, str]] = []
+    key_file_fails: list[Failure] = []
+
+    async def key_used(key_id: str, at: str) -> Failure | None:
+        if key_file_fails:
+            return key_file_fails[0]
+        keys_used.append((key_id, at))
+        return None
+
     context = LinkContext(
         log=log,
         status=_no_status,
@@ -292,6 +313,8 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
         operations=no_long_work(hub),
+        proofs=lambda: proofs[0],
+        key_used=key_used,
     )
     acts = FlakyActs(SqliteActStore(connection, clock, LIMIT))
     parts = RunnerParts(
@@ -330,6 +353,9 @@ def _bench(folder: Path, safe: bool = False) -> Bench:
         acts,
         log,
         saves,
+        proofs,
+        keys_used,
+        key_file_fails,
     )
 
 
@@ -597,6 +623,107 @@ def test_a_strong_challenge_needs_presence(bench: Bench) -> None:
     _answer(confirm(TOUCH))
     saved = bench.connection.execute("SELECT proof FROM act_requests").fetchone()
     assert "touch_id" in saved[0]
+
+
+# A made-up key, anchored and enrolled.
+KEY_ID = "1" * 64
+PUBLIC_KEY = "made-up-public-key"
+ENROLLED = ProofsNow(
+    anchored=True, keys={KEY_ID: PUBLIC_KEY}, check=FakeProofs(PUBLIC_KEY)
+)
+
+
+def _resume_job(
+    bench: Bench, confirm: JsonValue = None
+) -> JsonObject | Refusal | Failure:
+    given: dict[str, JsonValue] = {"job": "j-1", "job_hash": "h-1"}
+    if confirm is not None:
+        given["confirm"] = confirm
+    return bench.act("job.resume", request_id="r-1", **given)
+
+
+def _saved_acts(bench: Bench) -> int:
+    (count,) = bench.connection.execute("SELECT COUNT(*) FROM act_requests").fetchone()
+    return int(count)
+
+
+def _resume_hash() -> str:
+    params = {"job": "j-1", "job_hash": "h-1", "request_id": "r-1"}
+    record = owner_wire.read_request(CALLS["job.resume"].params, params)
+    assert not isinstance(record, owner_wire.Unfit), record
+    return request_hash("job.resume", owner_wire.to_wire(record))
+
+
+def _signature(text: str, key: str = KEY_ID) -> JsonObject:
+    signature = made_up_signature(PUBLIC_KEY, text)
+    return {"kind": "signature", "key": key, "signature": signature}
+
+
+def test_with_a_key_anchored_a_strong_act_takes_only_its_signature(
+    bench: Bench,
+) -> None:
+    bench.proofs[0] = ENROLLED
+    refused = _refused(_resume_job(bench), "confirmation_needed")
+    challenge = refused.challenge
+    assert challenge is not None
+    assert challenge.accepts == ("signature",)
+    args_hash = _resume_hash()
+    sign = act_text(challenge.id, "job.resume", args_hash, challenge.expires_at)
+    assert challenge.sign == sign
+
+    def confirm(proof: JsonObject) -> JsonObject | Refusal | Failure:
+        return _resume_job(bench, {"challenge": challenge.id, "proof": proof})
+
+    wrong: list[JsonObject] = [
+        TOUCH,
+        # Over another challenge's text.
+        _signature(act_text("ch-9", "job.resume", args_hash, challenge.expires_at)),
+        # By a key that is not enrolled.
+        _signature(sign, key="2" * 64),
+    ]
+    for proof in wrong:
+        _refused(confirm(proof), "proof_refused")
+    assert bench.keys_used == [] and _saved_acts(bench) == 0
+    _answer(confirm(_signature(sign)))
+    # The use is counted, and the proof saved with the text it signed.
+    assert bench.keys_used == [(KEY_ID, utc_text(bench.clock.now()))]
+    (saved,) = bench.connection.execute("SELECT proof FROM act_requests").fetchone()
+    assert json.loads(saved) == {
+        "kind": "signature",
+        "by": None,
+        "key": KEY_ID,
+        "signature": made_up_signature(PUBLIC_KEY, sign),
+        "signed_text": sign,
+    }
+
+
+def test_a_challenge_made_before_the_anchor_changed_is_gone(bench: Bench) -> None:
+    # A key anchored after the challenge was made: its presence is not
+    # taken. The last key taken out: its signature is not either.
+    challenge = _challenge(_resume_job(bench))
+    bench.proofs[0] = ENROLLED
+    found = _resume_job(bench, {"challenge": challenge, "proof": TOUCH})
+    _refused(found, "challenge_gone")
+    refused = _refused(_resume_job(bench), "confirmation_needed")
+    assert refused.challenge is not None and refused.challenge.sign is not None
+    bench.proofs[0] = NO_KEY
+    signed = _signature(refused.challenge.sign)
+    found = _resume_job(bench, {"challenge": refused.challenge.id, "proof": signed})
+    _refused(found, "challenge_gone")
+    assert _saved_acts(bench) == 0 and bench.keys_used == []
+
+
+def test_a_signed_act_whose_use_cannot_be_counted_is_a_failure(
+    bench: Bench,
+) -> None:
+    bench.proofs[0] = ENROLLED
+    bench.key_file_fails.append(MADE_UP)
+    refused = _refused(_resume_job(bench), "confirmation_needed")
+    assert refused.challenge is not None and refused.challenge.sign is not None
+    signed = _signature(refused.challenge.sign)
+    found = _resume_job(bench, {"challenge": refused.challenge.id, "proof": signed})
+    assert found == MADE_UP
+    assert _saved_acts(bench) == 0
 
 
 def test_an_act_the_contract_calls_strong_is_always_challenged(bench: Bench) -> None:

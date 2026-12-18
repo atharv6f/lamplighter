@@ -46,7 +46,7 @@ from lamplighter.core.limits import (
     time_is_up,
 )
 from lamplighter.core.model_choice import Signal, has_model_above
-from lamplighter.core.proofs_taken import PROOFS_WITHOUT_A_KEY
+from lamplighter.core.proofs_taken import NO_KEY, ProofsNow, saved_proof_holds
 from lamplighter.core.repeat_rule import ends_the_run
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_places import MAC_CHANNEL
@@ -75,6 +75,7 @@ from lamplighter.core.run_view import (
 )
 from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
+from lamplighter.core.signed_texts import question_text
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -89,7 +90,6 @@ from lamplighter.ports import (
     ToolEntry,
     inbound_event_id,
 )
-from lamplighter.ports.owner_records import ProofKind
 
 STOP_COMMAND = "stop"
 
@@ -422,7 +422,7 @@ def next_move(
     out_of_use: frozenset[str],
     keep_here: bool = False,
     *,
-    proofs: tuple[ProofKind, ...] = PROOFS_WITHOUT_A_KEY,
+    proofs: ProofsNow = NO_KEY,
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
@@ -433,8 +433,8 @@ def next_move(
     model call or effect step, once an effect it began has settled.
     `keep_here` says you keep all work on this Mac, read once for the pass:
     a call that would send something off it is held, not run. `proofs`
-    are the kinds of proof a yes to a strong question is taken with now:
-    those taken while no key is enrolled, until one can be.
+    say what a yes to a strong question from the app is taken with now,
+    read once for the pass, and check a signature it carries.
 
     Raises ValueError for a row that is not a message, a stop or a press,
     because the intake lets nothing else in, so such a row is a bug.
@@ -607,7 +607,7 @@ def _in_open_run(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     now: str,
-    read: tuple[CapsReached, frozenset[str], tuple[ProofKind, ...]],
+    read: tuple[CapsReached, frozenset[str], ProofsNow],
 ) -> Move:
     # What the pass read once: the caps reached, the configs out of use,
     # and the proofs taken now.
@@ -749,7 +749,7 @@ def _for_open_call(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     rows: Sequence[InboxEntry],
-    read: tuple[str, tuple[ProofKind, ...]],
+    read: tuple[str, ProofsNow],
 ) -> Move:
     if time_is_up(view, spec):
         return _limit_end(seconds_hit(view, spec))
@@ -775,7 +775,7 @@ def _for_asked_call(
     first: OpenCall,
     request: Request,
     rows: Sequence[InboxEntry],
-    read: tuple[str, tuple[ProofKind, ...]],
+    read: tuple[str, ProofsNow],
 ) -> Move:
     # Expiry comes before any waiting message: once its notice may be out,
     # nothing that arrives later can run the call.
@@ -796,7 +796,7 @@ def _for_waiting_row(
     first: OpenCall,
     request: Request,
     row: InboxEntry,
-    proofs: tuple[ProofKind, ...],
+    proofs: ProofsNow,
 ) -> Move:
     # The first waiting row, which a stop would have ended the run before.
     if row.inbound.channel == MAC_CHANNEL:
@@ -819,11 +819,13 @@ def _for_mac_press(
     first: OpenCall,
     request: Request,
     row: InboxEntry,
-    proofs: tuple[ProofKind, ...],
+    proofs: ProofsNow,
 ) -> Move:
     # The link checked the press before it saved it. A yes to a strong
-    # question is checked again here, as it is taken: a key enrolled while
+    # question is checked again here, as it is taken: a key anchored while
     # it waited changes the proofs taken, and then it is used up unanswered.
+    # A signature is checked again too, against the question as it was
+    # asked, so a yes written into the store by hand is never acted on.
     inbound = row.inbound
     if inbound.approval_id != request.approval_id or not _in_time(row, request):
         return UseUp(row, request.approval_id, "closed")
@@ -832,9 +834,16 @@ def _for_mac_press(
     # The inbox takes a proof only with a yes.
     proof = inbound.proof
     needs_proof = request.code_reason is not None and inbound.answer == "yes"
-    if needs_proof and (proof is None or proof.kind not in proofs):
+    if needs_proof and (proof is None or not _proof_holds(proofs, proof, request)):
         return UseUp(row, request.approval_id, "no_proof")
     return SaveAnswer(row, first, inbound.answer, proof)
+
+
+def _proof_holds(proofs: ProofsNow, proof: SavedProof, request: Request) -> bool:
+    # The text a signature says yes to: the question's id, its action's
+    # hash, which the question shows as `shown`, and its expiry.
+    text = question_text(request.approval_id, request.action_hash, request.expires_at)
+    return saved_proof_holds(proofs, proof, text)
 
 
 def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:

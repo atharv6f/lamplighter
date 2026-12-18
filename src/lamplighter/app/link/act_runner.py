@@ -41,6 +41,7 @@ from typing import Any, Protocol, cast
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.long_work import Work
 from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.core import ProofsNow
 from lamplighter.core.link import (
     ChallengeAsk,
     Challenges,
@@ -70,12 +71,9 @@ from lamplighter.ports.owner_records import (
     MarkedText,
     Operation,
     PresenceProof,
+    SignatureProof,
     StrongReason,
 )
-
-# The proofs a strong challenge takes. Only presence, until a signing key
-# can be enrolled; the check of a signature comes with that.
-_STRONG_ACCEPTS = ("presence",)
 
 # The checks of `ActStore.save` for things that must hold, its check
 # that a row taken back still waits, and a delete's checks that the
@@ -415,6 +413,10 @@ class ActRunner:
         proof = self._confirmed(call, asked.confirm, plan, args_hash)
         if isinstance(proof, Refusal):
             return proof
+        if proof is not None and proof.key is not None:
+            counted = await self._context.key_used(proof.key, self._now())
+            if counted is not None:
+                return counted
         act = _Unsaved(
             asked.request_id,
             call,
@@ -482,23 +484,28 @@ class ActRunner:
         if level == "none":
             return None
         challenges = self._parts.challenges
+        proofs = self._context.proofs()
         if confirm is None:
-            accepts = _STRONG_ACCEPTS if level == "strong" else ()
+            accepts = proofs.for_acts if level == "strong" else ()
             ask = ChallengeAsk(level, why, plan.statement + lines, accepts)
             made = challenges.make(ask, call, args_hash, plan.state)
             return _needs_confirmation(made)
         challenge = challenges.check(confirm.challenge, args_hash, plan.state)
         if isinstance(challenge, Refusal):
             return challenge
-        if challenge.level != level:
-            # The state's mark held, but a fact the level reads moved, such
-            # as the session reading outside text: ask again at the level
-            # the act takes now, so a press never confirms a strong act.
+        # The state's mark held, but a fact the level reads moved, such as
+        # the session reading outside text, or a key was anchored or the
+        # last one taken out: ask again at the level the act takes now, for
+        # the proof taken now, so a press never confirms a strong act and
+        # the app's word never stands in for a signature.
+        if challenge.level != level or challenge.accepts != (
+            proofs.for_acts if level == "strong" else ()
+        ):
             challenges.use(challenge.id)
             return refusal(
                 "challenge_gone", "This now needs a different confirmation. Ask again."
             )
-        proof = _proof_of(challenge, confirm)
+        proof = _proof_of(challenge, confirm, proofs)
         if isinstance(proof, Refusal):
             return proof
         # Used only now, and the change follows under the same lock.
@@ -672,14 +679,32 @@ def _needs_confirmation(challenge: Challenge) -> Refusal:
     return dataclasses.replace(asked, challenge=challenge)
 
 
-def _proof_of(challenge: Challenge, confirm: Confirm) -> SavedProof | None | Refusal:
-    # A press needs no proof: sending the confirmation is the press.
+def _proof_of(
+    challenge: Challenge, confirm: Confirm, proofs: ProofsNow
+) -> SavedProof | None | Refusal:
+    # A press needs no proof: sending the confirmation is the press. A
+    # signature must be by an enrolled key over the challenge's own text,
+    # which is saved beside it so it can be checked again later.
     if challenge.level != "strong":
         return None
     proof = confirm.proof
-    if not isinstance(proof, PresenceProof) or proof.kind not in challenge.accepts:
-        return refusal("proof_refused", "That proof is not one this service takes.")
-    return SavedProof(kind="presence", by=proof.by)
+    refused = refusal("proof_refused", "That proof is not one this service takes.")
+    if proof is None or proof.kind not in challenge.accepts:
+        return refused
+    match proof:
+        case PresenceProof():
+            return SavedProof(kind="presence", by=proof.by)
+        case SignatureProof() if challenge.sign is not None and proofs.signed(
+            proof.key, proof.signature, challenge.sign
+        ):
+            return SavedProof(
+                kind="signature",
+                key=proof.key,
+                signature=proof.signature,
+                signed_text=challenge.sign,
+            )
+        case _:
+            return refused
 
 
 def _asked_with(asked: _ActParams) -> JsonObject:

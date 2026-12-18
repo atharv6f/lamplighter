@@ -80,6 +80,7 @@ from tests.service_table.scenarios import (
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
 from tests.service_table.scripted_promote import promote_wrong
 from tests.service_table.scripted_rules import ALLOWED, REQUEST
+from tests.service_table.scripted_signer import signed_wrong
 from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
@@ -102,6 +103,23 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     saved = world.saved()
     checked = _checked(world, saved)
     spun = [] if world.spun is None else [world.spun]
+    apps = _apps_wrong(world, saved)
+    kept = spun + world.terminal_wrong + apps + world.wake_wrong
+    kept += new_kept(world, saved)
+    play = world.scenario.in_share
+    if play is not None:
+        kept += rollout_wrong(world.store, play)
+    if world.promoter is not None:
+        own_dir = Path(world.config.context.own_dir)
+        kept += promote_wrong(world.promoter) + written_wrong(
+            own_dir, world.processes > 1
+        )
+    return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    # Each way the service broke the contract with you in an app, and the
+    # store differs from what you did there.
     apps = [line for app in world.apps for line in app.wrong]
     if world.asker is not None:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
@@ -117,17 +135,9 @@ def wrong_in(world: ServiceWorld) -> list[str]:
         apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
     if world.phone is not None:
         apps += world.phone.wrong + phone_wrong(world, saved)
-    kept = spun + world.terminal_wrong + apps + world.wake_wrong
-    kept += new_kept(world, saved)
-    play = world.scenario.in_share
-    if play is not None:
-        kept += rollout_wrong(world.store, play)
-    if world.promoter is not None:
-        own_dir = Path(world.config.context.own_dir)
-        kept += promote_wrong(world.promoter) + written_wrong(
-            own_dir, world.processes > 1
-        )
-    return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+    if world.signer is not None:
+        apps += signed_wrong(world.signer, world.store)
+    return apps
 
 
 def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
