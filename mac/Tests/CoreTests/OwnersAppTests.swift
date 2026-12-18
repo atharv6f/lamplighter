@@ -302,6 +302,9 @@ private struct NoHomeFolder: FileFacts {
     #expect(services.alerting === rig.app.alerting)
     #expect(services.setUp === rig.app.setUp)
     #expect(services.keepHere === rig.app.keepHere)
+    // One key set-up for the run, so leaving the page never loses a key.
+    #expect(services.keySetUp === rig.app.keySetUp)
+    #expect(rig.app.frame.services.keySetUp === services.keySetUp)
     #expect(services.appVersion == "0.0.1")
     #expect(services.ids.newId().hasPrefix("made-up-id-"))
     #expect(services.homeFolder == "/Users/made-up")
@@ -318,6 +321,9 @@ private struct NoHomeFolder: FileFacts {
     // Only the main source's pages share the app's keep-here switch.
     #expect(rig.app.services(for: .reader(lastAlive: since)).keepHere == nil)
     #expect(rig.app.services(for: .trial).keepHere == nil)
+    // And its key set-up: the key signs for the owner's own service alone.
+    #expect(rig.app.services(for: .reader(lastAlive: since)).keySetUp == nil)
+    #expect(rig.app.services(for: .trial).keySetUp == nil)
 }
 
 @MainActor @Test func aStepRunsAsTheShellDrawnAndAsSetUpOnItsPages() {
@@ -443,6 +449,7 @@ func theSetUpWritesTheMacsZoneWhileNotSetUpAndSendsTheWatcherToLookAgain() async
     #expect(panel.services.steps === rig.app.steps)
     #expect(panel.services.setUp === rig.app.setUp)
     #expect(panel.services.keepHere === rig.app.keepHere)
+    #expect(panel.services.keySetUp === rig.app.keySetUp)
     #expect(panel.services.stepSource == .main)
 }
 
