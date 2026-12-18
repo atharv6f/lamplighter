@@ -76,8 +76,6 @@ struct SearchView: View {
     }
 
     private func open(_ opening: SearchOpening) {
-        // A chat opens at its newest until the chat's page can open a
-        // stretch around one item; then `around` goes with it.
         context.navigation.open(opening.route)
     }
 }

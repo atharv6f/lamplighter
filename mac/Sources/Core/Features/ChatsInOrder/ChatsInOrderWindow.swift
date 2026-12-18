@@ -2,7 +2,8 @@
 // pages: the "New folder" mark beside the side menu's Chats heading turns
 // naming on, and the field among the folders draws while it is on; "New
 // chat" on a folder's page names the folder the home page's next chat goes
-// in. Each window has its own,
+// in; a chat's menu opens its list of folders, or a side panel that exports
+// or deletes the chat. Each window has its own,
 // found by the window's navigation, and a picture starts it from its
 // fixture's `local`.
 
@@ -16,6 +17,11 @@ import Observation
     /// The folder the home page's next chat is filed in, from "New chat" on
     /// the folder's page, until the chat starts or the owner moves on.
     public var newChatIn: FolderId?
+    /// Whether a chat's menu shows its list of folders in place of its
+    /// entries, after "Move to folder".
+    public var movingChat = false
+    /// The side panel a chat's menu opened, until it closes.
+    public var chatPanel: ChatsInOrderPanel?
 
     init(namingFolder: Bool) {
         self.namingFolder = namingFolder
@@ -34,9 +40,39 @@ import Observation
         if case .string(let folder) = local["folders.new_chat_in"] {
             window.newChatIn = FolderId(rawValue: folder)
         }
+        window.movingChat = local["chats.moving"] == .bool(true)
+        window.chatPanel = seededPanel(local["chats.panel"])
         kept[ObjectIdentifier(navigation)] = Kept(navigation: navigation, window: window)
         return window
     }
+}
+
+/// A side panel this area opens beside a chat.
+public enum ChatsInOrderPanel: Sendable, Equatable {
+    /// "Export this chat".
+    case export(SessionId)
+    /// "Delete this chat".
+    case delete(SessionId)
+
+    /// The chat it is beside.
+    public var session: SessionId {
+        switch self {
+        case .export(let session), .delete(let session): session
+        }
+    }
+}
+
+/// The panel a picture's fixture opens: `{"delete": "<session>"}` or
+/// `{"export": "<session>"}`.
+private func seededPanel(_ value: Json?) -> ChatsInOrderPanel? {
+    guard case .object(let fields) = value else { return nil }
+    if case .string(let session) = fields["delete"] {
+        return .delete(SessionId(rawValue: session))
+    }
+    if case .string(let session) = fields["export"] {
+        return .export(SessionId(rawValue: session))
+    }
+    return nil
 }
 
 /// A window's state, kept while its navigation lives.
