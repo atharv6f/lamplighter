@@ -42,10 +42,7 @@ private let onlyIn: [Forbidden] =
             allowedIn: ["Sources/MacAdapters/SocketTransport.swift"]),
         Forbidden(
             name: "NSWorkspace", pattern: word("NSWorkspace"),
-            allowedIn: [
-                opener, "Sources/MacAdapters/WorkspaceEvents.swift",
-                "Sources/MacAdapters/ContrastSetting.swift",
-            ]),
+            allowedIn: [opener, "Sources/MacAdapters/WorkspaceEvents.swift"]),
         Forbidden(
             name: "openURL", pattern: word("openURL"),
             allowedIn: [opener, "Sources/Screens/Shell/DeadLinks.swift"]),

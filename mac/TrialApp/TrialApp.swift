@@ -29,7 +29,7 @@ struct TrialApp: App {
 
     init() {
         // As the owner's app does, before its window first opens.
-        ContrastSetting.follow { NSApplication.shared.contrastChanged(increased: $0) }
+        NSApplication.shared.takeTheLightAppearance()
     }
 
     var body: some Scene {
