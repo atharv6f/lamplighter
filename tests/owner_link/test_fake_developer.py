@@ -1,5 +1,6 @@
-"""The fake's developer pages: the record, the book and the protections."""
+"""The fake's developer pages: the record, the book, the protections, the tests."""
 
+from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     DrillResult,
@@ -19,6 +20,12 @@ from lamplighter.ports.owner_records import (
     RecordSentReturns,
     RecordTraceParams,
     RecordTraceReturns,
+    SelftestKillParams,
+    SelftestKillReturns,
+    SelftestPartParams,
+    SelftestPartReturns,
+    SelftestPointsParams,
+    SelftestPointsReturns,
 )
 from lamplighter.ports.owner_wire import read_result
 from tests.owner_link.fake import FakeService
@@ -89,3 +96,23 @@ def test_the_protections_list_walls_first_and_a_drill_is_done_at_once() -> None:
     assert isinstance(drilled, ProtectionDrillReturns)
     result = read_result(DrillResult, drilled.operation.result)
     assert isinstance(result, DrillResult) and result.stopped == result.attempts
+
+
+def test_the_points_are_the_service_s_and_the_runs_are_done_at_once() -> None:
+    service = FakeService()
+    found = answer(service.handlers["selftest.points"], SelftestPointsParams())
+    assert isinstance(found, SelftestPointsReturns)
+    assert "EventLog" in [point.name for point in found.points]
+    killed = answer(
+        service.handlers["selftest.kill"], SelftestKillParams(request_id="r-1")
+    )
+    assert isinstance(killed, SelftestKillReturns)
+    run = read_result(records.TestRun, killed.operation.result)
+    assert isinstance(run, records.TestRun) and run.passed == run.ran
+    params = SelftestPartParams(
+        point="ExperimentLedger", part="/made/up/book.py", request_id="r-2"
+    )
+    parted = answer(service.handlers["selftest.part"], params)
+    assert isinstance(parted, SelftestPartReturns)
+    run = read_result(records.TestRun, parted.operation.result)
+    assert isinstance(run, records.TestRun) and run.first_failure is not None

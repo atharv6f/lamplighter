@@ -45,6 +45,7 @@ from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
 from lamplighter.app.link.wire_protections import ProtectionParts
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.app.link.wire_secrets import SecretsParts
+from lamplighter.app.link.wire_self_tests import SelfTestParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.secret_change import SECRET_NAMES
@@ -266,6 +267,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: DeveloperParts(memory=loop.memory, jobs=loop.jobs, bench=None),
     # The screen off, as a settings file with no `[screen]` table has it.
     lambda loop: ProtectionParts(screen=DEFAULT_SCREEN),
+    # No clone to count the tests in, and no runs.
+    lambda loop: SelfTestParts(),
 )
 
 

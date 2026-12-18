@@ -135,6 +135,7 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
             "secrets",
             "phone",
             "developer",
+            "self_tests",
         ),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
@@ -193,6 +194,7 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
         "secrets",
         "phone",
         "developer",
+        "self_tests",
     )
     assert built_capabilities() == listed
     assert listed_capabilities() == listed

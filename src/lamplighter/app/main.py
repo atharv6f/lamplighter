@@ -257,6 +257,7 @@ from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
+from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status
@@ -1470,6 +1471,7 @@ def _service(
             connectors,
             _launch_agents(config),
             DrillPlayer(_drill_model),
+            _self_test_place(),
         ]
     )
     wiring = LinkWiring(
@@ -1557,6 +1559,12 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
     if args.json:
         return _service_json(args, config)
     return _service_step(args, config, _mac(config, sys.stdout, sys.stderr))
+
+
+def _self_test_place() -> SelfTestPlace:
+    # The tests are the clone's own, run by the Python this process runs on,
+    # which is the clone's.
+    return SelfTestPlace(REPO_ROOT, Path(sys.executable), Path.home())
 
 
 def _drill_model(profile: ModelProfile, turns: Sequence[Turn]) -> ModelClient:
@@ -3640,7 +3648,9 @@ async def _read_until_closed(
     # and whether the viewer answers.
     traces = TraceParts(trace_cursor(config), _phoenix(config))
     agents = _launch_agents(config)
-    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces, agents])
+    # It lists the connection points as the service does.
+    place = _self_test_place()
+    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces, agents, place])
     sources = WireSources(
         config,
         settings,
