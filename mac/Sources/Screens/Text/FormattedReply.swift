@@ -55,11 +55,11 @@ struct FormattedReply: View {
                     shown: ShownText(lines: lines.map { $0.map { Span($0) } }, role: roles.code))
             }
         case .listItem(let level, let marker, let line):
-            // Top, not first baseline: the selectable text gives SwiftUI no
-            // baseline, so a baseline row set the marker above its words.
-            // Both have no inset, so their first lines start level.
+            // The selectable text gives SwiftUI no baseline, and sets its
+            // first line lower than a plain text does. So the marker is a
+            // selectable text too, and the two tops align their first lines.
             HStack(alignment: .top, spacing: 8) {
-                Text(verbatim: Self.words(of: marker)).role(roles.body)
+                words([[Span(.shown(Self.words(of: marker)))]], roles.body).fixedSize()
                 words([line], roles.body)
             }
             .padding(.leading, CGFloat(level - 1) * 22)
