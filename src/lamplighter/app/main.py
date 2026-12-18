@@ -251,6 +251,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
+from lamplighter.app.link.wire_developer import TraceParts
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
@@ -3598,7 +3599,10 @@ async def _read_until_closed(
     # It reads the connectors as the service does, and lists a server's
     # tools when asked. A sign-in it reads is never logged.
     connectors = connector_sources(config, keychain, lambda secret: None)
-    built = OwnParts([loop, SiteSecrets(keychain), connectors])
+    # It finds a run's trace as the service does: how far spans were sent,
+    # and whether the viewer answers.
+    traces = TraceParts(trace_cursor(config), _phoenix(config))
+    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces])
     sources = WireSources(
         config,
         settings,

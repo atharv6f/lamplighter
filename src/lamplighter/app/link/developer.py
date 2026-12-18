@@ -5,8 +5,10 @@ from collections.abc import Mapping
 from lamplighter.app.link.context import ReadHandler
 from lamplighter.app.link.record_day import record_day
 from lamplighter.app.link.record_events import record_events
+from lamplighter.app.link.record_trace import record_trace
 
 READS: Mapping[str, ReadHandler] = {
     "record.day": record_day,
     "record.events": record_events,
+    "record.trace": record_trace,
 }
