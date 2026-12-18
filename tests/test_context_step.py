@@ -3,6 +3,8 @@
 import asyncio
 import contextlib
 import dataclasses
+import hashlib
+import json
 import re
 from collections.abc import AsyncGenerator, Sequence
 
@@ -207,6 +209,33 @@ def test_a_session_past_its_limit_trims_then_compacts_and_ends_well() -> None:
         pages = [e.payload["text"] for e in events if e.type == "tool_result"]
         assert pages == [page_text(n) for n in range(1, 25)]
         assert [r.text for r in await loop.due()] == [passed("Read them all.")]
+
+    asyncio.run(scenario())
+
+
+def test_every_sent_request_names_a_saved_blob_of_the_text_it_is_shown_under() -> None:
+    async def scenario() -> None:
+        model = ModelByRequest(Reader(24))
+        loop = reading(model)
+        await asked(loop)
+        events = await loop.events(SESSION)
+        sent = [e for e in events if e.type in ("model_request", "compaction_request")]
+        assert {e.type for e in sent} == {"model_request", "compaction_request"}
+        steps = [r for r in model.requests if r.tools]
+        for event in sent:
+            under = event.payload["built_under"]
+            handles = {h.sha256: h for h in listed_before(events, event.seq)}
+            assert under in handles, event.seq
+            data = await loop.blobs.get(handles[under])
+            assert isinstance(data, bytes)
+            assert hashlib.sha256(data).hexdigest() == under
+            shown = json.loads(data)
+            # A summary request is shown under the step's front too, though
+            # it is sent under the summarizer's.
+            assert tuple(shown["front"]["system"]) == steps[0].system
+            assert shown["limit"] == LIMIT
+        # One front, so one blob, listed by the first request alone.
+        assert listed(sent[0])[0].sha256 == sent[0].payload["built_under"]
 
     asyncio.run(scenario())
 
