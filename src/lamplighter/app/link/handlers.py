@@ -8,15 +8,29 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     attention,
+    compare_act,
+    configs,
     delivery,
+    folders,
     link,
+    manage_sessions,
     memory,
     memory_test,
+    model_comparisons,
+    models,
     modes,
     notices,
     operations,
+    privacy,
+    privacy_left,
+    reply_place,
+    rules,
+    safe_mode_messages,
+    search,
     secrets,
     settings,
+    skills,
+    usage,
 )
 from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.context import AttentionSource, MarkOf, ReadHandler
@@ -25,37 +39,62 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
+    **configs.READS,
+    **folders.READS,
     **link.READS,
     **memory.READS,
     **memory_test.READS,
+    **model_comparisons.READS,
+    **models.READS,
     **notices.READS,
     **operations.READS,
+    **privacy.READS,
+    **privacy_left.READS,
+    **rules.READS,
+    **search.READS,
     **secrets.READS,
     **settings.READS,
+    **skills.READS,
+    **usage.READS,
 }
 
 ACTS: Mapping[str, ActRow] = {
+    **compare_act.ACTS,
+    **configs.ACTS,
     **delivery.ACTS,
+    **folders.ACTS,
+    **manage_sessions.ACTS,
     **memory.ACTS,
     **memory_test.ACTS,
+    **models.ACTS,
     **modes.ACTS,
     **operations.ACTS,
+    **privacy.ACTS,
+    **reply_place.ACTS,
+    **rules.ACTS,
+    **safe_mode_messages.ACTS,
     **secrets.ACTS,
     **settings.ACTS,
+    **skills.ACTS,
+    **usage.ACTS,
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
+    **folders.MARKS,
     **memory.MARKS,
+    **models.MARKS,
     **operations.MARKS,
     **secrets.MARKS,
     **settings.MARKS,
+    **skills.MARKS,
 }
 
 # The source of each kind of attention entry built so far.
 ATTENTION: tuple[AttentionSource, ...] = (
     attention.open_questions,
     memory.held_facts,
+    safe_mode_messages.kept_messages,
 )
 
 # The link service answers `link.hello` itself, and each connection opens

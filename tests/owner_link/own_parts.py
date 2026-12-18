@@ -19,7 +19,19 @@ from lamplighter.core import Held
 from lamplighter.core.link import FactUses
 from lamplighter.ports import Failure, JsonObject, Secret
 from lamplighter.ports.owner_records import Secret as SecretRecord
+from tests.link.version_kit import (
+    bench_on,
+    models_on,
+    privacy_on,
+    usage_on,
+    version_on,
+)
 from tests.loop_kit import Loop
+from tests.owner_link.no_exports import manage_sessions_parts
+from tests.owner_link.no_folders import folder_parts
+from tests.owner_link.no_phone import reply_place_parts
+from tests.owner_link.no_search import search_parts
+from tests.owner_link.not_safe import safe_mode_parts
 
 
 def _memory(loop: Loop) -> MemoryParts:
@@ -56,7 +68,21 @@ def _kept_nowhere(line: JsonObject) -> None | Failure:
     return None
 
 
-TEST_WIRES: tuple[Callable[[Loop], object], ...] = (_memory, _memory_test, _secrets)
+TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    version_on,
+    models_on,
+    usage_on,
+    privacy_on,
+    bench_on,
+    folder_parts,
+    reply_place_parts,
+    safe_mode_parts,
+    search_parts,
+    manage_sessions_parts,
+    _memory,
+    _memory_test,
+    _secrets,
+)
 
 
 def own_parts_on(loop: Loop) -> OwnParts:

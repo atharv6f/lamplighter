@@ -4,7 +4,7 @@ import asyncio
 import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.redacting import Redaction
@@ -309,6 +309,9 @@ def _sources(folder: Path, service: object | None) -> WireSources:
         code_revision="made-up",
         stores=cast(LinkStores, None),
         service=cast("object", service),  # type: ignore[arg-type]
+        # The secrets wire reads no config of the version in use.
+        configs=cast(Any, None),
+        rollout=cast(Any, None),
     )
 
 

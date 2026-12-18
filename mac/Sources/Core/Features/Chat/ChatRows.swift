@@ -1,0 +1,263 @@
+// The rows of a chat, worked out from its timeline: the owner's messages,
+// the replies, the service's notices, the line under each run that ended,
+// the steps of a run at work, the one-line rows of what was allowed or
+// asked, and the items other areas draw. A step is never a row of its own
+// but in those places: the list of a run's steps opens in its details.
+
+import LinkRecords
+import Words
+
+/// One row of a chat, in the chat's order.
+public enum ChatRow: Sendable, Equatable, Identifiable {
+    /// A message the owner wrote.
+    case message(MessageRow)
+    /// Lamplighter's reply.
+    case reply(ReplyRow)
+    /// The service's own words about a run, never the model's.
+    case notice(NoticeRow)
+    /// The quiet line under a run that ended.
+    case runLine(RunLine)
+    /// The steps of a run at work.
+    case stepsAtWork(RunId, StepsAtWork)
+    /// A line across the chat, in the service's words: the run carried on
+    /// after a restart, the mode changed.
+    case divider(ItemId, MarkedText)
+    /// An undo that was done.
+    case undone(ItemId, AppWords)
+    /// One line for something that was allowed or asked and is over.
+    case asked(AskedRow)
+    /// A question open now, drawn with the ask card.
+    case question(Question)
+    /// An item another area draws, such as a saved copy.
+    case handedOn(Item)
+    /// Under a private run that wrote files where other chats can read them.
+    case privateWrote(RunId, AppWords)
+
+    /// The row's id, from the id of what it shows.
+    public var id: String {
+        switch self {
+        case .message(let row): "message:" + row.id
+        case .reply(let row): "reply:" + row.id.rawValue
+        case .notice(let row): "notice:" + row.id
+        case .runLine(let line): "run:" + line.run.rawValue
+        case .stepsAtWork(let run, _): "steps:" + run.rawValue
+        case .divider(let id, _), .undone(let id, _): "line:" + id.rawValue
+        case .asked(let row): "asked:" + row.id.rawValue
+        case .question(let question): "question:" + question.id.rawValue
+        case .handedOn(let item): "item:" + (item.idText ?? "")
+        case .privateWrote(let run, _): "private:" + run.rawValue
+        }
+    }
+
+    /// Whether this is the row of the item.
+    func shows(_ item: ItemId) -> Bool {
+        switch self {
+        case .message(let row): row.id == item.rawValue
+        case .reply(let row): row.id == item
+        case .notice(let row): row.id == item.rawValue
+        case .divider(let id, _), .undone(let id, _): id == item
+        case .asked(let row): row.id == item
+        case .question(let question): question.id.rawValue == item.rawValue
+        case .handedOn(let shown): shown.idText == item.rawValue
+        case .runLine, .stepsAtWork, .privateWrote: false
+        }
+    }
+
+    /// The outbox row of a reply or notice the service sent, whose receipt
+    /// goes once the owner has seen it.
+    public var outId: OutId? {
+        switch self {
+        case .reply(let row): row.outId
+        case .notice(let row): row.outId
+        default: nil
+        }
+    }
+}
+
+/// A reply, with what the service said of how it was sent.
+public struct ReplyRow: Sendable, Equatable {
+    /// The reply's id.
+    public let id: ItemId
+    /// The reply, in the model's words.
+    public let text: MarkedText
+    /// The service cannot rule out that it was shown before a kill.
+    public let maybeRepeat: Bool
+    /// It was held back and not sent on.
+    public let held: Bool
+    /// Its outbox row, for the receipt once it is seen.
+    public let outId: OutId?
+}
+
+/// The service's words about a run, perhaps with what the owner can do
+/// about how it ended.
+public struct NoticeRow: Sendable, Equatable {
+    /// The notice's item id, or the run's id with what the notice says of it.
+    public let id: String
+    /// The service's words.
+    public let text: MarkedText
+    /// What the owner can do, under the notice of how the newest run ended.
+    public var ending: EndingChoices?
+    /// Its outbox row, for the receipt once it is seen; nil for the lines
+    /// the app draws from a run's record, which were never sent.
+    public var outId: OutId? = nil
+}
+
+/// What the owner can do about how the chat's newest run ended.
+public enum EndingChoices: Sendable, Equatable {
+    /// It was stopped: carry it on, undo what it did, or leave it. The
+    /// count is what can be undone, nil when nothing can.
+    case stopped(RunId, undo: Int?)
+    /// It stopped at the day's cap: raise the cap, or carry on with the
+    /// model on this Mac.
+    case capReached(RunId)
+}
+
+/// One line for something over: a command Auto let go ahead, or a question
+/// that ended.
+public struct AskedRow: Sendable, Equatable {
+    /// The step's id, or the question's.
+    public let id: ItemId
+    /// What was done or asked.
+    public let title: AskedTitle
+    /// How it went, in the service's words or the app's.
+    public let how: AskedHow
+}
+
+/// What an asked row is about.
+public enum AskedTitle: Sendable, Equatable {
+    /// A step, in the app's words for its label, and what it touched.
+    case step(StepLine)
+    /// A question's summary.
+    case question(MarkedText)
+}
+
+/// How an asked row went.
+public enum AskedHow: Sendable, Equatable {
+    /// The rule's reason, in the service's words.
+    case rule(MarkedText)
+    /// How a question ended, in the app's words.
+    case ended(AppWords)
+}
+
+/// What one chat's rows are worked out from.
+struct ChatRowsInput: Sendable {
+    /// The timeline's items, oldest first.
+    let items: [Item]
+    /// The chat's messages in the inbox, which have not started a run.
+    let waiting: [MessageItem]
+    /// The rows of the owner's sends not yet in the service's record.
+    let sends: [MessageRow]
+    /// The runs the store holds.
+    let runs: [RunId: Run]
+    /// The session.
+    let session: Session
+    /// The work ahead of the chat's waiting message, when another session
+    /// is ahead of it.
+    let ahead: WorkAhead?
+    /// The runs whose ending the owner chose to leave as it is.
+    let leftAlone: Set<RunId>
+}
+
+/// The chat's rows, oldest first: its timeline, then its messages in the
+/// inbox, then the sends on their way. What follows a run (the line under
+/// it, the steps at work) is placed after the run's last item.
+func chatRows(_ input: ChatRowsInput) -> [ChatRow] {
+    var lastOfRun: [RunId: Int] = [:]
+    for (index, item) in input.items.enumerated() {
+        if let run = item.run { lastOfRun[run] = index }
+    }
+    var rows: [ChatRow] = []
+    for (index, item) in input.items.enumerated() {
+        rows += itemRows(item, ahead: input.ahead)
+        if let id = item.run, lastOfRun[id] == index, let run = input.runs[id] {
+            rows = afterRun(run, rows: rows, input: input)
+        }
+    }
+    let drawn = Set(input.items.compactMap(\.idText))
+    for message in input.waiting where !drawn.contains(message.id.rawValue) {
+        rows.append(.message(MessageRow(saved: message, ahead: input.ahead)))
+    }
+    return rows + input.sends.map { .message($0) }
+}
+
+/// The rows an item gives by itself.
+private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
+    switch item {
+    case .message(let message):
+        return [.message(MessageRow(saved: message, ahead: ahead))]
+    case .reply(let reply) where reply.replyKind == .notice:
+        return [
+            .notice(
+                NoticeRow(id: reply.id.rawValue, text: reply.text, ending: nil, outId: reply.outId))
+        ]
+    case .reply(let reply):
+        return [
+            .reply(
+                ReplyRow(
+                    id: reply.id, text: reply.text, maybeRepeat: reply.maybeRepeat,
+                    held: reply.held, outId: reply.outId))
+        ]
+    case .step(let step):
+        return stepRows(step, item: item)
+    case .question(let question):
+        guard let ending = question.ending else { return [.question(question)] }
+        return [
+            .asked(
+                AskedRow(
+                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.summary),
+                    how: .ended(endingWords(ending))))
+        ]
+    case .undo(let undo):
+        guard undo.finished else { return [.undone(undo.id, ChatWords.undoing)] }
+        return [.undone(undo.id, ChatWords.undid(undo.undone.count, of: undo.planned))]
+    case .marker(let marker):
+        return [.divider(marker.id, marker.line)]
+    case .copySaved, .fact:
+        return [.handedOn(item)]
+    case .unknown:
+        return []
+    }
+}
+
+/// A step is a row of its own only when it is over and would ask in
+/// another mode: a command, or anything that cannot simply be put back,
+/// that a rule let go ahead. A step with a mark another area draws is
+/// handed on.
+private func stepRows(_ step: StepItem, item: Item) -> [ChatRow] {
+    if step.flagged || step.readOutside || step.state == .refused {
+        return [.handedOn(item)]
+    }
+    let asksElsewhere: Set<ActionClass> = [.compensable, .irreversible, .externalMessage]
+    guard step.decision == .allow, step.state == .done, asksElsewhere.contains(step.actionClass)
+    else { return [] }
+    let lead = StepWords.done(label: step.label, tool: step.tool)
+    return [
+        .asked(
+            AskedRow(
+                id: step.id, title: .step(StepLine(lead: lead, target: step.target, tail: nil)),
+                how: .rule(step.ruleReason)))
+    ]
+}
+
+private func endingWords(_ ending: QuestionEnding) -> AppWords {
+    switch QuestionWords.ending.shown(ending) {
+    case .words(let words): words
+    case .notKnown: "It ended."
+    }
+}
+
+extension Item {
+    /// The run an item belongs to, when it belongs to one.
+    var run: RunId? {
+        switch self {
+        case .message(let item): item.run
+        case .step(let item): item.run
+        case .question(let item): item.run
+        case .reply(let item): item.run
+        case .copySaved(let item): item.run
+        case .fact(let item): item.run
+        case .marker(let item): item.run
+        case .undo, .unknown: nil
+        }
+    }
+}
