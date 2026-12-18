@@ -1503,7 +1503,7 @@
     [
      "read_outside",
      "bool",
-     "Whether it has read outside text. From then on every outward action asks."
+     "Whether it has read outside text. From then on every outward action asks, but for a web page read in Auto."
     ],
     [
      "mode",

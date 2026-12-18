@@ -46,7 +46,8 @@ TAINTED_OUTWARD = Guard(
     "tainted_outward",
     True,
     "Once a chat has read text you did not type, anything that sends data off"
-    " this Mac waits for your yes, with the whole address shown.",
+    " this Mac waits for your yes, with the whole address shown. In Auto, a"
+    " web page read does not wait.",
 )
 YOUR_YES = Guard(
     "your_yes",
