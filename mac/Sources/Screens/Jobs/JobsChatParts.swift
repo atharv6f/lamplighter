@@ -42,7 +42,13 @@ struct JobsDraftLinks: View {
                     ChatLink(JobsWords.changeTheDetails) { context.navigation.open(route) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(verbatim: "PROBE closed")
             }
+        } else if case .question(let question) = item {
+            Text(verbatim: "PROBE no draft \(question.id.rawValue)")
+        } else {
+            Text(verbatim: "PROBE item \(String(describing: item).prefix(60))")
         }
     }
 }
