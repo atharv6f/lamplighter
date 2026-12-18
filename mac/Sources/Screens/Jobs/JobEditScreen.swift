@@ -80,6 +80,7 @@ struct JobEditScreen: View {
                 }
             }
         }
+        .jobFormPickLists()
         .holdingRead(Calls.jobGet, read, in: loader)
         .task(id: Self.shownJob(state)) {
             if let job = Self.shownJob(state) { await flow.jobRead(job) }
