@@ -1,4 +1,4 @@
-"""Reads the header of a skill's SKILL.md, in a small form of YAML. Pure.
+"""Reads and writes the header of a skill's SKILL.md, in a small form of YAML. Pure.
 
 The small form is what a header needs and no more: one `key: value` a
 line, with the value plain or in quotes, and one `metadata:` map of such
@@ -7,6 +7,7 @@ so a header this reads is read the same by any YAML reader.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 _DELIMITER = "---"
@@ -77,6 +78,36 @@ def read_skill_file(text: str) -> SkillFile | str:
     if problem is not None:
         return problem
     return SkillFile(read["name"], read["description"], "\n".join(lines[ends[0] + 1 :]))
+
+
+def skill_file_text(
+    name: str, description: str, body: str, other: Sequence[str] = ()
+) -> str:
+    """Give a whole SKILL.md: a header of the name, description and `other`, a body.
+
+    `other` are header lines kept from an earlier text, as
+    `other_header_lines` gives them. The description is always in double
+    quotes, so a value YAML would read as something other than text is
+    still text, and no character of it is read as one of YAML's marks.
+    """
+    quoted = description.replace("\\", "\\\\").replace('"', '\\"')
+    header = [_DELIMITER, f"name: {name}", f'description: "{quoted}"', *other]
+    return "\n".join([*header, _DELIMITER, body])
+
+
+def other_header_lines(text: str) -> tuple[str, ...]:
+    """Give the header lines of a SKILL.md that reads, but its name and description.
+
+    They are its other keys, such as its license and its metadata map, in
+    their order, so an edit of the name and description keeps them.
+    """
+    lines = text.split("\n")
+    end = next(
+        place for place in range(1, len(lines)) if _line(lines[place]) == _DELIMITER
+    )
+    return tuple(
+        line for line in lines[1:end] if not line.startswith(("name:", "description:"))
+    )
 
 
 def name_problem(name: str) -> str | None:

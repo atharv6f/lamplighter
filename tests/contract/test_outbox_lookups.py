@@ -2,6 +2,7 @@
 up, and the lookups by native id, by approval id and by session."""
 
 import dataclasses
+from datetime import timedelta
 from typing import Any, cast
 
 import pytest
@@ -9,11 +10,13 @@ import pytest
 from lamplighter.ports import (
     ApprovalAsk,
     DeliveryReceipt,
+    Failure,
     Outbound,
     Outbox,
     OutboxRow,
     Stamp,
     out_id_for,
+    utc_text,
 )
 from tests.contract.stores import Stores
 from tests.contract.test_outbox import (
@@ -281,3 +284,38 @@ def test_a_row_that_names_no_place_says_so(outbox: Outbox) -> None:
     found = run(outbox.row(out_id_for("sess-b", 1)))
     assert isinstance(found, OutboxRow), found
     assert (found.session_id, found.place) == ("sess-b", None)
+
+
+def sent_at(
+    stores: Stores, outbox: Outbox, out: Outbound, receipt: DeliveryReceipt
+) -> str:
+    """Send `out` one minute after the last, and give when it was marked sent."""
+    stores.clock.wall += timedelta(minutes=1)
+    ok(run(outbox.enqueue(out)))
+    ok(run(outbox.start_send(out.out_id)))
+    ok(run(outbox.mark_sent(out.out_id, receipt)))
+    return utc_text(stores.clock.wall)
+
+
+def test_the_rows_sent_in_a_period_come_in_the_order_sent_with_their_channel(
+    stores: Stores, outbox: Outbox
+) -> None:
+    def by_phone(native_id: str) -> DeliveryReceipt:
+        return DeliveryReceipt(
+            at=RECEIPT.at, channel="telegram", native_ids=(native_id,)
+        )
+
+    first = sent_at(stores, outbox, reply(1), by_phone("41"))
+    sent_at(stores, outbox, reply(2), RECEIPT)
+    last = sent_at(stores, outbox, reply(1, session="sess-b"), by_phone("42"))
+    ok(run(outbox.enqueue(reply(3))))
+    found = run(outbox.sent_between(first, last))
+    assert not isinstance(found, Failure), found
+    assert [(sent.row.out_id, sent.channel) for sent in found] == [
+        (out_id_for("sess-a", 1), "telegram"),
+        (out_id_for("sess-a", 2), None),
+    ]
+    assert all(sent.row.state == "sent" for sent in found)
+    everything = run(outbox.sent_between(first, "9999-12-31T00:00:00.000Z"))
+    assert not isinstance(everything, Failure), everything
+    assert len(everything) == 3

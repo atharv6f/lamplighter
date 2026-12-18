@@ -32,7 +32,7 @@ def _sources(folder: Path, service: RunningService | None) -> WireSources:
         clock=FakeClock(),
         code_revision=REVISION,
         stores=LinkStores(
-            InMemoryEventLog({}, 200_000), unused, unused, unused, unused
+            InMemoryEventLog({}, 200_000), unused, unused, unused, unused, unused
         ),
         configs=unused,
         rollout=unused,

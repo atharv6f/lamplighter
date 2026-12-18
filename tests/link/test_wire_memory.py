@@ -89,7 +89,7 @@ def _reader_sources(folder: Path) -> WireSources:
         folder=folder,
         clock=FakeClock(),
         code_revision=REVISION,
-        stores=LinkStores(log, unused, unused, unused, unused),
+        stores=LinkStores(log, unused, unused, unused, unused, unused),
         configs=unused,
         rollout=unused,
         service=None,

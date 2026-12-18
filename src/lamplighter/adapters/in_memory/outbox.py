@@ -10,6 +10,7 @@ from lamplighter.ports import (
     Outbound,
     OutboxRow,
     OutboxState,
+    SentRow,
     as_saved,
     check_enqueue,
     check_give_up,
@@ -159,6 +160,18 @@ class InMemoryOutbox:
         """Give where one message stands, or None when it was never enqueued."""
         found = self._rows.get(out_id)
         return None if found is None else _outbox_row(out_id, found)
+
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        """Give each message sent from `start` up to `end`, and its channel."""
+        sent = [
+            SentRow(_outbox_row(out_id, row), row.receipt.channel)
+            for out_id, row in self._rows.items()
+            if row.receipt is not None
+            and row.sent_at is not None
+            and start <= row.sent_at < end
+        ]
+        # A stable sort, so rows sent in one instant keep the order enqueued.
+        return tuple(sorted(sent, key=lambda found: found.row.sent_at or ""))
 
 
 def _outbox_row(out_id: str, row: _Row) -> OutboxRow:

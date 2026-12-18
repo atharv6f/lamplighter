@@ -31,6 +31,17 @@ public struct ChatState: Sendable, Equatable {
     public let earlier: Bool
     /// The composer.
     public let composer: ChatComposer
+    /// The stretch read around a search hit, or nil for the newest stretch,
+    /// which the stream keeps current.
+    public internal(set) var stretch: ChatStretch? = nil
+}
+
+/// A stretch of a chat read around one of its items, as a search hit opens
+/// it. The stream adds nothing to it: live items go to the newest stretch.
+public struct ChatStretch: Sendable, Equatable {
+    /// The row that shows the item found, to bring into view; for a step,
+    /// the line under its run. Nil when no row shows it.
+    public let found: String?
 }
 
 /// The chat's composer.
@@ -89,6 +100,46 @@ public struct ChatInputs: Sendable, Equatable {
             session: session.id, title: chatName(session),
             note: headNote(session, store: store, items: timeline.items), night: session.private,
             rows: rows, earlier: timeline.earlier != nil, composer: composer(session)))
+}
+
+/// The chat page as a stretch read around one item. It is drawn once the
+/// store holds the chat and the stretch has arrived; the owner's sends and
+/// the waiting messages belong to the newest stretch and are left out.
+@MainActor public func chatStretchPage(
+    _ inputs: ChatInputs, around item: ItemId, read: ReadState<SessionTimelineReturns>,
+    store: Store
+) -> ChatPage {
+    guard let session = store.sessions[inputs.session], case .loaded(let page) = read else {
+        if case .failed(let failure) = inputs.sessionRead { return .failed(failure) }
+        if case .failed(let failure) = read { return .failed(failure) }
+        return .reading
+    }
+    // The store's runs are kept current by the stream; the stretch's own
+    // fill in the runs the store does not hold.
+    let told = Dictionary(page.runs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let rows = chatRows(
+        ChatRowsInput(
+            items: page.items, waiting: [], sends: [],
+            runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
+            leftAlone: inputs.leftAlone))
+    var state = ChatState(
+        session: session.id, title: chatName(session),
+        note: headNote(session, store: store, items: store.timelines[session.id]?.items ?? []),
+        night: session.private, rows: rows, earlier: false, composer: composer(session))
+    state.stretch = ChatStretch(found: foundRow(item, items: page.items, rows: rows))
+    return .shown(state)
+}
+
+/// The id of the row that shows the item: the item's own row, or for a
+/// step, which is never a row of its own, the line under its run.
+private func foundRow(_ item: ItemId, items: [Item], rows: [ChatRow]) -> String? {
+    if let row = rows.first(where: { $0.shows(item) }) { return row.id }
+    guard case .step(let step) = items.first(where: { $0.idText == item.rawValue }) else {
+        return nil
+    }
+    return rows.first { row in
+        if case .runLine(let line) = row { line.run == step.run } else { false }
+    }?.id
 }
 
 /// The one note beside the title, the first that holds: the run at work,

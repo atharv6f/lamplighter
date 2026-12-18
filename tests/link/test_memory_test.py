@@ -20,7 +20,7 @@ from lamplighter.app.link.memory_test import (
 from lamplighter.app.link.wire_memory_test import MemoryTester, MemoryTestParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.probe_set import ProbeSet, load_probe_set
-from lamplighter.core import DailyCaps
+from lamplighter.core import DailyCaps, Held, day_caps
 from lamplighter.ports import Failure, NewEvent, owner_wire, utc_text
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal
@@ -132,7 +132,7 @@ def desk_for(
             run_id="r-earlier",
         )
         assert asyncio.run(log.append("s-earlier", [paid], 0)) == 1
-    caps = DailyCaps(log, clock, dollars, 100, lambda: ZoneInfo("UTC"))
+    caps = DailyCaps(log, clock, Held(day_caps(dollars, 100)), lambda: ZoneInfo("UTC"))
     tester = MemoryTester(
         probe=probing.parts(),
         probe_set=_loaded(probing.set_file),
