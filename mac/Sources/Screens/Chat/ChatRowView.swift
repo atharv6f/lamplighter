@@ -25,7 +25,7 @@ struct ChatRowView: View {
             MessageRowView(message: message, chat: chat, context: context)
                 .environment(\.chatMessage, message)
         case .reply(let reply):
-            ReplyRowView(reply: reply)
+            ReplyRowView(reply: reply, forms: chat.replyForms)
         case .notice(let notice):
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
@@ -78,10 +78,10 @@ private struct MessageRowView: View {
                 switch message.text {
                 case .saved(let text):
                     MarkedTextView(
-                        text, role: TextRole.message.on(ground),
+                        text, role: TextRole.chatMessage.on(ground),
                         outsideLabel: ShellWords.fromOutside)
                 case .typed(let text):
-                    RecordTextView(text, role: TextRole.message.on(ground))
+                    RecordTextView(text, role: TextRole.chatMessage.on(ground))
                 }
             }
             moment
@@ -160,18 +160,20 @@ private struct WaitingLine: View {
 /// Lamplighter's reply, perhaps marked as a repeat or as held.
 private struct ReplyRowView: View {
     let reply: ReplyRow
+    let forms: ReplyForms
     @Environment(\.ground) private var ground
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if reply.maybeRepeat {
-                Phrase(ChatWords.maybeRepeat, TextRole.replyMark.on(ground))
+                Phrase(ChatWords.maybeRepeat, TextRole.chatReplyMark.on(ground))
             }
             Reply {
                 MarkedTextView(
-                    reply.text, role: TextRole.reply.on(ground),
-                    outsideLabel: ShellWords.fromOutside)
+                    reply: reply.text, blocks: forms.blocks(of: reply),
+                    roles: ReplyRoles.chatReply.on(ground), outsideLabel: ShellWords.fromOutside)
             }
+            .task(id: reply.text) { await forms.parse(reply) }
             if reply.held {
                 Phrase(ChatWords.held, TextRole.note.on(ground))
             }
@@ -207,12 +209,19 @@ private struct NoticeRowView: View {
                 }
                 Button(ChatWords.leaveIt.text) { chat.leave(run) }
                     .buttonStyle(.canvas(.line, height: .small))
-            case .capReached?:
+            case .capReached(let run)?:
                 if context.opens(.settings(.usage)) {
                     Button(ChatWords.raiseTheCap.text) {
                         context.navigation.open(.settings(.usage))
                     }
                     .buttonStyle(.canvas(.line, height: .small))
+                }
+                if let again = chat.carryOnHere {
+                    Button(ChatWords.carryOnHere.text) {
+                        Task { await chat.carryOnOnThisMac(run) }
+                    }
+                    .buttonStyle(.canvas(.line, height: .small))
+                    .disabled(!again.state.isAtAnEnd)
                 }
             case nil:
                 EmptyView()
@@ -253,7 +262,7 @@ private struct RunLineView: View {
             }
             if context.opens(.runDetails(session, line.run)) {
                 ChatLink(ChatWords.details) {
-                    context.navigation.open(.runDetails(session, line.run))
+                    context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
             }
         }
@@ -261,15 +270,7 @@ private struct RunLineView: View {
         .padding(.top, -14)
     }
 
-    private var dot: DotKind {
-        switch line.look {
-        case .pass: .pass
-        case .light: .light
-        case .fail: .fail
-        case .unknown: .unknown
-        case .idle: .idle
-        }
-    }
+    private var dot: DotKind { line.look.dot }
 }
 
 /// The steps of a run at work: the model calls done, quiet, and the one at
@@ -283,7 +284,7 @@ private struct StepsAtWorkView: View {
             ForEach(steps.done.indices, id: \.self) { index in
                 HStack(spacing: 12) {
                     Dot(.idle, size: .size6)
-                    StepLineView(line: steps.done[index], role: TextRole.stepDone.on(ground))
+                    StepLineView(line: steps.done[index], role: TextRole.chatStepDone.on(ground))
                 }
             }
             if let now = steps.now {
@@ -293,7 +294,7 @@ private struct StepsAtWorkView: View {
                         .frame(width: 6, height: 6)
                         .background { Circle().fill(Palette.nowHalo).frame(width: 14, height: 14) }
                         .accessibilityHidden(true)
-                    StepLineView(line: now, role: TextRole.stepNow.on(ground))
+                    StepLineView(line: now, role: TextRole.chatStepNow.on(ground))
                 }
             }
         }

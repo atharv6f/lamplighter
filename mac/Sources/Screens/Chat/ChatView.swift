@@ -3,7 +3,9 @@
 // composer, which stops the run while one works. Other areas plug in the
 // head's menu, a side panel, a line above the composer, controls in it, and
 // what they draw of the chat's items. "Chat", "ChatWorking" and
-// "ChatWaiting" are this page in its chat's states.
+// "ChatWaiting" are this page in its chat's states. A search hit opens the
+// page as the stretch read around the item found, with "Go to the newest";
+// a message sent from it shows at the newest, so the page goes there.
 
 import Core
 import Design
@@ -18,19 +20,40 @@ struct ChatView: View {
     @State private var chat: OpenChat
     @State private var menuOpen = false
     @State private var asks = QuestionAsks()
+    /// The rows the service sent that are on screen now.
+    @State private var sentOnScreen: SentRowsOnScreen
 
-    /// The route's view line. A new chat, or a new source, gets a page of
-    /// its own, since its reads and its acts are another's.
-    static let line = ViewLine(route: .chat) { route, parts, context in
-        guard case .chat(let session) = route else { return AnyView(EmptyView()) }
-        return AnyView(
-            ChatView(context: context, parts: parts, session: session)
+    let panel: ChatPanelPlace?
+    /// The item a search found, when the page is the stretch read around it.
+    let around: ItemId?
+
+    /// The view lines of the chat and of the chat beside one of its panels.
+    /// A new chat, or a new source, gets a page of its own, since its reads
+    /// and its acts are another's; opening a panel, or going from a
+    /// stretch to the newest, keeps the page.
+    static let lines = [
+        RouteName.chat, .chatAround, .runDetails, .runStep, .undoPlan, .runChanges,
+    ].map { name in
+        ViewLine(route: name) { route, parts, context in
+            guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
+            let around: ItemId? = if case .chatAround(_, let item) = route { item } else { nil }
+            return AnyView(
+                ChatView(
+                    context: context, parts: parts, session: session,
+                    panel: ChatPanelPlace(route), around: around
+                )
                 .id(ChatPageKey(source: ObjectIdentifier(context.source), session: session)))
+        }
     }
 
-    init(context: ScreenContext, parts: [PartLine], session: SessionId) {
+    init(
+        context: ScreenContext, parts: [PartLine], session: SessionId, panel: ChatPanelPlace?,
+        around: ItemId?
+    ) {
         self.context = context
         self.parts = parts
+        self.panel = panel
+        self.around = around
         // Made here rather than when the page appears, so the first frame
         // already draws the chat. A picture's fixture may hold what the
         // owner had typed.
@@ -39,6 +62,10 @@ struct ChatView: View {
         _chat = State(
             initialValue: OpenChat(
                 session: session, source: context.source, acts: context.acts, typed: typed))
+        // A picture's fixture may also hold the head's menu open, so the
+        // menu's entries, which other areas plug in, can be drawn.
+        _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
+        _sentOnScreen = State(initialValue: SentRowsOnScreen(context: context))
     }
 
     var body: some View {
@@ -47,9 +74,13 @@ struct ChatView: View {
                 Calls.sessionGet, SessionGetParams(session: chat.session),
                 in: context.source.loader
             )
+            .modifier(StretchRead(session: chat.session, around: around, context: context))
             .task { await chat.timeline.open() }
             // Nothing is confirmed, or sent again, on a page the owner left.
-            .onDisappear { chat.close() }
+            .onDisappear {
+                chat.close()
+                sentOnScreen.pageGone()
+            }
             .environment(
                 \.chatPart,
                 ChatPartContext(
@@ -60,7 +91,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch chat.page {
+        switch around.map({ chat.stretch(around: $0) }) ?? chat.page {
         case .reading:
             Color.clear
         case .failed:
@@ -72,6 +103,15 @@ struct ChatView: View {
     }
 
     private func shown(_ state: ChatState) -> some View {
+        ScrollViewReader { proxy in
+            page(state)
+                .onChange(of: state.stretch?.found, initial: true) { _, found in
+                    if let found { proxy.scrollTo(found, anchor: .center) }
+                }
+        }
+    }
+
+    private func page(_ state: ChatState) -> some View {
         ChatPage {
             ChatTitle(name: state.title)
         } note: {
@@ -95,20 +135,56 @@ struct ChatView: View {
         } talk: {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
+                    .onScreenWhenSent(row, in: sentOnScreen)
             }
         } above: {
-            ChatAbove(sends: chat.sends)
+            if state.stretch != nil {
+                Button(ChatWords.goToNewest.text, action: goToNewest)
+                    .buttonStyle(.canvas(.line, height: .small))
+            }
+            ChatAbove(chat: chat, zone: context.source.loader.ownerZone)
             PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
         } composer: {
             ChatComposerView(
                 chat: chat, composer: state.composer, maySend: context.acts != nil,
+                afterSend: state.stretch == nil ? {} : goToNewest,
                 plugged: { PartsHost(kind: .chatComposer, plugged: parts, context: context) }
             )
             .overlay(alignment: .topLeading) {
                 PartsHost(kind: .chatComposerList, plugged: parts, context: context)
             }
         } panel: {
-            PartsHost(kind: .chatPanel, plugged: parts, context: context)
+            if let panel {
+                ChatPanelView(place: panel, session: state.session, context: context)
+            } else {
+                PartsHost(kind: .chatPanel, plugged: parts, context: context)
+            }
+        }
+    }
+}
+
+extension ChatView {
+    /// Leaves the stretch for the chat's newest items. "Back" comes back to
+    /// the stretch.
+    fileprivate func goToNewest() {
+        context.navigation.open(.chat(chat.session))
+    }
+}
+
+/// Holds the read of the stretch around a search hit while the page shows
+/// it.
+private struct StretchRead: ViewModifier {
+    let session: SessionId
+    let around: ItemId?
+    let context: ScreenContext
+
+    func body(content: Content) -> some View {
+        if let around {
+            content.holdingRead(
+                Calls.sessionTimeline, SessionTimelineParams(session: session, around: around),
+                in: context.source.loader)
+        } else {
+            content
         }
     }
 }
@@ -159,13 +235,37 @@ private struct ChatNotRead: View {
 /// Above the composer: the refusal's message of the last send that saved
 /// nothing.
 private struct ChatAbove: View {
-    let sends: ChatSends?
+    let chat: OpenChat
+    let zone: DrawingZone
     @Environment(\.ground) private var ground
 
     var body: some View {
-        if let refusal = sends?.refusal {
+        if let refusal = chat.sends?.refusal {
             MarkedTextView(
                 refusal, role: TextRole.note.on(ground), outsideLabel: ShellWords.fromOutside)
+        }
+        if let again = chat.carryOnHere {
+            // The card of an act the chat's own rows started sits at the end
+            // of the list, above the composer.
+            if let card = again.card {
+                ChallengeCardView(
+                    card: card, state: again.state, zone: zone,
+                    confirm: { Task { await again.confirm() } }, cancel: { again.cancel() })
+            }
+            if let after = actAfter(
+                again.state, canTryAgain: again.canTryAgain,
+                proofNotPossible: again.proofNotPossible)
+            {
+                ActAfterLines(after, drawing: [.tryAgain, .seeWhatWasSaved]) { offer in
+                    switch offer {
+                    case .tryAgain: Task { await again.tryAgain() }
+                    case .seeWhatWasSaved:
+                        again.seeWhatWasSaved()
+                        Task { await chat.timeline.readAgain() }
+                    case .pressAgain, .openWorkingChat: break
+                    }
+                }
+            }
         }
     }
 }
@@ -176,6 +276,8 @@ private struct ChatComposerView<Plugged: View>: View {
     @Bindable var chat: OpenChat
     let composer: ChatComposer
     let maySend: Bool
+    /// What follows the owner's send: from a stretch, the newest items.
+    let afterSend: () -> Void
     @ViewBuilder let plugged: Plugged
 
     var body: some View {
@@ -199,5 +301,6 @@ private struct ChatComposerView<Plugged: View>: View {
 
     private func send() {
         Task { await chat.send() }
+        afterSend()
     }
 }
