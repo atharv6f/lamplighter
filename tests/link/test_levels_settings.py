@@ -14,12 +14,13 @@ ROW = SETTINGS_LEVELS["settings.set"]
     [
         ("ask", "auto", "strong"),
         ("read_only", "ask", "strong"),
-        ("auto", "ask", "press"),
-        ("ask", "read_only", "press"),
+        ("auto", "ask", "none"),
+        ("ask", "read_only", "none"),
+        ("ask", "ask", "none"),
         ("ask", "everything", "strong"),
     ],
 )
-def test_only_a_looser_default_mode_is_strong(
+def test_only_a_looser_default_mode_is_strong_and_any_other_is_done(
     before: JsonValue, after: JsonValue, level: str
 ) -> None:
     found = level_of(ROW, (Difference("default_mode", before, after),), {})
@@ -38,10 +39,11 @@ def test_only_a_looser_default_mode_is_strong(
         ("day_follows_zone", True, False),
     ],
 )
-def test_every_other_change_is_a_press_either_way(
+def test_every_other_change_is_a_press_done_at_once_either_way(
     field: str, before: JsonValue, after: JsonValue
 ) -> None:
-    assert level_of(ROW, (Difference(field, before, after),), {}).level == "press"
+    # A press here is the request itself: no challenge is sent.
+    assert level_of(ROW, (Difference(field, before, after),), {}).level == "none"
 
 
 def test_a_field_with_no_rule_is_strong() -> None:
