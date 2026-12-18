@@ -409,6 +409,7 @@
             "cut": false
           },
           "tool": "web_fetch",
+          "label": "read_web_page",
           "action_class": "read",
           "arguments": [
             {
