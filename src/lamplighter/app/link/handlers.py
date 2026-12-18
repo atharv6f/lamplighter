@@ -124,6 +124,7 @@ ACTS: Mapping[str, ActRow] = {
     **phone.ACTS,
     **privacy.ACTS,
     **protections.ACTS,
+    **reruns.ACTS,
     **self_tests.ACTS,
     **reply_place.ACTS,
     **repos.ACTS,

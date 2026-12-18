@@ -136,11 +136,13 @@ def _call(asked: JsonObject, calls: tuple[tuple[str, str], ...]) -> CallSaved:
 
 
 def _calls_of(reply: Event) -> tuple[tuple[str, str], ...]:
-    found: list[tuple[str, str]] = []
-    for call in reply_tool_calls(reply):
-        name = call.get("name")
-        found.append((name if isinstance(name, str) else "", _input(call)))
-    return tuple(found)
+    return tuple(call_key(call) for call in reply_tool_calls(reply))
+
+
+def call_key(call: JsonObject) -> tuple[str, str]:
+    """Give a saved tool call's name and input, to compare calls by what they ask."""
+    name = call.get("name")
+    return (name if isinstance(name, str) else "", _input(call))
 
 
 def _input(call: JsonObject) -> str:

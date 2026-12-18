@@ -2,6 +2,8 @@
 
 from collections.abc import Mapping, Sequence
 
+from lamplighter.app.link.act_runner import ActRow
+from lamplighter.app.link.ask_again import rerun_ask_again
 from lamplighter.app.link.configs import parts_of_versions
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.wire_developer import DeveloperParts
@@ -176,3 +178,5 @@ READS: Mapping[str, ReadHandler] = {
     "record.compare": record_compare,
     "record.first_failure": record_first_failure,
 }
+
+ACTS: Mapping[str, ActRow] = {"rerun.ask_again": ActRow(handler=rerun_ask_again)}

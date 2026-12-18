@@ -140,3 +140,14 @@ def test_a_run_compared_with_itself_differs_nowhere_and_a_job_began_failing() ->
     other = RecordFirstFailureParams(job="made-up-other-job")
     never = answer(service.handlers["record.first_failure"], other)
     assert isinstance(never, RecordFirstFailureReturns) and never.config is None
+
+
+def test_asking_again_is_done_at_once_with_the_same_answer() -> None:
+    service = FakeService()
+    params = records.RerunAskAgainParams(run=RUN, step=1, request_id="r-1")
+    found = answer(service.handlers["rerun.ask_again"], params)
+    assert isinstance(found, records.RerunAskAgainReturns)
+    asked = read_result(records.AskedAgain, found.operation.result)
+    assert isinstance(asked, records.AskedAgain) and asked.same
+    other = records.RerunAskAgainParams(run="made-up-other", step=1, request_id="r-2")
+    assert isinstance(answer(service.handlers["rerun.ask_again"], other), Refusal)

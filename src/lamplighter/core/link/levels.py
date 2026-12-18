@@ -13,6 +13,7 @@ from lamplighter.core.link.levels_loop import LOOP_LEVELS
 from lamplighter.core.link.levels_modes import MODE_LEVELS
 from lamplighter.core.link.levels_privacy import PRIVACY_LEVELS
 from lamplighter.core.link.levels_repos import REPO_LEVELS
+from lamplighter.core.link.levels_reruns import RERUN_LEVELS
 from lamplighter.core.link.levels_settings import SETTINGS_LEVELS
 from lamplighter.core.link.levels_usage import USAGE_LEVELS
 
@@ -23,6 +24,7 @@ LEVELS: Mapping[str, LevelRow] = {
     **MODE_LEVELS,
     **PRIVACY_LEVELS,
     **REPO_LEVELS,
+    **RERUN_LEVELS,
     **SETTINGS_LEVELS,
     **USAGE_LEVELS,
 }
