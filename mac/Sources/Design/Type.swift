@@ -119,6 +119,34 @@ public struct TextStyle: Sendable, Equatable {
     let lineHeight: LineHeight
     let tracking: Tracking
 
+    // PREVIEW ONLY, not for merging: every interface and mono text is set on
+    // a short scale of four steps (12, 13, 15, 17), with one line height per
+    // step, so the owner can compare it with the canvas's thirteen sizes.
+    // Headings keep their sizes.
+    init(
+        family: Family, weight: Weight, size: TextSize, lineHeight: LineHeight,
+        tracking: Tracking
+    ) {
+        self.family = family
+        self.weight = weight
+        self.tracking = tracking
+        guard family != .head else {
+            self.size = size
+            self.lineHeight = lineHeight
+            return
+        }
+        switch size.rawValue {
+        case ..<13:
+            (self.size, self.lineHeight) = (.size12, .line18)
+        case ..<15:
+            (self.size, self.lineHeight) = (.size13, .line20)
+        case ..<17:
+            (self.size, self.lineHeight) = (.size15, .line22)
+        default:
+            (self.size, self.lineHeight) = (.size17, .line24)
+        }
+    }
+
     /// Text in the interface's typeface, Figtree.
     public static func ui(
         _ size: TextSize, _ weight: UIWeight = .regular, line: LineHeight,
