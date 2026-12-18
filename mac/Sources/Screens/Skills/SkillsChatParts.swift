@@ -48,9 +48,17 @@ struct SkillsPickList: View {
 
     var body: some View {
         if let chat, let typed = skillPickQuery(chat.chat.draft) {
-            SkillsPickCard(typed: typed, chat: chat.chat, context: context)
-                // Its foot sits just above the composer's top.
-                .alignmentGuide(.top) { $0[.bottom] + 12 }
+            // The host lays the list over the composer's top edge. A line of
+            // no height there carries the card above it, foot down, so the
+            // typed "/" stays in sight. An alignment guide on the card would
+            // not reach the composer through the part host.
+            Color.clear
+                .frame(width: 420, height: 0)
+                .overlay(alignment: .bottomLeading) {
+                    SkillsPickCard(typed: typed, chat: chat.chat, context: context)
+                        .padding(.bottom, 12)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
         }
     }
 }
