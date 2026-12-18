@@ -25,17 +25,17 @@ public enum Palette {
     /// A row under the pointer, and the row that is open.
     public static let hover = rgb(0xEFECE7)
     /// A card's border and a rule between rows.
-    public static let line = rgb(0xECE9E3, deeper: 0x948E85)
+    public static let line = rgb(Deepen.line)
     /// A rule inside a soft card.
-    public static let line2 = rgb(0xE5E1DA, deeper: 0x8E887F)
+    public static let line2 = rgb(Deepen.line2)
     /// A mark or a control that is at rest.
-    public static let soft = rgb(0xD6D2CB, deeper: 0x7F7970)
+    public static let soft = rgb(Deepen.soft)
     /// The main text.
     public static let ink = rgb(0x211F1C)
     /// Text one step quieter.
-    public static let ink2 = rgb(0x55514B, deeper: 0x35322E)
+    public static let ink2 = rgb(Deepen.ink2)
     /// Text two steps quieter.
-    public static let ink3 = rgb(0x76716A, deeper: 0x4A4641)
+    public static let ink3 = rgb(Deepen.ink3)
     /// What needs the owner.
     public static let amber = rgb(0xF5B544)
     /// The ground of a band or a card that needs the owner.
@@ -55,11 +55,11 @@ public enum Palette {
     /// A raised part on the dark ground.
     public static let night2 = rgb(0x272420)
     /// A border on the dark ground.
-    public static let nline = rgb(0x3B3731, deeper: 0x77716A)
+    public static let nline = rgb(Deepen.nline)
     /// Text on the dark ground.
     public static let ntext = rgb(0xF3F0EA)
     /// Quieter text on the dark ground.
-    public static let ntext2 = rgb(0xB8B2A8, deeper: 0xE2DDD5)
+    public static let ntext2 = rgb(Deepen.ntext2)
 
     // The colours the generator writes inside single screens and pieces.
 
@@ -67,7 +67,7 @@ public enum Palette {
     public static let white = rgb(0xFFFFFF)
     /// The border of a band about a failure, and of a control that throws
     /// something away.
-    public static let failLine = rgb(0xE9C3B6, deeper: 0xC07A63)
+    public static let failLine = rgb(Deepen.failLine)
     /// The halo round the dot of a step that is working.
     public static let workHalo = rgb(0x211F1C, opacity: 0.12)
     /// The halo round the dot of what is happening now in a chat or a job.
@@ -90,14 +90,14 @@ public enum Palette {
     }
 
     /// A colour that is deeper while the Mac's Increase Contrast is on:
-    /// quiet text darker, and rules and borders strong enough to see. The
-    /// app then draws in the light appearance of higher contrast, which
-    /// picks the deeper value.
-    static func rgb(_ hex: UInt32, deeper: UInt32) -> Color {
+    /// quiet text darker, and rules and borders strong enough to see.
+    /// AppKit then draws the app's light appearance in its higher-contrast
+    /// form, and this picks the deeper value for it.
+    static func rgb(_ colour: Deepened) -> Color {
         Color(
             nsColor: NSColor(name: nil) { appearance in
-                let higher = appearance.bestMatch(from: [.aqua, .accessibilityHighContrastAqua])
-                return NSColor(rgb(higher == .accessibilityHighContrastAqua ? deeper : hex))
+                let match = appearance.bestMatch(from: [.aqua, .accessibilityHighContrastAqua])
+                return NSColor(rgb(colour.value(in: match)))
             })
     }
 
@@ -107,6 +107,32 @@ public enum Palette {
     static func forAppKit(_ colour: Color) -> NSColor {
         NSColor(colour)
     }
+}
+
+/// A colour of the canvas and the deeper value it takes while the Mac's
+/// Increase Contrast is on.
+struct Deepened: Sendable {
+    let canvas: UInt32
+    let deeper: UInt32
+
+    /// The value to draw in the appearance AppKit matched: the deeper one in
+    /// the light appearance's higher-contrast form.
+    func value(in match: NSAppearance.Name?) -> UInt32 {
+        match == .accessibilityHighContrastAqua ? deeper : canvas
+    }
+}
+
+/// The colours that Increase Contrast deepens, by the names they have in
+/// `Palette`.
+enum Deepen {
+    static let line = Deepened(canvas: 0xECE9E3, deeper: 0x948E85)
+    static let line2 = Deepened(canvas: 0xE5E1DA, deeper: 0x8E887F)
+    static let soft = Deepened(canvas: 0xD6D2CB, deeper: 0x7F7970)
+    static let ink2 = Deepened(canvas: 0x55514B, deeper: 0x35322E)
+    static let ink3 = Deepened(canvas: 0x76716A, deeper: 0x4A4641)
+    static let nline = Deepened(canvas: 0x3B3731, deeper: 0x77716A)
+    static let ntext2 = Deepened(canvas: 0xB8B2A8, deeper: 0xE2DDD5)
+    static let failLine = Deepened(canvas: 0xE9C3B6, deeper: 0xC07A63)
 }
 
 /// The canvas's corner radii, in points.
