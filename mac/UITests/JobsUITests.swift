@@ -34,7 +34,9 @@ final class JobsUITests: XCTestCase {
 
     @MainActor func testAPickOnTheFormOpensItsListAndTakesTheChoice() throws {
         let app = launched(on: "JobForm")
-        let runs = app.buttons["Every day at"]
+        // The pick's words end in a space, where the time would go.
+        let runs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Every day at'"))
+            .firstMatch
         XCTAssertTrue(runs.waitForExistence(timeout: drawn))
         runs.click()
         let weekdays = app.buttons["Weekdays"]
