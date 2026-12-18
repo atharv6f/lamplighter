@@ -105,8 +105,18 @@ struct MarkedTextView: View {
     /// The text as one row's line: its pieces, led by where it came from when
     /// it is not the owner's, the agent's or the app's.
     static func rowLine(_ text: MarkedText, outsideLabel: AppWords) -> AttributedString {
-        let drawn = RecordTextView.drawn(pieces(of: text))
-        guard !isOwnersOrAgents(text.source) else { return drawn }
+        leadingOutside(
+            RecordTextView.drawn(pieces(of: text)), source: text.source, outsideLabel: outsideLabel)
+    }
+
+    /// A text drawn for a row, led by where it came from when it is not the
+    /// owner's, the agent's or the app's.
+    static func leadingOutside(
+        _ drawn: AttributedString, source: TextSource, outsideLabel: AppWords
+    )
+        -> AttributedString
+    {
+        guard !isOwnersOrAgents(source) else { return drawn }
         return AttributedString(outsideLabel.text + ": ") + drawn
     }
 

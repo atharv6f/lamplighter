@@ -5,6 +5,7 @@
 // file it also writes the intervals between its window's frames there. It
 // never links to the owner's own service.
 
+import AppKit
 import Core
 import Foundation
 import MacAdapters
@@ -18,6 +19,11 @@ struct TrialApp: App {
     private static let launch = trialLaunch(CommandLine.arguments)
     private static let frameTimes = frameTimesFile(CommandLine.arguments)
     @State private var shell = Self.makeShell()
+
+    init() {
+        // As the owner's app does, before its window first opens.
+        NSApplication.shared.takeTheLightAppearance()
+    }
 
     var body: some Scene {
         Window("Lamplighter Trial", id: "main") {

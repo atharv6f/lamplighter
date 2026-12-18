@@ -55,7 +55,8 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
         "The mode changed from ask to auto, with the session that started this one."
     )
     assert texts.READ_OUTSIDE == (
-        "This session read outside text. From now on every outward action asks."
+        "This session read outside text. From now on every outward action asks,"
+        " but for a web page read in Auto."
     )
     assert texts.tool_failed("wait", "timeout", "Too slow.") == (
         "wait failed (timeout): Too slow."

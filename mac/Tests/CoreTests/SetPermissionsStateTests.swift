@@ -6,6 +6,7 @@
 
 import Foundation
 import LinkRecords
+import Ports
 import TestKit
 import Testing
 
@@ -167,7 +168,8 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(
         tried?.rule
             == Rule(
-                id: "made-up-id-1", decision: .allow, command: ["git", "log"], shipped: false))
+                id: "rule_made_up_id_1", decision: .allow, command: ["git", "log"],
+                shipped: false))
     form.kind = .tool
     #expect(presses.tryRule(form) == nil)
     form.typed = "made_up_fetch"
@@ -177,6 +179,28 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(presses.tryRule(form)?.rule.actionClass == .externalMessage)
     let offered = listed(page())?.offered.first.flatMap { presses.tryOffered($0.ref) }
     #expect(offered?.rule.id == "made-up-web")
+}
+
+/// Gives the one id it was made with, as this Mac's ids look.
+private struct OneId: IdSource {
+    let id: String
+    func newId() -> String { id }
+}
+
+@MainActor @Test func aNewRulesIdIsOneTheServiceTakes() {
+    // The service's form for a rule id: a letter first, then a-z, 0-9 and
+    // _, 64 at most.
+    let serviceForm = /[a-z][a-z0-9_]{0,63}/
+    var form = SettingsRuleForm()
+    form.typed = "git log"
+    for madeId in ["3F2504E0-4F89-11D3-9A0C-0305E82C3301", String(repeating: "a-", count: 40)] {
+        let presses = SetPermissionsPresses(acts: nil, ids: OneId(id: madeId))
+        let id = presses.tryRule(form)?.rule.id ?? ""
+        #expect(id.wholeMatch(of: serviceForm) != nil, "\(id)")
+    }
+    let presses = SetPermissionsPresses(
+        acts: nil, ids: OneId(id: "3F2504E0-4F89-11D3-9A0C-0305E82C3301"))
+    #expect(presses.tryRule(form)?.rule.id == "rule_3f2504e0_4f89_11d3_9a0c_0305e82c3301")
 }
 
 private let tried = SettingsRuleTried(
@@ -243,4 +267,10 @@ private func trial(refused: MarkedText? = nil) -> ReadState<RuleTryReturns> {
         rules: now.rules, fixed: now.fixed, questionMinutes: 30, suggested: [],
         draftHash: Hash(rawValue: "made-up-other-draft"), atPos: 4)
     #expect(!first.ref.isDrawn(from: changed))
+}
+
+@Test func theModesNoteSaysPlainlyThatNoModeSkipsEveryQuestion() {
+    // The hand test read "and no mode never asks", a double negative.
+    #expect(!SetPermissionsWords.modeNote.text.contains("no mode never"))
+    #expect(SetPermissionsWords.modeNote.text.hasSuffix("there is no mode that never asks."))
 }

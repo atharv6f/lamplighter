@@ -24,8 +24,8 @@ public enum SetPermissionsWords {
     /// Under the mode's group.
     public static let modeNote: AppWords =
         "Change the mode of one chat in the box you type in. A job carries its own. A mode "
-        + "only adds questions or refusals to your rules, never removes one, and no mode "
-        + "never asks."
+        + "only adds questions or refusals to your rules, never removes one, and there is "
+        + "no mode that never asks."
     /// The rules' group.
     public static let yourRules: AppWords = "Your rules"
     /// The row that opens the form.

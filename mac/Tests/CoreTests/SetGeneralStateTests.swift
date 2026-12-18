@@ -202,3 +202,17 @@ private actor AnswersWhenTold: Notifier {
     #expect(shown.notifyMe)
     #expect(shown.notifyNote == nil)
 }
+
+@MainActor @Test func aFirstPressOpensACardThePageBringsIntoView() {
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: AppSwitches(settings: SettingsTable()),
+        alerting: nil)
+    #expect(!page(inputs(), presses: presses).update.isAsking)
+    presses.update.ask()
+    #expect(page(inputs(), presses: presses).update.isAsking)
+    #expect(!page(inputs(), presses: presses).uninstall.isAsking)
+    presses.update.cancel()
+    #expect(!page(inputs(), presses: presses).update.isAsking)
+    presses.uninstall.ask()
+    #expect(page(inputs(), presses: presses).uninstall.isAsking)
+}

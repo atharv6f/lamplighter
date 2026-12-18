@@ -9,6 +9,12 @@ import Words
 public struct SkillsListState: Sendable, Equatable {
     /// The skills, or why they are not shown yet.
     public let skills: SkillsRead<[SkillsRow]>
+
+    /// What the page says in place of rows once the service answered with
+    /// no skill: an empty list alone reads as a page that did not load.
+    public var noSkills: AppWords? {
+        if case .shown(let rows) = skills, rows.isEmpty { SkillsWords.noSkills } else { nil }
+    }
 }
 
 /// One skill's row.

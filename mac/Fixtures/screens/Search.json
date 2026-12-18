@@ -342,8 +342,8 @@
               "item": "itm_made_up_1",
               "line": {
                 "source": "model",
-                "text": "The 07:05 on Thursday.",
-                "cut": false,
+                "text": "Booked on your phone:\n\n```\nThu 07:05  Lisbon to Porto, coach 4, seat 41\n```\n\nThe 07:05 on Thursday gets you in before ten, so the tour at eleven still works.",
+                "cut": true,
                 "unseen": []
               },
               "at": "2026-12-07T09:12:00Z",

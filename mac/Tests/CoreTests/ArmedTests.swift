@@ -1,5 +1,6 @@
 // A card or row takes a press one second after the latest of the events
-// that arm it again, and not before.
+// that arm it again, and not before, and never while its window is behind
+// another.
 
 import Core
 import Foundation
@@ -68,4 +69,37 @@ import Testing
     armed.gone()
     #expect(!armed.isArmed)
     #expect(clock.waitCount == 0)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aCardWhoseWindowIsBehindIsOffUntilItComesToFront()
+    async
+{
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let armed = Armed(clock: clock)
+    armed.appeared()
+    #expect(await armedAfterTheSecond(armed, clock))
+    // The owner went to another app: the card is drawn off at once, so the
+    // click that brings the window back does not find it on.
+    armed.windowWentBehind()
+    #expect(!armed.isArmed)
+    #expect(clock.waitCount == 0)
+    // While behind, nothing starts the second, however long it waits.
+    armed.moved()
+    armed.recordChanged()
+    armed.appeared()
+    await settle()
+    clock.advance(by: Limits.armedAfterSeconds * 5)
+    await settle()
+    #expect(!armed.isArmed)
+    #expect(clock.waitCount == 0)
+    armed.windowCameToFront()
+    #expect(!armed.isArmed)
+    #expect(await armedAfterTheSecond(armed, clock))
+}
+
+/// Lets any task the card started run as far as it can.
+@MainActor private func settle() async {
+    for _ in 0..<100 {
+        await Task.yield()
+    }
 }

@@ -10,7 +10,8 @@ enum JobsViews {
     ]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = [
-        JobsSetUpStart.line, JobsSetUpCentre.line, JobsPrivateWaiting.line,
+        JobsSetUpStart.line, JobsSetUpCentre.line, JobsPrivateWaiting.line, draftLinks,
+        formInstead,
     ]
     /// The bodies it plugs into the ask card.
     @MainActor static let cardBodies: [CardBodyLine] = [cardBody]
