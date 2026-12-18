@@ -235,6 +235,7 @@ from lamplighter.ports.json_text import (
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.ledger_check import (
+    AUDIT_FOLDER,
     LEAST_RIGHT_CASES,
     LEAST_WRONG_CASES,
     audit_packet,
@@ -263,6 +264,7 @@ from lamplighter.ports.memory_store import (
     item_problem,
     visible,
 )
+from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
@@ -403,6 +405,12 @@ from lamplighter.ports.screen_rows import (
     ScreenTestRow,
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.session_search import (
+    FoundName,
+    FoundSource,
+    FoundText,
+    SessionSearch,
+)
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
     LinesSeen,
@@ -532,6 +540,12 @@ __all__ = [
     "SentMark",
     "ServiceEvents",
     "SessionDelete",
+    "SessionSearch",
+    "MissedRunSearch",
+    "FoundMissed",
+    "FoundName",
+    "FoundSource",
+    "FoundText",
     "SideLogEvents",
     "check_act",
     "check_change",
@@ -782,6 +796,7 @@ __all__ = [
     "SplitName",
     "StartBody",
     "StartRow",
+    "AUDIT_FOLDER",
     "audit_packet",
     "held_out_uses",
     "read_row",

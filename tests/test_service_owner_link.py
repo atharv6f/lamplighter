@@ -19,9 +19,14 @@ from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.config import Config
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
+from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.manage_sessions import ManageSessionsParts
+from lamplighter.app.link.reply_place import ReplyPlaceParts
+from lamplighter.app.link.search import SearchParts
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_privacy import wire_privacy
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner, write_owner
 from lamplighter.app.service import (
@@ -35,6 +40,7 @@ from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import DayCaps
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActChange,
     Failure,
     HealthCheck,
@@ -744,6 +750,88 @@ def test_a_service_with_no_wiring_gives_its_handlers_no_parts(
         assert asyncio.run(scene()) == 0
     [context] = contexts
     assert context.own.find(_MadeUpParts) is None
+
+
+def test_the_folders_and_search_wires_read_the_service_s_database(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> tuple[object, object, object, int]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        [context] = contexts
+        read = await context.own.get(FolderParts).store.all()
+        # A search reads the same database, wired in the service too.
+        search = context.own.get(SearchParts)
+        found = await search.sessions.names(("word",), 1)
+        missed = await search.missed.missed(("word",), 1)
+        await client.close()
+        stop_politely()
+        return read, found, missed, await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == ((), (), (), 0)
+    [context] = contexts
+    assert context.own.get(FolderParts).ids is parts.ids
+
+
+def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    heard: list[RunningService] = []
+    contexts: list[LinkContext] = []
+
+    def running_of(sources: WireSources) -> None:
+        assert sources.service is not None
+        heard.append(sources.service)
+
+    # Every wire the service runs, so a move's left out of them is caught.
+    wires = (running_of, *WIRES)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires)
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [running], [context] = heard, contexts
+    moves = context.own.get(ReplyPlaceParts)
+    assert moves.conversations is running.opened.conversations
+    assert moves.question_of == running.questions.of
+    assert moves.show_again == running.sender.show_again
+    running.settings.put(
+        dataclasses.replace(running.settings.get(), telegram_user_id=None)
+    )
+    assert moves.phone() is None
+    running.settings.put(
+        dataclasses.replace(running.settings.get(), telegram_user_id=4242)
+    )
+    assert moves.phone() == "chat:4242"
+    # The exports' parts are wired in the service too, and a delete
+    # clears the audit's packets in the store's own folder.
+    exports = context.own.get(ManageSessionsParts)
+    packets = Path(made.config.store.dir) / AUDIT_FOLDER / "sess-gone"
+    packets.mkdir(parents=True)
+    assert exports.clear_after_delete("sess-gone")
+    assert not packets.exists()
 
 
 def test_the_settings_mark_shows_the_draft_of_the_settings_file_the_service_read(

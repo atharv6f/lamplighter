@@ -11,7 +11,9 @@ from lamplighter.app.link import (
     compare_act,
     configs,
     delivery,
+    folders,
     link,
+    manage_sessions,
     model_comparisons,
     models,
     modes,
@@ -19,7 +21,10 @@ from lamplighter.app.link import (
     operations,
     privacy,
     privacy_left,
+    reply_place,
     rules,
+    safe_mode_messages,
+    search,
     settings,
     skills,
     usage,
@@ -32,6 +37,7 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
     **configs.READS,
+    **folders.READS,
     **link.READS,
     **model_comparisons.READS,
     **models.READS,
@@ -40,6 +46,7 @@ READS: Mapping[str, ReadHandler] = {
     **privacy.READS,
     **privacy_left.READS,
     **rules.READS,
+    **search.READS,
     **settings.READS,
     **skills.READS,
     **usage.READS,
@@ -49,11 +56,15 @@ ACTS: Mapping[str, ActRow] = {
     **compare_act.ACTS,
     **configs.ACTS,
     **delivery.ACTS,
+    **folders.ACTS,
+    **manage_sessions.ACTS,
     **models.ACTS,
     **modes.ACTS,
     **operations.ACTS,
     **privacy.ACTS,
+    **reply_place.ACTS,
     **rules.ACTS,
+    **safe_mode_messages.ACTS,
     **settings.ACTS,
     **skills.ACTS,
     **usage.ACTS,
@@ -61,6 +72,7 @@ ACTS: Mapping[str, ActRow] = {
 
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
+    **folders.MARKS,
     **models.MARKS,
     **operations.MARKS,
     **settings.MARKS,
@@ -68,7 +80,10 @@ MARKS: Mapping[CollectionName, MarkOf] = {
 }
 
 # The source of each kind of attention entry built so far.
-ATTENTION: tuple[AttentionSource, ...] = (attention.open_questions,)
+ATTENTION: tuple[AttentionSource, ...] = (
+    attention.open_questions,
+    safe_mode_messages.kept_messages,
+)
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.

@@ -886,7 +886,23 @@ def export_by_request(store: Store, folder: Path) -> ExportReport | Failure:
 
 
 def test_an_export_folder_is_named_from_the_session_and_the_request() -> None:
-    assert export_folder_name("a" * 64, "0123456789abcdef") == "aaaaaaaa-01234567"
+    named = export_folder_name("a" * 64, "0123456789abcdef")
+    assert named == export_folder_name("a" * 64, "0123456789abcdef")
+    assert named.startswith("aaaaaaaa-")
+    assert len(named) == len("aaaaaaaa-") + 16
+
+
+def test_two_requests_that_begin_alike_name_two_export_folders() -> None:
+    assert export_folder_name("sess-a", "delete-chat-1") != export_folder_name(
+        "sess-a", "delete-chat-2"
+    )
+
+
+def test_a_request_id_with_a_path_in_it_names_one_folder_in_place(
+    tmp_path: Path,
+) -> None:
+    named = export_folder_name("sess-a", "../../..")
+    assert (tmp_path / named).resolve().parent == tmp_path.resolve()
 
 
 def test_an_export_asked_again_finds_the_first_whole_and_uses_it(

@@ -372,6 +372,7 @@ from lamplighter.core import (
     service_session_started,
 )
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActStore,
     BlobStore,
     Check,
@@ -1482,9 +1483,10 @@ def service_parts(
         feed_flag = Wake()
         log = NotifyingLog(stores.log, feed_flag.wake)
         # The link's signal hub is told of each message that starts or
-        # stops waiting, from any channel and any run, through this inbox.
+        # stops waiting, from any channel and any run, through this inbox,
+        # for the waiting set and the attention list.
         signals = SignalHub()
-        inbox = NotifyingInbox(stores.inbox, signals.waiting_changed)
+        inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
@@ -1493,6 +1495,7 @@ def service_parts(
             operation_store_on(connection, config, redaction),
             feed_flag,
             signals,
+            connection,
         )
 
     def telegram(
@@ -3322,6 +3325,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        connection=connection,
     )
     folder = Path(config.store.dir)
     owner = read_owner(folder)
@@ -3621,7 +3625,7 @@ async def _delete(
         session_id,
         export_to,
         clock,
-        folder / "audit",
+        folder / AUDIT_FOLDER,
         lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
         max_record_bytes,
     )

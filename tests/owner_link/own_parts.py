@@ -16,6 +16,11 @@ from tests.link.version_kit import (
     version_on,
 )
 from tests.loop_kit import Loop
+from tests.owner_link.no_exports import manage_sessions_parts
+from tests.owner_link.no_folders import folder_parts
+from tests.owner_link.no_phone import reply_place_parts
+from tests.owner_link.no_search import search_parts
+from tests.owner_link.not_safe import safe_mode_parts
 
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     version_on,
@@ -23,6 +28,11 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     usage_on,
     privacy_on,
     bench_on,
+    folder_parts,
+    reply_place_parts,
+    safe_mode_parts,
+    search_parts,
+    manage_sessions_parts,
 )
 
 

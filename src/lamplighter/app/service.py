@@ -5,6 +5,7 @@ import dataclasses
 import logging
 import os
 import signal
+import sqlite3
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -186,6 +187,9 @@ from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 EXIT_CRASH = 70
 EXIT_STORE = 74
 EXIT_LOCK_HELD = 75
+# Not a success, so launchd starts the service again, out of safe mode
+# since the count of starts was emptied before.
+EXIT_LEFT_SAFE_MODE = 76
 LOCK_HELD = "Another process holds the store."
 NO_UNDOER = "This service's tools cannot put files back, so it cannot undo."
 OFF_A_DAY = (
@@ -224,6 +228,8 @@ class ServiceStores:
     after each batch it saves, so the feed reads the batch then.
     `signals` is the owner link's signal hub. `stores.inbox` tells it
     each time a message starts or stops waiting for a worker.
+    `connection` is the store's database, which a capability of the link
+    reads through its own adapter, such as the folders.
     """
 
     stores: Stores
@@ -233,6 +239,7 @@ class ServiceStores:
     operations: OperationStore
     feed_flag: Wake
     signals: SignalHub
+    connection: sqlite3.Connection
 
 
 @dataclass(frozen=True)
@@ -334,6 +341,8 @@ class RunningService:
     so each is given as a function that gives it as it is now: `workers`
     gives None in safe mode and before they are made. `wake_lanes` wakes
     the sender and the workers, as a message saved for them does.
+    `end_safe_mode` stops the service in safe mode with `EXIT_LEFT_SAFE_MODE`,
+    once the count of starts is empty, so launchd starts it again.
     """
 
     parts: ServiceParts
@@ -356,6 +365,7 @@ class RunningService:
     wake_lanes: Callable[[], None]
     model_health: Mapping[str, HealthCheck]
     models_down: Callable[[], Mapping[str, datetime]]
+    end_safe_mode: Callable[[], None]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -576,6 +586,8 @@ class _Service:
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
         self._safe = False
+        # Set when you leave safe mode through the link.
+        self._leaving_safe_mode = False
         self._heartbeat = (
             None
             if parts.ping is None
@@ -710,6 +722,7 @@ class _Service:
                 outbox=stores.outbox,
                 jobs=self._opened.jobs,
                 operations=operations,
+                connection=self._opened.connection,
             ),
             service=self._running_service(safe),
             bench_ledger=wiring.bench_ledger,
@@ -747,6 +760,7 @@ class _Service:
             wake_lanes=self._woken,
             model_health=self._models.health,
             models_down=self._models_down,
+            end_safe_mode=self._end_safe_mode,
         )
 
     def _models_down(self) -> Mapping[str, datetime]:
@@ -1066,10 +1080,21 @@ class _Service:
                 run_safe_intake(intake, self._safe_notice())
             )
         try:
-            return await self._until_stopped(tasks)
+            ended = await self._until_stopped(tasks)
         finally:
             await self._sender_stopped(tasks["sender"])
             await _cancel(tasks.values(), self._parts.clock)
+        if ended == 0 and self._leaving_safe_mode:
+            return EXIT_LEFT_SAFE_MODE
+        return ended
+
+    def _end_safe_mode(self) -> None:
+        # Stops as a polite stop does, then ends with a status that is not
+        # a success. Out of safe mode it is never called: the act refuses.
+        if not self._safe:
+            raise ValueError("only a service in safe mode can leave it")
+        self._leaving_safe_mode = True
+        self._stopping.set()
 
     async def _serving(
         self, link: TerminalLink, terminals: SocketTerminals, owner_link: LinkService

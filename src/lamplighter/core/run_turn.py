@@ -36,6 +36,7 @@ from lamplighter.core.next_move import (
     CloseRun,
     DropPress,
     DropStops,
+    DropTakenBack,
     EndRun,
     Escalate,
     Expire,
@@ -115,6 +116,9 @@ async def run_turn(
       not got: that message is left for a turn with one.
     - A pending undo is carried out to its end before anything else, so
       no run starts while one is pending.
+    - A message you took back is used up before any other row, with no
+      run: routed to the session's newest event, or to its
+      `session_started` when it had none. No run, question or copy reads it.
     - It ends at most one run, and returns that run's `TurnEnd` as soon as
       its `run_end` is saved. If more messages wait, the caller calls again.
     - It returns `Waiting` when a question to you is open and nothing has
@@ -280,7 +284,14 @@ async def _carry_out(
     # request listed, and `entries` the ones the next request lists.
     tools = tuple(entry.spec for entry in entries.values())
     match move:
-        case FinishRouting() | DropStops() | WakeTest() | StartRun() | TakeMessages():
+        case (
+            FinishRouting()
+            | DropStops()
+            | DropTakenBack()
+            | WakeTest()
+            | StartRun()
+            | TakeMessages()
+        ):
             return await _routing_move(session_id, view, move, spec, deps)
         case CallModel() | Escalate() | ScreenResults():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
@@ -435,10 +446,16 @@ def _shown(ending: EndRun, spec: RunSpec) -> EndRun:
     return replace(ending, text=visible_within(ending.text, most, CUT_REPLY))
 
 
+# The moves that bring the inbox's rows into the log.
+type _RoutingMove = (
+    FinishRouting | DropStops | DropTakenBack | WakeTest | StartRun | TakeMessages
+)
+
+
 async def _routing_move(
     session_id: str,
     view: RunView,
-    move: FinishRouting | DropStops | WakeTest | StartRun | TakeMessages,
+    move: _RoutingMove,
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
@@ -450,6 +467,10 @@ async def _routing_move(
         case DropStops():
             return await use_up_with_no_run(
                 session_id, view, move.stops, move.new_session, deps
+            )
+        case DropTakenBack():
+            return await use_up_with_no_run(
+                session_id, view, move.rows, move.new_session, deps
             )
         case WakeTest():
             return await wake_test(session_id, view, move, spec, deps)

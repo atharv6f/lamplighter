@@ -137,7 +137,8 @@ async def facts_of(
         jobs_problem=parts.jobs.problem,
         leaves_mac=leaves_mac,
         unused_copies=parts.unused_copies,
-        kept_messages=len(kept),
+        # A message you took back is no longer kept: the lanes use it up.
+        kept_messages=sum(not row.taken_back for row in kept),
     )
 
 

@@ -9,7 +9,8 @@ starts with its kind, so two sources can never give the same id.
 import hashlib
 from collections.abc import Iterable, Sequence
 
-from lamplighter.ports import canonical_json
+from lamplighter.core.link.marked_text import marked
+from lamplighter.ports import Inbound, canonical_json, inbound_event_id
 from lamplighter.ports import owner_records as records
 
 
@@ -41,4 +42,21 @@ def question_entry(question: records.Question) -> records.AttentionEntry:
         session=question.session,
         run=question.run,
         question=question.id,
+    )
+
+
+# A kept message's line names no word of it: the list is shown where the
+# message itself may not be, such as the menu bar.
+KEPT_LINE = "A message waits for safe mode to end."
+
+
+def kept_entry(message: Inbound) -> records.AttentionEntry:
+    """Give the entry of a message safe mode keeps, by the item id it will run under."""
+    item = inbound_event_id(message.channel, message.native_id)
+    return records.AttentionEntry(
+        id=f"kept_message:{item}",
+        kind="kept_message",
+        since=message.received_at,
+        line=marked(KEPT_LINE, "harness"),
+        session=message.conversation,
     )
