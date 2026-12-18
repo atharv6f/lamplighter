@@ -516,10 +516,109 @@
           "ended_on": null
         }
       ]
-    }
+    },
+    "questions": [
+      {
+        "kind": "question",
+        "id": "qst_made_up_2",
+        "session": "ses_made_up_3",
+        "run": "run_made_up_3",
+        "step": "itm_made_up_52",
+        "at": "2026-12-09T14:08:00Z",
+        "expires_at": "2026-12-09T14:38:00Z",
+        "level": "strong",
+        "why_strong": "cannot_undo",
+        "accepts": [
+          "presence",
+          "signature",
+          "code"
+        ],
+        "summary": {
+          "text": "Push this change to site-tools?",
+          "source": "harness",
+          "unseen": [],
+          "cut": false
+        },
+        "tool": "push_branch",
+        "action_class": "irreversible",
+        "arguments": [
+          {
+            "name": "message",
+            "value": {
+              "text": "Take the date order from settings when parsing dates",
+              "source": "model",
+              "unseen": [],
+              "cut": false
+            }
+          }
+        ],
+        "can_undo": false,
+        "outward": true,
+        "rule": "rule_made_up_push",
+        "rule_reason": {
+          "text": "Asked because a push cannot be undone",
+          "source": "harness",
+          "unseen": [],
+          "cut": false
+        },
+        "shown": "made-up-hash-push",
+        "sign": "made-up text to sign",
+        "code": "4821",
+        "asked_on": "mac",
+        "answer_waiting": null,
+        "job": null,
+        "parent": null,
+        "proposes_job": null,
+        "proposes_skill": null,
+        "changed_files": [
+          {
+            "path": "src/dates.py",
+            "status": "modified",
+            "added": 12,
+            "removed": 3,
+            "bytes": 2048,
+            "can_run_code": false,
+            "changes_how_shown": false
+          },
+          {
+            "path": "src/settings.py",
+            "status": "modified",
+            "added": 4,
+            "removed": 0,
+            "bytes": 310,
+            "can_run_code": false,
+            "changes_how_shown": false
+          },
+          {
+            "path": ".github/workflows/tests.yml",
+            "status": "modified",
+            "added": 3,
+            "removed": 1,
+            "bytes": 640,
+            "can_run_code": true,
+            "changes_how_shown": false
+          }
+        ],
+        "change": {
+          "text": "diff --git a/src/dates.py b/src/dates.py\n@@ -1,4 +1,6 @@\n def parse_date(text):\n-    day, month = text.split(\"/\")\n+    first, second = text.split(\"/\")\n+    if settings.DATE_ORDER == \"month_first\":\n+        month, day = first, second\n",
+          "source": "model",
+          "unseen": [],
+          "cut": true,
+          "whole": {
+            "bytes": 4096,
+            "id": "blob_made_up_push"
+          }
+        },
+        "ending": null,
+        "answered_with": null,
+        "answered_key": null,
+        "ended_at": null,
+        "ended_on": null
+      }
+    ]
   },
   "app": {
     "width": 1440,
-    "height": 900
+    "height": 1100
   }
 }
