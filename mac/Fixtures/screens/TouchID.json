@@ -429,9 +429,7 @@
           "level": "strong",
           "why_strong": "cannot_undo",
           "accepts": [
-            "presence",
-            "signature",
-            "code"
+            "presence"
           ],
           "summary": {
             "text": "Push this change to site-tools?",
@@ -525,9 +523,7 @@
         "level": "strong",
         "why_strong": "cannot_undo",
         "accepts": [
-          "presence",
-          "signature",
-          "code"
+          "presence"
         ],
         "summary": {
           "text": "Push this change to site-tools?",
