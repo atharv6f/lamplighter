@@ -14,6 +14,7 @@ _WHY = {
     "you": "you skipped it",
     "nothing_new": "its wake test found nothing new",
     "check_missing": "its check could not be read",
+    "no_config": "no config was in use",
     "local_model_down": "the local model was not answering",
     "connector_missing": "a connector it names was not offered",
     "connector_held_back": "a connector it names was held back",

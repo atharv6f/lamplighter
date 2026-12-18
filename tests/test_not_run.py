@@ -1,4 +1,4 @@
-"""A chat whose run cannot start until you act is told why, and the worker goes on."""
+"""A run that cannot start until you act is told why, and the worker goes on."""
 
 import asyncio
 import dataclasses
@@ -6,8 +6,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.adapters.in_memory import InMemoryInbox
-from lamplighter.core import NO_CONFIG, TurnParts
+from lamplighter.core import NO_CONFIG, NO_CONFIG_WHY, TurnParts
 from lamplighter.core.event_types import RUN_STARTED, SESSION_STARTED
+from lamplighter.core.job_runs import (
+    Repair,
+    job_inbound,
+    refusal_notice,
+    repair_inbound,
+    repair_refusal_notice,
+)
 from lamplighter.ports import (
     Event,
     Failure,
@@ -19,6 +26,8 @@ from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, put, scene_of
 from tests.run_history import stop
+from tests.test_job_runs import SESSION as JOB_SESSION
+from tests.test_job_runs import row_of as job_row
 from tests.test_service_worker import ASKING, AT_1, AT_2, AT_3, Service, chat
 from tests.test_taken_back_lanes import TakingBack
 from tests.waiting_clock import JumpingClock
@@ -202,5 +211,89 @@ def test_any_other_failure_in_choosing_the_config_ends_the_worker() -> None:
 
     assert asyncio.run(scenario()) == _STORE_DOWN
     assert made.phone.sent == []
+    pending = asyncio.run(made.loop.inbox.pending())
+    assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+# After the job's row was claimed, as your reply in its session would be.
+_AFTER_CLAIM = "2026-11-26T09:10:00.000Z"
+
+
+def test_a_job_s_brief_with_no_config_in_use_is_refused_and_settled() -> None:
+    made = _service()
+    row = job_row()
+
+    async def scenario() -> tuple[Event, ...]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(job_inbound(row, None))
+        await made.work_until(lambda: bool(made.settled) and bool(made.phone.sent))
+        # The worker goes on: a chat after it is told too.
+        await made.say(chat("n1", "sess-a", "telegram", AT_2))
+        await made.work_until(lambda: len(made.phone.sent) == 2)
+        return await made.events(JOB_SESSION)
+
+    events = asyncio.run(scenario())
+    refused = refusal_notice(row, "no_config", NO_CONFIG_WHY)
+    assert _notices(made) == [refused.text, NO_CONFIG]
+    assert refused.text.endswith("not run, because " + NO_CONFIG_WHY + ".")
+    rows = asyncio.run(made.loop.outbox.rows_of(JOB_SESSION))
+    assert not isinstance(rows, Failure)
+    assert [out.out_id for out in rows] == [refused.out_id]
+    # The brief is used up with no run, and the occurrence settled after.
+    assert RUN_STARTED not in _types(events)
+    assert made.settled == [row]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+
+
+def test_a_repair_s_brief_with_no_config_in_use_is_refused_by_its_own_notice() -> None:
+    made = _service()
+    row = job_row()
+
+    async def scenario() -> None:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(repair_inbound(row, Repair(1, 7)))
+        await made.work_until(lambda: bool(made.settled) and bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    refused = repair_refusal_notice(row, 1, "no_config", NO_CONFIG_WHY)
+    assert _notices(made) == [refused.text]
+    assert "repair 1 not run" in refused.text
+    rows = asyncio.run(made.loop.outbox.rows_of(JOB_SESSION))
+    assert not isinstance(rows, Failure)
+    assert [out.out_id for out in rows] == [refused.out_id]
+
+
+def test_your_message_in_a_job_s_session_gets_the_chat_s_notice() -> None:
+    made = _service()
+    row = job_row()
+
+    async def scenario() -> None:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(chat("t1", JOB_SESSION, "telegram", _AFTER_CLAIM))
+        await made.work_until(lambda: bool(made.settled) and bool(made.phone.sent))
+        await made.work_until(lambda: False, most_s=60)
+
+    asyncio.run(scenario())
+    # No brief of the job was waiting, so no job's notice is put.
+    assert _notices(made) == [NO_CONFIG]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+
+
+def test_a_job_s_other_needs_user_still_ends_the_worker() -> None:
+    made = _service()
+    row = job_row()
+    other = Failure(
+        kind="needs_user", effect="none", message="Made-up ask.", source="config"
+    )
+    made.chosen = other
+
+    async def scenario() -> Failure:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(job_inbound(row, None))
+        return await asyncio.wait_for(made.worker.run(), _REAL_BOUND_S)
+
+    assert asyncio.run(scenario()) == other
+    assert made.phone.sent == []
+    assert made.settled == []
     pending = asyncio.run(made.loop.inbox.pending())
     assert not isinstance(pending, Failure) and len(pending) == 1

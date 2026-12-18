@@ -2310,8 +2310,9 @@ class Occurrence:
     state: OccurrenceState
 
     # Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    # `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`,
-    # `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
+    # `nothing_new`, `check_missing`, `no_config`, `local_model_down`,
+    # `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one
+    # the owner skipped.
     reason: str | None = None
 
     # True when it ran as a catch-up after its time.

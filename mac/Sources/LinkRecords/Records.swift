@@ -3018,7 +3018,7 @@ public struct Occurrence: Codable, Sendable, Equatable {
     public let state: OccurrenceState
 
     /// Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    /// `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`,
+    /// `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`,
     /// `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
     public let reason: String?
 

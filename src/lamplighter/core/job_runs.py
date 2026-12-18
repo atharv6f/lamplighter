@@ -32,6 +32,7 @@ from lamplighter.ports import (
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
+    Outbound,
     OutboxRow,
     RepairOf,
     ScheduledJob,
@@ -42,6 +43,7 @@ from lamplighter.ports import (
     check_id_of_tests,
     closed_out_id,
     job_from_json,
+    job_notice_out_id,
     job_workspace_id,
     out_id_for,
     workspace_notice_out_id,
@@ -52,6 +54,10 @@ from lamplighter.ports import (
 MAX_REPAIRS = 2
 # The sender of every job's brief: the service itself, which you set up.
 JOB_SENDER = Sender(id="jobs", verified=True)
+# The refusal of a job's time when no config is in use, so its run could
+# not start, and the words of its notice after "not run, because".
+NO_CONFIG_REASON = "no_config"
+NO_CONFIG_WHY = "no config is in use: type lamplighter config use at the Mac"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +84,46 @@ def job_of(row: OccurrenceRow) -> tuple[ScheduledJob, ZoneInfo]:
     """Give the job a row was written for, and the zone of its times."""
     job, zone = job_from_json(row.job_json)
     return job, ZoneInfo(zone)
+
+
+def refusal_notice(row: OccurrenceRow, reason: str, why: str) -> Outbound:
+    """Give the notice that the job of `row` was not run at its time, because `why`.
+
+    Its id comes from the row's key and `reason`, so a notice put again
+    after a kill is kept once, and the outbox alone says which refusal
+    was told.
+    """
+    return _notice(row, row.key, "not run", reason, why)
+
+
+def repair_refusal_notice(
+    row: OccurrenceRow, attempt: int, reason: str, why: str
+) -> Outbound:
+    """Give the notice that repair `attempt` of the job of `row` was not run.
+
+    Its id comes from that repair's key, so a repair that ran after all
+    is never taken for the one refused.
+    """
+    return _notice(
+        row, repair_key(row, attempt), f"repair {attempt} not run", reason, why
+    )
+
+
+def _notice(row: OccurrenceRow, key: str, what: str, reason: str, why: str) -> Outbound:
+    job, zone = job_of(row)
+    due = datetime.fromisoformat(row.due_at).astimezone(zone).strftime("%H:%M")
+    session_id = row.session_id or ""
+    return Outbound(
+        out_id=job_notice_out_id(session_id, key, reason),
+        session_id=session_id,
+        kind="notice",
+        text=f"Job {job.id}, due {due}: {what}, because {why}.",
+    )
+
+
+def repair_key(row: OccurrenceRow, attempt: int) -> str:
+    """Give the native id of the brief of repair `attempt` of `row`'s occurrence."""
+    return f"{row.key}#repair-{attempt}"
 
 
 def job_ask(job: ScheduledJob, workspaces: Sequence[WorkspaceInfo]) -> WorkspaceAsk:
@@ -157,7 +203,7 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     )
     return dataclasses.replace(
         first,
-        native_id=f"{row.key}#repair-{repair.attempt}",
+        native_id=repair_key(row, repair.attempt),
         text=f"{line}\n{job.brief}",
         repair=RepairOf(repair.attempt, repair.verdict_seq),
     )
@@ -216,8 +262,9 @@ def settle(
     session are no attempt, and change nothing. An attempt whose end said
     a repair follows gives `Repair`, and the row stays as it is. A coding
     job whose run never started, as its copy could not be made, is refused
-    once the session's workspace notice is in the outbox. None is for no
-    change.
+    once the session's workspace notice is in the outbox. A run, first or
+    repair, that could not start as no config was in use is refused once
+    its notice is in the outbox. None is for no change.
     """
     if _found_nothing_new(events):
         return Settled("skipped", NOTHING_NEW)
@@ -230,7 +277,9 @@ def settle(
         return _while_open(row, events)
     repair = _repair_after(run)
     if repair is not None:
-        return repair
+        # A repair that could not start never will: its brief is used up.
+        refused = _no_config_told(row, repair_key(row, repair.attempt), outbox_rows)
+        return repair if refused is None else refused
     if any(_closed_unanswered(event) for event in run):
         return Settled("expired", None)
     return _after_end(row, run, ended, outbox_rows)
@@ -245,6 +294,17 @@ def _before_its_run(
     notice = workspace_notice_out_id(row.session_id or "")
     if any(out.out_id == notice for out in outbox_rows):
         return Settled("refused", "workspace")
+    return _no_config_told(row, row.key, outbox_rows)
+
+
+def _no_config_told(
+    row: OccurrenceRow, key: str, outbox_rows: Sequence[OutboxRow]
+) -> Settled | None:
+    # The worker told that the run of the brief `key` could not start, as
+    # no config was in use, and used that brief up.
+    notice = job_notice_out_id(row.session_id or "", key, NO_CONFIG_REASON)
+    if any(out.out_id == notice for out in outbox_rows):
+        return Settled("refused", NO_CONFIG_REASON)
     return None
 
 
