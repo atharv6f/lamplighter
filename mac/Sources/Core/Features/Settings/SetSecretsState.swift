@@ -61,8 +61,8 @@ public enum SetSecretsName: Sendable, Equatable {
 
 /// What the last check of a secret found.
 public struct SettingsSecretCheck: Sendable, Equatable {
-    /// Whether it worked.
-    public let works: Bool
+    /// What it found.
+    public let found: SettingsSecretFound
     /// When it was checked, in the owner's zone.
     public let when: AppWords?
 }
@@ -158,8 +158,28 @@ public struct SetSecretsInputs: Sendable {
         notTold: presses.tell?.notToldYet == true ? mayTell : nil)
 }
 
+/// What the last check found. A secret the service has no form for is
+/// checked only by reading it, so a read with no verdict still says it was
+/// found, rather than nothing.
 private func check(_ secret: Secret, _ zone: DrawingZone) -> SettingsSecretCheck? {
-    guard let works = secret.works else { return nil }
+    let found: SettingsSecretFound
+    switch secret.works {
+    case true?: found = .works
+    case false?: found = .doesNotWork
+    case nil:
+        guard secret.set, secret.checkedAt != nil else { return nil }
+        found = .inKeychain
+    }
     return SettingsSecretCheck(
-        works: works, when: secret.checkedAt.map { dayAndTime($0.date, in: zone) })
+        found: found, when: secret.checkedAt.map { dayAndTime($0.date, in: zone) })
+}
+
+/// What a check of a secret found.
+public enum SettingsSecretFound: Sendable, Equatable {
+    /// It is in the Keychain and its form is right.
+    case works
+    /// It is in the Keychain and its form is wrong.
+    case doesNotWork
+    /// It is in the Keychain, and the service has no form to check it by.
+    case inKeychain
 }

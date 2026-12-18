@@ -20,8 +20,12 @@ struct LamplighterApp: App {
     var body: some Scene {
         Window("Lamplighter", id: "main") {
             MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
+                .keepsItsWindowFrame(as: "Lamplighter main window")
         }
-        // The window's place is not saved between runs.
+        // At first, the canvas's size; the screen makes it smaller if need be.
+        .defaultSize(width: 1440, height: 900)
+        // What the window held is not saved between runs, so no chat is
+        // written to disk to restore it. Its size and place are kept above.
         .restorationBehavior(.disabled)
     }
 
