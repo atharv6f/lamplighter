@@ -34,6 +34,15 @@ public struct ChatState: Sendable, Equatable {
     /// The stretch read around a search hit, or nil for the newest stretch,
     /// which the stream keeps current.
     public internal(set) var stretch: ChatStretch? = nil
+
+    /// The row of the newest open question, which the page brings into view
+    /// from its top: the talk opens at its foot, so a card taller than the
+    /// window was first seen cut, with its title out of sight. Nil in a
+    /// stretch around a search hit, which brings its hit into view instead.
+    public var questionToShow: String? {
+        guard stretch == nil else { return nil }
+        return rows.last { if case .question = $0 { true } else { false } }?.id
+    }
 }
 
 /// A stretch of a chat read around one of its items, as a search hit opens
