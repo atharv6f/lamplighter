@@ -6,7 +6,8 @@ knows, so each method of each new store is called once here.
 
 from pathlib import Path
 
-from lamplighter.adapters import FakeProofs, made_up_signature
+from lamplighter.adapters import FakeProofs, StoreKeyFolder, made_up_signature
+from lamplighter.adapters.in_memory import InMemoryKeyFile
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteFolderStore,
@@ -17,7 +18,9 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.ports import (
     ActChange,
     ActStore,
+    Anchor,
     FolderStore,
+    KeyFile,
     MissedRunSearch,
     OperationEnd,
     OperationStart,
@@ -30,7 +33,9 @@ from tests.crash_points import points_of
 from tests.fake_clock import FakeClock
 from tests.port_counter import (
     CountedActs,
+    CountedAnchor,
     CountedFolders,
+    CountedKeyFile,
     CountedMissedRunSearch,
     CountedOperations,
     CountedProofs,
@@ -61,6 +66,8 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     missed: MissedRunSearch = CountedMissedRunSearch(
         SqliteMissedRunSearch(connection), counter
     )
+    anchor: Anchor = CountedAnchor(StoreKeyFolder(tmp_path), counter)
+    key_file: KeyFile = CountedKeyFile(InMemoryKeyFile(), counter)
     act = SavedAct("req-1", "memory.test", "a" * 64, {}, AT)
     start = OperationStart("op-1", "memory.test", AT, {})
     assert isinstance(run(acts.save(act, ActChange(operations=(start,)))), int)
@@ -82,6 +89,10 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     assert run(search.names(["trip"], 1)) == ()
     assert run(search.texts(["trip"], 1)) == ()
     assert run(missed.missed(["trip"], 1)) == ()
+    assert anchor.kind == "store"
+    assert run(anchor.read()).keys == ()
+    assert run(key_file.write(())) is None
+    assert run(key_file.read()) == ()
     connection.close()
     assert {name: points_of(name) for name in counter.names} == {
         "acts.save": ("acts.save",),
@@ -99,4 +110,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
         "search.names": (),
         "search.texts": (),
         "missed.missed": (),
+        "anchor.read": (),
+        "keys.write": ("keys.write",),
+        "keys.read": (),
     }
