@@ -285,6 +285,13 @@ extension TextStyle {
     /// The carried face at this style's size and weight, or nil when its
     /// typeface did not load.
     func carriedFont() -> CTFont? {
+        // PREVIEW ONLY, not for merging: draw every text in the Mac's own
+        // typefaces (San Francisco, and SF Mono for code) to compare them
+        // with the canvas's three carried typefaces.
+        return nil
+    }
+
+    func unusedCarriedFont() -> CTFont? {
         guard let face = Typefaces.face(named: postScriptName) else { return nil }
         let descriptor = axes.reduce(face) { descriptor, setting in
             CTFontDescriptorCreateCopyWithVariation(
@@ -298,7 +305,7 @@ extension TextStyle {
         let design: Font.Design =
             switch family {
             case .ui: .default
-            case .head: .serif
+            case .head: .default
             case .mono: .monospaced
             }
         return .system(size: size.rawValue, weight: weight.system, design: design)
