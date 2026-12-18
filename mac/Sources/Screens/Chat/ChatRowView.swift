@@ -243,7 +243,7 @@ private struct RunLineView: View {
             ForEach(line.facts.indices, id: \.self) { index in
                 let fact = line.facts[index]
                 if fact.standsOut {
-                    Phrase(fact.words, TextRole.link.on(ground))
+                    Phrase(fact.words, TextRole.chatWarning.on(ground))
                 } else {
                     Text(verbatim: fact.words.text)
                 }

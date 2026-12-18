@@ -62,16 +62,16 @@ struct ChatUndoPanel: View {
         }
         if let apply = undo.apply {
             ChatUndoAfter(undo: undo, apply: apply, zone: context.source.loader.ownerZone)
-            VStack(spacing: 8) {
+            // Side by side from the left, as the buttons of the chat's other
+            // panels and of a stopped run are.
+            HStack(spacing: 10) {
                 if let yes = plan.yes {
                     Button(yes.text) { Task { await undo.agree(to: plan) } }
                         .buttonStyle(.canvas(.ink))
-                        .frame(maxWidth: .infinity)
                         .disabled(!apply.state.isAtAnEnd)
                 }
                 Button(ChatWords.keepEverything.text, action: close)
                     .buttonStyle(.canvas(.line))
-                    .frame(maxWidth: .infinity)
             }
         }
     }

@@ -193,9 +193,13 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     guard case .notice(let notice) = rows[2] else { return }
     #expect(notice.ending == .stopped(RunId(rawValue: "r1"), undo: 14))
     #expect(runLineOf(rows)?.verdict == "Stopped, not checked")
+    // Its choices offer the undo, so the run's line does not offer it again.
+    #expect(runLineOf(rows)?.canUndo == false)
     let left = shownRows(store, leftAlone: [RunId(rawValue: "r1")])
     guard case .notice(let leftNotice) = left[2] else { return }
     #expect(leftNotice.ending == nil)
+    // Once the choices are gone, the line offers it.
+    #expect(runLineOf(left)?.canUndo == true)
     let working = try chatStore(
         session: sessionJSON(state: "working"), items: items, runs: [stopped])
     guard case .notice(let workingNotice) = shownRows(working)[2] else { return }

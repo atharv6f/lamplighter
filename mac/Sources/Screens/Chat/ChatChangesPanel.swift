@@ -109,7 +109,9 @@ private struct ChatPathView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Phrase(path.what, .stepAside)
-                RecordTextView(path.path, role: .chatCodeName)
+                if let name = path.path {
+                    RecordTextView(name, role: .chatCodeName)
+                }
             }
             HStack(spacing: 16) {
                 if let blob = path.before, before == .notAsked {
