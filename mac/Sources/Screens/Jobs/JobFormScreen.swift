@@ -48,6 +48,7 @@ struct JobFormScreen: View {
                 JobFormView(flow: flow, context: context)
             }
         }
+        .jobFormPickLists()
         .holdingRead(Calls.jobList, JobListParams(), in: context.source.loader)
         .onChange(of: Self.leftEarlier(draft, in: context)) { _, left in
             if let left { flow.reopen(left) }
@@ -206,20 +207,25 @@ private struct JobFormScheduleControl: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Menu {
+            JobFormPickButton(label: Text(JobsLineView.drawn(jobsFormWhen(scheduleShown)))) {
+                close in
                 ForEach(Array(jobsDayChoices.enumerated()), id: \.offset) { _, choice in
-                    Button(choice.words.text) { schedule = .atTimes(time, days: choice.value) }
+                    MenuEntry(choice.words, mark: chosen(days: choice.value)) {
+                        schedule = .atTimes(time, days: choice.value)
+                        close()
+                    }
                 }
-                Divider()
+                MenuRule()
                 ForEach(Array(jobsEveryChoices.enumerated()), id: \.offset) { _, choice in
-                    Button(choice.words.text) { schedule = .every(minutes: choice.value) }
+                    MenuEntry(
+                        choice.words,
+                        mark: schedule == .every(minutes: choice.value) ? .chosen : .none
+                    ) {
+                        schedule = .every(minutes: choice.value)
+                        close()
+                    }
                 }
-            } label: {
-                Text(JobsLineView.drawn(jobsFormWhen(scheduleShown)))
             }
-            .menuStyle(.button)
-            .buttonStyle(.pick)
-            .fixedSize()
             if case .atTimes(let times, let days) = schedule {
                 TextField(
                     JobFormWords.timeOfDay.text,
@@ -233,6 +239,12 @@ private struct JobFormScheduleControl: View {
         }
     }
 
+    /// A tick beside the days the job runs on now.
+    private func chosen(days: [Weekday]?) -> MenuEntryMark {
+        if case .atTimes(_, days) = schedule { return .chosen }
+        return .none
+    }
+
     /// The days part only, as the pick shows it; the time is in its field.
     private var scheduleShown: JobsFormSchedule {
         if case .atTimes(_, let days) = schedule { return .atTimes([], days: days) }
@@ -242,25 +254,6 @@ private struct JobFormScheduleControl: View {
     private var time: [String] {
         if case .atTimes(let times, _) = schedule, !times.isEmpty { return times }
         return ["09:00"]
-    }
-}
-
-/// A pick that opens its list of choices.
-struct JobFormPick<Value: Sendable & Equatable>: View {
-    @Binding var value: Value
-    let choices: [JobsChoice<Value>]
-
-    var body: some View {
-        Menu {
-            ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in
-                Button(choice.words.text) { value = choice.value }
-            }
-        } label: {
-            Text(verbatim: jobsChosen(value, in: choices)?.text ?? "")
-        }
-        .menuStyle(.button)
-        .buttonStyle(.pick)
-        .fixedSize()
     }
 }
 
