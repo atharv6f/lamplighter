@@ -126,7 +126,7 @@ private struct SetPhonePairingDetail: View {
         case .notPaired(let tokenSet):
             Phrase(tokenSet ? SetPhoneWords.notPaired : SetPhoneWords.noToken, .itemDetail)
         case .open(let code, let timeLeft):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(SetPhoneWords.sendCode, .itemDetail)
                 RecordTextView(code, role: .exact)
                 Phrase(SetPhoneWords.endsIn + " " + timeLeft, .note)

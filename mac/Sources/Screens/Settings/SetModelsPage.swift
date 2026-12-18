@@ -258,7 +258,7 @@ private struct ModelTestPicker: View {
                 ModelTestMenu(state: state, picked: picked, presses: presses)
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: Space.inControl) {
                 Button(ModelTestWords.addModel.text) {}
                     .buttonStyle(.canvas(.line, height: .small))
                     .disabled(true)
@@ -285,21 +285,21 @@ private struct ModelTestMenu: View {
         .buttonStyle(.chip)
         .overlay(alignment: .topLeading) {
             if open {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     ForEach(state.choices.indices, id: \.self) { index in
                         Button {
                             open = false
                             presses.pick(state.choices[index])
                         } label: {
                             RecordTextView(state.choices[index].shown, role: .pairValue)
-                                .padding(.vertical, 8)
-                                .padding(.horizontal, 12)
+                                .padding(.vertical, Space.related)
+                                .padding(.horizontal, Space.blocks)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.press(.row))
                     }
                 }
-                .padding(8)
+                .padding(Space.related)
                 .frame(width: 264, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
                 .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
@@ -327,7 +327,7 @@ private struct ModelTestComparisonView: View {
                     ListRow(
                         title: { SettingsShown(row.measure, role: .itemTitle) },
                         detail: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: Space.inControl) {
                                 Phrase(ModelTestWords.inUse, .itemDetail)
                                 figure(row.inUse, role: .itemDetail)
                             }
@@ -347,7 +347,7 @@ private struct ModelTestComparisonView: View {
     /// A figure and its unit, or "Not run yet" with none.
     @ViewBuilder private func figure(_ figure: ModelTestFigure, role: TextRole) -> some View {
         if let number = figure.number {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.inControl) {
                 Phrase(number, role)
                 RecordTextView(figure.unit, role: role)
             }
@@ -365,7 +365,7 @@ private struct ModelTestRun: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if state.run.drawn, let picked = state.picked {
                 ActButton(
                     ModelTestWords.run, kind: .ink, state: state.act.button

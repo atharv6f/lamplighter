@@ -59,7 +59,7 @@ struct ShellSideMenu: View {
         if state.chatsRead == .failed {
             SideNote(ReadWords.couldNotRead)
             TextLink(ReadWords.tryAgain, action: readChatsAgain)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Space.blocks)
         } else if folders.isEmpty && chats.isEmpty && state.chatsRead == .held {
             SideNote(ShellWords.noChatsYet)
         } else if chats.isEmpty && state.chatsRead == .loading {
@@ -81,7 +81,7 @@ struct ShellSideMenu: View {
             }
             // An open folder with no chats says so as the empty menu does.
             if folder.isOpen, folder.chats.isEmpty, state.showsChats, state.chatsRead == .held {
-                SideNote(ShellWords.noChatsYet).padding(.leading, 16)
+                SideNote(ShellWords.noChatsYet).padding(.leading, Space.inCard)
             }
         }
         if !folders.isEmpty {

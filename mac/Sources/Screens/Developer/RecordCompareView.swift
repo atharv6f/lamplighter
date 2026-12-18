@@ -45,7 +45,7 @@ struct RecordComparePage: View {
                     found: found.map { loader.state(Calls.recordFirstFailure, $0) } ?? .notAsked,
                     store: context.source.store, now: context.now(), zone: context.zone)
             }) { state in
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     runPicker(state.choices, picked: state.first) { first = $0 }
                     Phrase(RecordCompareWords.against, .note)
                     runPicker(state.choices, picked: state.second) { second = $0 }
@@ -149,7 +149,7 @@ private struct RecordCompareDifferenceView: View {
     let difference: RecordCompareDifference
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             Phrase(difference.firstStep, .itemTitle)
             if let line = difference.line {
                 MarkedTextView(line, role: .pairValue, outsideLabel: ShellWords.fromOutside)
@@ -171,8 +171,8 @@ private struct RecordComparePartView: View {
     let part: RecordCompareConfigPart
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(spacing: Space.related) {
                 RecordTextView(part.surface, role: .note)
                 RecordTextView(part.target, role: .itemTitle)
                 Spacer(minLength: 16)

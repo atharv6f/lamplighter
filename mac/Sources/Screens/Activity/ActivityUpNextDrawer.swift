@@ -22,7 +22,7 @@ struct ActivityUpNextDrawer: View {
         Drawer(closeWords: ActivityWords.closeDrawer, close: close) {
             RecordTextView(state.title, role: .activityDrawerTitle)
         } content: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Outcome(.idle, state.due)
                 if case .read(let facts) = state.job {
                     Phrase(facts.about, .note)
@@ -32,14 +32,14 @@ struct ActivityUpNextDrawer: View {
             case .loading:
                 EmptyView()
             case .failed:
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(ReadWords.couldNotRead, .note)
                     TextLink(ReadWords.tryAgain) {
                         Task { await loader.tryAgain(Calls.jobGet, params) }
                     }
                 }
             case .read(let facts):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     NameValue(ActivityWords.modeName, nameWidth: 112) {
                         ActivityShownValue(value: facts.mode, role: .pairValue)
                     }
@@ -96,8 +96,8 @@ private struct ActivityUpNextActs: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            FlowRow(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            FlowRow(spacing: Space.blocks) {
                 ForEach(facts.acts, id: \.self) { act in
                     ActButton(
                         words(act), kind: act == .runNow ? .ink : .line,

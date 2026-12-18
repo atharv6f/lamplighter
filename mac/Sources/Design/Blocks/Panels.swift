@@ -27,7 +27,7 @@ public struct SidePanel<Content: View>: View {
 
     /// The title row, then the parts, which scroll when they are long.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: Space.cards) {
             HStack(spacing: 0) {
                 Text(verbatim: title.text)
                     .textStyle(.title)
@@ -37,13 +37,13 @@ public struct SidePanel<Content: View>: View {
                 IconButton(.close, closeWords, action: close)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) { content }
+                VStack(alignment: .leading, spacing: Space.cards) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.top, 20)
-        .padding(.horizontal, 26)
-        .padding(.bottom, 26)
+        .padding(.top, Space.inCard)
+        .padding(.horizontal, Space.cards)
+        .padding(.bottom, Space.cards)
         .frame(width: 400)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Palette.bg)
@@ -79,7 +79,7 @@ public struct Drawer<Title: View, Content: View>: View {
     /// The title row, then the parts, on a card whose shadow falls left over
     /// the page. It takes the keyboard when it opens, so Escape closes it.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Space.cards) {
             HStack(spacing: 0) {
                 title
                     .textStyle(.title)
@@ -89,13 +89,13 @@ public struct Drawer<Title: View, Content: View>: View {
                 IconButton(.close, closeWords, action: close)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) { content }
+                VStack(alignment: .leading, spacing: Space.cards) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.top, 22)
-        .padding(.horizontal, 26)
-        .padding(.bottom, 26)
+        .padding(.top, Space.cards)
+        .padding(.horizontal, Space.cards)
+        .padding(.bottom, Space.cards)
         .frame(width: 420)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Palette.bg.dropShadow(.drawer))

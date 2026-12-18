@@ -39,7 +39,7 @@ public struct IconButton: View {
         return Button(action: action) {
             IconView(icon, size: size == .regular ? .size16 : .size15)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
-                .padding(size == .regular ? 6 : 4)
+                .padding(size == .regular ? Space.related : Space.inControl)
                 .contentShape(shape)
         }
         .buttonStyle(.press(.mark(radius: Radius.small)))

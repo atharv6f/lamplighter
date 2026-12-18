@@ -76,7 +76,7 @@ public struct PlacePage<
     public var body: some View {
         HStack(alignment: .top, spacing: 0) {
             PageColumn(width: width) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Space.inCard) {
                     back
                     titleRow
                     lead
@@ -92,12 +92,12 @@ public struct PlacePage<
     /// fit on one line, as the canvas's wrapping row does.
     private var titleRow: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
+            HStack(spacing: Space.inCard) {
                 heading
                 Spacer(minLength: 0)
                 action
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 heading
                 action
             }
@@ -157,12 +157,12 @@ private struct PageColumn<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 44) { content }
+            VStack(alignment: .leading, spacing: Space.page) { content }
                 .frame(maxWidth: width.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 72)
-                .padding(.horizontal, 32)
-                .padding(.bottom, 88)
+                .padding(.top, Space.page + Space.cards)
+                .padding(.horizontal, Space.parts)
+                .padding(.bottom, Space.page + Space.parts)
         }
     }
 }
@@ -231,7 +231,7 @@ public struct ChatPage<
     }
 
     private var head: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.inCard) {
             title
                 .textStyle(.body.semibold)
                 .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
@@ -244,10 +244,10 @@ public struct ChatPage<
             controls
         }
         .frame(minHeight: 30)
-        .padding(.top, 14)
-        .padding(.leading, 28)
-        .padding(.trailing, 22)
-        .padding(.bottom, 8)
+        .padding(.top, Space.inCard)
+        .padding(.leading, Space.parts)
+        .padding(.trailing, Space.cards)
+        .padding(.bottom, Space.related)
     }
 
     /// The talk scrolls, and opens at its newest part, at the foot. Its rows
@@ -256,27 +256,27 @@ public struct ChatPage<
     /// and laid the page out again on every turn of the main loop.
     private var talkColumn: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) { talk }
+            VStack(alignment: .leading, spacing: Space.parts) { talk }
                 .scrollTargetLayout()
                 .frame(maxWidth: PageWidth.regular.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 22)
-                .padding(.horizontal, 28)
+                .padding(.top, Space.cards)
+                .padding(.horizontal, Space.parts)
         }
         .defaultScrollAnchor(.bottom)
         .modifier(ScrolledTo(position: position))
     }
 
     private var composerColumn: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             above
             composer
         }
         .frame(maxWidth: PageWidth.regular.rawValue)
         .frame(maxWidth: .infinity)
-        .padding(.top, 28)
-        .padding(.horizontal, 28)
-        .padding(.bottom, 26)
+        .padding(.top, Space.parts)
+        .padding(.horizontal, Space.parts)
+        .padding(.bottom, Space.cards)
     }
 }
 
@@ -317,11 +317,11 @@ public struct HomeCentre<Banner: View, Content: View>: View {
             banner
             GeometryReader { room in
                 ScrollView {
-                    VStack(spacing: 34) { content }
+                    VStack(spacing: Space.parts) { content }
                         .frame(maxWidth: PageWidth.regular.rawValue)
-                        .padding(.bottom, 80)
-                        .padding(.vertical, 40)
-                        .padding(.horizontal, 28)
+                        .padding(.bottom, Space.page + Space.parts)
+                        .padding(.vertical, Space.parts)
+                        .padding(.horizontal, Space.parts)
                         .frame(maxWidth: .infinity, minHeight: room.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -348,13 +348,13 @@ public struct Greeting<Lines: View>: View {
     /// All three centred. The lamp is hidden from VoiceOver, since a line
     /// under the greeting says the state.
     public var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Space.inCard) {
             Dot(lamp, size: .size12).accessibilityHidden(true)
             Text(verbatim: words.text)
                 .textStyle(.greeting)
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 6) { lines }
+            VStack(spacing: Space.related) { lines }
         }
         .multilineTextAlignment(.center)
     }

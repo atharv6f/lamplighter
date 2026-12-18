@@ -89,9 +89,9 @@ struct JobScreen: View {
             back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
             action: { head(facts) }
         ) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 MarkedTextView(facts.brief, role: .jobsBrief, outsideLabel: JobsWords.fromOutside)
-                FlowRow(spacing: 14) {
+                FlowRow(spacing: Space.inCard) {
                     JobsLineView(facts.when, role: .itemDetail)
                     JobsLineView(facts.mode, role: .itemDetail)
                     if let running = controls.runningNow {
@@ -124,7 +124,7 @@ struct JobScreen: View {
     /// The head's right side: whether it is on, its switch, and Edit when
     /// the service offers editing.
     private func head(_ facts: JobFacts) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.blocks) {
             Phrase(facts.onWords, .note)
                 .accessibilityHidden(true)
             Toggle(isOn: switchBinding(facts)) {
@@ -234,7 +234,7 @@ private struct JobRunRowView: View {
     let row: JobRunRow
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             When(row.when, width: 96)
             Group {
                 switch row.text {

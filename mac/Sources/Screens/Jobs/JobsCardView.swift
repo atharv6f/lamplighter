@@ -17,7 +17,7 @@ struct JobsCardView: View {
     let showAll: (JobsCardText) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             ExactBox {
                 JobsCardLineRows(lines: lines)
                 if lines.contains(where: \.isCutBrief) {

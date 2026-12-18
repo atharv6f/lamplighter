@@ -81,7 +81,7 @@ private struct JobFormView: View {
                 }
             }
             JobFormDraftingView(stage: flow.stage)
-            FlowRow(spacing: 10) {
+            FlowRow(spacing: Space.blocks) {
                 JobFormDraftButton(flow: flow, words: JobFormWords.draftItsCheck)
                 Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
                     .buttonStyle(.canvas(.line))
@@ -180,14 +180,14 @@ struct JobFormDraftingView: View {
     var body: some View {
         switch stage {
         case .drafting(let work):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.work, JobFormWords.drafting)
                 if let line = work.line {
                     MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
                 }
             }
         case .draftFailed(let failure):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.fail, JobFormWords.draftFailed)
                 if let failure {
                     MarkedTextView(
@@ -206,7 +206,7 @@ private struct JobFormScheduleControl: View {
     @Binding var schedule: JobsFormSchedule
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.blocks) {
             JobFormPickButton(label: Text(JobsLineView.drawn(jobsFormWhen(scheduleShown)))) {
                 close in
                 ForEach(Array(jobsDayChoices.enumerated()), id: \.offset) { _, choice in

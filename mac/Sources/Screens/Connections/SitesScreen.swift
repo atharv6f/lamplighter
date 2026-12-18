@@ -28,7 +28,7 @@ struct SitesScreen: View {
             BackLink(ConnectionsWords.title) { context.navigation.back() }
         } action: {
             // Drawn off, with why beside it: no call adds a site.
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 Phrase(ConnectionsWords.notFromTheAppYet, .note)
                 Button {
                 } label: {
@@ -72,7 +72,7 @@ private struct SiteRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             SettingsRow {
                 RecordTextView(RecordText(row.host), role: .itemTitle)
             } detail: {

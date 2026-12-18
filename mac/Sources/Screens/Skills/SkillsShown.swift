@@ -27,7 +27,7 @@ struct SkillsReadFailed: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
             TextLink(ReadWords.tryAgain, action: tryAgain)
         }
@@ -91,7 +91,7 @@ struct SkillsOutcome: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             Dot(dot)
             ShownValueView(value, role: .result)
         }

@@ -110,7 +110,7 @@ struct SkillPage: View {
                         words: saved, name: name, to: skill.goBackTo, goBack: goBack,
                         zone: context.zone)
                 }
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Space.blocks) {
                     CodeBox {
                         ForEach(Array(skill.lines.enumerated()), id: \.offset) { _, line in
                             SkillsChangeLine(line: line)
@@ -169,7 +169,7 @@ private struct SkillSavedNotice: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Notice(words) {
                 if let to {
                     ActButton(
@@ -199,14 +199,14 @@ private struct SkillChatBox: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Composer(
                 SkillsWords.message, prompt: SkillsWords.usePrompt, text: $start.draft,
                 onReturn: send,
                 controls: {
                     RecordTextView(RecordText(start.skill.rawValue), role: .said)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, Space.blocks)
+                        .padding(.vertical, Space.inControl)
                         .overlay(Capsule().strokeBorder(Palette.line))
                 },
                 send: {

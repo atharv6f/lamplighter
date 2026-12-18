@@ -28,10 +28,10 @@ public struct NeedsYouLine: View {
     /// The dot, then the sentence, wrapping between words. VoiceOver hears
     /// the sentence as one, and offers each place as an action of its own.
     public var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Space.blocks) {
             // The dot sits in the middle of the first line, which is 24
             // points high.
-            Dot(.needs).padding(.top, 8).accessibilityHidden(true)
+            Dot(.needs).padding(.top, Space.related).accessibilityHidden(true)
             FlowRow(spacing: 0, lineSpacing: 0) {
                 ForEach(Array(Self.pieces(of: parts).enumerated()), id: \.offset) { _, piece in
                     pieceView(piece).padding(.trailing, piece.spaceAfter ? wordSpace : 0)

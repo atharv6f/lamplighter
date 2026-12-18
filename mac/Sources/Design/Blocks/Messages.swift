@@ -23,8 +23,8 @@ public struct OwnerMessage<Content: View>: View {
             content
                 .textStyle(.reading)
                 .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
-                .padding(.vertical, 11)
-                .padding(.horizontal, 18)
+                .padding(.vertical, Space.blocks)
+                .padding(.horizontal, Space.inCard)
                 .background(
                     RoundedRectangle(cornerRadius: Radius.large)
                         .fill(ground == .night ? Palette.night2 : Palette.fill)
@@ -70,7 +70,7 @@ public struct Reply<Content: View>: View {
 
     /// The paragraphs.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) { content }
+        VStack(alignment: .leading, spacing: Space.blocks) { content }
             .textStyle(.reading)
             .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,8 +99,8 @@ public struct ProofLine<Rest: View>: View {
 
     /// The line, wrapping when it does not fit.
     public var body: some View {
-        FlowRow(spacing: 18) {
-            HStack(spacing: 8) {
+        FlowRow(spacing: Space.inCard) {
+            HStack(spacing: Space.related) {
                 Dot(shownKind)
                 Text(verbatim: words.text)
                     .textStyle(.small)

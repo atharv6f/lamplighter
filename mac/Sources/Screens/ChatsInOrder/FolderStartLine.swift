@@ -25,7 +25,7 @@ struct FolderStartLine: View {
         if let start, let id = window.newChatIn,
             let folder = context.source.store.folders[id]
         {
-            FlowRow(spacing: 6) {
+            FlowRow(spacing: Space.related) {
                 Phrase(ChatsInOrderWords.newChatGoesIn, .lead)
                 RecordTextView(RecordText(folder.name), role: .lead)
                 TextLink(ChatsInOrderWords.startOutsideFolder) {

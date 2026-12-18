@@ -34,17 +34,17 @@ public struct NamingField: View {
     /// The icon and the field, then the hint.
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 IconView(icon, size: .size16).foregroundStyle(Palette.ink)
                 field
             }
-            .padding(.vertical, 4)
-            .padding(.leading, 12)
-            .padding(.trailing, 8)
+            .padding(.vertical, Space.inControl)
+            .padding(.leading, Space.blocks)
+            .padding(.trailing, Space.related)
             Phrase(hint, .namingHint)
-                .padding(.leading, 40)
-                .padding(.trailing, 12)
-                .padding(.bottom, 6)
+                .padding(.leading, Space.parts)
+                .padding(.trailing, Space.blocks)
+                .padding(.bottom, Space.related)
         }
         .onAppear { typing = true }
     }
@@ -60,8 +60,8 @@ public struct NamingField: View {
             // a picture is drawn; at the top, the words sit still either way.
             .frame(height: 20, alignment: .top)
             .foregroundStyle(Palette.ink)
-            .padding(.vertical, 4)
-            .padding(.horizontal, 8)
+            .padding(.vertical, Space.inControl)
+            .padding(.horizontal, Space.related)
             .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.bg))
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.small).strokeBorder(

@@ -11,7 +11,7 @@ public struct FlowRow: Layout {
     let lineSpacing: CGFloat
 
     /// A row with `spacing` between parts and `lineSpacing` between lines.
-    public init(spacing: CGFloat, lineSpacing: CGFloat = 8) {
+    public init(spacing: CGFloat, lineSpacing: CGFloat = Space.related) {
         self.spacing = spacing
         self.lineSpacing = lineSpacing
     }

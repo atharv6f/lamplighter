@@ -35,7 +35,7 @@ struct FormattedReply: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 view(of: block)
             }
@@ -58,13 +58,13 @@ struct FormattedReply: View {
             // The selectable text gives SwiftUI no baseline, and sets its
             // first line lower than a plain text does. So the marker is a
             // selectable text too, and the two tops align their first lines.
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: Space.related) {
                 words([[Span(.shown(Self.words(of: marker)))]], roles.body).fixedSize()
                 words([line], roles.body)
             }
-            .padding(.leading, CGFloat(level - 1) * 22)
+            .padding(.leading, CGFloat(level - 1) * Space.cards)
         case .quote(let lines):
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Space.blocks) {
                 Rectangle().fill(lineColour).frame(width: 2)
                 words(lines, roles.quote)
             }
@@ -98,7 +98,7 @@ private struct ReplyTable: View {
     let role: TextRole
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+        Grid(alignment: .leading, horizontalSpacing: Space.inCard, verticalSpacing: Space.related) {
             ForEach(Array(rows.enumerated()), id: \.offset) { number, cells in
                 GridRow {
                     ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in

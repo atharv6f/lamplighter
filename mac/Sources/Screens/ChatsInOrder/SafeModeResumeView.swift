@@ -62,7 +62,7 @@ struct SafeModeResumeView: View {
         let sending = resume.control?.state.isAtAnEnd == false
         // "Stay in safe mode" stands at the card's right edge, as the canvas
         // draws it; the card is wide enough for the three on one line.
-        return HStack(spacing: 10) {
+        return HStack(spacing: Space.blocks) {
             if resume.control != nil {
                 ActButton(
                     ChatsInOrderWords.runThem, kind: .ink,
@@ -96,15 +96,15 @@ private struct SafeModeResumeCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) { content }
-            .padding(.vertical, 26)
-            .padding(.horizontal, 28)
+        VStack(alignment: .leading, spacing: Space.inCard) { content }
+            .padding(.vertical, Space.cards)
+            .padding(.horizontal, Space.parts)
             .frame(maxWidth: 640, alignment: .leading)
             .background(Palette.bg, in: RoundedRectangle(cornerRadius: Radius.card))
             .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(Palette.line))
             .dropShadow(.card)
-            .padding(.vertical, 60)
-            .padding(.horizontal, 28)
+            .padding(.vertical, Space.page)
+            .padding(.horizontal, Space.parts)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -114,11 +114,11 @@ private struct SafeModeResumeRowView: View {
     let row: SafeModeResumeRow
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             // The canvas's column fits "13:42"; the app names the zone
             // after the time when it is not the Mac's, as "13:42 UTC".
             When(row.time, width: 72)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 switch row.chat {
                 case .chat(let name): ChatsInOrderChatName(name: name, role: .itemTitle)
                 case .fromPhone: Phrase(ChatsInOrderWords.fromYourPhone, .itemTitle)

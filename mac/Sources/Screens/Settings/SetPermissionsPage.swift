@@ -213,7 +213,7 @@ private struct SetPermissionsRuleRow: View {
         SettingsRow(
             title: { what },
             control: {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     if change.sends, !busy, let current = decision {
                         SettingsPicker(
                             shown: rule.decision,
@@ -241,12 +241,12 @@ private struct SetPermissionsRuleRow: View {
     @ViewBuilder private var what: some View {
         switch rule.shown {
         case .command(let words):
-            HStack(spacing: 4) {
+            HStack(spacing: Space.inControl) {
                 Phrase(SettingsRuleWords.runCommand, .itemTitle)
                 RecordTextView(words, role: .itemTitle)
             }
         case .tool(let name):
-            HStack(spacing: 4) {
+            HStack(spacing: Space.inControl) {
                 Phrase(SettingsRuleWords.useTool, .itemTitle)
                 RecordTextView(name, role: .itemTitle)
             }
@@ -278,8 +278,8 @@ private struct SetPermissionsRuleFormView: View {
     let tryIt: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 Phrase(SetPermissionsWords.isFor, .detailName)
                 SettingsPicker(
                     shown: .words(SettingsRuleWords.formKind[form.kind] ?? ""),
@@ -304,7 +304,7 @@ private struct SetPermissionsRuleFormView: View {
                 }
             }
             .zIndex(2)
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 Phrase(SetPermissionsWords.decides, .detailName)
                 SettingsPicker(
                     shown: SettingsRuleWords.decision.shown(form.decision),
@@ -319,7 +319,10 @@ private struct SetPermissionsRuleFormView: View {
             }
             .zIndex(1)
         }
-        .padding(EdgeInsets(top: 12, leading: 18, bottom: 14, trailing: 18))
+        .padding(
+            EdgeInsets(
+                top: Space.blocks, leading: Space.inCard, bottom: Space.inCard,
+                trailing: Space.inCard))
     }
 }
 
@@ -350,13 +353,13 @@ private struct SetPermissionsInstructionsGroup: View {
             SettingsRow(
                 title: { Phrase(SetPermissionsWords.standing, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: Space.related) {
                         Phrase(SetPermissionsWords.standingDetail, .itemDetail)
                         if editing {
                             TextEditor(text: $typed)
                                 .textStyle(.body)
                                 .frame(minHeight: 96)
-                                .padding(6)
+                                .padding(Space.related)
                                 .background(
                                     RoundedRectangle(cornerRadius: Radius.control)
                                         .strokeBorder(Palette.line2))

@@ -154,7 +154,7 @@ private struct MinutesChoice: View {
     @Binding var minutes: Int
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.related) {
             ForEach(Array(Set(RepoForm.minuteChoices + [minutes])).sorted(), id: \.self) { choice in
                 Button {
                     minutes = choice
@@ -176,8 +176,8 @@ private struct RepoFormFoot: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 if case .failed = list {
                     MemoryReadFailed {
                         Task {

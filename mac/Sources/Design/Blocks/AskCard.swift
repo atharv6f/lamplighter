@@ -31,8 +31,8 @@ public struct AskCard<Title: View, Exact: View, Why: View, Actions: View, Foot: 
 
     /// The card.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            HStack(spacing: Space.blocks) {
                 Dot(.needs, size: .size9)
                 title.role(.askTitle)
             }
@@ -41,12 +41,12 @@ public struct AskCard<Title: View, Exact: View, Why: View, Actions: View, Foot: 
             actions
             if Foot.self != EmptyView.self {
                 foot
-                    .padding(.top, 14)
+                    .padding(.top, Space.inCard)
                     .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
             }
         }
-        .padding(.vertical, 22)
-        .padding(.horizontal, 24)
+        .padding(.vertical, Space.cards)
+        .padding(.horizontal, Space.cards)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
         .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
@@ -73,7 +73,7 @@ public struct AskFoot<Rule: View>: View {
 
     /// The rule, then the underlined control.
     public var body: some View {
-        FlowRow(spacing: 16) {
+        FlowRow(spacing: Space.inCard) {
             rule.role(.askRule)
             Button(action: notExpected) {
                 Text(verbatim: control.text)
@@ -101,7 +101,7 @@ public struct AskedLine<Title: View, How: View>: View {
 
     /// A quiet dot, the action, then how it ended.
     public var body: some View {
-        FlowRow(spacing: 10) {
+        FlowRow(spacing: Space.blocks) {
             Dot(.idle, size: .size7)
             title
                 .textStyle(.body.semibold)

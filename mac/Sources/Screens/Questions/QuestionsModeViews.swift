@@ -82,26 +82,26 @@ struct QuestionsModeList: View {
                     .textStyle(.small)
                     .foregroundStyle(Palette.amberInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
+                    .padding(.vertical, Space.blocks)
+                    .padding(.horizontal, Space.blocks)
                     .background(
                         RoundedRectangle(cornerRadius: Radius.control).fill(Palette.amberBg)
                     )
-                    .padding(.top, 4)
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 2)
+                    .padding(.top, Space.inControl)
+                    .padding(.horizontal, Space.inControl)
+                    .padding(.bottom, Space.inControl)
             }
             MenuRule()
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Space.blocks) {
                 Phrase(QuestionsModeWords.rule, .groupNote)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let openPermissions {
                     TextLink(QuestionsModeWords.permissions, action: openPermissions)
                 }
             }
-            .padding(.top, 4)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.top, Space.inControl)
+            .padding(.horizontal, Space.blocks)
+            .padding(.bottom, Space.related)
         }
     }
 }
@@ -114,7 +114,7 @@ private struct QuestionsModeRow: View {
 
     var body: some View {
         Button(action: pick) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: Space.blocks) {
                 // The tick's column keeps its width on every row, so the
                 // names stand in one line, as the canvas draws them.
                 IconView(.check, size: .size14)
@@ -122,8 +122,8 @@ private struct QuestionsModeRow: View {
                     .opacity(entry.isInUse ? 1 : 0)
                     .accessibilityHidden(true)
                     .frame(width: 16, alignment: .leading)
-                    .padding(.top, 4)
-                VStack(alignment: .leading, spacing: 1) {
+                    .padding(.top, Space.inControl)
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     Text(verbatim: entry.name.text)
                         .textStyle(.body.semibold)
                         .foregroundStyle(Palette.ink)
@@ -134,8 +134,8 @@ private struct QuestionsModeRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 9)
-            .padding(.horizontal, 12)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.blocks)
             .background(
                 RoundedRectangle(cornerRadius: Radius.control)
                     .fill(entry.isInUse ? Palette.fill : Color.clear)

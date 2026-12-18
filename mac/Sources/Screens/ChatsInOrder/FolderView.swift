@@ -50,7 +50,7 @@ struct FolderView: View {
             } lead: {
                 Phrase(ChatsInOrderWords.folderLead, .lead)
             } content: {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Space.inCard) {
                     if let remove = edits.remove {
                         FolderRemoveAfter(edits: edits, control: remove, zone: context.zone)
                     }
@@ -92,7 +92,7 @@ struct FolderView: View {
     /// chat". The reader takes no act, so it has neither.
     @ViewBuilder private func actions(_ page: FolderState) -> some View {
         if edits.rename != nil {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 IconButton(.dots, ChatsInOrderWords.moreAboutFolder) { menuOpen.toggle() }
                     .anchorPreference(key: FolderMenuPlace.self, value: .bounds) { $0 }
                 Button {
@@ -188,7 +188,7 @@ private struct FolderChatRow: View {
             } detail: {
                 Phrase(chat.line, .itemDetail)
             } trailing: {
-                HStack(spacing: 16) {
+                HStack(spacing: Space.inCard) {
                     if chat.asking { Outcome(.needs, ChatsInOrderWords.needsYou) }
                     Chevron()
                 }
@@ -214,7 +214,7 @@ private struct FolderMenuEntry: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Text(verbatim: words.text)
                     .textStyle(.body)
                     .foregroundStyle(Palette.ink)
@@ -224,8 +224,8 @@ private struct FolderMenuEntry: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.blocks)
             .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))

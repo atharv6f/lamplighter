@@ -64,7 +64,7 @@ struct CandidatePage: View {
             },
             lead: {
                 if case .shown(let page) = state.candidate {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Space.related) {
                         Phrase(page.proposed, .lead)
                         MarkedTextView(
                             page.reason, role: .lead, outsideLabel: ShellWords.fromOutside)
@@ -174,9 +174,9 @@ private struct CandidateWaitBand: View {
     let press: () -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: Space.inCard) {
             Dot(.needs, size: .size9)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(wait.when, .itemTitle)
                 Phrase(wait.why, .itemDetail)
             }
@@ -186,8 +186,8 @@ private struct CandidateWaitBand: View {
             }
             .disabled(withdraw == nil)
         }
-        .padding(.vertical, 18)
-        .padding(.horizontal, 22)
+        .padding(.vertical, Space.inCard)
+        .padding(.horizontal, Space.cards)
         .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.amberBg))
     }
 }
@@ -198,7 +198,7 @@ private struct CandidateChange: View {
     let page: CandidateShown
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             HStack(spacing: 0) {
                 Phrase(page.changeLabel + ", ", .label)
                 RecordTextView(page.target, role: .label)
@@ -222,8 +222,8 @@ private struct CandidatePressRow: View {
 
     var body: some View {
         if page.presses != .none {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                HStack(spacing: Space.blocks) {
                     first
                     ActButton(
                         SkillsWords.withdraw, kind: .line, state: skillsButtonState(acts.withdraw)

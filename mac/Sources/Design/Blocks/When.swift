@@ -26,7 +26,7 @@ public struct When: View {
             // date runs into the gap after it, as the canvas's does, rather
             // than losing its end.
             .fixedSize()
-            .padding(.top, 2)
+            .padding(.top, Space.inControl)
             .frame(width: width, alignment: .leading)
     }
 }

@@ -87,7 +87,7 @@ private struct SearchField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.blocks) {
             IconView(.search, size: .size17).foregroundStyle(Palette.ink3)
             TextField(text: $text, prompt: Text(verbatim: ChatsInOrderWords.searchPrompt.text)) {
                 Text(verbatim: ChatsInOrderWords.searchField.text)
@@ -97,8 +97,8 @@ private struct SearchField: View {
             .foregroundStyle(Palette.ink)
             .focused($focused)
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 18)
+        .padding(.vertical, Space.blocks)
+        .padding(.horizontal, Space.inCard)
         .frame(minHeight: 52)
         .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
@@ -121,7 +121,7 @@ private struct SearchFoundView: View {
         case .nothingAsked: EmptyView()
         case .searching: Phrase(ChatsInOrderWords.searching, .note)
         case .failed:
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
                 TextLink(ReadWords.tryAgain, action: tryAgain)
             }
@@ -158,7 +158,7 @@ private struct SearchHitView: View {
                         .role(.itemDetail)
                 }
             } trailing: {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.related) {
                     if hit.isPrivate {
                         IconView(.lock, size: .size13)
                             .foregroundStyle(Palette.ink3)

@@ -110,7 +110,7 @@ private struct ChatDeletePanel: View {
             LabelledPart(ChatsInOrderWords.whatStays) {
                 Phrase(ChatsInOrderWords.whatStaysLine, .panelText)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 Button(ChatsInOrderWords.exportThenDelete.text) {
                     Task { await delete.delete() }
                 }

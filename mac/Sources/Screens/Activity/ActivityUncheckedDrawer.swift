@@ -31,14 +31,14 @@ struct ActivityUncheckedDrawer: View {
             case .loading:
                 EmptyView()
             case .failed:
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(ReadWords.couldNotRead, .note)
                     TextLink(ReadWords.tryAgain) {
                         Task { await loader.tryAgain(Calls.runGet, params) }
                     }
                 }
             case .read(let facts):
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     Outcome(activityDot(facts.mark), facts.check)
                     if let detail = facts.detail {
                         MarkedTextView(detail, role: .note, outsideLabel: ShellWords.fromOutside)
@@ -85,9 +85,9 @@ private struct ActivityUncheckedActs: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 12) {
-                FlowRow(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                FlowRow(spacing: Space.blocks) {
                     ForEach(facts.acts, id: \.self) { act in
                         let press: ActivityUncheckedPress = act == .markSeen ? .markSeen : .runAgain
                         ActButton(
@@ -98,7 +98,7 @@ private struct ActivityUncheckedActs: View {
                     }
                 }
                 if facts.labels {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Space.related) {
                         Phrase(ActivityWords.wasItRight, .askedTitle)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         ActButton(

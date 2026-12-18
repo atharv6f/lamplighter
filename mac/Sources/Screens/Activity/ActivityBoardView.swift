@@ -23,12 +23,12 @@ struct ActivityBoardView: View {
         case .loading:
             EmptyView()
         case .failed:
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
                 TextLink(ReadWords.tryAgain, action: tryAgain)
             }
         case .columns(let columns):
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Space.blocks) {
                 ForEach(columns, id: \.kind) { column in
                     ActivityColumnView(
                         column: column, opened: opened, context: context, open: open)
@@ -46,7 +46,7 @@ private struct ActivityColumnView: View {
     let open: @MainActor (ActivityBoardCard) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             head
             ForEach(column.cards) { card in
                 ActivityCardView(
@@ -63,13 +63,13 @@ private struct ActivityColumnView: View {
                 }
                 .buttonStyle(.press(.link))
                 .accessibilityAddTraits(.isLink)
-                .padding(.top, 4)
-                .padding(.horizontal, 6)
+                .padding(.top, Space.inControl)
+                .padding(.horizontal, Space.related)
             }
         }
-        .padding(.top, 10)
-        .padding(.horizontal, 8)
-        .padding(.bottom, 12)
+        .padding(.top, Space.blocks)
+        .padding(.horizontal, Space.related)
+        .padding(.bottom, Space.blocks)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
         .accessibilityElement(children: .contain)
@@ -83,7 +83,7 @@ private struct ActivityColumnView: View {
     /// The name and the count, with the amber dot on the column that waits
     /// for the owner.
     private var head: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             if column.kind == .needsYou {
                 Dot(.needs, size: .size8).accessibilityHidden(true)
             }
@@ -95,9 +95,9 @@ private struct ActivityColumnView: View {
                 .textStyle(.body)
                 .foregroundStyle(Palette.ink3)
         }
-        .padding(.top, 2)
-        .padding(.horizontal, 6)
-        .padding(.bottom, 4)
+        .padding(.top, Space.inControl)
+        .padding(.horizontal, Space.related)
+        .padding(.bottom, Space.inControl)
     }
 
     /// The page behind the column, opened from its foot.
@@ -134,28 +134,28 @@ private struct ActivityCardView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.card)
-        let face = VStack(alignment: .leading, spacing: 6) {
+        let face = VStack(alignment: .leading, spacing: Space.related) {
             ActivityNameView(name: card.title, role: .boardCardTitle)
             line
             if let flag = card.flag {
                 Text(verbatim: flag.text)
                     .textStyle(.small.semibold)
                     .foregroundStyle(Palette.amberInk)
-                    .padding(.vertical, 1)
-                    .padding(.horizontal, 8)
+                    .padding(.vertical, Space.inControl)
+                    .padding(.horizontal, Space.related)
                     .background(Capsule().fill(Palette.amberBg))
             }
             if let stops = card.stops, let acts = context.acts {
                 ActivityStopFoot(foot: card.foot, stops: stops, acts: acts)
-                    .padding(.top, 2)
+                    .padding(.top, Space.inControl)
             } else {
                 ActivityFootView(foot: card.foot)
-                    .padding(.top, 2)
+                    .padding(.top, Space.inControl)
             }
         }
-        .padding(.top, 12)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 11)
+        .padding(.top, Space.blocks)
+        .padding(.horizontal, Space.inCard)
+        .padding(.bottom, Space.blocks)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { ActivityCardGround(shape: shape, picked: picked) }
         .overlay(shape.strokeBorder(picked ? Palette.ink3 : Palette.line))
@@ -173,10 +173,10 @@ private struct ActivityCardView: View {
     /// The line, after its dot when it has one. The dot sits on the line's
     /// first row.
     private var line: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: Space.related) {
             if let mark = card.mark {
                 Dot(activityDot(mark), size: .size7)
-                    .padding(.top, 7)
+                    .padding(.top, Space.related)
                     .accessibilityHidden(true)
             }
             ActivityLineView(line: card.line, role: .boardCardLine)
@@ -243,8 +243,8 @@ private struct ActivityStopFoot: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(spacing: Space.related) {
                 ActivityFootView(foot: foot)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 stopButton
@@ -322,7 +322,7 @@ struct ActivityLineView: View {
             } else {
                 // A value in mono cannot sit inside one text in a role, so
                 // the line is laid word by word and wraps between words.
-                FlowRow(spacing: 4, lineSpacing: 0) {
+                FlowRow(spacing: Space.inControl, lineSpacing: 0) {
                     ForEach(Array(activityLineParts(pieces).enumerated()), id: \.offset) {
                         _, part in
                         switch part {

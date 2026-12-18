@@ -18,7 +18,7 @@ struct WordsPage: View {
         ) {
             RowList {
                 ForEach(wordsPagePairs, id: \.term) { pair in
-                    HStack(alignment: .top, spacing: 24) {
+                    HStack(alignment: .top, spacing: Space.cards) {
                         Phrase(pair.everyday, .itemTitle).frame(width: 192, alignment: .leading)
                         Phrase(pair.term, .exact).frame(width: 112, alignment: .leading)
                         Phrase(pair.note, .note).frame(maxWidth: .infinity, alignment: .leading)

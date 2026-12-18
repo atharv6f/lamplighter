@@ -243,7 +243,7 @@ struct ChatNotRead: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Space.blocks) {
             Phrase(ReadWords.couldNotRead, .lead)
             TextLink(ReadWords.tryAgain, action: retry)
         }

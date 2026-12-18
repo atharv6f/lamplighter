@@ -73,7 +73,7 @@ struct JobsReadFailedView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(ReadWords.couldNotRead, .lead)
             if case .refused(let error) = failure {
                 MarkedTextView(error.message, role: .note, outsideLabel: JobsWords.fromTheService)

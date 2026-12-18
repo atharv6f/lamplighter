@@ -90,7 +90,7 @@ private struct ProtectionsLists: View {
         switch rate {
         case .notMeasured: Phrase(ProtectionsWords.notMeasured, .said)
         case .caught(let share, let on):
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .trailing, spacing: Space.inControl) {
                 Phrase(ProtectionsWords.caught(share), .said)
                 if let on { SettingsShown(on, role: .note) }
             }
@@ -144,7 +144,7 @@ private struct ProtectionsDrillRow: View {
             ListRow(
                 title: { Phrase(ProtectionsWords.drillEnded(result), .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
                         ForEach(result.lines.indices, id: \.self) { index in
                             MarkedTextView(
                                 result.lines[index], role: .itemDetail,
@@ -180,7 +180,7 @@ private struct ProtectionsLimitsGroup: View {
             ListRow(
                 title: { Phrase(ProtectionsWords.onlyYou, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Space.related) {
                         ForEach(listed.onlyYou, id: \.self) { Phrase($0, .itemDetail) }
                     }
                 })

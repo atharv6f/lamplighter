@@ -105,11 +105,11 @@ private struct PartsPointRow: View {
     let run: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             ListRow {
                 RecordTextView(point.name, role: .itemTitle)
             } detail: {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     MarkedTextView(point.line, role: .itemDetail, outsideLabel: PartsWords.service)
                     HStack(spacing: 0) {
                         Phrase(PartsWords.builtIn, .itemDetail)

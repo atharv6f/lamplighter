@@ -102,7 +102,7 @@ struct AskCardView: View {
                 RecordTextView(RecordText(argument.name, look: .mono), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
                 if argument.value.cut {
-                    FlowRow(spacing: 16) {
+                    FlowRow(spacing: Space.inCard) {
                         Phrase(QuestionWords.restNotShown, .note)
                         TextLink(QuestionWords.showAll) {
                             Task { await card.showWhole(argument: index) }
@@ -122,9 +122,9 @@ struct AskCardView: View {
 
     @ViewBuilder
     private func actions(_ controls: AnswerControls, words: AskWords) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if let waiting = question.answerWaiting {
-                FlowRow(spacing: 6) {
+                FlowRow(spacing: Space.related) {
                     Phrase(QuestionWords.answerWaits, .note)
                     ShownValueView(QuestionWords.answer.shown(waiting.answer), role: .note)
                     Phrase(clockTime(waiting.at.date, in: facts.zone), .note)
@@ -133,7 +133,7 @@ struct AskCardView: View {
                 if card.answerNotTaken {
                     Phrase(QuestionWords.answerNotTaken, .note)
                 }
-                FlowRow(spacing: 10) {
+                FlowRow(spacing: Space.blocks) {
                     if words.yesFirst {
                         yesButton(words.yes, control: controls.yes)
                         noButton(words.no, control: controls.no)

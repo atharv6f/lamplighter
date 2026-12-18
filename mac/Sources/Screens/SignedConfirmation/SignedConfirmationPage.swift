@@ -87,7 +87,7 @@ private struct KeyStepsView: View {
             ListRow(
                 title: { Phrase(SignedConfirmationWords.makeTitle, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
                         Phrase(SignedConfirmationWords.makeDetail, .itemDetail)
                         if let newKey = steps.newKey {
                             KeyName(name: newKey, role: .itemDetail)
@@ -98,7 +98,7 @@ private struct KeyStepsView: View {
             ListRow(
                 title: { Phrase(SignedConfirmationWords.registerTitle, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Space.blocks) {
                         Phrase(SignedConfirmationWords.registerDetail, .itemDetail)
                         if let command = steps.addCommand {
                             Phrase(SignedConfirmationWords.addHow, .itemDetail)
@@ -116,7 +116,7 @@ private struct KeyStepsView: View {
             KeyProblemLines(problem: problem, setUp: setUp)
         }
         if let emptying = steps.emptyAnchor {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(SignedConfirmationWords.anchorStranded, .note)
                 Phrase(SignedConfirmationWords.emptyHow, .note)
                 AnchorCommand(command: emptying.command)
@@ -191,7 +191,7 @@ private struct KeysInUseView: View {
                 ListRow(
                     title: { Phrase(SignedConfirmationWords.noticeTitle, .itemTitle) },
                     detail: {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: Space.inControl) {
                             MarkedTextView(
                                 notice.text, role: .itemDetail,
                                 outsideLabel: ShellWords.fromOutside)
@@ -226,7 +226,7 @@ private struct KeysInUseView: View {
                 })
         }
         if let removal = keys.removal {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(SignedConfirmationWords.removeHow, .note)
                 ForEach(keys.removeCommands, id: \.self) { command in
                     AnchorCommand(command: command)
@@ -319,7 +319,7 @@ private struct SetUpProblemLines: View {
     let setUp: KeySetUp?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             switch reason {
             case .cannotMakeKey:
                 Phrase(SignedConfirmationWords.cannotMakeKey, .note)
@@ -363,7 +363,7 @@ private struct KeysNotRead: View {
     var body: some View {
         let read: ReadState<InTheStore> = source.loader.state(Calls.keyList, KeyListParams())
         if case .failed = read {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
                 TextLink(ReadWords.tryAgain) {
                     Task { await source.loader.tryAgain(Calls.keyList, KeyListParams()) }
@@ -383,7 +383,7 @@ private struct AnchorCommand: View {
     @State private var copied = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.blocks) {
             Text(verbatim: command)
                 .role(.exact)
                 .textSelection(.enabled)

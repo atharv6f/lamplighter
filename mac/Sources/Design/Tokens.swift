@@ -1,8 +1,9 @@
-// The canvas's colours, radii and shadows, each named once. A view names one
-// of these and never writes a colour, a radius or a shadow of its own. The
-// colours keep the names the canvas's generator gives them. A radius is
-// named by what it rounds and a shadow by where the canvas puts it. The
-// quiet colours have a deeper value for the Mac's Increase Contrast.
+// The canvas's colours, radii, spaces and shadows, each named once. A view
+// names one of these and never writes a colour, a radius, a space or a
+// shadow of its own. The colours keep the names the canvas's generator gives
+// them. A radius and a space are named by what they do, and a shadow by where
+// the canvas puts it. The quiet colours have a deeper value for the Mac's
+// Increase Contrast.
 
 import AppKit
 import SwiftUI
@@ -133,6 +134,26 @@ public enum Radius {
     public static let card: CGFloat = 14
     /// A message the owner wrote, and the composer.
     public static let large: CGFloat = 20
+}
+
+/// The space between and inside things, in points: seven numbers, so the
+/// eye sees what belongs together. A space is named by the job it most often
+/// does, and a view picks the nearest job.
+public enum Space {
+    /// Inside a control, and between lines that belong together.
+    public static let inControl: CGFloat = 4
+    /// Between related things: an icon and its words, a row's parts.
+    public static let related: CGFloat = 8
+    /// Between the blocks of a reply, and between rows.
+    public static let blocks: CGFloat = 12
+    /// Inside a card or a field's box.
+    public static let inCard: CGFloat = 16
+    /// Between cards.
+    public static let cards: CGFloat = 24
+    /// Between the parts of a page.
+    public static let parts: CGFloat = 32
+    /// Between the biggest parts of a page, and round the page itself.
+    public static let page: CGFloat = 48
 }
 
 /// A shadow, in the canvas's own terms: its colour, its blur and how far it

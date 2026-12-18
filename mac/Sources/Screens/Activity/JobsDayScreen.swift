@@ -78,12 +78,12 @@ private struct JobsDayRows: View {
                 JobsDayRowView(row: row, toCome: false, context: context)
             }
             if state.showsNow {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Phrase(now, .dayNowTime).frame(width: 48, alignment: .leading)
                     Rectangle().fill(Palette.ink).frame(height: 1)
                     Phrase(ActivityWords.now, .dayNowWord)
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, Space.related)
             }
             ForEach(state.upcoming) { row in
                 JobsDayRowView(row: row, toCome: true, context: context)
@@ -100,7 +100,7 @@ private struct JobsDayRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.blocks) {
             When(row.at, width: 48)
             Group {
                 if let mark = row.mark {
@@ -117,6 +117,6 @@ private struct JobsDayRowView: View {
             ActivityLineView(line: row.line, role: row.strong ? .dayLineStrong : .dayLine)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, Space.related)
     }
 }

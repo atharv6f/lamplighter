@@ -34,7 +34,7 @@ struct ChatChangesPanel: View {
                 }
             case .shown(let rows):
                 let shown = showsAll ? rows : Array(rows.prefix(chatChangesShownFirst))
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Space.inCard) {
                     ForEach(Array(shown.enumerated()), id: \.element.effect) { index, row in
                         if index > 0 { Rectangle().fill(Palette.line).frame(height: 1) }
                         ChatChangeRowView(row: row, context: context)
@@ -44,7 +44,7 @@ struct ChatChangesPanel: View {
                     TextLink(ChatWords.showTheOther(rows.count - shown.count)) { showsAll = true }
                 }
             }
-            HStack(spacing: 18) {
+            HStack(spacing: Space.inCard) {
                 if context.opens(.undoPlan(session, run)) {
                     TextLink(ChatWords.undo) {
                         context.navigation.openChatPanel(.undoPlan(session, run))
@@ -70,7 +70,7 @@ private struct ChatChangeRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.related) {
             MarkedTextView(inRow: row.target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
             if let state = row.state {
                 switch state {
@@ -106,14 +106,14 @@ private struct ChatPathView: View {
     @State private var after: ChatContents = .notAsked
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            HStack(spacing: Space.related) {
                 Phrase(path.what, .stepAside)
                 if let name = path.path {
                     RecordTextView(name, role: .chatCodeName)
                 }
             }
-            HStack(spacing: 16) {
+            HStack(spacing: Space.inCard) {
                 if let blob = path.before, before == .notAsked {
                     TextLink(ChatWords.showBefore) {
                         before = .reading

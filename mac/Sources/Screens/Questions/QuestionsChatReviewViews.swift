@@ -31,7 +31,7 @@ struct QuestionsChatReviewStart: View {
         if case .message(let message) = item {
             // Marked text has no baseline for the dot to meet, and the
             // service writes this message as one line, so the two centre.
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: Space.blocks) {
                 Dot(.idle, size: .size7)
                 MarkedTextView(
                     message.text, role: TextRole.chatLine.on(ground),
@@ -53,7 +53,7 @@ struct QuestionsCopyNoteView: View {
         {
             Group {
                 if let note = note(for: session) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.inControl) {
                         Phrase(note.words, TextRole.note.on(ground))
                         RecordTextView(RecordText(note.repo), role: TextRole.note.on(ground))
                     }

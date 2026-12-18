@@ -43,7 +43,7 @@ struct QuestionsPushDrawn: View {
     let seeAll: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             ForEach(files.indices, id: \.self) { index in
                 QuestionsChangedFileRow(file: files[index])
             }
@@ -58,8 +58,8 @@ struct QuestionsPushDrawn: View {
         Rectangle()
             .fill(Palette.line2)
             .frame(height: 1)
-            .padding(.top, 6)
-            .padding(.bottom, 4)
+            .padding(.top, Space.related)
+            .padding(.bottom, Space.inControl)
         ForEach(Array(questionsChangeLines(change).enumerated()), id: \.offset) { _, line in
             ChangeLine(changeKind(line.kind)) {
                 Text(RecordTextView.drawn(line.pieces))
@@ -75,7 +75,7 @@ struct QuestionsPushDrawn: View {
     /// reads the rest, or why it cannot be read.
     @ViewBuilder
     private func foot(_ lines: Int) -> some View {
-        FlowRow(spacing: 14) {
+        FlowRow(spacing: Space.inCard) {
             Phrase(QuestionsPushWords.startShown(lines: lines), .groupNote)
             if cannotReadWhole {
                 Phrase(QuestionsPushWords.cannotRead, .groupNote)
@@ -85,7 +85,7 @@ struct QuestionsPushDrawn: View {
                 TextLink(QuestionsPushWords.seeAll, action: seeAll)
             }
         }
-        .padding(.top, 4)
+        .padding(.top, Space.inControl)
     }
 
     private func changeKind(_ kind: QuestionsChangeLineKind) -> ChangeKind {
@@ -107,13 +107,13 @@ private struct QuestionsChangedFileRow: View {
     // under the path, so a long path is never broken at a slash.
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
                 path.frame(maxWidth: .infinity, alignment: .leading)
                 marks
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 path
-                HStack(alignment: .firstTextBaseline, spacing: 14) { marks }
+                HStack(alignment: .firstTextBaseline, spacing: Space.inCard) { marks }
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -155,8 +155,8 @@ private struct QuestionsFileMark: View {
         Text(verbatim: words.text)
             .textStyle(.small.semibold)
             .foregroundStyle(Palette.amberInk)
-            .padding(.vertical, 1)
-            .padding(.horizontal, 8)
+            .padding(.vertical, Space.inControl)
+            .padding(.horizontal, Space.related)
             .background(Capsule().fill(Palette.amberBg))
             .fixedSize()
     }

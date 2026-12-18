@@ -84,7 +84,7 @@ private struct SkillFormView: View {
     let removed: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Space.cards) {
             nameField
             LabelledPart(SkillsWords.description) {
                 TextField(text: $form.description, prompt: Text(verbatim: "")) {
@@ -104,14 +104,14 @@ private struct SkillFormView: View {
                     .accessibilityLabel(Text(verbatim: SkillsWords.instructions.text))
             }
             if form.unseenCount > 0 {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Phrase(SkillsWords.unseen(form.unseenCount), .note)
                     TextLink(SkillsWords.removeThem) { form.removeUnseen() }
                 }
             }
         }
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            HStack(spacing: Space.blocks) {
                 // Drawn for the reader too, off, so the form keeps its shape.
                 ActButton(
                     SkillsWords.save, kind: .ink, state: skillsButtonState(form.save),

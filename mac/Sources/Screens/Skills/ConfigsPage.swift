@@ -115,7 +115,7 @@ private struct ConfigsParts: View {
     let pick: (String, String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             RowList {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { _, row in
                     ConfigsRowView(row: row, goBack: acts.goBack, context: context)
@@ -180,7 +180,7 @@ private struct ConfigsDraftGroup: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
                 SettingsRow(
                     title: { Phrase(SkillsWords.yourDraft, .itemTitle) },
@@ -222,14 +222,14 @@ private struct ConfigsCompareView: View {
     let pick: (String, String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             // The words stand on a line of their own and each menu names its
             // version by the id's start: a whole id is 64 characters, and two
             // of them held at full width beside the words left the words no
             // room, so they drew one letter to a line, as a tall empty gap.
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(SkillsWords.whatDiffers, .label)
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     ConfigsChoice(picked: compare.from, choices: compare.choices) {
                         pick($0, compare.to)
                     }
@@ -244,7 +244,7 @@ private struct ConfigsCompareView: View {
                     Phrase(SkillsWords.nothingDiffers, .note)
                 } else {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: Space.blocks) {
                             SkillsTargetTitle(kind: part.surface, target: part.target, role: .label)
                             CodeBox {
                                 ForEach(Array(part.lines.enumerated()), id: \.offset) { _, line in

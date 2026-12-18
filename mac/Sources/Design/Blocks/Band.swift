@@ -42,7 +42,7 @@ public struct Band<Actions: View>: View {
 
     /// The band.
     public var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: Space.inCard) {
             Dot(look.dot, size: .size9)
             Text(verbatim: words.text)
                 .textStyle(.body)
@@ -50,8 +50,8 @@ public struct Band<Actions: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             actions
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 28)
+        .padding(.vertical, Space.blocks)
+        .padding(.horizontal, Space.parts)
         .background(look.ground)
         .overlay(alignment: .bottom) { Rectangle().fill(look.border).frame(height: 1) }
     }

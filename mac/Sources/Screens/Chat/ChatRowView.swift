@@ -73,7 +73,7 @@ private struct MessageRowView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        VStack(alignment: .trailing, spacing: Space.related) {
             OwnerMessage {
                 switch message.text {
                 case .saved(let text):
@@ -107,7 +107,7 @@ private struct MessageRowView: View {
         case .takenBack:
             Phrase(ChatWords.takenBack, note)
         case .notConfirmed:
-            HStack(spacing: 14) {
+            HStack(spacing: Space.inCard) {
                 Phrase(ActWords.notConfirmed, note)
                 ChatLink(ActWords.offer(.tryAgain)) { press { await $0.tryAgain(send) } }
                 ChatLink(ActWords.offer(.seeWhatWasSaved)) {
@@ -115,7 +115,7 @@ private struct MessageRowView: View {
                 }
             }
         case .notKnown:
-            HStack(spacing: 14) {
+            HStack(spacing: Space.inCard) {
                 Phrase(ChatWords.notKnownWhetherSaved, note)
                 ChatLink(ActWords.offer(.seeWhatWasSaved)) {
                     press { await $0.seeWhatWasSaved(send) }
@@ -140,7 +140,7 @@ private struct WaitingLine: View {
 
     var body: some View {
         let role = TextRole.notice.on(ground)
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
             Dot(.idle, size: .size7)
             switch ahead {
             case .job(let job):
@@ -164,7 +164,7 @@ private struct ReplyRowView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             if reply.maybeRepeat {
                 Phrase(ChatWords.maybeRepeat, TextRole.chatReplyMark.on(ground))
             }
@@ -280,15 +280,15 @@ private struct StepsAtWorkView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             ForEach(steps.done.indices, id: \.self) { index in
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Dot(.idle, size: .size6)
                     StepLineView(line: steps.done[index], role: TextRole.chatStepDone.on(ground))
                 }
             }
             if let now = steps.now {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Circle()
                         .fill(ground == .night ? Palette.ntext : Palette.ink)
                         .frame(width: 6, height: 6)
@@ -332,7 +332,7 @@ private struct ChatDivider<Content: View>: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.inCard) {
             rule
             words.multilineTextAlignment(.center).frame(maxWidth: 520)
             rule

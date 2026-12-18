@@ -99,7 +99,7 @@ private struct SkillsRowView: View {
                 }
             },
             trailing: {
-                HStack(spacing: 14) {
+                HStack(spacing: Space.inCard) {
                     switch row.tag {
                     case .waitsForYou: Outcome(.needs, SkillsWords.waitsForYou)
                     case .said(let value): ShownValueView(value, role: .said)

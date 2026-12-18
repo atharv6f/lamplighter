@@ -36,19 +36,19 @@ public struct Composer<Controls: View, Send: View>: View {
 
     /// The field, then the row of controls with the round button at its end.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             field
-            HStack(spacing: 14) {
-                FlowRow(spacing: 14) { controls }
+            HStack(spacing: Space.inCard) {
+                FlowRow(spacing: Space.inCard) { controls }
                 Spacer(minLength: 0)
                 send
             }
             .frame(minHeight: 34)
         }
-        .padding(.top, 14)
-        .padding(.trailing, 12)
-        .padding(.bottom, 10)
-        .padding(.leading, 16)
+        .padding(.top, Space.inCard)
+        .padding(.trailing, Space.blocks)
+        .padding(.bottom, Space.blocks)
+        .padding(.leading, Space.inCard)
         .background(
             RoundedRectangle(cornerRadius: Radius.large)
                 .fill(ground == .night ? Palette.night2 : Palette.bg)
@@ -75,8 +75,8 @@ public struct Composer<Controls: View, Send: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 2)
-        .padding(.horizontal, 4)
+        .padding(.vertical, Space.inControl)
+        .padding(.horizontal, Space.inControl)
     }
 }
 
@@ -147,7 +147,7 @@ public struct ModeControlStyle: ButtonStyle {
     /// The control.
     public func makeBody(configuration: Configuration) -> some View {
         let colour = ground == .night ? Palette.ntext2 : Palette.ink2
-        return HStack(spacing: 6) {
+        return HStack(spacing: Space.related) {
             configuration.label
             IconView(.down, size: .size13)
         }
@@ -155,9 +155,9 @@ public struct ModeControlStyle: ButtonStyle {
         .lineLimit(1)
         .fixedSize()
         .foregroundStyle(colour)
-        .padding(.vertical, 4)
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
+        .padding(.vertical, Space.inControl)
+        .padding(.leading, Space.related)
+        .padding(.trailing, Space.related)
         .frame(minHeight: 30)
         .contentShape(RoundedRectangle(cornerRadius: Radius.small))
     }

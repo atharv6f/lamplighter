@@ -53,7 +53,7 @@ struct SetSecretsPage: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 if state.add {
                     Button(SetSecretsWords.addSecret.text) {
                         context.navigation.open(.settings(.secretAdd(name: nil)))
@@ -108,7 +108,7 @@ private struct SetSecretsRowView: View {
                     cancel: { presses.cancelRemove(secret) })
             }
             if let notTold = row.notTold {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     Phrase(SetSecretsWords.notTold, .note)
                     TextLink(SetSecretsWords.tellNow) { Task { await presses.tellNow(secret) } }
                         .disabled(!notTold.sends)
@@ -125,7 +125,7 @@ private struct SetSecretsRowView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             if case .known(let secret) = row.secret {
                 Phrase(secret.use, .itemDetail)
             }
@@ -151,7 +151,7 @@ private struct SetSecretsRowView: View {
 
     @ViewBuilder private var controls: some View {
         if case .known(let secret) = row.secret {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 if row.check.drawn {
                     ActButton(
                         SetSecretsWords.check, kind: .line, height: .small,
@@ -197,12 +197,12 @@ struct SettingsScanView: View {
         switch scan.progress {
         case nil: EmptyView()
         case .running(let part, _)?:
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(SetSecretsWords.scanning, .note)
                 ProgressBar(part ?? 0)
             }
         case .done(let result)?:
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 if result.hits == 0 {
                     Outcome(.pass, SetSecretsWords.noTrace)
                 } else {
@@ -213,7 +213,7 @@ struct SettingsScanView: View {
                             outsideLabel: ShellWords.fromOutside)
                     }
                 }
-                FlowRow(spacing: 4) {
+                FlowRow(spacing: Space.inControl) {
                     Phrase(SetSecretsWords.lookedIn, .note)
                     ForEach(result.lookedIn.indices, id: \.self) { index in
                         RecordTextView(RecordText(result.lookedIn[index]), role: .note)
@@ -295,7 +295,7 @@ struct SecretAddPage: View {
                 SecretAddEnded(stage: stage)
             }
             if let notTold = state.notTold {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     Phrase(SetSecretsWords.notTold, .note)
                     TextLink(SetSecretsWords.tellNow) { Task { await presses.tellNow() } }
                         .disabled(!notTold.sends)
@@ -337,7 +337,7 @@ private struct SecretAddEnded: View {
             switch saying {
             case .words(let words): Outcome(.fail, words)
             case .message(let message):
-                HStack(spacing: 6) {
+                HStack(spacing: Space.related) {
                     Dot(.fail)
                     RecordTextView(message, role: .note)
                 }

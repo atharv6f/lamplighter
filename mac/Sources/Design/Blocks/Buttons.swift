@@ -55,12 +55,12 @@ public struct CanvasButtonStyle: ButtonStyle {
     private func face(
         _ configuration: Configuration, _ colours: (words: Color, ground: Color, border: Color)
     ) -> some View {
-        HStack(spacing: 8) { configuration.label }
+        HStack(spacing: Space.related) { configuration.label }
             .textStyle(.body)
             .fixedSize()
             .foregroundStyle(colours.words)
-            .padding(.vertical, height == .regular ? 8 : 6)
-            .padding(.horizontal, height == .regular ? 16 : 14)
+            .padding(.vertical, height == .regular ? Space.related : Space.inControl)
+            .padding(.horizontal, height == .regular ? Space.inCard : Space.blocks)
             .frame(minHeight: height == .regular ? 38 : 34)
             .background(
                 RoundedRectangle(cornerRadius: Radius.control).fill(colours.ground)

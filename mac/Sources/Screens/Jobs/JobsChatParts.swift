@@ -37,7 +37,7 @@ struct JobsDraftLinks: View {
         if case .question(let question) = item, let draft = question.proposesJob {
             let route = Route.jobForm(draft: draft.draft)
             if context.opens(route) {
-                HStack(spacing: 18) {
+                HStack(spacing: Space.inCard) {
                     ChatLink(JobsWords.readTheCheck) { context.navigation.open(route) }
                     ChatLink(JobsWords.changeTheDetails) { context.navigation.open(route) }
                 }

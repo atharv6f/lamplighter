@@ -39,8 +39,8 @@ private struct ChatPhoneBarRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(spacing: Space.blocks) {
                 Phrase(ChatsInOrderWords.repliesGoToPhone, .panelText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if move.control != nil {
@@ -50,9 +50,9 @@ private struct ChatPhoneBarRow: View {
                     .buttonStyle(.canvas(.line, height: .small))
                 }
             }
-            .padding(.vertical, 10)
-            .padding(.leading, 16)
-            .padding(.trailing, 14)
+            .padding(.vertical, Space.blocks)
+            .padding(.leading, Space.inCard)
+            .padding(.trailing, Space.inCard)
             .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.fill))
             if let control = move.control {
                 ChatsInOrderActAfter(control: control, zone: context.zone) {

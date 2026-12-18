@@ -17,7 +17,7 @@ public struct Outcome: View {
 
     /// The dot, then the word.
     public var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             Dot(kind)
             Phrase(words, .result)
         }

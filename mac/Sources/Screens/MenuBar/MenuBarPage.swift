@@ -40,7 +40,7 @@ private struct MenuBarPanelView: View {
     var body: some View {
         let state = panelState(
             context.source.store, state: context.state, now: context.now(), zone: context.zone)
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             PanelAsk(start: start, zone: context.zone)
             if state.needsYouCount > 0 {
                 PanelNeeds(state: state, context: context)
@@ -56,7 +56,7 @@ private struct MenuBarPanelView: View {
             Spacer(minLength: 0)
             PanelFootView(foot: state.foot, context: context)
         }
-        .padding(16)
+        .padding(Space.inCard)
         // As tall as what it holds: the panel's host sets the most it takes.
         .frame(width: 360, alignment: .topLeading)
         .background(Palette.bg)
@@ -70,7 +70,7 @@ private struct PanelAsk: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             TextField(
                 text: $start.draft, prompt: Text(verbatim: MenuBarWords.ask.text)
             ) {
@@ -82,7 +82,7 @@ private struct PanelAsk: View {
             .autocorrectionDisabled()
             .accessibilityLabel(Text(verbatim: MenuBarWords.ask.text))
             .onSubmit { send() }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Space.inCard)
             .frame(minHeight: 44)
             .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
             .disabled(start.control == nil || start.control?.state == .sending)
@@ -114,8 +114,8 @@ private struct PanelNeeds: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.related) {
                 Dot(.needs, size: .size8).accessibilityHidden(true)
                 Phrase(MenuBarWords.needsYou, .panelHeading)
                 Spacer(minLength: 0)
@@ -143,7 +143,7 @@ private struct PanelNeedRow: View {
 
     var body: some View {
         Button(action: { context.navigation.openTop(need.opens) }) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 MarkedTextView(
                     inRow: need.line, role: .panelTitle, outsideLabel: ShellWords.fromOutside)
                 HStack(spacing: 0) {
@@ -169,7 +169,7 @@ private struct PanelWorkList: View {
     let acts: ActRunner?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(MenuBarWords.working, .panelHeading)
             ForEach(working, id: \.session) { row in
                 PanelWorkRow(working: row, acts: acts)
@@ -190,8 +190,8 @@ private struct PanelWorkRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 switch working.name {
                 case .chat(let name): PanelChatName(name: name, role: .panelTitle)
                 case .job(let job): RecordTextView(job, role: .panelTitle)
@@ -224,8 +224,8 @@ private struct PanelKeepHere: View {
     let context: ScreenContext
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(KeepHereWords.title, .panelTitle)
                 Phrase(on ? MenuBarWords.on : MenuBarWords.off, .panelDetail)
             }
@@ -257,7 +257,7 @@ private struct PanelFootView: View {
     let context: ScreenContext
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             Dot(foot.light.dot, size: .size7).accessibilityHidden(true)
             HStack(spacing: 0) {
                 Phrase(foot.word, .panelDetail)

@@ -49,7 +49,7 @@ private struct JobsSetUpComposer: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Space.inCard) {
             PageTitle(JobsHomeWords.setUpAJob)
                 .accessibilityAddTraits(.isHeader)
             Phrase(JobsHomeWords.lead, .lead)
@@ -64,7 +64,7 @@ private struct JobsSetUpComposer: View {
             }
         )
         .disabled(start.control == nil)
-        HStack(spacing: 18) {
+        HStack(spacing: Space.inCard) {
             if context.opens(.jobForm(draft: nil)) {
                 TextLink(JobsHomeWords.formInstead) {
                     context.navigation.open(.jobForm(draft: nil))

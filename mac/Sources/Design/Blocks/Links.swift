@@ -39,7 +39,7 @@ public struct OutLink: View {
     /// The link, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.related) {
                 Phrase(words, .link)
                 IconView(.out, size: .size13)
             }
@@ -65,7 +65,7 @@ public struct BackLink: View {
     /// The link, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.related) {
                 IconView(.back, size: .size14)
                 Phrase(words, .back)
             }

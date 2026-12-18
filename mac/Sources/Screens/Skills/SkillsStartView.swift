@@ -25,13 +25,13 @@ private struct SkillsStartCentre: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(spacing: 34) {
+        VStack(spacing: Space.parts) {
             Greeting(SkillsWords.newSkillTitle, lamp: context.lamp.light.dot) {
                 Phrase(SkillsWords.newSkillLead, .lead)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 520)
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 Composer(
                     SkillsWords.message, prompt: SkillsWords.newSkillPrompt, text: $home.draft,
                     onReturn: send,
@@ -51,7 +51,7 @@ private struct SkillsStartCentre: View {
                     ) { send() }
                 }
             }
-            HStack(spacing: 24) {
+            HStack(spacing: Space.cards) {
                 if context.opens(.newSkill) {
                     TextLink(SkillsWords.writeItYourself) { context.navigation.open(.newSkill) }
                 }

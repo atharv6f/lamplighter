@@ -76,8 +76,12 @@ private struct UsageCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) { content }
-            .padding(EdgeInsets(top: 18, leading: 20, bottom: 20, trailing: 20))
+        VStack(alignment: .leading, spacing: Space.blocks) { content }
+            .padding(
+                EdgeInsets(
+                    top: Space.inCard, leading: Space.inCard, bottom: Space.inCard,
+                    trailing: Space.inCard)
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
@@ -88,8 +92,8 @@ private struct UsageMeters: View {
     let read: SetUsageRead
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(alignment: .top, spacing: Space.inCard) {
                 if let spend = read.spend {
                     meter(spend)
                     meter(read.runs)
@@ -110,7 +114,7 @@ private struct UsageMeters: View {
 
     private func meter(_ meter: SetUsageMeter) -> some View {
         UsageCard {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
                 Phrase(meter.count, .usageFigure)
                 Phrase(meter.ofCap, .usageOf)
             }
@@ -125,18 +129,22 @@ private struct UsageWeek: View {
     let read: SetUsageRead
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             HStack {
                 Phrase(SetUsageWords.lastDays, .label)
                 Spacer()
                 Phrase(read.weekTotal, .groupNote)
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: Space.blocks) {
                 ForEach(read.week.indices, id: \.self) { index in
                     bar(read.week[index])
                 }
             }
-            .padding(EdgeInsets(top: 18, leading: 20, bottom: 16, trailing: 20))
+            .padding(
+                EdgeInsets(
+                    top: Space.inCard, leading: Space.inCard, bottom: Space.inCard,
+                    trailing: Space.inCard)
+            )
             .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
         }
     }
@@ -145,7 +153,7 @@ private struct UsageWeek: View {
     /// as tall as the canvas's.
     private func bar(_ day: SetUsageDay) -> some View {
         let role: TextRole = day.isToday ? .usageBarToday : .usageBar
-        return VStack(spacing: 6) {
+        return VStack(spacing: Space.related) {
             Spacer(minLength: 0)
             Phrase(day.cost, role)
             RoundedRectangle(cornerRadius: Radius.small)
@@ -167,7 +175,7 @@ private struct UsageByModel: View {
     let spent: AppWords
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             RowGroup(SetUsageWords.whereItWent(spent)) {
                 ForEach(read.byModel.indices, id: \.self) { index in
                     let row = read.byModel[index]
@@ -303,8 +311,8 @@ private struct UsageRunFields: View {
     let save: (RunLimits) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 labelled(SetUsageWords.steps, $form.steps)
                 labelled(SetUsageWords.minutes, $form.minutes)
                 labelled(SetUsageWords.tokens, $form.tokens)
@@ -319,11 +327,11 @@ private struct UsageRunFields: View {
             .buttonStyle(.canvas(.ink, height: .small))
             .disabled(form.limits == nil)
         }
-        .padding(.top, 6)
+        .padding(.top, Space.related)
     }
 
     private func labelled(_ name: AppWords, _ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             Phrase(name, .detailName)
             TextField(name.text, text: text).fieldLook()
         }

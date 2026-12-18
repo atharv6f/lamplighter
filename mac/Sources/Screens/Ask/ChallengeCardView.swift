@@ -42,8 +42,8 @@ struct ChallengeCardView: View {
             }
             Phrase(ChallengeWords.runsOut(card.challenge, in: zone), .askWhy)
         } actions: {
-            VStack(alignment: .leading, spacing: 10) {
-                FlowRow(spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                FlowRow(spacing: Space.blocks) {
                     ActButton(
                         ChallengeWords.confirm, kind: .ink, height: .small,
                         state: isConfirming ? .ready : .sending
@@ -87,7 +87,7 @@ struct ChallengeCardView: View {
     private func line(_ text: MarkedText, at index: Int, role: TextRole) -> some View {
         MarkedTextView(text, role: role, outsideLabel: ShellWords.fromOutside)
         if text.cut {
-            FlowRow(spacing: 16) {
+            FlowRow(spacing: Space.inCard) {
                 Phrase(QuestionWords.restNotShown, .note)
                 TextLink(QuestionWords.showAll) {
                     Task { await card.showWhole(line: index) }

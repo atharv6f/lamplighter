@@ -39,8 +39,8 @@ public struct PageMenu<Entries: View>: View {
     /// keyboard when it opens, so Escape and the arrow keys reach it.
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.card)
-        return VStack(alignment: .leading, spacing: 2) { entries }
-            .padding(8)
+        return VStack(alignment: .leading, spacing: Space.inControl) { entries }
+            .padding(Space.related)
             .frame(width: width == .regular ? 264 : 400, alignment: .leading)
             .background(shape.fill(Palette.bg).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
@@ -138,9 +138,9 @@ public struct MenuHeading: View {
     /// The heading, set in as far as the entries' words.
     public var body: some View {
         Phrase(words, .sideHeading)
-            .padding(.top, 6)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 2)
+            .padding(.top, Space.related)
+            .padding(.horizontal, Space.blocks)
+            .padding(.bottom, Space.inControl)
     }
 }
 
@@ -176,7 +176,7 @@ public struct MenuEntry: View {
     /// The entry, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: icon == nil ? 10 : 12) {
+            HStack(spacing: icon == nil ? Space.related : Space.blocks) {
                 if let icon {
                     IconView(icon, size: .size16).foregroundStyle(Palette.ink3)
                 }
@@ -190,8 +190,8 @@ public struct MenuEntry: View {
                 case .opens: IconView(.chev, size: .size13).foregroundStyle(Palette.ink3)
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.blocks)
             .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))
@@ -213,15 +213,15 @@ public struct MenuBack: View {
     /// A back mark and the words, quiet and small.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 IconView(.back, size: .size13)
                 Text(verbatim: words.text).textStyle(.small.semibold)
             }
             .foregroundStyle(Palette.ink3)
-            .padding(.top, 6)
-            .padding(.leading, 8)
-            .padding(.trailing, 12)
-            .padding(.bottom, 4)
+            .padding(.top, Space.related)
+            .padding(.leading, Space.related)
+            .padding(.trailing, Space.blocks)
+            .padding(.bottom, Space.inControl)
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.link))
@@ -238,8 +238,8 @@ public struct MenuRule: View {
         Rectangle()
             .fill(Palette.line)
             .frame(height: 1)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 4)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.inControl)
             .accessibilityHidden(true)
     }
 }

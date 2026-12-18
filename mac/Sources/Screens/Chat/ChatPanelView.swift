@@ -123,7 +123,7 @@ private struct ChatDetailsPanel: View {
             PartsHost(kind: .chatDetails, plugged: parts, context: context)
             LabelledPart(ChatWords.steps) { stepsPart }
             LabelledPart(ChatWords.runHeading) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     ForEach(details.facts, id: \.name) { fact in
                         DetailPair(fact.name) { ChatFactView(value: fact.value) }
                     }
@@ -139,14 +139,14 @@ private struct ChatDetailsPanel: View {
         case .failed:
             Phrase(ReadWords.couldNotRead, .chatDetailText)
         case .shown(let first, let more):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 ForEach(Array(first.enumerated()), id: \.offset) { _, target in
                     MarkedTextView(
                         inRow: target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
                 }
             }
             if more > 0 { Phrase(ChatWords.andMore(more), .chatQuiet) }
-            HStack(spacing: 18) {
+            HStack(spacing: Space.inCard) {
                 if context.opens(.runChanges(session, details.run)) {
                     TextLink(ChatWords.beforeAndAfter) {
                         context.navigation.openChatPanel(.runChanges(session, details.run))
@@ -184,13 +184,13 @@ private struct ChatDetailsPanel: View {
         } else {
             // The reply, or a step the service cannot open: the same row,
             // with nothing to open.
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 Text(verbatim: "\(row.number)").monospacedDigit().role(.stepAside)
                     .frame(width: 14, alignment: .leading)
                 ChatStepName(name: row.what, role: .step)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, Space.inControl)
         }
     }
 }
@@ -239,7 +239,7 @@ private struct ChatStepPanelView: View {
 
     var body: some View {
         SidePanel(step.title, closeWords: ChatWords.closePanel, close: close) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 BackLink(ChatWords.details) {
                     context.navigation.openChatPanel(.runDetails(session, place.run))
                 }
@@ -251,7 +251,7 @@ private struct ChatStepPanelView: View {
                     RecordTextView(step.tool, role: .chatCodeTool)
                     Spacer().frame(height: 4)
                     ForEach(Array(step.arguments.enumerated()), id: \.offset) { _, argument in
-                        HStack(alignment: .top, spacing: 10) {
+                        HStack(alignment: .top, spacing: Space.blocks) {
                             RecordTextView(argument.name, role: .chatCodeName)
                                 .frame(width: 64, alignment: .leading)
                             MarkedTextView(
@@ -265,7 +265,7 @@ private struct ChatStepPanelView: View {
             // selectable text, which gives SwiftUI no baseline to line a
             // row up on.
             LabelledPart(ChatWords.wasItAsked) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     switch step.asked {
                     case .words(let words): Phrase(words, .chatDetailText)
                     case .notKnown(let text): RecordTextView(text, role: .chatCode)
@@ -295,7 +295,7 @@ private struct ChatStepPanelView: View {
                         words, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
                 }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 if let next = step.next, context.opens(.runStep(session, place.run, next.item)) {
                     Button(next.words.text) {
                         context.navigation.openChatPanel(.runStep(session, place.run, next.item))
@@ -324,18 +324,18 @@ private struct ChatClosedPart<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Rectangle().fill(Palette.line).frame(height: 1)
             Button {
                 open.toggle()
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     IconView(.chev, size: .size12).foregroundStyle(Palette.ink3)
                         .rotationEffect(.degrees(open ? 90 : 0))
                     Phrase(title, .chatClosedTitle)
                     Phrase(note, .chatClosedNote).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, Space.inControl)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.press(.row))

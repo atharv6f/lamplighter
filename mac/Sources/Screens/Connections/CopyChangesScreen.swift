@@ -90,9 +90,9 @@ private struct CopyDiscardForm: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(ConnectionsWords.discardLine, .note)
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 TextField(
                     text: $discard.typed,
                     prompt: Text(verbatim: "")

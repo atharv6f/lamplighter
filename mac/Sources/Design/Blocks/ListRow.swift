@@ -31,12 +31,12 @@ public struct ListRow<Title: View, Detail: View, Mark: View, Trailing: View>: Vi
 
     /// The row.
     public var body: some View {
-        HStack(alignment: hasDetail ? .top : .center, spacing: 16) {
+        HStack(alignment: hasDetail ? .top : .center, spacing: Space.inCard) {
             if Mark.self != EmptyView.self {
                 // The mark sits on the title's first line.
-                mark.padding(.top, hasDetail ? 8 : 0)
+                mark.padding(.top, hasDetail ? Space.related : 0)
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 title.role(.itemTitle)
                 detail.role(.itemDetail)
             }

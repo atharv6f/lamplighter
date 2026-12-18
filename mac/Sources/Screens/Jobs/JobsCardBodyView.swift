@@ -63,8 +63,8 @@ struct JobsCardBodyDrawn: View {
     let showAll: (JobsCardText) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 JobsCardLineRows(lines: lines)
                 if lines.contains(where: \.isCutBrief) {
                     JobsCutFoot(text: .brief, foot: foot, showAll: showAll)
@@ -94,7 +94,7 @@ struct JobsCutFoot: View {
     let showAll: (JobsCardText) -> Void
 
     var body: some View {
-        FlowRow(spacing: 16) {
+        FlowRow(spacing: Space.inCard) {
             Phrase(QuestionWords.restNotShown, .note)
             switch foot {
             case .notRead: Phrase(JobsWords.restNotRead, .note)
@@ -104,7 +104,7 @@ struct JobsCutFoot: View {
             case .showAll: TextLink(QuestionWords.showAll) { showAll(text) }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, Space.inControl)
     }
 }
 

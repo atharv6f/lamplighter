@@ -23,14 +23,14 @@ public struct Notice<Content: View, Actions: View>: View {
 
     /// The notice.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             words
             if Actions.self != EmptyView.self {
-                HStack(spacing: 8) { actions }
+                HStack(spacing: Space.related) { actions }
             }
         }
-        .padding(.vertical, 2)
-        .padding(.leading, 16)
+        .padding(.vertical, Space.inControl)
+        .padding(.leading, Space.inCard)
         .overlay(alignment: .leading) {
             Rectangle().fill(ground == .night ? Palette.nline : Palette.soft).frame(width: 2)
         }
@@ -59,12 +59,12 @@ public struct OutsideBox<Header: View, Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.related) {
             header
             content
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
+        .padding(.vertical, Space.blocks)
+        .padding(.horizontal, Space.inCard)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
         .overlay(
@@ -91,9 +91,9 @@ public struct ExactBox<Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 4) { content }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 14)
+        VStack(alignment: .leading, spacing: Space.inControl) { content }
+            .padding(.vertical, Space.blocks)
+            .padding(.horizontal, Space.inCard)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
     }
@@ -110,9 +110,9 @@ public struct CodeBox<Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 2) { content }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 16)
+        VStack(alignment: .leading, spacing: Space.inControl) { content }
+            .padding(.vertical, Space.inCard)
+            .padding(.horizontal, Space.inCard)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
     }
@@ -154,7 +154,7 @@ public struct ChangeLine<Line: View>: View {
 
     /// The sign in a narrow column, then the line.
     public var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: Space.related) {
             Text(verbatim: sign).frame(width: 12, alignment: .leading)
             line.frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -178,10 +178,10 @@ public struct UnseenMark: View {
             .textStyle(.small.inMono)
             .foregroundStyle(Palette.amberInk)
             .fixedSize()
-            .padding(.horizontal, 6)
+            .padding(.horizontal, Space.related)
             .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.amberBg))
             .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.amber))
-            .padding(.horizontal, 4)
+            .padding(.horizontal, Space.inControl)
     }
 }
 
@@ -197,10 +197,10 @@ public struct SideBox<Content: View>: View {
 
     /// The box.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .padding(.top, 20)
-            .padding(.horizontal, 22)
-            .padding(.bottom, 22)
+        VStack(alignment: .leading, spacing: Space.blocks) { content }
+            .padding(.top, Space.inCard)
+            .padding(.horizontal, Space.cards)
+            .padding(.bottom, Space.cards)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }

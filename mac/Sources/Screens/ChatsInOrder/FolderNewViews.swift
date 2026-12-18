@@ -50,7 +50,7 @@ struct FolderNewField: View {
     var body: some View {
         let window = ChatsInOrderWindow.of(context.navigation, local: context.local)
         if window.namingFolder, let control = naming.control {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 NamingField(
                     $naming.name, icon: .folder, label: ChatsInOrderWords.newFolderName,
                     hint: ChatsInOrderWords.namingHint,
@@ -72,7 +72,7 @@ struct FolderNewField: View {
                         case .pressAgain, .openWorkingChat: break
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Space.blocks)
                 }
             }
             // Made: at once, or late after the act went again by itself.

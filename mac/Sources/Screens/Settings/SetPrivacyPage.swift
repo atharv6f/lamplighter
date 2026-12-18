@@ -132,7 +132,7 @@ struct PrivacyLeftPage: View {
             PrivacyLeftWords.title,
             back: { SettingsBack(page: .privacyLeft, navigation: context.navigation) }
         ) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 SettingsPicker(
                     shown: .words(PrivacyLeftWords.period[period] ?? ""),
                     choices: PrivacyLeftPeriod.allCases.map {
@@ -203,9 +203,9 @@ private struct PrivacyLeftRowView: View {
     let row: PrivacyLeftRow
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             When(row.time)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 SettingsShown(row.what, role: .itemTitle)
                 pair(PrivacyLeftWords.to, row.to, role: .itemDetail)
                 if let chat = row.chat {
@@ -220,7 +220,7 @@ private struct PrivacyLeftRowView: View {
     }
 
     private func pair(_ name: AppWords, _ text: RecordText, role: TextRole) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Space.inControl) {
             Phrase(name, role)
             RecordTextView(text, role: role)
         }

@@ -15,7 +15,7 @@ struct MemoryAddForm: View {
     @Bindable var adding: MemoryAdding
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
                 SettingsRow {
                     MemoryFactField(words: MemoryWords.factField, text: $adding.text)
@@ -25,7 +25,7 @@ struct MemoryAddForm: View {
                 SettingsRow {
                     Phrase(MemoryWords.kindLabel, .itemTitle)
                 } control: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.related) {
                         ForEach(MemoryType.known, id: \.self) { kind in
                             MemoryKindChoice(kind: kind, chosen: $adding.kind)
                         }
@@ -57,7 +57,7 @@ struct MemoryCorrectionForm: View {
         // The form is a constant of the page's presses; its text is what
         // the field binds.
         @Bindable var correcting = acts.correcting
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             MemoryFactField(words: MemoryWords.correctionField, text: $correcting.text)
             MemoryFormButtons(
                 adding: acts.correcting, saveWords: MemoryWords.save,
@@ -109,8 +109,8 @@ private struct MemoryFormButtons: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 ActButton(
                     saveWords, kind: .ink,
                     state: (adding.control?.state.isAtAnEnd ?? true) ? .ready : .sending,

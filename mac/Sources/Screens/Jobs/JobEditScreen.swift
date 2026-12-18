@@ -144,8 +144,8 @@ private struct JobEditView: View {
                 }
             }
             JobFormDraftingView(stage: flow.stage)
-            VStack(alignment: .leading, spacing: 14) {
-                FlowRow(spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                FlowRow(spacing: Space.blocks) {
                     JobFormDraftButton(flow: flow, words: JobEditWords.save)
                     if context.opens(.jobRehearse(job.id)) {
                         Button(JobEditWords.rehearse.text) {
