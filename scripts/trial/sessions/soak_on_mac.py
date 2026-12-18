@@ -16,6 +16,7 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.service_log import log_folder
 from lamplighter.ports import JsonObject
+from scripts.trial.link_client import Line
 from scripts.trial.macos import armed_wakes, idle_seconds, wifi_power
 from scripts.trial.pmset_log import Slept
 from scripts.trial.report import Report
@@ -25,7 +26,6 @@ from scripts.trial.sessions.soak import DropPlayed, Noted, Played, SleepPlayed, 
 from scripts.trial.soak_plan import CHECK_NAME, CHECK_SCRIPT, SoakPlan
 from scripts.trial.soak_samples import Sample, Sampled, sample_line, take_sample
 from scripts.trial.soak_wakes import wakes_missing
-from scripts.trial.socket_client import Line
 
 CAFFEINATE = "/usr/bin/caffeinate"
 LOG = Path("soak/log.txt")
@@ -173,7 +173,7 @@ def played_line(played: Played) -> JsonObject:
         "lines": played.lines,
         "lines_ended": played.lines_ended,
         "lines_taken": len(played.talk.taken),
-        "frames_shown": len(played.talk.shown),
+        "replies_noted": len(played.talk.shown),
         "quiet": played.quiet,
         "barrier_ended": played.barrier_ended,
     }

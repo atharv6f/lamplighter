@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import TextIO
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import CountingIds, FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
@@ -18,13 +19,22 @@ from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.connector_file import FileLimits
-from lamplighter.app.link import OwnParts
+from lamplighter.app.link import JobsParts, OwnParts
+from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.link_coding import LinkCoding
+from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.run_attention import IdleFolds
+from lamplighter.app.link.run_record_parts import RunRecordParts
+from lamplighter.app.link.session_shelf import SessionShelf
+from lamplighter.app.link.shown_plans import ShownPlans
+from lamplighter.app.link.undo_parts import UndoParts
 from lamplighter.app.link.wire_connectors import (
     ConnectorParts,
     ConnectorSources,
     FolderBroker,
     SignInEnds,
 )
+from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.app.link.wire_improvement import (
     ImprovementParts,
     LoopRead,
@@ -32,12 +42,15 @@ from lamplighter.app.link.wire_improvement import (
 )
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
+from lamplighter.app.link.wire_protections import ProtectionParts
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.app.link.wire_secrets import SecretsParts
+from lamplighter.app.link.wire_self_tests import SelfTestParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.secret_change import SECRET_NAMES
-from lamplighter.core import Held
+from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held
+from lamplighter.core.day_tally import DailyCaps, day_caps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
     ConfirmRule,
@@ -61,16 +74,30 @@ from tests.owner_link.no_folders import folder_parts
 from tests.owner_link.no_phone import reply_place_parts
 from tests.owner_link.no_search import search_parts
 from tests.owner_link.not_safe import safe_mode_parts
+from tests.run_history import MAX_RECORD_BYTES
+
+
+def _chat_parts(loop: Loop) -> ChatParts:
+    # No lane runs on the tests' link, so there is none to wake.
+    held = Held(day_caps(5.0, 10))
+    caps = DailyCaps(loop.log, loop.clock, held, lambda: ZoneInfo("UTC"))
+    return ChatParts(
+        wake_lanes=lambda: None,
+        ask_stop=lambda session_id: None,
+        day=caps,
+        max_record_bytes=MAX_RECORD_BYTES,
+    )
 
 
 def repo_parts(loop: Loop) -> RepoParts:
     """Give the repositories' parts on a settings file that is not there.
 
-    A look reads no file, and a save or a removal is refused as one of a
-    file that cannot be read. `tests/link/test_repos.py` writes real files.
+    Nothing is held, as in a service with coding sessions off: a look
+    reads no file, and a save or a removal is refused. The tests in
+    `tests/link/test_repos.py` write real files.
     """
     del loop
-    return RepoParts(Path("/made-up/settings.toml"), Held(None))
+    return RepoParts(Path("/made-up/settings.toml"), None)
 
 
 def improvement_parts(loop: Loop) -> ImprovementParts:
@@ -198,16 +225,37 @@ def _kept_nowhere(line: JsonObject) -> None | Failure:
 
 
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
+    _chat_parts,
+    lambda loop: SessionShelf(),
+    folder_parts,
+    # No work folder on the tests' link, so no path of a change is known.
+    lambda loop: RunRecordParts(
+        effects=loop.ledger, blobs=loop.blobs, undoer=None, summarized_by=frozenset()
+    ),
+    lambda loop: IdleFolds(),
+    # No lane runs on the tests' link, so work runs at once.
+    lambda loop: QuietLanes(workers=lambda: None, working=tuple, clock=loop.clock),
+    # No work folder either, so no undo can be worked out.
+    lambda loop: UndoParts(
+        service=lambda: None, own=None, shown=ShownPlans(loop.clock)
+    ),
+    # No coding sessions on the tests' link, so no copy.
+    lambda loop: LinkCoding(
+        copies=lambda: None, holders=lambda: None, settings=lambda: None
+    ),
+    repo_parts,
+    # No jobs file, and a store folder with no checks in it.
+    lambda loop: JobsParts(
+        ledger=loop.jobs, reading=lambda: NO_JOBS, folder=Path("made-up-store")
+    ),
     connector_parts,
     improvement_parts,
-    repo_parts,
     site_parts,
     version_on,
     models_on,
     usage_on,
     privacy_on,
     bench_on,
-    folder_parts,
     reply_place_parts,
     safe_mode_parts,
     search_parts,
@@ -215,6 +263,12 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     _memory,
     _memory_test,
     _secrets,
+    # No bench on the tests' link, so the day's report has no audit line.
+    lambda loop: DeveloperParts(memory=loop.memory, jobs=loop.jobs, bench=None),
+    # The screen off, as a settings file with no `[screen]` table has it.
+    lambda loop: ProtectionParts(screen=DEFAULT_SCREEN),
+    # No clone to count the tests in, and no runs.
+    lambda loop: SelfTestParts(),
 )
 
 

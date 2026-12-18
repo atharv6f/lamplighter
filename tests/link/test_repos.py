@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.link.act_runner import Plan, Written
-from lamplighter.app.link.repos import remove_plan, repos_mark, save_plan
+from lamplighter.app.link.repos import CODING_OFF, remove_plan, repos_mark, save_plan
+from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.core.link import Difference
 from lamplighter.core.link.repo_lines import repo_lines
 from lamplighter.ports import Failure
@@ -19,7 +20,7 @@ from lamplighter.ports.owner_records import (
     RepoSaveParams,
     RepoSaveReturns,
 )
-from tests.repos_kit import Home, repo
+from tests.repos_kit import Home, held_code, repo
 
 REMOTE = "https://git.example.org/shop.git"
 
@@ -85,7 +86,7 @@ def test_a_save_is_written_then_held(home: Home) -> None:
     parts = home.parts()
     answer = written(save_plan(parts, saving(repo("shop"))))
     assert answer == RepoSaveReturns(at_pos=0)
-    code = parts.held.get()
+    code = held_code(parts)
     assert code is not None and [each.name for each in code.repos] == [
         "notes-app",
         "shop",
@@ -99,10 +100,10 @@ def test_a_save_that_changes_nothing_writes_nothing(home: Home) -> None:
     same = repo("notes-app", test_command=("make", "test"), path="~/code/notes-app")
     plan = save_plan(parts, saving(same))
     assert isinstance(plan, Plan) and plan.differences == ()
-    held = parts.held.get()
+    held = held_code(parts)
     assert written(plan) == RepoSaveReturns(at_pos=0)
     assert home.settings.read_text() == before
-    assert parts.held.get() is held
+    assert held_code(parts) is held
 
 
 def test_a_repository_the_settings_refuse_is_bad_repo_and_nothing_changes(
@@ -110,11 +111,11 @@ def test_a_repository_the_settings_refuse_is_bad_repo_and_nothing_changes(
 ) -> None:
     parts = home.parts()
     before = home.settings.read_text()
-    held = parts.held.get()
+    held = held_code(parts)
     answer = written(save_plan(parts, saving(repo("shop", test_command=()))))
     assert isinstance(answer, Refusal) and answer.reason == "bad_repo"
     assert "test_command" in answer.message.text
-    assert home.settings.read_text() == before and parts.held.get() is held
+    assert home.settings.read_text() == before and held_code(parts) is held
 
 
 def test_a_settings_file_that_does_not_read_is_bad_repo(home: Home) -> None:
@@ -139,11 +140,27 @@ def test_a_settings_file_that_cannot_be_read_is_bad_repo(home: Home) -> None:
         assert "could not be read" in plan.message.text
 
 
+def test_with_coding_sessions_off_a_change_is_refused_before_the_file_is_read(
+    home: Home,
+) -> None:
+    # Nothing would take the change up until a restart, so nothing is
+    # written, even to a file that would not read.
+    parts = RepoParts(home.settings, None)
+    home.settings.write_text("[code\n")
+    for plan in (
+        save_plan(parts, saving(repo())),
+        remove_plan(parts, removing("notes-app")),
+    ):
+        assert isinstance(plan, Refusal) and plan.reason == "bad_repo"
+        assert plan.message.text == CODING_OFF
+    assert home.settings.read_text() == "[code\n"
+
+
 def test_a_removal_is_written_then_held(home: Home) -> None:
     parts = home.parts()
     answer = written(remove_plan(parts, removing("notes-app")))
     assert answer == RepoRemoveReturns(at_pos=0)
-    code = parts.held.get()
+    code = held_code(parts)
     assert code is not None and code.repos == ()
     assert "notes-app" not in home.settings.read_text()
 
@@ -153,9 +170,9 @@ def test_a_removal_of_one_not_named_is_done_with_nothing_written(
 ) -> None:
     parts = home.parts()
     before = home.settings.read_text()
-    held = parts.held.get()
+    held = held_code(parts)
     assert written(remove_plan(parts, removing("shop"))) == RepoRemoveReturns(at_pos=0)
-    assert home.settings.read_text() == before and parts.held.get() is held
+    assert home.settings.read_text() == before and held_code(parts) is held
 
 
 def test_a_repeat_after_a_kill_ends_the_same(home: Home) -> None:

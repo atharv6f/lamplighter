@@ -77,6 +77,7 @@ from lamplighter.ports import (
     event_id_for,
     inbound_event_id,
     out_id_for,
+    to_plain,
     utc_text,
 )
 from lamplighter.ports.owner_records import PermissionMode
@@ -518,10 +519,10 @@ def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
 
 
 def answered_payload(approval_id: str, answer: str, by: str) -> JsonObject:
-    """Give the payload of the event that answers a question.
+    """Give the payload of an answer that came from no channel of yours.
 
-    No answer yet comes from a channel that saves its own name, says it was
-    unexpected, or brings a proof, so those are written empty.
+    It came from no place, was not marked unexpected and brought no proof,
+    so those are written empty.
     """
     return {
         "approval_id": approval_id,
@@ -599,12 +600,21 @@ async def save_answer(
 ) -> Failure | None:
     """Save your answer, with the event id of the message it came from.
 
+    It names the channel it came from, whether you said you did not expect
+    the question, and the proof a yes came with.
+
     So the message's inbox row is marked as used on the next pass, as a
     message already in the log is, and it never reaches the model.
     """
     request = _request_of(move.call)
     inbound = move.row.inbound
-    answered = answered_payload(request.approval_id, move.answer, "you")
+    answered: JsonObject = {
+        **answered_payload(request.approval_id, move.answer, "you"),
+        "channel": inbound.channel,
+        # Only a no can say the question was not expected.
+        "unexpected": move.answer == "no" and inbound.unexpected,
+        "proof": None if move.proof is None else to_plain(move.proof),
+    }
     event = in_run(
         view,
         utc_text(deps.clock.now()),

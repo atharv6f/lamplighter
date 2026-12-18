@@ -126,11 +126,13 @@ class EffectLedger(Protocol):
       for any other move.
     - An undo recipe is saved at `begin` or at `finish`, and never later.
     - An effect id the ledger never gave out, either id of `mark_undone`
-      among them, is `invalid_input`. Any saved value over the size limit
-      is `too_large`, and nothing is written.
+      among them, is `invalid_input`, save in `effect`, which gives None.
+      Any saved value over the size limit is `too_large`, and nothing is
+      written.
     - `unresolved` gives every effect in "intended" or "unknown", oldest first.
     - `effects_of` gives every effect of one session, in effect id order,
       whatever its state, and nothing for a session it holds none of.
+    - `effect` gives the one effect with that id, whatever its state.
     """
 
     async def begin(
@@ -157,4 +159,8 @@ class EffectLedger(Protocol):
 
     async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
         """Give every effect of the session, in effect id order."""
+        ...
+
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        """Give the effect with this id, or None when there is none."""
         ...

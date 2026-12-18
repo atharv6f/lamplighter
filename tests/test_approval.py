@@ -2,10 +2,12 @@
 
 import dataclasses
 from datetime import timedelta
+from typing import Any, Literal
 
 import pytest
 
-from lamplighter.core import TurnEnd, Waiting, harness_texts
+from lamplighter.adapters import FakeProofs, made_up_signature
+from lamplighter.core import ProofsNow, TurnEnd, Waiting, harness_texts, no_key
 from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
 from lamplighter.core.policy import MODE_ASK, MODE_READ_ONLY, TAINTED_OUTWARD, Rule
 from lamplighter.core.question import (
@@ -14,13 +16,16 @@ from lamplighter.core.question import (
     question_text,
     set_aside_text,
 )
+from lamplighter.core.signed_texts import question_text as signed_question_text
 from lamplighter.ports import (
     ApprovalAsk,
     Event,
     Failure,
+    Inbound,
     JsonObject,
     NewEvent,
     Outbound,
+    SavedProof,
     closed_out_id,
     event_id_for,
     inbound_event_id,
@@ -157,7 +162,7 @@ def test_a_yes_runs_the_call_once_with_the_question_on_its_intent() -> None:
         "approval_id": request.payload["approval_id"],
         "answer": "yes",
         "answered_by": "you",
-        "channel": None,
+        "channel": "terminal",
         "unexpected": False,
         "proof": None,
     }
@@ -172,6 +177,134 @@ def test_a_yes_runs_the_call_once_with_the_question_on_its_intent() -> None:
     assert scene.world.texts == {"notes": "made-up"}
     # The yes is an answer, never a message to the model.
     assert [e.payload["text"] for e in of_type(events, "user_message")] == ["Write it."]
+
+
+def pressed_on_mac(
+    scene: Scene, approval_id: str, answer: Literal["yes", "no"], **more: Any
+) -> Inbound:
+    at = now_text(scene)
+    return dataclasses.replace(
+        inbound("press-1"),
+        channel="mac",
+        kind="approval_answer",
+        approval_id=approval_id,
+        answer=answer,
+        sent_at=at,
+        received_at=at,
+        **more,
+    )
+
+
+async def _open_question(scene: Scene) -> str:
+    await asked(scene)
+    approval_id = request_of(await scene.events()).payload["approval_id"]
+    assert isinstance(approval_id, str)
+    return approval_id
+
+
+def test_a_yes_pressed_in_the_app_is_saved_with_its_channel_and_proof() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    proof = SavedProof(kind="presence", by="touch_id")
+
+    async def body(scene: Scene) -> None:
+        approval_id = await _open_question(scene)
+        await scene.say(pressed_on_mac(scene, approval_id, "yes", proof=proof))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    (answered,) = of_type(acted(scene, body), "approval_answered")
+    assert answered.payload["channel"] == "mac"
+    assert answered.payload["unexpected"] is False
+    assert answered.payload["proof"] == {
+        "kind": "presence",
+        "by": "touch_id",
+        "key": None,
+        "signature": None,
+        "signed_text": None,
+    }
+    assert answered.event_id == inbound_event_id("mac", "press-1")
+    assert scene.world.texts == {"notes": "made-up"}
+
+
+ASKING_TO_SEND = with_rules(Rule("ask_send", "ask", tool="send"))
+# A made-up key, anchored and enrolled.
+KEY_ID = "1" * 64
+PUBLIC_KEY = "made-up-public-key"
+ENROLLED = ProofsNow(
+    anchored=True, keys={KEY_ID: PUBLIC_KEY}, check=FakeProofs(PUBLIC_KEY)
+)
+
+
+async def _asked_to_send(scene: Scene) -> Event:
+    await scene.say(inbound("m1", "Send it."))
+    assert isinstance(await scene.turn(ASKING_TO_SEND), Waiting)
+    request = request_of(await scene.events())
+    # A send others see, after the session read outside text: a strong
+    # question.
+    assert request.payload["code_reason"] == "outside_text"
+    return request
+
+
+def _signed_yes(scene: Scene, request: Event) -> Inbound:
+    approval_id, action_hash, expires_at = (
+        str(request.payload[key])
+        for key in ("approval_id", "action_hash", "expires_at")
+    )
+    text = signed_question_text(approval_id, action_hash, expires_at)
+    proof = SavedProof(
+        kind="signature",
+        key=KEY_ID,
+        signature=made_up_signature(PUBLIC_KEY, text),
+        signed_text=text,
+    )
+    return pressed_on_mac(scene, approval_id, "yes", proof=proof)
+
+
+def test_a_yes_signed_by_an_enrolled_key_runs_the_strong_call() -> None:
+    scene = scene_of(asks(page()), asks(send("made-up")))
+    scene.loop.proofs = lambda: ENROLLED
+
+    async def body(scene: Scene) -> None:
+        request = await _asked_to_send(scene)
+        await scene.say(_signed_yes(scene, request))
+        assert isinstance(await scene.turn(ASKING_TO_SEND), TurnEnd)
+
+    (answered,) = of_type(acted(scene, body), "approval_answered")
+    assert answered.payload["answer"] == "yes"
+    proof = answered.payload["proof"]
+    assert isinstance(proof, dict) and proof["kind"] == "signature"
+    assert scene.sent == ["made-up"]
+
+
+def test_a_signed_yes_is_not_taken_once_the_last_key_is_out() -> None:
+    # Signed while a key was enrolled; the key taken out before the lane
+    # took the yes. The service takes presence again, so the signature
+    # stands for nothing and the call does not run.
+    scene = scene_of(asks(page()), asks(send("made-up")))
+    scene.loop.proofs = lambda: ENROLLED
+
+    async def body(scene: Scene) -> None:
+        request = await _asked_to_send(scene)
+        scene.loop.proofs = no_key
+        await scene.say(_signed_yes(scene, request))
+        await scene.turn(ASKING_TO_SEND)
+
+    events = acted(scene, body)
+    assert of_type(events, "approval_answered") == []
+    assert scene.sent == []
+
+
+def test_a_no_pressed_as_not_expected_is_saved_so() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        approval_id = await _open_question(scene)
+        await scene.say(pressed_on_mac(scene, approval_id, "no", unexpected=True))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    (answered,) = of_type(acted(scene, body), "approval_answered")
+    assert (answered.payload["answer"], answered.payload["unexpected"]) == ("no", True)
+    assert answered.payload["proof"] is None
+    assert scene.world.texts == {}
 
 
 def test_a_no_answers_the_call_declined_and_runs_nothing() -> None:

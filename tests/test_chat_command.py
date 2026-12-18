@@ -8,6 +8,7 @@ presses Ctrl-C.
 import asyncio
 import dataclasses
 import io
+import json
 import os
 import signal
 import socket
@@ -36,8 +37,9 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceCursor,
     InMemoryTraceSink,
 )
+from lamplighter.adapters.owner_rpc import error, line_of
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -122,6 +124,7 @@ from lamplighter.ports import (
     out_id_for,
     to_plain,
 )
+from lamplighter.ports.owner_link import refusal
 from tests.closed_at_end import close_at_end
 from tests.config_kit import put_in_use
 from tests.footer_kit import not_run_footed, passed
@@ -1403,11 +1406,13 @@ def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
     listening.listen(1)
 
     def service() -> None:
-        # Refuses the chat, which shows it reached the service first.
+        # Refuses the link's hello, which shows the chat reached the service
+        # first.
         connected, _ = listening.accept()
         with connected:
-            connected.recv(65_536)
-            connected.sendall(b'{"type": "refused", "text": "Made-up refusal."}\n')
+            hello = json.loads(connected.recv(65_536).split(b"\n")[0])
+            refused = refusal("not_ready", "Made-up refusal.")
+            connected.sendall(line_of(error(hello["id"], refused)))
 
     answering = threading.Thread(target=service)
     answering.start()

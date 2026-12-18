@@ -2,7 +2,9 @@
 // set-up, and its fixture says where the set-up is in what only the views
 // hold, under names led by "signed_confirmation.".
 
+import Foundation
 import LinkRecords
+import Ports
 
 extension KeySetUpFacts {
     /// The facts a picture's fixture gives: the step by its name, the new
@@ -11,11 +13,19 @@ extension KeySetUpFacts {
     public init(pictured local: [String: Json]) {
         self.init(
             step: picturedStep(local["signed_confirmation.step"]),
-            newKey: text(of: local["signed_confirmation.new_key"]),
+            newKey: madeKey(
+                local["signed_confirmation.new_key"], local["signed_confirmation.new_key_public"]),
             held: texts(of: local["signed_confirmation.held"]),
             removal: local["signed_confirmation.removal_shown"] == .bool(true)
                 ? KeyRemoval(sending: false) : nil)
     }
+}
+
+/// The key being set up: its id, and its public half in base64.
+private func madeKey(_ id: Json?, _ publicKey: Json?) -> MadeKey? {
+    guard let id = text(of: id) else { return nil }
+    let half = text(of: publicKey).flatMap { Data(base64Encoded: $0) } ?? Data()
+    return MadeKey(id: id, publicKey: Array(half))
 }
 
 /// A step by the name a fixture writes it with.

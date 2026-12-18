@@ -13,7 +13,9 @@ lock:
    forbids.
 3. Ask the handler for its plan: what the act would change, and the mark
    of the state it read. A handler that finds the act's end state already
-   holds says so, and only the request is saved, with its result.
+   holds says so, and only the request is saved, with its result. An act
+   that must not run beside a turn first waits for both lanes, and holds
+   them until its change in 6 is made.
 4. Check the mark the client passed back against that state.
 5. Work out how much a yes takes. Make a challenge, or check the one the
    client confirmed and use it.
@@ -33,10 +35,13 @@ import asyncio
 import dataclasses
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Protocol, cast
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.long_work import Work
+from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.core import ProofsNow
 from lamplighter.core.link import (
     ChallengeAsk,
     Challenges,
@@ -66,12 +71,9 @@ from lamplighter.ports.owner_records import (
     MarkedText,
     Operation,
     PresenceProof,
+    SignatureProof,
     StrongReason,
 )
-
-# The proofs a strong challenge takes. Only presence, until a signing key
-# can be enrolled; the check of a signature comes with that.
-_STRONG_ACCEPTS = ("presence",)
 
 # The checks of `ActStore.save` for things that must hold, its check
 # that a row taken back still waits, and a delete's checks that the
@@ -85,6 +87,7 @@ _HOLD_CHECKS = frozenset(
         "outbox_row_open",
         "job_not_running",
         "log_unchanged",
+        "run_open",
         "open_run",
         "effects",
         "unsent",
@@ -100,13 +103,14 @@ class Saved:
     """A change made in one transaction, and the act's result.
 
     `result` is the call's result record, built with `at_pos` 0, which the
-    runner sets from the save. `clash` is the refusal to give when a thing the change
-    says must hold no longer does.
+    runner sets from the save. `clash` is what to answer when a thing the change
+    says must hold no longer does: a refusal, or an answer of a change of
+    nothing, saved with the request as `Unchanged`'s is.
     """
 
     change: ActChange
     result: object
-    clash: Refusal | None = None
+    clash: "Refusal | Unchanged | None" = None
 
 
 @dataclass(frozen=True)
@@ -235,12 +239,16 @@ class ActRow:
     and gives the answer. It runs after a saved refusal too, given the
     refusal's wire form under `refusal`, and what it gives is dropped: the
     client gets the saved refusal. `on_repeat` answers a repeat in place
-    of the saved result.
+    of the saved result. `quiet_lanes` holds both lanes from the plan to
+    the change, for an act that must not run beside a turn: it waits for
+    a turn going on, and is refused with `work_going_on` with nothing
+    saved when the turn goes on too long.
     """
 
     handler: ActHandler | Prepared
     after_save: AfterSave | None = None
     on_repeat: AfterSave | None = None
+    quiet_lanes: bool = False
 
 
 class _ActParams(Protocol):
@@ -308,7 +316,9 @@ class ActRunner:
         if isinstance(handler, Refusal | Failure):
             return handler
         async with self._parts.lock:
-            outcome = await self._under_lock(call, handler, asked, client, args_hash)
+            outcome = await self._under_lock(
+                call, row, handler, asked, client, args_hash
+            )
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
         if isinstance(outcome, _RefusalSaved):
@@ -353,6 +363,7 @@ class ActRunner:
     async def _under_lock(
         self,
         call: str,
+        row: ActRow,
         handler: ActHandler,
         asked: _ActParams,
         client: str,
@@ -362,11 +373,12 @@ class ActRunner:
         found = await self._parts.acts.find(asked.request_id)
         if found is not None:
             return found
-        return await self._first_time(call, handler, asked, client, args_hash)
+        return await self._first_time(call, row, handler, asked, client, args_hash)
 
     async def _first_time(
         self,
         call: str,
+        row: ActRow,
         handler: ActHandler,
         asked: _ActParams,
         client: str,
@@ -375,6 +387,20 @@ class ActRunner:
         refused = self._state_refusal(call)
         if refused is not None:
             return refused
+        done = partial(self._planned_and_done, call, handler, asked, client, args_hash)
+        if not row.quiet_lanes:
+            return await done()
+        lanes = self._context.own.get(QuietLanes)
+        return await lanes.held(self._context, done)
+
+    async def _planned_and_done(
+        self,
+        call: str,
+        handler: ActHandler,
+        asked: _ActParams,
+        client: str,
+        args_hash: str,
+    ) -> "_Answered | _RefusalSaved | Refusal | Failure":
         plan = await handler(self._context, asked, client)
         if isinstance(plan, Unchanged):
             return await self._unchanged(call, plan, asked, args_hash)
@@ -387,6 +413,10 @@ class ActRunner:
         proof = self._confirmed(call, asked.confirm, plan, args_hash)
         if isinstance(proof, Refusal):
             return proof
+        if proof is not None and proof.key is not None:
+            counted = await self._context.key_used(proof.key, self._now())
+            if counted is not None:
+                return counted
         act = _Unsaved(
             asked.request_id,
             call,
@@ -409,11 +439,29 @@ class ActRunner:
             plan.session_id,
             _asked_with(asked),
         )
-        saved = _without_pos(plan.result)
+        return await self._noted(act, plan.result)
+
+    async def _noted(self, act: "_Unsaved", result: object) -> "_Answered | Failure":
+        # Only the request is saved, with its answer.
+        saved = _without_pos(result)
         pos = await self._parts.acts.note(act.saved({"result": saved}, self._now()))
         if isinstance(pos, Failure):
             return pos
         return _Answered({**saved, "at_pos": pos})
+
+    async def _clashed(
+        self, failure: Failure, clash: "Refusal | Unchanged | None", act: "_Unsaved"
+    ) -> "_Answered | Refusal | Failure":
+        # A save refused because a thing it held to moved answers with the
+        # plan's clash. Any other failure stays the failure it is.
+        check = failure.detail.get("check")
+        if clash is None or failure.kind != "conflict" or check not in _HOLD_CHECKS:
+            return failure
+        if isinstance(clash, Refusal):
+            return clash
+        # Nothing was changed, as the end state already held: the request
+        # is saved with that answer, so a repeat gets it too.
+        return await self._noted(act, clash.result)
 
     def _state_refusal(self, call: str) -> Refusal | None:
         # Only acts that would run work now are refused; a message is kept.
@@ -436,23 +484,28 @@ class ActRunner:
         if level == "none":
             return None
         challenges = self._parts.challenges
+        proofs = self._context.proofs()
         if confirm is None:
-            accepts = _STRONG_ACCEPTS if level == "strong" else ()
+            accepts = proofs.for_acts if level == "strong" else ()
             ask = ChallengeAsk(level, why, plan.statement + lines, accepts)
             made = challenges.make(ask, call, args_hash, plan.state)
             return _needs_confirmation(made)
         challenge = challenges.check(confirm.challenge, args_hash, plan.state)
         if isinstance(challenge, Refusal):
             return challenge
-        if challenge.level != level:
-            # The state's mark held, but a fact the level reads moved, such
-            # as the session reading outside text: ask again at the level
-            # the act takes now, so a press never confirms a strong act.
+        # The state's mark held, but a fact the level reads moved, such as
+        # the session reading outside text, or a key was anchored or the
+        # last one taken out: ask again at the level the act takes now, for
+        # the proof taken now, so a press never confirms a strong act and
+        # the app's word never stands in for a signature.
+        if challenge.level != level or challenge.accepts != (
+            proofs.for_acts if level == "strong" else ()
+        ):
             challenges.use(challenge.id)
             return refusal(
                 "challenge_gone", "This now needs a different confirmation. Ask again."
             )
-        proof = _proof_of(challenge, confirm)
+        proof = _proof_of(challenge, confirm, proofs)
         if isinstance(proof, Refusal):
             return proof
         # Used only now, and the change follows under the same lock.
@@ -483,7 +536,7 @@ class ActRunner:
                 saved = _without_pos(result)
                 pos = await acts.save(act.saved({"result": saved}, self._now()), change)
                 if isinstance(pos, Failure):
-                    return _clash_or(pos, clash)
+                    return await self._clashed(pos, clash, act)
                 self._changed()
                 return _Answered({**saved, "at_pos": pos})
             case Written(write=write):
@@ -524,7 +577,9 @@ class ActRunner:
         )
         if isinstance(pos, Failure):
             self._context.signals.every_collection_changed()
-            told = _clash_or(pos, written.clash)
+            told = await self._clashed(pos, written.clash, act)
+            if isinstance(told, _Answered):
+                return told
             return dataclasses.replace(told, effect="done")
         self._changed()
         return _Answered({**saved, "at_pos": pos})
@@ -624,14 +679,32 @@ def _needs_confirmation(challenge: Challenge) -> Refusal:
     return dataclasses.replace(asked, challenge=challenge)
 
 
-def _proof_of(challenge: Challenge, confirm: Confirm) -> SavedProof | None | Refusal:
-    # A press needs no proof: sending the confirmation is the press.
+def _proof_of(
+    challenge: Challenge, confirm: Confirm, proofs: ProofsNow
+) -> SavedProof | None | Refusal:
+    # A press needs no proof: sending the confirmation is the press. A
+    # signature must be by an enrolled key over the challenge's own text,
+    # which is saved beside it so it can be checked again later.
     if challenge.level != "strong":
         return None
     proof = confirm.proof
-    if not isinstance(proof, PresenceProof) or proof.kind not in challenge.accepts:
-        return refusal("proof_refused", "That proof is not one this service takes.")
-    return SavedProof(kind="presence", by=proof.by)
+    refused = refusal("proof_refused", "That proof is not one this service takes.")
+    if proof is None or proof.kind not in challenge.accepts:
+        return refused
+    match proof:
+        case PresenceProof():
+            return SavedProof(kind="presence", by=proof.by)
+        case SignatureProof() if challenge.sign is not None and proofs.signed(
+            proof.key, proof.signature, challenge.sign
+        ):
+            return SavedProof(
+                kind="signature",
+                key=proof.key,
+                signature=proof.signature,
+                signed_text=challenge.sign,
+            )
+        case _:
+            return refused
 
 
 def _asked_with(asked: _ActParams) -> JsonObject:
@@ -650,13 +723,6 @@ def _without_pos(result: object) -> dict[str, JsonValue]:
     wire = owner_wire.to_wire(result)
     del wire["at_pos"]
     return wire
-
-
-def _clash_or(failure: Failure, clash: Refusal | None) -> Refusal | Failure:
-    check = failure.detail.get("check")
-    if clash is not None and failure.kind == "conflict" and check in _HOLD_CHECKS:
-        return clash
-    return failure
 
 
 def _saved_refusal(saved: JsonValue) -> Refusal | Failure:

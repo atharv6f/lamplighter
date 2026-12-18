@@ -1,0 +1,105 @@
+"""The rows of one job's occurrences: what every row of the job shares, and each row.
+
+A tick writes its rows from these, and so does a run you start by hand,
+so both carry the job and the hashes of its check the same way.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+
+from lamplighter.core.schedule import occurrence_key
+from lamplighter.ports import (
+    CHECKED_ROW_VERSION,
+    CLAIMS,
+    MISSING_CHECK,
+    JobsFile,
+    OccurrenceMode,
+    OccurrenceRow,
+    ScheduledJob,
+    job_hash,
+    job_json,
+    job_session_id,
+    utc_text,
+)
+
+# Ends the key of a run you started by hand. Every scheduled key is the
+# job's id and an instant, and none ends so, so the two never meet.
+BY_HAND_KEY_END = "#by_hand"
+
+
+@dataclass(frozen=True, slots=True)
+class OccurrenceFacts:
+    """What every row of one job written at one moment shares.
+
+    `now` is that moment, in the saved time form. `check_hash` and
+    `wake_hash` are the hashes of the job's check and wake test files then.
+    """
+
+    job: ScheduledJob
+    jobs_hash: str
+    job_json: str
+    job_hash: str
+    now: str
+    check_hash: str | None
+    wake_hash: str | None
+
+    def skipped(self, instant: datetime, reason: str) -> OccurrenceRow:
+        """Give the row of a due time that is not run, and why."""
+        return self._row(instant, reason=reason, claimed=None)
+
+    def claimed(self, instant: datetime, mode: OccurrenceMode) -> OccurrenceRow:
+        """Give the row of a due time whose run starts now, `running`."""
+        return self._row(instant, reason=None, claimed=mode)
+
+    def _row(
+        self, instant: datetime, reason: str | None, claimed: OccurrenceMode | None
+    ) -> OccurrenceRow:
+        key = occurrence_key(self.job.id, instant)
+        if claimed == "by_hand":
+            key += BY_HAND_KEY_END
+        return OccurrenceRow(
+            key=key,
+            job_id=self.job.id,
+            due_at=utc_text(instant),
+            state="skipped" if claimed is None else "running",
+            reason=reason,
+            mode=claimed,
+            session_id=None if claimed is None else job_session_id(key),
+            deliver_to=self.job.channel,
+            jobs_hash=self.jobs_hash,
+            job_hash=self.job_hash,
+            job_json=self.job_json,
+            claimed_at=self.now,
+            ended_at=self.now if claimed is None else None,
+            v=CHECKED_ROW_VERSION,
+            # Only a claim runs the check, so only a claim keeps its hashes.
+            check_hash=None if claimed is None else self.check_hash,
+            wake_hash=None if claimed is None else self.wake_hash,
+        )
+
+
+def facts_of(
+    job: ScheduledJob,
+    jobs: JobsFile,
+    check_hashes: Mapping[str, str | None],
+    now: datetime,
+) -> OccurrenceFacts:
+    """Give what every row of `job` written at `now` shares.
+
+    `check_hashes` holds the hash of each check and wake test file the job
+    names, or None for a file that is not there.
+    """
+    text = job_json(job, jobs.zone)
+    check = None if job.check == CLAIMS else _hash_of(job.check, check_hashes)
+    wake = None if job.wake_test is None else _hash_of(job.wake_test, check_hashes)
+    return OccurrenceFacts(
+        job, jobs.hash, text, job_hash(text), utc_text(now), check, wake
+    )
+
+
+def _hash_of(name: str, check_hashes: Mapping[str, str | None]) -> str:
+    # The caller reads every name a job in force gives, so a name that is
+    # not in the map is a bug.
+    found = check_hashes[name]
+    return MISSING_CHECK if found is None else found

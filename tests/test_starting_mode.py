@@ -4,8 +4,11 @@ import asyncio
 import dataclasses
 from typing import cast
 
+from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.core import run_turn
 from lamplighter.core.event_types import MODE_CHANGED, READ_VERSION, SESSION_STARTED
 from lamplighter.core.next_move import STOP_COMMAND
+from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.starting_mode import starting_mode
 from lamplighter.ports import (
@@ -23,7 +26,8 @@ from lamplighter.ports import (
 )
 from lamplighter.ports.owner_records import PermissionMode
 from tests.question_kit import Scene, acted, asks, of_type, put, results, scene_of
-from tests.run_history import SESSION, inbound
+from tests.run_history import SESSION, SPEC, inbound
+from tests.schedule_kit import job, jobs_file, utc
 
 PARENT = "parent-session"
 AT = "2026-12-01T09:00:00.000Z"
@@ -91,10 +95,56 @@ def test_a_helper_of_a_session_from_before_modes_starts_in_auto() -> None:
     assert mode_for(helper_row(), [started(None)], [], default="read_only") == "auto"
 
 
-def test_a_job_and_a_rehearsal_save_no_mode_of_their_own() -> None:
-    for channel in (JOBS_CHANNEL, SHADOW_CHANNEL):
-        row = dataclasses.replace(inbound("j1", "Do the job."), channel=channel)
-        assert mode_for(row, [], [], default="read_only") is None
+def test_a_rehearsal_saves_no_mode_of_its_own() -> None:
+    row = dataclasses.replace(inbound("r1", "Do the job."), channel=SHADOW_CHANNEL)
+    assert mode_for(row, [], [], default="read_only") is None
+
+
+def job_mode_for(
+    mode: PermissionMode, claimed: bool = True, ledger: bool = True
+) -> PermissionMode | None | Failure:
+    """The mode a job's first row starts its session in, with its row claimed."""
+    scene = scene_of()
+    scene.loop.default_mode = lambda: "ask"
+    found = dataclasses.replace(job("notes", every_minutes=60), permission_mode=mode)
+    row = facts_of(found, jobs_file(found), {}, utc("2026-12-01 09:00")).claimed(
+        utc("2026-12-01 09:00"), "on_time"
+    )
+    held = InMemoryJobLedger()
+    assert row.session_id is not None
+    first = dataclasses.replace(
+        inbound(row.key, "Do the job."),
+        channel=JOBS_CHANNEL,
+        conversation=row.session_id,
+    )
+
+    async def run() -> PermissionMode | None | Failure:
+        if claimed:
+            assert await held.record_tick([row], {}, ()) is None
+        deps = dataclasses.replace(scene.loop.deps, jobs=held if ledger else None)
+        return await starting_mode(first, deps)
+
+    try:
+        return asyncio.run(run())
+    finally:
+        scene.close()
+
+
+def test_a_job_s_session_starts_in_its_job_s_own_mode() -> None:
+    assert job_mode_for("read_only") == "read_only"
+    assert job_mode_for("ask") == "ask"
+    # Not your default, which a chat would take.
+    assert job_mode_for("auto") == "auto"
+
+
+def test_a_job_s_session_with_no_row_in_the_ledger_is_a_store_fault() -> None:
+    found = job_mode_for("ask", claimed=False)
+    assert isinstance(found, Failure)
+    assert found.kind == "fatal"
+
+
+def test_with_no_ledger_a_job_s_first_row_saves_no_mode() -> None:
+    assert job_mode_for("read_only", ledger=False) is None
 
 
 class ParentUnread:
@@ -170,6 +220,35 @@ def test_a_chat_started_read_only_refuses_a_change_and_saves_its_mode() -> None:
     assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
     assert scene.world.texts == {}
     assert events[0].session_id == SESSION
+
+
+def test_a_job_made_read_only_refuses_a_change_and_says_by_which_rule() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    # Your default would allow the change: the job's own mode is what holds.
+    scene.loop.default_mode = lambda: "auto"
+    found = dataclasses.replace(
+        job("notes", every_minutes=60), permission_mode="read_only"
+    )
+    row = facts_of(found, jobs_file(found), {}, utc("2026-12-01 09:00")).claimed(
+        utc("2026-12-01 09:00"), "on_time"
+    )
+    # The loop's scene runs one session, so the job's row names it.
+    row = dataclasses.replace(row, session_id=SESSION)
+    held = InMemoryJobLedger()
+
+    async def body(scene: Scene) -> None:
+        assert await held.record_tick([row], {}, ()) is None
+        await scene.say(
+            dataclasses.replace(inbound(row.key, "Write it."), channel=JOBS_CHANNEL)
+        )
+        await run_turn(SESSION, SPEC, dataclasses.replace(scene.loop.deps, jobs=held))
+
+    events = acted(scene, body)
+    (first,) = of_type(events, SESSION_STARTED)
+    assert first.payload["mode"] == "read_only"
+    (result,) = results(events)
+    assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
+    assert scene.world.texts == {}
 
 
 def test_a_later_change_of_your_default_moves_no_session_that_exists() -> None:

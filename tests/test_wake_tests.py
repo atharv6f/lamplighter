@@ -6,11 +6,13 @@ import dataclasses
 import pytest
 
 from lamplighter.adapters import FakeCheck, HeldCheck
+from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.core import TurnEnd, run_turn
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_runs import Settled, settle
 from lamplighter.core.next_move import FinishRouting, StartRun, WakeTest, next_move
+from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
     CheckRef,
@@ -24,6 +26,7 @@ from tests.kill_kit import Killed
 from tests.loop_kit import Loop
 from tests.port_counter import CountedLog, Counter, When
 from tests.run_history import AT, SESSION, SPEC, TOOLS, inbound
+from tests.schedule_kit import job, jobs_file, utc
 from tests.test_job_check_step import job_brief, loop_with
 from tests.test_job_runs import row_of
 from tests.test_run_rules import QUESTION
@@ -211,3 +214,18 @@ def test_a_saved_wake_answer_leads_to_the_run_and_nothing_new_to_routing() -> No
     used_up = dataclasses.replace(tested, last_seq=2, event_ids={ROW_EVENT: 2})
     routed = next_move(used_up, rows, WAKING, TOOLS, AT, caps, frozenset())
     assert routed == FinishRouting(((rows[0].inbox_id, 2),))
+
+
+def test_a_look_that_starts_a_job_s_session_starts_it_in_the_job_s_mode() -> None:
+    loop = loop_with(job_brief())
+    own = dataclasses.replace(job("notes", every_minutes=60), permission_mode="ask")
+    at = utc("2026-11-30 07:40")
+    row = facts_of(own, jobs_file(own), {}, at).claimed(at, "on_time")
+    ledger = InMemoryJobLedger()
+    # The loop's scene runs one session, so the job's row names it.
+    held = dataclasses.replace(row, session_id=SESSION)
+    assert asyncio.run(ledger.record_tick([held], {}, ())) is None
+    deps = dataclasses.replace(loop.deps, check=found("nothing_new"), jobs=ledger)
+    assert asyncio.run(run_turn(SESSION, WAKING, deps)) is None
+    started = events_of(loop)[0]
+    assert (started.type, started.payload["mode"]) == (SESSION_STARTED, "ask")

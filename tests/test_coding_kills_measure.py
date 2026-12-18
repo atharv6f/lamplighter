@@ -12,7 +12,7 @@ from typing import cast
 
 import pytest
 
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.config import load_config
 from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.core import Reply

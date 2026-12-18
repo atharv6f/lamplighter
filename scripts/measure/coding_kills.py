@@ -58,7 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.terminal import PROMPT
 from lamplighter.app.config import load_config
 from lamplighter.app.safe_mode import clear_starts

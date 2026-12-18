@@ -21,13 +21,20 @@ from lamplighter.ports.json_value import JsonValue
 _DEEP = 3
 
 
+# A saved time and a day as the link writes them, so a call that checks
+# its times and days takes the sample.
+_CHECKED: dict[Any, str] = {
+    owner_records.Time: "2026-11-26T07:35:12.345Z",
+    owner_records.Day: "2026-11-26",
+}
+
+
 def sample(hint: Any, depth: int = 0) -> Any:
     """Give a made-up value of the type, with optional fields filled while shallow."""
     if hint is JsonValue:
         return {"made_up": [1, "two", None]}
-    if hint is owner_records.Time:
-        # A saved time, so a call that checks its times takes the sample.
-        return "2026-11-26T07:35:12.345Z"
+    if hint in _CHECKED:
+        return _CHECKED[hint]
     if isinstance(hint, TypeAliasType):
         tagged = owner_records.UNIONS.get(hint.__name__)
         if tagged is not None:

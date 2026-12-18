@@ -153,6 +153,18 @@ def test_a_call_across_midnight_is_a_step_of_one_day_and_a_reply_of_the_next() -
     assert "Runs: none" in first
 
 
+def test_days_in_a_row_count_as_one_day_of_them_all() -> None:
+    counts = DayReport("2026-11-25", None, "2026-11-26")
+    for event in across_midnight().events:
+        counts.count(event)
+    lines = counts.lines()
+    assert lines[0] == "Days 2026-11-25 to 2026-11-26, 00:00 to 24:00 UTC"
+    # The call is a step of the first day and its reply of the second, so
+    # over both it is one whole call.
+    assert "Steps: 2" in lines
+    assert "Cost: $0.006234" in lines
+
+
 def one_run(log: MadeUpLog) -> MadeUpRun:
     run = log.run()
     run.start()

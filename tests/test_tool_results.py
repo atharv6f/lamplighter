@@ -97,7 +97,9 @@ def test_the_blob_is_saved_before_the_event_that_points_at_it() -> None:
     loop.log = CountedLog(loop.log, counter)
     loop.blobs = CountedBlobs(loop.blobs, counter)  # type: ignore[assignment]
     run_once(loop)
-    put = counter.names.index("blobs.put")
+    # The last put is the result's: the first is the text the request is
+    # shown under, saved before the request.
+    put = len(counter.names) - 1 - counter.names[::-1].index("blobs.put")
     assert counter.names[put + 1] == "log.append tool_result"
 
 

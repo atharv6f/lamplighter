@@ -4,6 +4,7 @@
 // the ways to replace and remove it. A picture draws the set-up its
 // fixture gives in place of a live one.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -18,13 +19,17 @@ struct SignedConfirmationPage: View {
 
     /// The route's view line.
     static let line = ViewLine(route: .settingsSignedConfirmation) { _, _, context in
-        AnyView(SignedConfirmationPage(context: context))
+        AnyView(SignedConfirmationPage(context: context).id(ObjectIdentifier(context.source)))
     }
 
     init(context: ScreenContext) {
         self.context = context
+        // The main source's set-up is the app's, so a key being set up
+        // outlives the page; another source's is made here. SwiftUI keeps
+        // the first.
         _setUp = State(
-            initialValue: context.acts.map { KeySetUp(acts: $0, loader: context.source.loader) })
+            initialValue: context.keySetUp
+                ?? context.acts.map { KeySetUp(acts: $0, loader: context.source.loader) })
     }
 
     var body: some View {
@@ -92,7 +97,15 @@ private struct KeyStepsView: View {
                 trailing: { StepMark(mark: steps.made, setUp: setUp) })
             ListRow(
                 title: { Phrase(SignedConfirmationWords.registerTitle, .itemTitle) },
-                detail: { Phrase(SignedConfirmationWords.registerDetail, .itemDetail) },
+                detail: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Phrase(SignedConfirmationWords.registerDetail, .itemDetail)
+                        if let command = steps.addCommand {
+                            Phrase(SignedConfirmationWords.addHow, .itemDetail)
+                            AnchorCommand(command: command)
+                        }
+                    }
+                },
                 trailing: { StepMark(mark: steps.registered, setUp: setUp) })
             ListRow(
                 title: { Phrase(SignedConfirmationWords.tryTitle, .itemTitle) },
@@ -101,6 +114,19 @@ private struct KeyStepsView: View {
         }
         if let problem = steps.problem {
             KeyProblemLines(problem: problem, setUp: setUp)
+        }
+        if let emptying = steps.emptyAnchor {
+            VStack(alignment: .leading, spacing: 12) {
+                Phrase(SignedConfirmationWords.anchorStranded, .note)
+                Phrase(SignedConfirmationWords.emptyHow, .note)
+                AnchorCommand(command: emptying.command)
+                ActButton(
+                    SignedConfirmationWords.ranIt, kind: .line,
+                    state: emptying.sending ? .sending : .ready
+                ) {
+                    Task { await setUp?.ranRemoval() }
+                }
+            }
         }
         RowGroup(SignedConfirmationWords.changesLabel) {
             ListRow(
@@ -139,8 +165,8 @@ private struct StepMark: View {
             Dot(.work)
         case .made:
             Outcome(.pass, SignedConfirmationWords.made)
-        case .cannotRegisterYet:
-            Phrase(SignedConfirmationWords.cannotRegisterYet, .said)
+        case .waitingForMacOS:
+            Phrase(SignedConfirmationWords.waitingForMacOS, .said)
         case .next:
             TextLink(SignedConfirmationWords.next) {
                 Task { await setUp?.tryKey() }
@@ -202,6 +228,9 @@ private struct KeysInUseView: View {
         if let removal = keys.removal {
             VStack(alignment: .leading, spacing: 12) {
                 Phrase(SignedConfirmationWords.removeHow, .note)
+                ForEach(keys.removeCommands, id: \.self) { command in
+                    AnchorCommand(command: command)
+                }
                 ActButton(
                     SignedConfirmationWords.ranIt, kind: .line,
                     state: removal.sending ? .sending : .ready
@@ -340,6 +369,27 @@ private struct KeysNotRead: View {
                     Task { await source.loader.tryAgain(Calls.keyList, KeyListParams()) }
                 }
             }
+        }
+    }
+}
+
+/// A command for Terminal, as it will run, with the control that copies it
+/// to this Mac's clipboard only.
+private struct AnchorCommand: View {
+    let command: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(verbatim: command)
+                .role(.exact)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                copyForThisMacOnly(command, to: NSPasteboard.general)
+            } label: {
+                Text(verbatim: SignedConfirmationWords.copy.text)
+            }
+            .buttonStyle(.canvas(.line, height: .small))
         }
     }
 }

@@ -10,6 +10,7 @@ import importlib.metadata
 import io
 import logging
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -33,6 +34,8 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from lamplighter.adapters import (
+    AdminKeyFolder,
+    EcdsaProofs,
     FakeBroker,
     FileBlobStore,
     FileConfigStore,
@@ -40,9 +43,13 @@ from lamplighter.adapters import (
     FileRolloutLedger,
     FileTraceCursor,
     JobProposals,
+    JsonKeyFile,
     KeychainSecrets,
     NotifyingInbox,
     NotifyingLog,
+    ScriptedModel,
+    ScriptedReply,
+    StoreKeyFolder,
     SystemClock,
     SystemIds,
     TerminalChannel,
@@ -80,7 +87,7 @@ from lamplighter.adapters.builtin_tools import (
 from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
-from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
+from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -101,6 +108,7 @@ from lamplighter.adapters.openai_chat import (
     port_listener,
     port_owner,
 )
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
     RedactingActStore,
@@ -116,15 +124,9 @@ from lamplighter.adapters.redacting import (
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import (
-    CodingWall,
     SeatbeltExecutor,
     SeatbeltWallProcesses,
     server_wall,
-)
-from lamplighter.adapters.socket_terminal import (
-    MAX_LINE_BYTES,
-    SOCKET_FILE,
-    SocketTerminals,
 )
 from lamplighter.adapters.sqlite import (
     DeletedNotice,
@@ -188,7 +190,6 @@ from lamplighter.app.chat import (
     Tooling,
     chat,
     run_spec,
-    service_frame_bytes,
 )
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
@@ -202,6 +203,7 @@ from lamplighter.app.code_commands import (
     start_coding,
     start_review,
 )
+from lamplighter.app.code_copies import code_workspace, copy_executor, copy_path
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
@@ -235,6 +237,7 @@ from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.launch_agents import LaunchAgents
 from lamplighter.app.launchd import (
     AGENT_NAMES,
     Ran,
@@ -252,9 +255,12 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
+from lamplighter.app.link.wire_developer import TraceParts
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
+from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
+from lamplighter.app.link_status import ask_status
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -268,10 +274,12 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
+from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
+from lamplighter.app.protection_drill import DrillPlayer, Turn
 from lamplighter.app.reader import (
     STORE_IN_USE,
     STORE_IN_USE_TEXT,
@@ -283,6 +291,7 @@ from lamplighter.app.reader import (
     service_holds,
 )
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.repos_now import ReposNow
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
 from lamplighter.app.screen_agents import ScreenAgents
@@ -335,12 +344,11 @@ from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
+from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
-from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
-from lamplighter.app.terminal_link import other_version
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.trace_address import (
     viewer_port,
@@ -381,6 +389,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
+    Anchor,
     BlobStore,
     Check,
     ChildStart,
@@ -395,6 +404,7 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     ModelClient,
+    ModelProfile,
     OperationStore,
     Screen,
     Secret,
@@ -404,6 +414,7 @@ from lamplighter.ports import (
     StdioServer,
     TestRules,
     TestRunner,
+    ToolCallPart,
     ToolEntry,
     TraceCursor,
     TraceSink,
@@ -1185,7 +1196,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
     if config.code is None:
         print(NO_CODE_SETTINGS, file=sys.stderr)
         return 1
-    workspace = code_workspace(config, config.code, SystemClock())
+    workspace = code_workspace(config, Held(config.code), SystemClock())
     if args.repo == "list":
         return asyncio.run(list_workspaces(workspace, parts))
     if args.repo == "diff":
@@ -1224,8 +1235,8 @@ def code_parts(config: Config) -> CodeParts:
         terminal=terminal,
         writer=sys.stdout,
         errors=sys.stderr,
-        frame_bytes=service_frame_bytes(config),
         ask=_terminal_question,
+        ids=ids,
     )
 
 
@@ -1453,7 +1464,16 @@ def _service(
     )
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
-    own = OwnParts([loop, SiteSecrets(secrets), connectors])
+    own = OwnParts(
+        [
+            loop,
+            SiteSecrets(secrets),
+            connectors,
+            _launch_agents(config),
+            DrillPlayer(_drill_model),
+            _self_test_place(),
+        ]
+    )
     wiring = LinkWiring(
         settings,
         WIRES,
@@ -1541,6 +1561,34 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
     return _service_step(args, config, _mac(config, sys.stdout, sys.stderr))
 
 
+def _self_test_place() -> SelfTestPlace:
+    # The tests are the clone's own, run by the Python this process runs on,
+    # which is the clone's.
+    return SelfTestPlace(REPO_ROOT, Path(sys.executable), Path.home())
+
+
+def _drill_model(profile: ModelProfile, turns: Sequence[Turn]) -> ModelClient:
+    # The drill's model plays its script: one reply a turn, a call's turn
+    # ending as a reply that asks for tools does. The cuts of its text
+    # need no chance, so they are the same each time.
+    replies = [
+        ScriptedReply(
+            turn,
+            "tool_calls"
+            if any(isinstance(part, ToolCallPart) for part in turn)
+            else "end",
+        )
+        for turn in turns
+    ]
+    return ScriptedModel(profile, replies, random.Random(0))
+
+
+def _launch_agents(config: Config) -> LaunchAgents:
+    # How the link asks launchd which of the settings' instance's programs
+    # run, as the service commands ask.
+    return LaunchAgents(Path.home(), os.getuid(), config.service.instance, run_program)
+
+
 def _mac(config: Config, out: TextIO, err: TextIO) -> Mac:
     return Mac(
         Path.home(),
@@ -1561,8 +1609,7 @@ def _service_step(args: argparse.Namespace, config: Config, mac: Mac) -> int:
     if args.action == "install":
         return _install(mac, config, args)
     if args.action == "status":
-        asked = ask_status(store / SOCKET_FILE, MAX_LINE_BYTES)
-        return status(mac, store, asyncio.run(asked))
+        return status(mac, store, asyncio.run(ask_status(store / SOCKET_FILE)))
     if args.action == "resume":
         return resume(mac, store)
     if args.action == "stop":
@@ -1695,10 +1742,8 @@ def service_parts(
     # handle, so a new config adds none.
     work = SharedWorkFolder(config.tools.work_dir)
 
-    def terminals(folder: Path, owner_link: NewConnection) -> SocketTerminals:
-        return SocketTerminals(
-            folder / SOCKET_FILE, clock, ids, os.getuid(), owner_link=owner_link
-        )
+    def socket(folder: Path, owner_link: NewConnection) -> OwnerSocketServer:
+        return OwnerSocketServer(folder / SOCKET_FILE, clock, os.getuid(), owner_link)
 
     rollout = rollout_ledger(config.store.dir)
     configs = config_store(config.store.dir)
@@ -1724,7 +1769,7 @@ def service_parts(
         secrets=secrets,
         redaction=redaction,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=_ping(held.ping_url),
         phoenix=_phoenix(config),
         sink=trace_sinks(config, clock),
@@ -1741,7 +1786,20 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         has_key=key is not None,
+        signing=_signing_keys(config),
     )
+
+
+def _signing_keys(config: Config) -> KeySources:
+    # Your own service takes keys only from the folder only root can write,
+    # so no program running as you can put one there. A trial instance
+    # takes them from a folder in its store, which its tests write.
+    store = Path(config.store.dir)
+    if config.service.instance == "main":
+        anchor: Anchor = AdminKeyFolder()
+    else:
+        anchor = StoreKeyFolder(store)
+    return KeySources(anchor, JsonKeyFile(store), EcdsaProofs())
 
 
 def _ping(held: Held[Secret | None]) -> HeartbeatPing | None:
@@ -2054,14 +2112,15 @@ def coding_build(
     code = config.code
     if code is None:
         return NoCoding(NO_CODE_SETTINGS)
-    rules = {repo.name: rules_of_repo(repo, code) for repo in code.repos}
-    workspace = code_workspace(config, code, clock)
+    held = Held(code)
+    rules = ReposNow(held, rules_of_repo)
+    workspace = code_workspace(config, held, clock)
     limits = CodingLimits(
         code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
     )
     runner = tests_runner(config, code, clock, workspace)
-    remote = code_remote(code, secrets, on_new_secret)
-    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
+    remote = code_remote(held, secrets, on_new_secret)
+    pushes = functools.partial(pushing_of, held, workspace, remote, rules)
     shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
 
     def joined(
@@ -2081,18 +2140,15 @@ def coding_build(
         copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
         functools.partial(git_problem, code.git),
         runner.clear_left,
-        ReviewStartParts(
-            remote,
-            runner,
-            {repo.name: repo.github for repo in code.repos if repo.github},
-        ),
-        {repo.name: repo.default_branch for repo in code.repos},
+        ReviewStartParts(remote, runner, ReposNow(held, lambda repo, _: repo.github)),
+        ReposNow(held, lambda repo, _: repo.default_branch),
         runner,
+        held,
     )
 
 
 def pushing_of(
-    code: CodeSettings,
+    held: Held[CodeSettings],
     workspace: GitWorkspace,
     remote: GitRemote,
     rules: Mapping[str, TestRules],
@@ -2101,10 +2157,13 @@ def pushing_of(
     """Give where a coding copy's pushes go, or None for a copy with no push.
 
     A copy of a repository with a remote can push, by `[code] author`,
-    which the settings ask for whenever a repository has a remote.
+    which the settings ask for whenever a repository has a remote. The
+    settings are read as held now, so a copy of a repository you have
+    since taken out of them, or whose remote you took away, cannot push.
     """
-    (repo,) = (repo for repo in code.repos if repo.name == handle.repo)
-    if repo.remote is None or code.author is None:
+    code = held.get()
+    repo = next((each for each in code.repos if each.name == handle.repo), None)
+    if repo is None or repo.remote is None or code.author is None:
         return None
     place = PushPlace(
         repo.name, repo.remote, handle.workspace_id, handle.base, code.author
@@ -2117,47 +2176,24 @@ def _no_pushes(handle: WorkspaceHandle) -> None:
 
 
 def code_remote(
-    code: CodeSettings, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+    held: Held[CodeSettings],
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
 ) -> GitRemote:
-    """Build the remote of each repository in `code` that names one.
+    """Build the remote of each repository in the `[code]` held that names one.
 
     It fetches into the stages under the copies' folder, which the
     workspace makes its copies from, running git as a copy's commands do.
     """
-    remotes = {repo.name: repo.remote for repo in code.repos if repo.remote}
+    code = held.get()
     return GitRemote(
         code.dir,
-        remotes,
+        ReposNow(held, lambda repo, _: repo.remote),
         code.git,
         copy_path(code),
         sys.executable,
         secrets,
         on_new_secret,
-    )
-
-
-def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorkspace:
-    """Build the copies of the repositories in `code`, each behind its own wall."""
-    repos = {
-        repo.name: GitRepo(
-            repo.name, repo.path, repo.default_branch, rules_of_repo(repo, code)
-        )
-        for repo in code.repos
-    }
-
-    def walls(wall: CopyWall) -> Executor:
-        # The workspace's own commands, git and the sync, need no network,
-        # so they reach only unix sockets in the copy's own two folders.
-        return copy_executor(config, clock, wall, None)
-
-    return GitWorkspace(
-        code.dir,
-        repos,
-        code.git,
-        code.uv,
-        copy_path(code),
-        walls,
-        SeatbeltWallProcesses(clock),
     )
 
 
@@ -2209,36 +2245,6 @@ def tests_walls(config: Config, clock: Clock) -> TestsWalls:
     return walls
 
 
-def copy_path(code: CodeSettings) -> str:
-    """Give the PATH of the commands the workspace runs in a copy.
-
-    git and uv find their own helpers beside them, and the rest is the
-    system's. uv's folder is added only when a repository asks for uv, as
-    only then is `code.uv` checked to be an absolute path: a relative one
-    would put a folder of the copy on the PATH, ahead of the system's tools.
-    """
-    folders = [str(Path(code.git).parent)]
-    if any(repo.env == "uv" for repo in code.repos):
-        folders.append(str(Path(code.uv).parent))
-    return ":".join(dict.fromkeys((*folders, "/usr/bin", "/bin")))
-
-
-def copy_executor(
-    config: Config, clock: Clock, wall: CopyWall, shut: tuple[int, ...] | None
-) -> SeatbeltExecutor:
-    """Build the executor behind one copy's wall: its folders, frozen set and marker.
-
-    Its commands may serve and reach unix sockets in the copy's work and
-    scratch folders. With `shut` None it reaches no other network, not even
-    this Mac's own. With ports, it reaches this Mac's own addresses too but
-    for those ports, and nothing else.
-    """
-    coding = CodingWall(wall.frozen, shut, wall.marker)
-    return SeatbeltExecutor(
-        wall.work, wall.scratch, config.store.dir, config.protected, clock, coding
-    )
-
-
 def copy_tooling(
     clock: Clock,
     web: WebAccess,
@@ -2257,8 +2263,8 @@ def copy_tooling(
     review's copy lists only the reads `review_tools` names.
     They all reach the copy through one handle, which closing them closes,
     and they are busy while a change of theirs is still being written.
-    When the copy's folder cannot be opened, as when it is gone, they are
-    `unavailable`.
+    When the copy's folder cannot be opened, as when it is gone, or its
+    repository is no longer in your settings, they are `unavailable`.
     """
 
     def build(
@@ -2267,10 +2273,21 @@ def copy_tooling(
         tools = dataclasses.replace(
             config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
         )
+        # The settings are read as they are now, and you may have taken the
+        # copy's repository out of them since the copy was made.
+        rule = rules.get(handle.repo)
+        if rule is None:
+            return Failure(
+                kind="unavailable",
+                effect="none",
+                message=(
+                    f"The copy's repository, {handle.repo}, is no longer in your"
+                    " settings."
+                ),
+                source="workspace",
+            )
         # A fork's head runs nothing, so its copy never has the network.
-        asks = rules[handle.repo].loopback and (
-            handle.mode == "code" or handle.head_is_own
-        )
+        asks = rule.loopback and (handle.mode == "code" or handle.head_is_own)
         shut = (
             shut_ports(config, your_trace_port(config), listening_now) if asks else None
         )
@@ -2302,7 +2319,7 @@ def copy_tooling(
             workspace,
             runner,
             handle.workspace_id,
-            rules[handle.repo],
+            rule,
             config.tools.output_cap_chars,
             pushes(handle),
         )
@@ -2508,7 +2525,7 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
     `secrets` only when an undo calls its server, and `redaction` scrubs
     it from the store, the log and any traceback from then on.
     """
-    clock = SystemClock()
+    clock, ids = SystemClock(), SystemIds()
     work_dir = config.tools.work_dir
 
     def open_stores(folder: Path) -> Stores | Failure:
@@ -2544,9 +2561,7 @@ def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> Un
         ask=sys.stdin.readline,
         out=sys.stdout,
         errors=sys.stderr,
-        # The plan's text names what its blob holds, as printable ASCII, so
-        # eight bytes of frame for each byte of the blob is more than enough.
-        frame_bytes=8 * config.store.max_blob_bytes,
+        ids=ids,
     )
 
 
@@ -3629,7 +3644,13 @@ async def _read_until_closed(
     # It reads the connectors as the service does, and lists a server's
     # tools when asked. A sign-in it reads is never logged.
     connectors = connector_sources(config, keychain, lambda secret: None)
-    built = OwnParts([loop, SiteSecrets(keychain), connectors])
+    # It finds a run's trace as the service does: how far spans were sent,
+    # and whether the viewer answers.
+    traces = TraceParts(trace_cursor(config), _phoenix(config))
+    agents = _launch_agents(config)
+    # It lists the connection points as the service does.
+    place = _self_test_place()
+    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces, agents, place])
     sources = WireSources(
         config,
         settings,
@@ -3647,9 +3668,7 @@ async def _read_until_closed(
     if isinstance(link, Failure):
         sys.stdout.write(failed(STORE_UNREADABLE, link.message))
         return 1
-    socket = SocketTerminals(
-        path, clock, SystemIds(), os.getuid(), owner_link=link.connect
-    )
+    socket = OwnerSocketServer(path, clock, os.getuid(), link.connect)
     return await serve_reader(
         socket, path, sys.stdout, input_closed(sys.stdin.fileno())
     )

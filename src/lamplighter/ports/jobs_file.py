@@ -20,11 +20,22 @@ from zoneinfo import available_timezones
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
+from lamplighter.ports.owner_records import PermissionMode
 from lamplighter.ports.value_rules import is_branch_name, is_job_id
 from lamplighter.ports.verdict import CLAIMS, is_check_name
 
 type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 type DeliverTo = Literal["telegram", "terminal"]
+
+# The places a job's `channel` may name. `mac` is read as `terminal` and
+# `phone` as `telegram`, the names the run ledger and the sender keep.
+_CHANNELS: Mapping[str, DeliverTo] = {
+    "terminal": "terminal",
+    "telegram": "telegram",
+    "mac": "terminal",
+    "phone": "telegram",
+}
+_MODES: tuple[PermissionMode, ...] = ("auto", "ask", "read_only")
 
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MOST_BRIEF_CHARS = 4_000
@@ -85,6 +96,7 @@ class ScheduledJob:
     may call, sorted. `code` is the repository of `[[code.repos]]` a coding
     job works in, and `base` the branch its copy starts from, None for the
     repository's default branch. Both are None for a job that does not code.
+    `permission_mode` is the mode each of its sessions starts in.
     """
 
     id: str
@@ -108,6 +120,7 @@ class ScheduledJob:
     connector_tools: tuple[str, ...] = ()
     code: str | None = None
     base: str | None = None
+    permission_mode: PermissionMode = "auto"
 
 
 # The keys a job's JSON text gained with checks. A text written before
@@ -117,8 +130,9 @@ _CHECK_DEFAULTS: dict[str, Any] = {
     "wake_test": None,
     "wake_on_change": None,
 }
-# The keys `job_json` leaves out of a job that has none of them.
-_LEFT_OUT_WHEN_EMPTY = frozenset({"connector_tools", "code", "base"})
+# The keys `job_json` leaves out of a job that has none of them, or has
+# their default.
+_LEFT_OUT_WHEN_EMPTY = frozenset({"connector_tools", "code", "base", "permission_mode"})
 # The keys of a job's JSON text: its fields, and the zone of its times.
 _JSON_KEYS = frozenset(field.name for field in dataclasses.fields(ScheduledJob)) | {
     "zone"
@@ -148,8 +162,9 @@ def job_json(job: ScheduledJob, zone: str) -> str:
     Every field is present, with each default filled in, and the zone the
     job's times are read in, so a row of the run ledger holds the whole job
     as it was when it was written. `connector_tools` is left out when there
-    are none, and `code` and `base` when the job does not code, so such a
-    job has the text and hash it had before jobs could name them.
+    are none, `code` and `base` when the job does not code, and
+    `permission_mode` at its default, so such a job has the text and hash
+    it had before jobs could name them.
     """
     fields: dict[str, object] = {
         "id": job.id,
@@ -179,6 +194,8 @@ def job_json(job: ScheduledJob, zone: str) -> str:
     if job.code is not None:
         fields["code"] = job.code
         fields["base"] = job.base
+    if job.permission_mode != "auto":
+        fields["permission_mode"] = job.permission_mode
     return canonical_json(fields)
 
 
@@ -319,8 +336,8 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
         return "exactly one of times, every_minutes and once must be set"
     if "days" in item and "times" not in item:
         return "days is only allowed with times"
-    if item.get("private") is True and item.get("channel") != "terminal":
-        return 'private = true needs channel = "terminal"'
+    if item.get("private") is True and item.get("channel") not in ("mac", "terminal"):
+        return 'private = true needs channel = "mac" or "terminal"'
     if item.get("private") is True and item.get("connector_tools"):
         # What a private run reads must not leave this Mac.
         return "a private job may not name connector_tools"
@@ -349,7 +366,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         every_minutes=cast(int | None, item.get("every_minutes")),
         once=cast(str | None, item.get("once")),
         brief=cast(str, item["brief"]).strip(),
-        channel=cast(DeliverTo, item.get("channel", "telegram")),
+        channel=_CHANNELS[cast(str, item.get("channel", "telegram"))],
         private=cast(bool, item.get("private", False)),
         outside=cast(bool, item.get("outside", False)),
         catch_up_hours=cast(int, item.get("catch_up_hours", 12)),
@@ -366,6 +383,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         wake_on_change=_urls(item.get("wake_on_change")),
         code=cast(str | None, item.get("code")),
         base=cast(str | None, item.get("base")),
+        permission_mode=cast(PermissionMode, item.get("permission_mode", "auto")),
     )
 
 
@@ -463,11 +481,17 @@ def _check_brief(value: object, limits: JobLimits) -> str | None:
 
 def _check_channel(value: object, limits: JobLimits) -> str | None:
     del limits
-    return (
-        None
-        if value in ("telegram", "terminal")
-        else "channel must be telegram or terminal"
-    )
+    # A dict lookup of a list or table would raise, so only text is looked up.
+    if isinstance(value, str) and value in _CHANNELS:
+        return None
+    return "channel must be mac, phone, terminal or telegram"
+
+
+def _check_mode(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if value in _MODES:
+        return None
+    return "permission_mode must be auto, ask or read_only"
 
 
 def _flag(key: str) -> _Check:
@@ -595,6 +619,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("check", _check_check),
     ("wake_test", _check_wake_test),
     ("wake_on_change", _check_wake_urls),
+    ("permission_mode", _check_mode),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "brief"})

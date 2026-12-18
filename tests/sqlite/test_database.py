@@ -21,6 +21,7 @@ from lamplighter.ports import (
     Begun,
     DeliveryReceipt,
     Effect,
+    Failure,
     OccurrenceRow,
     Outbound,
     OutboxRow,
@@ -575,3 +576,38 @@ def test_a_version_7_store_gains_the_run_lookup_and_it_finds_a_saved_run(
         ("run-1",),
     ).fetchall()
     assert any("USING INDEX events_run" in row[-1] for row in plan), plan
+
+
+def test_a_version_8_store_s_ledger_rows_are_not_kept_on_this_mac(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    connection = sqlite3.connect(path)
+    steps = (
+        *database.OUTBOX_LAYOUT,
+        *database.JOBS_LAYOUT,
+        *database.LOOKUPS_LAYOUT,
+        *database.UNDONE_LAYOUT,
+        *database.CHECKED_JOBS_LAYOUT,
+        *database.LINK_LAYOUT,
+        *database.RUN_LOOKUP_LAYOUT,
+    )
+    for statement in steps:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO occurrences (key, job_id, due_at, state, reason, mode,"
+        " session_id, deliver_to, jobs_hash, job_hash, job_json, claimed_at,"
+        " ended_at, v) VALUES ('notes@2026-12-01T09:00:00Z#by_hand', 'notes',"
+        " '2026-12-01T09:00:00.000Z', 'running', NULL, 'by_hand', 'sess-j',"
+        " 'phone', ?, ?, '{}', '2026-12-01T09:00:00.000Z', NULL, 2)",
+        ("a" * 64, "b" * 64),
+    )
+    connection.execute("PRAGMA user_version = 8")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    rows = asyncio.run(SqliteJobLedger(moved).unsettled())
+    assert not isinstance(rows, Failure), rows
+    assert [row.on_this_mac for row in rows] == [False]

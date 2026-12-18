@@ -169,6 +169,9 @@ def brief_row(
         received_at=at,
         outside=tainted_from is not None and tainted_from < origin.intent_seq,
         private=spec.private or view.session_private,
+        # A child of a run kept on this Mac is kept there too, so no call
+        # of the parent's work leaves for a paid model.
+        on_this_mac=view.on_this_mac,
         sub_run=origin,
     )
 

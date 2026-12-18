@@ -8,7 +8,7 @@ piece of text can be timed.
 import random
 from dataclasses import dataclass
 
-from scripts.trial.socket_client import Line
+from scripts.trial.link_client import Line
 
 CHATS = 6
 PER_CHAT = 10

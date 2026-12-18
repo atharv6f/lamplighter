@@ -15,6 +15,8 @@ from lamplighter.ports import (
     ActChange,
     Action,
     ActStore,
+    Anchor,
+    AnchoredKeys,
     Begun,
     BlobHandle,
     BlobStore,
@@ -34,6 +36,7 @@ from lamplighter.ports import (
     Effect,
     EffectLedger,
     EffectResult,
+    EnrolledKey,
     Entry,
     Event,
     EventLog,
@@ -52,6 +55,7 @@ from lamplighter.ports import (
     JobResult,
     JobSkip,
     JsonObject,
+    KeyFile,
     MissedRunSearch,
     ModelClient,
     ModelEvent,
@@ -72,6 +76,7 @@ from lamplighter.ports import (
     PutBack,
     RolloutLedger,
     RolloutRow,
+    RowsQuery,
     SavedAct,
     SentRow,
     ServerQuestion,
@@ -97,6 +102,7 @@ from lamplighter.ports import (
     WorkspaceInfo,
     WorkspaceRequest,
 )
+from lamplighter.ports.owner_records import KeyAnchor
 
 type When = Literal["before", "after"]
 type Hook = Callable[[int, When, str], Awaitable[None]]
@@ -420,6 +426,11 @@ class CountedLedger:
             "effects.effects_of", lambda: self.inner.effects_of(session_id)
         )
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        return await self.counter.around(
+            "effects.effect", lambda: self.inner.effect(effect_id)
+        )
+
 
 class CountedBlobs:
     def __init__(self, inner: BlobStore, counter: Counter) -> None:
@@ -565,6 +576,12 @@ class CountedJobs:
         return await self.counter.around(
             "jobs.rows", lambda: self.inner.rows(since, limit)
         )
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around("jobs.page", lambda: self.inner.page(query))
+
+    async def count(self) -> int | Failure:
+        return await self.counter.around("jobs.count", self.inner.count)
 
     async def due_between(
         self, start: str, end: str
@@ -792,6 +809,26 @@ class CountedProofs:
         return self.counter.around_at_once(
             "proofs.signed", lambda: self.inner.signed(public_key, signature, text)
         )
+
+
+class CountedAnchor:
+    def __init__(self, inner: Anchor, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+        self.kind: KeyAnchor = inner.kind
+
+    async def read(self) -> AnchoredKeys:
+        return await self.counter.around("anchor.read", self.inner.read)
+
+
+class CountedKeyFile:
+    def __init__(self, inner: KeyFile, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def read(self) -> tuple[EnrolledKey, ...] | Failure:
+        return await self.counter.around("keys.read", self.inner.read)
+
+    async def write(self, keys: tuple[EnrolledKey, ...]) -> Failure | None:
+        return await self.counter.around("keys.write", lambda: self.inner.write(keys))
 
 
 class CountedConfigs:

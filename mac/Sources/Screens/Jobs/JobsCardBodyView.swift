@@ -66,33 +66,42 @@ struct JobsCardBodyDrawn: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 JobsCardLineRows(lines: lines)
-                if lines.contains(where: \.isCutBrief) { footRow(.brief) }
+                if lines.contains(where: \.isCutBrief) {
+                    JobsCutFoot(text: .brief, foot: foot, showAll: showAll)
+                }
             }
             if let check {
                 LabelledPart(JobsWords.itsCheck) {
                     MarkedTextView(check, role: .exact, outsideLabel: JobsWords.fromOutside)
-                    if check.cut { footRow(.check) }
+                    if check.cut { JobsCutFoot(text: .check, foot: foot, showAll: showAll) }
                 }
             }
             if let firstLook {
                 LabelledPart(JobsWords.itsFirstLook) {
                     MarkedTextView(firstLook, role: .exact, outsideLabel: JobsWords.fromOutside)
-                    if firstLook.cut { footRow(.firstLook) }
+                    if firstLook.cut { JobsCutFoot(text: .firstLook, foot: foot, showAll: showAll) }
                 }
             }
         }
     }
+}
 
-    /// Under a cut text: that the rest is not shown, and the control that
-    /// reads it, or why it cannot be read.
-    private func footRow(_ which: JobsCardText) -> some View {
+/// Under a cut text on a job's card: that the rest is not shown, and the
+/// control that reads it, or why it cannot be read.
+struct JobsCutFoot: View {
+    let text: JobsCardText
+    let foot: JobsCardFoot
+    let showAll: (JobsCardText) -> Void
+
+    var body: some View {
         FlowRow(spacing: 16) {
             Phrase(QuestionWords.restNotShown, .note)
             switch foot {
             case .notRead: Phrase(JobsWords.restNotRead, .note)
-            case .reading(let text) where text == which: Phrase(JobsWords.readingTheRest, .note)
+            case .reading(let reading) where reading == text:
+                Phrase(JobsWords.readingTheRest, .note)
             case .reading: EmptyView()
-            case .showAll: TextLink(QuestionWords.showAll) { showAll(which) }
+            case .showAll: TextLink(QuestionWords.showAll) { showAll(text) }
             }
         }
         .padding(.top, 4)
@@ -101,7 +110,7 @@ struct JobsCardBodyDrawn: View {
 
 extension JobsCardLine {
     /// Whether this is the line of what the job does, and it came cut.
-    fileprivate var isCutBrief: Bool {
+    var isCutBrief: Bool {
         guard case .marked(let text) = value else { return false }
         return text.cut
     }
