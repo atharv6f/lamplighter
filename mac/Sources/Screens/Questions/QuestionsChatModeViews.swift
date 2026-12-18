@@ -50,7 +50,7 @@ struct QuestionsChatMode: View {
                         }
                     )
                     .frame(width: questionsModeCardWidth, alignment: .leading)
-                    .alignmentGuide(.bottom) { $0[.bottom] + questionsModeListLift }
+                    .offset(y: -questionsModeListLift)
                 }
             }
         }
