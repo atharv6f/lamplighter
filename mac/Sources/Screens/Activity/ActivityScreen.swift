@@ -20,23 +20,36 @@ struct ActivityScreen: View {
     @State private var opened: ActivityOpened?
     /// The drawer drawn last, kept while the board is read again.
     @State private var lastDrawer: ActivityDrawer?
+    /// The job's question opened from Needs you, answered on its own page.
+    @State private var asking: QuestionId?
+    /// The cards of the questions the page draws.
+    @State private var asks = QuestionAsks()
+    /// The parts the gate let in on the board.
+    let plugged: [PartLine]
 
     /// The route's view line. A new source, such as the reader after the
     /// service stopped, gets a page of its own.
-    static let line = ViewLine(route: .activity) { _, _, context in
-        AnyView(ActivityScreen(context: context).id(ObjectIdentifier(context.source)))
+    static let line = ViewLine(route: .activity) { _, parts, context in
+        AnyView(
+            ActivityScreen(context: context, plugged: parts).id(ObjectIdentifier(context.source)))
     }
 
-    init(context: ScreenContext) {
+    init(context: ScreenContext, plugged: [PartLine]) {
         self.context = context
+        self.plugged = plugged
         _opened = State(initialValue: activityOpened(context.local["activity.drawer"]))
+        _asking = State(initialValue: activityAsking(context.local["activity.ask"]))
     }
 
     var body: some View {
         let now = context.now()
         let choices = activityDayChoices(now: now, in: context.zone)
-        // A picked day that has left the week shows today again.
-        if let shown = choices.first(where: { $0.day == picked }) ?? choices.first {
+        if let asking, let state = activityAskState(asking, store: context.source.store) {
+            ActivityAskPage(state: state, asks: asks, plugged: plugged, context: context) {
+                self.asking = nil
+            }
+        } else if let shown = choices.first(where: { $0.day == picked }) ?? choices.first {
+            // A picked day that has left the week shows today again.
             page(shown, choices: choices, now: now)
         }
     }
@@ -96,7 +109,8 @@ struct ActivityScreen: View {
         case .route(let route): context.navigation.open(route)
         case .dueTime(let due): opened = .upNext(job: due.job.job, at: due.at)
         case .unchecked(let run): opened = .unchecked(run)
-        case .question, .nothing: break
+        case .question(let question): asking = question
+        case .nothing: break
         }
     }
 }
