@@ -121,7 +121,7 @@ public struct ChatInputs: Sendable, Equatable {
         ChatRowsInput(
             items: page.items, waiting: [], sends: [],
             runs: told.merging(store.runs) { _, held in held }, session: session, ahead: nil,
-            leftAlone: inputs.leftAlone))
+            leftAlone: inputs.leftAlone, holdsStart: page.earlier == nil))
     var state = ChatState(
         session: session.id, title: chatName(session),
         note: headNote(session, store: store, items: store.timelines[session.id]?.items ?? []),
