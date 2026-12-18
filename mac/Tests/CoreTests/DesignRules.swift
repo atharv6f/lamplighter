@@ -117,15 +117,10 @@ private func group(group: Int, of match: NSTextCheckingResult, in text: String) 
 }
 
 @Test func noViewWritesASpaceOrACornerOfItsOwn() throws {
-    // The list indent counts its levels from 1, so its number is a count,
-    // not a space.
-    let counts = ["Screens/Text/FormattedReply.swift"]
     for file in swiftFiles(of: "Screens") + swiftFiles(of: "Design")
     where file != "Design/Tokens.swift" {
         for (number, line) in try numberedLines(of: file) {
-            let found = ownSpacesAndCorners(in: line).filter {
-                !(counts.contains(file) && $0 == "1")
-            }
+            let found = ownSpacesAndCorners(in: line)
             #expect(found.isEmpty, "\(file):\(number) writes \(found)")
         }
     }

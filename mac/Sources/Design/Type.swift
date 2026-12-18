@@ -296,7 +296,7 @@ public enum TextScale {
 
 extension NSAttributedString {
     /// This text at the owner's text size: each font, line height and letter
-    /// spacing times the scale. At 1 it is this text.
+    /// spacing, and each indent, times the scale. At 1 it is this text.
     public func atTextScale(_ scale: CGFloat) -> NSAttributedString {
         guard scale != 1 else { return self }
         let scaled = NSMutableAttributedString(attributedString: self)
@@ -311,6 +311,13 @@ extension NSAttributedString {
             {
                 bigger.minimumLineHeight = lines.minimumLineHeight * scale
                 bigger.maximumLineHeight = lines.maximumLineHeight * scale
+                // A list's words start past its marker, which grows with it.
+                bigger.firstLineHeadIndent = lines.firstLineHeadIndent * scale
+                bigger.headIndent = lines.headIndent * scale
+                bigger.defaultTabInterval = lines.defaultTabInterval * scale
+                bigger.tabStops = lines.tabStops.map {
+                    NSTextTab(textAlignment: $0.alignment, location: $0.location * scale)
+                }
                 scaled.addAttribute(.paragraphStyle, value: bigger, range: range)
             }
             if let kern = attributes[.kern] as? CGFloat {

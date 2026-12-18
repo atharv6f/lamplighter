@@ -29,7 +29,7 @@ struct ShownText: Equatable {
                     NSAttributedString(string: characters, attributes: role.appKitAttributes))
             case .unseen(let name):
                 var attributes = TextMark.appKitAttributes
-                attributes[.unseenName] = UnseenName(name)
+                attributes[.copiedAs] = CopiedAs("[\(name)]")
                 // Thin spaces inside the mark stand in for the box's padding.
                 drawn.append(
                     NSAttributedString(string: "\u{2009}\(name)\u{2009}", attributes: attributes))
@@ -42,18 +42,44 @@ struct ShownText: Equatable {
     }
 
     static func == (left: ShownText, right: ShownText) -> Bool {
-        left.drawn.isEqual(to: right.drawn)
+        sameText(left.drawn, right.drawn)
     }
+
+    /// Whether two drawn texts draw and copy alike. Their marks are never
+    /// equal, so each stays its own run of attributes, and AppKit's own test
+    /// of equal texts would find a text rebuilt from the same pieces
+    /// different. So the runs are compared, each mark by what it copies as.
+    static func sameText(_ left: NSAttributedString, _ right: NSAttributedString) -> Bool {
+        left.string == right.string && runs(of: left) == runs(of: right)
+    }
+
+    private static func runs(of text: NSAttributedString) -> [NSDictionary] {
+        var runs: [NSDictionary] = []
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) {
+            attributes, range, _ in
+            var compared = attributes
+            if let mark = attributes[.copiedAs] as? CopiedAs {
+                compared[.copiedAs] = mark.text
+            }
+            compared[runStart] = range.location
+            runs.append(compared as NSDictionary)
+        }
+        return runs
+    }
+
+    /// Where a run starts, compared with its attributes.
+    private static let runStart = NSAttributedString.Key("runStart")
 
     /// The copy of a part of the drawn text: its characters as drawn, and each
     /// unseen character spelled out as its name in brackets, whole even when
-    /// the selection takes only part of its mark.
+    /// the selection takes only part of its mark. Any other characters drawn
+    /// for what they stand for, such as a reply's rule, copy as that.
     static func copy(of part: NSAttributedString) -> String {
         var copy = ""
         let whole = NSRange(location: 0, length: part.length)
-        part.enumerateAttribute(.unseenName, in: whole) { value, range, _ in
-            if let unseen = value as? UnseenName {
-                copy += "[\(unseen.name)]"
+        part.enumerateAttribute(.copiedAs, in: whole) { value, range, _ in
+            if let standsFor = value as? CopiedAs {
+                copy += standsFor.text
             } else {
                 copy += part.attributedSubstring(from: range).string
             }
@@ -62,20 +88,21 @@ struct ShownText: Equatable {
     }
 }
 
-/// The name of one unseen character in the drawn text. Each piece has its own,
+/// What some drawn characters give in a copy, such as an unseen character's
+/// name in brackets for the characters of its mark. Each piece has its own,
 /// so two marks side by side with the same name stay two marks: a run of
 /// attributes ends where the value changes, and two of these are never equal.
-private final class UnseenName: NSObject {
-    let name: String
+final class CopiedAs: NSObject {
+    let text: String
 
-    init(_ name: String) {
-        self.name = name
+    init(_ text: String) {
+        self.text = text
     }
 }
 
 extension NSAttributedString.Key {
-    /// Marks the characters that draw an unseen character's name.
-    fileprivate static let unseenName = NSAttributedString.Key("unseenName")
+    /// Marks characters that a copy gives as something else.
+    static let copiedAs = NSAttributedString.Key("copiedAs")
 }
 
 /// A text the owner can select and copy, as tall as its lines at the width it
@@ -84,7 +111,9 @@ struct SelectableText: NSViewRepresentable {
     let shown: ShownText
 
     func makeNSView(context: Context) -> SelectableTextView {
-        let view = SelectableTextView(frame: .zero)
+        // TextKit 1, whose layout says where each line and character is, for
+        // what a reply draws behind its words.
+        let view = SelectableTextView(usingTextLayoutManager: false)
         view.setUpAsSelectableText()
         return view
     }
@@ -92,7 +121,7 @@ struct SelectableText: NSViewRepresentable {
     func updateNSView(_ view: SelectableTextView, context: Context) {
         let drawn = shown.drawn.atTextScale(context.environment.textScale)
         // Setting the same text again would drop the owner's selection.
-        guard let storage = view.textStorage, !storage.isEqual(to: drawn) else { return }
+        guard let storage = view.textStorage, !ShownText.sameText(storage, drawn) else { return }
         storage.setAttributedString(drawn)
     }
 
@@ -127,6 +156,25 @@ extension NSPasteboard: CopyBoard {}
 final class SelectableTextView: NSTextView {
     /// Where "Copy" writes. Only a test sets another.
     var board: any CopyBoard = NSPasteboard.general
+
+    /// VoiceOver's list of the headings in the text.
+    private lazy var headingRotor = HeadingRotor(view: self)
+
+    /// What the text marks to draw behind its words, then the words.
+    override func draw(_ dirtyRect: NSRect) {
+        drawBehindWords()
+        super.draw(dirtyRect)
+    }
+
+    /// The headings in the text, for VoiceOver to move between, when it has
+    /// any.
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        let own = super.accessibilityCustomRotors()
+        guard !headingRanges.isEmpty else { return own }
+        return own + [
+            NSAccessibilityCustomRotor(rotorType: .heading, itemSearchDelegate: headingRotor)
+        ]
+    }
 
     /// Sets the view up to be read and selected and nothing more.
     func setUpAsSelectableText() {
