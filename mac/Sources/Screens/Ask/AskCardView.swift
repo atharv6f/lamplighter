@@ -1,8 +1,9 @@
 // A question from the agent, drawn as the canvas's ask card from the core's
-// card: the summary, the tool and every argument whole, the app's sentence,
-// the two answers in the order of the level, and the rule with "I did not
-// expect this". The answers take a press only as the core's card allows, and
-// the card tells it when it appears, moves or comes to the front.
+// card: its title from the summary, the tool and every argument whole, the
+// app's sentence, the two answers in the order of the level, and the rule
+// with "I did not expect this". The answers take a press only as the core's
+// card allows, and the card tells it when it appears, moves or comes to the
+// front.
 
 import AppKit
 import Core
@@ -39,7 +40,7 @@ struct AskCardView: View {
         if let ending = card.question.ending {
             AskedLine {
                 MarkedTextView(
-                    inRow: card.question.summary, role: .askedTitle,
+                    inRow: card.question.title, role: .askedTitle,
                     outsideLabel: ShellWords.fromOutside)
             } how: {
                 ShownValueView(QuestionWords.ending.shown(ending), role: .askedHow)
@@ -69,7 +70,7 @@ struct AskCardView: View {
         let words = askWords(for: question, in: facts.zone)
         let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)
         return AskCard {
-            MarkedTextView(question.summary, role: .askTitle, outsideLabel: ShellWords.fromOutside)
+            MarkedTextView(question.title, role: .askTitle, outsideLabel: ShellWords.fromOutside)
         } exact: {
             exactBox
         } why: {
@@ -172,7 +173,7 @@ struct AskCardView: View {
                 let ask = ProofAsk(
                     pick: pick, signing: question.sign,
                     reason: reasonLine(
-                        question.summary, otherwise: QuestionWords.promptReason,
+                        question.title, otherwise: QuestionWords.promptReason,
                         source: facts.source))
                 Task { await card.pressYes(proving: ask) }
             } else {
