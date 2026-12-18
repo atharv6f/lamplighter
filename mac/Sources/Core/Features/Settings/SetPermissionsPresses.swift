@@ -96,7 +96,8 @@ import Ports
     /// with, under a new id. Nil while the form names nothing.
     public func tryRule(_ form: SettingsRuleForm) -> SettingsRuleTried? {
         guard let match = form.match else { return nil }
-        return SettingsRuleTried(id: ids.newId(), decision: form.decision, match: match)
+        return SettingsRuleTried(
+            id: SettingsRuleTried.ruleId(from: ids.newId()), decision: form.decision, match: match)
     }
 
     /// The owner pressed a rule the service offers: "Try a rule" opens with

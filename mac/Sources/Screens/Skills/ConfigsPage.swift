@@ -223,14 +223,20 @@ private struct ConfigsCompareView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
+            // The words stand on a line of their own and each menu names its
+            // version by the id's start: a whole id is 64 characters, and two
+            // of them held at full width beside the words left the words no
+            // room, so they drew one letter to a line, as a tall empty gap.
+            VStack(alignment: .leading, spacing: 6) {
                 Phrase(SkillsWords.whatDiffers, .label)
-                ConfigsChoice(picked: compare.from, choices: compare.choices) {
-                    pick($0, compare.to)
-                }
-                Phrase(SkillsWords.and, .label)
-                ConfigsChoice(picked: compare.to, choices: compare.choices) {
-                    pick(compare.from, $0)
+                HStack(spacing: 10) {
+                    ConfigsChoice(picked: compare.from, choices: compare.choices) {
+                        pick($0, compare.to)
+                    }
+                    Phrase(SkillsWords.and, .label)
+                    ConfigsChoice(picked: compare.to, choices: compare.choices) {
+                        pick(compare.from, $0)
+                    }
                 }
             }
             SkillsShown(read: compare.parts, tryAgain: tryAgain) { parts in
@@ -264,20 +270,24 @@ private struct ConfigsChoice: View {
     var body: some View {
         Menu {
             ForEach(choices, id: \.self) { choice in
-                Button(action: { pick(choice) }) { name(choice) }
+                Button(action: { pick(choice) }) { name(choice, showing: choice) }
             }
         } label: {
-            name(picked)
+            // The closed menu shows the id's first 12 characters, as a run's
+            // version is shown, so two fit beside each other.
+            name(picked, showing: String(picked.prefix(12)))
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
     }
 
-    @ViewBuilder private func name(_ choice: String) -> some View {
+    /// The choice's name: the draft in words, a version by `id`, its id or
+    /// the id's start.
+    @ViewBuilder private func name(_ choice: String, showing id: String) -> some View {
         if choice == configsDraftName {
             Phrase(SkillsWords.draft, .itemTitle)
         } else {
-            RecordTextView(RecordText(choice, look: .mono), role: .itemTitle)
+            RecordTextView(RecordText(id, look: .mono), role: .itemTitle)
         }
     }
 }

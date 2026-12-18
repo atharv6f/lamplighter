@@ -20,8 +20,10 @@ public struct SetDeveloperState: Sendable, Equatable {
     /// Whether "Open Phoenix" and "Show in Finder" are drawn: only the
     /// owner's own app opens anything outside it.
     public let opens: Bool
-    /// Whether the trial copy's row is drawn: the developer place opens.
-    public let trialCopy: Bool
+    /// Where the trial copy's row goes: the developer place, at its trial
+    /// copy's row. Nil, and no row drawn, when the developer place does not
+    /// open.
+    public let trialCopy: Route?
 }
 
 /// The trace viewer's row.
@@ -79,7 +81,7 @@ public struct SetDeveloperPort: Sendable, Equatable {
             act: presses.port?.state ?? .ready),
         notOpened: presses.lastOpening == .notOpened ? SetDeveloperWords.notOpened : nil,
         opens: presses.canOpen,
-        trialCopy: developerOpens)
+        trialCopy: developerOpens ? .developerTrial : nil)
 }
 
 /// The viewer's row from the settings: off with no port, and otherwise its

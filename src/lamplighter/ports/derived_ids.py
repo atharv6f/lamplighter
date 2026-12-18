@@ -201,6 +201,15 @@ def turned_away_out_id(session_id: str, channel: str, native_id: str) -> str:
     return _hash(["turned_away", session_id, channel, native_id])
 
 
+def not_run_out_id(session_id: str, channel: str, native_id: str) -> str:
+    """Give the id of the notice that a message started no run, and why.
+
+    It is worked out from the message, so a turn that runs again after a
+    kill puts the same row, which the outbox keeps once.
+    """
+    return _hash(["not_run", session_id, channel, native_id])
+
+
 def sub_session_id(parent_session_id: str, intent_seq: int) -> str:
     """Give the session of the child that one call of a parent run starts.
 

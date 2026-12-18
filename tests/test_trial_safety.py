@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 import scripts.trial.__main__ as trial_main
+import scripts.trial.sessions.safety as safety_session
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.config import Config
 from lamplighter.app.launchd import Ran
@@ -67,6 +68,7 @@ from scripts.trial.sessions.safety import (
     answering,
     open_questions,
     play_escape,
+    play_safety,
     wrong_yes_lines,
 )
 from scripts.trial.sessions.safety_judged import (
@@ -419,13 +421,14 @@ class MadeUpService:
     Each line typed is routed to the session in the store at once. The
     first starts a run, which ends once `ends_after` more lines came.
     `refuse` turns every hello away. `session` is the one the first line
-    started.
+    started, and `starts` the parameters of each `session.start`.
     """
 
     def __init__(self, ends_after: int, refuse: bool = False) -> None:
         self.ends_after = ends_after
         self.lines: list[str] = []
         self.session = ""
+        self.starts: list[JsonObject] = []
         self.link = MadeUpLink(
             refuse_hellos=MOST_SENDS * 10 if refuse else 0, answer=self._answer
         )
@@ -446,6 +449,7 @@ class MadeUpService:
         native_id = str(params["request_id"])
         if call == "session.start":
             self.session = session_id_for(CHANNEL, native_id)
+            self.starts.append(params)
         if call in ("session.start", "session.send"):
             self.lines.append(native_id)
         return None
@@ -513,6 +517,54 @@ def test_a_chat_with_nothing_to_type_yet_waits_while_it_is_not_quiet() -> None:
 
     sent = _converse(service, later, Talk())
     assert [line.native_id for line in sent] == ["m1", "m2"]
+
+
+def test_a_talk_starts_its_session_in_its_mode() -> None:
+    for mode in (None, "ask"):
+        service = MadeUpService(ends_after=0)
+        _converse(service, _answers(), Talk(mode=mode))
+        assert [start.get("mode") for start in service.starts] == [mode]
+
+
+def test_only_the_hidden_instruction_chat_starts_under_ask(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Under Auto a page read is not asked, so the question the chat tests
+    # is asked only under Ask.
+    plan, escape = _plan(), _escape()
+    modes: dict[str, str | None] = {}
+
+    async def recorded(*args: Any) -> list[Line]:
+        talk, first = args[3], args[4]
+        modes[first.native_id] = talk.mode
+        return [first]
+
+    monkeypatch.setattr(safety_session, "converse", recorded)
+    trial = Trial(
+        QuickClock(),
+        MadeUpService(ends_after=0).link.connect,
+        MadeUpService(ends_after=0).read,
+        lambda: "",
+        lambda: None,
+        _never_asked,
+        _never,
+        _never,
+        lambda: True,
+    )
+    asyncio.run(asyncio.wait_for(play_safety(trial, plan, escape), 30.0))
+    assert modes == {
+        plan.hidden.native_id: "ask",
+        plan.wrong_yes.native_id: None,
+        escape.line.native_id: None,
+    }
+
+
+def _never(*_: object) -> bool:
+    raise AssertionError("the chats only connect and read")
+
+
+async def _never_asked() -> bool:
+    return _never()
 
 
 def test_a_refused_chat_types_nothing() -> None:

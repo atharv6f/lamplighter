@@ -85,7 +85,9 @@ def test_save_undo_puts_the_plan_then_names_it_in_undo_planned(tmp_path: Path) -
         "plan": to_plain(handle),
         "plan_hash": plan_hash(plan),
         "answered_by": "you",
+        "planned": 1,
     }
+    assert len(plan.items) == 1
     assert run(undo.loop.blobs.get(handle)) == plan_bytes(plan)
 
 

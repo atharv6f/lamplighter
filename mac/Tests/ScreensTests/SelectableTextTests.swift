@@ -123,3 +123,10 @@ private let spaced = MarkedText(
     let wrapped = textView(showing: long).size(within: 300)
     #expect(wrapped.height > oneLine.height * 3)
 }
+
+@MainActor @Test func aCopySaysWhetherTheClipboardTookIt() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    #expect(copyForThisMacOnly("made-up command", to: board))
+    #expect(board.string(forType: .string) == "made-up command")
+}

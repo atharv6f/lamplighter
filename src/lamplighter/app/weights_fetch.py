@@ -11,6 +11,10 @@ gives it for the folder. Only then is the partial folder renamed to the
 weights folder, so the start script never sees weights half fetched. A
 folder that does not hash to the entry's weights is removed whole.
 
+With no name given, the settings' one model that runs on this Mac is
+taken, as the app's set-up asks before it can know the names the settings
+give. The plan names it, and the app downloads it by that name.
+
 Every line printed is one JSON object, for the app to read as data. The
 last has `ok`, and when it is false, `reason` and `message`.
 """
@@ -76,8 +80,16 @@ class Stop:
     message: str
 
 
-async def plan(parts: FetchParts, entries: Sequence[ModelEntry], name: str) -> int:
-    """Say what fetching the entry's weights would take, and fetch nothing."""
+async def plan(
+    parts: FetchParts, entries: Sequence[ModelEntry], asked: str | None
+) -> int:
+    """Say what fetching the entry's weights would take, and fetch nothing.
+
+    With no name asked, the one model that runs on this Mac is planned.
+    """
+    name = _name(entries, asked)
+    if isinstance(name, Stop):
+        return _stopped(parts, name)
     found = _source(entries, name)
     if isinstance(found, Stop):
         return _stopped(parts, found)
@@ -108,8 +120,16 @@ async def plan(parts: FetchParts, entries: Sequence[ModelEntry], name: str) -> i
     return 0
 
 
-async def fetch(parts: FetchParts, entries: Sequence[ModelEntry], name: str) -> int:
-    """Fetch the entry's weights into their folder, checked, or say why not."""
+async def fetch(
+    parts: FetchParts, entries: Sequence[ModelEntry], asked: str | None
+) -> int:
+    """Fetch the entry's weights into their folder, checked, or say why not.
+
+    With no name asked, the one model that runs on this Mac is fetched.
+    """
+    name = _name(entries, asked)
+    if isinstance(name, Stop):
+        return _stopped(parts, name)
     found = _source(entries, name)
     if isinstance(found, Stop):
         return _stopped(parts, found)
@@ -295,6 +315,21 @@ class _Progress:
             "all_bytes": self._total,
         }
         _say(self._parts, {"progress": line})
+
+
+def _name(entries: Sequence[ModelEntry], asked: str | None) -> str | Stop:
+    # The name asked, or the settings' one model that runs on this Mac.
+    if asked is not None:
+        return asked
+    local = [e.name for e in entries if e.local is not None]
+    if not local:
+        return Stop("no_local_model", "Your settings name no model on this Mac.")
+    if len(local) > 1:
+        return Stop(
+            "several_local_models",
+            f"Your settings name {len(local)} models on this Mac: name one.",
+        )
+    return local[0]
 
 
 def _source(
