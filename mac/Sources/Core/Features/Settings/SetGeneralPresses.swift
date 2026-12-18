@@ -10,6 +10,8 @@ import Ports
 @MainActor @Observable public final class SetGeneralPresses {
     /// What macOS said the last time the owner turned notifications on.
     public private(set) var notifyAnswer: NotificationPermission?
+    /// Whether macOS is asking the owner now, after the switch was turned on.
+    public private(set) var askingMacOS = false
     /// The act that sets the zone. None on a source that takes no act.
     public let zone: ActControl<SettingsSetParams, SettingsSetReturns>?
     /// "Check now": the update, after its card.
@@ -50,7 +52,9 @@ import Ports
             notifyAnswer = .notPossible
             return
         }
+        askingMacOS = true
         notifyAnswer = await alerting.turnOn()
+        askingMacOS = false
     }
 
     /// The owner picked "Same as this Mac": the zone this Mac is in now is

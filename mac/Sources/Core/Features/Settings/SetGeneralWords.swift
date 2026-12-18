@@ -75,6 +75,11 @@ public enum SetGeneralWords {
     public static let uninstalled: AppWords =
         "Uninstalled. Lamplighter no longer runs. Your saved data stays where it is."
 
+    /// Under the switch while macOS asks. It asks in a notification, which is
+    /// easy to miss, not in a window.
+    public static let notifyAsking: AppWords =
+        "macOS asks in a notification at the top right of the screen. Choose Allow there."
+
     /// What the page says when macOS did not allow notifications, and nothing
     /// when it did.
     public static func notifyRefused(_ answer: NotificationPermission) -> AppWords? {

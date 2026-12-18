@@ -229,3 +229,46 @@ private func sentId(_ farEnd: PipeFarEnd) async -> Int? {
     #expect(await rig.shown(atLeast: 1) == ["A question is waiting"])
     rig.stop()
 }
+
+/// A notifier whose owner answers macOS's question only when the test says,
+/// so a second press can come while the first ask waits. Every ask waiting
+/// gets the answer, so a second ask cannot leave the first one waiting.
+private actor OwnerAnswersLater: Notifier {
+    private var waiting: [CheckedContinuation<NotificationPermission, Never>] = []
+    /// How many times permission was asked.
+    private(set) var permissionAsks = 0
+
+    func askPermission() async -> NotificationPermission {
+        permissionAsks += 1
+        return await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func answer(_ permission: NotificationPermission) {
+        for ask in waiting {
+            ask.resume(returning: permission)
+        }
+        waiting = []
+    }
+
+    func show(title: String, token: String) -> NotificationShowing { .notAllowed }
+    func takeBack(token: String) {}
+    func nextClick() async -> String? { nil }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPressWhileMacOSAsksWaitsForTheSameAnswer() async {
+    let notifier = OwnerAnswersLater()
+    let switches = AppSwitches(settings: SettingsTable())
+    let alerting = Alerting(
+        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
+        open: { _ in })
+    async let first = alerting.turnOn()
+    await waitUntil { await notifier.permissionAsks == 1 }
+    async let second = alerting.turnOn()
+    // The second press reaches the app before the owner answers.
+    try? await Task.sleep(for: .milliseconds(50))
+    await notifier.answer(.allowed)
+    #expect(await first == .allowed)
+    #expect(await second == .allowed)
+    #expect(await notifier.permissionAsks == 1)
+    #expect(switches.value(of: .notifyMe))
+}

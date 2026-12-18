@@ -125,7 +125,7 @@ private let settingsSet = SettingsSetReturns(
     await presses.notifyMe(true)
     let shown = page(inputs(), presses: presses, switches: switches)
     #expect(!shown.notifyMe)
-    #expect(shown.notifyRefused == SetGeneralWords.notifyRefused(.refused))
+    #expect(shown.notifyNote == SetGeneralWords.notifyRefused(.refused))
 }
 
 @MainActor @Test func notificationsTurnOnWhenMacOSAllowsThemAndOffAtOnce() async {
@@ -137,7 +137,7 @@ private let settingsSet = SettingsSetReturns(
         acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
     await presses.notifyMe(true)
     #expect(page(inputs(), presses: presses, switches: switches).notifyMe)
-    #expect(page(inputs(), presses: presses, switches: switches).notifyRefused == nil)
+    #expect(page(inputs(), presses: presses, switches: switches).notifyNote == nil)
     await presses.notifyMe(false)
     #expect(!page(inputs(), presses: presses, switches: switches).notifyMe)
 }
@@ -149,7 +149,7 @@ private let settingsSet = SettingsSetReturns(
     await presses.notifyMe(true)
     let shown = page(inputs(), presses: presses, switches: switches)
     #expect(!shown.notifyMe)
-    #expect(shown.notifyRefused == SetGeneralWords.notifyRefused(.notPossible))
+    #expect(shown.notifyNote == SetGeneralWords.notifyRefused(.notPossible))
 }
 
 @MainActor @Test func theMenuBarSwitchIsTheAppsOwn() {
@@ -160,4 +160,45 @@ private let settingsSet = SettingsSetReturns(
     #expect(!switches.value(of: .showInMenuBar))
     presses.showInMenuBar(true)
     #expect(switches.value(of: .showInMenuBar))
+}
+
+/// A notifier whose owner answers only when the test says.
+private actor AnswersWhenTold: Notifier {
+    private let answers = Mailbox<NotificationPermission>()
+    private(set) var asked = false
+
+    func askPermission() async -> NotificationPermission {
+        asked = true
+        return await answers.take() ?? .notPossible
+    }
+
+    func answer(_ permission: NotificationPermission) async {
+        await answers.put(permission)
+    }
+
+    func show(title: String, token: String) -> NotificationShowing { .notAllowed }
+    func takeBack(token: String) {}
+    func nextClick() async -> String? { nil }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func whileMacOSAsksThePageSaysWhereToAnswer() async {
+    let notifier = AnswersWhenTold()
+    let switches = AppSwitches(settings: SettingsTable())
+    let alerting = Alerting(
+        store: Store(), notifier: notifier, switches: switches, ids: CountingIds(),
+        open: { _ in })
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
+    async let pressed: Void = presses.notifyMe(true)
+    for _ in 0..<1000 where await !notifier.asked {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(
+        page(inputs(), presses: presses, switches: switches).notifyNote
+            == SetGeneralWords.notifyAsking)
+    await notifier.answer(.allowed)
+    await pressed
+    let shown = page(inputs(), presses: presses, switches: switches)
+    #expect(shown.notifyMe)
+    #expect(shown.notifyNote == nil)
 }
