@@ -240,7 +240,15 @@ from lamplighter.app.launchd import (
     run_program,
     unit,
 )
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import (
+    LinkStores,
+    LinkWiring,
+    SignalHub,
+    WireSources,
+    wired,
+)
+from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -262,7 +270,6 @@ from lamplighter.app.reader import (
     STORE_IN_USE_TEXT,
     STORE_UNREADABLE,
     ReaderFacts,
-    ReaderStores,
     input_closed,
     reader_link,
     serve_reader,
@@ -1273,6 +1280,8 @@ def _service(
         clock,
         config_readers(browsers),
     )
+    wiring = LinkWiring(settings, WIRES)
+    parts = dataclasses.replace(parts, wiring=wiring)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
 
@@ -3247,34 +3256,52 @@ def _reader(args: argparse.Namespace) -> int:
         sys.stdout.write(failed(STORE_UNREADABLE, connection.message))
         return 1
     try:
-        return asyncio.run(_read_until_closed(args.socket, config, connection))
+        return asyncio.run(
+            _read_until_closed(args.socket, args.config, config, connection)
+        )
     finally:
         connection.close()
 
 
 async def _read_until_closed(
-    path: Path, config: Config, connection: sqlite3.Connection
+    path: Path, settings: Path, config: Config, connection: sqlite3.Connection
 ) -> int:
     clock, limit = SystemClock(), config.store.max_record_bytes
-    stores = ReaderStores(
+    stores = LinkStores(
         log=SqliteEventLog(connection, UPCASTERS, limit),
         inbox=SqliteInbox(connection, limit),
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
     )
-    owner = read_owner(Path(config.store.dir))
+    folder = Path(config.store.dir)
+    owner = read_owner(folder)
+    revision = code_revision(REPO_ROOT)
+    # Both files are only read here: a read of either makes nothing.
+    rollout = rollout_ledger(config.store.dir)
     facts = ReaderFacts(
         # An owner file that does not read is taken as the defaults, as the
         # service takes it.
         owner=Owner() if isinstance(owner, Failure) else owner,
         daily_dollars=config.service.daily_dollars,
         daily_runs=config.service.daily_runs,
-        code_revision=code_revision(REPO_ROOT),
+        code_revision=revision,
         other_version=other_version(config.service.instance),
         trace_setting=config.traces.phoenix_url,
+        versions=functools.partial(versions_shown, settings, rollout),
     )
-    link = await reader_link(stores, facts, clock)
+    sources = WireSources(
+        config,
+        settings,
+        folder,
+        clock,
+        revision,
+        stores,
+        configs=config_store(config.store.dir),
+        rollout=rollout,
+        service=None,
+    )
+    link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):
         sys.stdout.write(failed(STORE_UNREADABLE, link.message))
         return 1
