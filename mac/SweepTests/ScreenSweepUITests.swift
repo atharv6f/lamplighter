@@ -7,6 +7,11 @@
 // with no way out. The findings are kept with the results as one text, and
 // the test fails when there is any.
 //
+// A second pass sets the window to three sizes on each fixture and looks
+// at the layout: no text or control cut off by the window's edge outside a
+// scroll view, no two texts drawn over each other, and the side menu's
+// Chats heading and Settings always there on a page that has the side menu.
+//
 // It runs from its own scheme each night, not on a pull request: a press on
 // every control of every screen takes too long for one.
 
@@ -51,6 +56,55 @@ final class ScreenSweepUITests: XCTestCase {
         report.lifetime = .keepAlways
         add(report)
         XCTAssertTrue(findings.isEmpty, "\(findings.count) findings; see sweep-findings")
+    }
+
+    @MainActor func testEveryScreenFitsEverySize() throws {
+        let app = launched()
+        let sizes = [
+            "1000 × 640: the least size", "1280 × 800: a common laptop window",
+            "1440 × 900: the design's size",
+        ]
+        for _ in 0..<(try fixtureCount()) {
+            let name = shownFixture(in: app)
+            for size in sizes {
+                app.menuBars.menuBarItems["Window Size"].click()
+                app.menuBars.menuItems[size].click()
+                checkLayout("\(name) at \(size.prefix { $0 != ":" })", in: app)
+            }
+            app.typeKey("]", modifierFlags: .command)
+        }
+        let report = XCTAttachment(string: findings.joined(separator: "\n"))
+        report.name = "layout-findings"
+        report.lifetime = .keepAlways
+        add(report)
+        XCTAssertTrue(findings.isEmpty, "\(findings.count) findings; see layout-findings")
+    }
+
+    /// Writes down what is cut off, what overlaps, and a missing side menu
+    /// landmark, on the window as it is now.
+    @MainActor private func checkLayout(_ place: String, in app: XCUIApplication) {
+        let window = app.windows.firstMatch
+        let bounds = window.frame
+        let scrolls = window.scrollViews.allElementsBoundByIndex.map(\.frame)
+        let texts = window.staticTexts.allElementsBoundByIndex.filter { !$0.frame.isEmpty }
+        let controls = window.buttons.allElementsBoundByIndex + window.links.allElementsBoundByIndex
+        for element in texts + controls where cutOff(element.frame, in: bounds, scrolls: scrolls) {
+            findings.append("\(place): '\(element.label)' is cut off by the window's edge")
+        }
+        let shown = texts.map(\.frame).filter { bounds.contains($0) }
+        for (index, one) in shown.enumerated() {
+            for other in shown[(index + 1)...] where overlaps(one, other) {
+                findings.append("\(place): two texts overlap at \(one.integral)")
+            }
+        }
+        if window.buttons["New chat"].exists {
+            for landmark in ["Settings"] where !window.buttons[landmark].isHittable {
+                findings.append("\(place): the side menu's \(landmark) cannot be reached")
+            }
+            if !window.staticTexts["Chats"].exists {
+                findings.append("\(place): the side menu's Chats heading is missing")
+            }
+        }
     }
 
     @MainActor private func launched() -> XCUIApplication {
@@ -136,6 +190,20 @@ final class ScreenSweepUITests: XCTestCase {
             app.typeKey("r", modifierFlags: .command)
         }
         return true
+    }
+
+    /// Whether a frame runs past the window's edge, other than inside a
+    /// scroll view whose content runs on past its own edge on purpose.
+    private func cutOff(_ frame: CGRect, in window: CGRect, scrolls: [CGRect]) -> Bool {
+        guard frame.intersects(window), !window.contains(frame) else { return false }
+        return !scrolls.contains { $0.intersects(frame) && !$0.contains(frame) }
+    }
+
+    /// Whether two texts cover each other by more than two points each way:
+    /// a touch at a line's edge is not an overlap.
+    private func overlaps(_ one: CGRect, _ other: CGRect) -> Bool {
+        let common = one.intersection(other)
+        return !common.isNull && common.width > 2 && common.height > 2
     }
 
     /// Whether the window shows a control that leaves the page: the side
