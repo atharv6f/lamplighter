@@ -12,6 +12,7 @@
 
 import LinkRecords
 import Observation
+import Ports
 import Words
 
 /// The set-up's trail: five words over six screens. The first run and the
@@ -29,6 +30,11 @@ public enum SetUpTrail {
         case .updates: 3
         case .firstRun, .models: 4
         }
+    }
+
+    /// What VoiceOver says for the trail: "Step 3 of 5: The model".
+    public static func spoken(at index: Int) -> AppWords {
+        "Step \(index + 1) of \(words.count): " + words[index]
     }
 }
 
@@ -61,29 +67,29 @@ private let alreadySetUp = "already_set_up"
     @ObservationIgnored private let steps: StepRunner
     @ObservationIgnored private let navigation: Navigation
     @ObservationIgnored private let notSetUp: @MainActor () -> Bool
-    @ObservationIgnored private let thisMacsZone: @MainActor () -> String
+    @ObservationIgnored private let clock: any Clock
     @ObservationIgnored private let setUpDone: @MainActor () -> Void
     @ObservationIgnored private let loader: ReadLoader
 
     /// The set-up of the main source, with its act runner and loader.
     /// `notSetUp` gives whether the watcher's state is "Not set up" at the
-    /// press, `thisMacsZone` the zone name macOS gives this Mac, and
+    /// press, `clock` the time and the zone name macOS gives this Mac, and
     /// `setUpDone` tells the watcher to look for the service again.
     public init(
         steps: StepRunner, acts: ActRunner, loader: ReadLoader, navigation: Navigation,
         notSetUp: @escaping @MainActor () -> Bool,
-        thisMacsZone: @escaping @MainActor () -> String,
+        clock: any Clock,
         setUpDone: @escaping @MainActor () -> Void
     ) {
         self.steps = steps
-        model = ModelDownload(steps: steps)
+        model = ModelDownload(steps: steps, clock: clock)
         self.setUpDone = setUpDone
         choose = acts.control(for: Calls.modelChoose)
         zoneSet = acts.control(for: Calls.settingsSet)
         self.loader = loader
         self.navigation = navigation
         self.notSetUp = notSetUp
-        self.thisMacsZone = thisMacsZone
+        self.clock = clock
     }
 
     /// The route the first settings get: with no key, only the model on this
@@ -250,7 +256,7 @@ private let alreadySetUp = "already_set_up"
     /// nothing goes: whether the zone changed is not known.
     private func setThisMacsZone() async {
         guard let shown = shownSettings else { return }
-        let zone = thisMacsZone()
+        let zone = clock.zone()
         guard shown.settings.zone != zone else {
             navigation.openTop(.home)
             return
@@ -268,7 +274,7 @@ private let alreadySetUp = "already_set_up"
     /// set-up goes on to the install.
     private func firstSettingsAreThere() async -> Bool {
         let route = StepArgument.choice(routeToWrite.rawValue)
-        let written = await outcome(of: .setupSettings, [route, .zone(thisMacsZone())])
+        let written = await outcome(of: .setupSettings, [route, .zone(clock.zone())])
         if case .failed(let refused) = written, refused.reason == alreadySetUp {
             failure = nil
             return true

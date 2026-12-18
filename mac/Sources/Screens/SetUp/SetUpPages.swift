@@ -105,8 +105,15 @@ private struct FirstModel: View {
                             Phrase(SetUpWords.from, .choiceDetail)
                             RecordTextView(RecordText(plan.source), role: .choiceDetail)
                         }
+                    } else if let model = flow?.model, model.planFailed {
+                        PlanNotRead(failure: model.failure) {
+                            Task { await model.readPlan() }
+                        }
                     } else {
-                        Phrase(SetUpWords.readingPlan, .choiceDetail)
+                        Phrase(
+                            flow?.model.planSlow == true
+                                ? SetUpWords.readingPlanSlow : SetUpWords.readingPlan,
+                            .choiceDetail)
                     }
                 }
             }
@@ -132,10 +139,30 @@ private struct FirstModel: View {
                     }
                 }
                 Phrase(SetUpWords.notNowNote, .note)
-                FailedStepLines(failure: flow?.model.failure)
+                // A plan that could not be read says so in its own row.
+                if flow?.model.planFailed != true {
+                    FailedStepLines(failure: flow?.model.failure)
+                }
             }
         }
         .task { await flow?.model.readPlan() }
+    }
+}
+
+/// In the download's row, when the plan could not be read: the app's line,
+/// the program's message, which the app did not write, and "Try again".
+private struct PlanNotRead: View {
+    let failure: StepOutcome?
+    let tryAgain: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Phrase(SetUpWords.planNotRead, .choiceDetail)
+            if case .failed(let failed) = failure, let message = failed.message {
+                RecordTextView(RecordText(message), role: .choiceDetail)
+            }
+            TextLink(ReadWords.tryAgain, action: tryAgain)
+        }
     }
 }
 
@@ -241,13 +268,14 @@ private struct FirstRun: View {
                     detail: notSetUp ? SetUpWords.pairWhenRunning : SetUpWords.phoneDetail,
                     done: false
                 ) {
-                    // Pairing is an act of the service, so it waits until the
-                    // service runs.
-                    Button(action: { context.navigation.open(.settings(.phone)) }) {
-                        Text(verbatim: SetUpWords.pair.text)
+                    // Pairing is an act of the service, so the press shows only
+                    // once the service runs. Before, the row's line says so.
+                    if !notSetUp {
+                        Button(action: { context.navigation.open(.settings(.phone)) }) {
+                            Text(verbatim: SetUpWords.pair.text)
+                        }
+                        .buttonStyle(.canvas(.line, height: .small))
                     }
-                    .buttonStyle(.canvas(.line, height: .small))
-                    .disabled(notSetUp)
                 }
             }
             VStack(alignment: .leading, spacing: 14) {

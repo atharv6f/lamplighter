@@ -1,9 +1,10 @@
-// What every set-up screen shares, as the canvas draws it: a quiet trail of
-// where the owner is, the unlit lamp, a heading and a lead, then what to
-// choose, in one column in the middle of the window. There is no side menu
-// yet. Opened again from the settings, the set-up also has a way back over
-// the trail, which Escape presses too. Also the choice card the updates and
-// the models screens draw.
+// What every set-up screen shares: the trail of steps at the top, showing
+// those done, the one the owner is at and those to come, then a heading and
+// a lead, then what to choose, in one column. The column starts at the top,
+// so the trail stays in one place from screen to screen. There is no side
+// menu yet. Opened again from the settings, the set-up also has a way back
+// over the trail, which Escape presses too. Also the choice card the updates
+// and the models screens draw.
 
 import Core
 import Design
@@ -30,51 +31,70 @@ struct SetUpFrame<Content: View>: View {
     }
 
     var body: some View {
-        GeometryReader { room in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 34) {
-                    if let flow, flow.canLeave {
-                        BackLink(SetUpWords.backToSettings) { flow.leave() }
-                            .keyboardShortcut(.cancelAction)
-                    }
-                    SetUpTrailView(at: SetUpTrail.at(page))
-                    VStack(alignment: .leading, spacing: 16) {
-                        // The lamp is unlit until set-up is done. The heading
-                        // says where the owner is, so VoiceOver skips it.
-                        Dot(.unknown, size: .size12).accessibilityHidden(true)
-                        Phrase(heading, .setUpHeading)
-                        if let lead { Phrase(lead, .lead) }
-                    }
-                    content
+        ScrollView {
+            VStack(alignment: .leading, spacing: 34) {
+                if let flow, flow.canLeave {
+                    BackLink(SetUpWords.backToSettings) { flow.leave() }
+                        .keyboardShortcut(.cancelAction)
                 }
-                .frame(maxWidth: 640, alignment: .leading)
-                .padding(.vertical, 60)
-                .padding(.horizontal, 28)
-                .frame(maxWidth: .infinity, minHeight: room.size.height)
+                SetUpTrailView(at: SetUpTrail.at(page))
+                VStack(alignment: .leading, spacing: 16) {
+                    Phrase(heading, .setUpHeading)
+                    if let lead { Phrase(lead, .lead) }
+                }
+                content
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.vertical, 60)
+            .padding(.horizontal, 28)
+            .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .background(Palette.bg)
     }
 }
 
-/// The trail's five words, the one the owner is at in ink.
+/// The trail's five steps, each with its mark: a tick once done, a ring of
+/// ink where the owner is, a pale ring for those to come.
 private struct SetUpTrailView: View {
     let at: Int
 
     var body: some View {
         HStack(spacing: 18) {
             ForEach(SetUpTrail.words.indices, id: \.self) { index in
-                Phrase(SetUpTrail.words[index], index == at ? .trailHere : .trailOther)
+                HStack(spacing: 7) {
+                    TrailMark(done: index < at, here: index == at)
+                    Phrase(SetUpTrail.words[index], index == at ? .trailHere : .trailOther)
+                }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: SetUpTrail.spoken(at: at).text))
+    }
+}
+
+/// One step's mark on the trail.
+private struct TrailMark: View {
+    let done: Bool
+    let here: Bool
+
+    var body: some View {
+        ZStack {
+            if done {
+                Circle().fill(Palette.ink)
+                IconView(.check, size: .size12).foregroundStyle(Palette.white)
+            } else {
+                Circle().strokeBorder(here ? Palette.ink : Palette.soft, lineWidth: here ? 4 : 1.5)
+            }
+        }
+        .frame(width: 16, height: 16)
     }
 }
 
 /// One choice of a few, drawn as the canvas's card with a round mark: a
-/// ring of ink around the chosen one. A choice that cannot be made is drawn
-/// dimmed, with the reason under it.
+/// ring of ink around the chosen one. A choice that cannot be made is no
+/// button: its ring is dashed and its words stay dark enough to read, since
+/// the reason under it is the line the owner needs.
 struct SetUpChoice: View {
     let title: AppWords
     let detail: AppWords
@@ -82,30 +102,43 @@ struct SetUpChoice: View {
     let choose: (() -> Void)?
 
     var body: some View {
-        Button(action: { choose?() }) {
-            HStack(alignment: .top, spacing: 14) {
-                Circle()
-                    .strokeBorder(chosen ? Palette.ink : Palette.soft, lineWidth: chosen ? 5 : 1.5)
-                    .frame(width: 18, height: 18)
-                    .padding(.top, 3)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Phrase(title, .itemTitle)
-                    Phrase(detail, .choiceDetail)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.vertical, 16)
-            .padding(.horizontal, 18)
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.r14)
-                    .strokeBorder(chosen ? Palette.ink : Palette.line, lineWidth: chosen ? 1.5 : 1)
-            )
-            .contentShape(Rectangle())
+        if let choose {
+            Button(action: choose) { card }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+        } else {
+            card.accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
-        .disabled(choose == nil)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private var card: some View {
+        HStack(alignment: .top, spacing: 14) {
+            mark
+                .frame(width: 18, height: 18)
+                .padding(.top, 3)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Phrase(title, choose == nil ? .choiceShutTitle : .itemTitle)
+                Phrase(detail, .choiceDetail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 18)
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.r14)
+                .strokeBorder(chosen ? Palette.ink : Palette.line, lineWidth: chosen ? 1.5 : 1)
+        )
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var mark: some View {
+        if choose == nil {
+            Circle().strokeBorder(Palette.soft, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+        } else {
+            Circle()
+                .strokeBorder(chosen ? Palette.ink : Palette.soft, lineWidth: chosen ? 5 : 1.5)
+        }
     }
 }
 
@@ -117,6 +150,8 @@ extension TextRole {
     static let trailHere = TextRole(.ui(.size12Half, .medium, line: .line18), Palette.ink)
     /// The trail's other words.
     static let trailOther = TextRole(.ui(.size12Half, line: .line18), Palette.ink3)
+    /// The title of a choice that cannot be made.
+    static let choiceShutTitle = TextRole(.ui(.size15, .medium, line: .line23), Palette.ink3)
     /// The line under a choice's title.
     static let choiceDetail = TextRole(.ui(.size14, line: .line22), Palette.ink3)
 }

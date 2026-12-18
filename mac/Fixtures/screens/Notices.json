@@ -465,7 +465,7 @@
           "choice": "this_mac_first",
           "models": [
             {
-              "name": "Qwen3.6 35B",
+              "name": "qwen4",
               "on_this_mac": true,
               "priced": false,
               "up": true,

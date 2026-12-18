@@ -102,8 +102,10 @@ private struct NoticesPageRow: View {
     let context: ScreenContext
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            When(row.when)
+        // The time sits on the message's first line, in a column wide
+        // enough for a date with its time.
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            When(row.when, width: 128)
             VStack(alignment: .leading, spacing: 2) {
                 MarkedTextView(row.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 if row.toPhone { Phrase(StatusWords.alsoToPhone, .itemDetail) }
