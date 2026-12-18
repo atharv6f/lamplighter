@@ -1541,6 +1541,11 @@
      "When its newest event was saved."
     ],
     [
+     "newest_pos",
+     "Pos?",
+     "The place in the event log of its newest event. The owner's own acts on it, such as a name, do not move it. Null while its first message waits. `session.delete` takes it as `expect`."
+    ],
+    [
      "state",
      "SessionState",
      "What it is doing now."
@@ -2618,12 +2623,12 @@
     [
      "what",
      "string",
-     "`session`, `job`, `fact` or `skill`."
+     "`session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due and did not run: its state is `skipped` or `refused`, and the words are in its job's name."
     ],
     [
      "id",
      "string",
-     "The id of the thing found."
+     "The id of the thing found. For an `occurrence`, its `OccurrenceKey`."
     ],
     [
      "item",
@@ -2633,12 +2638,12 @@
     [
      "line",
      "MarkedText",
-     "The words in their surroundings."
+     "The words in their surroundings. For an `occurrence`, its job's name and why it did not run, in the harness's words."
     ],
     [
      "at",
      "Time?",
-     "When it was saved."
+     "When it was saved. For an `occurrence`, when it was due."
     ],
     [
      "private",
@@ -6188,7 +6193,7 @@
     [
      "expect",
      "Pos",
-     "The session's newest place as the owner saw it. A session that has moved on since is not deleted."
+     "The session's `newest_pos` as the owner saw it. A session that has moved on since is not deleted."
     ]
    ],
    "result": [
@@ -6608,7 +6613,7 @@
   "search.find": {
    "kind": "read",
    "needs": "manage_sessions",
-   "doc": "Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search leaves the Mac or is saved.",
+   "doc": "Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills. Nothing about a search leaves the Mac or is saved.",
    "params": [
     [
      "words",

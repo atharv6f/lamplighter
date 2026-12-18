@@ -27,6 +27,7 @@ type HarnessKind = Literal[
     "sub_run_no_change",
     "shadow_skipped",
     "server_asks",
+    "lapsed",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -179,6 +180,15 @@ def expired(name: str) -> str:
     return (
         f"{name} was not run: nobody answered the question in time. Nobody said no."
         " If it still matters, tell the person what you wanted to do."
+    )
+
+
+def lapsed(name: str) -> str:
+    """Tell the model a held call's run could wait no longer, so it never ran."""
+    return (
+        f"{name} was not run: all work is kept on this Mac, and this run cannot"
+        " wait for that to change. Nothing was sent. Finish with what you have,"
+        " and say what you could not do."
     )
 
 
@@ -394,6 +404,18 @@ def private_no_model_notice(names: Sequence[str]) -> str:
         "This session is private, so it only uses models on this Mac, and none"
         f" of them is answering: {_listed(names)}. Nothing was sent off this Mac."
         " Start the local model server and send your message again."
+    )
+
+
+def kept_here_no_model_notice(names: Sequence[str]) -> str:
+    """Tell you no model on this Mac is answering while you keep all work on it.
+
+    `names` are the names on the run's ladder after the privacy veto.
+    """
+    return (
+        "All work is kept on this Mac, so it only uses models on this Mac, and"
+        f" none of them is answering: {_listed(names)}. Nothing was sent off this"
+        " Mac. Start the local model server and send your message again."
     )
 
 
@@ -776,6 +798,18 @@ def session_deleted(exported_to: str) -> str:
     It holds no name and no word of the session, which is gone.
     """
     return f"A session was deleted. Its export is in {exported_to}."
+
+
+def moved_to(place: str) -> str:
+    """Say in a session's timeline that you moved its replies to a place."""
+    where = "your phone" if place == "phone" else "this Mac"
+    return f"Replies and questions now go to {where}."
+
+
+# A session's timeline, when the phone it sent to was unpaired.
+MOVED_WHEN_UNPAIRED = (
+    "Your phone was unpaired, so replies and questions now go to this Mac."
+)
 
 
 # How a session's timeline names each permission mode.

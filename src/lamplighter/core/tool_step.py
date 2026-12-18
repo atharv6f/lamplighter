@@ -301,6 +301,7 @@ _NAMED_TEXTS: dict[HarnessKind, Callable[[str], str]] = {
     "out_of_time": harness_texts.out_of_time,
     "not_run": harness_texts.not_run,
     "declined": harness_texts.declined,
+    "lapsed": harness_texts.lapsed,
 }
 
 
@@ -324,6 +325,7 @@ def _harness_text(
             | "out_of_time"
             | "not_run"
             | "declined"
+            | "lapsed"
         ):
             return _NAMED_TEXTS[harness](name)
         case (

@@ -8,6 +8,7 @@ once, in `wiring.py`, and the service and the reader each run them all
 when they build the link, so a capability adds nothing to either.
 """
 
+import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,7 +71,9 @@ class LinkStores:
     """The stores both the service and the reader open, all on the store's database.
 
     In the reader they are on a connection that only reads, so a write
-    there fails as a store's failure.
+    there fails as a store's failure. `connection` is that database, for
+    a store a capability reads through its own adapter, such as the
+    folders.
     """
 
     log: EventLog
@@ -78,6 +81,7 @@ class LinkStores:
     outbox: Outbox
     jobs: JobLedger
     operations: OperationStore
+    connection: sqlite3.Connection
 
 
 @dataclass(frozen=True)

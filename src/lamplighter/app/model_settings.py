@@ -7,6 +7,11 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from lamplighter.adapters import local_address
+from lamplighter.app.weights_source import (
+    WEIGHTS_PLACE,
+    WeightsSource,
+    read_weights_source,
+)
 from lamplighter.core import NamedModel, Prices, Route, RouteWhen
 from lamplighter.ports import ModelProfile, from_plain
 
@@ -72,7 +77,9 @@ class LocalServer:
     `call_markers` are texts only a tool call in the model's own markup holds.
     `thinking_cap` is how many tokens of thinking the server lets one reply
     have before it makes the model answer, or None for no cap. Only
-    llama.cpp takes one.
+    llama.cpp takes one. `weights` says where the weights are fetched from
+    and kept, when the entry says so. Like `base_url` and `server_dir`, it
+    is empty in a stored config's entry.
     """
 
     base_url: str
@@ -82,6 +89,7 @@ class LocalServer:
     count: CountKind
     call_markers: tuple[str, ...]
     thinking_cap: int | None
+    weights: WeightsSource | None = None
 
     @property
     def kind(self) -> ServerKind:
@@ -130,18 +138,24 @@ def read_models(tables: object) -> tuple[ModelEntry, ...]:
 
 @dataclass(frozen=True, slots=True)
 class ServerPlace:
-    """Where one local model's server is on this Mac: its address and its folder."""
+    """Where one local model's server is on this Mac: its address and its folder.
+
+    `weights` is where its weights are fetched from and kept, or None when
+    the entry does not say.
+    """
 
     base_url: str
     server_dir: str
+    weights: WeightsSource | None = None
 
 
 def read_server_places(tables: object) -> dict[str, ServerPlace]:
     """Read where each local model's server is, by the model's name.
 
-    Only `name`, `adapter`, `base_url` and `server_dir` are read from the
-    `[[models]]` list, each checked as `read_models` checks it, so two
-    tables of one name are refused and a local model needs both places.
+    Only `name`, `adapter`, `base_url`, `server_dir` and the two weights
+    fields are read from the `[[models]]` list, each checked as
+    `read_models` checks it, so two tables of one name are refused and a
+    local model needs both places.
     An anthropic model gives nothing, and so does a missing list: the
     config that runs may use hosted models only. Raises ValueError that
     names the field.
@@ -180,7 +194,10 @@ def with_server_place(
             " does not say where its server is"
         )
     local = dataclasses.replace(
-        entry.local, base_url=place.base_url, server_dir=place.server_dir
+        entry.local,
+        base_url=place.base_url,
+        server_dir=place.server_dir,
+        weights=place.weights,
     )
     return dataclasses.replace(entry, local=local)
 
@@ -205,7 +222,7 @@ def read_model_behaviour(tables: object) -> tuple[ModelEntry, ...]:
     for place, table in enumerate(cast(list[object], tables)):
         where = f"models[{place}]"
         fields = _table(where, table)
-        placed = sorted(PLACE & fields.keys())
+        placed = sorted((PLACE | WEIGHTS_PLACE) & fields.keys())
         if placed:
             raise ValueError(
                 f"{where}.{placed[0]} says where a server is, not how it behaves"
@@ -299,7 +316,8 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
 
 def _entry(where: str, table: object) -> ModelEntry:
     fields = _table(where, table)
-    entry = _behaviour_entry(where, {k: v for k, v in fields.items() if k not in PLACE})
+    behaviour = {k: v for k, v in fields.items() if k not in PLACE | WEIGHTS_PLACE}
+    entry = _behaviour_entry(where, behaviour)
     place = _server_place(where, fields)
     return entry if place is None else with_server_place(entry, {entry.name: place})
 
@@ -307,7 +325,7 @@ def _entry(where: str, table: object) -> ModelEntry:
 def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
     # None for an anthropic model, which has no server on this Mac.
     if _adapter(where, fields) == "anthropic":
-        placed = sorted(PLACE & fields.keys())
+        placed = sorted((PLACE | WEIGHTS_PLACE) & fields.keys())
         if placed:
             raise ValueError(
                 f"{where}.{placed[0]} is not a field of an anthropic model"
@@ -319,6 +337,7 @@ def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
     return ServerPlace(
         base_url=_base_url(where, fields["base_url"]),
         server_dir=_server_dir(f"{where}.server_dir", fields["server_dir"]),
+        weights=read_weights_source(where, fields),
     )
 
 

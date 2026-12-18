@@ -18,6 +18,7 @@ from lamplighter.core import (
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.button_answers import NOT_OPEN_ANSWER
 from lamplighter.core.child_answers import to_open_child
+from lamplighter.core.hold_step import Holding
 from lamplighter.ports import RUN_END, Channel, Failure
 from tests.run_history import SESSION, inbound, stop
 from tests.sub_run_kit import (
@@ -103,7 +104,7 @@ def test_a_message_to_a_root_that_waits_on_its_child_waits_for_the_child(
 
     async def counted(
         session_id: str, spec: RunSpec, deps: Deps
-    ) -> TurnEnd | Waiting | Failure | None:
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         turns.append(session_id)
         return await run_turn(session_id, spec, deps)
 

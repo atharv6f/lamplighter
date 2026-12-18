@@ -7,27 +7,40 @@ import Words
 
 /// The service's own words about a run, never the model's: set apart by a
 /// rule at the left, with the controls the screen hands in under them.
-public struct Notice<Actions: View>: View {
-    let words: AppWords
+public struct Notice<Content: View, Actions: View>: View {
+    let words: Content
     let actions: Actions
+    @Environment(\.ground) private var ground
 
-    /// The notice and its controls.
-    public init(_ words: AppWords, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
-        self.words = words
+    /// The notice of a view the screen hands in, such as the service's own
+    /// words, set in the notice's role, and its controls.
+    public init(
+        @ViewBuilder words: () -> Content, @ViewBuilder actions: () -> Actions = { EmptyView() }
+    ) {
+        self.words = words()
         self.actions = actions()
     }
 
     /// The notice.
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Phrase(words, .notice)
+            words
             if Actions.self != EmptyView.self {
                 HStack(spacing: 8) { actions }
             }
         }
         .padding(.vertical, 2)
         .padding(.leading, 16)
-        .overlay(alignment: .leading) { Rectangle().fill(Palette.soft).frame(width: 2) }
+        .overlay(alignment: .leading) {
+            Rectangle().fill(ground == .night ? Palette.nline : Palette.soft).frame(width: 2)
+        }
+    }
+}
+
+extension Notice where Content == Phrase {
+    /// The notice of words the app wrote, and its controls.
+    public init(_ words: AppWords, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.init(words: { Phrase(words, .notice) }, actions: actions)
     }
 }
 

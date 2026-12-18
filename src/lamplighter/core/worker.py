@@ -15,6 +15,7 @@ from lamplighter.core.coding_start import (
     HeldBack,
     NoCoding,
 )
+from lamplighter.core.hold_step import Holding
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.not_taken import late_notice
@@ -154,8 +155,11 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
-        # The child whose question each parked root waits on.
+        # The child whose question, or held call, each parked root waits on.
         self._child_asking: dict[str, str] = {}
+        # The parked sessions that hold a call while you keep all work on
+        # this Mac, woken when you switch it off.
+        self._parked_held: set[str] = set()
         self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
@@ -274,6 +278,7 @@ class Worker:
         failed = await self._wake_out_of_use(now)
         if failed is not None:
             return failed
+        self._wake_held(now)
         pending = await self._parts.deps.inbox.pending()
         if isinstance(pending, Failure):
             return pending
@@ -396,6 +401,15 @@ class Worker:
                 self._parts.ready.mark_ready(session_id, now)
         return None
 
+    def _wake_held(self, now: str) -> None:
+        # The hold is switched off by an act of the owner link, which may be
+        # in another process, so it is read at each pick while a run holds.
+        if not self._parked_held or self._parts.deps.keep_here():
+            return
+        for session_id in sorted(self._parked_held):
+            self._parts.ready.mark_ready(session_id, now)
+        self._parked_held.clear()
+
     def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
         if session_id in self._undoing:
             return Place(UNDO, ready_at)
@@ -419,6 +433,10 @@ class Worker:
         job = await parts.jobs.row_of(session_id)
         if isinstance(job, Failure):
             return job
+        # A message you took back is used up by the turn before anything
+        # else, so it never makes the session private, asks for a copy, or
+        # names the channel the turn is shown on.
+        entries = [entry for entry in entries if not entry.taken_back]
         rows = [entry.inbound for entry in entries]
         private = session_is_private(events) or any(row.private for row in rows)
         turn = await parts.run_parts(events, job, private)
@@ -513,7 +531,7 @@ class Worker:
         deps: Deps,
         name: str | None,
         progress: Channel | None,
-    ) -> TurnEnd | Waiting | Failure | None:
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         # One turn of the session, its progress shown on `progress` if any.
         parts = self._parts
         parts.ready.begin(session_id)
@@ -572,21 +590,24 @@ class Worker:
         return through
 
     async def _after(
-        self, session_id: str, turned: TurnEnd | Waiting | Failure | None
+        self, session_id: str, turned: TurnEnd | Waiting | Holding | Failure | None
     ) -> Failure | None:
         parts = self._parts
         if isinstance(turned, Failure):
             _log.error("Session %s failed: %s", session_id[:8], turned.kind)
             return turned
         parts.sender.wake.wake()
-        asking = None if not isinstance(turned, Waiting) else turned.question.session_id
         self._child_asking.pop(session_id, None)
-        used = await self._use_up_children_rows(session_id, asking)
+        self._parked_held.discard(session_id)
+        used = await self._use_up_children_rows(session_id, _waiting_on(turned))
         if used is not None:
             return used
         if isinstance(turned, Waiting):
             return await self._park(session_id, turned)
         parts.questions.remove(session_id)
+        if isinstance(turned, Holding):
+            self._park_held(session_id, turned)
+            return None
         self._parked_configs.pop(session_id, None)
         # A message still waiting makes it ready again at the next pick.
         parts.ready.drop(session_id)
@@ -650,6 +671,28 @@ class Worker:
             # has not got to yet would still be due.
             return await parts.sender.show_again(waiting.question)
         return None
+
+    def _park_held(self, session_id: str, held: Holding) -> None:
+        # No question was put, so none is shown. Only a row of the child
+        # that holds, or a stop, wakes a root whose child holds, as for a
+        # child's question, since the root's turn would carry the child on.
+        self._parts.ready.park(session_id, held.until)
+        self._parked_held.add(session_id)
+        if held.session_id != session_id:
+            self._child_asking[session_id] = held.session_id
+        if held.portable_config_id is None:
+            self._parked_configs.pop(session_id, None)
+        else:
+            self._parked_configs[session_id] = held.portable_config_id
+
+
+def _waiting_on(turned: TurnEnd | Waiting | Holding | None) -> str | None:
+    # The session whose question is open, or whose call is held.
+    if isinstance(turned, Waiting):
+        return turned.question.session_id
+    if isinstance(turned, Holding):
+        return turned.session_id
+    return None
 
 
 def _own(session_id: str, rows: Sequence[InboxEntry]) -> list[InboxEntry]:
