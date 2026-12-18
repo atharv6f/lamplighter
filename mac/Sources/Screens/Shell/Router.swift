@@ -5,6 +5,7 @@
 import Core
 import Design
 import SwiftUI
+import Words
 
 /// The page of the route shown now.
 struct Router: View {
