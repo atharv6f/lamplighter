@@ -397,6 +397,8 @@ private struct AnchorCommand: View {
             .buttonStyle(.canvas(.line, height: .small))
             .task(id: copied) {
                 guard copied else { return }
+                // The sleep fails only when the page goes, and then the
+                // words go with it.
                 try? await Task.sleep(for: .seconds(2))
                 copied = false
             }
