@@ -44,7 +44,7 @@ import Testing
                     StepFailure(
                         reason: "made_up_reason", message: "made-up words",
                         ending: .exited(code: 0)))))
-    #expect(await rig.argumentLists == [["service", "update"]])
+    #expect(await rig.argumentLists == [["service", "update", "--json"]])
 }
 
 @MainActor @Test func anUpdateWithNoResultLineIsABadOutput() async {

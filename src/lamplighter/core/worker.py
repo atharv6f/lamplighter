@@ -18,6 +18,7 @@ from lamplighter.core.coding_start import (
 from lamplighter.core.hold_step import Holding
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.next_move import is_stop
+from lamplighter.core.not_run import tell_not_run
 from lamplighter.core.not_taken import late_notice
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
@@ -139,8 +140,11 @@ class Worker:
       brief used up, with no run.
     - `between_turns` runs its work while no session of its lane is carried on.
     - The sender is woken after every turn.
-    - A `Failure` from a store, or from choosing a turn's config, ends `run`
-      and is returned.
+    - A `needs_user` from choosing the config of a chat with no run open,
+      as with no config in use, is told under each of its messages, whose
+      rows are used up with no run. Any other `Failure` from a store, or
+      from choosing a turn's config, ends `run` and is returned, as a job's
+      `needs_user` does.
     """
 
     def __init__(self, parts: WorkerParts) -> None:
@@ -436,12 +440,13 @@ class Worker:
         # A message you took back is used up by the turn before anything
         # else, so it never makes the session private, asks for a copy, or
         # names the channel the turn is shown on.
+        waiting = entries
         entries = [entry for entry in entries if not entry.taken_back]
         rows = [entry.inbound for entry in entries]
         private = session_is_private(events) or any(row.private for row in rows)
         turn = await parts.run_parts(events, job, private)
         if isinstance(turn, Failure):
-            return turn
+            return await self._not_started(session_id, events, waiting, job, turn)
         coding = await self._coding.turn_of(
             session_id,
             events,
@@ -470,6 +475,29 @@ class Worker:
         if failed is not None or job is None:
             return failed
         return await parts.settled(job)
+
+    async def _not_started(
+        self,
+        session_id: str,
+        events: Sequence[Event],
+        entries: Sequence[InboxEntry],
+        job: OccurrenceRow | None,
+        failed: Failure,
+    ) -> Failure | None:
+        # A chat whose run cannot start until you do something, as with no
+        # config in use, is told why under each message and its rows are
+        # used up, and the service goes on. Any other failure, a job's, and
+        # one for a run already open, whose stops must reach it, ends `run`.
+        told_why = failed.kind == "needs_user" and job is None
+        if not told_why or open_run_id(events) is not None:
+            return failed
+        own = _own(session_id, entries)
+        told = await tell_not_run(
+            session_id, events, own, failed.message, self._parts.deps
+        )
+        # Ended as any turn is, so the session is not picked again with
+        # nothing left to carry on.
+        return await self._after(session_id, told)
 
     async def _take_turn(
         self,

@@ -1,7 +1,9 @@
 // What every set-up screen shares, as the canvas draws it: a quiet trail of
 // where the owner is, the unlit lamp, a heading and a lead, then what to
 // choose, in one column in the middle of the window. There is no side menu
-// yet. Also the choice card the updates and the models screens draw.
+// yet. Opened again from the settings, the set-up also has a way back over
+// the trail, which Escape presses too. Also the choice card the updates and
+// the models screens draw.
 
 import Core
 import Design
@@ -11,15 +13,17 @@ import Words
 /// One set-up screen's frame around what it asks.
 struct SetUpFrame<Content: View>: View {
     let page: SetUpPage
+    let flow: SetUpFlow?
     let heading: AppWords
     let lead: AppWords?
     let content: Content
 
     init(
-        _ page: SetUpPage, heading: AppWords, lead: AppWords? = nil,
+        _ page: SetUpPage, flow: SetUpFlow?, heading: AppWords, lead: AppWords? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.page = page
+        self.flow = flow
         self.heading = heading
         self.lead = lead
         self.content = content()
@@ -29,6 +33,10 @@ struct SetUpFrame<Content: View>: View {
         GeometryReader { room in
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
+                    if let flow, flow.canLeave {
+                        BackLink(SetUpWords.backToSettings) { flow.leave() }
+                            .keyboardShortcut(.cancelAction)
+                    }
                     SetUpTrailView(at: SetUpTrail.at(page))
                     VStack(alignment: .leading, spacing: 16) {
                         // The lamp is unlit until set-up is done. The heading

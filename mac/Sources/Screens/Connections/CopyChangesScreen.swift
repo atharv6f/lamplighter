@@ -95,11 +95,12 @@ private struct CopyDiscardForm: View {
             HStack(spacing: 10) {
                 TextField(
                     text: $discard.typed,
-                    prompt: Text(verbatim: ConnectionsWords.copysName.text)
+                    prompt: Text(verbatim: "")
                 ) {
                     Text(verbatim: ConnectionsWords.copysName.text)
                 }
                 .monoFieldLook()
+                .emptyWords(ConnectionsWords.copysName, isEmpty: discard.typed.isEmpty)
                 .frame(width: 320)
                 MemoryActButton(
                     ConnectionsWords.discardThisCopy,

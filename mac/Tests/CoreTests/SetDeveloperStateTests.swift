@@ -24,10 +24,11 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
 @MainActor private func page(
     _ read: ReadState<SettingsGetReturns>, state: WatcherState = .serving,
     presses: SetDeveloperPresses? = nil,
-    switches: AppSwitches = AppSwitches(settings: SettingsTable())
+    switches: AppSwitches = AppSwitches(settings: SettingsTable()), developerOpens: Bool = true
 ) -> SetDeveloperState {
     setDeveloperState(
-        state: state, settings: read, facts: facts, developerOpens: true, switches: switches,
+        state: state, settings: read, facts: facts, developerOpens: developerOpens,
+        switches: switches,
         presses: presses
             ?? SetDeveloperPresses(
                 acts: nil, switches: switches, opener: OpenList(settingsFile: "/made-up")))
@@ -40,6 +41,14 @@ private func settings(port: Int?, up: Bool) -> ReadState<SettingsGetReturns> {
     #expect(page(settings(port: nil, up: false)).viewer == .off)
     #expect(page(.loading).viewer == .loading)
     #expect(page(.failed(.notLinked)).viewer == .couldNotRead)
+}
+
+@MainActor @Test func theTrialCopysRowOpensTheDeveloperPlaceAtItsTrialCopy() {
+    let row = page(settings(port: nil, up: false)).trialCopy
+    #expect(row == .developerTrial)
+    // The developer's page draws it, so its line and the gate are the page's.
+    #expect(row?.name == .developer)
+    #expect(page(settings(port: nil, up: false), developerOpens: false).trialCopy == nil)
 }
 
 @MainActor @Test func thePortsFieldIsOnlyForSettingsThatWereRead() {
