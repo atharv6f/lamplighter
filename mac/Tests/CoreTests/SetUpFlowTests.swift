@@ -73,7 +73,7 @@ private let failedOutput = Array(
     }
 }
 
-private let install = ["service", "install"]
+private let install = ["service", "install", "--json"]
 
 @Test func theTrailHasFiveWordsOverSixScreens() {
     #expect(SetUpTrail.words == ["Welcome", "Running", "The model", "Updates", "Set-up"])
