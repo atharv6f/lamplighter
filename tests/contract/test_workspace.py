@@ -84,7 +84,7 @@ def test_create_gives_the_copys_frozen_set_from_the_heads_tree(
     # top-level `pytest.py` and `pytest/`. The base has only `tests`.
     wanted = {
         FrozenPath("kept", f"{copy}/tests"),
-        FrozenPath("file", f"{copy}/tests/test_prices.py"),
+        FrozenPath("locked", f"{copy}/tests/test_prices.py"),
         FrozenPath("file", f"{copy}/pyproject.toml"),
         FrozenPath("file", f"{copy}/pytest.py"),
         FrozenPath("file", f"{copy}/pytest"),

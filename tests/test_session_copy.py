@@ -19,6 +19,7 @@ from lamplighter.core.session_copy import (
     session_copy,
 )
 from lamplighter.ports import (
+    MOST_LOCKED,
     Event,
     Failure,
     FrozenPath,
@@ -234,8 +235,8 @@ def test_a_run_keeps_its_copy_small_however_many_paths_are_frozen(
     workspace = workspace_on(tmp_path)
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
     many = tuple(
-        FrozenPath("file", f"{handle.folder}/tests/test_case_{n:05}.py")
-        for n in range(20_000)
+        FrozenPath("locked", f"{handle.folder}/tests/test_case_{n:05}.py")
+        for n in range(MOST_LOCKED)
     )
     kept = kept_handle(dataclasses.replace(handle, frozen=many))
     assert saved_size(kept) < 1_000
