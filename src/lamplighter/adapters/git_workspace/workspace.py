@@ -28,7 +28,6 @@ from lamplighter.adapters.uv_offline import cache_lock, clone, sync_command
 from lamplighter.adapters.wall_files import Unread, read_regular
 from lamplighter.ports import (
     LINK_MODE,
-    MOST_FROZEN,
     SAVE_GIT,
     SNAPSHOT,
     VENV,
@@ -49,6 +48,7 @@ from lamplighter.ports import (
     WorkspaceMode,
     WorkspaceRequest,
     frozen_set,
+    frozen_size_problem,
     is_above,
     is_plain_python,
     is_python_path,
@@ -531,10 +531,9 @@ class GitWorkspace:
         if problem is not None:
             return _invalid(problem)
         frozen = frozen_set(entries, rules, folder, scratch)
-        if len(frozen) > MOST_FROZEN:
-            return _invalid(
-                f"The protected paths hold more than {MOST_FROZEN:,} files."
-            )
+        too_many = frozen_size_problem(frozen)
+        if too_many is not None:
+            return _invalid(too_many)
         return frozen
 
     async def _make_copy(
