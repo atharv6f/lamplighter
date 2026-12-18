@@ -91,10 +91,11 @@ private struct ChatDeletePanel: View {
     init(session: SessionId, context: ScreenContext, close: @escaping () -> Void) {
         self.context = context
         self.close = close
-        // No record gives the chat's newest place yet: see `ChatDelete`.
+        // The newest place as the chat's page drew it, when the panel opens.
         _delete = State(
             initialValue: ChatDelete(
-                session, newest: nil, home: context.homeFolder, acts: context.acts))
+                session, newest: context.source.store.sessions[session]?.newestPos,
+                home: context.homeFolder, acts: context.acts))
     }
 
     var body: some View {
