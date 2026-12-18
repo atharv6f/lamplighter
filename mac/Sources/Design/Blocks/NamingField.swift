@@ -54,6 +54,10 @@ public struct NamingField: View {
             .textFieldStyle(.plain)
             .labelsHidden()
             .textStyle(.ui(.size14, line: .line20))
+            // One line of its text tall. Left to itself the field is two
+            // points taller while the field editor is in it, and whether
+            // it is yet when a picture is taken differs from run to run.
+            .frame(height: 20)
             .foregroundStyle(Palette.ink)
             .padding(.vertical, 4)
             .padding(.horizontal, 8)
