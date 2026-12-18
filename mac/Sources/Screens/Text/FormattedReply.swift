@@ -105,7 +105,7 @@ private struct ReplyTable: View {
 
 extension ShownText {
     /// Lines of runs, one under another, each run in its look: bold sets it
-    /// heavier, italic slants it, and inline code and an address are set in
+    /// heavier, italic sets it in the italic face, and inline code and an address are set in
     /// the mono.
     init(lines: [InlineText], role: TextRole) {
         let drawn = NSMutableAttributedString()
@@ -125,6 +125,6 @@ extension ShownText {
         guard case .shown = span.piece else { return ShownText([span.piece], role: look).drawn }
         if span.style.contains(.bold) { look = look.heavier }
         let run = ShownText([span.piece], role: look).drawn
-        return span.style.contains(.italic) ? run.slanted() : run
+        return span.style.contains(.italic) ? run.italicized() : run
     }
 }

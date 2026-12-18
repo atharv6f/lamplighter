@@ -30,16 +30,35 @@ extension TextRole {
 }
 
 extension NSAttributedString {
-    /// The same text slanted, as a formatted reply's italic words are set.
-    /// The carried typefaces have no italic face, so the slant is drawn.
-    public func slanted() -> NSAttributedString {
+    /// The same text in the italic face of each of its typefaces, as a
+    /// formatted reply's italic words are set. SF Pro and SF Mono have true
+    /// italics. A typeface with no italic face, as Newsreader's carried
+    /// regular is, is slanted instead, so the words still read as italic.
+    public func italicized() -> NSAttributedString {
         let changed = NSMutableAttributedString(attributedString: self)
-        changed.addAttribute(
-            .obliqueness, value: Self.slant, range: NSRange(location: 0, length: length))
+        let whole = NSRange(location: 0, length: length)
+        enumerateAttribute(.font, in: whole) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            if let italic = Self.italicFace(of: font) {
+                changed.addAttribute(.font, value: italic, range: range)
+            } else {
+                changed.addAttribute(.obliqueness, value: Self.slant, range: range)
+            }
+        }
         return changed
     }
 
-    /// How far the slant leans, as AppKit measures it.
+    /// The typeface's own italic at the same size, if it has one.
+    private static func italicFace(of font: NSFont) -> NSFont? {
+        let traits = font.fontDescriptor.symbolicTraits.union(.italic)
+        let described = font.fontDescriptor.withSymbolicTraits(traits)
+        guard let italic = NSFont(descriptor: described, size: font.pointSize),
+            italic.fontDescriptor.symbolicTraits.contains(.italic)
+        else { return nil }
+        return italic
+    }
+
+    /// How far a slant leans, as AppKit measures it.
     private static let slant = 0.16
 }
 
