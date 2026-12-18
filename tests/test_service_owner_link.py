@@ -22,12 +22,14 @@ from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
     EXIT_STORE,
+    SAFE_LINK_WAIT_S,
     STATUS_TICKS,
     RunningService,
     run_service,
 )
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
+from lamplighter.core import MAC_CHANNEL
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
     ActChange,
@@ -36,6 +38,7 @@ from lamplighter.ports import (
     OperationStart,
     TraceSink,
     owner_wire,
+    session_id_for,
 )
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal, Watch
@@ -66,6 +69,7 @@ from tests.service_kit import (
     stop_politely,
     until,
     until_in_time,
+    wired_as_main,
 )
 from tests.test_safe_mode import safe_start
 
@@ -443,22 +447,60 @@ def test_in_safe_mode_the_status_says_so(short_tmp: Path) -> None:
     assert status.status.safe_mode is not None
 
 
-def test_a_store_that_fails_under_the_link_ends_the_service_with_74(
+def test_in_safe_mode_a_store_that_fails_under_the_link_rests_the_link_alone(
     short_tmp: Path,
 ) -> None:
-    async def scene(made: Served) -> tuple[object, int]:
+    async def scene(made: Served) -> tuple[object, tuple[str, ...], int]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         client, _ = await _hello(made)
         # Safe mode reads the inbox for the messages it keeps.
         made.inboxes[0].failing = True
         refused = await client.read("status.get", {})
-        return refused, await ended(running)
+        made.inboxes[0].failing = False
+        # Past the link's rest, its hub tells again: a chat you start is
+        # kept, and a watch hears that its message waits.
+        await made.clock.advance(SAFE_LINK_WAIT_S + TICK_S)
+        assert not running.done()
+        watcher, _ = await _hello(made)
+        watch = await watcher.watch(None)
+        assert isinstance(watch, Watch), watch
+        started = await client.act("session.start", _KEPT_START)
+        assert not isinstance(started, Refusal), started
+        heard = await _waiting_heard(watch)
+        await watcher.close()
+        await client.close()
+        stop_politely()
+        return refused, heard, await ended(running)
 
-    refused, code = asyncio.run(scene(safe_start(short_tmp)))
+    refused, heard, code = asyncio.run(scene(wired_as_main(safe_start(short_tmp))))
     assert isinstance(refused, Refusal)
     assert (refused.kind, refused.reason) == ("fatal", "service_fault")
     assert "made up" not in refused.message.text
-    assert code == EXIT_STORE
+    assert heard == (session_id_for(MAC_CHANNEL, "req-kept"),)
+    assert code == 0
+
+
+_KEPT_START: JsonObject = {
+    "text": "Hello.",
+    "private": False,
+    "mode": None,
+    "request_id": "req-kept",
+}
+
+
+async def _waiting_heard(watch: Watch) -> tuple[str, ...]:
+    # The sessions of the first messages the hub tells are waiting; the
+    # bound fails a signal never told.
+    async with asyncio.timeout(REAL_BOUND_S):
+        while True:
+            message = await watch.stream.next()
+            assert message is not None, "the stream ended"
+            if (
+                isinstance(message, WatchSignalParams)
+                and isinstance(message.signal, WaitingSignal)
+                and message.signal.messages
+            ):
+                return tuple(each.session.id for each in message.signal.messages)
 
 
 def test_while_the_runs_a_kill_left_open_are_read_the_status_says_reading(

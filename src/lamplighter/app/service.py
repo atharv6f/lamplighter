@@ -193,6 +193,8 @@ STOP_BOUND_S = 20.0
 SENDER_BOUND_S = 5.0
 # How long safe mode's sender rests after a store failed it.
 SAFE_SENDER_WAIT_S = 60.0
+# How long safe mode's owner link rests after a store failed under it.
+SAFE_LINK_WAIT_S = 60.0
 # How long a cancelled task is waited for. One that does not end by then,
 # such as a thread stuck in a write, is left: what is saved is safe after
 # a kill, and the stop must keep its bound.
@@ -975,12 +977,23 @@ class _Service:
             _log.error("The sender stopped in safe mode: %s", failed.message)
             await wake.wait_at_most(SAFE_SENDER_WAIT_S, self._parts.clock)
 
+    async def _safe_link(self, owner_link: LinkService) -> Failure | None:
+        # Safe mode's owner link, kept as its sender is. A store that fails
+        # under it fails that client's call, and stops the link for a while,
+        # never safe mode, which goes on taking your messages. An exception
+        # still ends the service as a crash.
+        clock = self._parts.clock
+        while True:
+            failed = await owner_link.until_failed()
+            _log.error("The owner link stopped in safe mode: %s", failed.message)
+            await clock.sleep(SAFE_LINK_WAIT_S)
+
     async def _in_safe_mode(self, link: TerminalLink, owner_link: LinkService) -> int:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._safe_sending()),
             "ticker": asyncio.ensure_future(run_ticker(self._ticker_parts(True))),
             "socket": asyncio.ensure_future(_failure_of(link.until_failed)),
-            "owner link": _owner_link_failed(owner_link),
+            "owner link": asyncio.ensure_future(self._safe_link(owner_link)),
         }
         if self._telegram is not None:
             intake = self._intake(self._telegram, True)

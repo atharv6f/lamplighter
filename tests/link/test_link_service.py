@@ -325,6 +325,58 @@ def test_the_link_ends_on_a_failed_gathering_of_a_signal() -> None:
     assert asyncio.run(scene()) == MADE_UP_FAILURE
 
 
+def test_a_link_run_again_after_a_fault_waits_for_a_fault_of_its_own() -> None:
+    answers: list[Status | Failure] = [MADE_UP_FAILURE, STATUS]
+
+    async def failing_once() -> Status | Failure:
+        return answers.pop(0) if answers else STATUS
+
+    service, _ = _service(failing_once)
+
+    async def scene() -> tuple[Failure, object, bool]:
+        connection, _ = await _greeted(service)
+        _refused(await connection.read("status.get", {}), "service_fault")
+        first = await asyncio.wait_for(service.until_failed(), _BOUND_S)
+        # Safe mode runs the link again once its rest is over.
+        again = asyncio.ensure_future(service.until_failed())
+        answered = await connection.read("status.get", {})
+        for _ in range(5):
+            await asyncio.sleep(0)
+        waiting = not again.done()
+        again.cancel()
+        await asyncio.gather(again, return_exceptions=True)
+        return first, answered, waiting
+
+    first, answered, waiting = asyncio.run(scene())
+    assert first == MADE_UP_FAILURE
+    assert not isinstance(answered, Refusal), answered
+    assert waiting
+
+
+def test_a_link_run_again_tells_what_a_failed_gathering_left_untold() -> None:
+    later = dataclasses.replace(STATUS, state="reading")
+    answers: list[Status | Failure] = [MADE_UP_FAILURE, later]
+
+    async def failing_once() -> Status | Failure:
+        return answers.pop(0) if answers else later
+
+    service, _ = _service(failing_once)
+    heard: list[owner_records.Signal] = []
+
+    async def scene() -> Failure:
+        service.context.signals.join(hearing(heard), STATUS, (), {})
+        first = await asyncio.wait_for(service.until_failed(), _BOUND_S)
+        again = asyncio.ensure_future(service.until_failed())
+        while not heard:
+            await asyncio.sleep(0)
+        again.cancel()
+        await asyncio.gather(again, return_exceptions=True)
+        return first
+
+    assert asyncio.run(asyncio.wait_for(scene(), _BOUND_S)) == MADE_UP_FAILURE
+    assert heard == [owner_records.StatusSignal(status=later)]
+
+
 def test_the_link_ends_on_a_failed_read_of_the_feed_and_stops_the_feed() -> None:
     class FailingTail(InMemoryEventLog):
         async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
