@@ -11,6 +11,7 @@ leaves out where the server is.
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, cast
 
 # The two fields, both or neither.
@@ -39,6 +40,10 @@ class WeightsSource:
     revision: str
     files: tuple[str, ...]
     folder: str
+
+    def kept_in(self, home: Path) -> Path:
+        """Give the folder the weights are kept in, with `~` as `home`."""
+        return home / self.folder.removeprefix("~/")
 
 
 def read_weights_source(where: str, fields: Mapping[str, Any]) -> WeightsSource | None:

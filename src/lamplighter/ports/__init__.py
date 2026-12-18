@@ -303,7 +303,7 @@ from lamplighter.ports.outbound import (
     Outbound,
     Stamp,
 )
-from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState
+from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState, SentRow
 from lamplighter.ports.outbox_check import (
     check_enqueue,
     check_give_up,
@@ -820,6 +820,7 @@ __all__ = [
     "check_give_up",
     "Outbox",
     "OutboxRow",
+    "SentRow",
     "OutboxState",
     "out_id_for",
     "output_id",

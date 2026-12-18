@@ -54,9 +54,9 @@ async def run_call(
 ) -> Failure | None:
     """Save `tool_intent`, run the tool, and save its result.
 
-    The intent is saved first and carries the tool's class, whether it is
-    outward and seen by others, and `decision`, the fields of the decision
-    that let it run, so after a kill a read may be run once more on that
+    The intent is saved first and carries the tool's class, its target,
+    whether it is outward and seen by others, and `decision`, the fields of
+    the decision that let it run, so after a kill a read may be run once more on that
     same decision and anything else is never run again. A stop that is
     already known keeps the tool from starting. A stop, or the end of the
     run's time, cuts a running tool short. A tool that ends with a result
@@ -74,6 +74,9 @@ async def run_call(
             "call_id": part.id,
             "name": part.name,
             "action_class": entry.action_class,
+            # What the policy read, saved so the account of what left this
+            # Mac says where a read went.
+            "target": deps.tools.target(part.name, part.arguments),
             "outward": entry.outward,
             "seen_by_others": entry.seen_by_others,
             **decision,
