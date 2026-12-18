@@ -1,6 +1,7 @@
 // A moment near today, as the jobs pages say it: "15:00" today, "tomorrow
-// 14:15", "Monday 09:00" within the week, "next Wednesday 09:00" a week on,
-// and the date after that; and a past one as a row of runs starts it. Days
+// 14:15", "Monday 09:00" within the week, "Wednesday 16 Dec, 09:00" a week
+// on, which "next Wednesday" would say twice after "Next:", and the date
+// after that; and a past one as a row of runs starts it. Days
 // are the owner's, in the owner's zone, never the Mac's.
 
 import Foundation
@@ -15,7 +16,7 @@ public func jobsWhen(_ moment: Date, now: Date, zone: DrawingZone) -> AppWords {
     case 1: return "tomorrow " + time
     case -1: return "yesterday " + time
     case 2...6: return jobsWeekdayName(moment, in: zone) + " " + time
-    case 7: return "next " + jobsWeekdayName(moment, in: zone) + " " + time
+    case 7: return jobsWeekdayName(moment, in: zone) + " " + dayAndTime(moment, in: zone)
     default: return dayAndTime(moment, in: zone)
     }
 }

@@ -128,7 +128,7 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     values.schedule = .every(minutes: 120)
     let form = values.form
     #expect(form.everyMinutes == 120 && form.times == nil && form.days == nil && form.once == nil)
-    #expect(form.mode == .ask && form.catchUpHours == nil && form.limits == nil)
+    #expect(form.mode == .ask && form.catchUpHours == 12 && form.limits == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1)))
@@ -168,7 +168,7 @@ func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
     #expect(jobsChosen([Weekday.sat, .sun], in: jobsDayChoices) == "Weekends")
     #expect(jobsChosen([Weekday.sun], in: jobsDayChoices) == "Sundays")
     #expect(jobsChosen(12, in: jobsCatchUpChoices) == "Run up to 12 hours late")
-    #expect(jobsChosen(nil, in: jobsCatchUpChoices) == "The usual")
+    #expect(jobsChosen(nil, in: jobsCatchUpChoices) == nil)
     #expect(jobsChosen(PermissionMode.auto, in: jobsModeChoices) == "Auto")
     #expect(jobsChosen(7, in: jobsEveryChoices) == nil)
     let sundays = jobsFormWhen(.atTimes(["18:00"], days: [.sun]))

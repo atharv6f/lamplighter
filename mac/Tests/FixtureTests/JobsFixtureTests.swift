@@ -37,7 +37,7 @@ private func screenFixture(_ name: String) throws -> Fixture {
         ])
     #expect(
         jobs.map { line($0.detail) } == [
-            "Wednesdays at 09:00. Next: next Wednesday 09:00",
+            "Wednesdays at 09:00. Next: Wednesday 16 Dec, 09:00",
             "Mondays and Wednesdays at 09:00. Next: Monday 09:00",
             "Every day at 14:15. Next: tomorrow 14:15",
             "Every 2 hours, when a page has changed. Next: 15:00",

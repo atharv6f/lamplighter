@@ -123,16 +123,18 @@ private struct JobEditView: View {
             }
             JobFormFields(flow: flow) {
                 if let limits = flow.values.limits {
-                    SettingsRow(title: { Text(verbatim: JobEditWords.limits.text) }) {
-                        TextLink(jobsLimitsWords(limits)) { open(.limits) }
-                    }
+                    SettingsRow(
+                        title: { Text(verbatim: JobEditWords.limits.text) },
+                        control: { TextLink(jobsLimitsWords(limits)) { open(.limits) } })
                 }
                 if context.opens(.jobCheck(job.id)) {
-                    SettingsRow(title: { Text(verbatim: JobsWords.itsCheck.text) }) {
-                        TextLink(JobEditWords.open) {
-                            context.navigation.open(.jobCheck(job.id))
-                        }
-                    }
+                    SettingsRow(
+                        title: { Text(verbatim: JobsWords.itsCheck.text) },
+                        control: {
+                            TextLink(JobEditWords.open) {
+                                context.navigation.open(.jobCheck(job.id))
+                            }
+                        })
                 }
             }
             SettingsGroup {
