@@ -13,6 +13,8 @@ struct ChatPanelView: View {
     let place: ChatPanelPlace
     let session: SessionId
     let context: ScreenContext
+    /// The parts the gate plugged into the chat, for the details' host.
+    let parts: [PartLine]
 
     var body: some View {
         content.modifier(ChatPanelReads(place: place, session: session, context: context))
@@ -29,7 +31,8 @@ struct ChatPanelView: View {
                 TextLink(ReadWords.tryAgain) { Task { await tryAgain() } }
             }
         case .details(let details):
-            ChatDetailsPanel(details: details, session: session, context: context, close: close)
+            ChatDetailsPanel(
+                details: details, session: session, context: context, parts: parts, close: close)
         case .step(let step):
             ChatStepPanelView(
                 step: step, place: place, session: session, context: context, close: close)
@@ -101,6 +104,7 @@ private struct ChatDetailsPanel: View {
     let details: ChatDetails
     let session: SessionId
     let context: ScreenContext
+    let parts: [PartLine]
     let close: () -> Void
 
     var body: some View {
@@ -116,6 +120,7 @@ private struct ChatDetailsPanel: View {
             if let changes = details.changes {
                 LabelledPart(ChatWords.whatChanged) { changesPart(changes) }
             }
+            PartsHost(kind: .chatDetails, plugged: parts, context: context)
             LabelledPart(ChatWords.steps) { stepsPart }
             LabelledPart(ChatWords.runHeading) {
                 VStack(alignment: .leading, spacing: 4) {

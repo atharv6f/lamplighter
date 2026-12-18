@@ -47,6 +47,17 @@ class TickPlan:
     removed: tuple[str, ...]
 
 
+def catch_up_ends(due_at: str, catch_up_hours: int) -> str:
+    """Give when an occurrence due at `due_at` may no longer start, as a saved time.
+
+    It is the later of the job's hours to catch up and the margin an
+    occurrence on time is given, so a job that never catches up still has
+    the minutes it would start in.
+    """
+    window = max(ON_TIME, timedelta(hours=catch_up_hours))
+    return utc_text(datetime.fromisoformat(due_at) + window)
+
+
 def tick(
     jobs: JobsFile | None,
     horizons: Mapping[str, str],

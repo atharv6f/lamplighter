@@ -1,7 +1,8 @@
 // One chat as its page holds it while it is open: the reads of its
-// timeline, the owner's sends on their way, the draft in the composer, the
-// act that stops its run, and the endings the owner chose to leave as they
-// are. The page is made from these and the store each time it draws.
+// timeline, the owner's sends on their way, its replies' formatted forms,
+// the draft in the composer, the act that stops its run, and the endings the
+// owner chose to leave as they are. The page is made from these and the
+// store each time it draws.
 
 import LinkRecords
 import Observation
@@ -20,6 +21,8 @@ import Observation
     /// The act of "Carry on with the model on this Mac" at the day's cap.
     /// Nil where no act can go.
     public let carryOnHere: ActControl<RunAgainParams, RunAgainReturns>?
+    /// The formatted form of each reply drawn.
+    public let replyForms = ReplyForms()
     /// What the owner typed and has not sent.
     public var draft: String
     /// The runs whose ending the owner left as it is, with "Leave it".

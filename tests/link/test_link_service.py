@@ -123,13 +123,19 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
-    # The modes and the settings need the sessions, which are not built.
+    # The moves, the acts on whole sessions, the modes, the safe mode
+    # messages, the folders and the settings need the sessions, which are
+    # not built.
     assert built_capabilities() == (
         "link",
         "watch",
         "notices",
         "operations",
+        "reply_place",
+        "manage_sessions",
         "modes",
+        "safe_mode_messages",
+        "folders",
         "settings",
     )
     assert listed_capabilities() == ("link", "watch", "notices", "operations")

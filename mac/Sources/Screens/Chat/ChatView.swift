@@ -19,8 +19,8 @@ struct ChatView: View {
     let parts: [PartLine]
     @State private var chat: OpenChat
     @State private var menuOpen = false
-    /// The rows the service sent that are on screen now, by row id.
-    @State private var sentOnScreen: [String: OutId] = [:]
+    /// The rows the service sent that are on screen now.
+    @State private var sentOnScreen: SentRowsOnScreen
 
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
@@ -61,6 +61,10 @@ struct ChatView: View {
         _chat = State(
             initialValue: OpenChat(
                 session: session, source: context.source, acts: context.acts, typed: typed))
+        // A picture's fixture may also hold the head's menu open, so the
+        // menu's entries, which other areas plug in, can be drawn.
+        _menuOpen = State(initialValue: context.local["chat.menu_open"] == .bool(true))
+        _sentOnScreen = State(initialValue: SentRowsOnScreen(context: context))
     }
 
     var body: some View {
@@ -71,9 +75,11 @@ struct ChatView: View {
             )
             .modifier(StretchRead(session: chat.session, around: around, context: context))
             .task { await chat.timeline.open() }
-            .tellingRowsOnScreen(sentOnScreen, page: ObjectIdentifier(chat), context: context)
             // Nothing is confirmed, or sent again, on a page the owner left.
-            .onDisappear { chat.close() }
+            .onDisappear {
+                chat.close()
+                sentOnScreen.pageGone()
+            }
             .environment(
                 \.chatPart,
                 ChatPartContext(
@@ -126,7 +132,7 @@ struct ChatView: View {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .environment(\.chatParts, parts)
-                    .onScreenWhenSent(row, in: $sentOnScreen)
+                    .onScreenWhenSent(row, in: sentOnScreen)
             }
         } above: {
             if state.stretch != nil {
@@ -146,7 +152,8 @@ struct ChatView: View {
             }
         } panel: {
             if let panel {
-                ChatPanelView(place: panel, session: state.session, context: context)
+                ChatPanelView(
+                    place: panel, session: state.session, context: context, parts: parts)
             } else {
                 PartsHost(kind: .chatPanel, plugged: parts, context: context)
             }

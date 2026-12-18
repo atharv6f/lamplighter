@@ -7,7 +7,9 @@ public enum QuestionsRoutes {
     /// Its route lines.
     public static let lines: [RouteLine] = []
     /// Its part lines.
-    public static let parts: [PartLine] = [homeMode, homeStarts, homeCentre, chatPushBody]
+    public static let parts: [PartLine] = [
+        homeMode, homeStarts, homeCentre, chatPushBody, chatCopyDetails,
+    ]
 
     /// The mode chip in the home page's composer. It needs the modes; the
     /// chip is drawn once the owner's default mode is read.
@@ -20,11 +22,10 @@ public enum QuestionsRoutes {
     public static let homeStarts = PartLine(
         into: .home, kind: .homeStart, screens: [], needs: "coding")
 
-    /// The chosen start of the two, drawn in the home page's centre. The
-    /// screens it draws, "MainCode" and "MainReview", are named here once
-    /// their pictures can hold their reads.
+    /// The chosen start of the two, drawn in the home page's centre:
+    /// "MainCode" and "MainReview".
     public static let homeCentre = PartLine(
-        into: .home, kind: .homeCentre, screens: [], needs: "coding")
+        into: .home, kind: .homeCentre, screens: ["MainCode", "MainReview"], needs: "coding")
 
     /// A push's body on its question's card in a chat: the files, the start
     /// of the change, and "See all of it". A push comes only from coding.
@@ -32,4 +33,10 @@ public enum QuestionsRoutes {
     /// is drawn.
     public static let chatPushBody = PartLine(
         into: .chat, kind: .cardBody, screens: [], needs: "coding")
+
+    /// In a coding chat's details, how much its copy has changed and the
+    /// way to the whole change: "ChatCodeDetails". The details are their own
+    /// route beside the chat. The copy's change is read through coding.
+    public static let chatCopyDetails = PartLine(
+        into: .runDetails, kind: .chatDetails, screens: ["ChatCodeDetails"], needs: "coding")
 }

@@ -19,7 +19,8 @@
       "folders",
       "jobs",
       "models",
-      "settings"
+      "settings",
+      "usage"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -42,8 +43,8 @@
       "today": {
         "day": "2026-12-09",
         "runs": 14,
-        "spent": 400000,
-        "cap": 5000000,
+        "spent": 3000000,
+        "cap": 3000000,
         "cap_runs": 400,
         "unpriced_calls": 0,
         "resets_at": "2026-12-09T23:59:59Z"

@@ -523,7 +523,7 @@ def test_the_wall_of_a_save_freezes_the_protected_paths(shop: Shop) -> None:
     checkout, save = shop.walls
     assert checkout.frozen == ()
     frozen = {(rule.how, rule.path) for rule in save.frozen}
-    assert ("file", f"{handle.folder}/tests/test_prices.py") in frozen
+    assert ("locked", f"{handle.folder}/tests/test_prices.py") in frozen
     assert ("kept", f"{handle.folder}/tests") in frozen
     assert ("file", f"{handle.folder}/pyproject.toml") in frozen
     assert ("folder", f"{handle.scratch}/.save-git") in frozen
@@ -763,19 +763,34 @@ def test_a_stage_cut_off_while_it_was_made_is_made_again(shop: Shop) -> None:
     assert not (stage / "objects" / "info" / "alternates").exists()
 
 
-def test_protected_paths_of_more_files_than_a_wall_can_start_with_are_refused(
+def test_protected_files_past_the_wall_profiles_limit_make_a_copy(
     shop: Shop,
 ) -> None:
-    # Each frozen file is a rule of the wall's profile, whose start grows
-    # with about the square of their number.
+    # Each is locked by the disk, not named by a rule of the wall's profile,
+    # whose start grows with about the square of the rules' number.
     tests = shop.source / "tests"
     for number in range(MOST_FROZEN):
         (tests / f"test_made_up_{number:04d}.py").write_bytes(b"")
     for args in (("add", "-A"), ("commit", "-q", "-m", "Many made-up tests")):
         subprocess.run([GIT, *args], cwd=shop.source, env=MADE_UP, check=True)
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    locked = [rule for rule in handle.frozen if rule.how == "locked"]
+    assert len(locked) > MOST_FROZEN
+
+
+def test_protected_folders_past_the_wall_profiles_limit_are_refused(
+    shop: Shop,
+) -> None:
+    tests = shop.source / "tests"
+    for number in range(MOST_FROZEN):
+        folder = tests / f"made_up_{number:04d}"
+        folder.mkdir()
+        (folder / "test_made_up.py").write_bytes(b"")
+    for args in (("add", "-A"), ("commit", "-q", "-m", "Many made-up folders")):
+        subprocess.run([GIT, *args], cwd=shop.source, env=MADE_UP, check=True)
     found = failed(run(shop.workspace.create(ONE, code_request(), NOW)))
     assert found.kind == "invalid_input"
-    assert found.message == "The protected paths hold more than 1,000 files."
+    assert found.message.startswith("The protected paths hold more than 1,000 folders")
     assert not (shop.root / "copies" / ONE).exists()
 
 

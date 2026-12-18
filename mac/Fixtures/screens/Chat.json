@@ -1058,5 +1058,152 @@
   "app": {
     "width": 1440,
     "height": 900
-  }
+  },
+  "acts": [
+    {
+      "method": "session.send",
+      "answer": {
+        "result": {
+          "message": "itm_made_up_9",
+          "kept": false,
+          "at_pos": 2
+        }
+      },
+      "then": [
+        {
+          "method": "watch.changes",
+          "params": {
+            "pos": 2,
+            "at": "2026-12-09T14:15:04Z",
+            "changes": [
+              {
+                "kind": "session",
+                "session": {
+                  "id": "ses_made_up_1",
+                  "session_kind": "chat",
+                  "name": "Invoices for 2026",
+                  "began_on": "mac",
+                  "reply_place": "mac",
+                  "private": false,
+                  "read_outside": false,
+                  "mode": "auto",
+                  "started_at": "2026-12-08T09:00:00Z",
+                  "last_at": "2026-12-09T14:15:04Z",
+                  "state": "working",
+                  "run": "run_made_up_2"
+                }
+              },
+              {
+                "kind": "run",
+                "run": {
+                  "id": "run_made_up_2",
+                  "session": "ses_made_up_1",
+                  "trigger": "message",
+                  "attempt": 1,
+                  "state": "working",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "differs": false,
+                  "private": false,
+                  "mode": "auto",
+                  "config": "cfg_made_up",
+                  "code_revision": "8873a0c4e91b",
+                  "changes": 0,
+                  "can_undo": false,
+                  "second_look": [],
+                  "seen": true
+                }
+              },
+              {
+                "kind": "item",
+                "session": "ses_made_up_1",
+                "item": {
+                  "kind": "message",
+                  "id": "itm_made_up_9",
+                  "at": "2026-12-09T14:15:04Z",
+                  "text": {
+                    "text": "Which of these invoices is due first?",
+                    "source": "you",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "sent_from": "mac",
+                  "run": "run_made_up_2",
+                  "kept": false,
+                  "taken_back": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "method": "watch.changes",
+          "params": {
+            "pos": 3,
+            "at": "2026-12-09T14:15:20Z",
+            "changes": [
+              {
+                "kind": "item",
+                "session": "ses_made_up_1",
+                "item": {
+                  "kind": "reply",
+                  "id": "itm_made_up_10",
+                  "run": "run_made_up_2",
+                  "at": "2026-12-09T14:15:20Z",
+                  "reply_kind": "reply",
+                  "text": {
+                    "text": "**inv-2026-03.txt** is due first, on 12 December.",
+                    "source": "model",
+                    "unseen": [],
+                    "cut": false
+                  },
+                  "held": false,
+                  "maybe_repeat": false,
+                  "out_id": "out_itm_made_up_10"
+                }
+              },
+              {
+                "kind": "run",
+                "run": {
+                  "id": "run_made_up_2",
+                  "session": "ses_made_up_1",
+                  "trigger": "message",
+                  "attempt": 1,
+                  "state": "ended",
+                  "started_at": "2026-12-09T14:15:04Z",
+                  "differs": false,
+                  "private": false,
+                  "mode": "auto",
+                  "config": "cfg_made_up",
+                  "code_revision": "8873a0c4e91b",
+                  "changes": 0,
+                  "can_undo": false,
+                  "second_look": [],
+                  "seen": true,
+                  "ended_at": "2026-12-09T14:15:20Z",
+                  "reason": "done"
+                }
+              },
+              {
+                "kind": "session",
+                "session": {
+                  "id": "ses_made_up_1",
+                  "session_kind": "chat",
+                  "name": "Invoices for 2026",
+                  "began_on": "mac",
+                  "reply_place": "mac",
+                  "private": false,
+                  "read_outside": false,
+                  "mode": "auto",
+                  "started_at": "2026-12-08T09:00:00Z",
+                  "last_at": "2026-12-09T14:15:20Z",
+                  "state": "idle",
+                  "run": "run_made_up_2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
 }
