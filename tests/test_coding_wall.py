@@ -39,6 +39,9 @@ FIRST = [
     f'(allow network-bind (local unix-socket (subpath "{SCRATCH}")))',
     f'(allow network-outbound (remote unix-socket (subpath "{SCRATCH}")))',
     *TERMINAL,
+    # A discard moves the two folders aside, which an immutable one stops.
+    f'(deny file-write-flags (literal "{WORK}"))',
+    f'(deny file-write-flags (literal "{SCRATCH}"))',
 ]
 
 
@@ -102,9 +105,34 @@ def test_each_folder_above_a_frozen_file_is_closed_to_renames_and_making() -> No
     ]
 
 
+def test_a_locked_file_gets_no_rule_of_its_own_and_its_flags_are_shut() -> None:
+    found = rules(
+        FrozenPath("kept", f"{WORK}/tests"),
+        FrozenPath("kept", f"{WORK}/tests/unit"),
+        FrozenPath("locked", f"{WORK}/tests/unit/test_prices.py"),
+        FrozenPath("locked", f"{WORK}/pyproject.toml"),
+    )
+    # The disk keeps each file. Flags are shut in the protected folder,
+    # once at its top, and on the protected file outside it.
+    assert found == [
+        f'(deny file-write-unlink (literal "{WORK}/tests"))',
+        f'(deny file-write-unlink (literal "{WORK}/tests/unit"))',
+        f'(deny file-write-flags (subpath "{WORK}/tests"))',
+        f'(deny file-write-flags (literal "{WORK}/pyproject.toml"))',
+        f'(deny file-write-create file-write-unlink (literal "{WORK}/tests"))',
+        f'(deny file-write-create file-write-unlink (literal "{WORK}/tests/unit"))',
+    ]
+
+
+def test_flags_stay_open_outside_the_protected_paths() -> None:
+    found = rules(FrozenPath("file", f"{WORK}/pytest.ini"))
+    assert not [rule for rule in found if "file-write-flags" in rule]
+
+
 def test_a_kept_folder_is_closed_to_renames_and_not_to_new_files() -> None:
     assert rules(FrozenPath("kept", f"{WORK}/tests")) == [
-        f'(deny file-write-unlink (literal "{WORK}/tests"))'
+        f'(deny file-write-unlink (literal "{WORK}/tests"))',
+        f'(deny file-write-flags (subpath "{WORK}/tests"))',
     ]
 
 
