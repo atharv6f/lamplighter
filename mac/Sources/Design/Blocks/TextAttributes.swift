@@ -106,3 +106,11 @@ extension TextStyle {
         return attributes
     }
 }
+
+extension Palette {
+    /// Makes a canvas colour the fill of AppKit's next drawing, for what the
+    /// selectable text draws behind its words.
+    public static func setAppKitFill(_ colour: Color) {
+        forAppKit(colour).setFill()
+    }
+}

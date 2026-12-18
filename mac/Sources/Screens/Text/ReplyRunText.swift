@@ -214,7 +214,7 @@ extension SelectableTextView {
         storage.enumerateAttribute(.drawnBehind, in: whole) { value, range, _ in
             guard let behind = value as? DrawnBehind else { return }
             let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            Palette.forAppKit(behind.colour).setFill()
+            Palette.setAppKitFill(behind.colour)
             switch behind.kind {
             // A line's used part leaves out the spacing around its paragraph.
             case .quoteBar:
