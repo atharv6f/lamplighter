@@ -74,6 +74,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.settings_parts import SettingsParts
+from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
@@ -175,6 +176,7 @@ from lamplighter.ports import (
     service_session_id,
     utc_text,
 )
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
@@ -688,6 +690,8 @@ class _Service:
             folder=self._folder,
             clock=self._parts.clock,
             code_revision=self._parts.code_revision,
+            configs=self._parts.configs,
+            rollout=self._parts.rollout,
             stores=LinkStores(
                 log=stores.log,
                 inbox=stores.inbox,
@@ -699,6 +703,14 @@ class _Service:
             built=wiring.built,
         )
         return wired(wiring.wires, sources)
+
+    def _versions(self) -> Callable[[], Awaitable[JsonValue | Failure]]:
+        # What the settings page shows of your versions. A service a test
+        # builds with no wiring has no settings file to read a draft from.
+        wiring = self._parts.wiring
+        if wiring is None:
+            return _no_versions
+        return partial(versions_shown, wiring.settings_file, self._parts.rollout)
 
     def _running_service(self, safe: bool) -> RunningService:
         return RunningService(
@@ -765,6 +777,7 @@ class _Service:
                 trace_setting=self._config.traces.phoenix_url,
                 viewer_up=self._viewer_up,
                 restart_viewer=self._parts.restart_viewer,
+                versions=self._versions(),
             ),
             operations=LongWork(operations, clock, self._opened.signals),
             default_mode=self._default_mode,
@@ -1624,6 +1637,10 @@ def _owner_link_failed(owner_link: LinkService) -> asyncio.Task[Failure | None]:
     # A fault in the owner link ends the service, as a failed store does in
     # any other task. A client's mistake never reaches this.
     return asyncio.ensure_future(_failure_of(owner_link.until_failed))
+
+
+async def _no_versions() -> JsonValue | Failure:
+    return None
 
 
 async def _failure_of(work: Callable[[], Awaitable[Failure]]) -> Failure | None:
