@@ -122,6 +122,51 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     #expect(flow.drafting?.state == .ready)
 }
 
+@Test func aTimeNoClockShowsIsRefusedAtTheForm() {
+    var values = JobsFormValues()
+    values.brief = "Made-up words of a job."
+    for time in ["00:00", "07:30", "23:59"] {
+        values.schedule = .atTimes([time], days: nil)
+        #expect(values.timesExist && values.canDraft, "\(time)")
+    }
+    for time in ["25:99", "24:00", "12:60", "7:30", "07:30:00", "", "ab:cd", "\u{0661}2:00"] {
+        values.schedule = .atTimes([time], days: nil)
+        #expect(!values.timesExist && !values.canDraft, "\(time)")
+    }
+    values.schedule = .every(minutes: 120)
+    #expect(values.canDraft)
+}
+
+@MainActor @Test func aFormWithATimeNoClockShowsDraftsNothing() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.brief = "Made-up words of a job."
+    flow.values.schedule = .atTimes(["25:99"], days: nil)
+    await flow.draftItsCheck()
+    #expect(flow.drafting?.state == .ready)
+    #expect(!flow.isDrafting)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theFormSaysItIsDraftingFromThePressToTheReview() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.brief = "Made-up words of a job."
+    #expect(!flow.isDrafting)
+    async let sent: Void = flow.draftItsCheck()
+    let line = await sentCall(farEnd)
+    // Sent and not yet answered: the long work has not even started.
+    #expect(flow.stage == .filling)
+    #expect(flow.isDrafting)
+    await farEnd.write(
+        resultLine(callNumber(line), JobDraftReturns(operation: work("running"), atPos: 2)))
+    await sent
+    #expect(flow.isDrafting)
+    rig.link.store.operations[OperationId(rawValue: "op_draft")] = work("done", result: drafted)
+    #expect(!flow.isDrafting)
+}
+
 @Test func theFormSendsOnlyTheScheduleItHas() {
     var values = JobsFormValues()
     values.brief = "Made-up words of a job."

@@ -80,11 +80,12 @@ private struct JobFormView: View {
                     Phrase(JobFormWords.theUsual, .pairValue)
                 }
             }
-            JobFormDraftingView(stage: flow.stage)
+            JobFormDraftingView(flow: flow)
             FlowRow(spacing: 10) {
                 JobFormDraftButton(flow: flow, words: JobFormWords.draftItsCheck)
                 Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
                     .buttonStyle(.canvas(.line))
+                    .keyboardShortcut(.cancelAction)
             }
         }
     }
@@ -157,35 +158,46 @@ struct JobFormDraftButton: View {
     let words: AppWords
 
     var body: some View {
-        ActButton(
-            words, kind: .ink,
-            state: flow.drafting?.state == .sending || isDrafting ? .sending : .ready
-        ) {
+        ActButton(words, kind: .ink, state: flow.isDrafting ? .sending : .ready) {
             Task { await flow.draftItsCheck() }
         }
         .disabled(!flow.values.canDraft || flow.drafting == nil)
     }
-
-    private var isDrafting: Bool {
-        if case .drafting = flow.stage { return true }
-        return false
-    }
 }
 
-/// While the check is drafted, what the long work is doing; after a failed
-/// drafting, why.
+/// From the press until the review, that the check is being drafted, with
+/// what the long work is doing; after a failed drafting, or a form the
+/// service did not take, why.
 struct JobFormDraftingView: View {
-    let stage: JobsFormStage
+    let flow: JobsFormFlow
 
     var body: some View {
-        switch stage {
-        case .drafting(let work):
+        if flow.isDrafting {
             VStack(alignment: .leading, spacing: 6) {
                 Outcome(.work, JobFormWords.drafting)
-                if let line = work.line {
+                if case .drafting(let work) = flow.stage, let line = work.line {
                     MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
                 }
             }
+        } else if let drafting = flow.drafting,
+            let after = actAfter(
+                drafting.state, canTryAgain: drafting.canTryAgain,
+                proofNotPossible: drafting.proofNotPossible)
+        {
+            ActAfterLines(after, drawing: [.pressAgain, .tryAgain]) { offer in
+                switch offer {
+                case .tryAgain: Task { await drafting.tryAgain() }
+                case .pressAgain: Task { await flow.draftItsCheck() }
+                case .seeWhatWasSaved, .openWorkingChat: break
+                }
+            }
+        } else {
+            failure
+        }
+    }
+
+    @ViewBuilder private var failure: some View {
+        switch flow.stage {
         case .draftFailed(let failure):
             VStack(alignment: .leading, spacing: 6) {
                 Outcome(.fail, JobFormWords.draftFailed)
@@ -194,7 +206,7 @@ struct JobFormDraftingView: View {
                         failure.message, role: .note, outsideLabel: JobsWords.fromTheService)
                 }
             }
-        case .filling, .review:
+        case .filling, .drafting, .review:
             EmptyView()
         }
     }
@@ -206,6 +218,15 @@ private struct JobFormScheduleControl: View {
     @Binding var schedule: JobsFormSchedule
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            picks
+            if timeDoesNotExist {
+                Phrase(JobFormWords.timeDoesNotExist, .note)
+            }
+        }
+    }
+
+    private var picks: some View {
         HStack(spacing: 10) {
             JobFormPickButton(label: Text(JobsLineView.drawn(jobsFormWhen(scheduleShown)))) {
                 close in
@@ -251,6 +272,12 @@ private struct JobFormScheduleControl: View {
         return schedule
     }
 
+    /// Whether the time typed is one no clock shows, such as "25:99".
+    private var timeDoesNotExist: Bool {
+        guard case .atTimes(let times, _) = schedule else { return false }
+        return !times.allSatisfy(jobsTimeExists)
+    }
+
     private var time: [String] {
         if case .atTimes(let times, _) = schedule, !times.isEmpty { return times }
         return ["09:00"]
@@ -265,6 +292,8 @@ enum JobFormWords {
     static let when: AppWords = "When"
     static let runs: AppWords = "Runs"
     static let timeOfDay: AppWords = "Time"
+    static let timeDoesNotExist: AppWords =
+        "Type a time of day from 00:00 to 23:59, like 07:30."
     static let ifMissed: AppWords = "If a time is missed"
     static let ifMissedDetail: AppWords = "For example while the Mac sleeps"
     static let theReply: AppWords = "The reply"
