@@ -73,7 +73,7 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
         ], store: store)
     let rows = shown.thisWeek + shown.earlier
     #expect(
-        rows.map(\.summary.text) == [
+        rows.map(\.title.text) == [
             "made-up a?", "made-up b?", "made-up c?", "made-up d?", "made-up e?",
         ])
     #expect(
@@ -100,4 +100,14 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
             == RouteLine(
                 route: .questionHistory, screens: ["ActivityQuestions"],
                 needs: ["watch", "sessions"]))
+}
+
+@MainActor @Test func aRowHasTheQuestionsTitleWithoutItsArgumentLines() {
+    let withArgument =
+        asked("a", at: "2026-12-09T10:00:00Z", ending: "yes")
+        .replacingOccurrences(of: #""made-up a?""#, with: #""made-up a?\n  path: a.txt""#)
+        .replacingOccurrences(
+            of: #""arguments": []"#,
+            with: #""arguments": [{"name": "path", "value": \#(ActivityMadeUp.harnessText)}]"#)
+    #expect(state([[withArgument]]).thisWeek.map(\.title.text) == ["made-up a?"])
 }
