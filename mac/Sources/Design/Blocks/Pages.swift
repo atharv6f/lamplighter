@@ -218,7 +218,9 @@ public struct ChatPage<
             banner
             HStack(alignment: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    head
+                    // Above the talk, so a menu opened from the head's
+                    // controls is drawn over the rows rather than under them.
+                    head.zIndex(1)
                     talkColumn
                     composerColumn
                 }

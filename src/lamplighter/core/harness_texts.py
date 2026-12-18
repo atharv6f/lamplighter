@@ -874,5 +874,26 @@ def day_turn_asked(follows_zone: bool) -> str:
     return "The spending day turns at midnight UTC."
 
 
+def keep_here_asked(on: bool, held: int) -> str:
+    """Say in a challenge what switching "Keep all work on this Mac" does.
+
+    `held` is how many pieces of work are held now, each named on a line
+    of its own after this one.
+    """
+    if on:
+        return (
+            "All work stays on this Mac: nothing goes to a paid model, no page is"
+            " read, no account tool is used and nothing is pushed. Messages to"
+            " your phone still go out."
+        )
+    if held == 0:
+        return "Work may leave this Mac again. Nothing is held now."
+    return (
+        f"Work may leave this Mac again, and what is held goes on at once: {held}"
+        f" {'piece' if held == 1 else 'pieces'} of work. Each still meets its own"
+        " rules and questions."
+    )
+
+
 # The mark in a session's timeline where it first read outside text.
 READ_OUTSIDE = "This session read outside text. From now on every outward action asks."

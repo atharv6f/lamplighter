@@ -15,11 +15,13 @@ from lamplighter.app.service_status import (
 )
 from lamplighter.core import (
     DailyCaps,
+    Held,
     JobSessions,
     OpenQuestions,
     ReadySessions,
     Sender,
     StatusFacts,
+    day_caps,
 )
 from lamplighter.core.jobs_reading import NO_JOBS
 from lamplighter.core.reply_places import ReplyPlaces
@@ -54,7 +56,9 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         places=channels,
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
-        caps=DailyCaps(loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")),
+        caps=DailyCaps(
+            loop.log, loop.clock, Held(day_caps(3.0, 100)), lambda: ZoneInfo("UTC")
+        ),
         readies=(chat_ready, code_ready),
         questions=OpenQuestions(),
         sender=Sender(
@@ -93,7 +97,10 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(
-            caps_log or loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")
+            caps_log or loop.log,
+            loop.clock,
+            Held(day_caps(3.0, 100)),
+            lambda: ZoneInfo("UTC"),
         ),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
@@ -186,7 +193,9 @@ def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
                 text="Made up.",
             )
             assert await parts.outbox.enqueue(out) is None
-        status = await link_status(parts, safe_mode=False, reading=False)
+        status = await link_status(
+            parts, safe_mode=False, reading=False, keep_here=False
+        )
         assert not isinstance(status, Failure), status
         return status.results_waiting
 

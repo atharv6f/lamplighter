@@ -91,7 +91,11 @@ private func answer(_ hits: [SearchHit]) -> ReadState<SearchFindReturns> {
     }
     let opening = groups[0].hits[0].opens
     #expect(opening == .chat(SessionId(rawValue: "ses_a"), around: ItemId(rawValue: "itm_7")))
-    #expect(opening.route == .chat(SessionId(rawValue: "ses_a")))
+    #expect(
+        opening.route == .chatAround(SessionId(rawValue: "ses_a"), ItemId(rawValue: "itm_7")))
+    #expect(
+        SearchOpening.chat(SessionId(rawValue: "ses_a"), around: nil).route
+            == .chat(SessionId(rawValue: "ses_a")))
 }
 
 @MainActor @Test func eachOtherKindOpensItsOwnPage() {
