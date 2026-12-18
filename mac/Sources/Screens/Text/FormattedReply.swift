@@ -59,7 +59,7 @@ struct FormattedReply: View {
             // first line lower than a plain text does. So the marker is a
             // selectable text too, and the two tops align their first lines.
             HStack(alignment: .top, spacing: Space.related) {
-                words([[Span(.shown(Self.words(of: marker)))]], roles.body).fixedSize()
+                words([[Span(.shown(listMarker(marker)))]], roles.body).fixedSize()
                 words([line], roles.body)
             }
             .padding(.leading, CGFloat(level - 1) * Space.cards)
@@ -80,15 +80,6 @@ struct FormattedReply: View {
 
     private func words(_ lines: [InlineText], _ role: TextRole) -> SelectableText {
         SelectableText(shown: ShownText(lines: lines, role: role))
-    }
-
-    /// What starts a list's item: a bullet, or its number as the text wrote
-    /// its digits.
-    static func words(of marker: ListMarker) -> String {
-        switch marker {
-        case .bullet: "\u{2022}"
-        case .number(let digits): digits + "."
-        }
     }
 }
 
