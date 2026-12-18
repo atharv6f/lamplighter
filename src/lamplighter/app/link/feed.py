@@ -186,6 +186,11 @@ class Feed:
         folds = batch.folds
         now = now_of(service, folds.values())
         self._folds.update(folds)
+        # A deleted session's rows are gone from the log, so its fold is
+        # dropped too: it holds the session's words, and a later read of
+        # that id finds nothing.
+        for session_id in batch.deleted:
+            self._folds.pop(session_id, None)
         if events:
             self._place, self._place_at = events[-1].pos, events[-1].at
         for message in batch.messages:

@@ -194,6 +194,27 @@ async def test_the_waiting_set_comes_whole_each_time_it_changes(
 
 
 @hubbed
+async def test_a_change_of_the_inbox_gathers_the_waiting_set_and_the_attention(
+    hub: SignalHub, world: World
+) -> None:
+    # Safe mode lists each message it keeps as needing you.
+    world.set_marks({"settings": "s1", "attention": "a1"})
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {**world.revs})
+    await settled()
+    world.marks_asked.clear()
+    world.waiting = (made_waiting("n1"),)
+    world.set_marks({"settings": "s1", "attention": "a2"})
+    hub.inbox_changed()
+    await settled()
+    assert world.marks_asked == [{"attention"}]
+    assert found == [
+        records.WaitingSignal(messages=(made_waiting("n1"),)),
+        records.CollectionSignal(name="attention", rev="a2"),
+    ]
+
+
+@hubbed
 async def test_only_the_kind_named_is_gathered(hub: SignalHub, world: World) -> None:
     found: list[records.Signal] = []
     hub.join(hearing(found), STATUS, (), {})
