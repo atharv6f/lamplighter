@@ -1,0 +1,281 @@
+"""A bench for the chat's acts: real SQLite stores on one file, and made-up parts.
+
+The act store, the log and the inbox share one connection, as in the
+service, so an act's inbox row and its request are saved in one
+transaction, and the handler reads what the act saved.
+"""
+
+import asyncio
+import sqlite3
+from collections.abc import Coroutine, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteEventLog,
+    SqliteInbox,
+    SqliteOutbox,
+)
+from lamplighter.app.link import (
+    PROOFS,
+    ActRow,
+    ActRunner,
+    Feed,
+    FeedParts,
+    LinkContext,
+    OwnParts,
+    RunnerParts,
+    SignalHub,
+)
+from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.folders import FolderParts
+from lamplighter.core import JobSessions, ReplyPlaces, Wake
+from lamplighter.core.day_tally import DayCount
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.link import (
+    LEVELS,
+    Challenges,
+    Outside,
+    ServiceNow,
+    is_waiting,
+    status_record,
+)
+from lamplighter.ports import Event, Failure, FolderRow, NewEvent, utc_text
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.owner_records import Program, ProofKind, Status
+from tests.fake_clock import FakeClock
+from tests.link.no_operations import no_long_work
+from tests.link.settings_kit import settings_parts
+from tests.link.test_status_record import FACTS
+from tests.sqlite.helpers import opened
+
+LIMIT = 200_000
+CLIENT = "Made-up Mac app"
+# The caps of the made-up day: five dollars, and ten runs.
+CAPS = (5_000_000, 10)
+
+
+def run[T](call: Coroutine[Any, Any, T]) -> T:
+    """Run one coroutine to its end, on a new loop."""
+    return asyncio.run(call)
+
+
+@dataclass
+class MadeUpDay:
+    """Today's use, as a test sets it."""
+
+    micro_dollars: int = 0
+    runs: int = 0
+    caps: tuple[int, int] = CAPS
+
+    async def used(self) -> DayCount | Failure:
+        """Give what the test set, as today's count."""
+        return DayCount("2026-11-26", self.micro_dollars, self.runs, 0, "UTC")
+
+
+@dataclass
+class MadeUpService:
+    """What the service holds now, as a test sets it."""
+
+    safe: bool = False
+    # Whether the model on this Mac answers, or None when there is none.
+    local_model_up: bool | None = True
+    # A second model on this Mac, which answers.
+    second_local_model: bool = False
+    woken: list[str] = field(default_factory=list[str])
+    # The kinds of proof a yes to a strong question is taken with now.
+    proofs: tuple[ProofKind, ...] = PROOFS
+    # The folders you made.
+    folders: list[FolderRow] = field(default_factory=list[FolderRow])
+    # Each session whose lane was asked to stop its run, in order.
+    stops_asked: list[str] = field(default_factory=list[str])
+
+    async def status(self) -> Status | Failure:
+        """Give a status whose watch says whether each model on this Mac answers."""
+        # Phoenix answers: only a model on this Mac counts.
+        programs = [Program(name="Phoenix")]
+        if self.local_model_up is not None:
+            down = None if self.local_model_up else _DOWN
+            programs.append(Program(name="Local model first", down_since=down))
+        if self.second_local_model:
+            programs.append(Program(name="Local model second"))
+        return replace(SERVING, programs=tuple(programs))
+
+
+@dataclass
+class MadeUpFolders:
+    """The service's folders, as a test sets them, with none filed. A FolderStore."""
+
+    service: MadeUpService
+
+    async def all(self) -> tuple[FolderRow, ...] | Failure:
+        """Give the folders the test made."""
+        return tuple(self.service.folders)
+
+    async def filed(self) -> Mapping[str, str] | Failure:
+        """Give no session filed."""
+        return {}
+
+
+class CountingHub(SignalHub):
+    """A hub that also counts each time it is told a message started to wait."""
+
+    def __init__(self) -> None:
+        """Start with nothing told."""
+        super().__init__()
+        self.waiting_told = 0
+
+    def waiting_changed(self) -> None:
+        """Count it, then tell the watches as the hub does."""
+        self.waiting_told += 1
+        super().waiting_changed()
+
+
+_DOWN = "2026-11-26T07:00:00.000Z"
+# A status of a service that serves, which a test changes in part.
+SERVING = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
+
+
+@dataclass
+class ChatBench:
+    """The stores, the made-up service, and a runner with the acts under test."""
+
+    clock: FakeClock
+    log: SqliteEventLog
+    inbox: SqliteInbox
+    acts: SqliteActStore
+    context: LinkContext
+    parts: ChatParts
+    service: MadeUpService
+    day: MadeUpDay
+    hub: CountingHub
+    connection: sqlite3.Connection
+
+    def runner(self, rows: Mapping[str, ActRow]) -> ActRunner:
+        """Give a runner of `rows`, with the safe mode the test set."""
+        parts = RunnerParts(
+            acts=self.acts,
+            challenges=Challenges(self.clock, CountingIds("ch")),
+            clock=self.clock,
+            safe=self.service.safe,
+            reading=lambda: False,
+            saved=lambda: None,
+            lock=asyncio.Lock(),
+            ids=CountingIds("op"),
+        )
+        return ActRunner(self.context, parts, rows, LEVELS)
+
+    def save(self, stream: str, kind: str, payload: JsonObject, **more: Any) -> Event:
+        """Save one made-up event at the end of a stream, and give it back."""
+        held = run(self.log.read(stream, 0))
+        assert not isinstance(held, Failure), held
+        at = utc_text(self.clock.now())
+        event = NewEvent(kind, READ_VERSION.get(kind, 1), payload, at, **more)
+        appended = run(self.log.append(stream, [event], len(held)))
+        assert not isinstance(appended, Failure), appended
+        found = run(self.log.read(stream, 0))
+        assert not isinstance(found, Failure), found
+        return found[-1]
+
+    def started(self, session_id: str, channel: str = "mac") -> None:
+        """Begin a made-up chat, as a lane does at its first message."""
+        payload: dict[str, JsonValue] = {
+            "channel": channel,
+            "conversation": session_id,
+            "mode": "auto",
+        }
+        self.save(session_id, SESSION_STARTED, payload)
+
+    def events(self, stream: str) -> Sequence[Event]:
+        """Give every event of a stream."""
+        found = run(self.log.read(stream, 0))
+        assert not isinstance(found, Failure), found
+        return found
+
+    def rows(self) -> list[tuple[str, str, str]]:
+        """Give each waiting inbox row's channel, conversation and text."""
+        pending = run(self.inbox.pending())
+        assert not isinstance(pending, Failure), pending
+        return [
+            (row.inbound.channel, row.inbound.conversation, row.inbound.text)
+            for row in pending
+        ]
+
+    def requests(self) -> int:
+        """Count the acts the store remembers."""
+        (count,) = self.connection.execute(
+            "SELECT COUNT(*) FROM act_requests"
+        ).fetchone()
+        return int(count)
+
+
+def chat_bench(tmp_path: Path) -> ChatBench:
+    """Give a bench on a new store file in `tmp_path`."""
+    connection = opened(tmp_path / "state.db")
+    clock = FakeClock()
+    log = SqliteEventLog(connection, {}, LIMIT)
+    inbox = SqliteInbox(connection, LIMIT)
+    hub = CountingHub()
+    service = MadeUpService()
+    day = MadeUpDay()
+
+    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
+        return Outside()
+
+    async def service_now() -> ServiceNow | Failure:
+        # As the service holds it: a session waits while a row of it waits.
+        pending = await inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        return ServiceNow(
+            safe=service.safe,
+            waiting=frozenset(
+                entry.inbound.conversation for entry in pending if is_waiting(entry)
+            ),
+            carried=frozenset(),
+            proofs=service.proofs,
+        )
+
+    feed = Feed(
+        FeedParts(
+            log=log,
+            wake=Wake(),
+            # Its sleeps end at once: no feed runs here, so an act's wait
+            # for the feed ends at its bound.
+            clock=FakeClock(),
+            outside=outside,
+            service_now=service_now,
+            folded=lambda: None,
+        ),
+        0,
+    )
+    parts = ChatParts(
+        wake_lanes=lambda: service.woken.append("lanes"),
+        ask_stop=service.stops_asked.append,
+        day=day,
+        max_record_bytes=LIMIT,
+    )
+    context = LinkContext(
+        log=log,
+        status=service.status,
+        inbox=inbox,
+        feed=feed,
+        signals=hub,
+        ahead=lambda: {},
+        outbox=SqliteOutbox(connection, clock, LIMIT),
+        places=ReplyPlaces(log, JobSessions(InMemoryJobLedger())),
+        clock=clock,
+        settings=settings_parts(),
+        operations=no_long_work(hub),
+        own=OwnParts(
+            [parts, FolderParts(store=MadeUpFolders(service), ids=CountingIds("f"))]
+        ),
+    )
+    acts = SqliteActStore(connection, clock, LIMIT)
+    return ChatBench(
+        clock, log, inbox, acts, context, parts, service, day, hub, connection
+    )

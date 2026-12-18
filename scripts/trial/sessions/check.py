@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters.socket_terminal import MAX_PATH_BYTES, SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import MAX_PATH_BYTES, SOCKET_FILE
 from lamplighter.app.owner import OWNER_FILE, read_owner
 from lamplighter.app.secrets import KEY_NAME
 from lamplighter.app.telegram_pair import TOKEN_NAME, add_token

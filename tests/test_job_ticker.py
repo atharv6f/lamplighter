@@ -15,10 +15,10 @@ from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryEventLog,
     InMemoryInbox,
-    InMemoryJobLedger,
     InMemoryOutbox,
 )
 from lamplighter.app.chat import Connectors, run_spec
+from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
@@ -30,7 +30,14 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import CLAIMS_REF, MAX_REPAIRS, UPCASTERS, GrantedSet, WakePages
+from lamplighter.core import (
+    CLAIMS_REF,
+    MAX_REPAIRS,
+    UPCASTERS,
+    GrantedSet,
+    WakePages,
+    by_hand_row,
+)
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
@@ -43,6 +50,7 @@ from lamplighter.ports import (
     HealthCheck,
     Inbound,
     JobLimits,
+    JobSkip,
     NewEvent,
     OccurrenceRow,
     Outbound,
@@ -59,6 +67,7 @@ from tests.fake_telling import FakeTelling
 from tests.kill_kit import Killed
 from tests.run_history import History
 from tests.service_kit import service_config
+from tests.skipping_ledger import SkippingLedger
 from tests.stub_tools import StubTools
 from tests.test_coding_build import coded
 from tests.test_job_runs import row_of as job_row
@@ -129,7 +138,7 @@ class Jobs:
         self.folder = folder
         self.connectors = connectors or Connectors()
         self.clock = FakeClock()
-        self.ledger = InMemoryJobLedger()
+        self.ledger = SkippingLedger()
         self.inbox = InMemoryInbox(MOST)
         self.outbox = InMemoryOutbox(self.clock, MOST)
         self.log = InMemoryEventLog(UPCASTERS, MOST)
@@ -225,6 +234,34 @@ def test_a_due_job_is_claimed_and_its_brief_put_in_the_inbox(tmp_path: Path) -> 
     assert jobs.woken >= 2
     # The last good copy is the file that passed.
     assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
+
+
+def test_a_due_time_you_skipped_is_written_as_yours_and_puts_no_brief(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    # The clock starts at 07:35:12, so five minutes on, 07:40 is due.
+    jobs.ledger.skipped = (JobSkip("notes", "2026-11-26T07:40:00.000Z"),)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason, row.mode) == ("skipped", "you", None)
+    assert run(jobs.inbox.pending()) == ()
+
+
+def test_a_failure_reading_the_skips_ends_the_tick_and_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    failed = Failure(kind="fatal", effect="none", message="made up", source="test")
+    jobs.ledger.skipped = failed
+    assert run(jobs.ticker.tick()) == failed
+    assert jobs.rows() == ()
 
 
 def test_a_coding_job_s_brief_asks_for_the_job_s_copy(tmp_path: Path) -> None:
@@ -546,6 +583,46 @@ def test_a_claim_keeps_the_hash_of_the_job_s_check_and_runs(tmp_path: Path) -> N
     assert row.wake_hash is None
     pending = run(jobs.inbox.pending())
     assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+def by_hand(jobs: Jobs) -> OccurrenceRow:
+    """Write the row of a run by hand of the notes now, as the press saves it."""
+    in_force = jobs.ticker.reading.in_force
+    assert in_force is not None
+    (job,) = in_force.jobs
+    hashes = check_hashes(jobs.folder, in_force, file_bytes)
+    row = by_hand_row(job, in_force, hashes, jobs.clock.now(), set())
+    assert run(jobs.ledger.record_tick((row,), {}, ())) is None
+    return row
+
+
+def test_a_run_by_hand_is_started_by_the_next_tick_as_a_scheduled_one(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    with_check(tmp_path, "notes-tidy")
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    row = by_hand(jobs)
+    assert row.check_hash == hashlib.sha256(SCRIPT).hexdigest()
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    (entry,) = pending
+    assert (entry.inbound.native_id, entry.inbound.sent_at) == (row.key, row.due_at)
+
+
+def test_a_run_by_hand_whose_check_is_not_there_is_refused_as_a_scheduled_one(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    row = by_hand(jobs)
+    jobs.tick()
+    (found,) = (one for one in jobs.rows() if one.key == row.key)
+    assert (found.state, found.reason) == ("refused", "check_missing")
+    assert run(jobs.inbox.pending()) == ()
 
 
 @pytest.mark.parametrize(("text", "name"), [(CHECKED, "notes-tidy"), (WOKEN, "is-new")])

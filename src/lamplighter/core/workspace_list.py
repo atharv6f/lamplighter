@@ -5,6 +5,12 @@ from collections.abc import Mapping, Sequence
 from lamplighter.ports import WorkspaceInfo
 
 NO_WORKSPACES = "No workspaces."
+# Before the service has read which runs hold the copies, a list with no
+# holder could be wrong, so none is given.
+HOLDERS_UNKNOWN = (
+    "The workspaces are not listed until the service has read which runs"
+    " hold them, which it does not do in safe mode."
+)
 HEADER = "workspace  repo  state  base  tip  created  tainted  private  held by"
 # A commit is shown by its first characters, as git shows a short id.
 _SHORT = 12

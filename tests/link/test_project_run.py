@@ -11,6 +11,7 @@ from lamplighter.core.event_types import (
     COMPACTION,
     LIMIT_HIT,
     ROUTE_DECIDED,
+    RUN_SEEN,
     TOOL_RESULT,
 )
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
@@ -364,3 +365,46 @@ def test_a_jobs_run_names_its_job_and_an_attempt_is_no_bool() -> None:
     flag = log.run()
     flag = replace(flag, payload={**flag.payload, "attempt": True})
     assert fold(state, flag) == Folded(state, (), False)
+
+
+def _seen(log: Log, *runs: JsonValue) -> Event:
+    return log.side(RUN_SEEN, {"session": SESSION, "runs": list(runs)})
+
+
+def test_a_seen_mark_that_names_the_run_marks_it() -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run(), _end(log), _seen(log, "run-1")])
+    run = _run(folded)
+    assert run.seen
+    assert folded.changes == (RunChange(run=run),)
+
+
+@pytest.mark.parametrize("runs", [("run-other",), (), (7,)])
+def test_a_seen_mark_that_does_not_name_the_run_changes_nothing(
+    runs: tuple[JsonValue, ...],
+) -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run(), _end(log)])
+    marked = fold(folded.fold, _seen(log, *runs))
+    assert not marked.placed
+    assert not _run(folded).seen
+
+
+def test_a_run_seen_already_is_not_marked_again() -> None:
+    log = Log()
+    folded = _fold_all([log.started(), log.run(), _seen(log, "run-1")])
+    assert not fold(folded.fold, _seen(log, "run-1")).placed
+
+
+@pytest.mark.parametrize(
+    ("run_id", "runs"),
+    [("7", [7]), ("run-7", {"run-7": True})],
+)
+def test_a_seen_mark_whose_runs_are_not_a_list_of_ids_marks_nothing(
+    run_id: str, runs: JsonValue
+) -> None:
+    # A number is not the id written as text, and a map is not a list.
+    log = Log()
+    folded = _fold_all([log.started(), log.run(run_id)])
+    mark = log.side(RUN_SEEN, {"session": SESSION, "runs": runs})
+    assert not fold(folded.fold, mark).placed

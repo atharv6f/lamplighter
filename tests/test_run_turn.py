@@ -85,7 +85,7 @@ SAID = {
     "received_at": FIRST_AT,
     "job_id": None,
     "repair": None,
-    "channel": None,
+    "channel": "terminal",
     "skill": None,
 }
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"

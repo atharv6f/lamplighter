@@ -21,6 +21,7 @@ from lamplighter.app.link.handlers import (
     built_capabilities,
     listed_capabilities,
 )
+from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import PROGRESS_EVERY_S, LongWork, Progress, Work
 from lamplighter.app.link.marks import MOVED_BY_EVENTS
 from lamplighter.app.link.notice_shown import first_shown
@@ -57,6 +58,7 @@ __all__ = [
     "Feed",
     "FeedParts",
     "HelloFacts",
+    "JobsParts",
     "LinkContext",
     "LinkService",
     "LinkStores",

@@ -1,7 +1,7 @@
 """Builds the loop's ports on fakes, so each test of the loop starts the same way."""
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from lamplighter.adapters import (
     CountingIds,
@@ -15,6 +15,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryEffectLedger,
     InMemoryEventLog,
     InMemoryInbox,
+    InMemoryJobLedger,
     InMemoryMemoryStore,
     InMemoryOutbox,
 )
@@ -65,6 +66,9 @@ class Loop:
     observers: Observers = Observers()
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
     default_mode: Callable[[], PermissionMode] = auto_mode
+    # The run ledger, which only a link's jobs read: the loop itself runs
+    # no job.
+    jobs: InMemoryJobLedger = field(default_factory=InMemoryJobLedger)
     keep_here: Callable[[], bool] = never_kept_here
 
     @property

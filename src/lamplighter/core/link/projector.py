@@ -31,10 +31,12 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     ROUTE_DECIDED,
     RUN_SEEN,
+    SCREEN_RESULT,
     SESSION_DELETED,
     SESSION_MOVED,
     SESSION_NAMED,
     SESSION_STARTED,
+    TOOL_INTENT,
     TOOL_RESULT,
 )
 from lamplighter.core.link import (
@@ -44,9 +46,11 @@ from lamplighter.core.link import (
     project_question,
     project_run,
     project_session,
+    project_step,
 )
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
 from lamplighter.ports import (
+    ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
     RUN_END,
     RUN_STARTED,
@@ -87,6 +91,10 @@ OWN_CASES: Mapping[str, Case] = {
     APPROVAL_EXPIRED: project_question.approval_expired,
     APPROVAL_SUPERSEDED: project_question.approval_superseded,
     NOTICE_SAVED: project_notice.notice_saved,
+    TOOL_INTENT: project_step.tool_intent,
+    TOOL_RESULT: project_step.tool_result,
+    SCREEN_RESULT: project_step.screen_result,
+    ANSWER_NOT_TAKEN: project_question.answer_not_taken,
     SESSION_DELETED: project_owner.session_deleted,
 }
 
@@ -107,9 +115,11 @@ SUMMED_TYPES = frozenset(
 # The case of each type a side log holds.
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
+    ANSWER_SAVED: project_question.answer_saved,
     SESSION_NAMED: project_owner.session_named,
     SESSION_MOVED: project_owner.session_moved,
     MESSAGE_TAKEN_BACK: project_owner.message_taken_back,
+    RUN_SEEN: project_run.run_seen,
 }
 
 
@@ -131,7 +141,9 @@ def fold(state: SessionFold, event: Event) -> Folded:
     )
     folded = Folded(moved, (), True) if case is None else case(moved, event)
     if folded is None:
-        return unplaced
+        # The worker marks a session that holds outside text by any event
+        # of it, so an event the fold cannot place still marks it.
+        folded = unplaced
     return folded if on_side else project_session.read_outside(folded, event)
 
 

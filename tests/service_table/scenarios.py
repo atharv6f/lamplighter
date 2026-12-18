@@ -9,7 +9,7 @@ job's repair after its check failed, and one that meets the day's cap, a
 coding job in its own copy, judged by its tests, a
 job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
-refused and its notice read at a terminal, a run undone at the terminal,
+refused and its notice kept on the Mac, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
 its own limit, a notice with a copy for the phone, while serving and
 in safe mode, and a rule put from the app.
@@ -136,9 +136,8 @@ class ServiceScenario:
     in the store before the first process, or empty for none, and
     `settings` changes the settings the service is given, and the service
     starts in safe mode, after three starts close together, when
-    `safe_mode` is set. You are at a
-    terminal chat on the service's socket too when `at_terminal` is set,
-    and an app on the Mac at the owner link for each of `link_clients`.
+    `safe_mode` is set. You are an app on the Mac at the owner link
+    for each of `link_clients`.
     With `asks_long_work` an app starts two tries of long work and cancels
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
@@ -187,7 +186,6 @@ class ServiceScenario:
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
     safe_mode: bool = False
-    at_terminal: bool = False
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
@@ -394,18 +392,17 @@ JOB_ON_TIME = ServiceScenario(
     reaches=frozenset({"jobs.record_tick", "jobs.move", "log.append:check_verdict"}),
 )
 
-# A private job goes only to a terminal, and runs only on a model of this
-# Mac: the table's model set has no health check for one, so none answers
-# and the job is refused.
+# A private job stays on the Mac, and runs only on a model of this Mac:
+# the table's model set has no health check for one, so none answers and
+# the job is refused.
 PRIVATE_JOB = ONE_JOB + 'private = true\nchannel = "terminal"\n'
 
 PRIVATE_JOB_REFUSED = ServiceScenario(
-    name="a private job with no local model, refused, its notice read at a terminal",
+    name="a private job with no local model, refused, its notice kept on the Mac",
     action_class=None,
     said=(BARRIER,),
     choose=_job_or_hi,
     jobs=PRIVATE_JOB,
-    at_terminal=True,
 )
 
 # Twice, and you write once after both times, so the run is quiet only
@@ -547,7 +544,6 @@ UNDONE_AT_THE_TERMINAL = ServiceScenario(
     said=(Said(COOL),),
     choose=answers({COOL: (calls(write("c1", "pot.txt", "cold\n")), text("Done."))}),
     rules=(Rule("allow_write_file", "allow", tool="write_file"),),
-    at_terminal=True,
     in_a_folder=True,
     undoes=True,
     reaches=frozenset(

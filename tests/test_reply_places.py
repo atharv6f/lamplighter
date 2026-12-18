@@ -45,6 +45,8 @@ def _places(log: EventLog) -> ReplyPlaces:
 
 
 def test_a_session_never_moved_sends_where_its_first_message_came_from() -> None:
+    # The terminal is a client of the link now, so a chat it began before
+    # is on the Mac.
     async def scenario() -> list[str | None | Failure]:
         log = InMemoryEventLog({}, 20_000)
         for session_id, channel in (("a", "telegram"), ("b", "terminal"), ("c", "mac")):
@@ -52,7 +54,7 @@ def test_a_session_never_moved_sends_where_its_first_message_came_from() -> None
         places = _places(log)
         return [await places.channel_of(f"sess-{name}") for name in "abc"]
 
-    assert asyncio.run(scenario()) == ["telegram", "terminal", "mac"]
+    assert asyncio.run(scenario()) == ["telegram", "mac", "mac"]
 
 
 def test_the_newest_move_decides_and_counts_from_the_next_ask() -> None:
@@ -70,7 +72,7 @@ def test_the_newest_move_decides_and_counts_from_the_next_ask() -> None:
     assert asyncio.run(scenario()) == ["telegram", "mac", "telegram"]
 
 
-def test_a_terminal_session_moved_back_to_the_mac_is_the_terminal_s_again() -> None:
+def test_a_terminal_session_moved_back_to_the_mac_is_on_the_mac() -> None:
     async def scenario() -> list[str | None | Failure]:
         log = InMemoryEventLog({}, 20_000)
         await _started(log, ROOT, {"channel": "terminal"})
@@ -81,7 +83,7 @@ def test_a_terminal_session_moved_back_to_the_mac_is_the_terminal_s_again() -> N
         seen.append(await places.channel_of(ROOT))
         return seen
 
-    assert asyncio.run(scenario()) == ["telegram", "terminal"]
+    assert asyncio.run(scenario()) == ["telegram", "mac"]
 
 
 def test_a_child_follows_its_parent_s_move() -> None:

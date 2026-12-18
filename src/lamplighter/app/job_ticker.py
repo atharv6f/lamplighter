@@ -6,7 +6,6 @@ keeps once, and settling reads only what is saved.
 """
 
 import dataclasses
-import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
-from lamplighter.app.check_parts import CHECKS_FOLDER
+from lamplighter.app.check_hashes import check_hashes
 from lamplighter.app.code_settings import CodeSettings
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
@@ -166,15 +165,8 @@ class JobTicker:
         self._checked_on = limits
         data = self._read(folder / JOBS_FILE)
         last_good = self._read(folder / LAST_GOOD_FILE)
-        kept = None if isinstance(last_good, OSError) else last_good
-        if isinstance(data, OSError):
-            # A file that cannot be read is not a file with no jobs: the
-            # last good copy is in force until it can be, and is not saved
-            # again from itself.
-            outcome = first_reading(kept, None, limits)
-            return await self._took(outcome, from_file=False)
-        outcome = first_reading(data, kept, limits)
-        return await self._took(outcome, from_file=True)
+        outcome = start_outcome(data, last_good, limits)
+        return await self._took(outcome, from_file=not isinstance(data, OSError))
 
     async def tick(self) -> Failure | None:
         """Read the file, write the tick's rows, then start and settle each open row."""
@@ -255,6 +247,9 @@ class JobTicker:
         open_jobs = await self._open_jobs()
         if isinstance(open_jobs, Failure):
             return open_jobs
+        skips = await ledger.skips()
+        if isinstance(skips, Failure):
+            return skips
         plan = tick(
             self.reading.in_force,
             horizons,
@@ -262,28 +257,13 @@ class JobTicker:
             self._parts.clock.now(),
             open_jobs,
             self._check_hashes(),
+            {(skip.job_id, skip.due_at) for skip in skips},
         )
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
 
     def _check_hashes(self) -> dict[str, str | None]:
-        """Give the hash of the file of each check and wake test the jobs in force name.
-
-        None is for a file that is not there. One that cannot be read is
-        logged and counted as not there, since no run could use it.
-        """
-        in_force = self.reading.in_force
-        jobs = in_force.jobs if in_force is not None else ()
-        # The same names `tick` asks for: the claims check has no file.
-        names = {job.check for job in jobs if job.check != CLAIMS} | {
-            job.wake_test for job in jobs if job.wake_test is not None
-        }
-        found: dict[str, str | None] = {}
-        for name in sorted(names):
-            data = self._read(self._parts.folder / CHECKS_FOLDER / f"{name}.sh")
-            found[name] = (
-                hashlib.sha256(data).hexdigest() if isinstance(data, bytes) else None
-            )
-        return found
+        # A file that cannot be read is logged once while it lasts.
+        return check_hashes(self._parts.folder, self.reading.in_force, self._read)
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -498,6 +478,21 @@ class JobTicker:
             return error
         self._unreadable.pop(path, None)
         return data
+
+
+def start_outcome(
+    data: bytes | None | OSError, last_good: bytes | None | OSError, limits: JobLimits
+) -> ReadOutcome:
+    """Give the jobs a start puts in force: the file's, or else its last good copy's.
+
+    Each is None when missing, or why it could not be read. A file that
+    cannot be read is not a file with no jobs: the last good copy is in
+    force until it can be, and is not saved again from itself.
+    """
+    kept = None if isinstance(last_good, OSError) else last_good
+    if isinstance(data, OSError):
+        return first_reading(kept, None, limits)
+    return first_reading(data, kept, limits)
 
 
 def _loaded(reading: JobsReading) -> bool:

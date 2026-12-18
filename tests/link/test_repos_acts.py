@@ -91,8 +91,7 @@ def test_a_new_repository_asks_for_presence_then_is_written_and_held(
 def test_a_shorter_test_time_is_done_at_once(bench: Bench) -> None:
     shorter = repo("notes-app", test_command=("make", "test"), test_seconds=300)
     assert bench.save(shorter) == {"at_pos": 0}
-    code = held_code(bench.parts)
-    assert code is not None and code.repos[0].test_seconds == 300
+    assert held_code(bench.parts).repos[0].test_seconds == 300
 
 
 def test_a_change_from_repositories_you_did_not_see_is_refused(bench: Bench) -> None:

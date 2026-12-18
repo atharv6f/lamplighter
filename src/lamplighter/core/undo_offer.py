@@ -76,6 +76,22 @@ async def undo_offered(
     there, or a scope with nothing to look at, and `conflict` while a run
     or an undo of the session is open.
     """
+    planned = await undo_planned(session_id, scope, deps)
+    if isinstance(planned, Failure) or planned.items:
+        return planned
+    if scope.effect_id is not None:
+        return _refused(NOTHING_IN_EFFECT.format(effect_id=scope.effect_id))
+    return _refused(NOTHING_IN_SCOPE)
+
+
+async def undo_planned(
+    session_id: str, scope: UndoScope, deps: UndoDeps
+) -> UndoPlan | Failure:
+    """Give the plan of the undo you asked about, with no item when nothing is in scope.
+
+    A refusal is `invalid_input` for a session, run or effect that is not
+    there, and `conflict` while a run or an undo of the session is open.
+    """
     events = await deps.log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
@@ -95,9 +111,8 @@ async def undo_offered(
         return named
     effects = undo_scope(named)
     if not effects:
-        if scope.effect_id is not None:
-            return _refused(NOTHING_IN_EFFECT.format(effect_id=scope.effect_id))
-        return _refused(NOTHING_IN_SCOPE)
+        # Nothing to look at, so the folder is not walked.
+        return UndoPlan(session_id=session_id, scope=scope, items=())
     return await _planned(session_id, scope, effects, unsure_undos(rows), deps)
 
 
@@ -114,10 +129,22 @@ async def undone_at_yes(
         return again
     if plan_hash(again) != plan_hash(shown):
         return again
+    return await undone_as_planned(session_id, again, deps)
+
+
+async def undone_as_planned(
+    session_id: str, plan: UndoPlan, deps: UndoDeps
+) -> str | Failure:
+    """Save the plan, just worked out again as the one you saw, and carry it out.
+
+    Every `Failure` comes from a store or from the undo's own steps, once
+    the session is known to take the undo. One after the save says that
+    your yes is saved, and that the next undo or chat finishes it.
+    """
     events = await deps.log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
-    saved = await save_undo(events, again, deps)
+    saved = await save_undo(events, plan, deps)
     if isinstance(saved, Failure):
         return saved
     ended = await _finished_after_save(session_id, saved, deps)

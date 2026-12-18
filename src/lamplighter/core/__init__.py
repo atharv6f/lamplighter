@@ -7,6 +7,7 @@ from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
+from lamplighter.core.by_hand import by_hand_row
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.coding_spec import (
     CodingLimits,
@@ -82,7 +83,6 @@ from lamplighter.core.job_runs import (
     job_inbound,
     job_of,
     repair_inbound,
-    result_waiting_line,
     run_is_open,
     settle,
 )
@@ -139,6 +139,7 @@ from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.mode_in_force import auto_mode, looser
 from lamplighter.core.model_choice import route_for
+from lamplighter.core.next_move import STOP_COMMAND
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -146,6 +147,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.occurrence_facts import BY_HAND_KEY_END
 from lamplighter.core.open_helpers import open_helpers
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.out_of_use import OutOfUse
@@ -174,6 +176,7 @@ from lamplighter.core.prompt_front import (
     skills_index,
 )
 from lamplighter.core.prompt_limit import own_output, prompt_limit
+from lamplighter.core.proofs_taken import PROOFS_WITHOUT_A_KEY
 from lamplighter.core.proposer import (
     EARLIER_SHOWN,
     MOST_CASES,
@@ -188,7 +191,7 @@ from lamplighter.core.proposer import (
     proposer_request,
     read_proposal,
 )
-from lamplighter.core.question import CLASS_WORDS, escaped
+from lamplighter.core.question import CLASS_WORDS, escaped, question_text
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
@@ -221,6 +224,7 @@ from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.save_step import DIFF_TYPE
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
 from lamplighter.core.schedule import next_after
 from lamplighter.core.screen_carriers import (
@@ -320,7 +324,8 @@ from lamplighter.core.share_report import (
 )
 from lamplighter.core.share_runs import share_run_of
 from lamplighter.core.stage_verdict import StageVerdict
-from lamplighter.core.starting_mode import saves_no_mode
+from lamplighter.core.starting_mode import job_mode, saves_no_mode
+from lamplighter.core.status_of_record import status_facts_of
 from lamplighter.core.status_text import (
     SAFE_LINE,
     Asking,
@@ -352,7 +357,13 @@ from lamplighter.core.tool_descriptions import described
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.core.typed_answer import typed_answer
-from lamplighter.core.undo_offer import cut_off_finished, undo_offered, undone_at_yes
+from lamplighter.core.undo_offer import (
+    cut_off_finished,
+    undo_offered,
+    undo_planned,
+    undone_as_planned,
+    undone_at_yes,
+)
 from lamplighter.core.undo_plan import UndoPlan, UndoScope
 from lamplighter.core.undo_saved import plan_hash
 from lamplighter.core.undo_step import UndoDeps, undo_deps
@@ -362,9 +373,12 @@ from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
 from lamplighter.core.wilson import wilson_bounds, wilson_text
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
-from lamplighter.core.workspace_list import workspaces_text
+from lamplighter.core.workspace_list import HOLDERS_UNKNOWN, workspaces_text
 
 __all__ = [
+    "DIFF_TYPE",
+    "BY_HAND_KEY_END",
+    "by_hand_row",
     "Held",
     "MAC_CHANNEL",
     "PHONE_CHANNEL",
@@ -380,6 +394,8 @@ __all__ = [
     "CANDIDATE_BENCH_PORT",
     "TRAINING_PORT",
     "SCREEN_HOME",
+    "PROOFS_WITHOUT_A_KEY",
+    "STOP_COMMAND",
     "SCREEN_PORTS",
     "ScreenSettings",
     "check_screen",
@@ -524,6 +540,7 @@ __all__ = [
     "source_lines",
     "normal",
     "escaped",
+    "question_text",
     "typed_answer",
     "PROBE_KINDS",
     "Probe",
@@ -547,7 +564,6 @@ __all__ = [
     "Settled",
     "job_ask",
     "job_inbound",
-    "result_waiting_line",
     "run_is_open",
     "MAX_REPAIRS",
     "Repair",
@@ -592,6 +608,8 @@ __all__ = [
     "plan_text",
     "undo_deps",
     "undo_offered",
+    "undo_planned",
+    "undone_as_planned",
     "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
@@ -611,6 +629,7 @@ __all__ = [
     "auto_mode",
     "looser",
     "saves_no_mode",
+    "job_mode",
     "ToolCallEnded",
     "ToolCallStarted",
     "TraceProjector",
@@ -669,6 +688,7 @@ __all__ = [
     "memory_specs",
     "secret_shape",
     "with_memory",
+    "HOLDERS_UNKNOWN",
     "workspaces_text",
     "described",
     "Asking",
@@ -695,6 +715,7 @@ __all__ = [
     "asking_of",
     "run_chat_intake",
     "run_safe_intake",
+    "status_facts_of",
     "status_text",
     "working_of",
     "ScreenFamily",

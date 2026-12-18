@@ -14,6 +14,7 @@ from lamplighter.core.routing import session_started
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import RunView
+from lamplighter.core.starting_mode import starting_mode
 from lamplighter.core.wake_pages import check_pages
 from lamplighter.ports import (
     WAKE_CHECKED,
@@ -59,13 +60,15 @@ async def wake_test(
         at=at,
         event_id=row_event if answer.result == "nothing_new" else None,
     )
-    # A wake test runs only for a job's row, whose session starts in no
-    # mode of its own.
-    batch = (
-        [checked]
-        if view.session_exists
-        else [session_started(inbound, at, None), checked]
-    )
+    if view.session_exists:
+        batch = [checked]
+    else:
+        # The look can start the session, before its run: the session
+        # starts in its job's mode here, as a run would start it.
+        mode = await starting_mode(inbound, deps)
+        if isinstance(mode, Failure):
+            return mode
+        batch = [session_started(inbound, at, mode), checked]
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
 

@@ -35,7 +35,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-from lamplighter.adapters.socket_terminal import SocketTerminals, TerminalConnection
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.app.json_line import failed, worked
 from lamplighter.app.link import (
     ATTENTION,
@@ -287,13 +287,13 @@ async def _viewer_down() -> bool:
 
 
 async def serve_reader(
-    socket: SocketTerminals, path: Path, out: TextIO, ended: Awaitable[None]
+    socket: OwnerSocketServer, path: Path, out: TextIO, ended: Awaitable[None]
 ) -> int:
     """Take connections at `path` until `ended` or a stop signal; give the exit code.
 
     The line of JSON on `out` says the socket is open, or why it is not.
     """
-    opened = await socket.open(_no_chat)
+    opened = await socket.open()
     if opened is not None:
         out.write(failed(SOCKET_FAILED, opened.message))
         return 1
@@ -333,8 +333,3 @@ async def input_closed(fd: int) -> None:
         await closed
     finally:
         loop.remove_reader(fd)
-
-
-async def _no_chat(connection: TerminalConnection) -> None:
-    # A chat needs the running service.
-    await connection.refuse("The service is not running, so no chat can start.")

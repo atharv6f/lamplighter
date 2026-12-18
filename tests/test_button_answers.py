@@ -22,7 +22,7 @@ from lamplighter.core.next_move import (
     UseUp,
 )
 from lamplighter.core.upcasters import UPCASTERS
-from lamplighter.ports import InboxEntry, Sender, approval_code
+from lamplighter.ports import InboxEntry, SavedProof, Sender, approval_code
 from tests.run_history import AT, History, call, inbound, row
 from tests.test_request_moves import (
     JUST_AFTER,
@@ -69,9 +69,14 @@ def needing_code() -> History:
     return history
 
 
-def save(history: History, found: InboxEntry, answer: str) -> SaveAnswer:
+def save(
+    history: History,
+    found: InboxEntry,
+    answer: str,
+    proof: SavedProof | None = None,
+) -> SaveAnswer:
     open_call = view(history).open_calls[0]
-    return SaveAnswer(found, open_call, "yes" if answer == "yes" else "no")
+    return SaveAnswer(found, open_call, "yes" if answer == "yes" else "no", proof)
 
 
 def set_aside(history: History) -> SetAside:
@@ -121,7 +126,8 @@ def test_a_press_of_yes_where_the_code_is_needed_is_used_up() -> None:
 def test_the_code_typed_says_yes_and_no_other_digits_do() -> None:
     history = needing_code()
     code = on_phone("m2", f" {CODE}\t")
-    assert move(history, code) == save(history, code, "yes")
+    # The yes is saved with its proof: the code.
+    assert move(history, code) == save(history, code, "yes", SavedProof(kind="code"))
     # Full-width digits read as the same number to int(), and are not it.
     wide = on_phone("m3", "".join(chr(ord(d) + 0xFEE0) for d in CODE))
     assert move(history, wide) == set_aside(history)

@@ -72,6 +72,7 @@ from lamplighter.ports import (
     PutBack,
     RolloutLedger,
     RolloutRow,
+    RowsQuery,
     SavedAct,
     SentRow,
     ServerQuestion,
@@ -420,6 +421,11 @@ class CountedLedger:
             "effects.effects_of", lambda: self.inner.effects_of(session_id)
         )
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        return await self.counter.around(
+            "effects.effect", lambda: self.inner.effect(effect_id)
+        )
+
 
 class CountedBlobs:
     def __init__(self, inner: BlobStore, counter: Counter) -> None:
@@ -565,6 +571,12 @@ class CountedJobs:
         return await self.counter.around(
             "jobs.rows", lambda: self.inner.rows(since, limit)
         )
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around("jobs.page", lambda: self.inner.page(query))
+
+    async def count(self) -> int | Failure:
+        return await self.counter.around("jobs.count", self.inner.count)
 
     async def due_between(
         self, start: str, end: str

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import service
 from lamplighter.app.config import load_config
 from lamplighter.app.link import (

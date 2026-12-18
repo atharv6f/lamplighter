@@ -10,8 +10,8 @@ close it, and the store's lock must then be free, as it is after a kill.
 You are part of the world: your messages wait on Telegram before the
 first process, each from its own time, and you press your answer to a
 question, or type its code or a stop, when the scenario says you do, and
-open a terminal chat on the service's socket when the scenario has you
-at one. The scenario may also have the service stopped politely, as
+ask at the terminal for a run's undo when the scenario has you undo one.
+The scenario may also have the service stopped politely, as
 launchd stops it, once in a run.
 """
 
@@ -26,7 +26,6 @@ import signal
 import sqlite3
 from collections.abc import (
     AsyncGenerator,
-    Awaitable,
     Callable,
     Coroutine,
     Generator,
@@ -64,12 +63,8 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
     InMemoryWorkspace,
 )
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    SocketTerminals,
-    TerminalConnection,
-)
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -89,17 +84,25 @@ from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import OwnParts, SignalHub
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import LinkWiring, WireSources
+from lamplighter.app.link.wire_coding import wire_coding
+from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_improvement import (
     LoopBuilt,
     LoopRead,
     OwnFolder,
     wire_improvement,
 )
+from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_phone import wire_phone
+from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
+from lamplighter.app.link.wire_repos import wire_repos
+from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_record
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_secrets import wire_secrets
+from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
+from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.main import (
     act_store_on,
@@ -148,6 +151,7 @@ from lamplighter.ports import (
     OccurrenceState,
     Outbound,
     RolloutLedger,
+    RowsQuery,
     Secret,
     TestReport,
     WakeAnswer,
@@ -234,12 +238,7 @@ from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_promote import Promoter, promote_in_the_app
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
 from tests.service_table.scripted_rules import RulePutter, put_rule
-from tests.service_table.scripted_terminal import (
-    Frame,
-    TerminalYou,
-    at_socket,
-    use_terminal,
-)
+from tests.service_table.scripted_terminal import TerminalYou, undo_at_terminal
 from tests.service_table.scripted_work import (
     TRY,
     WorkAsker,
@@ -294,9 +293,9 @@ class ServiceWorld:
     `stop_typed` that you have typed your stop, and `stopped` that the
     service was stopped politely. `ticks` is each job tick that returned,
     and `quiet_at` the time the world was last seen with all done.
-    `terminal` is you at the terminal, when the scenario has you there,
-    `shown_at_terminal` each message shown there, and `terminal_wrong`
-    each way your terminal's task, or an app's, failed. `apps` are you at
+    `terminal` is you at the terminal, when the scenario has you undo a
+    run there, and `terminal_wrong` each way your terminal's task, or an
+    app's, failed. `apps` are you at
     the owner link, in each app the scenario names, `asker` you asking
     for long work there, and `changer` you tightening your chat's mode
     there, when the scenario has you do so, `placer` you naming your chat
@@ -340,7 +339,6 @@ class ServiceWorld:
     ticks: list[SeenTick] = field(default_factory=list[SeenTick])
     quiet_at: str | None = None
     terminal: TerminalYou | None = None
-    shown_at_terminal: list[Outbound] = field(default_factory=list[Outbound])
     terminal_wrong: list[str] = field(default_factory=list[str])
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
@@ -535,10 +533,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     _with_apps(world, scenario)
     _with_versions(world, scenario)
-    if scenario.at_terminal:
-        world.terminal = TerminalYou(
-            lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
-        )
+    if scenario.undoes:
+        world.terminal = TerminalYou(lambda: _to_undo(world))
     start = world.now()
     for said in scenario.said:
         at = start + timedelta(seconds=said.after_s)
@@ -652,7 +648,7 @@ def _to_undo(world: ServiceWorld) -> tuple[str, int] | None:
     # Once you have been shown a reply with an undo line, you want the run
     # it names undone, until an undo has ended.
     terminal = world.terminal
-    if not world.scenario.undoes or terminal is None or terminal.undo_ended:
+    if terminal is None or terminal.undo_ended:
         return None
     return undo_line(world)
 
@@ -663,23 +659,6 @@ def _taken(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     if row is not None:
         world.shown.append(row)
     _answer(world, body, message_id)
-
-
-def _shown(world: ServiceWorld, session_id: str, frame: Frame) -> None:
-    # The terminal shows only a message's text, so its row is found by that
-    # text in the session it came in, and kept as shown. No scenario has
-    # two rows of one kind and text in a session, which the assert says.
-    rows = [
-        row.out
-        for row in world.saved().outbox
-        if row.out.session_id == session_id
-        and (row.out.kind, row.out.text) == (frame.get("kind"), frame.get("text"))
-    ]
-    assert len(rows) == 1, f"{frame} is not one row of {session_id}'s outbox"
-    again = frame.get("maybe_duplicate") is True
-    shown = dataclasses.replace(rows[0], maybe_duplicate=again)
-    world.shown.append(shown)
-    world.shown_at_terminal.append(shown)
 
 
 def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
@@ -1174,17 +1153,13 @@ def _parts(
         transport = world.api.transport(clock, alive)
         return CountedTelegram(secret, user_id, zone, clock, transport, counter)
 
-    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
+    def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
         world.link = owner_link
         path = at / SOCKET_FILE
-        users = _users(world, path, clock, owner_link)
+        users = _users(world, clock, owner_link)
         if not users:
-            return SocketTerminals(
-                path, clock, world.ids, os.getuid(), owner_link=owner_link
-            )
-        return _YouAtTheSocket(
-            path, clock, world.ids, users, _failure_kept(world), owner_link
-        )
+            return OwnerSocketServer(path, clock, os.getuid(), owner_link)
+        return _YouAtTheSocket(path, clock, users, _failure_kept(world), owner_link)
 
     model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
     counted_model = CountedModel(_Asked(model, world), counter)
@@ -1236,7 +1211,7 @@ def _parts(
         secrets=keychain_with_key() if world.phone else FakeSecrets({}),
         redaction=world.redaction,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=None,
         phoenix=None,
         sink=lambda _: CountedSink(world.sink, counter),
@@ -1254,16 +1229,35 @@ def _parts(
     )
 
 
-def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring | None:
-    # The real wires of the capabilities an app of the scenario uses
-    # beyond the base's, on the process's own stores. Your draft and the
-    # version in use have parts of their own, which only a scenario that
-    # puts a rule wires, on its own settings file. The phone and the
+# The wires of the chats, their runs, their undo, coding and the jobs a
+# run again reads, which a client of any scenario may use. No settings
+# file is written for them, as with none on the Mac.
+_CHAT_WIRES = (
+    wire_sessions,
+    wire_session_shelf,
+    wire_folders,
+    wire_run_record,
+    wire_idle_folds,
+    wire_quiet_lanes,
+    wire_undo,
+    wire_coding,
+    wire_repos,
+    wire_jobs,
+)
+
+
+def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
+    # The chat's own wires, as `main` wires them, and the real wires of
+    # the capabilities an app of the scenario uses beyond those, on the
+    # process's own stores. Your draft and the version in use have parts
+    # of their own, which only a scenario that puts a rule wires, on its
+    # own settings file. The phone and the
     # secrets are wired together, as changing the phone uses both. The
     # improvement calls are given the parts `app/main.py` builds for them.
     owed = world.owed
     promoter = world.promoter
     wires = (
+        *_CHAT_WIRES,
         *(() if owed is None else (wire_version,)),
         *(() if world.placer is None else (wire_reply_place,)),
         *(() if world.deleter is None else (_meeting_delete(world),)),
@@ -1271,8 +1265,6 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring |
         *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
     )
-    if not wires:
-        return None
     settings = world.store / "made-up-settings.toml" if owed is None else owed.settings
     built = OwnParts() if promoter is None else OwnParts([_loop(world, clock, counter)])
     return LinkWiring(settings, wires, built)
@@ -1399,13 +1391,13 @@ type _Use = Callable[[], Coroutine[Any, Any, None]]
 
 
 def _users(
-    world: ServiceWorld, path: Path, clock: Clock, owner_link: NewConnection
+    world: ServiceWorld, clock: Clock, owner_link: NewConnection
 ) -> tuple[_Use, ...]:
-    # You at the terminal, when the scenario has you there, then you in
-    # each app at the owner link.
+    # You at the terminal, when the scenario has you undo a run, then you
+    # in each app at the owner link.
     you = world.terminal
     at_terminal: tuple[_Use, ...] = (
-        () if you is None else (lambda: use_terminal(at_socket(path), clock, you),)
+        () if you is None else (partial(undo_at_terminal, owner_link, clock, you),)
     )
     apps = tuple(partial(use_link, owner_link, app) for app in world.apps)
     asker = world.asker
@@ -1474,7 +1466,7 @@ def _code_sent(world: ServiceWorld, code: str) -> None:
     world.api.message(code, world.now(), sender=NEW_PHONE_ID)
 
 
-class _YouAtTheSocket(SocketTerminals):
+class _YouAtTheSocket(OwnerSocketServer):
     # The service's socket, where you start to use the terminal and the
     # apps once it takes connections, so you never reach a socket a killed
     # process left.
@@ -1483,20 +1475,17 @@ class _YouAtTheSocket(SocketTerminals):
         self,
         path: Path,
         clock: Clock,
-        ids: HexIds,
         users: tuple[_Use, ...],
         ended: Callable[[asyncio.Task[None]], None],
         owner_link: NewConnection,
     ) -> None:
-        super().__init__(path, clock, ids, os.getuid(), owner_link=owner_link)
+        super().__init__(path, clock, os.getuid(), owner_link)
         self._users, self._ended = users, ended
         # Kept, since the loop holds only a weak reference to a task.
         self._using: list[asyncio.Task[None]] = []
 
-    async def open(
-        self, handle: Callable[[TerminalConnection], Awaitable[None]]
-    ) -> Failure | None:
-        opened = await super().open(handle)
+    async def open(self) -> Failure | None:
+        opened = await super().open()
         if opened is None:
             for use in self._users:
                 task = asyncio.ensure_future(use())
@@ -1581,6 +1570,12 @@ class TicksSeen:
 
     async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
         return await self._inner.rows(since, limit)
+
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self._inner.page(query)
+
+    async def count(self) -> int | Failure:
+        return await self._inner.count()
 
     async def due_between(
         self, start: str, end: str

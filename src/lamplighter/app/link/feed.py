@@ -151,6 +151,15 @@ class Feed:
                 self._folds[session_id] = built
         return kept
 
+    def held(self, session_id: str) -> SessionFold | None:
+        """Give the session's fold the feed holds, or None, building none.
+
+        The feed holds each session it has met, and keeps it up to date
+        event by event, so a caller that reads many sessions folds again
+        only those the feed does not hold.
+        """
+        return self._folds.get(session_id)
+
     async def wait_for(
         self, session_id: str, done: Callable[[SessionFold], bool], at_most: float
     ) -> bool:

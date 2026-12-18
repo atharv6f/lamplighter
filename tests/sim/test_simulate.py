@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.ports import Event
+from lamplighter.ports.owner_records import Question
 from tests.invariants import Saved, of, open_jobs
-from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import open_now
 from tests.sim import service_parts, simulate
 from tests.sim.clock import START
@@ -264,7 +264,7 @@ def test_a_failure_of_yours_at_the_terminal_is_a_problem(root: Path) -> None:
     stretch = asking([("terminal", "book", "yes")])
     outside = new_outside(stretch, root)
 
-    def fails(session: str, frame: Frame) -> list[Typed]:
+    def fails(question: Question) -> list[Typed]:
         raise LookupError("a made-up failure")
 
     outside.you.asked = fails

@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import service
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring
 from lamplighter.app.link.attention import attention_now

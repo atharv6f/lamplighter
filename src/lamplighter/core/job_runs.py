@@ -128,6 +128,7 @@ def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
         outside=job.outside,
         private=job.private,
         workspace=ask,
+        on_this_mac=row.on_this_mac,
     )
 
 
@@ -179,15 +180,6 @@ def first_line(
         f"[Scheduled job {job.id}, due {due:%Y-%m-%d %H:%M} {zone.key}, run at"
         f" {run_at:%H:%M} {mode}. Nobody is watching.{coding} A question for a"
         f" yes waits up to {counted(job.wait_hours, 'hour')}.]"
-    )
-
-
-def result_waiting_line(row: OccurrenceRow, zone: ZoneInfo) -> str:
-    """Give the line an attaching chat shows for a job's result that waits for it."""
-    due = _local(row.due_at, zone)
-    return (
-        f"[Job {row.job_id}, due {due:%Y-%m-%d %H:%M}, has a result waiting. Read"
-        f" it with: lamplighter chat --session {row.session_id}]"
     )
 
 

@@ -46,8 +46,10 @@ from lamplighter.core.limits import (
     time_is_up,
 )
 from lamplighter.core.model_choice import Signal, has_model_above
+from lamplighter.core.proofs_taken import PROOFS_WITHOUT_A_KEY
 from lamplighter.core.repeat_rule import ends_the_run
 from lamplighter.core.reply import Reply
+from lamplighter.core.reply_places import MAC_CHANNEL
 from lamplighter.core.reply_shape import (
     final_text,
     is_cut,
@@ -82,10 +84,12 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    SavedProof,
     StopEvent,
     ToolEntry,
     inbound_event_id,
 )
+from lamplighter.ports.owner_records import ProofKind
 
 STOP_COMMAND = "stop"
 
@@ -273,11 +277,16 @@ class SaveWorkspace:
 
 @dataclass(frozen=True, slots=True)
 class SaveAnswer:
-    """Save the waiting message `row` as your answer to the call's question."""
+    """Save the waiting message `row` as your answer to the call's question.
+
+    `proof` is what a yes was confirmed with: a press's own proof, or the
+    question's code when it was typed. None for a yes that needed none.
+    """
 
     row: InboxEntry
     call: OpenCall
     answer: Answer
+    proof: SavedProof | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -412,6 +421,8 @@ def next_move(
     caps: CapsReached,
     out_of_use: frozenset[str],
     keep_here: bool = False,
+    *,
+    proofs: tuple[ProofKind, ...] = PROOFS_WITHOUT_A_KEY,
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
@@ -421,7 +432,9 @@ def next_move(
     withdrawal took out of use: an open run on one ends before its next
     model call or effect step, once an effect it began has settled.
     `keep_here` says you keep all work on this Mac, read once for the pass:
-    a call that would send something off it is held, not run.
+    a call that would send something off it is held, not run. `proofs`
+    are the kinds of proof a yes to a strong question is taken with now:
+    those taken while no key is enrolled, until one can be.
 
     Raises ValueError for a row that is not a message, a stop or a press,
     because the intake lets nothing else in, so such a row is a bug.
@@ -454,7 +467,7 @@ def next_move(
     # A job's brief, or a repair's, waits for a run of its own, so the open
     # run sees it as no message waiting: it sets no question aside.
     yours = [row for row in rows if not _is_job_brief(row)]
-    move = _in_open_run(view, yours, spec, entries, now, caps, out_of_use)
+    move = _in_open_run(view, yours, spec, entries, now, (caps, out_of_use, proofs))
     if keep_here:
         move = _kept_here(move, bool(yours), spec, entries, now)
     return _in_copy(view, spec, entries, move)
@@ -594,9 +607,11 @@ def _in_open_run(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     now: str,
-    caps: CapsReached,
-    out_of_use: frozenset[str],
+    read: tuple[CapsReached, frozenset[str], tuple[ProofKind, ...]],
 ) -> Move:
+    # What the pass read once: the caps reached, the configs out of use,
+    # and the proofs taken now.
+    caps, out_of_use, proofs = read
     first = view.open_calls[0] if view.open_calls else None
     stop_pending = any(is_stop(row.inbound) for row in rows)
     if first is not None and first.intents:
@@ -617,7 +632,7 @@ def _in_open_run(
         return UseUp(rows[0], None, "closed")
     if first is not None:
         # A stop is a row too, and every stop has ended the run above.
-        return _for_open_call(view, first, spec, entries, rows, now)
+        return _for_open_call(view, first, spec, entries, rows, (now, proofs))
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
@@ -734,7 +749,7 @@ def _for_open_call(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     rows: Sequence[InboxEntry],
-    now: str,
+    read: tuple[str, tuple[ProofKind, ...]],
 ) -> Move:
     if time_is_up(view, spec):
         return _limit_end(seconds_hit(view, spec))
@@ -751,7 +766,7 @@ def _for_open_call(
     if problems(entry.spec.arguments_schema, first.call.arguments):
         return AnswerCall(first, "arguments_invalid")
     if first.request is not None:
-        return _for_asked_call(view, first, first.request, rows, now)
+        return _for_asked_call(view, first, first.request, rows, read)
     return RunCall(first, None, messages_waiting=bool(rows))
 
 
@@ -760,10 +775,11 @@ def _for_asked_call(
     first: OpenCall,
     request: Request,
     rows: Sequence[InboxEntry],
-    now: str,
+    read: tuple[str, tuple[ProofKind, ...]],
 ) -> Move:
     # Expiry comes before any waiting message: once its notice may be out,
     # nothing that arrives later can run the call.
+    now, proofs = read
     if request.answer == "yes":
         return RunCall(first, request, messages_waiting=bool(rows))
     if request.answer == "no":
@@ -771,22 +787,54 @@ def _for_asked_call(
     if now >= request.expires_at:
         return Expire(first)
     if rows:
-        return _for_waiting_row(view, first, request, rows[0])
+        return _for_waiting_row(view, first, request, rows[0], proofs)
     return Wait(first, request.expires_at)
 
 
 def _for_waiting_row(
-    view: RunView, first: OpenCall, request: Request, row: InboxEntry
+    view: RunView,
+    first: OpenCall,
+    request: Request,
+    row: InboxEntry,
+    proofs: tuple[ProofKind, ...],
 ) -> Move:
     # The first waiting row, which a stop would have ended the run before.
+    if row.inbound.channel == MAC_CHANNEL:
+        # The app answers only by a press, so a question is never answered
+        # by words: its code, typed, says yes to nothing.
+        if _is_press(row):
+            return _for_mac_press(first, request, row, proofs)
+        return SetAside(view.open_calls, request)
     if _is_press(row):
         return _for_press(first, request, row)
     if not has_buttons(row):
         answer = is_answer(row, request, view.open_requests)
         if answer is not None:
-            return SaveAnswer(row, first, answer)
+            return SaveAnswer(row, first, answer, None)
         return SetAside(view.open_calls, request)
     return _typed_with_buttons(view, first, request, row)
+
+
+def _for_mac_press(
+    first: OpenCall,
+    request: Request,
+    row: InboxEntry,
+    proofs: tuple[ProofKind, ...],
+) -> Move:
+    # The link checked the press before it saved it. A yes to a strong
+    # question is checked again here, as it is taken: a key enrolled while
+    # it waited changes the proofs taken, and then it is used up unanswered.
+    inbound = row.inbound
+    if inbound.approval_id != request.approval_id or not _in_time(row, request):
+        return UseUp(row, request.approval_id, "closed")
+    if inbound.answer is None:
+        raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
+    # The inbox takes a proof only with a yes.
+    proof = inbound.proof
+    needs_proof = request.code_reason is not None and inbound.answer == "yes"
+    if needs_proof and (proof is None or proof.kind not in proofs):
+        return UseUp(row, request.approval_id, "no_proof")
+    return SaveAnswer(row, first, inbound.answer, proof)
 
 
 def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
@@ -803,7 +851,7 @@ def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
         raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
     if inbound.answer == "yes" and request.code_reason is not None:
         return UseUp(row, request.approval_id, "needs_code")
-    return SaveAnswer(row, first, inbound.answer)
+    return SaveAnswer(row, first, inbound.answer, None)
 
 
 def _typed_with_buttons(
@@ -817,7 +865,7 @@ def _typed_with_buttons(
     if needs_code and is_code(row, request.approval_id):
         if not _in_time(row, request):
             return UseUp(row, request.approval_id, "closed")
-        return SaveAnswer(row, first, "yes")
+        return SaveAnswer(row, first, "yes", SavedProof(kind="code"))
     if is_typed_yes_or_no(row):
         reason: NotTaken = "needs_code" if needs_code else "typed"
         return UseUp(row, request.approval_id, reason)
@@ -847,10 +895,12 @@ def _before_the_call(
 ) -> Move:
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
-    # is held to the runs cap: it is the one that is one too many. A
-    # rehearsal is held to half of the dollars cap instead of either. The
-    # screen reads after every row that ends the run or takes a message,
-    # so its notes are in the first request that holds a result.
+    # is held to the runs cap: it is the one that is one too many. A run
+    # whose calls stay on this Mac spends no dollars, so the dollars cap
+    # does not end it. A rehearsal is held to half of the dollars cap
+    # instead of either. The screen reads after every row that ends the
+    # run or takes a message, so its notes are in the first request that
+    # holds a result.
     late = _late_answer(view, rows)
     if late is not None:
         return UseUp(late, None, "late")
@@ -859,7 +909,7 @@ def _before_the_call(
         return TakeMessages(messages)
     if spec.kind == "shadow":
         return _SHADOW_BUDGET_END if caps.half_spent else CallModel()
-    if caps.micro_dollars is not None:
+    if caps.micro_dollars is not None and not is_private(view, spec):
         notice = daily_dollars_notice(caps.micro_dollars, caps.zone)
         return EndRun("limit", "daily_cap", "notice", notice)
     if caps.runs is not None and view.step == 0:

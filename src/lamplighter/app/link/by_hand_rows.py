@@ -1,0 +1,52 @@
+"""The ledger's row of a job's run by hand, as an act saves it.
+
+`job.run_now` saves one, and so does any other act that starts a job by
+hand. Each takes the row's key from the job's rows by hand, so two runs
+asked for in one second take two seconds and a key is written once.
+"""
+
+from datetime import datetime
+
+from lamplighter.app.check_hashes import check_hashes, file_bytes
+from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.core import by_hand_row
+from lamplighter.ports import Failure, OccurrenceRow, RowsQuery, utc_text
+from lamplighter.ports.owner_link import PAGE, Refusal, refusal
+
+NO_SUCH_JOB = "No job in force has that id."
+
+
+async def run_by_hand(
+    parts: JobsParts, job_id: str, now: datetime
+) -> OccurrenceRow | Refusal | Failure:
+    """Give the `running` row of a run by hand of the job in force, due at `now`.
+
+    It is due at the second of `now`, or the next second no row by hand of
+    the job has. It keeps the hash of each check and wake test file the
+    job names, as a tick's claim does, so the tick starts it with every
+    check a scheduled row gets. A job not in force is `no_such`. The
+    caller saves the row in its act's change, with any hold it needs.
+    """
+    in_force = parts.reading().in_force
+    jobs = in_force.jobs if in_force is not None else ()
+    job = next((one for one in jobs if one.id == job_id), None)
+    if in_force is None or job is None:
+        return refusal("no_such", NO_SUCH_JOB)
+    taken = await _keys_from(parts, job.id, now)
+    if isinstance(taken, Failure):
+        return taken
+    hashes = check_hashes(parts.folder, in_force, file_bytes)
+    return by_hand_row(job, in_force, hashes, now, taken)
+
+
+async def _keys_from(
+    parts: JobsParts, job_id: str, now: datetime
+) -> set[str] | Failure:
+    # The keys of the job's rows due from this second on. The tick claims
+    # a row only once it is due, so these are rows by hand, the ones a new
+    # row by hand could meet.
+    start = utc_text(now.replace(microsecond=0))
+    rows = await parts.ledger.page(RowsQuery(job_id=job_id, start=start, limit=PAGE))
+    if isinstance(rows, Failure):
+        return rows
+    return {row.key for row in rows}

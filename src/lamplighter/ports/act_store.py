@@ -131,8 +131,26 @@ class LogUnchanged:
     seq: int
 
 
+@dataclass(frozen=True, slots=True)
+class RunOpen:
+    """A thing that must hold: the run is still its session's open run.
+
+    The session's newest run mark is the run's `run_started`, with no
+    `run_end` after it. A stop holds it, so a stop meant for a run that
+    ended in the meantime is not left to cut the next run.
+    """
+
+    session_id: str
+    run_id: str
+
+
 type Hold = (
-    NoEventWithId | NoMessageWaiting | OutboxRowOpen | JobNotRunning | LogUnchanged
+    NoEventWithId
+    | NoMessageWaiting
+    | OutboxRowOpen
+    | JobNotRunning
+    | LogUnchanged
+    | RunOpen
 )
 
 

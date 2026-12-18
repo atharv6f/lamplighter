@@ -13,6 +13,7 @@ from lamplighter.ports import (
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
+    RowsQuery,
     check_move,
     check_tick_rows,
 )
@@ -20,7 +21,8 @@ from lamplighter.ports import (
 _SOURCE = "JobLedger/sqlite"
 _COLUMNS = (
     "key, job_id, due_at, state, reason, mode, session_id, deliver_to,"
-    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash"
+    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash,"
+    " on_this_mac"
 )
 
 
@@ -130,6 +132,33 @@ class SqliteJobLedger:
         )
         return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
 
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give one page of the rows the query keeps, newest first."""
+        where, values = _filters(query)
+        sql = (
+            f"SELECT {_COLUMNS} FROM occurrences WHERE {where}"
+            " ORDER BY due_at DESC, key DESC LIMIT ?"
+        )
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                sql, (*values, max(0, query.limit))
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
+
+    async def count(self) -> int | Failure:
+        """Give how many rows the ledger holds."""
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT count(*) FROM occurrences"
+            ).fetchone(),
+        )
+        return found if isinstance(found, Failure) else int(found[0])
+
     async def due_between(
         self, start: str, end: str
     ) -> tuple[OccurrenceRow, ...] | Failure:
@@ -219,7 +248,7 @@ def insert_occurrences(
     """
     connection.executemany(
         f"INSERT INTO occurrences ({_COLUMNS})"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [_values(row) for row in rows],
     )
 
@@ -242,6 +271,7 @@ def _values(row: OccurrenceRow) -> tuple[object, ...]:
         row.v,
         row.check_hash,
         row.wake_hash,
+        int(row.on_this_mac),
     )
 
 
@@ -263,4 +293,29 @@ def _row(values: tuple[object, ...]) -> OccurrenceRow:
         v=cast(int, values[13]),
         check_hash=cast(str | None, values[14]),
         wake_hash=cast(str | None, values[15]),
+        on_this_mac=values[16] == 1,
     )
+
+
+def _filters(query: RowsQuery) -> tuple[str, list[str]]:
+    # The WHERE clause and its values. Every value is passed as a value,
+    # never written into the text.
+    clauses = ["1"]
+    values: list[str] = []
+    if query.job_id is not None:
+        clauses.append("job_id = ?")
+        values.append(query.job_id)
+    if query.states is not None:
+        clauses.append(f"state IN ({','.join('?' * len(query.states))})")
+        values.extend(query.states)
+    if query.start is not None:
+        clauses.append("due_at >= ?")
+        values.append(query.start)
+    if query.end is not None:
+        clauses.append("due_at < ?")
+        values.append(query.end)
+    if query.older_than is not None:
+        due_at, key = query.older_than
+        clauses.append("(due_at < ? OR (due_at = ? AND key < ?))")
+        values.extend((due_at, due_at, key))
+    return " AND ".join(clauses), values

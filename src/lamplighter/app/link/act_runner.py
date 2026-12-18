@@ -13,7 +13,9 @@ lock:
    forbids.
 3. Ask the handler for its plan: what the act would change, and the mark
    of the state it read. A handler that finds the act's end state already
-   holds says so, and only the request is saved, with its result.
+   holds says so, and only the request is saved, with its result. An act
+   that must not run beside a turn first waits for both lanes, and holds
+   them until its change in 6 is made.
 4. Check the mark the client passed back against that state.
 5. Work out how much a yes takes. Make a challenge, or check the one the
    client confirmed and use it.
@@ -33,10 +35,12 @@ import asyncio
 import dataclasses
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Protocol, cast
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.long_work import Work
+from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.core.link import (
     ChallengeAsk,
     Challenges,
@@ -85,6 +89,7 @@ _HOLD_CHECKS = frozenset(
         "outbox_row_open",
         "job_not_running",
         "log_unchanged",
+        "run_open",
         "open_run",
         "effects",
         "unsent",
@@ -100,13 +105,14 @@ class Saved:
     """A change made in one transaction, and the act's result.
 
     `result` is the call's result record, built with `at_pos` 0, which the
-    runner sets from the save. `clash` is the refusal to give when a thing the change
-    says must hold no longer does.
+    runner sets from the save. `clash` is what to answer when a thing the change
+    says must hold no longer does: a refusal, or an answer of a change of
+    nothing, saved with the request as `Unchanged`'s is.
     """
 
     change: ActChange
     result: object
-    clash: Refusal | None = None
+    clash: "Refusal | Unchanged | None" = None
 
 
 @dataclass(frozen=True)
@@ -235,12 +241,16 @@ class ActRow:
     and gives the answer. It runs after a saved refusal too, given the
     refusal's wire form under `refusal`, and what it gives is dropped: the
     client gets the saved refusal. `on_repeat` answers a repeat in place
-    of the saved result.
+    of the saved result. `quiet_lanes` holds both lanes from the plan to
+    the change, for an act that must not run beside a turn: it waits for
+    a turn going on, and is refused with `work_going_on` with nothing
+    saved when the turn goes on too long.
     """
 
     handler: ActHandler | Prepared
     after_save: AfterSave | None = None
     on_repeat: AfterSave | None = None
+    quiet_lanes: bool = False
 
 
 class _ActParams(Protocol):
@@ -308,7 +318,9 @@ class ActRunner:
         if isinstance(handler, Refusal | Failure):
             return handler
         async with self._parts.lock:
-            outcome = await self._under_lock(call, handler, asked, client, args_hash)
+            outcome = await self._under_lock(
+                call, row, handler, asked, client, args_hash
+            )
         if isinstance(outcome, SavedAct):
             return await self._repeat(row, params, outcome, args_hash)
         if isinstance(outcome, _RefusalSaved):
@@ -353,6 +365,7 @@ class ActRunner:
     async def _under_lock(
         self,
         call: str,
+        row: ActRow,
         handler: ActHandler,
         asked: _ActParams,
         client: str,
@@ -362,11 +375,12 @@ class ActRunner:
         found = await self._parts.acts.find(asked.request_id)
         if found is not None:
             return found
-        return await self._first_time(call, handler, asked, client, args_hash)
+        return await self._first_time(call, row, handler, asked, client, args_hash)
 
     async def _first_time(
         self,
         call: str,
+        row: ActRow,
         handler: ActHandler,
         asked: _ActParams,
         client: str,
@@ -375,6 +389,20 @@ class ActRunner:
         refused = self._state_refusal(call)
         if refused is not None:
             return refused
+        done = partial(self._planned_and_done, call, handler, asked, client, args_hash)
+        if not row.quiet_lanes:
+            return await done()
+        lanes = self._context.own.get(QuietLanes)
+        return await lanes.held(self._context, done)
+
+    async def _planned_and_done(
+        self,
+        call: str,
+        handler: ActHandler,
+        asked: _ActParams,
+        client: str,
+        args_hash: str,
+    ) -> "_Answered | _RefusalSaved | Refusal | Failure":
         plan = await handler(self._context, asked, client)
         if isinstance(plan, Unchanged):
             return await self._unchanged(call, plan, asked, args_hash)
@@ -409,11 +437,29 @@ class ActRunner:
             plan.session_id,
             _asked_with(asked),
         )
-        saved = _without_pos(plan.result)
+        return await self._noted(act, plan.result)
+
+    async def _noted(self, act: "_Unsaved", result: object) -> "_Answered | Failure":
+        # Only the request is saved, with its answer.
+        saved = _without_pos(result)
         pos = await self._parts.acts.note(act.saved({"result": saved}, self._now()))
         if isinstance(pos, Failure):
             return pos
         return _Answered({**saved, "at_pos": pos})
+
+    async def _clashed(
+        self, failure: Failure, clash: "Refusal | Unchanged | None", act: "_Unsaved"
+    ) -> "_Answered | Refusal | Failure":
+        # A save refused because a thing it held to moved answers with the
+        # plan's clash. Any other failure stays the failure it is.
+        check = failure.detail.get("check")
+        if clash is None or failure.kind != "conflict" or check not in _HOLD_CHECKS:
+            return failure
+        if isinstance(clash, Refusal):
+            return clash
+        # Nothing was changed, as the end state already held: the request
+        # is saved with that answer, so a repeat gets it too.
+        return await self._noted(act, clash.result)
 
     def _state_refusal(self, call: str) -> Refusal | None:
         # Only acts that would run work now are refused; a message is kept.
@@ -483,7 +529,7 @@ class ActRunner:
                 saved = _without_pos(result)
                 pos = await acts.save(act.saved({"result": saved}, self._now()), change)
                 if isinstance(pos, Failure):
-                    return _clash_or(pos, clash)
+                    return await self._clashed(pos, clash, act)
                 self._changed()
                 return _Answered({**saved, "at_pos": pos})
             case Written(write=write):
@@ -524,7 +570,9 @@ class ActRunner:
         )
         if isinstance(pos, Failure):
             self._context.signals.every_collection_changed()
-            told = _clash_or(pos, written.clash)
+            told = await self._clashed(pos, written.clash, act)
+            if isinstance(told, _Answered):
+                return told
             return dataclasses.replace(told, effect="done")
         self._changed()
         return _Answered({**saved, "at_pos": pos})
@@ -650,13 +698,6 @@ def _without_pos(result: object) -> dict[str, JsonValue]:
     wire = owner_wire.to_wire(result)
     del wire["at_pos"]
     return wire
-
-
-def _clash_or(failure: Failure, clash: Refusal | None) -> Refusal | Failure:
-    check = failure.detail.get("check")
-    if clash is not None and failure.kind == "conflict" and check in _HOLD_CHECKS:
-        return clash
-    return failure
 
 
 def _saved_refusal(saved: JsonValue) -> Refusal | Failure:

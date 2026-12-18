@@ -578,7 +578,7 @@ def test_a_job_woken_by_its_page_runs_once_and_skips_the_same_page() -> None:
     assert reply.session_id == first.session_id
 
 
-def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> None:
+def test_a_private_job_refused_for_no_local_model_keeps_its_notice_on_the_mac() -> None:
     world = calm(PRIVATE_JOB_REFUSED)
     (row,) = world.saved().occurrences
     assert (row.state, row.reason, row.deliver_to) == (
@@ -586,11 +586,15 @@ def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> N
         "local_model_down",
         "terminal",
     )
-    # Shown once in all, and that once at the terminal, so never on Telegram.
-    (notice,) = [out for out in world.shown if out.session_id == row.session_id]
-    assert world.shown_at_terminal == [notice]
-    assert notice.kind == "notice"
-    assert notice.text.startswith("Job notes, due 07:40: not run")
+    # Its notice stays on the Mac: marked sent there, never sent to Telegram.
+    (notice,) = [
+        saved
+        for saved in world.saved().outbox
+        if saved.out.session_id == row.session_id
+    ]
+    assert (notice.out.kind, notice.state) == ("notice", "sent")
+    assert notice.out.text.startswith("Job notes, due 07:40: not run")
+    assert [out for out in world.shown if out.session_id == row.session_id] == []
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryWorkspace
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.code_commands import start_coding
 from lamplighter.app.coding_parts import CodingBuild
 from lamplighter.app.copies_at_start import (
@@ -18,8 +18,8 @@ from lamplighter.app.copies_at_start import (
     finish_discards,
     log_unused,
 )
+from lamplighter.app.link_status import ask_status
 from lamplighter.app.service import run_service
-from lamplighter.app.socket_client import ask_status
 from lamplighter.core.status_text import NOT_COUNTED_LINE, SAFE_LINE
 from lamplighter.ports import (
     Failure,
@@ -27,9 +27,8 @@ from lamplighter.ports import (
     WorkspaceInfo,
     session_workspace_id,
 )
-from tests.service_kit import ended, served, stop_politely, until
+from tests.service_kit import ended, served, stop_politely, until, wired_to_watch
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import FRAME_BYTES
 from tests.test_code_command import parts_on
 from tests.test_coding_parts import coding_on, runs_started
 from tests.test_safe_mode import safe_start
@@ -148,7 +147,7 @@ async def counted_status(path: Path) -> str | None:
     """Ask for the status until it no longer says the copies are not counted."""
     status: str | None = None
     for _ in range(200):
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         if status is not None and NOT_COUNTED_LINE not in status.splitlines():
             break
         await asyncio.sleep(0.01)
@@ -187,7 +186,7 @@ def test_copies_that_cannot_be_listed_at_the_start_are_said_not_counted(
             lambda: "The workspaces could not be read at start" in caplog.text,
             "say the list failed",
         )
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         stop_politely()
         assert await ended(running) == 0
         return status
@@ -248,7 +247,7 @@ def test_a_copy_a_run_a_kill_left_open_holds_is_not_counted(
     short_tmp: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     made = coding_on(
-        served(short_tmp, paired=False, held=True), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False, held=True)), tmp_path / "copies"
     ).served
     coding = made.parts.coding
     assert isinstance(coding, CodingBuild)
@@ -298,25 +297,30 @@ def test_a_copy_a_run_a_kill_left_open_holds_is_not_counted(
 
 
 class HeldList(InMemoryWorkspace):
-    """A workspace whose list waits until the test lets it go."""
+    """A workspace whose first list, the start's, waits until the test lets it go."""
 
     def __init__(self, folder: Path) -> None:
-        """Make it on `folder`, its list held."""
+        """Make it on `folder`, its first list held."""
         super().__init__(folder, REPOS, {"shop": CODE_RULES})
         self.listing = asyncio.Event()
         self.go_on = asyncio.Event()
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
-        """Say the list began, and give it once let go."""
-        self.listing.set()
-        await self.go_on.wait()
+        """Hold the first list until let go, and give each later one at once."""
+        # Only the start's seeing-to is slow: a status read lists the copies
+        # too, for their mark, and a real list does not wait on the start.
+        if not self.listing.is_set():
+            self.listing.set()
+            await self.go_on.wait()
         return await super().workspaces()
 
 
 def test_no_coding_turn_begins_while_the_copies_are_seen_to(
     short_tmp: Path, tmp_path: Path
 ) -> None:
-    made = coding_on(served(short_tmp, paired=False), tmp_path / "copies").served
+    made = coding_on(
+        wired_to_watch(served(short_tmp, paired=False)), tmp_path / "copies"
+    ).served
     coding = made.parts.coding
     assert isinstance(coding, CodingBuild)
     held: list[HeldList] = []
@@ -334,7 +338,7 @@ def test_no_coding_turn_begins_while_the_copies_are_seen_to(
         running = asyncio.ensure_future(run_service(made.config, parts))
         await until(path.exists, "open its socket")
         await until(workspace.listing.is_set, "list the copies")
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         assert status is not None and NOT_COUNTED_LINE in status.splitlines()
         chat = asyncio.ensure_future(start_coding("shop", None, False, chat_parts))
         try:
@@ -366,7 +370,7 @@ def test_safe_mode_counts_no_copies_and_says_nothing_of_them(
     async def play() -> str | None:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(path.exists, "open its socket")
-        status = await ask_status(path, FRAME_BYTES)
+        status = await ask_status(path)
         stop_politely()
         assert await ended(running) == 0
         return status

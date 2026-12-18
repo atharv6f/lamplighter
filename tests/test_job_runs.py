@@ -114,6 +114,13 @@ def test_a_private_job_s_brief_is_private() -> None:
     assert job_inbound(row, None).private
 
 
+def test_a_run_by_hand_kept_on_this_mac_asks_for_it_and_so_does_its_repair() -> None:
+    row = dataclasses.replace(row_of(), mode="by_hand", on_this_mac=True)
+    assert job_inbound(row, None).on_this_mac
+    assert repair_inbound(row, Repair(1, 7)).on_this_mac
+    assert not job_inbound(row_of(), None).on_this_mac
+
+
 def test_a_row_written_skipped_starts_no_run() -> None:
     row = dataclasses.replace(row_of(), state="skipped", mode=None, session_id=None)
     with pytest.raises(ValueError):
