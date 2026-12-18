@@ -30,8 +30,9 @@ public enum ChatChangePaths: Sendable, Equatable {
 
 /// One path an action changed.
 public struct ChatPathChange: Sendable, Equatable {
-    /// The path, inside the work folder.
-    public let path: RecordText
+    /// The path, inside the work folder. Nil when it is the action's own
+    /// target, so the file is not named twice.
+    public let path: RecordText?
     /// What happened to it: "Changed", "New file", "Removed".
     public let what: AppWords
     /// Its contents before, when they were saved.
@@ -46,11 +47,14 @@ public struct ChatPathChange: Sendable, Equatable {
     -> [ChatChangeRow]
 {
     ledger.changes.map { change in
-        ChatChangeRow(
-            effect: change.effect, target: change.command ?? change.target,
+        let target = change.command ?? change.target
+        return ChatChangeRow(
+            effect: change.effect, target: target,
             state: change.state == .done || change.state == .resolved
                 ? nil : ChatWords.effectState.shown(change.state),
-            paths: paths(loader.state(Calls.runChange, RunChangeParams(effect: change.effect))))
+            paths: paths(
+                loader.state(Calls.runChange, RunChangeParams(effect: change.effect)),
+                target: target))
     }
 }
 
@@ -73,19 +77,29 @@ public enum ChatChangesPage: Sendable, Equatable {
     }
 }
 
-private func paths(_ read: ReadState<RunChangeReturns>) -> ChatChangePaths {
+/// The paths of an action. One path that the action's target already names,
+/// as a file's edit names its file, is not named again.
+private func paths(_ read: ReadState<RunChangeReturns>, target: MarkedText) -> ChatChangePaths {
     switch read {
     case .notAsked, .loading: return .reading
     case .failed(let failure): return .failed(failure)
     case .loaded(let answer):
-        return .shown(answer.paths.map(pathChange), whyNot: answer.whyNot)
+        let named = answer.paths.count != 1 || !samePath(target.text, answer.paths[0].path)
+        return .shown(answer.paths.map { pathChange($0, named: named) }, whyNot: answer.whyNot)
     }
 }
 
-private func pathChange(_ change: PathChange) -> ChatPathChange {
+/// Whether two names are one path, one perhaps from a folder further up:
+/// the ledger names a target from the work folder's parent, the change its
+/// path inside the work folder.
+private func samePath(_ one: String, _ other: String) -> Bool {
+    one == other || one.hasSuffix("/" + other) || other.hasSuffix("/" + one)
+}
+
+private func pathChange(_ change: PathChange, named: Bool) -> ChatPathChange {
     ChatPathChange(
-        path: RecordText(change.path), what: pathWhat(change), before: change.before?.body,
-        after: change.after?.body)
+        path: named ? RecordText(change.path) : nil, what: pathWhat(change),
+        before: change.before?.body, after: change.after?.body)
 }
 
 /// What happened to a path, by what it was and what it became.

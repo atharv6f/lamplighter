@@ -93,7 +93,9 @@ struct ChatView: View {
     @ViewBuilder private var content: some View {
         switch around.map({ chat.stretch(around: $0) }) ?? chat.page {
         case .reading:
-            Color.clear
+            // Words at once, so a read that is slow to answer never leaves a
+            // blank page; it fails with "Try again" once its time runs out.
+            ChatReading()
         case .failed:
             ChatNotRead(retry: { Task { await chat.timeline.readAgain() } })
         case .shown(let state):
@@ -107,6 +109,13 @@ struct ChatView: View {
             page(state)
                 .onChange(of: state.stretch?.found, initial: true) { _, found in
                     if let found { proxy.scrollTo(found, anchor: .center) }
+                }
+                // A question that waits shows from its title, when it is
+                // there as the chat opens and when it comes while it is open.
+                .onChange(of: state.openQuestion, initial: true) { _, question in
+                    if let question, state.stretch == nil {
+                        proxy.scrollTo(question, anchor: .top)
+                    }
                 }
         }
     }
@@ -221,7 +230,16 @@ private struct ChatTitle: View {
 
 /// In place of a chat that could not be read, and the press that reads it
 /// again.
-private struct ChatNotRead: View {
+/// In place of the chat while its first read is on its way.
+struct ChatReading: View {
+    var body: some View {
+        Phrase(ChatWords.reading, .lead)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// In place of the chat when its first read failed, with "Try again".
+struct ChatNotRead: View {
     let retry: () -> Void
 
     var body: some View {

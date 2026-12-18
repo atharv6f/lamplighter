@@ -64,6 +64,8 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
     #expect(state.note == "Waiting its turn")
+    // An ordinary chat, by day, as the canvas draws it.
+    #expect(!state.night)
     guard case .message(let message) = state.rows.last else {
         Issue.record("no waiting message")
         return
@@ -148,6 +150,8 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(paths.map(\.what) == ["Changed"])
+    // The file is the action's own target, so it is not named twice.
+    #expect(paths.first?.path == .some(nil))
     #expect(paths.first?.before != nil)
 }
 
@@ -244,4 +248,20 @@ private struct FixtureNotAChat: Error {}
             "message:itm_made_up_o1", "reply:itm_made_up_o3", "run:run_made_up_0",
         ])
     #expect(state.stretch?.found == "message:itm_made_up_o1")
+    // Its runs were checked, as every run is, so their lines say how.
+    let verdicts = state.rows.compactMap { row -> String? in
+        if case .runLine(let line) = row { return line.verdict.text }
+        return nil
+    }
+    #expect(verdicts == ["Done, not verified", "Done, not verified"])
+}
+
+@MainActor @Test func aChatOpensAtTheTitleOfAQuestionThatWaits() throws {
+    let asking = try chat("ChatAsk")
+    let question = asking.rows.first { row in
+        if case .question = row { true } else { false }
+    }
+    #expect(question != nil)
+    #expect(asking.openQuestion == question?.id)
+    #expect(try chat("Chat").openQuestion == nil)
 }
