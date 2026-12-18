@@ -52,6 +52,11 @@ extension View {
         textStyle(.ui(.size14Half, line: .line23))
             .foregroundStyle(Palette.ink)
             .scrollContentBackground(.hidden)
+            // A scroll bar that always shows takes its width from the text,
+            // so the same words wrapped a word earlier on a Mac set to show
+            // scroll bars always than on one that shows them only while
+            // scrolling. With none, the text has the same width on every Mac.
+            .scrollIndicators(.never)
             .frame(minHeight: CGFloat(lines) * LineHeight.line23.rawValue)
             .padding(.vertical, 10)
             .padding(.horizontal, 14)
