@@ -11,9 +11,9 @@ extension Binding where Value == String? {
     /// the rename again.
     var typedName: Binding<String> {
         Binding<String>(
-            get: { wrappedValue ?? "" },
+            get: { wrappedValue! },
             set: { typed in
-                if wrappedValue != nil { wrappedValue = typed }
+                wrappedValue = typed
             }
         )
     }
