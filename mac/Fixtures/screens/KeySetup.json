@@ -17,8 +17,14 @@
       "watch",
       "sessions",
       "notices",
+      "models",
       "settings",
+      "rules",
+      "usage",
+      "privacy",
       "protections",
+      "secrets",
+      "phone",
       "signed_confirmation"
     ],
     "limits": {
