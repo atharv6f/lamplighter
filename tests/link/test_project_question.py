@@ -1,13 +1,23 @@
-"""The fold's cases for a question: how it is asked, from its call, and how it ends."""
+"""The fold's cases for a question: its asking, an answer that waits, its end."""
 
 from dataclasses import replace
 
 import pytest
 
-from lamplighter.core.event_types import APPROVAL_EXPIRED, APPROVAL_SUPERSEDED
+from lamplighter.core.event_types import (
+    ANSWER_SAVED,
+    APPROVAL_EXPIRED,
+    APPROVAL_SUPERSEDED,
+)
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
-from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, Event, ToolCallPart
-from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports import (
+    ANSWER_NOT_TAKEN,
+    APPROVAL_ANSWERED,
+    RUN_END,
+    Event,
+    ToolCallPart,
+)
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
     ItemChange,
     JobName,
@@ -16,6 +26,7 @@ from lamplighter.ports.owner_records import (
     RunChange,
     Session,
     SessionChange,
+    StepItem,
     WaitingAnswer,
 )
 from tests.link.made_events import SESSION, Log, at
@@ -108,8 +119,11 @@ def test_a_question_makes_its_run_ask_and_names_it_in_the_session() -> None:
     question, run, session = _question(folded), _run(folded), _session(folded)
     assert folded.fold.question == question
     assert (run.state, session.question) == ("asking", "q1")
+    step = folded.changes[1]
+    assert isinstance(step, ItemChange) and isinstance(step.item, StepItem)
     assert folded.changes == (
         ItemChange(session=SESSION, item=question),
+        step,
         RunChange(run=run),
         SessionChange(session=session),
     )
@@ -368,3 +382,109 @@ def test_a_jobs_or_helpers_question_names_its_job_or_parent() -> None:
     question = _question(fold(state, log.question(reply.seq)))
     assert (question.job, question.parent) == (job, "p" * 64)
     assert _run(Folded(state, (), True)).job == job
+
+
+# An answer saved from the app: it waits, and how the wait ends.
+
+PRESS = "press-event-1"
+
+
+def _saved(log: Log, **more: JsonValue) -> Event:
+    payload: JsonObject = {
+        "session": SESSION,
+        "approval_id": "q1",
+        "answer": "yes",
+        "channel": "mac",
+        "press": PRESS,
+    }
+    return log.side(ANSWER_SAVED, {**payload, **more})
+
+
+def _waiting(log: Log) -> Folded:
+    return fold(_asked(log).fold, _saved(log))
+
+
+def _open(folded: Folded) -> Question:
+    assert folded.fold.question is not None
+    return folded.fold.question
+
+
+def test_a_saved_answer_waits_on_the_open_question() -> None:
+    log = Log()
+    folded = _waiting(log)
+    question = _open(folded)
+    assert question.answer_waiting == WaitingAnswer(answer="yes", at=at(6))
+    assert question.ending is None
+    assert folded.fold.waiting_press == PRESS
+    assert folded.changes == (ItemChange(session=SESSION, item=question),)
+
+
+def test_an_answer_saved_for_a_question_that_is_not_open_changes_nothing() -> None:
+    log = Log()
+    asked = _asked(log)
+    folded = fold(asked.fold, _saved(log, approval_id="q9"))
+    assert (folded.placed, folded.changes) == (True, ())
+    assert folded.fold == asked.fold
+
+
+@pytest.mark.parametrize(
+    "more",
+    [{"answer": "maybe"}, {"press": None}, {"session": "o" * 64}],
+)
+def test_an_answer_saved_that_does_not_fit_is_not_placed(
+    more: dict[str, JsonValue],
+) -> None:
+    log = Log()
+    asked = _asked(log)
+    assert not fold(asked.fold, _saved(log, **more)).placed
+
+
+def test_the_answer_taken_ends_the_question_and_the_wait() -> None:
+    log = Log()
+    waiting = _waiting(log)
+    payload: JsonObject = {
+        "approval_id": "q1",
+        "answer": "yes",
+        "answered_by": "you",
+        "channel": "mac",
+        "unexpected": False,
+        "proof": None,
+    }
+    ended = fold(waiting.fold, log.in_run(APPROVAL_ANSWERED, payload))
+    question = _question(ended)
+    assert (question.ending, question.answer_waiting) == ("yes", None)
+    assert ended.fold.waiting_press is None
+
+
+def test_a_question_that_ran_out_first_ends_and_its_wait_with_it() -> None:
+    log = Log()
+    ended = fold(
+        _waiting(log).fold, log.in_run(APPROVAL_EXPIRED, {"approval_id": "q1"})
+    )
+    assert _question(ended).answer_waiting is None
+    assert ended.fold.waiting_press is None
+
+
+def _not_taken(log: Log, event_id: str) -> Event:
+    payload: JsonObject = {"approval_id": "q1", "reason": "no_proof"}
+    event = log.in_run(ANSWER_NOT_TAKEN, payload)
+    return replace(event, event_id=event_id)
+
+
+def test_the_press_used_up_unanswered_clears_the_wait_and_the_question_stays_open() -> (
+    None
+):
+    log = Log()
+    cleared = fold(_waiting(log).fold, _not_taken(log, PRESS))
+    question = _open(cleared)
+    assert (question.ending, question.answer_waiting) == (None, None)
+    assert cleared.fold.waiting_press is None
+    assert cleared.changes == (ItemChange(session=SESSION, item=question),)
+
+
+def test_another_message_used_up_leaves_the_wait() -> None:
+    log = Log()
+    waiting = _waiting(log)
+    folded = fold(waiting.fold, _not_taken(log, "another-press"))
+    assert folded.changes == ()
+    assert _open(folded).answer_waiting == WaitingAnswer(answer="yes", at=at(6))

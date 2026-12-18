@@ -12,6 +12,7 @@ from lamplighter.ports.act_store import (
     NoEventWithId,
     NoMessageWaiting,
     OutboxRowOpen,
+    RunOpen,
     SavedAct,
     SentMark,
     ServiceEvents,
@@ -207,6 +208,7 @@ from lamplighter.ports.job_ledger import (
     OccurrenceMode,
     OccurrenceRow,
     OccurrenceState,
+    RowsQuery,
     check_move,
     check_tick_rows,
 )
@@ -234,6 +236,8 @@ from lamplighter.ports.json_text import (
     saved_size,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.key_anchor import Anchor, AnchoredKeys, key_id_of
+from lamplighter.ports.key_file import EnrolledKey, KeyFile
 from lamplighter.ports.ledger_check import (
     AUDIT_FOLDER,
     LEAST_RIGHT_CASES,
@@ -303,7 +307,7 @@ from lamplighter.ports.outbound import (
     Outbound,
     Stamp,
 )
-from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState
+from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState, SentRow
 from lamplighter.ports.outbox_check import (
     check_enqueue,
     check_give_up,
@@ -536,6 +540,7 @@ __all__ = [
     "LogUnchanged",
     "NoMessageWaiting",
     "OutboxRowOpen",
+    "RunOpen",
     "SavedAct",
     "SentMark",
     "ServiceEvents",
@@ -717,6 +722,7 @@ __all__ = [
     "JobsFile",
     "OccurrenceMode",
     "JobSkip",
+    "RowsQuery",
     "OccurrenceRow",
     "OccurrenceState",
     "ScheduledJob",
@@ -820,6 +826,7 @@ __all__ = [
     "check_give_up",
     "Outbox",
     "OutboxRow",
+    "SentRow",
     "OutboxState",
     "out_id_for",
     "output_id",
@@ -863,6 +870,11 @@ __all__ = [
     "Executor",
     "Profile",
     "ProofCheck",
+    "Anchor",
+    "AnchoredKeys",
+    "key_id_of",
+    "EnrolledKey",
+    "KeyFile",
     "EffectState",
     "ErrorEvent",
     "Event",

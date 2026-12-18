@@ -103,6 +103,22 @@ public struct BuiltWith: Sendable, Equatable {
         [weak self] outId, source in
         self?.receipts(for: source)?.seen(outId)
     }
+    /// The set-up's presses, kept for the whole run of the app, since what
+    /// the set-up did is held only for the run.
+    public private(set) lazy var setUp = SetUpFlow(
+        steps: steps, acts: acts, loader: main.loader, navigation: navigation,
+        notSetUp: { [watcher] in
+            if case .notSetUp = watcher.state { return true }
+            return false
+        },
+        thisMacsZone: { [ports] in ports.clock.zone() },
+        setUpDone: { [watcher] in watcher.setUpDone() })
+    /// The main source's keep-here switch, one for the run, so the panel
+    /// and the pages share its act and its card.
+    public private(set) lazy var keepHere = KeepHereSwitch(acts: acts, loader: main.loader)
+    /// The main source's key set-up, one for the run, so leaving the page
+    /// part way never loses the key being set up.
+    public private(set) lazy var keySetUp = KeySetUp(acts: acts, loader: main.loader)
     /// The main source's notifications. A click brings the window forward
     /// at the place it points to.
     public private(set) lazy var alerting = Alerting(

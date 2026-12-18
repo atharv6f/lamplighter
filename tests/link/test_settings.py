@@ -199,9 +199,10 @@ def test_the_settings_collection_s_mark_is_the_one_settings_get_gives(
     bench: Make,
 ) -> None:
     made = bench()
-    context = dataclasses.replace(made.context, marks=MARKS)
     # A collection whose capability registered no mark is left out.
-    found = asyncio.run(marks_of(context, ["settings", "jobs"]))
+    unmarked = {name: mark for name, mark in MARKS.items() if name != "experiments"}
+    context = dataclasses.replace(made.context, marks=unmarked)
+    found = asyncio.run(marks_of(context, ["settings", "experiments"]))
     assert found == {"settings": made.get().rev}
 
 

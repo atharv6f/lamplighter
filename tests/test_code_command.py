@@ -1,190 +1,48 @@
 """The code command: a coding chat on a new session, through the running service.
 
-The link's tests play the chat with a plain connection, as the socket's
-own tests do. The command's tests run the whole service in the test's
-loop, with coding on, and type at a terminal held in memory.
+The command's tests play its calls against a scripted link, or run the
+whole service in the test's loop, with coding on, and type at a terminal
+held in memory.
 """
 
 import asyncio
 import io
+from functools import partial
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import CountingIds, TerminalChannel
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import main as main_module
 from lamplighter.app.chat import PRIVATE_LINE
 from lamplighter.app.code_commands import (
     NO_SERVICE,
-    NOT_TAKEN,
     CodeParts,
     start_coding,
 )
+from lamplighter.app.link_chat import ChatTalk, chat_over_link
 from lamplighter.app.main import main
-from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.service import run_service
-from lamplighter.app.socket_client import attach
-from lamplighter.app.terminal_link import OTHER_VERSION
-from lamplighter.core import NO_CODE_SETTINGS
+from lamplighter.core import MAC_CHANNEL, NO_CODE_SETTINGS
 from lamplighter.ports import (
-    JsonValue,
     WorkspaceAsk,
     WorkspaceRequest,
     from_stored,
+    session_id_for,
     session_workspace_id,
 )
+from lamplighter.ports.owner_link import refusal
 from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed_in_copy
-from tests.service_kit import ended, served, stop_politely, until
+from tests.service_kit import ended, served, stop_politely, until, wired_to_watch
 from tests.terminal_kit import Keyboard, Screen
-from tests.test_chat_attach import Played, with_server
 from tests.test_coding_parts import coding_on, runs_started
-from tests.test_socket_terminal import Served, connect, scene
+from tests.test_link_chat import ScriptedLink, params_of, with_link
 from tests.test_store_commands import settings_for
 
-FRAME_BYTES = 1 << 22
 WAIT_S = 5.0
-type Frame = dict[str, JsonValue]
-
-
-def code_ask(**changed: JsonValue) -> Frame:
-    """Give a `code` frame for the made-up repository, with `changed` in it."""
-    frame: Frame = {
-        "v": 1,
-        "type": "code",
-        "repo": "shop",
-        "base": "main",
-        "private": False,
-    }
-    frame.update(changed)
-    return frame
-
-
-def request(private: bool) -> WorkspaceRequest:
-    """The request a `code` frame for the made-up repository asks for."""
-    return WorkspaceRequest(
-        repo="shop",
-        base="main",
-        head=None,
-        mode="code",
-        pull=None,
-        private=private,
-        head_is_own=True,
-        job=None,
-    )
-
-
-def test_a_code_ask_attaches_a_new_session_whose_first_line_asks_for_the_copy(
-    short_tmp: Path,
-) -> None:
-    served_link = Served(short_tmp)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(code_ask())
-        answer = await chat.read()
-        assert answer is not None and answer["type"] == "attached"
-        assert answer["lines"] == []
-        session = answer["session"]
-        assert isinstance(session, str)
-        assert await chat.read() == {"type": "prompt"}
-        # A stop before the first line starts no run, so it asks for nothing.
-        await chat.write({"type": "stop"})
-        await chat.read()
-        for native_id, text in (("line-1", "Add a discount."), ("line-2", "Go on.")):
-            await chat.write({"type": "line", "id": native_id, "text": text})
-            assert await chat.read() == {"type": "ack", "id": native_id}
-        stop, first, second = await served_link.pending()
-        assert stop.command == "stop" and stop.workspace is None
-        assert first.conversation == session
-        assert first.workspace == WorkspaceAsk(
-            session_workspace_id(session), request(private=False)
-        )
-        assert (first.kind, first.text, first.private) == (
-            "message",
-            "Add a discount.",
-            False,
-        )
-        assert second.workspace is None
-
-    scene(served_link, play())
-
-
-def test_a_private_code_ask_makes_a_private_session_and_a_private_copy(
-    short_tmp: Path,
-) -> None:
-    served_link = Served(short_tmp)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(code_ask(private=True))
-        answer = await chat.read()
-        assert answer is not None and answer["lines"] == [PRIVATE_LINE]
-        await chat.read()
-        await chat.write({"type": "line", "id": "line-1", "text": "Add a discount."})
-        await chat.read()
-        (first,) = await served_link.pending()
-        assert first.private
-        assert first.workspace is not None
-        assert first.workspace.request == request(private=True)
-
-    scene(served_link, play())
-
-
-@pytest.mark.parametrize(
-    "ask",
-    [
-        code_ask(repo=None),
-        code_ask(repo=7),
-        code_ask(base=1),
-        code_ask(private="yes"),
-        code_ask(made_up=1),
-        {key: value for key, value in code_ask().items() if key != "base"},
-    ],
-)
-def test_a_code_ask_that_does_not_read_is_closed_with_no_answer(
-    short_tmp: Path, ask: Frame
-) -> None:
-    served_link = Served(short_tmp)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(ask)
-        assert await chat.read() is None
-
-    scene(served_link, play())
-
-
-@pytest.mark.parametrize(
-    "ask",
-    [
-        code_ask(v=2),
-        # Another version's ask may carry other fields.
-        {"v": 2, "type": "code", "workspace": "made-up"},
-    ],
-)
-def test_a_code_ask_of_another_version_is_refused(short_tmp: Path, ask: Frame) -> None:
-    served_link = Served(short_tmp)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(ask)
-        assert await chat.read() == {"type": "refused", "text": OTHER_VERSION}
-
-    scene(served_link, play())
-
-
-def test_in_safe_mode_a_code_ask_is_refused(short_tmp: Path) -> None:
-    served_link = Served(short_tmp, refusing=SAFE_NOTICE)
-
-    async def play() -> None:
-        chat = await connect(served_link)
-        await chat.write(code_ask())
-        assert await chat.read() == {"type": "refused", "text": SAFE_NOTICE}
-
-    scene(served_link, play())
 
 
 def parts_on(
@@ -196,7 +54,7 @@ def parts_on(
     def terminal(session_id: str) -> TerminalChannel:
         return TerminalChannel(session_id, clock, ids, keyboard.reader, screen)
 
-    return CodeParts(path, terminal, screen, errors, FRAME_BYTES, lambda question: None)
+    return CodeParts(path, terminal, screen, errors, lambda question: None, ids)
 
 
 def test_with_no_service_the_code_command_is_refused(short_tmp: Path) -> None:
@@ -213,53 +71,56 @@ def test_with_no_service_the_code_command_is_refused(short_tmp: Path) -> None:
 def test_the_command_asks_for_its_base_and_a_private_session(
     short_tmp: Path,
 ) -> None:
-    served_link = Served(short_tmp)
+    link = ScriptedLink()
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
-    parts = parts_on(served_link.path, keyboard, screen, errs)
 
-    async def play() -> None:
+    async def scene(path: Path) -> None:
+        parts = parts_on(path, keyboard, screen, errs)
         coding = asyncio.ensure_future(start_coding("shop", "main", True, parts))
         await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
         keyboard.type(b"Add a discount.\n")
+        await until(lambda: link.calls() == ["code.start"], "start")
         keyboard.close()
         assert await asyncio.wait_for(coding, WAIT_S) == 0
 
     try:
-        scene(served_link, play())
+        with_link(short_tmp, link, scene)
     finally:
         keyboard.done()
-    session = screen.getvalue().splitlines()[0].removeprefix("Session ")
-    assert screen.getvalue() == f"Session {session}\n{PRIVATE_LINE}\n> "
-
-    async def rows() -> None:
-        (first,) = await served_link.pending()
-        assert first.private
-        assert first.workspace == WorkspaceAsk(
-            session_workspace_id(session), request(private=True)
-        )
-
-    asyncio.run(rows())
+    (start,) = params_of(link, "code.start")
+    session = session_id_for(MAC_CHANNEL, str(start["request_id"]))
+    assert {key: start[key] for key in ("repo", "base", "private", "text")} == {
+        "repo": "shop",
+        "base": "main",
+        "private": True,
+        "text": "Add a discount.",
+    }
+    assert screen.getvalue() == f"{PRIVATE_LINE}\n> Session {session}\n"
 
 
-def test_a_service_that_closes_with_no_answer_is_said_to_need_an_update(
+def test_a_start_the_service_refuses_is_said_and_the_next_line_tries_again(
     short_tmp: Path,
 ) -> None:
-    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        # As a service of an older version does with a first frame it does
-        # not know.
-        assert await played.read(reader) is not None
-
+    unknown = refusal("no_such_repo", "No repository named shop is set up.")
+    link = ScriptedLink(answers={"code.start": unknown})
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
-    played = Played(short_tmp / SOCKET_FILE, answer)
-    parts = parts_on(played.path, keyboard, screen, errs)
+
+    async def scene(path: Path) -> None:
+        parts = parts_on(path, keyboard, screen, errs)
+        coding = asyncio.ensure_future(start_coding("shop", None, False, parts))
+        keyboard.type(b"Add a discount.\n")
+        await until(lambda: screen.getvalue().endswith("set up.]\n> "), "refuse")
+        keyboard.type(b"Add it again.\n")
+        await until(lambda: len(link.calls()) == 2, "try again")
+        keyboard.close()
+        assert await asyncio.wait_for(coding, WAIT_S) == 0
+
     try:
-        coding = start_coding("shop", None, False, parts)
-        assert asyncio.run(with_server(played, coding)) == 1
+        with_link(short_tmp, link, scene)
     finally:
         keyboard.done()
-    assert played.frames == [code_ask(base=None)]
-    assert errs.getvalue() == f"{NOT_TAKEN}\n"
-    assert screen.getvalue() == ""
+    assert link.calls() == ["code.start", "code.start"]
+    assert "Session " not in screen.getvalue()
 
 
 def test_main_hands_the_repository_base_and_privacy_to_the_command(
@@ -295,7 +156,9 @@ def test_main_refuses_the_code_command_with_no_service(
 def test_the_code_command_works_in_a_copy_through_the_running_service(
     short_tmp: Path, tmp_path: Path
 ) -> None:
-    made = coding_on(served(short_tmp, paired=False), tmp_path / "copies").served
+    made = coding_on(
+        wired_to_watch(served(short_tmp, paired=False)), tmp_path / "copies"
+    ).served
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(made.folder / SOCKET_FILE, keyboard, screen, errs)
 
@@ -317,10 +180,10 @@ def test_the_code_command_works_in_a_copy_through_the_running_service(
         assert asyncio.run(play()) == 0
     finally:
         keyboard.done()
-    session = screen.getvalue().splitlines()[0].removeprefix("Session ")
+    session = screen.getvalue().splitlines()[0].removeprefix("> Session ")
     copy = session_workspace_id(session)
     assert screen.getvalue() == (
-        f"Session {session}\n> [model call 1]\n{passed_in_copy('Answer 1.', copy)}\n> "
+        f"> Session {session}\n[model call 1]\n{passed_in_copy('Answer 1.', copy)}\n> "
     )
     assert errs.getvalue() == ""
     (started,) = runs_started(made.folder)
@@ -336,7 +199,7 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     made = coding_on(
-        served(short_tmp, paired=False, held=True), tmp_path / "copies"
+        wired_to_watch(served(short_tmp, paired=False, held=True)), tmp_path / "copies"
     ).served
     keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
     parts = parts_on(made.folder / SOCKET_FILE, keyboard, screen, errs)
@@ -359,10 +222,18 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
         keyboard.close()
         assert await asyncio.wait_for(coding, WAIT_S) == 0
         await until(lambda: made.model.begun == 1, "call the model")
-        session = screen.getvalue().splitlines()[0].removeprefix("Session ")
+        session = screen.getvalue().splitlines()[0].removeprefix("> Session ")
         chatting = asyncio.ensure_future(
-            attach(
-                parts.socket, session, False, terminal, later, later_errs, FRAME_BYTES
+            chat_over_link(
+                parts.socket,
+                session,
+                False,
+                ChatTalk(
+                    partial(terminal, session),
+                    later,
+                    later_errs,
+                    CountingIds("c").new_id,
+                ),
             )
         )
         await until(lambda: made_for == [session], "attach")
@@ -382,7 +253,7 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
     finally:
         keyboard.done()
         again.done()
-    session = screen.getvalue().splitlines()[0].removeprefix("Session ")
+    session = screen.getvalue().splitlines()[0].removeprefix("> Session ")
     copy = session_workspace_id(session)
     assert later.getvalue() == f"{passed_in_copy('Answer 1.', copy)}\n> "
 

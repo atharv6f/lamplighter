@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.folding import built_fold
-from lamplighter.core import saves_no_mode
+from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.core import job_mode, saves_no_mode
 from lamplighter.core.link import (
     SessionFold,
     is_waiting,
@@ -13,7 +14,7 @@ from lamplighter.core.link import (
     session_mode,
     waiting_session,
 )
-from lamplighter.ports import Failure, InboxEntry
+from lamplighter.ports import JOBS_CHANNEL, Failure, InboxEntry
 from lamplighter.ports import owner_records as records
 
 
@@ -66,6 +67,9 @@ async def starting_mode_shown(
     inbound = entry.inbound
     if saves_no_mode(inbound):
         return "auto"
+    if inbound.channel == JOBS_CHANNEL:
+        ledger = context.own.get(JobsParts).ledger
+        return await job_mode(ledger, inbound.conversation)
     if inbound.sub_run is None:
         return context.default_mode()
     parts = context.feed.parts

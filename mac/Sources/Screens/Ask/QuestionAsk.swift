@@ -44,7 +44,7 @@ import SwiftUI
             return found
         }
         let bodies = cardBodies(
-            for: question, client: source.client, plugged: bodyLines, lines: lines)
+            for: question, source: source, plugged: bodyLines, lines: lines)
         let parts = bodies.mapValues(\.part)
         let card =
             if let runner {

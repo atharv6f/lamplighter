@@ -7,6 +7,7 @@ from typing import Literal
 from lamplighter.app.rollout_notices import (
     promoted_by_wait_notice,
     ready_notice,
+    rollout_told,
     wait_notice,
     withdrawn_notice,
 )
@@ -62,9 +63,11 @@ async def share_step(
     runs once the stage has run out of days. Straight after it, a report
     within limits with no wait tells you the candidate is ready. Once it
     is written, at this tick or a later one: a report not within limits
-    withdraws the candidate, and one with the wait sends the wait's notice
-    until Telegram takes it, then promotes the candidate once the wait has
-    run out. `rollout` is the one in share, from `rows`, and `streak` the
+    withdraws the candidate, and one with the wait tells the wait's notice,
+    starts the wait once you were first shown it, then promotes the
+    candidate once the wait has run out. The wait runs only while the
+    settings switch it on.
+    `rollout` is the one in share, from `rows`, and `streak` the
     promotions in a row the rows count.
     """
     if rollout.share_report is not None:
@@ -79,7 +82,8 @@ async def share_step(
         status = share_verdict(settled, rule)
     if status is None:
         return None
-    body = _report_body(rollout, status, rule, _waits(rows, rollout, streak, rule))
+    waits = parts.waits() and _waits(rows, rollout, streak, rule)
+    body = _report_body(rollout, status, rule, waits)
     report = await append_report(parts, body)
     if report is None or isinstance(report, Failure):
         return report
@@ -148,8 +152,10 @@ async def _after_report(
     # Told once, just after the report: a kill before the notice loses it,
     # as it loses any move's.
     if report.body.why is None and not report.body.wait:
-        await parts.tell(ready_notice(rollout.candidate, parts.instance))
-        return None
+        text = ready_notice(rollout.candidate, parts.instance)
+        return await parts.tell.tell(
+            rollout_told(rollout.candidate, "ready", text, needs_you=True)
+        )
     return await _report_written(parts, rollout, report, rule)
 
 
@@ -162,24 +168,32 @@ async def _report_written(
     body = report.body
     if body.why is not None:
         return await _withdraw(parts, rollout, body.why, "share_report", rule)
-    if not body.wait:
+    if not body.wait or not parts.waits():
+        # A wait switched off since the report stops: nothing goes in use
+        # without your yes.
         return None
     if rollout.notice is None:
-        return await _tell_the_wait(parts, rollout, report, rule)
+        return await _start_the_wait(parts, rollout, report, rule)
     return await _promote_by_wait(parts, rollout, report, rollout.notice)
 
 
-async def _tell_the_wait(
+async def _start_the_wait(
     parts: RolloutParts, rollout: Rollout, report: ReportRow, rule: RolloutRule
 ) -> Failure | None:
-    # The wait starts only from a notice Telegram took, so a send that
-    # fails, or a kill before the row, sends it again at the next tick:
-    # you may get it twice, and never a promotion you were not told of.
-    promote_after = _wait_ends(parts.clock.now(), rule)
-    promote_at = promote_after.astimezone(parts.zone())
-    notice = wait_notice(rollout.candidate, promote_at, parts.instance)
-    if await parts.tell(notice) is not None:
-        return None
+    # The wait starts only from the time you were first shown its notice,
+    # so it is never shorter than the rule's hours from what you saw, and
+    # never starts with nobody told. Until then the notice is told at each
+    # tick: its episode saves it once, and a kill before it was saved
+    # tells it at the next. A kill before the row finds the same receipt
+    # at the next tick.
+    text = wait_notice(rollout.candidate, rule.promotion_wait_hours, parts.instance)
+    told = rollout_told(rollout.candidate, "wait", text, needs_you=True)
+    shown = await parts.first_shown(told)
+    if isinstance(shown, Failure):
+        return shown
+    if shown is None:
+        return await parts.tell.tell(told)
+    promote_after = _wait_ends(datetime.fromisoformat(shown), rule)
     body = NoticeBody(
         candidate=rollout.candidate,
         report=report.row_id,
@@ -188,11 +202,10 @@ async def _tell_the_wait(
     return await append_notice(parts, body)
 
 
-def _wait_ends(now: datetime, rule: RolloutRule) -> datetime:
-    # Rounded up to the minute, so the time the notice names is the row's
-    # own, and the wait is never shorter than the rule's hours from the
-    # send.
-    ends = now + timedelta(hours=rule.promotion_wait_hours)
+def _wait_ends(shown: datetime, rule: RolloutRule) -> datetime:
+    # Rounded up to the minute, so the end `improvement.get` gives is a
+    # whole minute, and the wait is never shorter than the rule's hours.
+    ends = shown + timedelta(hours=rule.promotion_wait_hours)
     whole = ends.replace(second=0, microsecond=0)
     return whole if whole == ends else whole + timedelta(minutes=1)
 
@@ -210,9 +223,9 @@ async def _promote_by_wait(
         approved_by=Approval(kind="wait", rule=None),
         report=report.row_id,
     )
-    return await append_move(
-        parts, promoted, promoted_by_wait_notice(rollout.candidate)
-    )
+    text = promoted_by_wait_notice(rollout.candidate)
+    told = rollout_told(rollout.candidate, "promoted", text, needs_you=False)
+    return await append_move(parts, promoted, told)
 
 
 async def _withdraw(
@@ -230,5 +243,6 @@ async def _withdraw(
         approved_by=Approval(kind="rule", rule=by_rule),
         why=why,
     )
-    notice = withdrawn_notice(rollout.candidate, why, "share", rule)
+    text = withdrawn_notice(rollout.candidate, why, "share", rule)
+    notice = rollout_told(rollout.candidate, "withdrawn", text, needs_you=False)
     return await append_move(parts, withdrawn, notice)

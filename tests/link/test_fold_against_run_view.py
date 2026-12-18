@@ -2,8 +2,9 @@
 
 Each scenario of the service's crash table is played once with no kill.
 Every session it leaves is folded event by event, its side log with it,
-and after each event the fold's open run and open question are the ones
-`core/run_view.py` reads from the same events. No event is left unplaced.
+and after each event the fold's open run, open question and open steps are
+the ones `core/run_view.py` reads from the same events. No event is left
+unplaced.
 """
 
 import heapq
@@ -14,7 +15,11 @@ import pytest
 from lamplighter.core.link import Outside, SessionFold, fold, new_fold
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import Event, side_log_id
-from tests.service_table.scenarios import SCENARIOS, ServiceScenario
+from tests.service_table.scenarios import (
+    PROMOTED_IN_THE_APP,
+    SCENARIOS,
+    ServiceScenario,
+)
 from tests.service_table.world import played, remove
 
 
@@ -63,11 +68,42 @@ def _disagreements(session: str, events: Sequence[Event]) -> list[str]:
                 f"after {event.type} at seq {event.seq}: the fold has"
                 f" {(open_run, question)}, the view {seen}"
             )
+        steps, calls = _open_steps(state), _begun_calls(view)
+        if steps != calls:
+            wrong.append(
+                f"after {event.type} at seq {event.seq}: the fold's open steps are"
+                f" {steps}, the view's begun calls {calls}"
+            )
     return wrong
 
 
-# Long work saves no session, so it has nothing to fold.
-_WITH_SESSIONS = [s for s in SCENARIOS if not s.asks_long_work]
+def _open_steps(state: SessionFold) -> list[str]:
+    # The tools of the steps with no result yet, by their place in the reply.
+    open_run = state.run is not None and state.run.state != "ended"
+    return [
+        step.tool
+        for _, step in sorted(state.steps.items())
+        if open_run and step.ended_at is None
+    ]
+
+
+def _begun_calls(view: RunView) -> list[str]:
+    # A call the view holds open that a question or an intent was saved
+    # for. A call with neither has no step yet.
+    return [
+        call.call.name
+        for call in view.open_calls
+        if call.intents or call.request is not None
+    ]
+
+
+# Long work, a rule put from the app and a promotion in the app save no
+# session, so they have nothing to fold.
+_WITH_SESSIONS = [
+    s
+    for s in SCENARIOS
+    if not s.asks_long_work and not s.puts_rule and s is not PROMOTED_IN_THE_APP
+]
 
 
 @pytest.mark.parametrize(

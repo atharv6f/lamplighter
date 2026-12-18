@@ -17,7 +17,6 @@ from tests.sim.loop import (
     OtherFileInSimulation,
     ProcessInSimulation,
     Spin,
-    ThreadInSimulation,
     VirtualLoop,
 )
 
@@ -102,11 +101,27 @@ def test_a_real_file_is_refused() -> None:
         asyncio.run(scene(), loop_factory=lambda: VirtualLoop(LoopTime()))
 
 
-def test_a_thread_is_refused() -> None:
-    async def scene() -> None:
-        await asyncio.to_thread(print)
+def test_a_thread_s_work_runs_in_place_with_no_time_passing() -> None:
+    async def scene() -> tuple[float, int, float]:
+        loop = asyncio.get_running_loop()
+        before = loop.time()
+        result = await asyncio.to_thread(lambda: 6 * 7)
+        return before, result, loop.time()
 
-    with pytest.raises(ThreadInSimulation):
+    before, result, after = asyncio.run(
+        scene(), loop_factory=lambda: VirtualLoop(LoopTime())
+    )
+    assert (result, after) == (42, before)
+
+
+def test_a_thread_s_error_is_raised_where_it_is_awaited() -> None:
+    def broken() -> None:
+        raise ValueError("a made-up error")
+
+    async def scene() -> None:
+        await asyncio.to_thread(broken)
+
+    with pytest.raises(ValueError, match="a made-up error"):
         asyncio.run(scene(), loop_factory=lambda: VirtualLoop(LoopTime()))
 
 
@@ -138,10 +153,10 @@ def test_a_refusal_caught_by_the_code_still_ends_the_loop() -> None:
     # The service catches every error in places, to log it and go on.
     async def scene() -> None:
         with contextlib.suppress(Exception):
-            await asyncio.to_thread(print)
+            await asyncio.create_subprocess_exec("true")
         await asyncio.sleep(30)
 
-    with pytest.raises(ThreadInSimulation):
+    with pytest.raises(ProcessInSimulation):
         asyncio.run(scene(), loop_factory=lambda: VirtualLoop(LoopTime()))
 
 

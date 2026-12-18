@@ -19,6 +19,7 @@ from lamplighter.adapters import SystemClock
 from lamplighter.app.service_log import LOG_FILE, log_folder
 from lamplighter.ports import JsonObject
 from scripts.trial.clocks import read_clocks
+from scripts.trial.link_client import Line
 from scripts.trial.macos import idle_seconds, wifi_power
 from scripts.trial.pmset_log import PowerLine, Slept
 from scripts.trial.report import Report
@@ -36,7 +37,6 @@ from scripts.trial.sessions.attended import (
     WifiDropped,
 )
 from scripts.trial.sessions.kills_on_mac import OnMac, connect_to, is_quiet, put_jobs
-from scripts.trial.socket_client import Line
 from tests.store_reading import read_saved
 
 # How far apart two clocks may be and still count as moving together.

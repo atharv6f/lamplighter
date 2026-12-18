@@ -97,3 +97,47 @@ private func marked(_ words: String, _ unseen: [Unseen]) -> MarkedText {
     #expect(pieces(ofPlain: "Trip to Lisbon, 😀 é") == [.shown("Trip to Lisbon, 😀 é")])
     #expect(pieces(ofPlain: "") == [])
 }
+
+/// The text marked as the service marks it: each white space character but
+/// the plain space a range of its own, named by its code point.
+private func markedAsTheServiceDoes(_ words: String) -> MarkedText {
+    var unseen: [Unseen] = []
+    for (place, scalar) in words.unicodeScalars.enumerated()
+    where scalar.properties.isWhitespace && scalar != " " {
+        let digits = String(scalar.value, radix: 16, uppercase: true)
+        let name = "U+" + String(repeating: "0", count: max(0, 4 - digits.count)) + digits
+        unseen.append(Unseen(start: place, end: place + 1, name: name))
+    }
+    return marked(words, unseen)
+}
+
+@Test func aMarkedLineEndIsALineBreakNotAName() {
+    let text = markedAsTheServiceDoes("Made-up output:\nhello\n\nmade-up end")
+    #expect(pieces(of: text) == [.shown("Made-up output:\nhello\n\nmade-up end")])
+    #expect(
+        linesOfPieces(of: text) == [
+            [.shown("Made-up output:")], [.shown("hello")], [], [.shown("made-up end")],
+        ])
+    #expect(unseenCount(in: text) == 0)
+}
+
+@Test func aCarriageReturnBeforeALineFeedIsDroppedAndAnyOtherIsSpelledOut() {
+    let text = markedAsTheServiceDoes("one\r\ntwo\rthree\tfour")
+    #expect(
+        pieces(of: text) == [
+            .shown("one\ntwo"), .unseen("U+000D"), .shown("three"), .unseen("U+0009"),
+            .shown("four"),
+        ])
+    #expect(unseenCount(in: text) == 2)
+}
+
+@Test func aRangeThatHoldsALineEndIsSplitAroundIt() {
+    let text = marked(
+        "a\u{200B}\n\u{200C}b", [Unseen(start: 1, end: 4, name: "THREE MARKS")])
+    #expect(
+        pieces(of: text) == [
+            .shown("a"), .unseen("THREE MARKS"), .shown("\n"), .unseen("THREE MARKS"),
+            .shown("b"),
+        ])
+    #expect(unseenCount(in: text) == 2)
+}

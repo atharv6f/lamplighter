@@ -24,6 +24,7 @@ from lamplighter.ports import (
     NoEventWithId,
     NoMessageWaiting,
     OutboxRowOpen,
+    RunOpen,
     SavedAct,
     SavedProof,
     check_act,
@@ -39,6 +40,13 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "ActStore/sqlite"
+
+# A session's newest run mark and its run, read back from the session's
+# newest event, which is near when a run is open.
+_NEWEST_RUN_MARK = (
+    "SELECT type, run_id FROM events WHERE session_id = ?"
+    " AND type IN ('run_started', 'run_end') ORDER BY seq DESC LIMIT 1"
+)
 
 # One remembered act's columns, in the order `_INSERT_ACT` names them.
 _ACT_COLUMNS = "request_id, call, args_hash, result, proof, session_id, saved_at, v"
@@ -257,6 +265,9 @@ def _holds(c: sqlite3.Connection, hold: Hold) -> bool:
                 (session_id,),
             ).fetchone()
             return found[0] == seq
+        case RunOpen(session_id=session_id, run_id=run_id):
+            found = c.execute(_NEWEST_RUN_MARK, (session_id,)).fetchone()
+            return found == ("run_started", run_id)
         case _:
             found = c.execute(
                 "SELECT state FROM outbox WHERE out_id = ?", (hold.out_id,)
@@ -276,6 +287,8 @@ def _hold_name(hold: Hold) -> str:
             return "outbox_row_open"
         case LogUnchanged():
             return "log_unchanged"
+        case RunOpen():
+            return "run_open"
 
 
 def _take_back(c: sqlite3.Connection, inbox_id: int) -> Failure | None:

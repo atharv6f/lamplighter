@@ -63,6 +63,7 @@ from lamplighter.core.next_move import (
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
+from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, route_step
 from lamplighter.core.routing import (
@@ -187,7 +188,7 @@ async def _passes(
         read = await _read_pass(session_id, events, deps)
         if isinstance(read, Failure):
             return read
-        view, rows, now, limits = read
+        view, rows, now, read_limits = read
         # A load changes the list, so it is worked out again each pass. The
         # newest reply's calls are checked against the list its request
         # had, and the next request gets the list as it is now.
@@ -197,7 +198,10 @@ async def _passes(
         entries = _by_name(
             run_entries(listed, spec, loaded_sets(spec.preloaded_sets, events))
         )
-        move = next_move(view, rows, spec, shown, now, *limits)
+        caps, out_of_use, keep_here, proofs = read_limits
+        move = next_move(
+            view, rows, spec, shown, now, caps, out_of_use, keep_here, proofs=proofs
+        )
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
@@ -223,10 +227,7 @@ async def _passes(
 
 async def _read_pass(
     session_id: str, events: list[Event], deps: Deps
-) -> (
-    tuple[RunView, list[InboxEntry], str, tuple[CapsReached, frozenset[str], bool]]
-    | Failure
-):
+) -> tuple[RunView, list[InboxEntry], str, "_Limits"] | Failure:
     """Read what one pass decides on: the view, the rows, the time and the limits.
 
     New events are added to `events`, which the loop keeps across passes.
@@ -254,19 +255,22 @@ async def _read_pass(
     return view, rows, now, limits
 
 
-async def _limits(
-    deps: Deps,
-) -> tuple[CapsReached, frozenset[str], bool] | Failure:
-    # Read each pass, so a cap reached, a config taken out of use or the
-    # hold switched on or off while the run waits is seen before its next
-    # step.
+# What a pass reads once: the caps reached, the configs out of use, the
+# hold of all work on this Mac, and the proofs a strong yes is taken with.
+type _Limits = tuple[CapsReached, frozenset[str], bool, ProofsNow]
+
+
+async def _limits(deps: Deps) -> _Limits | Failure:
+    # Read each pass, so a cap reached, a config taken out of use, the
+    # hold switched on or off, or a key anchored while the run waits is
+    # seen before its next step.
     caps = await deps.daily_cap()
     if isinstance(caps, Failure):
         return caps
     out_of_use = await deps.out_of_use()
     if isinstance(out_of_use, Failure):
         return out_of_use
-    return caps, out_of_use, deps.keep_here()
+    return caps, out_of_use, deps.keep_here(), deps.proofs()
 
 
 async def _carry_out(

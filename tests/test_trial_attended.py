@@ -19,7 +19,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lamplighter.app.launchd import Ran
-from lamplighter.app.socket_client import read_frame, write_frame
 from lamplighter.ports import (
     Clock,
     Event,
@@ -31,9 +30,12 @@ from lamplighter.ports import (
     event_id_for,
     inbound_event_id,
     out_id_for,
+    session_id_for,
 )
 from lamplighter.ports.jobs_file import JobsFile, read_jobs_file
+from lamplighter.ports.owner_link import Refusal
 from scripts.trial.clocks import Clocks
+from scripts.trial.link_client import CHANNEL, Talk
 from scripts.trial.pmset_log import PowerLine, Slept, first_sleep, power_lines
 from scripts.trial.report import open_report
 from scripts.trial.runs_seen import (
@@ -78,17 +80,17 @@ from scripts.trial.sessions.attended_on_mac import (
     step_writer,
     step_wrong,
 )
-from scripts.trial.socket_client import Talk
 from tests.invariants import InboxRow, OutboxRow, Saved
+from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.scaled_clock import WALL, ScaledClock
-from tests.service_table.scripted_terminal import Frame, at_socket
 from tests.test_job_runs import LIMITS
 
-SESSION = "sess-attended"
+STAMP = "20261205T010000Z"
+# The script's session, which its first line, the lid's, starts.
+SESSION = session_id_for(CHANNEL, f"attended-{STAMP}-lid")
 JOB_SESSION = "sess-job"
 OLD_JOB_SESSION = "sess-job-old"
 PHONE_SESSION = "sess-phone"
-STAMP = "20261205T010000Z"
 AT = "2026-12-05T01:00:00.000Z"
 REPLY = "A made-up answer."
 # How long the made-up Mac sleeps, and how soon after it is asked.
@@ -217,6 +219,7 @@ class MadeUpMac:
         self.wakes: dict[str, datetime] = {}
         self.job_at: datetime | None = None
         self.lines: dict[str, datetime] = {}
+        self.link = MadeUpLink(answer=self._answer)
         self.phone_at: datetime | None = None
         self.off: tuple[datetime, datetime] | None = None
         self.wifi_told: datetime | None = None
@@ -332,7 +335,7 @@ class MadeUpMac:
             # The ledger gives its rows newest first.
             occurrences.insert(0, _occurrence(self.job_at, JOB_SESSION))
         # The socket's lines are in the inbox too, from the terminal.
-        inbox = [_from_terminal(native_id) for native_id in self.lines]
+        inbox = [_typed_on_the_mac(native_id) for native_id in self.lines]
         inbox += [
             InboxRow(_from_phone(n), (PHONE_SESSION, 1))
             for n, _ in [("old", WALL), *self._phone_sent(now)]
@@ -380,7 +383,7 @@ class MadeUpMac:
         # Wi-Fi line's model call fails as the network goes.
         planned: list[Planned] = []
         for native_id, at in self.lines.items():
-            cause = inbound_event_id("terminal", native_id)
+            cause = inbound_event_id(CHANNEL, native_id)
             planned.append(("run_started", at, cause, None))
             if not self.chat_asks:
                 planned.append(("run_end", at, None, None))
@@ -428,27 +431,18 @@ class MadeUpMac:
             planned.append(("run_end", answer_at, None, None))
         return planned
 
-    async def serve(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        await read_frame(reader)
-        await write_frame(writer, {"type": "attached", "session": SESSION, "lines": []})
-        line = await read_frame(reader)
-        assert line is not None
-        native_id = str(line["id"])
-        await write_frame(writer, {"type": "ack", "id": native_id})
-        self.lines.setdefault(native_id, self.clock.now())
-        show: Frame = {
-            "type": "show",
-            "kind": "reply",
-            "text": REPLY,
-            "maybe_duplicate": False,
-        }
-        await write_frame(writer, show)
-        while (frame := await read_frame(reader)) is not None:
-            if frame == {"type": "bye"}:
-                break
-        writer.close()
+    def _answer(
+        self, connection: MadeUpConnection, call: str, params: JsonObject
+    ) -> JsonObject | Refusal | None:
+        del connection
+        if call not in ("session.start", "session.send"):
+            return None
+        native_id = str(params["request_id"])
+        if native_id not in self.lines:
+            self.lines[native_id] = self.clock.now()
+            out_id = out_id_for(SESSION, 2 * len(self.lines))
+            self.link.show(SESSION, REPLY, out_id)
+        return None
 
 
 def _events(session: str, planned: list[Planned]) -> tuple[Event, ...]:
@@ -525,9 +519,9 @@ def _occurrence(at: datetime, session: str = JOB_SESSION) -> OccurrenceRow:
     )
 
 
-def _from_terminal(native_id: str) -> InboxRow:
+def _typed_on_the_mac(native_id: str) -> InboxRow:
     inbound = dataclasses.replace(
-        _from_phone("x"), channel="terminal", native_id=native_id, conversation="t"
+        _from_phone("x"), channel=CHANNEL, native_id=native_id, conversation=SESSION
     )
     return InboxRow(inbound, (SESSION, 1))
 
@@ -551,11 +545,9 @@ def _play(
     written: list[Step] = []
 
     async def play() -> Played:
-        path = folder / "t.sock"
-        server = await asyncio.start_unix_server(mac.serve, path)
         att = Attended(
             clock=mac.session_clock(),
-            connect=at_socket(path),
+            connect=mac.link.connect,
             read=mac.read,
             ready=mac.ready,
             tell=mac.tell,
@@ -569,12 +561,9 @@ def _play(
             read_clocks=mac.read_clocks,
             quiet=lambda: quiet,
         )
-        try:
-            return await asyncio.wait_for(
-                play_attended(att, STAMP, barrier_of(STAMP), written.append), 60.0
-            )
-        finally:
-            server.close()
+        return await asyncio.wait_for(
+            play_attended(att, STAMP, barrier_of(STAMP), written.append), 60.0
+        )
 
     return asyncio.run(play()), written
 

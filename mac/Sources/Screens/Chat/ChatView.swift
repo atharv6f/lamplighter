@@ -19,6 +19,7 @@ struct ChatView: View {
     let parts: [PartLine]
     @State private var chat: OpenChat
     @State private var menuOpen = false
+    @State private var asks = QuestionAsks()
     /// The rows the service sent that are on screen now.
     @State private var sentOnScreen: SentRowsOnScreen
 
@@ -83,7 +84,10 @@ struct ChatView: View {
             .environment(
                 \.chatPart,
                 ChatPartContext(
-                    session: chat.session, chat: chat, closeMenu: { menuOpen = false }))
+                    session: chat.session, chat: chat, closeMenu: { menuOpen = false },
+                    asks: asks)
+            )
+            .environment(\.chatParts, parts)
     }
 
     @ViewBuilder private var content: some View {
@@ -131,7 +135,6 @@ struct ChatView: View {
         } talk: {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
-                    .environment(\.chatParts, parts)
                     .onScreenWhenSent(row, in: sentOnScreen)
             }
         } above: {
@@ -152,7 +155,8 @@ struct ChatView: View {
             }
         } panel: {
             if let panel {
-                ChatPanelView(place: panel, session: state.session, context: context)
+                ChatPanelView(
+                    place: panel, session: state.session, context: context, parts: parts)
             } else {
                 PartsHost(kind: .chatPanel, plugged: parts, context: context)
             }
@@ -193,7 +197,8 @@ private struct ChatPageKey: Hashable {
 }
 
 extension EnvironmentValues {
-    /// The parts the gate plugged into the chat, for a row's host.
+    /// The parts the gate plugged into the chat, for a row's host and for a
+    /// part that draws a question's card.
     @Entry var chatParts: [PartLine] = []
 }
 

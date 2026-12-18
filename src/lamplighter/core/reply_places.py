@@ -17,8 +17,10 @@ from lamplighter.ports.owner_records import Place
 # The phone's channel, and the channel of a message from the Mac's app.
 PHONE_CHANNEL = "telegram"
 MAC_CHANNEL = "mac"
-# The channels whose messages are read at the Mac.
-_ON_THE_MAC = (MAC_CHANNEL, "terminal")
+# The channel a terminal chat began its sessions on, and a private job's
+# file may still name. The terminal is now a client of the owner link, as
+# the Mac's app is, so these sessions send where the app's do.
+_TERMINAL_CHANNEL = "terminal"
 # The places a move names.
 _PLACES = ("mac", "phone")
 
@@ -38,6 +40,8 @@ class ReplyPlaces:
     channel of the message that started it. That never changes, so each
     session's is read once. A session with no events yet has no channel,
     but a job's, whose notice that it was not run goes where its job says.
+    A session begun at a terminal, or a job's for a terminal, has the
+    Mac's channel: the link's clients show its messages.
 
     A move is saved in the session's side log, and only the owner makes
     one, through the link. The newest is read at every call, so a move
@@ -67,13 +71,25 @@ class ReplyPlaces:
             return moved
         return _after_move(first.channel, moved)
 
+    async def own_channel_of(self, session_id: str) -> str | None | Failure:
+        """Give the channel now of a session that is no sub-run's child.
+
+        Gives None for a child, which sends where its parent does, so only
+        the parent's place is ever moved, and for a session not begun.
+        """
+        first = await self._first(session_id)
+        if first is None or isinstance(first, Failure):
+            return first
+        if first.parent is not None:
+            return None
+        return await self.channel_of(session_id)
+
     async def on_the_link(self, session_id: str, own: Place | None) -> bool | Failure:
         """Say whether the owner link's clients on the Mac show a message.
 
         `own` is the place the message names itself, which comes first. A
         message that names none goes where its session's messages go now:
-        the link shows those of a session on the Mac's app. A terminal's
-        are pushed to it, though it is read at the Mac too.
+        the link shows those of a session on the Mac.
         """
         if own is not None:
             return own == "mac"
@@ -94,6 +110,8 @@ class ReplyPlaces:
             if row is None or isinstance(row, Failure):
                 return row
             channel = row.deliver_to
+        if channel == _TERMINAL_CHANNEL:
+            channel = MAC_CHANNEL
         self._known[session_id] = _First(channel=channel)
         return channel
 
@@ -142,11 +160,7 @@ def place_of(channel: str) -> Place:
 
 
 def _after_move(first: str, moved: str | None) -> str:
-    # A move to the phone sends through the phone's channel. A move to the
-    # Mac keeps a channel read at the Mac, such as the terminal it began
-    # in, and otherwise sends to the Mac's app.
+    # A move sends through the channel of the place it names.
     if moved is None:
         return first
-    if moved == "phone":
-        return PHONE_CHANNEL
-    return first if first in _ON_THE_MAC else MAC_CHANNEL
+    return PHONE_CHANNEL if moved == "phone" else MAC_CHANNEL

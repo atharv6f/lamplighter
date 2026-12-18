@@ -21,24 +21,34 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.app.config_record import read_draft
+from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
-from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
+from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED, SESSION_MOVED
 from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
     Effect,
     Event,
     Failure,
+    JsonObject,
+    RolloutRow,
+    config_record_id,
+    rollout_state,
     service_session_id,
     session_id_for,
     side_log_id,
 )
+from tests.config_kit import SKILL
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
+from tests.service_kit import ZONE
+from tests.service_table.owed_skill import SKILL_NAME
+from tests.service_table.rollout_play import rollout_wrong, written_wrong
 from tests.service_table.scenarios import (
     CODING,
     DELETED,
@@ -55,6 +65,7 @@ from tests.service_table.scenarios import (
     REPAIR_CAPPED,
     REPAIRED,
     RESUMED,
+    RULE_PUT,
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
@@ -67,6 +78,9 @@ from tests.service_table.scenarios import (
     ServiceScenario,
 )
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
+from tests.service_table.scripted_promote import promote_wrong
+from tests.service_table.scripted_rules import ALLOWED, REQUEST
+from tests.service_table.scripted_signer import signed_wrong
 from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
@@ -75,6 +89,7 @@ from tests.service_table.world import (
     native_id,
     played,
     remove,
+    sessions_by_text,
     undo_line,
 )
 from tests.store_reading import read_exported
@@ -88,20 +103,41 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     saved = world.saved()
     checked = _checked(world, saved)
     spun = [] if world.spun is None else [world.spun]
+    apps = _apps_wrong(world, saved)
+    kept = spun + world.terminal_wrong + apps + world.wake_wrong
+    kept += new_kept(world, saved)
+    play = world.scenario.in_share
+    if play is not None:
+        kept += rollout_wrong(world.store, play)
+    if world.promoter is not None:
+        own_dir = Path(world.config.context.own_dir)
+        kept += promote_wrong(world.promoter) + written_wrong(
+            own_dir, world.processes > 1
+        )
+    return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    # Each way the service broke the contract with you in an app, and the
+    # store differs from what you did there.
     apps = [line for app in world.apps for line in app.wrong]
     if world.asker is not None:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
+    if world.putter is not None:
+        apps += world.putter.wrong + rule_wrong(world)
     if world.placer is not None:
         apps += world.placer.wrong + placed_wrong(world.placer, saved)
     if world.deleter is not None:
         apps += world.deleter.wrong
     if world.resumer is not None:
         apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
-    kept = spun + world.terminal_wrong + apps + world.wake_wrong
-    kept += new_kept(world, saved)
-    return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+    if world.phone is not None:
+        apps += world.phone.wrong + phone_wrong(world, saved)
+    if world.signer is not None:
+        apps += signed_wrong(world.signer, world.store)
+    return apps
 
 
 def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
@@ -197,6 +233,66 @@ def _ran_after(events: Sequence[Event], at: int, call_id: str) -> bool:
         None,
     )
     return first is not None and first.payload.get("rule_id") != MODE_READ_ONLY
+
+
+def phone_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    """Once unpaired, no phone is in the owner file and no session sends to one.
+
+    Your chat began on the phone, so its newest move is the unpairing's,
+    back to the Mac. Each session the unpairing moved was on the phone.
+    """
+    wrong: list[str] = []
+    owner = read_owner(world.store)
+    if owner != Owner(zone=ZONE):
+        wrong.append(f"phone: the owner file reads {owner} after the unpairing")
+    for session_id in sessions_by_text(saved).values():
+        moves = of(saved.events.get(side_log_id(session_id), []), SESSION_MOVED)
+        last = moves[-1].payload if moves else None
+        if last is None or (last["to"], last["by"]) != ("mac", "unpaired"):
+            wrong.append(f"phone: {session_id} was not moved back, {last}")
+    return wrong
+
+
+def rule_wrong(world: ServiceWorld) -> list[str]:
+    """Your rule is in your draft once, the draft is in use, the owed skill written.
+
+    The put adds one override of yours, and its request is noted once.
+    """
+    owed = world.owed
+    assert owed is not None
+    draft = read_draft(owed.settings)
+    if isinstance(draft, str):
+        return [f"rule: your draft does not load: {draft}"]
+    wrong: list[str] = []
+    rows = _rollout_rows(world)
+    if rollout_state(rows).active != config_record_id(draft.record):
+        wrong.append("rule: your draft is not the config in use")
+    ids = [rule["id"] for rule in _policy_rules(draft.record)]
+    if ids.count(ALLOWED.id) != 1:
+        wrong.append(f"rule: your draft's rules are {ids}")
+    skill = Path(world.config.context.own_dir) / "skills" / SKILL_NAME / "SKILL.md"
+    if not skill.is_file() or skill.read_text() != SKILL:
+        wrong.append("rule: the skill the promotion owed is not in your folder")
+    added = [(row.kind, row.by) for row in rows[owed.seeded :]]
+    if added != [("override", "you")]:
+        wrong.append(f"rule: the rows the put added are {added}")
+    if _requests(world, "rule.put") != [REQUEST]:
+        wrong.append(f"rule: the noted puts are {_requests(world, 'rule.put')}")
+    return wrong
+
+
+def _rollout_rows(world: ServiceWorld) -> list[RolloutRow]:
+    rows = asyncio.run(world.rollout.rows())
+    assert not isinstance(rows, Failure), rows
+    return list(rows)
+
+
+def _policy_rules(record: JsonObject) -> list[JsonObject]:
+    settings = record["settings"]
+    assert isinstance(settings, dict)
+    policy = settings["policy"]
+    assert isinstance(policy, dict) and isinstance(policy["rules"], list)
+    return [rule for rule in policy["rules"] if isinstance(rule, dict)]
 
 
 def folder_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -492,7 +588,7 @@ def test_a_job_woken_by_its_page_runs_once_and_skips_the_same_page() -> None:
     assert reply.session_id == first.session_id
 
 
-def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> None:
+def test_a_private_job_refused_for_no_local_model_keeps_its_notice_on_the_mac() -> None:
     world = calm(PRIVATE_JOB_REFUSED)
     (row,) = world.saved().occurrences
     assert (row.state, row.reason, row.deliver_to) == (
@@ -500,11 +596,15 @@ def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> N
         "local_model_down",
         "terminal",
     )
-    # Shown once in all, and that once at the terminal, so never on Telegram.
-    (notice,) = [out for out in world.shown if out.session_id == row.session_id]
-    assert world.shown_at_terminal == [notice]
-    assert notice.kind == "notice"
-    assert notice.text.startswith("Job notes, due 07:40: not run")
+    # Its notice stays on the Mac: marked sent there, never sent to Telegram.
+    (notice,) = [
+        saved
+        for saved in world.saved().outbox
+        if saved.out.session_id == row.session_id
+    ]
+    assert (notice.out.kind, notice.state) == ("notice", "sent")
+    assert notice.out.text.startswith("Job notes, due 07:40: not run")
+    assert [out for out in world.shown if out.session_id == row.session_id] == []
 
 
 @pytest.mark.parametrize(
@@ -545,11 +645,16 @@ def test_a_notice_two_apps_showed_is_marked_sent_once() -> None:
 
 def _receipts(world: ServiceWorld) -> list[str]:
     # The request id of each receipt the link saved.
+    return _requests(world, "delivery.shown")
+
+
+def _requests(world: ServiceWorld, call: str) -> list[str]:
+    # The request id of each act of `call` the link saved.
     path = (world.store / "state.db").resolve()
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         rows = connection.execute(
-            "SELECT request_id FROM act_requests WHERE call = 'delivery.shown'"
+            "SELECT request_id FROM act_requests WHERE call = ?", (call,)
         ).fetchall()
     finally:
         connection.close()
@@ -603,6 +708,25 @@ def _moves(saved: Saved, session_id: str) -> list[tuple[object, object]]:
     return [(e.payload["to"], e.payload["by"]) for e in of(events, MODE_CHANGED)]
 
 
+def test_a_rule_put_from_the_app_asks_once_and_names_only_itself() -> None:
+    # The skill the promotion owed is written before your draft is read,
+    # so it never reads as a hand edit that would go in use with the rule.
+    world = calm(RULE_PUT)
+    assert world.putter is not None
+    assert world.putter.asked == [
+        ["The rule allow_notes is added: allow the tool write_file."]
+    ]
+    assert [rule["decision"] for rule in _in_use_rules(world)][-1] == "allow"
+
+
+def _in_use_rules(world: ServiceWorld) -> list[JsonObject]:
+    active = rollout_state(_rollout_rows(world)).active
+    assert active is not None
+    record = asyncio.run(world.configs.get(active))
+    assert not isinstance(record, Failure), record
+    return _policy_rules(record)
+
+
 @pytest.mark.parametrize(
     ("scenario", "detail"),
     [(SPENT_FOR_THE_DAY, "daily_cap"), (SPENT_FOR_THE_RUN, "micro_dollars")],
@@ -628,20 +752,19 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "acts.note": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
+    "log.append:spend_noted": "no scenario runs a test of your memory",
     "log.append:outward_held": "no scenario keeps all work on this Mac",
+    "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",
     "log.append:memory_candidate": "no scenario's model calls a memory tool",
     "memory.put": "no scenario's model calls a memory tool",
     "memory.change": "no scenario's model calls a memory tool",
-    "config.put": "no scenario's model proposes a skill",
-    "rollout.append": "no scenario proposes a skill or has a candidate config",
     "broker.token": "no scenario's service has a connector",
     "broker.renew": "no scenario's service has a connector",
     "broker.ensure_fresh": "no scenario's service has a connector",

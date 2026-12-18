@@ -46,7 +46,6 @@ from tests.sim.outside import (
 )
 from tests.sim.service_parts import Opened, service_parts
 from tests.sim.time_faults import TimeFaults, last_wake
-from tests.sim.you_at_terminal import read_left
 from tests.store_reading import read_notices
 
 # The kinds of fault that end a process at their time, as a polite stop.
@@ -239,9 +238,6 @@ def run_process(outside: Outside, kill: Fault | None, stop: Fault | None) -> End
         # is rolled back: the close keeps a run from holding every dead
         # process's connections open.
         opened.close()
-        # Your chat outlives the service, and shows what it wrote before
-        # it died, though the death stopped the loop your terminal ran in.
-        read_left(outside.you)
     finally:
         loop.close()
     check_unlocked(outside.store)

@@ -1,5 +1,54 @@
 // The jobs area's own words: the words of its values and of its states
 // that the shared wording does not have.
 
+import Words
+
 /// The jobs area's words.
-public enum JobsWords {}
+public enum JobsWords {
+    /// The list's title, and the side menu's place.
+    public static let jobs: AppWords = "Jobs"
+    /// The one action on the list.
+    public static let newJob: AppWords = "New job"
+    /// The list with no job and no draft in it.
+    public static let noJobs: AppWords =
+        "No jobs yet. New job opens a chat: say what you want done and when, and Lamplighter proposes the job."
+    /// Over what is wrong with the jobs file.
+    public static let jobsFileProblem: AppWords =
+        "The jobs file did not load. The jobs below are from its last good read, and stay in force."
+    /// Where the message of a failed read came from, should it be from
+    /// outside.
+    public static let fromTheService: AppWords = "From the service"
+    /// Where the jobs file's problem came from, should it be from outside.
+    public static let jobsFile: AppWords = "From the jobs file"
+    /// Where a text in a job's page came from, should it be from outside.
+    public static let fromOutside: AppWords = "From outside"
+    /// The link that runs a job once now.
+    public static let runNow: AppWords = "Run now"
+    /// The button that stops a job's run at work.
+    public static let stop: AppWords = "Stop"
+    /// After a job's name, what its switch does, for VoiceOver.
+    public static let runsOnSchedule: AppWords = " runs on its schedule"
+    /// The button that opens a job's settings.
+    public static let edit: AppWords = "Edit"
+    /// The label over a job's runs.
+    public static let runs: AppWords = "Runs"
+    /// A job with no run yet.
+    public static let noRunsYet: AppWords = "No runs yet."
+    /// The link that reads more of a job's runs.
+    public static let earlierRuns: AppWords = "Earlier runs"
+    /// Over a drafted job's check, shown whole.
+    public static let itsCheck: AppWords = "Its check"
+    /// Over a drafted job's first-look script, shown whole.
+    public static let itsFirstLook: AppWords = "What it looks at first"
+    /// Sends a failed run once more.
+    public static let runItAgain: AppWords = "Run it again"
+    /// Over the reply of a run that failed.
+    public static let replyMarkedFailed: AppWords = "The reply, marked as failed"
+    /// The box around that reply says whose words they are.
+    public static let checkDidNotAccept: AppWords =
+        "The model's words. The check did not accept them"
+    /// Under a text on a job's card whose rest could not be read.
+    public static let restNotRead: AppWords = "The rest could not be read."
+    /// Under a text on a job's card while its rest is read.
+    public static let readingTheRest: AppWords = "Reading the rest"
+}

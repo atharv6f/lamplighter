@@ -16,6 +16,7 @@ from lamplighter.adapters.in_memory import (
 )
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
+from lamplighter.app.code_settings import CodeSettings
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
@@ -25,6 +26,7 @@ from lamplighter.core import (
     NO_CODE_SETTINGS,
     UPCASTERS,
     CodingLimits,
+    Held,
     ReviewStartParts,
 )
 from lamplighter.core.coding_refusal import TURNED_AWAY
@@ -146,7 +148,7 @@ def test_a_copy_s_tools_are_kept_until_another_copy_s_are_made(
     tmp_path: Path,
 ) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
     first = copies.of(CONFIG_ID, config, one)
@@ -163,7 +165,7 @@ def test_a_copy_s_tools_are_kept_until_another_copy_s_are_made(
 
 def test_a_copy_s_tools_are_each_config_s_own(tmp_path: Path) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     other_config = loaded(tmp_path / "other config")
     assert other_config != config
@@ -179,7 +181,7 @@ def test_a_copy_s_tools_are_each_config_s_own(tmp_path: Path) -> None:
 
 def test_a_copy_s_busy_tools_are_kept_and_closed_once_idle(tmp_path: Path) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
     first = copies.of(CONFIG_ID, config, one)
@@ -198,7 +200,7 @@ def test_every_kept_copy_s_tools_are_closed_at_the_stop_busy_ones_too(
     tmp_path: Path,
 ) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
     first = copies.of(CONFIG_ID, config, one)
@@ -208,6 +210,27 @@ def test_every_kept_copy_s_tools_are_closed_at_the_stop_busy_ones_too(
     assert builds.closed == [first, other]
     # Nothing is kept, so a later ask makes the copy's tools again.
     assert copies.of(CONFIG_ID, config, one) is not first
+
+
+def test_tools_kept_from_before_a_connector_swap_are_made_again(
+    tmp_path: Path,
+) -> None:
+    builds = Builds(FakeClock())
+    swaps = [0]
+    copies = CopyToolings(builds, lambda: swaps[0])
+    config = loaded(tmp_path / "config")
+    one, _ = handles(tmp_path)
+    first = copies.of(CONFIG_ID, config, one)
+    builds.busy.add(ONE)
+    swaps[0] = 1
+    # Your connectors changed: the copy's next run gets tools on the new
+    # ones, and the old ones, still busy, are closed once idle.
+    after = copies.of(CONFIG_ID, config, one)
+    assert after is not first
+    assert builds.closed == []
+    builds.busy.clear()
+    assert copies.of(CONFIG_ID, config, one) is after
+    assert builds.closed == [first]
 
 
 class AskingInbox:
@@ -282,6 +305,23 @@ def coding_served(
     return dataclasses.replace(coded, served=dataclasses.replace(made, parts=parts))
 
 
+# The `[code]` settings held beside the made-up parts. Nothing here reads
+# them: the maps above are given whole.
+CODE = CodeSettings(
+    dir="/made-up/copies",
+    git="/usr/bin/git",
+    uv="/usr/bin/true",
+    author=None,
+    max_lines=400,
+    max_files=20,
+    max_steps=30,
+    max_seconds=900,
+    max_tokens=200_000,
+    max_micro_dollars=700_000,
+    repos=(),
+)
+
+
 def coding_on(made: Served, copies: Path, git_said: str | None = None) -> CodingServed:
     """Give the service with coding on, its copies under `copies`."""
     shown, private = Builds(made.clock), Builds(made.clock)
@@ -312,6 +352,8 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         ),
         default_branches={"shop": "main"},
         tests=InMemoryTestRunner(lambda _: PASSED_TESTS),
+        # As the service's own build holds the `[code]` it started with.
+        code=Held(made.config.code or CODE),
     )
     parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)

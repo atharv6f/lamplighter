@@ -1,0 +1,160 @@
+"""Your connectors built again while the process runs, for the runs that start then."""
+
+import asyncio
+from pathlib import Path
+
+import httpx
+import pytest
+
+from lamplighter.adapters import FakeSecrets, SystemClock
+from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.adapters.mcp.server_link import ServerLink
+from lamplighter.app.chat import Tooling
+from lamplighter.app.config import Config
+from lamplighter.app.connector_approval import copy_path
+from lamplighter.app.current_compensator import CurrentCompensator
+from lamplighter.app.main import ProcessConnectors
+from lamplighter.ports import Compensated, Compensator, Failure, JsonObject
+from tests.stub_tools import StubTools
+from tests.test_chat_connectors import with_folders
+from tests.test_connector_approval import copy_text
+from tests.tooling_kit import tooling_for
+
+HELD_BACK = (
+    "notes is held back until you review it: lamplighter connectors review notes"
+)
+
+
+def joined(connectors: ProcessConnectors, config: Config) -> Tooling:
+    plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    return connectors.joined(config, plain)
+
+
+async def closed(tooling: Tooling) -> None:
+    await tooling.connectors.close()
+
+
+def notes_tools(tooling: Tooling) -> list[str]:
+    return [
+        entry.spec.name
+        for entry in tooling.tools.list_tools()
+        if entry.spec.name.startswith("notes__")
+    ]
+
+
+@pytest.fixture
+def done(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Count each link closed or killed, and each client closed."""
+    happened: list[str] = []
+
+    async def link_closed(link: ServerLink) -> None:
+        happened.append("link closed")
+
+    async def client_closed(client: httpx.AsyncClient) -> None:
+        happened.append("client closed")
+
+    def killed(link: ServerLink) -> None:
+        happened.append("killed")
+
+    monkeypatch.setattr(ServerLink, "close", link_closed)
+    monkeypatch.setattr(ServerLink, "kill_now", killed)
+    monkeypatch.setattr(httpx.AsyncClient, "aclose", client_closed)
+    return happened
+
+
+def test_tools_built_after_a_swap_hold_the_folder_as_it_is_then(
+    tmp_path: Path, done: list[str]
+) -> None:
+    config = with_folders(tmp_path, copy_text())
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    before = joined(connectors, config)
+    assert notes_tools(before) == ["notes__add_note", "notes__list_notes"]
+    # Your approval is taken away, so the server is held back now.
+    copy_path(config.store.dir, "notes").unlink()
+    swapped = asyncio.run(connectors.swap())
+    assert connectors.swaps() == 1
+    assert swapped is not None and swapped.left_out == (HELD_BACK,)
+    after = joined(connectors, config)
+    assert (notes_tools(after), after.connectors.left_out) == ([], (HELD_BACK,))
+    # The old links are closed at the swap, and their client kept for a run
+    # that may still call one. Tools built before keep what they were given.
+    assert done == ["link closed"]
+    assert notes_tools(before) == ["notes__add_note", "notes__list_notes"]
+
+
+def test_a_server_approved_while_the_process_runs_joins_the_next_tools(
+    tmp_path: Path, done: list[str]
+) -> None:
+    config = with_folders(tmp_path, None)
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    assert notes_tools(joined(connectors, config)) == []
+    copy_path(config.store.dir, "notes").parent.mkdir(parents=True)
+    copy_path(config.store.dir, "notes").write_bytes(copy_text())
+    swapped = asyncio.run(connectors.swap())
+    assert swapped is not None and swapped.left_out == ()
+    after = joined(connectors, config)
+    assert notes_tools(after) == ["notes__add_note", "notes__list_notes"]
+    assert after.connectors.compensator is not None
+    assert done == []
+
+
+def test_the_first_tools_close_every_generation_once_and_any_kill_kills_all(
+    tmp_path: Path, done: list[str]
+) -> None:
+    config = with_folders(tmp_path, copy_text())
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    first = joined(connectors, config)
+    asyncio.run(connectors.swap())
+    later = joined(connectors, config)
+    done.clear()
+    later.connectors.kill()
+    assert done == ["killed", "killed"]
+    done.clear()
+    asyncio.run(closed(later))
+    assert done == []
+    asyncio.run(closed(first))
+    assert done == ["link closed", "client closed", "link closed", "client closed"]
+
+
+def test_a_swap_before_any_tools_builds_nothing(tmp_path: Path) -> None:
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    assert asyncio.run(connectors.swap()) is None
+    assert connectors.swaps() == 0
+    del tmp_path
+
+
+def test_an_undo_after_a_swap_goes_over_the_connectors_of_now(
+    tmp_path: Path, done: list[str]
+) -> None:
+    config = with_folders(tmp_path, copy_text())
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    before = joined(connectors, config)
+    asyncio.run(connectors.swap())
+    after = joined(connectors, config)
+    # One undo for every generation: it asks the connectors of now.
+    assert before.connectors.compensator is after.connectors.compensator
+    del done
+
+
+class _Answering:
+    def __init__(self) -> None:
+        self.recipes: list[JsonObject] = []
+
+    async def compensate(self, recipe: JsonObject) -> Compensated | Failure:
+        self.recipes.append(recipe)
+        return Compensated(is_error=False, text="Made-up answer.")
+
+
+def test_the_current_compensator_asks_the_one_of_now_or_sends_nothing() -> None:
+    now: list[Compensator | None] = [None]
+    current = CurrentCompensator(lambda: now[0])
+    recipe: JsonObject = {"kind": "compensate", "server": "notes"}
+    found = asyncio.run(current.compensate(recipe))
+    assert isinstance(found, Failure)
+    assert (found.kind, found.effect) == ("denied", "none")
+    answering = _Answering()
+    now[0] = answering
+    assert asyncio.run(current.compensate(recipe)) == Compensated(
+        is_error=False, text="Made-up answer."
+    )
+    assert answering.recipes == [recipe]

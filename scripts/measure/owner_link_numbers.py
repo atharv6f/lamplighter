@@ -37,7 +37,7 @@ from pathlib import Path
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
@@ -47,7 +47,7 @@ from lamplighter.adapters.sqlite import (
     open_read_only,
 )
 from lamplighter.app.config import load_config
-from lamplighter.app.link import LinkStores, WireSources, wired
+from lamplighter.app.link import LinkStores, OwnParts, WireSources, wired
 from lamplighter.app.link.marks import every_mark
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wiring import WIRES
@@ -300,6 +300,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
             configs=config_store(str(store)),
             rollout=rollout,
             service=None,
+            built=OwnParts(),
         )
         link = await reader_link(stores, facts, clock, wired(WIRES, sources))
         if isinstance(link, Failure):

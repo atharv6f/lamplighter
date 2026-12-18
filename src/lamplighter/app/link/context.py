@@ -9,7 +9,7 @@ from lamplighter.app.link.long_work import LongWork
 from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.signals import SignalHub
-from lamplighter.core import ReplyPlaces, auto_mode
+from lamplighter.core import ProofsNow, ReplyPlaces, auto_mode, no_key
 from lamplighter.ports import Clock, EventLog, Failure, Inbox, Outbox
 from lamplighter.ports.owner_records import (
     AttentionEntry,
@@ -18,6 +18,12 @@ from lamplighter.ports.owner_records import (
     Rev,
     Status,
 )
+
+
+async def _nothing_counted(key_id: str, at: str) -> Failure | None:
+    # Where no key can be anchored, no signature is ever taken to count.
+    del key_id, at
+    return None
 
 
 @dataclass(frozen=True)
@@ -42,7 +48,10 @@ class LinkContext:
     `attention` holds the source of each kind of attention entry built so
     far. `operations` runs the long work acts start, and holds its rows.
     `own` holds each capability's own parts, which its wire gave: a
-    handler finds its own with `own.get(<its parts' type>)`.
+    handler finds its own with `own.get(<its parts' type>)`. `proofs`
+    gives what a strong yes is taken with now, and checks a signature.
+    `key_used(key_id, at)` counts one confirmation a key signed, under the
+    act lock; a link where no key can be anchored leaves both out.
     """
 
     log: EventLog
@@ -62,6 +71,8 @@ class LinkContext:
     )
     attention: Sequence["AttentionSource"] = ()
     own: OwnParts = field(default_factory=OwnParts)
+    proofs: Callable[[], ProofsNow] = no_key
+    key_used: Callable[[str, str], Awaitable[Failure | None]] = _nothing_counted
 
 
 # A collection's mark: a hash of what its reads show, worked out as it is

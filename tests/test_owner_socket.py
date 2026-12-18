@@ -17,14 +17,9 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import CountingIds
 from lamplighter.adapters.owner_rpc import NOT_A_REQUEST, REFUSED
 from lamplighter.adapters.owner_socket import READS_AT_ONCE, WAITING_LINES
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    SocketTerminals,
-    TerminalConnection,
-)
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.stream_lines import WRITE_BOUND_S
 from lamplighter.ports import owner_wire
 from lamplighter.ports.json_value import JsonObject
@@ -159,25 +154,20 @@ class Server:
     clock: WaitingClock = field(default_factory=WaitingClock)
     calls: Calls = field(default_factory=Calls)
     links_made: int = 0
-    chats: int = 0
 
     def __post_init__(self) -> None:
         self.path = self.folder / SOCKET_FILE
-        self.terminals = SocketTerminals(
+        self.socket = OwnerSocketServer(
             self.path,
             self.clock,
-            CountingIds(),
             os.getuid(),
+            self._new_link,
             peer_uid=lambda connected: self.peer_uid,
-            owner_link=self._new_link,
         )
 
     def _new_link(self) -> OwnerLink:
         self.links_made += 1
         return HeldLink(self.calls)
-
-    async def chat(self, connection: TerminalConnection) -> None:
-        self.chats += 1
 
 
 class Client:
@@ -231,11 +221,11 @@ def scene(server: Server, play: Coroutine[object, object, None]) -> None:
     """Serve the socket while `play` runs, then close it."""
 
     async def whole() -> None:
-        assert await server.terminals.open(server.chat) is None
+        assert await server.socket.open() is None
         try:
             await asyncio.wait_for(play, WAIT_S * 2)
         finally:
-            await server.terminals.close()
+            await server.socket.close()
 
     asyncio.run(whole())
 
@@ -255,7 +245,7 @@ def test_a_peer_of_another_user_gets_nothing_read_and_nothing_written(
         client = await connect(server)
         await client.send(HELLO_REQUEST)
         assert await client.next() is None
-        assert (server.links_made, server.chats) == (0, 0)
+        assert server.links_made == 0
 
     scene(server, play())
 
@@ -648,6 +638,27 @@ def test_a_client_that_goes_lets_its_act_finish_and_drops_the_rest(
     scene(server, play())
 
 
+def test_a_close_of_the_server_ends_the_act_at_work_as_a_kill_would(
+    short_tmp: Path,
+) -> None:
+    # An act that waits for a turn to end would otherwise run once the
+    # service's workers have ended.
+    server = Server(short_tmp)
+
+    async def whole() -> None:
+        assert await server.socket.open() is None
+        server.calls.hold("a1")
+        client = await connect(server)
+        await client.greeted()
+        await client.call(1, "session.send", "a1")
+        await until(lambda: "a1" in server.calls.started, "start the act")
+        await asyncio.wait_for(server.socket.close(), WAIT_S)
+        assert server.calls.cancelled == ["a1"]
+        assert server.calls.finished == []
+
+    asyncio.run(whole())
+
+
 def test_a_client_that_stops_reading_is_cut_off_and_holds_nothing(
     short_tmp: Path,
 ) -> None:
@@ -794,20 +805,6 @@ def test_watch_close_passes_the_links_gates(short_tmp: Path) -> None:
 
     with served(short_tmp, FakeService().connect) as path:
         assert asyncio.run(play(path)) == ["not_offered", "not_offered"]
-
-
-def test_a_chats_first_frame_goes_to_the_chat_beside_the_owner_link(
-    short_tmp: Path,
-) -> None:
-    server = Server(short_tmp)
-
-    async def play() -> None:
-        client = await connect(server)
-        await client.send({"v": 1, "type": "hello", "session": None})
-        await until(lambda: server.chats == 1, "hand the chat on")
-        assert server.links_made == 0
-
-    scene(server, play())
 
 
 def serving_tasks() -> list[str]:

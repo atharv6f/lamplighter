@@ -90,5 +90,9 @@ class RedactingEffectLedger:
         """Give what `inner` gives: what it holds was scrubbed when saved."""
         return await self._inner.effects_of(session_id)
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        """Give what `inner` gives: what it holds was scrubbed when saved."""
+        return await self._inner.effect(effect_id)
+
     def _optional(self, value: JsonObject | None) -> JsonObject | None | Failure:
         return None if value is None else self._redaction.json(_STORE, value)

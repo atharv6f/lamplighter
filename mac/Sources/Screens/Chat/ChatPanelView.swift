@@ -13,6 +13,8 @@ struct ChatPanelView: View {
     let place: ChatPanelPlace
     let session: SessionId
     let context: ScreenContext
+    /// The parts the gate plugged into the chat, for the details' host.
+    let parts: [PartLine]
     /// What closing the panel does. Left out, it shows the chat in the
     /// panel's place; a page that draws the panel beside itself, such as
     /// the board, closes it there.
@@ -33,7 +35,8 @@ struct ChatPanelView: View {
                 TextLink(ReadWords.tryAgain) { Task { await tryAgain() } }
             }
         case .details(let details):
-            ChatDetailsPanel(details: details, session: session, context: context, close: close)
+            ChatDetailsPanel(
+                details: details, session: session, context: context, parts: parts, close: close)
         case .step(let step):
             ChatStepPanelView(
                 step: step, place: place, session: session, context: context, close: close)
@@ -109,6 +112,7 @@ private struct ChatDetailsPanel: View {
     let details: ChatDetails
     let session: SessionId
     let context: ScreenContext
+    let parts: [PartLine]
     let close: () -> Void
 
     var body: some View {
@@ -124,6 +128,7 @@ private struct ChatDetailsPanel: View {
             if let changes = details.changes {
                 LabelledPart(ChatWords.whatChanged) { changesPart(changes) }
             }
+            PartsHost(kind: .chatDetails, plugged: parts, context: context)
             LabelledPart(ChatWords.steps) { stepsPart }
             LabelledPart(ChatWords.runHeading) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -264,8 +269,11 @@ private struct ChatStepPanelView: View {
                     }
                 }
             }
+            // The answer above the rule, not beside it: the rule is
+            // selectable text, which gives SwiftUI no baseline to line a
+            // row up on.
             LabelledPart(ChatWords.wasItAsked) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
                     switch step.asked {
                     case .words(let words): Phrase(words, .chatDetailText)
                     case .notKnown(let text): RecordTextView(text, role: .chatCode)

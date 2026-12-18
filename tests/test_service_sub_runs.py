@@ -19,7 +19,7 @@ from lamplighter.core.approval_step import Waiting
 from lamplighter.core.button_answers import NOT_OPEN_ANSWER
 from lamplighter.core.child_answers import to_open_child
 from lamplighter.core.hold_step import Holding
-from lamplighter.ports import RUN_END, Channel, Failure
+from lamplighter.ports import RUN_END, Channel, Failure, Inbound
 from tests.run_history import SESSION, inbound, stop
 from tests.sub_run_kit import (
     PARENT_SPEC,
@@ -31,18 +31,23 @@ from tests.sub_run_kit import (
     parent_loop,
     posting_tools,
 )
-from tests.test_service_worker import Service
+from tests.test_service_worker import SCREEN_CHANNEL, Service
 
 USER = "user_message"
 ASKED_BY = "[Asked by a read_pages sub-run of your session.]"
 
 
 class RootsOnly(Service):
-    """A service whose one terminal is attached to the root session, as a chat's is."""
+    """A service whose one screen shows the root session, as a chat's would."""
 
     def pick(self, channel: str, session_id: str) -> Channel | None:
         del channel
         return self.screen if session_id == SESSION else None
+
+
+def _said(message: Inbound) -> Inbound:
+    # On a made-up channel the service pushes to, so the test sees what is sent.
+    return dataclasses.replace(message, channel=SCREEN_CHANNEL)
 
 
 def _posting() -> ChildLoop:
@@ -58,15 +63,15 @@ def _service(loop: ChildLoop | None = None) -> Service:
 async def _typed(
     made: Service, native_id: str, text: str, session: str = SESSION
 ) -> None:
-    # A line you type at the terminal, as its intake saves it.
-    typed = inbound(native_id, text, session)
+    # A line you type, as its intake saves it.
+    typed = _said(inbound(native_id, text, session))
     steered = await to_open_child(typed, SessionRoots(made.loop.log), made.loop.log)
     assert not isinstance(steered, Failure)
     await made.say(steered)
 
 
 async def _until_the_child_asks(made: Service) -> str:
-    await made.say(inbound("m1", "How much is the lamp?"))
+    await made.say(_said(inbound("m1", "How much is the lamp?")))
     await made.work_until(lambda: len(made.screen.sent) == 1)
     asked = made.screen.sent[0]
     assert asked.kind == "approval_request" and asked.text.startswith(ASKED_BY)
@@ -143,7 +148,7 @@ def test_a_stop_for_a_root_that_waits_on_its_child_stops_both() -> None:
 
     async def scenario() -> str:
         child = await _until_the_child_asks(made)
-        await made.say(stop("stop1"))
+        await made.say(_said(stop("stop1")))
         made.loop.running.ask_stop(SESSION)
         await made.work_until(lambda: len(made.screen.sent) == 2)
         return child
@@ -164,7 +169,7 @@ def test_an_answer_waiting_when_a_stop_ends_the_child_gets_a_notice() -> None:
         child = await _until_the_child_asks(made)
         # Your yes is steered to the child, and your stop comes before its pass.
         await _typed(made, "y2", "yes")
-        await made.say(stop("stop1"))
+        await made.say(_said(stop("stop1")))
         made.loop.running.ask_stop(SESSION)
         await made.work_until(lambda: len(made.screen.sent) == 3)
         assert await made.loop.pending() == ()
@@ -247,12 +252,12 @@ def test_an_answer_for_a_child_that_is_done_is_used_up_with_a_notice() -> None:
         # A press of the old question's button, and a yes steered to the
         # child just as it ended.
         pressed = dataclasses.replace(
-            inbound("late1", "", child),
+            _said(inbound("late1", "", child)),
             kind="approval_answer",
             approval_id=approval.approval_id,
             answer="yes",
         )
-        await made.say(pressed, inbound("late2", "yes", child))
+        await made.say(pressed, _said(inbound("late2", "yes", child)))
         await made.work_until(lambda: len(made.screen.sent) == 4)
         assert await made.loop.pending() == ()
         assert len(of_type(await made.events(child), RUN_END)) == 1

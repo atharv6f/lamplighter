@@ -99,7 +99,7 @@ struct ActivityScreen: View {
             // leaves the board as it was.
             ChatPanelView(
                 place: .details(stop.run), session: stop.session, context: context,
-                onClose: { self.opened = nil })
+                parts: plugged, onClose: { self.opened = nil })
         }
     }
 

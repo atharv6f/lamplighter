@@ -28,6 +28,7 @@ from lamplighter.app.read_child import read_only_child
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     COMPACTION,
+    MODEL_REQUEST,
     MODEL_RESPONSE,
     PROBE_KINDS,
     Deps,
@@ -47,6 +48,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     BlobStore,
     Clock,
+    Event,
     Failure,
     IdSource,
     Inbound,
@@ -111,7 +113,8 @@ class ProbeResult:
 
     `reply` and `queries` are kept for a made-up set only, and are None
     for a set drawn from your own facts, so its results hold no fact of
-    yours. `micro_dollars` is what the replies with a price cost, and
+    yours. `model` is the model the run asked last, or None when it asked
+    none. `micro_dollars` is what the replies with a price cost, and
     `priced` says whether every reply had one, so a run of a model with no
     price still counts what the priced replies cost.
     """
@@ -122,6 +125,7 @@ class ProbeResult:
     passed: bool
     run_reason: str | None
     recall_calls: int
+    model: str | None
     micro_dollars: int
     priced: bool
     reply: str | None
@@ -148,7 +152,7 @@ async def run_probes(parts: ProbeParts, request: ProbeRequest) -> int:
             " bench/memory/lamplighter.toml.\n"
         )
         return 1
-    problem = await _seed_problem(parts, request.probe_set.seed, request.folder)
+    problem = await seed_problem(parts, request.probe_set.seed, request.folder)
     if problem is not None:
         parts.errors.write(problem + "\n")
         return 1
@@ -164,7 +168,7 @@ async def run_probes(parts: ProbeParts, request: ProbeRequest) -> int:
                     f" budget is {_dollars(request.budget_micro_dollars)}.\n"
                 )
                 return _ended(parts, request, path, results, 1)
-            result = await _attempt(parts, request, probe, attempt)
+            result = await probe_attempt(parts, request, probe, attempt)
             if isinstance(result, Failure):
                 parts.errors.write(result.message + "\n")
                 return _ended(parts, request, path, results, 1)
@@ -187,7 +191,8 @@ def passes_line(arm: Arm, results: Sequence[ProbeResult]) -> str:
     return f"Memory {arm}: " + ", ".join(counts) + f". Cost {least}{spent}."
 
 
-async def _seed_problem(parts: ProbeParts, seed: Path, folder: Path) -> str | None:
+async def seed_problem(parts: ProbeParts, seed: Path, folder: Path) -> str | None:
+    """Give why the seed cannot be used, or None, before any money is spent."""
     # The seed is read through a copy, as an attempt's store will read it,
     # so a file the store would pass over is found before any money is spent.
     check = folder / "seed-check"
@@ -217,9 +222,10 @@ def _copy_seed(seed: Path, items: Path) -> None:
             shutil.copyfile(found, items / found.name)
 
 
-async def _attempt(
+async def probe_attempt(
     parts: ProbeParts, request: ProbeRequest, probe: Probe, attempt: int
 ) -> ProbeResult | Failure:
+    """Ask one probe once, in a store of its own made and removed here."""
     folder = request.folder / f"{probe.id}-{attempt}"
     folder.mkdir(mode=_PRIVATE)
     try:
@@ -302,7 +308,9 @@ async def _session(
         )
         if isinstance(accepted, Failure):
             return accepted
-        ended = await run_turn(SESSION, spec, _deps(parts, models, tooling, stores))
+        ended = await run_turn(
+            SESSION, spec, probe_deps(parts, models, tooling, stores)
+        )
         if isinstance(ended, (Waiting, Holding)):
             raise ValueError("a probe never waits: code answers each question")
         if isinstance(ended, Failure):
@@ -327,6 +335,7 @@ async def _session(
         passed=probe_passes(probe, answer.reply),
         run_reason=None if summary is None else summary.reason,
         recall_calls=answer.recall_calls,
+        model=_model_asked(events),
         micro_dollars=sum(cost or 0 for cost in costs),
         priced=None not in costs,
         reply=answer.reply[:MOST_REPLY_CHARS] if kept else None,
@@ -334,9 +343,16 @@ async def _session(
     )
 
 
-def _deps(
+def _model_asked(events: Sequence[Event]) -> str | None:
+    asked = [event for event in events if event.type == MODEL_REQUEST]
+    model = asked[-1].payload.get("model") if asked else None
+    return model if isinstance(model, str) else None
+
+
+def probe_deps(
     parts: ProbeParts, models: ModelSet, tooling: Tooling, stores: Stores
 ) -> Deps:
+    """Give what a run in a throwaway store needs: its stores, its tools, `models`."""
     return Deps(
         log=stores.log,
         inbox=stores.inbox,

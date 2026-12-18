@@ -144,6 +144,10 @@ class InMemoryEffectLedger:
             if effect.action.session_id == session_id
         )
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        """Give the effect with this id, or None when there is none."""
+        return self._by_id.get(effect_id)
+
 
 def _plain(recipe: JsonObject | None) -> JsonObject | None:
     if recipe is None:

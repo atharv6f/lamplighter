@@ -11,6 +11,8 @@ from lamplighter.ports.act_store import (
     LogUnchanged,
     NoEventWithId,
     NoMessageWaiting,
+    OutboxRowOpen,
+    RunOpen,
     SavedAct,
 )
 from lamplighter.ports.conversations import check_conversation
@@ -191,6 +193,22 @@ def _start_problem(start: OperationStart) -> str | None:
 
 def _hold_problem(hold: Hold) -> str | None:
     match hold:
+        case LogUnchanged(session_id=session_id, seq=seq):
+            if not is_id(session_id) or type(seq) is not int or seq < 0:
+                return "A hold on a session's log names a session id and a seq."
+        case RunOpen(session_id=session_id, run_id=run_id):
+            if not (is_id(session_id) and is_id(run_id)):
+                return "A hold on an open run names a session id and a run id."
+        case _:
+            return _row_hold_problem(hold)
+    return None
+
+
+def _row_hold_problem(
+    hold: NoEventWithId | NoMessageWaiting | JobNotRunning | OutboxRowOpen,
+) -> str | None:
+    # The holds on one row: an event, a waiting message, a job, an outbox row.
+    match hold:
         case NoEventWithId(session_id=session_id, event_id=event_id):
             if not (is_id(session_id) and is_hash(event_id)):
                 return "A hold on an event names a session id and an event's hash."
@@ -200,9 +218,6 @@ def _hold_problem(hold: Hold) -> str | None:
         case JobNotRunning(job_id=job_id):
             if not is_job_id(job_id):
                 return "A hold on a job names a job id."
-        case LogUnchanged(session_id=session_id, seq=seq):
-            if not is_id(session_id) or type(seq) is not int or seq < 0:
-                return "A hold on a session's log names a session id and a seq."
         case _:
             if not is_hash(hold.out_id):
                 return "A hold on an outbox row names an out_id."

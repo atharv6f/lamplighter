@@ -58,19 +58,20 @@ public enum KeyAct: Sendable, Equatable {
 public struct KeySetUpFacts: Sendable, Equatable {
     /// Where the set-up is.
     public let step: KeySetUpStep
-    /// The id the port gave the key being set up, while it is offered or
+    /// The key being set up, as the port gave it, while it is offered or
     /// tried.
-    public let newKey: String?
+    public let newKey: MadeKey?
     /// The keys this Mac holds.
     public let held: [String]
-    /// The removal, once "Remove" is pressed.
+    /// The removal, once "Remove" is pressed, or while "I ran it" is on its
+    /// way, as after emptying the anchor from the steps.
     public let removal: KeyRemoval?
     /// Why the set-up or the last act did not go through.
     public let problem: KeyProblem?
 
     /// Facts as given; a page before any set-up by default.
     public init(
-        step: KeySetUpStep = .notStarted, newKey: String? = nil, held: [String] = [],
+        step: KeySetUpStep = .notStarted, newKey: MadeKey? = nil, held: [String] = [],
         removal: KeyRemoval? = nil, problem: KeyProblem? = nil
     ) {
         self.step = step
@@ -261,8 +262,10 @@ public struct KeyRemoval: Sendable, Equatable {
     /// What the page draws of the set-up, as plain values.
     public var facts: KeySetUpFacts {
         KeySetUpFacts(
-            step: step, newKey: step == .offered || step == .trying ? key?.id : nil,
-            held: held, removal: removalShown ? KeyRemoval(sending: took.state == .sending) : nil,
+            step: step, newKey: step == .offered || step == .trying ? key : nil,
+            held: held,
+            removal: removalShown || took.state == .sending
+                ? KeyRemoval(sending: took.state == .sending) : nil,
             problem: lastProblem)
     }
 

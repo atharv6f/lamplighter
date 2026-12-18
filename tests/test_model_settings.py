@@ -453,10 +453,12 @@ def test_an_output_limit_above_every_models_own_is_refused(tmp_path: Path) -> No
     )
 
 
-def test_a_model_no_route_names_is_refused(tmp_path: Path) -> None:
+def test_a_model_no_route_names_is_kept_and_no_route_asks_it(tmp_path: Path) -> None:
     at = GOOD.index("[[routes]]")
     text = GOOD[:at] + LOCAL.lstrip() + "\n" + GOOD[at:]
-    refused(tmp_path, text, r"no route names the model 'local'")
+    config = load_config(write(tmp_path, text))
+    assert [entry.name for entry in config.models] == ["frontier", "local"]
+    assert [route.models for route in config.routes] == [("frontier",)]
 
 
 @pytest.mark.parametrize("field", ["base_url", "server_dir"])

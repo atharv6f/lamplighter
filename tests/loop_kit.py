@@ -1,7 +1,7 @@
 """Builds the loop's ports on fakes, so each test of the loop starts the same way."""
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from lamplighter.adapters import (
     CountingIds,
@@ -15,10 +15,18 @@ from lamplighter.adapters.in_memory import (
     InMemoryEffectLedger,
     InMemoryEventLog,
     InMemoryInbox,
+    InMemoryJobLedger,
     InMemoryMemoryStore,
     InMemoryOutbox,
 )
-from lamplighter.core import Deps, Observers, RunningSessions, secret_shape
+from lamplighter.core import (
+    Deps,
+    Observers,
+    ProofsNow,
+    RunningSessions,
+    no_key,
+    secret_shape,
+)
 from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.out_of_use import none_out_of_use
@@ -65,7 +73,13 @@ class Loop:
     observers: Observers = Observers()
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
     default_mode: Callable[[], PermissionMode] = auto_mode
+    # The run ledger, which only a link's jobs read: the loop itself runs
+    # no job.
+    jobs: InMemoryJobLedger = field(default_factory=InMemoryJobLedger)
     keep_here: Callable[[], bool] = never_kept_here
+    # What a strong yes is taken with: as a service with no key, until a
+    # test anchors one.
+    proofs: Callable[[], ProofsNow] = no_key
 
     @property
     def deps(self) -> Deps:
@@ -87,6 +101,7 @@ class Loop:
             out_of_use=self.out_of_use,
             default_mode=self.default_mode,
             keep_here=self.keep_here,
+            proofs=self.proofs,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:

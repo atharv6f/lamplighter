@@ -15,11 +15,13 @@ from lamplighter.app.service_status import (
 )
 from lamplighter.core import (
     DailyCaps,
+    Held,
     JobSessions,
     OpenQuestions,
     ReadySessions,
     Sender,
     StatusFacts,
+    day_caps,
 )
 from lamplighter.core.jobs_reading import NO_JOBS
 from lamplighter.core.reply_places import ReplyPlaces
@@ -54,7 +56,9 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         places=channels,
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
-        caps=DailyCaps(loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")),
+        caps=DailyCaps(
+            loop.log, loop.clock, Held(day_caps(3.0, 100)), lambda: ZoneInfo("UTC")
+        ),
         readies=(chat_ready, code_ready),
         questions=OpenQuestions(),
         sender=Sender(
@@ -93,7 +97,10 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(
-            caps_log or loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")
+            caps_log or loop.log,
+            loop.clock,
+            Held(day_caps(3.0, 100)),
+            lambda: ZoneInfo("UTC"),
         ),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
@@ -164,21 +171,27 @@ def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
     parts = _parts()
     at = "2026-11-26T07:00:00.000Z"
     started = NewEvent("session_started", 1, {"channel": "mac"}, at)
-    # A terminal's replies are pushed to it, so no client waits on them.
+    # A terminal's chat is shown on the Mac too, so its reply waits there.
     terminal = NewEvent("session_started", 1, {"channel": "terminal"}, at)
+    # A phone chat's replies are pushed to it, so no client waits on them.
+    phone = NewEvent("session_started", 1, {"channel": "telegram"}, at)
+
+    def reply(session_id: str) -> Outbound:
+        return Outbound(
+            out_id=out_id_for(session_id, 1),
+            session_id=session_id,
+            kind="reply",
+            text="Made up.",
+        )
 
     async def scene() -> int:
         assert await parts.log.append("sess-a", [started], 0) == 1
         assert await parts.log.append("sess-t", [terminal], 0) == 1
-        for_terminal = Outbound(
-            out_id=out_id_for("sess-t", 1),
-            session_id="sess-t",
-            kind="reply",
-            text="Made up.",
-        )
-        assert await parts.outbox.enqueue(for_terminal) is None
+        assert await parts.log.append("sess-p", [phone], 0) == 1
+        assert await parts.outbox.enqueue(reply("sess-t")) is None
+        assert await parts.outbox.enqueue(reply("sess-p")) is None
         kinds: tuple[Literal["reply", "notice"], ...] = ("reply", "notice", "reply")
-        for seq, kind in enumerate(kinds, start=1):
+        for seq, kind in enumerate(kinds, start=2):
             out = Outbound(
                 out_id=out_id_for("sess-a", seq),
                 session_id="sess-a",
@@ -186,8 +199,10 @@ def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
                 text="Made up.",
             )
             assert await parts.outbox.enqueue(out) is None
-        status = await link_status(parts, safe_mode=False, reading=False)
+        status = await link_status(
+            parts, safe_mode=False, reading=False, keep_here=False
+        )
         assert not isinstance(status, Failure), status
         return status.results_waiting
 
-    assert asyncio.run(scene()) == 2
+    assert asyncio.run(scene()) == 3

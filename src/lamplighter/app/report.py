@@ -1,5 +1,6 @@
 """The report command: what one day in UTC cost, used and got wrong, from the log."""
 
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
 from lamplighter.core import DayReport, MemoryDay, audit_due, jobs_lines
@@ -15,6 +16,14 @@ from lamplighter.ports import (
 # Events read at a time. None is kept once it is counted.
 _BATCH = 1_000
 AUDIT_DUE = "The weekly audit is due: lamplighter audit"
+
+
+@dataclass(frozen=True)
+class ReadDay:
+    """A day's counts, and its report's lines as the command prints them."""
+
+    counts: DayReport
+    lines: list[str]
 
 
 async def day_lines(
@@ -33,6 +42,19 @@ async def day_lines(
     None when no server is set up: the Connectors section ends the report,
     and is left out when no server is set up and none was called that day.
     """
+    read = await read_day(log, memory, ledger, day, audit, connectors)
+    return read if isinstance(read, Failure) else read.lines
+
+
+async def read_day(
+    log: EventLog,
+    memory: MemoryStore,
+    ledger: JobLedger,
+    day: str,
+    audit: str | None,
+    connectors: list[str] | None,
+) -> ReadDay | Failure:
+    """Give the counts of `day` and its report's lines, as `day_lines` gives them."""
     counted = await _count_log(log, day, audit)
     if isinstance(counted, Failure):
         return counted
@@ -43,7 +65,8 @@ async def day_lines(
         return rows
     memory_lines = remembered.lines(await memory.items())
     connector_lines = _connectors(connectors, report.connector_calls())
-    return [*report.lines(), *jobs_lines(rows), *memory_lines, *connector_lines]
+    lines = [*report.lines(), *jobs_lines(rows), *memory_lines, *connector_lines]
+    return ReadDay(report, lines)
 
 
 def _connectors(states: list[str] | None, calls: list[str]) -> list[str]:

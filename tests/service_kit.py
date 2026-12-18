@@ -26,8 +26,8 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceCursor,
     InMemoryTraceSink,
 )
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -40,7 +40,9 @@ from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import LinkWiring, SignalHub
+from lamplighter.app.link.wire_version import wire_version
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
@@ -269,10 +271,8 @@ def served(
 
     ids = CountingIds()
 
-    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
-        return SocketTerminals(
-            at / SOCKET_FILE, clock, ids, os.getuid(), owner_link=owner_link
-        )
+    def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
+        return OwnerSocketServer(at / SOCKET_FILE, clock, os.getuid(), owner_link)
 
     rollout = in_use(config)
     configs = InMemoryConfigStore(refused_config)
@@ -294,7 +294,7 @@ def served(
         secrets=FakeSecrets({}),
         redaction=NO_SECRETS,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=None,
         phoenix=None,
         sink=lambda _: InMemoryTraceSink(),
@@ -307,6 +307,8 @@ def served(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        # The rollout's tests have the wait switched on; one switches it off.
+        loop_waits=lambda: True,
     )
     return Served(config, folder, clock, api, model, parts, inboxes, hubs)
 
@@ -343,6 +345,33 @@ async def ended(running: asyncio.Future[int]) -> int:
     except TimeoutError:
         running.cancel()
         raise AssertionError("the service did not end") from None
+
+
+def wired_as_main(made: Served) -> Served:
+    """Give the service `made` with every capability's own parts, wired as `main` does.
+
+    The settings file is not there, as with no settings file written.
+    """
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    return dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, wiring=wiring)
+    )
+
+
+def wired_to_watch(made: Served) -> Served:
+    """Give the service `made` wired as `main` does, but for the version in use.
+
+    A watch reads the mark of every page, and the version's pages read the
+    config in use from the store and your draft from the settings file. The
+    config of a test's service runs made-up models, which neither may hold,
+    so for a client that watches, as your terminal does, those pages are
+    empty.
+    """
+    wires = tuple(wire for wire in WIRES if wire is not wire_version)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires)
+    return dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, wiring=wiring)
+    )
 
 
 def stop_politely() -> None:

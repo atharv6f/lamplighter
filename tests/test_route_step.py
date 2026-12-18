@@ -262,6 +262,24 @@ def test_a_session_that_was_private_keeps_a_later_run_private() -> None:
     assert answer == NoModel("private", (LOCAL,))
 
 
+def test_a_run_kept_on_this_mac_never_asks_or_picks_a_model_that_leaves_it() -> None:
+    saved = Saved(History().start(on_this_mac=True))
+    frontier = SteeredHealth()
+    answer = saved.step(health={LOCAL: SteeredHealth(), FRONTIER: frontier})
+    assert answer == Choice("private", LOCAL, 0, "start")
+    assert frontier.asked == 0
+    assert saved.choices()[-1]["private"] is True
+
+
+def test_the_run_after_one_kept_on_this_mac_may_leave_it_again() -> None:
+    history = History().start(on_this_mac=True)
+    history.answered()
+    history.start(native_id="m2", run_id="run-2")
+    saved = Saved(history)
+    answer = saved.step(health={LOCAL: SteeredHealth(DOWN)})
+    assert answer == Choice("default", FRONTIER, 1, "skipped")
+
+
 def test_a_check_that_does_not_answer_counts_as_unavailable_and_is_stopped() -> None:
     saved = Saved(started())
     hung = SteeredHealth(hang=True)

@@ -4,12 +4,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from lamplighter.ports import Event, JobsFile, OccurrenceRow, read_jobs_file
+from scripts.trial.link_client import Talk
 from scripts.trial.pmset_log import PowerLine
 from scripts.trial.restarts import Restart
 from scripts.trial.sessions.soak import Played
 from scripts.trial.sessions.soak_judged import Soaked, away_spans, soak_rules
 from scripts.trial.soak_plan import JOBS_FILE
-from scripts.trial.socket_client import Talk
 from tests.invariants import Saved
 from tests.test_job_runs import LIMITS
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TextIO, cast
 
 from lamplighter.adapters.drive import replace_flushed
-from lamplighter.adapters.socket_terminal import MAX_PATH_BYTES, SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import MAX_PATH_BYTES, SOCKET_FILE
 from lamplighter.app.config import Config, Instance, command_of, store_folder
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.launchd import (

@@ -35,12 +35,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-from lamplighter.adapters.socket_terminal import SocketTerminals, TerminalConnection
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.app.json_line import failed, worked
 from lamplighter.app.link import (
     ATTENTION,
     MARKS,
-    PROOFS,
     Feed,
     FeedParts,
     HelloFacts,
@@ -55,11 +54,13 @@ from lamplighter.app.link import (
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.owner import Owner, day_zone, zone_in_use
 from lamplighter.core import (
+    PROOFS_WITHOUT_A_KEY,
     DailyCaps,
     JobSessions,
     ReplyPlaces,
     StatusFacts,
     Wake,
+    day_caps,
     results_waiting,
 )
 from lamplighter.core.held import Held
@@ -149,8 +150,7 @@ async def reader_link(
     caps = DailyCaps(
         stores.log,
         clock,
-        facts.daily_dollars,
-        facts.daily_runs,
+        Held(day_caps(facts.daily_dollars, facts.daily_runs)),
         lambda: day_zone(owner),
     )
     feed = Feed(
@@ -250,7 +250,8 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
         health=(),
         unused_copies=None,
     )
-    record = status_record(facts, False, results_waiting=waiting, keep_here=False)
+    keep_here = parts.owner.keep_here
+    record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
     return dataclasses.replace(record, state="not_running")
 
 
@@ -272,7 +273,9 @@ async def _service_now(inbox: Inbox) -> ServiceNow | Failure:
     waiting = frozenset(
         entry.inbound.conversation for entry in pending if is_waiting(entry)
     )
-    return ServiceNow(safe=False, waiting=waiting, carried=frozenset(), proofs=PROOFS)
+    return ServiceNow(
+        safe=False, waiting=waiting, carried=frozenset(), proofs=PROOFS_WITHOUT_A_KEY
+    )
 
 
 def _never_written(owner: Owner) -> Failure | None:
@@ -286,13 +289,13 @@ async def _viewer_down() -> bool:
 
 
 async def serve_reader(
-    socket: SocketTerminals, path: Path, out: TextIO, ended: Awaitable[None]
+    socket: OwnerSocketServer, path: Path, out: TextIO, ended: Awaitable[None]
 ) -> int:
     """Take connections at `path` until `ended` or a stop signal; give the exit code.
 
     The line of JSON on `out` says the socket is open, or why it is not.
     """
-    opened = await socket.open(_no_chat)
+    opened = await socket.open()
     if opened is not None:
         out.write(failed(SOCKET_FAILED, opened.message))
         return 1
@@ -332,8 +335,3 @@ async def input_closed(fd: int) -> None:
         await closed
     finally:
         loop.remove_reader(fd)
-
-
-async def _no_chat(connection: TerminalConnection) -> None:
-    # A chat needs the running service.
-    await connection.refuse("The service is not running, so no chat can start.")

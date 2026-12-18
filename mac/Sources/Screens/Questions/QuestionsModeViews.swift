@@ -39,8 +39,11 @@ struct QuestionsModeControl: View {
                     },
                     close: { isOpen = false }, openPermissions: openPermissions
                 )
-                .alignmentGuide(.bottom) { $0[.bottom] + questionsModeListLift }
                 .fixedSize()
+                // Moved up by an offset, which leaves the chip's own place
+                // alone: an alignment guide on the list was not carried
+                // through to the overlay in the chat's composer.
+                .offset(y: -questionsModeListLift)
             }
         }
     }
@@ -194,7 +197,7 @@ struct QuestionsNewChatMode: View {
 /// How far the list's foot stands above the chip's: past the rest of the
 /// composer above the chip, and a gap, so the list sits over the composer
 /// as the canvas draws it.
-private let questionsModeListLift: CGFloat = 96
+let questionsModeListLift: CGFloat = 96
 
 /// What opens a route from a page of this area, or nil when the service
 /// lacks what the route needs, so the control that leads there is left out.

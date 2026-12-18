@@ -1,37 +1,32 @@
-"""Tests of `lamplighter undo` through the running service, over its socket.
+"""Tests of `lamplighter undo` through the running service, over the owner link.
 
-Each test runs the whole service on a real store and socket, and runs
-the command in a thread of its own, as a second process would, with
-what you type given by the test.
+Each test runs the whole service on a real store and socket, with every
+capability's parts wired as `main` wires them, and runs the command in a
+thread of its own, as a second process would, with what you type given
+by the test.
 """
 
 import argparse
 import asyncio
 import dataclasses
 import io
-import json
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 
-import pytest
-
 from lamplighter.adapters import FakeSecrets
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import open_read_only
 from lamplighter.app.chat import Stores, Tooling
 from lamplighter.app.config import Config
+from lamplighter.app.link.undo_apply import CANNOT_PUT_BACK
+from lamplighter.app.link.undo_plan import NO_RUN_NUMBER
+from lamplighter.app.link_undo import ENDED_EARLY, NOTHING_UNDONE
 from lamplighter.app.main import undo_parts
-from lamplighter.app.service import NO_UNDOER, run_service
-from lamplighter.app.service_undo import NOT_SHOWN
-from lamplighter.app.undo import (
-    ENDED_EARLY,
-    NOTHING_UNDONE,
-    add_undo_parts,
-    undo_command,
-)
-from lamplighter.core.undo_offer import CUT_OFF, UNDONE
+from lamplighter.app.service import run_service
+from lamplighter.app.undo import add_undo_parts, undo_command
+from lamplighter.core.undo_offer import UNDONE
 from lamplighter.core.worker import LOOK_S
 from lamplighter.ports import BlobStore, Failure, JsonValue, NewEvent
 from tests.pending_undo_kit import (
@@ -52,6 +47,7 @@ from tests.service_kit import (
     served,
     stop_politely,
     until,
+    wired_as_main,
 )
 from tests.stub_tools import StubTools
 from tests.test_undo_carried_on import SESSION, types_in_log
@@ -61,6 +57,7 @@ type Frame = dict[str, JsonValue]
 OTHER = "sess-b"
 LATER = "2030-01-01T00:00:00.000Z"
 EDITED = b"made-up words you typed\n"
+UNFINISHED = "An earlier undo of this session is not finished yet."
 RUN_WORKING = (
     "This session has a run working. Wait for it to end, or stop it, then undo."
 )
@@ -109,7 +106,7 @@ def asked(made: Served, asker: Asker, *words: str) -> tuple[int, int]:
 def test_the_service_shows_the_plan_and_undoes_the_run_at_your_yes(
     short_tmp: Path,
 ) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config, "yes")
 
@@ -125,7 +122,7 @@ def test_the_service_shows_the_plan_and_undoes_the_run_at_your_yes(
 
 
 def test_anything_but_yes_leaves_the_folder_and_saves_nothing(short_tmp: Path) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config, "no")
 
@@ -137,7 +134,7 @@ def test_anything_but_yes_leaves_the_folder_and_saves_nothing(short_tmp: Path) -
 
 
 def test_a_folder_changed_before_your_yes_shows_the_new_plan(short_tmp: Path) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config, "yes")
     asker.before_answer = lambda: path.write_bytes(EDITED)
@@ -154,7 +151,7 @@ def test_a_folder_changed_before_your_yes_shows_the_new_plan(short_tmp: Path) ->
 
 
 def test_a_run_started_before_your_yes_refuses_it(short_tmp: Path) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config, "yes")
     asker.before_answer = lambda: start_a_run(made.config)
@@ -198,7 +195,7 @@ def start_a_run(config: Config) -> None:
 
 
 def test_an_undo_waits_for_the_turn_going_on_to_end(short_tmp: Path) -> None:
-    made = served(short_tmp, held=True)
+    made = wired_as_main(served(short_tmp, held=True))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config, "yes")
 
@@ -222,7 +219,7 @@ def test_an_undo_waits_for_the_turn_going_on_to_end(short_tmp: Path) -> None:
 def test_a_cut_off_undo_is_finished_before_any_other_session_runs(
     short_tmp: Path,
 ) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = pending_undo(made.config, SESSION)
 
     async def waiting_message(stores: Stores) -> None:
@@ -246,106 +243,10 @@ def test_a_cut_off_undo_is_finished_before_any_other_session_runs(
     )
 
 
-ASK: Frame = {
-    "v": 1,
-    "type": "undo_plan",
-    "session": SESSION,
-    "run": 1,
-    "and_later": False,
-    "effect": None,
-    "all": False,
-}
-
-
-def raw_undo(
-    made: Served, ask: Frame, go: Callable[[str], Frame] | None
-) -> list[Frame]:
-    """Play the command with a plain connection, and give each frame the service sent.
-
-    With `go`, the yes it gives for the shown plan's hash is sent after the
-    first frame.
-    """
-
-    async def scene() -> list[Frame]:
-        running = asyncio.ensure_future(run_service(made.config, made.parts))
-        socket_path = made.folder / SOCKET_FILE
-        await until(socket_path.exists, "open its socket")
-        reader, writer = await asyncio.open_unix_connection(socket_path)
-        writer.write(json.dumps(ask).encode() + b"\n")
-        frames: list[Frame] = [json.loads(await reader.readline())]
-        shown = frames[0].get("plan_hash")
-        if go is not None and isinstance(shown, str):
-            writer.write(json.dumps(go(shown)).encode() + b"\n")
-        while line := await reader.readline():
-            frames.append(json.loads(line))
-        writer.close()
-        stop_politely()
-        assert await ended(running) == 0
-        return frames
-
-    return asyncio.run(scene())
-
-
-def another_hash(shown: str) -> Frame:
-    return {"type": "undo_go", "plan_hash": "0" * 64}
-
-
-def with_a_key_more(shown: str) -> Frame:
-    return {"type": "undo_go", "plan_hash": shown, "made_up": 1}
-
-
-def of_another_type(shown: str) -> Frame:
-    return {"type": "line", "plan_hash": shown}
-
-
-def with_no_text(shown: str) -> Frame:
-    return {"type": "undo_go", "plan_hash": 7}
-
-
-@pytest.mark.parametrize(
-    ("go", "answer"),
-    [
-        (another_hash, [{"type": "refused", "text": NOT_SHOWN}]),
-        # A yes that does not read undoes nothing, and is not answered.
-        (with_a_key_more, []),
-        (of_another_type, []),
-        (with_no_text, []),
-    ],
-)
-def test_a_yes_that_is_not_for_the_plan_shown_undoes_nothing(
-    short_tmp: Path, go: Callable[[str], Frame], answer: list[Frame]
-) -> None:
-    made = served(short_tmp)
-    path = undoable(made.config, SESSION)
-
-    shown, *rest = raw_undo(made, ASK, go)
-
-    assert shown["type"] == "undo_shown"
-    assert rest == answer
-    assert path.read_bytes() == NEW
-    assert "undo_planned" not in types_in_log(made.folder)
-
-
-@pytest.mark.parametrize(
-    ("scope", "text"),
-    [
-        ({"effect": 1}, "Name a run or an effect, not both."),
-        ({"run": None}, "Name the run to undo, as the footer of its reply does."),
-    ],
-)
-def test_a_frame_names_only_a_scope_the_command_could(
-    short_tmp: Path, scope: Frame, text: str
-) -> None:
-    made = served(short_tmp)
-    undoable(made.config, SESSION)
-
-    assert raw_undo(made, ASK | scope, None) == [{"type": "refused", "text": text}]
-
-
-def test_an_undo_cut_off_while_the_service_runs_is_finished_by_the_next(
+def test_an_undo_cut_off_while_the_service_runs_is_said_to_be_unfinished(
     short_tmp: Path,
 ) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config)
 
@@ -358,13 +259,15 @@ def test_an_undo_cut_off_while_the_service_runs_is_finished_by_the_next(
         stop_politely()
         return code, await ended(running)
 
-    assert asyncio.run(scene()) == (0, 0)
-    assert path.read_bytes() == OLD
-    assert asker.out.getvalue() == CUT_OFF.format(undone=1, left=0) + "\n"
+    # A failure that cuts an undo off ends the service, and its next start
+    # finishes the undo; until then, no plan is worked out over it.
+    assert asyncio.run(scene()) == (1, 0)
+    assert path.read_bytes() == NEW
+    assert asker.errors.getvalue() == UNFINISHED + "\n"
 
 
 def test_your_yes_is_waited_for_with_the_worker_free(short_tmp: Path) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config, "yes")
 
@@ -390,7 +293,7 @@ def test_your_yes_is_waited_for_with_the_worker_free(short_tmp: Path) -> None:
 
 
 def test_a_stop_ends_an_undo_that_waits_for_a_turn(short_tmp: Path) -> None:
-    made = served(short_tmp, held=True)
+    made = wired_as_main(served(short_tmp, held=True))
     path = undoable(made.config, SESSION)
     asker = Asker(made.config, "yes")
 
@@ -418,7 +321,7 @@ def test_a_stop_ends_an_undo_that_waits_for_a_turn(short_tmp: Path) -> None:
         answering = [
             task
             for task in asyncio.all_tasks()
-            if "SocketTerminals.open" in repr(task.get_coro())
+            if "OwnerSocketServer.open" in repr(task.get_coro())
         ]
         assert answering == []
         return await asyncio.wait_for(undoing, REAL_BOUND_S), exit_code
@@ -430,7 +333,7 @@ def test_a_stop_ends_an_undo_that_waits_for_a_turn(short_tmp: Path) -> None:
 
 
 def test_a_cut_off_undo_once_finished_no_longer_goes_first(short_tmp: Path) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     path = pending_undo(made.config, SESSION)
 
     async def two_messages(stores: Stores) -> None:
@@ -462,20 +365,20 @@ def test_a_cut_off_undo_once_finished_no_longer_goes_first(short_tmp: Path) -> N
 
 
 def test_a_refusal_ends_the_command_with_its_text(short_tmp: Path) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     undoable(made.config, SESSION)
     asker = Asker(made.config)
 
     assert asked(made, asker, SESSION, "7") == (1, 0)
 
-    assert asker.errors.getvalue() == f"Session {SESSION} has no run 7.\n"
+    assert asker.errors.getvalue() == NO_RUN_NUMBER + "\n"
     assert asker.out.getvalue() == ""
 
 
-def test_a_service_whose_tools_cannot_put_files_back_refuses_an_undo(
+def test_a_service_whose_tools_cannot_put_files_back_refuses_your_yes(
     short_tmp: Path,
 ) -> None:
-    made = served(short_tmp)
+    made = wired_as_main(served(short_tmp))
     clock = made.clock
 
     def tooling(config: Config, blobs: BlobStore) -> Tooling:
@@ -485,11 +388,14 @@ def test_a_service_whose_tools_cannot_put_files_back_refuses_an_undo(
         made, parts=dataclasses.replace(made.parts, tooling=tooling)
     )
     path = undoable(made.config, SESSION)
-    asker = Asker(made.config)
+    asker = Asker(made.config, "yes")
 
     assert asked(made, asker, SESSION, "1") == (1, 0)
 
-    assert asker.errors.getvalue() == NO_UNDOER + "\n"
+    # The plan is worked out from the store and the work folder, but only
+    # the service's tools could put the file back.
+    assert "Type yes to undo the 1" in asker.out.getvalue()
+    assert asker.errors.getvalue() == CANNOT_PUT_BACK + "\n"
     assert path.read_bytes() == NEW
 
 

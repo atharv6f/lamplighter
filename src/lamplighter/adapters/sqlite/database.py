@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 8
+LAYOUT_VERSION = 9
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -229,6 +229,13 @@ LINK_LAYOUT = (
 RUN_LOOKUP_LAYOUT = (
     """CREATE INDEX events_run ON events (run_id)
   WHERE type = 'run_started'""",
+)
+
+# What layout version 9 added to version 8: whether a row by hand of the
+# run ledger is to run with only the model on this Mac. A row saved before
+# it is not.
+BY_HAND_PLACE_LAYOUT = (
+    "ALTER TABLE occurrences ADD COLUMN on_this_mac INTEGER NOT NULL DEFAULT 0",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -475,6 +482,7 @@ _STEPS = (
     CHECKED_JOBS_LAYOUT,
     LINK_LAYOUT,
     RUN_LOOKUP_LAYOUT,
+    BY_HAND_PLACE_LAYOUT,
 )
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 

@@ -5,6 +5,7 @@ description = "An always-on personal agent that runs on a Mac."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "cryptography>=50.0.2,<51",
     "httpx>=0.28.1,<1",
     "opentelemetry-proto==1.45.2",
 ]
@@ -122,6 +123,17 @@ source_modules = ["lamplighter"]
 forbidden_modules = ["opentelemetry", "google"]
 ignore_imports = [
     "lamplighter.adapters.phoenix.otlp -> opentelemetry",
+]
+
+# The service takes the cryptography package for one check alone: a
+# signature by the key in the Mac's security chip.
+[[tool.importlinter.contracts]]
+name = "only the signature check uses the cryptography package"
+type = "forbidden"
+source_modules = ["lamplighter"]
+forbidden_modules = ["cryptography"]
+ignore_imports = [
+    "lamplighter.adapters.ecdsa_proofs -> cryptography",
 ]
 
 [[tool.importlinter.contracts]]

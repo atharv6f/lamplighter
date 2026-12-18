@@ -3,15 +3,20 @@
 The feed folds each new event once for every watch. A watch that opens
 behind the feed folds the events it missed with folds of its own, built
 the same way, so the two never disagree about what an event changed.
+
+A notice that a key was enrolled or dropped comes with every strong
+question open then, in the same message: the proofs a yes takes changed,
+and no client is left offering one that is no longer taken. A watch that
+catches up past the notice gets them the same way.
 """
 
 import heapq
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from lamplighter.core.event_types import SESSION_DELETED
+from lamplighter.core.event_types import NOTICE_SAVED, SESSION_DELETED
 from lamplighter.core.link import SIDE_LOG_TYPES, Outside, SessionFold, fold, new_fold
-from lamplighter.ports import Event, EventLog, Failure, side_log_id
+from lamplighter.ports import Event, EventLog, Failure, is_id, side_log_id
 from lamplighter.ports import owner_records as records
 
 # Looks up what a session's own log does not say, given the session and
@@ -65,13 +70,51 @@ async def fold_batch(
         elif event.type == SESSION_DELETED:
             batch.deleted.append(str(event.payload["session"]))
         batch.folds[session_id] = after.fold
-        if after.changes:
+        changes = after.changes
+        if _changes_proofs(event):
+            asked = await _strong_questions(event, batch, kept, log, outside)
+            if isinstance(asked, Failure):
+                return asked
+            changes = (*changes, *asked)
+        if changes:
             batch.messages.append(
-                records.WatchChangesParams(
-                    pos=event.pos, at=event.at, changes=after.changes
-                )
+                records.WatchChangesParams(pos=event.pos, at=event.at, changes=changes)
             )
     return batch
+
+
+async def _strong_questions(
+    event: Event,
+    batch: FoldedBatch,
+    kept: Mapping[str, SessionFold],
+    log: EventLog,
+    outside: OutsideLookup,
+) -> list[records.ItemChange] | Failure:
+    # Every strong question open as of `event`, sent whole again: the proofs
+    # taken changed, and the record as sent fills `accepts` with them. A
+    # question is open only in a session that has not ended.
+    infos = await log.sessions("unfinished")
+    if isinstance(infos, Failure):
+        return infos
+    asked: list[records.ItemChange] = []
+    for info in infos:
+        session_id = info.session_id
+        state = batch.folds.get(session_id) or kept.get(session_id)
+        if state is None:
+            state = await built_fold(log, outside, session_id, event.pos + 1)
+            if isinstance(state, Failure):
+                return state
+        question = state.question
+        if question is not None and question.level == "strong":
+            asked.append(records.ItemChange(session=session_id, item=question))
+    return asked
+
+
+def _changes_proofs(event: Event) -> bool:
+    # A notice that a key was enrolled or dropped: the proofs a strong yes
+    # is taken with may have changed with it.
+    kind = event.payload.get("notice_kind")
+    return event.type == NOTICE_SAVED and kind in ("key_enrolled", "key_removed")
 
 
 async def built_fold(
@@ -82,6 +125,26 @@ async def built_fold(
     The two are read together in `pos` order, and the event at `before`
     and every one after it are left out.
     """
+    read = await session_events(log, outside, session_id, before)
+    if isinstance(read, Failure):
+        return read
+    state, events = read
+    for event in events:
+        state = fold(state, event).fold
+    return state
+
+
+async def session_events(
+    log: EventLog, outside: OutsideLookup, session_id: str, before: int
+) -> tuple[SessionFold, tuple[Event, ...]] | Failure:
+    """Give a session's fold before any event, and its events before `before`.
+
+    The events are its own and its side log's, together in `pos` order.
+    An id that breaks the id rule names no session, so it gives a fold
+    with none, as an id never used does: the log would refuse to read it.
+    """
+    if not is_id(session_id):
+        return new_fold(session_id, Outside()), ()
     own = await log.read(session_id, 0)
     if isinstance(own, Failure):
         return own
@@ -91,12 +154,9 @@ async def built_fold(
     found = await outside(session_id, own)
     if isinstance(found, Failure):
         return found
-    state = new_fold(session_id, found)
-    for event in heapq.merge(own, side, key=lambda event: event.pos):
-        if event.pos >= before:
-            break
-        state = fold(state, event).fold
-    return state
+    merged = heapq.merge(own, side, key=lambda event: event.pos)
+    events = tuple(event for event in merged if event.pos < before)
+    return new_fold(session_id, found), events
 
 
 def _starts(state: SessionFold, event: Event) -> bool:
