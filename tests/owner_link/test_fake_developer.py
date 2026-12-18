@@ -1,7 +1,11 @@
-"""The fake's developer record: what the app sees of a run, a step and a day."""
+"""The fake's developer record and book: what the app sees of a run, a step, a day."""
 
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    ExperimentGetParams,
+    ExperimentGetReturns,
+    ExperimentListParams,
+    ExperimentListReturns,
     MachineryGetParams,
     MachineryGetReturns,
     RecordEventsParams,
@@ -50,3 +54,19 @@ def test_the_machinery_names_a_program_that_runs_and_one_that_does_not() -> None
     found = answer(service.handlers["machinery.get"], MachineryGetParams())
     assert isinstance(found, MachineryGetReturns)
     assert {agent.running for agent in found.agents} == {True, False}
+
+
+def test_the_book_lists_two_experiments_and_finds_each_by_id() -> None:
+    service = FakeService()
+    listed = answer(service.handlers["experiment.list"], ExperimentListParams())
+    assert isinstance(listed, ExperimentListReturns)
+    assert [e.id for e in listed.experiments] == ["made-up-newer", "made-up-older"]
+    got = answer(
+        service.handlers["experiment.get"],
+        ExperimentGetParams(experiment="made-up-older"),
+    )
+    assert isinstance(got, ExperimentGetReturns) and got.changed_tasks
+    missing = answer(
+        service.handlers["experiment.get"], ExperimentGetParams(experiment="x")
+    )
+    assert isinstance(missing, Refusal) and missing.reason == "no_such"
