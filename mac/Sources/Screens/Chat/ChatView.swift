@@ -54,7 +54,9 @@ struct ChatView: View {
                 \.chatPart,
                 ChatPartContext(
                     session: chat.session, chat: chat, closeMenu: { menuOpen = false },
-                    asks: asks))
+                    asks: asks)
+            )
+            .environment(\.chatParts, parts)
     }
 
     @ViewBuilder private var content: some View {
@@ -93,7 +95,6 @@ struct ChatView: View {
         } talk: {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
-                    .environment(\.chatParts, parts)
             }
         } above: {
             ChatAbove(sends: chat.sends)
@@ -119,7 +120,8 @@ private struct ChatPageKey: Hashable {
 }
 
 extension EnvironmentValues {
-    /// The parts the gate plugged into the chat, for a row's host.
+    /// The parts the gate plugged into the chat, for a row's host and for a
+    /// part that draws a question's card.
     @Entry var chatParts: [PartLine] = []
 }
 

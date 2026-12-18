@@ -9,7 +9,7 @@ public enum QuestionsRoutes {
     /// Its part lines.
     public static let parts: [PartLine] = [
         homeMode, homeStarts, homeCentre, chatAsk, chatOutside, chatRefused, chatMode,
-        chatPushBody,
+        chatHelpers, chatPushBody,
     ]
 
     /// The mode chip in the home page's composer. It needs the modes; the
@@ -51,6 +51,12 @@ public enum QuestionsRoutes {
     public static let chatMode = PartLine(
         into: .chat, kind: .chatComposer, screens: ["ChatMode", "ChatModeOutside"],
         needs: "modes")
+
+    /// Over a chat's composer, the helpers at work for it, each with the
+    /// card of the question it asks: "ChatReader", the browser reader
+    /// asking before a page that can act as the owner.
+    public static let chatHelpers = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: ["ChatReader"], needs: "sessions")
 
     /// A push's body on its question's card in a chat, "ChatCode": the
     /// files, the start of the change, and "See all of it". A push comes
