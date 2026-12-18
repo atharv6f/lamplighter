@@ -19,6 +19,7 @@ from lamplighter.ports import (
     Clock,
     ConfigStore,
     EventLog,
+    ExperimentLedger,
     Inbox,
     JobLedger,
     OperationStore,
@@ -28,6 +29,7 @@ from lamplighter.ports import (
 
 if TYPE_CHECKING:
     # Only for the type: the service builds the link, so it imports this.
+    from lamplighter.app.model_compare import CompareParts
     from lamplighter.app.service import RunningService
 
 
@@ -94,6 +96,9 @@ class WireSources:
     `rollout` the rollout ledger, both files in the store's folder.
     `service` is what only the running service has, and None in the
     reader, which serves reads alone while the service is down.
+    `bench_ledger` is the bench's book of experiments, in the bench's
+    folder, or None where none is given. `compare` is what a comparison of
+    models runs on, which only the service is given.
     """
 
     config: Config
@@ -105,6 +110,8 @@ class WireSources:
     configs: ConfigStore
     rollout: RolloutLedger
     service: "RunningService | None"
+    bench_ledger: ExperimentLedger | None = None
+    compare: "CompareParts | None" = None
 
 
 # A capability's wire: its parts, or None where it cannot serve, such as
@@ -114,10 +121,17 @@ type Wire = Callable[[WireSources], object | None]
 
 @dataclass(frozen=True)
 class LinkWiring:
-    """The wires a process runs as it builds the link, and the settings file it read."""
+    """The wires a process runs as it builds the link, and the settings file it read.
+
+    `bench_ledger` is the bench's book of experiments, which the service
+    gives its wires, or None where none is given. `compare` is what a
+    comparison of models runs on, or None where none is given.
+    """
 
     settings_file: Path
     wires: Sequence[Wire]
+    bench_ledger: ExperimentLedger | None = None
+    compare: "CompareParts | None" = None
 
 
 def wired(wires: Sequence[Wire], sources: WireSources) -> OwnParts:

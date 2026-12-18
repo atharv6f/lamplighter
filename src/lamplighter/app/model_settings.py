@@ -253,7 +253,9 @@ def check_table(
     """Raise ValueError for a rule table no run could follow as written.
 
     The built-in tools are always on, so every model a route names must take
-    tool calls.
+    tool calls. A model no route names is kept and no run asks it: with
+    every run kept on this Mac, the paid model waits there for the day you
+    choose it again.
     """
     by_name = {entry.name: entry for entry in models}
     _check_ladders(routes, by_name)
@@ -276,10 +278,6 @@ def check_table(
             f"run.model_max_output is {model_max_output}, above the largest"
             f" max_output of any model, {largest}"
         )
-    named = {name for route in routes for name in route.models}
-    for entry in models:
-        if entry.name not in named:
-            raise ValueError(f"no route names the model {entry.name!r}")
 
 
 def _check_ladders(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -> None:
@@ -399,9 +397,7 @@ def _profile(where: str, adapter: Adapter, fields: Mapping[str, Any]) -> ModelPr
         concurrent_requests=_whole(
             f"{where}.concurrent_requests", fields["concurrent_requests"], 1, None
         ),
-        # Worked out, never read: only a local server's address is checked to
-        # be this Mac's own.
-        stays_on_mac=adapter == "openai_chat",
+        stays_on_mac=adapter_stays_on_mac(adapter),
     )
 
 
@@ -553,3 +549,12 @@ def _whole(where: str, value: object, least: int, most: int | None) -> int:
         top = "" if most is None else f" to {most}"
         raise ValueError(f"{where} must be from {least}{top}, not {value}")
     return value
+
+
+def adapter_stays_on_mac(adapter: str) -> bool:
+    """Say whether a model behind `adapter` answers on this Mac.
+
+    Worked out, never read from the settings: only a local server's address
+    is checked to be this Mac's own, and that server speaks `openai_chat`.
+    """
+    return adapter == "openai_chat"

@@ -11,8 +11,8 @@ job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
 refused and its notice read at a terminal, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
-its own limit, and a notice with a copy for the phone, while serving and
-in safe mode.
+its own limit, a notice with a copy for the phone, while serving and
+in safe mode, and a rule put from the app.
 """
 
 import dataclasses
@@ -142,7 +142,10 @@ class ServiceScenario:
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
     it has a helper at work, then to `read_only` once it asks you, and
-    you answer the question only after that. With `moves_chat` you name
+    you answer the question only after that. With `puts_rule` you add a
+    rule from the app that allows a tool, while a promotion still owes
+    your own folder a skill.
+    With `moves_chat` you name
     your chat in the app once it asks you, move it to the Mac and back to
     the phone, and answer only then. With `deletes_chat` you
     delete your chat in the app once it is idle, and later messages start
@@ -181,6 +184,7 @@ class ServiceScenario:
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
+    puts_rule: bool = False
     moves_chat: bool = False
     deletes_chat: bool = False
     said_in_delete: str | None = None
@@ -694,6 +698,18 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+# You add a rule from the app, which puts your whole draft in use at once.
+# Before the first start, a promotion was put in use and killed before it
+# wrote its skill into your folder.
+RULE_PUT = ServiceScenario(
+    name="a rule put from the app, with a skill still owed to your folder",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    puts_rule=True,
+    reaches=frozenset({"acts.note", "config.put", "rollout.append"}),
+)
+
 # A chat that asks you, which you name and move to the Mac and back to the
 # phone in the app before you say yes, so each act's event lands in the
 # side log while the run waits between its steps.
@@ -769,6 +785,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    RULE_PUT,
     MOVED,
     DELETED,
     RESUMED,

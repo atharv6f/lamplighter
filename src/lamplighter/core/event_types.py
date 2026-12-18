@@ -47,6 +47,12 @@ ANSWER_SAVED = "answer_saved"
 # of a session deleted, which is its own notice.
 NOTICE_SAVED = "notice_saved"
 SESSION_DELETED = "session_deleted"
+# What work outside a run spent, saved in the service's own session so
+# the day's caps count it.
+SPEND_NOTED = "spend_noted"
+# A start of the service that pings the heartbeat, so what left this Mac
+# counts the pings from their schedule.
+PINGS_BEGAN = "pings_began"
 
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
@@ -89,5 +95,7 @@ READ_VERSION = {
     MESSAGE_TAKEN_BACK: 1,
     ANSWER_SAVED: 1,
     NOTICE_SAVED: 1,
+    SPEND_NOTED: 1,
     SESSION_DELETED: 1,
+    PINGS_BEGAN: 1,
 }

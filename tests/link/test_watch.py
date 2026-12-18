@@ -229,7 +229,15 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert snapshot.status.state == "serving"
     assert (snapshot.questions, snapshot.attention) == ((), ())
     # Only the collections whose capability is built have a mark.
-    assert set(snapshot.revs) == {"attention", "folders", "operations", "settings"}
+    assert set(snapshot.revs) == {
+        "attention",
+        "folders",
+        "memory",
+        "models",
+        "operations",
+        "settings",
+        "skills",
+    }
     # A typed answer is not a waiting message.
     [waiting] = snapshot.waiting
     assert waiting.message.text.text == "Plan my week."

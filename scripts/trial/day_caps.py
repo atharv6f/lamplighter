@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.sqlite import SqliteEventLog, open_read_only
 from lamplighter.app.config import Config
 from lamplighter.app.owner import Owner, day_zone, read_owner
-from lamplighter.core import UPCASTERS, DailyCaps, DayCount
+from lamplighter.core import UPCASTERS, DailyCaps, DayCount, Held, day_caps
 from lamplighter.ports import Clock, Failure
 
 # How long a read waits on a write of the running trial.
@@ -60,7 +60,10 @@ def day_cap_reached(config: Config, clock: Clock) -> NoRoom | None:
         service = config.service
         zone = _day_zone(Path(config.store.dir))
         caps = DailyCaps(
-            log, clock, service.daily_dollars, service.daily_runs, lambda: zone
+            log,
+            clock,
+            Held(day_caps(service.daily_dollars, service.daily_runs)),
+            lambda: zone,
         )
         used = asyncio.run(caps.used())
     finally:

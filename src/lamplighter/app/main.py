@@ -225,6 +225,7 @@ from lamplighter.app.connector_review import LinkFor, ReviewParts, review_comman
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.daily_sweep import DailySweep
+from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
@@ -257,6 +258,7 @@ from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
+from lamplighter.app.model_compare import CompareParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
@@ -324,6 +326,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
@@ -343,6 +346,7 @@ from lamplighter.app.trace_viewer import start_viewer
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
+from lamplighter.app.tried_server import TriedServer, start_tried
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_fetch import FetchParts, fetch, plan
 from lamplighter.app.weights_hash import weights_hash
@@ -404,6 +408,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
+from lamplighter.ports.owner_records import ROUTE_CHOICE_VALUES
 
 BENCH = REPO_ROOT / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
@@ -562,7 +567,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("config", "chat", "code", "review", "loop"):
+    if args.command in ("config", "setup", "chat", "code", "review", "loop"):
         return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
@@ -709,6 +714,15 @@ def _parser() -> argparse.ArgumentParser:
     bot_steps = telegram.add_subparsers(dest="action", required=True)
     pairing = bot_steps.add_parser("pair", help="tell the bot which account is yours")
     pairing.add_argument(
+        "--zone", required=True, help="your time zone, such as Europe/Lisbon"
+    )
+    setup = commands.add_parser("setup", help="write the first settings, for the app")
+    setup_steps = setup.add_subparsers(dest="action", required=True)
+    first = setup_steps.add_parser(
+        "write", help="which models work and your zone, before the first start"
+    )
+    first.add_argument("--route", required=True, choices=ROUTE_CHOICE_VALUES)
+    first.add_argument(
         "--zone", required=True, help="your time zone, such as Europe/Lisbon"
     )
     jobs = commands.add_parser("jobs", help="the jobs that run on their own")
@@ -1057,6 +1071,9 @@ def _without_draft(
     if args.command == "config":
         parts = config_parts(args.config, read_place(args.config))
         return asyncio.run(config_command(args, parts))
+    if args.command == "setup":
+        # Set-up reads your draft itself, to change it.
+        return _setup(args, KeychainSecrets() if secrets is None else secrets)
     if args.command == "loop":
         return _loop(args, KeychainSecrets() if secrets is None else secrets)
     active = _active(args.config)
@@ -1223,6 +1240,39 @@ def rollout_ledger(store_dir: str) -> FileRolloutLedger:
     return FileRolloutLedger(Path(store_dir) / "loop" / "rollout.jsonl")
 
 
+def _setup(args: argparse.Namespace, secrets: SecretStore) -> int:
+    try:
+        place = read_place(args.config)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        sys.stdout.write(failed("bad_draft", f"Your settings do not load: {error}"))
+        return 1
+    parts = SetupParts(
+        settings=args.config,
+        store_dir=Path(place.store.dir),
+        # Only whether the key is there is asked; its value goes nowhere.
+        has_key=lambda: not isinstance(secrets.get(KEY_NAME), Failure),
+        versions=lambda: _version_stores(args.config, place),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+    return asyncio.run(write_setup(parts, args.route, args.zone))
+
+
+def _version_stores(settings: Path, place: Place) -> VersionStores:
+    # The same stores `config use` puts your draft in use with.
+    return VersionStores(
+        settings=settings,
+        own_dir=Path(place.own_dir),
+        writes_done=writes_done_file(place.store.dir),
+        configs=config_store(place.store.dir),
+        rollout=rollout_ledger(place.store.dir),
+        ids=SystemIds(),
+        clock=SystemClock(),
+        revision=code_revision(REPO_ROOT),
+    )
+
+
 def config_parts(settings: Path, place: Place) -> ConfigParts:
     """Build the `config` commands on the store's files and this terminal.
 
@@ -1281,9 +1331,54 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    wiring = LinkWiring(settings, WIRES)
-    parts = dataclasses.replace(parts, wiring=wiring)
+    wiring = LinkWiring(
+        settings, WIRES, _bench_ledger(config), compare_parts(settings, secrets)
+    )
+    # The memory test's runs scrub the secrets the service's own stores do.
+    probe = probe_parts(key, redaction, clock)
+    parts = dataclasses.replace(parts, wiring=wiring, memory_probe=probe)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
+
+
+def _bench_ledger(config: Config) -> FileLedger:
+    # The bench's book in the folder the config's checks found, which
+    # holds the comparisons of models among its rows.
+    return FileLedger(Path(config.bench_dir) / "ledger.jsonl")
+
+
+def compare_parts(settings: Path, secrets: SecretStore) -> CompareParts | None:
+    """Give what the service compares models on, or None when the bench is not set up.
+
+    The chats are read from your store read only and without its lock, as
+    the survey reads them, since the service holds the store open. The
+    tried model's server is started with the script and settings file the
+    model in use is started with, and its output kept in the bench folder.
+    """
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    version = harbor_version(BENCH / "harbor" / "uv.lock")
+    if isinstance(bench, Failure) or isinstance(version, Failure):
+        return None
+    measure = measure_parts(bench, version, secrets)
+    bakeoff = dataclasses.replace(measure.bakeoff, open_log=survey_log)
+    server = TriedServer(
+        script=REPO_ROOT / "scripts" / "local_model.sh",
+        settings=settings,
+        logs=Path(bench.dir) / "compare",
+    )
+    clock = bakeoff.bench.clock
+    return CompareParts(
+        measure=dataclasses.replace(measure, bakeoff=bakeoff),
+        start=lambda name, weights, health: start_tried(
+            server, name, weights, health, clock
+        ),
+        home=Path.home(),
+        memory_bytes=physical_memory(),
+    )
+
+
+def physical_memory() -> int:
+    """Give this Mac's memory in bytes, as the kernel counts its pages."""
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 
 
 def with_screen_jobs(
@@ -1507,6 +1602,7 @@ def service_parts(
         configs=configs,
         place=place,
         reader=readers,
+        has_key=key is not None,
     )
 
 
@@ -1659,19 +1755,20 @@ def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
             results=args.out,
             budget_micro_dollars=round(args.budget_dollars * 1_000_000),
         )
-        return asyncio.run(run_probes(probe_parts(key, SystemClock()), request))
+        parts = probe_parts(key, guarded(key), SystemClock())
+        return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
 
 
-def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
+def probe_parts(key: Secret | None, redaction: Redaction, clock: Clock) -> ProbeParts:
     """Build what a probe run is built from: new stores, the wall, the models.
 
-    Each attempt's stores are a chat's, with the key scrubbed from every
-    value, and its web access is closed: a fetch reaches nothing, and no
-    reader is built, so a reader's start fails as a fetch does.
+    Each attempt's stores are a chat's, with each secret of `redaction`
+    scrubbed from every value, and its web access is closed: a fetch
+    reaches nothing, and no reader is built, so a reader's start fails as
+    a fetch does.
     """
-    redaction = guarded(key)
 
     def open_store(folder: Path, config: Config) -> Stores | Failure:
         return sqlite_stores(folder, config, clock, redaction)
@@ -2753,7 +2850,7 @@ def _fetch(args: argparse.Namespace) -> int:
         clock=SystemClock(),
         home=Path.home(),
         free_bytes=lambda folder: shutil.disk_usage(folder).free,
-        memory_bytes=os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"),
+        memory_bytes=physical_memory(),
         memory_limit=_memory_limit,
         out=sys.stdout,
     )
@@ -3085,10 +3182,13 @@ def _bakeoff(args: argparse.Namespace) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    return asyncio.run(bakeoff_command(measure_parts(settings, version), args))
+    parts = measure_parts(settings, version, KeychainSecrets())
+    return asyncio.run(bakeoff_command(parts, args))
 
 
-def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
+def measure_parts(
+    settings: BenchSettings, version: str, secrets: SecretStore
+) -> MeasureParts:
     """Build the bake-off on the bench, the stores, this Mac's servers and its kernel.
 
     No model off this Mac is called, so the clients need no key. The
@@ -3108,7 +3208,7 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
-        bench=bench_parts(settings, version, KeychainSecrets()),
+        bench=bench_parts(settings, version, secrets),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,
@@ -3304,6 +3404,7 @@ async def _read_until_closed(
         configs=config_store(config.store.dir),
         rollout=rollout,
         service=None,
+        bench_ledger=_bench_ledger(config),
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):
