@@ -22,6 +22,7 @@ from lamplighter.adapters.browser import (
     browser_opener,
 )
 from lamplighter.adapters.fake_secrets import FakeSecrets
+from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
@@ -43,6 +44,7 @@ from lamplighter.app.main import (
     sweep_leftovers,
     trial_parts,
 )
+from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
@@ -435,10 +437,11 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
 
 @dataclass(frozen=True)
 class _MadeUpParts:
-    """Stands in for the service's parts, with only the field the start sets."""
+    """Stands in for the service's parts, with only the fields the start sets."""
 
     wiring: LinkWiring | None
     loop_waits: Callable[[], bool]
+    memory_probe: ProbeParts | None = None
 
 
 @pytest.mark.parametrize(
@@ -492,10 +495,14 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert made == moves
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
-    # The service runs every capability's wire, with the settings it read.
+    # The service runs every capability's wire, with the settings it read
+    # and the bench's book, and is given what the memory test runs its
+    # probes with.
     [given] = served
     assert given.wiring is not None
     assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)
+    assert isinstance(given.wiring.bench_ledger, FileLedger)
+    assert isinstance(given.memory_probe, ProbeParts)
     # And the parts it builds for the improvement calls.
     assert given.wiring.built.find(LoopBuilt) is not None
     # And the connectors', read through the Keychain the service holds.

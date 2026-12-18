@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.core.day_tally import CapsReached, never_reached
+from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
 from lamplighter.core.observers import Observers
@@ -68,7 +69,10 @@ class Deps:
     on and none given, each result is saved as not screened.
     `default_mode` gives your default permission mode as the caller holds
     it now, which a new chat saves as its own; a caller with no owner file
-    leaves it out.
+    leaves it out. `keep_here` says whether you keep all work on this Mac
+    now, read at each pass: while it does, a run is routed as a private
+    one is and each outward step is held. A caller with no owner file
+    leaves it out, and nothing is kept here.
     """
 
     log: EventLog
@@ -96,3 +100,4 @@ class Deps:
     jobs: JobLedger | None = None
     screen: Screen | None = None
     default_mode: Callable[[], PermissionMode] = auto_mode
+    keep_here: Callable[[], bool] = never_kept_here

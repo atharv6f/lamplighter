@@ -29,12 +29,27 @@ from lamplighter.app.link.wire_improvement import (
     LoopRead,
     OwnFolder,
 )
+from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.core import Held
-from lamplighter.ports import ConfirmRule, Failure, ServerTransport, SignIn
+from lamplighter.core.link import FactUses
+from lamplighter.ports import ConfirmRule, Failure, JsonObject, ServerTransport, SignIn
+from tests.link.version_kit import (
+    bench_on,
+    models_on,
+    privacy_on,
+    usage_on,
+    version_on,
+)
 from tests.loop_kit import Loop
+from tests.owner_link.no_exports import manage_sessions_parts
+from tests.owner_link.no_folders import folder_parts
+from tests.owner_link.no_phone import reply_place_parts
+from tests.owner_link.no_search import search_parts
+from tests.owner_link.not_safe import safe_mode_parts
 
 
 def repo_parts(loop: Loop) -> RepoParts:
@@ -137,11 +152,41 @@ async def _nothing_built() -> None:
     return None
 
 
+def _memory(loop: Loop) -> MemoryParts:
+    # The laws read what the store holds; the record of changes has its
+    # own tests (`tests/link/test_memory_acts.py`), so here it keeps nothing.
+    return MemoryParts(
+        loop.memory, _kept_nowhere, lambda _text: None, FactUses(loop.log)
+    )
+
+
+def _memory_test(loop: Loop) -> MemoryTestParts:
+    # No test runs on this link, so its last result is a file never made.
+    del loop
+    return MemoryTestParts(Path("/var/empty") / RESULT_FILE, None)
+
+
+def _kept_nowhere(line: JsonObject) -> None | Failure:
+    return None
+
+
 TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     connector_parts,
     improvement_parts,
     repo_parts,
     site_parts,
+    version_on,
+    models_on,
+    usage_on,
+    privacy_on,
+    bench_on,
+    folder_parts,
+    reply_place_parts,
+    safe_mode_parts,
+    search_parts,
+    manage_sessions_parts,
+    _memory,
+    _memory_test,
 )
 
 

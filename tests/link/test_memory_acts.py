@@ -1,0 +1,341 @@
+"""You change your facts through the link: add, keep or discard, confirm, forget."""
+
+import asyncio
+import dataclasses
+from collections.abc import Coroutine
+from datetime import timedelta
+from pathlib import Path
+from typing import Any, cast
+
+from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
+from lamplighter.app.link import ActRunner
+from lamplighter.core.link import fact_of
+from lamplighter.ports import Failure, JsonObject, MemoryItem
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import (
+    MemoryAddParams,
+    MemoryConfirmParams,
+    MemoryDecideParams,
+    MemoryForgetParams,
+)
+from tests.link.memory_link import (
+    MemoryBench,
+    NoteFails,
+    acts_in,
+    memory_bench,
+    runner_on,
+)
+from tests.memory_kit import item
+
+CLIENT = "Made-up Mac app"
+# The fake clock's time, as a fact saves it.
+NOW = "2026-11-26T07:35:12.345Z"
+
+
+def run[T](call: Coroutine[Any, Any, T]) -> T:
+    return asyncio.run(call)
+
+
+def _numbered(n: int, **fields: Any) -> MemoryItem:
+    return item(f"m-{n:012x}", f"Sam's made-up fact number {n}.", **fields)
+
+
+class Desk:
+    """A bench, its act store, and its runner, with a request id for each ask."""
+
+    def __init__(self, folder: Path, bench: MemoryBench) -> None:
+        self.bench = bench
+        self.acts: NoteFails = acts_in(folder, bench)
+        self.runner: ActRunner = runner_on(bench, self.acts)
+        self.asked = 0
+
+    def act(self, call: str, params_of: Any, **given: Any) -> object:
+        """Run one act with a new request id."""
+        self.asked += 1
+        params = params_of(request_id=f"req-{self.asked}", **given)
+        return run(self.runner.run(call, params, CLIENT))
+
+    def again(self, call: str, params_of: Any, **given: Any) -> object:
+        """Run the last act again with its request id, as a client after a kill."""
+        params = params_of(request_id=f"req-{self.asked}", **given)
+        return run(self.runner.run(call, params, CLIENT))
+
+    def saved(self, memory_id: str) -> MemoryItem:
+        return self.bench.store.by_id[memory_id]
+
+
+def _desk(tmp_path: Path, *items: MemoryItem, **bench: Any) -> Desk:
+    return Desk(tmp_path, memory_bench(*items, **bench))
+
+
+def _answer(found: object) -> JsonObject:
+    assert isinstance(found, dict), found
+    return cast(JsonObject, found)
+
+
+def _fact(found: object) -> JsonObject:
+    fact = _answer(found)["fact"]
+    assert isinstance(fact, dict), fact
+    return fact
+
+
+def _refused(found: object, reason: str) -> Refusal:
+    assert isinstance(found, Refusal), found
+    assert found.reason == reason, found
+    return found
+
+
+def _add(desk: Desk, text: str, private: bool = False) -> object:
+    return desk.act(
+        "memory.add",
+        MemoryAddParams,
+        text=text,
+        memory_type="user",
+        private=private,
+    )
+
+
+# Adding a fact.
+
+
+def test_a_fact_you_add_is_in_use_at_once_and_recorded(tmp_path: Path) -> None:
+    desk = _desk(tmp_path)
+    fact = _fact(_add(desk, "Sam's made-up sister is called Ines."))
+    saved = desk.saved(str(fact["id"]))
+    assert (saved.status, saved.source, saved.via, saved.private) == (
+        "active",
+        "you",
+        "command",
+        False,
+    )
+    assert fact["status"] == "active" and fact["said_by"] == "you"
+    assert [(line["command"], line["to"]) for line in desk.bench.recorded] == [
+        ("memory.add", "active")
+    ]
+
+
+def test_a_private_fact_is_saved_private(tmp_path: Path) -> None:
+    desk = _desk(tmp_path)
+    fact = _fact(_add(desk, "Sam's made-up pin is in the blue drawer.", True))
+    assert desk.saved(str(fact["id"])).private and fact["private"] is True
+
+
+def test_a_fact_in_use_already_is_given_back_confirmed_and_not_saved_twice(
+    tmp_path: Path,
+) -> None:
+    old = _numbered(1, confirmed_at="2026-01-01T00:00:00.000Z")
+    desk = _desk(tmp_path, old)
+    fact = _fact(_add(desk, old.text))
+    assert fact["id"] == old.id
+    assert list(desk.bench.store.by_id) == [old.id]
+    assert desk.saved(old.id).confirmed_at == NOW
+
+
+def test_an_empty_long_or_secret_looking_fact_is_refused_and_not_saved(
+    tmp_path: Path,
+) -> None:
+    def rule(text: str) -> str | None:
+        return "a made-up key" if "sk-made-up" in text else None
+
+    desk = _desk(tmp_path, looks_secret=rule)
+    for text in ("   ", "x" * 301, "My made-up key is sk-made-up-0000."):
+        _refused(_add(desk, text), "bad_fact")
+    assert desk.bench.store.by_id == {} and desk.bench.recorded == []
+
+
+def _add_again(desk: "Desk", text: str) -> object:
+    return desk.again(
+        "memory.add", MemoryAddParams, text=text, memory_type="user", private=False
+    )
+
+
+def test_an_add_cut_off_before_it_was_noted_gives_the_same_fact_again(
+    tmp_path: Path,
+) -> None:
+    desk = _desk(tmp_path)
+    desk.acts.fail_next = True
+    first = _add(desk, "Sam's made-up dog is called Pip.")
+    assert isinstance(first, Failure) and first.effect == "done"
+    desk.bench.clock.wall += timedelta(seconds=5)
+    again = _fact(_add_again(desk, "Sam's made-up dog is called Pip."))
+    assert list(desk.bench.store.by_id) == [again["id"]]
+    # Later, it is the same fact added again, which confirms the one saved.
+    assert [line["reason"] for line in desk.bench.recorded] == ["command", "confirmed"]
+
+
+def test_an_add_repeated_at_the_same_moment_records_its_fact_once(
+    tmp_path: Path,
+) -> None:
+    desk = _desk(tmp_path)
+    desk.acts.fail_next = True
+    first = _add(desk, "Sam's made-up dog is called Pip.")
+    assert isinstance(first, Failure) and first.effect == "done"
+    again = _fact(_add_again(desk, "Sam's made-up dog is called Pip."))
+    assert list(desk.bench.store.by_id) == [again["id"]]
+    # The same moment makes the same fact, found saved: nothing is recorded twice.
+    assert [line["reason"] for line in desk.bench.recorded] == ["command"]
+
+
+def test_a_repeat_of_an_add_gives_its_first_answer_and_saves_nothing(
+    tmp_path: Path,
+) -> None:
+    desk = _desk(tmp_path)
+    first = _fact(_add(desk, "Sam's made-up car is green."))
+    desk.bench.clock.wall += timedelta(seconds=5)
+    again = desk.again(
+        "memory.add",
+        MemoryAddParams,
+        text="Sam's made-up car is green.",
+        memory_type="user",
+        private=False,
+    )
+    assert _fact(again) == first and len(desk.bench.recorded) == 1
+
+
+# Keeping or discarding a held fact.
+
+
+def _decide(desk: Desk, fact: MemoryItem, keep: bool, rev: str | None = None) -> object:
+    shown = fact_of(fact).fact_rev if rev is None else rev
+    return desk.act(
+        "memory.decide",
+        MemoryDecideParams,
+        memory=fact.id,
+        keep=keep,
+        fact_rev=shown,
+    )
+
+
+def test_a_held_fact_kept_is_used_stays_marked_and_retires_what_it_names(
+    tmp_path: Path,
+) -> None:
+    old = _numbered(1)
+    held = _numbered(
+        2, status="quarantined", source="agent", tainted=True, replaces=old.id
+    )
+    desk = _desk(tmp_path, old, held)
+    fact = _fact(_decide(desk, held, keep=True))
+    kept = desk.saved(held.id)
+    assert (kept.status, kept.reason, kept.tainted) == ("active", "approved", True)
+    assert fact["read_outside"] is True
+    assert desk.saved(old.id).status == "replaced"
+    assert desk.saved(old.id).replaced_by == held.id
+
+
+def test_a_held_fact_discarded_is_rejected(tmp_path: Path) -> None:
+    held = _numbered(1, status="quarantined")
+    desk = _desk(tmp_path, held)
+    assert _fact(_decide(desk, held, keep=False))["status"] == "rejected"
+    assert desk.saved(held.id).reason == "rejected"
+
+
+def test_a_decision_on_a_fact_that_changed_since_you_saw_it_is_refused(
+    tmp_path: Path,
+) -> None:
+    held = _numbered(1, status="quarantined")
+    desk = _desk(tmp_path, held)
+    seen = fact_of(dataclasses.replace(held, text="What it said before.")).fact_rev
+    _refused(_decide(desk, held, keep=True, rev=seen), "changed_since_shown")
+    assert desk.saved(held.id) == held
+
+
+class ChangedBetween(InMemoryMemoryStore):
+    """A store where a run changes each item between its read and its write."""
+
+    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+        return Failure(kind="conflict", effect="none", message="made up", source="t")
+
+
+def test_a_fact_a_run_changes_meanwhile_is_refused_as_changed(
+    tmp_path: Path,
+) -> None:
+    held = _numbered(1, status="quarantined")
+    store = ChangedBetween()
+    desk = _desk(tmp_path, held, store=store)
+    _refused(_decide(desk, held, keep=True), "changed_since_shown")
+    _refused(
+        desk.act("memory.confirm", MemoryConfirmParams, memory=held.id),
+        "changed_since_shown",
+    )
+
+
+def test_only_a_held_fact_is_decided_but_one_decided_so_already_is_given(
+    tmp_path: Path,
+) -> None:
+    used = _numbered(1)
+    kept = _numbered(2, reason="approved")
+    desk = _desk(tmp_path, used, kept)
+    _refused(_decide(desk, used, keep=False), "bad_request")
+    # As a repeat after a kill finds it: the fact you kept, whatever you saw.
+    fact = _fact(_decide(desk, kept, keep=True, rev="seen-before-the-kill"))
+    assert fact["id"] == kept.id and desk.saved(kept.id) == kept
+
+
+def test_a_decision_on_no_fact_is_no_such(tmp_path: Path) -> None:
+    missing = _numbered(9, status="quarantined")
+    _refused(_decide(_desk(tmp_path), missing, keep=True), "no_such")
+
+
+# Confirming and forgetting.
+
+
+def test_a_fact_you_confirm_is_confirmed_now(tmp_path: Path) -> None:
+    old = _numbered(1, confirmed_at="2026-01-01T00:00:00.000Z")
+    desk = _desk(tmp_path, old)
+    _answer(desk.act("memory.confirm", MemoryConfirmParams, memory=old.id))
+    assert desk.saved(old.id).confirmed_at == NOW
+    assert desk.bench.recorded[-1]["reason"] == "confirmed"
+
+
+def test_a_fact_you_forget_stays_marked_forgotten(tmp_path: Path) -> None:
+    fact = _numbered(1)
+    desk = _desk(tmp_path, fact)
+    found = _answer(desk.act("memory.forget", MemoryForgetParams, memory=fact.id))
+    assert found["forgotten"] == [fact.id]
+    gone = desk.saved(fact.id)
+    assert (gone.status, gone.reason) == ("forgotten", "forgotten: by you, in the app")
+    reason = fact_of(gone).reason
+    assert reason is not None and reason.source == "harness"
+
+
+def test_a_forget_cut_off_before_it_was_noted_names_the_fact_again(
+    tmp_path: Path,
+) -> None:
+    fact = _numbered(1)
+    desk = _desk(tmp_path, fact)
+    desk.acts.fail_next = True
+    first = desk.act("memory.forget", MemoryForgetParams, memory=fact.id)
+    assert isinstance(first, Failure) and first.effect == "done"
+    gone = desk.saved(fact.id)
+    desk.bench.clock.wall += timedelta(seconds=5)
+    again = desk.again("memory.forget", MemoryForgetParams, memory=fact.id)
+    assert _answer(again)["forgotten"] == [fact.id]
+    # Found forgotten, so left as it was, with no second line recorded.
+    assert desk.saved(fact.id) == gone
+    assert len(desk.bench.recorded) == 1
+
+
+def test_forgetting_a_session_forgets_its_facts_in_use_or_held_and_no_other(
+    tmp_path: Path,
+) -> None:
+    used = _numbered(1, session_id="s-a")
+    held = _numbered(2, session_id="s-a", status="quarantined")
+    replaced = _numbered(3, session_id="s-a", status="rejected", reason="rejected")
+    elsewhere = _numbered(4, session_id="s-b")
+    desk = _desk(tmp_path, used, held, replaced, elsewhere)
+    found = _answer(desk.act("memory.forget", MemoryForgetParams, session="s-a"))
+    assert found["forgotten"] == [used.id, held.id]
+    assert desk.saved(replaced.id) == replaced and desk.saved(elsewhere.id) == elsewhere
+
+
+def test_a_forget_names_one_fact_or_one_session_and_a_real_fact(
+    tmp_path: Path,
+) -> None:
+    desk = _desk(tmp_path, _numbered(1))
+    _refused(desk.act("memory.forget", MemoryForgetParams), "bad_request")
+    both = desk.act(
+        "memory.forget", MemoryForgetParams, memory=_numbered(1).id, session="s-a"
+    )
+    _refused(both, "bad_request")
+    missing = desk.act("memory.forget", MemoryForgetParams, memory=_numbered(9).id)
+    _refused(missing, "no_such")

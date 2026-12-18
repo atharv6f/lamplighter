@@ -151,7 +151,7 @@ from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
-from lamplighter.app.bakeoff import BakeoffParts
+from lamplighter.app.bakeoff import BakeoffParts, rule_in
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
 from lamplighter.app.bench_commands import add_bench_parts, bench_command
@@ -262,6 +262,7 @@ from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
+from lamplighter.app.model_compare import CompareParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
@@ -348,7 +349,9 @@ from lamplighter.app.trace_viewer import start_viewer
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
+from lamplighter.app.tried_server import TriedServer, start_tried
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
+from lamplighter.app.weights_fetch import FetchParts, fetch, plan
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import IMAGE_PYTHON, TESTS_RUNS, TESTS_USER, TrialRecord
 from lamplighter.core import (
@@ -374,6 +377,7 @@ from lamplighter.core import (
     service_session_started,
 )
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActStore,
     BlobStore,
     Check,
@@ -814,6 +818,12 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     add_bakeoff_parts(
         actions.add_parser("bakeoff", help="choose the model to run on this Mac")
     )
+    fetched = actions.add_parser("fetch", help="download a model's weights")
+    fetched.add_argument("--settings", type=Path, help="settings file")
+    fetched.add_argument(
+        "--plan", action="store_true", help="say what it would fetch, fetch nothing"
+    )
+    fetched.add_argument("name")
 
 
 async def _connectors(
@@ -1396,12 +1406,63 @@ def _service(
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
     own = OwnParts([loop, SiteSecrets(secrets), connectors])
-    wiring = LinkWiring(settings, WIRES, own)
+    wiring = LinkWiring(
+        settings,
+        WIRES,
+        built=own,
+        bench_ledger=_bench_ledger(config),
+        compare=compare_parts(settings, secrets),
+    )
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)
-    parts = dataclasses.replace(parts, wiring=wiring, loop_waits=loop_waits)
+    # The memory test's runs scrub the secrets the service's own stores do.
+    probe = probe_parts(key, redaction, clock)
+    parts = dataclasses.replace(
+        parts, wiring=wiring, loop_waits=loop_waits, memory_probe=probe
+    )
     return serve(config, with_screen_jobs(parts, place, settings, clock))
+
+
+def _bench_ledger(config: Config) -> FileLedger:
+    # The bench's book in the folder the config's checks found, which
+    # holds the comparisons of models among its rows.
+    return FileLedger(Path(config.bench_dir) / "ledger.jsonl")
+
+
+def compare_parts(settings: Path, secrets: SecretStore) -> CompareParts | None:
+    """Give what the service compares models on, or None when the bench is not set up.
+
+    The chats are read from your store read only and without its lock, as
+    the survey reads them, since the service holds the store open. The
+    tried model's server is started with the script and settings file the
+    model in use is started with, and its output kept in the bench folder.
+    """
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    version = harbor_version(BENCH / "harbor" / "uv.lock")
+    if isinstance(bench, Failure) or isinstance(version, Failure):
+        return None
+    measure = measure_parts(bench, version, secrets)
+    bakeoff = dataclasses.replace(measure.bakeoff, open_log=survey_log)
+    server = TriedServer(
+        script=REPO_ROOT / "scripts" / "local_model.sh",
+        settings=settings,
+        logs=Path(bench.dir) / "compare",
+    )
+    clock = bakeoff.bench.clock
+    return CompareParts(
+        measure=dataclasses.replace(measure, bakeoff=bakeoff),
+        start=lambda name, weights, health: start_tried(
+            server, name, weights, health, clock
+        ),
+        home=Path.home(),
+        memory_bytes=physical_memory(),
+    )
+
+
+def physical_memory() -> int:
+    """Give this Mac's memory in bytes, as the kernel counts its pages."""
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 
 
 def with_screen_jobs(
@@ -1556,9 +1617,10 @@ def service_parts(
         feed_flag = Wake()
         log = NotifyingLog(stores.log, feed_flag.wake)
         # The link's signal hub is told of each message that starts or
-        # stops waiting, from any channel and any run, through this inbox.
+        # stops waiting, from any channel and any run, through this inbox,
+        # for the waiting set and the attention list.
         signals = SignalHub()
-        inbox = NotifyingInbox(stores.inbox, signals.waiting_changed)
+        inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
@@ -1567,6 +1629,7 @@ def service_parts(
             operation_store_on(connection, config, redaction),
             feed_flag,
             signals,
+            connection,
         )
 
     def telegram(
@@ -1625,6 +1688,7 @@ def service_parts(
         reader=readers,
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
+        has_key=key is not None,
     )
 
 
@@ -1777,19 +1841,20 @@ def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
             results=args.out,
             budget_micro_dollars=round(args.budget_dollars * 1_000_000),
         )
-        return asyncio.run(run_probes(probe_parts(key, SystemClock()), request))
+        parts = probe_parts(key, guarded(key), SystemClock())
+        return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
 
 
-def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
+def probe_parts(key: Secret | None, redaction: Redaction, clock: Clock) -> ProbeParts:
     """Build what a probe run is built from: new stores, the wall, the models.
 
-    Each attempt's stores are a chat's, with the key scrubbed from every
-    value, and its web access is closed: a fetch reaches nothing, and no
-    reader is built, so a reader's start fails as a fetch does.
+    Each attempt's stores are a chat's, with each secret of `redaction`
+    scrubbed from every value, and its web access is closed: a fetch
+    reaches nothing, and no reader is built, so a reader's start fails as
+    a fetch does.
     """
-    redaction = guarded(key)
 
     def open_store(folder: Path, config: Config) -> Stores | Failure:
         return sqlite_stores(folder, config, clock, redaction)
@@ -2926,6 +2991,8 @@ def _models(args: argparse.Namespace) -> int:
         return _bakeoff(args)
     if args.action == "weights-hash":
         return _printed(weights_hash(args.path))
+    if args.action == "fetch":
+        return _fetch(args)
     if args.action == "field":
         config = load_config(args.settings or args.config)
         return _printed(entry_field(config.models, args.name, args.field))
@@ -2941,6 +3008,30 @@ def _models(args: argparse.Namespace) -> int:
 
     asyncio.run(listed())
     return 0
+
+
+def _fetch(args: argparse.Namespace) -> int:
+    entries = load_config(args.settings or args.config).models
+    parts = FetchParts(
+        # Hugging Face answers a file's address with a redirect to its own
+        # download host. A read may wait long on a busy host, never forever.
+        http=lambda: httpx.AsyncClient(
+            follow_redirects=True, timeout=httpx.Timeout(60.0, connect=30.0)
+        ),
+        clock=SystemClock(),
+        home=Path.home(),
+        free_bytes=lambda folder: shutil.disk_usage(folder).free,
+        memory_bytes=physical_memory(),
+        memory_limit=_memory_limit,
+        out=sys.stdout,
+    )
+    chosen = plan if args.plan else fetch
+    return asyncio.run(chosen(parts, entries, args.name))
+
+
+def _memory_limit() -> int | Failure:
+    rule = rule_in(REPO_ROOT)
+    return rule if isinstance(rule, Failure) else rule.memory_limit_bytes
 
 
 def _screen(args: argparse.Namespace) -> int:
@@ -3262,10 +3353,13 @@ def _bakeoff(args: argparse.Namespace) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    return asyncio.run(bakeoff_command(measure_parts(settings, version), args))
+    parts = measure_parts(settings, version, KeychainSecrets())
+    return asyncio.run(bakeoff_command(parts, args))
 
 
-def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
+def measure_parts(
+    settings: BenchSettings, version: str, secrets: SecretStore
+) -> MeasureParts:
     """Build the bake-off on the bench, the stores, this Mac's servers and its kernel.
 
     No model off this Mac is called, so the clients need no key. The
@@ -3285,7 +3379,7 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
-        bench=bench_parts(settings, version, KeychainSecrets()),
+        bench=bench_parts(settings, version, secrets),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,
@@ -3453,6 +3547,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        connection=connection,
     )
     folder = Path(config.store.dir)
     owner = read_owner(folder)
@@ -3490,6 +3585,7 @@ async def _read_until_closed(
         rollout=rollout,
         service=None,
         built=built,
+        bench_ledger=_bench_ledger(config),
     )
     link = await reader_link(stores, facts, clock, wired(WIRES, sources))
     if isinstance(link, Failure):
@@ -3761,7 +3857,7 @@ async def _delete(
         session_id,
         export_to,
         clock,
-        folder / "audit",
+        folder / AUDIT_FOLDER,
         lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
         max_record_bytes,
     )

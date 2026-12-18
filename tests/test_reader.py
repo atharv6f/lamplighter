@@ -18,9 +18,15 @@ import pytest
 
 from lamplighter.adapters import CountingIds, SystemClock
 from lamplighter.adapters.file_config_store import FileConfigStore
+from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SocketTerminals
+from lamplighter.adapters.sqlite import (
+    SqliteFolderStore,
+    SqliteMissedRunSearch,
+    SqliteSessionSearch,
+)
 from lamplighter.app import main as main_module
 from lamplighter.app import reader as reader_module
 from lamplighter.app.config import load_config
@@ -31,6 +37,11 @@ from lamplighter.app.link import (
     listed_capabilities,
 )
 from lamplighter.app.link.dispatcher import READER_TEXT
+from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.manage_sessions import ManageSessionsParts
+from lamplighter.app.link.reply_place import ReplyPlaceParts
+from lamplighter.app.link.safe_mode_messages import SafeModeParts
+from lamplighter.app.link.search import SearchParts
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources, wire_connectors
@@ -41,7 +52,7 @@ from lamplighter.app.link.wire_improvement import (
 )
 from lamplighter.app.link.wire_sites import SiteSecrets, wire_sites
 from lamplighter.app.main import main, rollout_ledger
-from lamplighter.app.owner import read_owner
+from lamplighter.app.owner import Owner, read_owner, write_owner
 from lamplighter.app.reader import (
     SOCKET_FAILED,
     input_closed,
@@ -60,6 +71,8 @@ from tests.test_trace_commands import settings
 
 # Far longer than any start or stop takes, so only a hang reaches it.
 WAIT_S = 20
+
+
 # The reads the reader offers, each with params that fit it.
 READS: dict[str, JsonObject] = {
     "status.get": {},
@@ -68,12 +81,17 @@ READS: dict[str, JsonObject] = {
     "operation.list": {},
     "operation.get": {"operation": "op-made-up"},
 }
+
+
 # Every act of the contract.
 ACTS = tuple(name for name, row in owner_records.CALLS.items() if row.kind == "act")
+
+
 # The two files SQLite keeps beside a database in WAL mode: the log of
 # writes, and the index of it that readers share. A reader makes them when
 # no process has the store open, as the service does; the log stays empty.
 SQLITE_SIDE_FILES = frozenset({"state.db-wal", "state.db-shm"})
+
 
 type Scene = Callable[[Path, Path], Coroutine[Any, Any, None]]
 
@@ -256,6 +274,34 @@ def test_the_status_says_the_service_is_not_running_and_what_the_day_used(
         await _status(socket, cap_runs)
 
     assert _read_while(path, short_tmp / "reader.sock", status, monkeypatch) == 0
+
+
+def test_the_status_says_all_work_is_kept_here_as_your_settings_say(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    owner = Owner(keep_here=True, keep_here_since="2026-11-25T18:00:00.000Z")
+    assert write_owner(tmp_path / "store", owner) is None
+    kept: list[object] = []
+
+    async def status(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            hello = await link.hello(HELLO)
+            assert isinstance(hello, LinkHelloReturns), hello
+            found = await link.read("status.get", {})
+            assert not isinstance(found, Refusal), found
+            status = found["status"]
+            assert isinstance(status, dict)
+            kept.append(status["keep_here"])
+        finally:
+            await link.close()
+
+    assert _read_while(path, short_tmp / "reader.sock", status, monkeypatch) == 0
+    assert kept == [True]
 
 
 def test_the_reader_does_not_start_while_another_process_holds_the_store(
@@ -473,5 +519,43 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
         sources.config.store.dir,
     )
     assert connectors.sources is sources.built.get(ConnectorSources)
+    # The bench's book, where the comparisons of models are kept.
+    assert isinstance(sources.bench_ledger, FileLedger)
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")
+
+
+def test_the_reader_wires_the_folders_the_search_and_nothing_that_writes(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    contexts: list[LinkContext] = []
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    monkeypatch.setattr(reader_module, "LinkService", linked)
+
+    async def hello_only(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+        finally:
+            await link.close()
+
+    assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
+    [context] = contexts
+    assert isinstance(context.own.get(FolderParts).store, SqliteFolderStore)
+    # A search only reads, so the reader has its parts too.
+    search = context.own.get(SearchParts)
+    assert isinstance(search.sessions, SqliteSessionSearch)
+    assert isinstance(search.missed, SqliteMissedRunSearch)
+    # The reader moves, exports and takes back nothing, so it has no parts
+    # for any of them.
+    assert context.own.find(ReplyPlaceParts) is None
+    assert context.own.find(ManageSessionsParts) is None
+    assert context.own.find(SafeModeParts) is None

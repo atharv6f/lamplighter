@@ -31,6 +31,7 @@ FIXED_PROGRAMS = {
     "app/screen_env.py": {"uv"},
     "app/screen_python.py": {"/usr/bin/env"},
     "app/screen_server.py": {"/bin/sh"},
+    "app/tried_server.py": {"/bin/sh"},
     "app/trace_viewer.py": {"/bin/sh"},
 }
 # Files that start only the program a setting names, such as `[browser]

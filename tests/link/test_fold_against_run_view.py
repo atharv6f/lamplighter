@@ -70,10 +70,12 @@ def _disagreements(session: str, events: Sequence[Event]) -> list[str]:
     return wrong
 
 
-# Long work and a promotion in the app save no session, so they have
-# nothing to fold.
+# Long work, a rule put from the app and a promotion in the app save no
+# session, so they have nothing to fold.
 _WITH_SESSIONS = [
-    s for s in SCENARIOS if not s.asks_long_work and s is not PROMOTED_IN_THE_APP
+    s
+    for s in SCENARIOS
+    if not s.asks_long_work and not s.puts_rule and s is not PROMOTED_IN_THE_APP
 ]
 
 
