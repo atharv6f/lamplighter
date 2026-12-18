@@ -8,6 +8,7 @@ from lamplighter.core.approval_step import (
     close_question,
     decide_and_run,
     enqueue_question,
+    make_way,
     save_answer,
 )
 from lamplighter.core.check_step import run_check
@@ -20,7 +21,12 @@ from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.decision_mode import decision_mode
 from lamplighter.core.effect_step import settle_effect
-from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
+from lamplighter.core.harness_texts import (
+    kept_here_no_model_notice,
+    no_model_notice,
+    private_no_model_notice,
+)
+from lamplighter.core.hold_step import Holding, hold
 from lamplighter.core.load_tools import WithLoadTools, run_entries
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
@@ -36,7 +42,10 @@ from lamplighter.core.next_move import (
     Expire,
     FinishRouting,
     FinishUndo,
+    Hold,
     Idle,
+    LapseHold,
+    MakeWay,
     MarkWorkspace,
     Move,
     RunCall,
@@ -95,7 +104,7 @@ CUT_REPLY = "\n[Cut here: the reply grew as its hidden characters were shown.]"
 
 async def run_turn(
     session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Waiting | Failure | None:
+) -> TurnEnd | Waiting | Holding | Failure | None:
     """Carry the session on until a run ends, waits for you, or nothing is left to do.
 
     Callers can rely on this:
@@ -116,6 +125,13 @@ async def run_turn(
       answered it, once the question is in the outbox. The caller shows it
       and calls again when a message arrives or the question closes. A
       trial never waits: the bench answers each question as it is put.
+    - It returns `Holding` when you keep all work on this Mac and the run's
+      next call would send something off it, once the hold is saved. The
+      call has not run, and no question was put for it. The caller calls
+      again when you switch the hold off, when a message arrives, or at
+      the hold's `until`, when a job's held call is given up. A rehearsal,
+      which never waits, gives such a call up at once. A caller whose
+      `deps.keep_here` says no never gets it.
     - A rehearsal, a run whose spec's kind is `shadow`, never waits and
       puts nothing in the outbox: its questions are answered no as they are
       put, and its reply and notices stay in its log.
@@ -164,7 +180,7 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
 
 async def _passes(
     session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Waiting | Failure | None:
+) -> TurnEnd | Waiting | Holding | Failure | None:
     listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
@@ -190,6 +206,8 @@ async def _passes(
             )
         if isinstance(move, Wait):
             return await _wait(session_id, view, move, spec, deps)
+        if isinstance(move, Hold):
+            return await hold(session_id, view, move, spec, deps)
         if isinstance(move, CarryChild):
             # The child's question is this run's: its wait is given back.
             carried = await carry_child(session_id, view, move, spec, deps, run_turn)
@@ -206,7 +224,8 @@ async def _passes(
 async def _read_pass(
     session_id: str, events: list[Event], deps: Deps
 ) -> (
-    tuple[RunView, list[InboxEntry], str, tuple[CapsReached, frozenset[str]]] | Failure
+    tuple[RunView, list[InboxEntry], str, tuple[CapsReached, frozenset[str], bool]]
+    | Failure
 ):
     """Read what one pass decides on: the view, the rows, the time and the limits.
 
@@ -235,16 +254,19 @@ async def _read_pass(
     return view, rows, now, limits
 
 
-async def _limits(deps: Deps) -> tuple[CapsReached, frozenset[str]] | Failure:
-    # Read each pass, so a cap reached or a config taken out of use while
-    # the run waits is seen before its next step.
+async def _limits(
+    deps: Deps,
+) -> tuple[CapsReached, frozenset[str], bool] | Failure:
+    # Read each pass, so a cap reached, a config taken out of use or the
+    # hold switched on or off while the run waits is seen before its next
+    # step.
     caps = await deps.daily_cap()
     if isinstance(caps, Failure):
         return caps
     out_of_use = await deps.out_of_use()
     if isinstance(out_of_use, Failure):
         return out_of_use
-    return caps, out_of_use
+    return caps, out_of_use, deps.keep_here()
 
 
 async def _carry_out(
@@ -277,7 +299,7 @@ async def _carry_out(
             return await _tool_move(
                 session_id, view, move, events, listed, shown, spec, deps
             )
-        case SaveAnswer() | SetAside() | Expire():
+        case SaveAnswer() | SetAside() | Expire() | MakeWay() | LapseHold():
             return await _question_move(session_id, view, move, deps)
         case UseUp() | DropPress():
             return await _row_move(session_id, view, move, events, deps)
@@ -291,7 +313,7 @@ async def _carry_out(
             return await _closing_move(session_id, view, move, spec, deps)
         case MarkWorkspace() | SaveWorkspace():
             return await _copy_move(session_id, view, move, spec, deps)
-        case Idle() | CloseRun() | Wait() | CarryChild():
+        case Idle() | CloseRun() | Wait() | Hold() | CarryChild():
             raise ValueError("the loop itself handles this move")
 
 
@@ -367,15 +389,20 @@ async def _model_move(
         case Choice():
             return None
         case NoModel():
-            notice = (
-                private_no_model_notice(answer.ladder)
-                if is_private(view, spec)
-                else no_model_notice(answer.ladder)
-            )
+            notice = _no_model_notice(view, spec, deps, answer)
             ending = EndRun("failed", "no_model", "notice", notice)
             return await _end_in_copy(session_id, view, ending, spec, deps)
         case Keep():
             return await context_step(session_id, view, events, tools, spec, deps)
+
+
+def _no_model_notice(view: RunView, spec: RunSpec, deps: Deps, answer: NoModel) -> str:
+    # A private session says so first: it stays private whatever the switch.
+    if is_private(view, spec):
+        return private_no_model_notice(answer.ladder)
+    if deps.keep_here():
+        return kept_here_no_model_notice(answer.ladder)
+    return no_model_notice(answer.ladder)
 
 
 async def _escalate(
@@ -456,13 +483,22 @@ async def _routing_move(
 
 
 async def _question_move(
-    session_id: str, view: RunView, move: SaveAnswer | SetAside | Expire, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: SaveAnswer | SetAside | Expire | MakeWay | LapseHold,
+    deps: Deps,
 ) -> Failure | None:
+    # The moves that close what keeps a call from running: its question,
+    # or its hold while all work is kept on this Mac.
     match move:
         case SaveAnswer():
             return await save_answer(session_id, view, move, deps)
         case SetAside() | Expire():
             return await close_question(session_id, view, move, deps)
+        case MakeWay():
+            return await make_way(session_id, view, deps)
+        case LapseHold():
+            return await answer_call(session_id, view, move.call, "lapsed", (), deps)
 
 
 async def _tool_move(

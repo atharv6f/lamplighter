@@ -225,3 +225,13 @@ def test_the_line_holds_only_ready_sessions_the_last_pick_placed() -> None:
     ready.park("sess-b", LATEST)
     ready.mark_ready("sess-d", EARLY)
     assert ready.ahead() == {"sess-a": 0}
+
+
+def test_a_session_parked_until_none_wakes_only_when_marked_ready() -> None:
+    ready = ReadySessions()
+    ready.park("sess-a", None)
+    assert ready.wake_parked("9999-12-31T23:59:59.999Z") == ()
+    assert ready.parked == {"sess-a": None}
+    ready.mark_ready("sess-a", LATER)
+    assert ready.is_ready("sess-a")
+    assert ready.parked == {}
