@@ -61,6 +61,8 @@ class SessionFold:
     reply, and `changed` each step of the session that made a change, by
     its row in the action ledger, so an undo can mark it put back.
 
+    `undo` is the undo item of a saved plan whose undo has not ended.
+
     `waiting_press` is the event id the lane gives the press of an answer
     that is saved and waits, while the open question waits on it.
     """
@@ -84,6 +86,7 @@ class SessionFold:
     changed: Mapping[int, records.StepItem] = field(
         default_factory=dict[int, records.StepItem]
     )
+    undo: records.UndoItem | None = None
     waiting_press: str | None = None
 
 

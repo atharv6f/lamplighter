@@ -47,10 +47,9 @@ public enum DeveloperTrialRow: Sendable, Equatable {
 
 /// Why the trial copy could not be opened, as the row says it.
 public enum DeveloperTrialProblem: Sendable, Equatable {
-    /// `trial_start` failed, with the command's own message when it gave one.
-    case didNotStart(RecordText?)
-    /// The app could not run `trial_start`.
-    case couldNotRun
+    /// `trial_start` did not start it, with why: the command's own message,
+    /// or the app's words when it gave none or could not run.
+    case didNotStart(StepSaying)
     /// The trial copy's socket is in a folder another account could change.
     case unsafeFolder
     /// The trial copy started and did not answer as a trial copy.
@@ -96,10 +95,9 @@ func developerTrialRow(_ state: TrialState) -> DeveloperTrialRow {
 
 private func developerTrialProblem(_ problem: TrialProblem) -> DeveloperTrialProblem {
     switch problem {
-    case .step(.failed(let failure)): .didNotStart(failure.message.map { RecordText($0) })
-    case .step(.done), .noSocket: .didNotLink
-    case .step(.notRun): .couldNotRun
+    case .step(.failed(let failure)): .didNotStart(failure.saying)
+    case .step(.notRun(let refusal)): .didNotStart(.words(refusal.words))
+    case .step(.done), .noSocket, .notLinked: .didNotLink
     case .socketFolder: .unsafeFolder
-    case .notLinked: .didNotLink
     }
 }

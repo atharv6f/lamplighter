@@ -12,6 +12,9 @@ public enum SkillsWords {
     /// What the page "Skills" says under its title.
     public static let skillsLead: AppWords =
         "Short instructions Lamplighter follows for one kind of task. It picks one up by itself when a task fits. To ask for one by name, type / in any chat."
+    /// The page "Skills" with no skill in it.
+    public static let noSkills: AppWords =
+        "No skills yet. New skill opens a chat: say what Lamplighter should learn, and it writes the skill."
     /// The page "Improvement", and the row that opens it.
     public static let improvement: AppWords = "Improvement"
     /// The line of the row that opens "Improvement".

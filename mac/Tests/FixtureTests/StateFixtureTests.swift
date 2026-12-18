@@ -1,5 +1,5 @@
 // The states nobody drew, from their fixtures: a service that lists only
-// the link needs a newer Lamplighter on the home route, a dropped link and
+// the link shuts the home route, which it does not offer, a dropped link and
 // a stream catching up keep what was held under their bands with nothing to
 // send, a state not known says its value, and a service the app cannot talk
 // to gives its own words and its revision.
@@ -27,13 +27,12 @@ private let statesFolder = URL(fileURLWithPath: #filePath)
     homeState(state: frame.state, store: frame.source.store, now: frame.now(), zone: frame.zone)
 }
 
-@MainActor @Test func aServiceListingOnlyTheLinkNeedsANewerLamplighterAtHome() throws {
+@MainActor @Test func aServiceListingOnlyTheLinkDoesNotOfferHome() throws {
     let needsNewer = try frame("needs_newer")
     let offered = Set(needsNewer.source.store.facts?.hello.capabilities ?? [])
-    #expect(
-        gate(
-            .home, lines: RouteLines(routes: HomeRoutes.lines, parts: []), offered: offered,
-            built: [.home]) == .needsNewer)
+    let home = RouteLines(routes: HomeRoutes.lines, parts: [])
+    #expect(gate(.home, lines: home, offered: offered, built: [.home]) == .needsNewer)
+    #expect(whyShut(.home, lines: home, built: [.home]) == .notOfferedHere)
     #expect(needsNewer.lamp.line == "Running, $0.40 today")
 }
 

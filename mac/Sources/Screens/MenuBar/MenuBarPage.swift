@@ -57,7 +57,8 @@ private struct MenuBarPanelView: View {
             PanelFootView(foot: state.foot, context: context)
         }
         .padding(16)
-        .frame(width: 360, height: 540, alignment: .topLeading)
+        // As tall as what it holds: the panel's host sets the most it takes.
+        .frame(width: 360, alignment: .topLeading)
         .background(Palette.bg)
     }
 }

@@ -121,12 +121,11 @@ private struct CarryOnField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField(
-                text: $acts.text, prompt: Text(verbatim: ConnectionsWords.firstMessage.text)
-            ) {
+            TextField(text: $acts.text, prompt: Text(verbatim: "")) {
                 Text(verbatim: ConnectionsWords.firstMessage.text)
             }
             .fieldLook()
+            .emptyWords(ConnectionsWords.firstMessage, isEmpty: acts.text.isEmpty)
             // The switch draws no label of its own, so the words sit beside it.
             HStack(spacing: 10) {
                 Toggle(isOn: $acts.isPrivate) {

@@ -75,7 +75,10 @@ private func entry(_ path: String, _ kind: PathKind = .folder, mode: Int = 0o755
     #expect(rig.keeper.state == .linked)
     #expect(rig.keeper.source?.role == .trial)
     let start = await rig.commands.starts.first
-    #expect(start?.command.arguments == ["--config", checkout + "/trial.toml", "service", "start"])
+    #expect(
+        start?.command.arguments == [
+            "--config", checkout + "/trial.toml", "service", "start", "--json",
+        ])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func backToMineClosesTheLinkStopsTheCopyAndDropsItsStore()
@@ -91,7 +94,10 @@ private func entry(_ path: String, _ kind: PathKind = .folder, mode: Int = 0o755
     #expect(rig.keeper.source == nil)
     #expect(client?.isConnected == false)
     let stop = await rig.commands.starts.last
-    #expect(stop?.command.arguments == ["--config", checkout + "/trial.toml", "service", "stop"])
+    #expect(
+        stop?.command.arguments == [
+            "--config", checkout + "/trial.toml", "service", "stop", "--json",
+        ])
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func eachWayTheStepCanFailOpensNothing() async {

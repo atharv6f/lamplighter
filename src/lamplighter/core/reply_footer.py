@@ -30,12 +30,21 @@ def with_footer(
 def without_footer(text: str) -> str:
     """Give a delivered reply without the footer `with_footer` put under it.
 
+    A text with no footer is given back whole.
+    """
+    return split_footer(text)[0]
+
+
+def split_footer(text: str) -> tuple[str, str | None]:
+    """Give a delivered reply's words, and the footer under them or None.
+
     The footer holds no blank line and starts with its check line, so the
-    model's words are what comes before the last blank line. A text with
-    no footer is given back whole.
+    model's words are what comes before the last blank line.
     """
     words, gap, under = text.rpartition("\n\n")
-    return words if gap and under.startswith(_CHECK_MARK) else text
+    if gap and under.startswith(_CHECK_MARK):
+        return words, under
+    return text, None
 
 
 def footer(

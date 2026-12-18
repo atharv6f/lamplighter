@@ -3,6 +3,7 @@
 // VoiceOver are the Mac's own.
 
 import SwiftUI
+import Words
 
 extension View {
     /// The look of a one-line field.
@@ -25,6 +26,25 @@ extension View {
             .frame(minHeight: 40)
             .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
             .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
+    }
+
+    /// The words in an empty one-line field, quieter than what the owner
+    /// types, so an empty field does not look filled in. They are drawn over
+    /// the field, which is given no prompt of its own: the field's own
+    /// prompt takes the ink of typed text, and in dark mode the Mac draws
+    /// it near white on the field's white.
+    public func emptyWords(_ words: AppWords, isEmpty: Bool) -> some View {
+        overlay(alignment: .leading) {
+            if isEmpty {
+                Text(verbatim: words.text)
+                    .textStyle(.ui(.size14Half, line: .line22))
+                    .foregroundStyle(Palette.ink3)
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     /// The look of a box of several lines, tall enough for `lines` of them.

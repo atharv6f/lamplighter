@@ -37,9 +37,25 @@ struct SetGeneralPage: View {
                 macZone: macZone.isEmpty ? nil : macZone, version: context.appVersion,
                 setUpOpens: context.opens(.setUp(.welcome))),
             switches: context.switches, presses: presses)
-        PlacePage(SetGeneralWords.title) {
-            SetGeneralThisMac(state: state, presses: presses, context: context, macZone: macZone)
-            SetGeneralLamplighter(state: state, presses: presses, context: context)
+        ScrollViewReader { page in
+            PlacePage(SetGeneralWords.title) {
+                SetGeneralThisMac(
+                    state: state, presses: presses, context: context, macZone: macZone)
+                SetGeneralLamplighter(state: state, presses: presses, context: context)
+            }
+            // A step's card is drawn under the group, which can be below the
+            // window's bottom: a first press that showed nothing in view
+            // looked like a press that did nothing.
+            .onChange(of: state.update.isAsking) { _, asking in
+                if asking {
+                    withAnimation { page.scrollTo(SetGeneralCard.update, anchor: .bottom) }
+                }
+            }
+            .onChange(of: state.uninstall.isAsking) { _, asking in
+                if asking {
+                    withAnimation { page.scrollTo(SetGeneralCard.uninstall, anchor: .bottom) }
+                }
+            }
         }
         .onDisappear { presses.zone?.leave() }
     }
@@ -217,7 +233,9 @@ private struct SetGeneralLamplighter: View {
                 words: SettingsStepWords(
                     card: SetGeneralWords.updateCard, confirm: SetGeneralWords.updateConfirm,
                     running: SetGeneralWords.updating, done: SetGeneralWords.updated),
-                confirm: { await presses.update.confirm() }, cancel: { presses.update.cancel() })
+                confirm: { await presses.update.confirm() }, cancel: { presses.update.cancel() }
+            )
+            .id(SetGeneralCard.update)
         }
         if case .drawn(let stage) = state.uninstall {
             SettingsStepAfter(
@@ -226,7 +244,14 @@ private struct SetGeneralLamplighter: View {
                     card: SetGeneralWords.uninstallCard, confirm: SetGeneralWords.uninstall,
                     running: SetGeneralWords.uninstalling, done: SetGeneralWords.uninstalled),
                 confirm: { await presses.uninstall.confirm() },
-                cancel: { presses.uninstall.cancel() })
+                cancel: { presses.uninstall.cancel() }
+            )
+            .id(SetGeneralCard.uninstall)
         }
     }
+}
+
+/// The page's two step cards, as places to scroll to.
+private enum SetGeneralCard: Hashable {
+    case update, uninstall
 }

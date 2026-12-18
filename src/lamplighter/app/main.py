@@ -846,7 +846,9 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     fetched.add_argument(
         "--plan", action="store_true", help="say what it would fetch, fetch nothing"
     )
-    fetched.add_argument("name")
+    fetched.add_argument(
+        "name", nargs="?", help="the model; left out, the one that runs on this Mac"
+    )
 
 
 async def _connectors(

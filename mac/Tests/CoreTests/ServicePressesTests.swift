@@ -47,7 +47,7 @@ private let okOutput = Array(#"{"ok": true}"#.utf8)
     let rig = PressRig(.exits(code: 0, output: okOutput, errorBytes: 0))
     await rig.presses.press(.restart, steps: rig.runner, from: .main)
     await rig.presses.press(.stop, steps: rig.runner, from: .main)
-    #expect(await rig.ran == [["service", "restart"], ["service", "stop"]])
+    #expect(await rig.ran == [["service", "restart", "--json"], ["service", "stop", "--json"]])
     #expect(rig.presses.failed == nil)
     #expect(rig.presses.running == nil)
 }
@@ -78,7 +78,7 @@ private let okOutput = Array(#"{"ok": true}"#.utf8)
     while await rig.commands.starts.isEmpty { await Task.yield() }
     #expect(rig.presses.running == .restart)
     await rig.presses.press(.stop, steps: rig.runner, from: .main)
-    #expect(await rig.ran == [["service", "restart"]])
+    #expect(await rig.ran == [["service", "restart", "--json"]])
     rig.clock.advance(by: 31)
     await first.value
     #expect(rig.presses.running == nil)

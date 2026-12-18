@@ -2,7 +2,12 @@
 
 import dataclasses
 
-from lamplighter.core.reply_footer import footer, with_footer, without_footer
+from lamplighter.core.reply_footer import (
+    footer,
+    split_footer,
+    with_footer,
+    without_footer,
+)
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -167,3 +172,12 @@ def test_without_footer_gives_back_the_text_with_footer_was_given() -> None:
     footed = with_footer(text, SCRIPT, changes, ("[Undo: say undo.]",))
     assert without_footer(footed) == text
     assert without_footer("No footer here.") == "No footer here."
+
+
+def test_split_footer_gives_the_footer_apart_from_the_words() -> None:
+    words = "Made-up words.\n\n[A line of the model's own in brackets.]"
+    changes = (change(1, "write_file", "notes.md"),)
+    under = ("[Undo: say undo.]",)
+    delivered = with_footer(words, SCRIPT, changes, under)
+    assert split_footer(delivered) == (words, footer(SCRIPT, changes, under))
+    assert split_footer(words) == (words, None)

@@ -176,7 +176,7 @@ class Service:
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
-    ) -> TurnParts:
+    ) -> TurnParts | Failure:
         # One config only: the spec and parts the worker's own tests need.
         del events
         spec = self.spec_for(private) if job is None else self.job_spec(job, private)
