@@ -28,8 +28,12 @@ LABELS = {
     "edit_file": "edited_file",
     "write_file": "wrote_file",
     "web_fetch": "read_web_page",
+    "shell": "ran_command",
 }
 OTHER_LABEL = "used_tool"
+# The target of a call that names nothing in particular, as a command does:
+# it works in the work folder.
+_NAMES_NOTHING = "."
 
 # The state of a call the harness answered itself, by what it wrote. A
 # call cut off or stopped may have run: only the action ledger knows.
@@ -271,8 +275,12 @@ def _with_changed(
 
 
 def _target(target: JsonValue) -> records.MarkedText | None:
-    # The model chose what a call touches, so its target is the model's.
-    return marked(target, "model") if isinstance(target, str) else None
+    # The model chose what a call touches, so its target is the model's. A
+    # command, and a tool that names nothing in particular, give `.`: the
+    # work folder, which tells you nothing, so the step shows no target.
+    if not isinstance(target, str) or target == _NAMES_NOTHING:
+        return None
+    return marked(target, "model")
 
 
 def _helper(sub_run: JsonValue) -> str | None:
