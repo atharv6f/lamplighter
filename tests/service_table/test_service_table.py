@@ -711,7 +711,7 @@ NOT_YET: dict[str, str] = {
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
-    "log.append:spend_noted": "nothing the service runs notes spend outside a run yet",
+    "log.append:spend_noted": "no scenario runs a test of your memory",
     "log.append:outward_held": "no scenario keeps all work on this Mac",
     "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",

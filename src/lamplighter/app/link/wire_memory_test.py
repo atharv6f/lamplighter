@@ -9,7 +9,7 @@ from lamplighter.app.link.own_parts import WireSources
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.probe_set import ProbeSet, load_probe_set
 from lamplighter.core import DailyCaps
-from lamplighter.ports import Failure
+from lamplighter.ports import ActStore, Failure
 
 _log = logging.getLogger(__name__)
 
@@ -25,6 +25,9 @@ PROBE_SET = Path("bench") / "memory" / "probes.toml"
 class MemoryTester:
     """What a test runs with: the probe's parts, its set, its settings and the caps.
 
+    `acts` saves what each of the test's runs spent in the service's own
+    session, so the day's caps count it as they count a chat's runs.
+
     `probe_set` is the set of questions, read once as the service starts.
     `config` is the settings the service started with; the test reads
     none of your own folder, so its results hold nothing of yours.
@@ -36,6 +39,7 @@ class MemoryTester:
     probe_set: ProbeSet
     config: Config
     caps: DailyCaps
+    acts: ActStore
     scratch: Path
 
 
@@ -69,6 +73,7 @@ def wire_memory_test(sources: WireSources) -> MemoryTestParts:
         probe_set=probe_set,
         config=sources.config,
         caps=running.caps,
+        acts=running.opened.acts,
         scratch=sources.folder / SCRATCH_FOLDER,
     )
     return MemoryTestParts(result_file, tester)
