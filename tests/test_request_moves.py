@@ -9,6 +9,7 @@ from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.harness_texts import STOPPED_NOTICE
 from lamplighter.core.next_move import (
     AnswerCall,
+    DropTakenBack,
     EndRun,
     Expire,
     Move,
@@ -183,3 +184,8 @@ def test_any_other_waiting_message_sets_the_question_aside(entry: InboxEntry) ->
 def test_a_stop_ends_the_run_before_the_question_is_looked_at() -> None:
     made = move(waiting(), row(7, stop("s1")), typed("y1", "yes"))
     assert made == EndRun("cancelled", "", "notice", STOPPED_NOTICE)
+
+
+def test_a_yes_you_took_back_answers_nothing_and_is_used_up_first() -> None:
+    taken = dataclasses.replace(typed("n2", "yes"), taken_back=True)
+    assert move(waiting(), taken) == DropTakenBack((taken,), new_session=False)
