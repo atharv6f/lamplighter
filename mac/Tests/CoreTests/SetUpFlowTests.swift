@@ -92,6 +92,25 @@ private let install = ["service", "install", "--json"]
     #expect(await rig.ran.isEmpty)
 }
 
+@MainActor @Test func whileNotSetUpTheSetUpCannotBeLeft() {
+    let rig = SetUpRig()
+    rig.flow.welcomed()
+    #expect(!rig.flow.canLeave)
+    rig.flow.leave()
+    #expect(rig.navigation.current == .setUp(.service))
+}
+
+@MainActor @Test func setUpAgainLeavesForTheGeneralSettings() {
+    let rig = SetUpRig()
+    rig.notSetUp = false
+    rig.navigation.openTop(.settings(.general))
+    rig.navigation.openTop(.setUp(.welcome))
+    rig.flow.welcomed()
+    #expect(rig.flow.canLeave)
+    rig.flow.leave()
+    #expect(rig.navigation.current == .settings(.general))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func whileNotSetUpLettingItRunInstallsTheService() async {
     let rig = SetUpRig()
     await rig.flow.letItRun()
