@@ -80,10 +80,8 @@ extension DeveloperWords {
         public static let trialOpening: AppWords = "Starting the trial copy"
         /// Said in an app that cannot start the trial copy.
         public static let trialNotFromHere: AppWords = "Open it from your own Lamplighter"
-        /// Said when the start command ended without starting it.
+        /// Said when the start command did not start it, above why.
         public static let trialDidNotStart: AppWords = "The trial copy did not start."
-        /// Said when the start command could not run at all.
-        public static let trialCouldNotRun: AppWords = "The command that starts it could not run."
         /// Said when the socket's folder failed the safety check.
         public static let trialUnsafeFolder: AppWords =
             "Its socket is in a folder another account could change, so the app did not open it."

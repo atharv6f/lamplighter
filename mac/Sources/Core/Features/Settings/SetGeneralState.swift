@@ -18,9 +18,9 @@ public struct SetGeneralState: Sendable, Equatable {
     public let showInMenuBar: Bool
     /// The app's switch for notifications.
     public let notifyMe: Bool
-    /// What macOS said when the owner turned notifications on, when it did
-    /// not allow them.
-    public let notifyRefused: AppWords?
+    /// The note under the notifications switch: where macOS asks while it
+    /// asks, then what it said when it did not allow them.
+    public let notifyNote: AppWords?
     /// The time zone's row.
     public let zone: SetGeneralZone
     /// The version this copy was built from: the checkout's short revision.
@@ -96,7 +96,9 @@ public struct SetGeneralInputs: Sendable {
         keepsRunning: !inputs.state.isNotSetUp,
         showInMenuBar: switches.value(of: .showInMenuBar),
         notifyMe: switches.value(of: .notifyMe),
-        notifyRefused: presses.notifyAnswer.flatMap(SetGeneralWords.notifyRefused),
+        notifyNote: presses.askingMacOS
+            ? SetGeneralWords.notifyAsking
+            : presses.notifyAnswer.flatMap(SetGeneralWords.notifyRefused),
         zone: zoneRow(inputs, act: presses.zone?.state ?? .ready),
         version: RecordText(inputs.version, look: .mono),
         update: presses.update.control(inputs.state),

@@ -466,9 +466,27 @@ def is_code(update: Update) -> bool:
 
 
 def sessions_by_text(saved: Saved) -> dict[str, str]:
-    """Give each text taken into the inbox, and the session it was routed to."""
+    """Give each text taken into the inbox, and the session that took it.
+
+    A text more than one session took names the session it began. A
+    request's first text you wrote begins its session or its run, and a
+    later message may say what another session began with, as the code
+    of a strong question typed again does.
+    """
+    takers: dict[str, set[str]] = {}
+    began: dict[str, tuple[int, str]] = {}
+    for row in saved.inbox:
+        if row.routed is None:
+            continue
+        session_id, seq = row.routed
+        takers.setdefault(row.inbound.text, set()).add(session_id)
+        if session_id not in began or seq < began[session_id][0]:
+            began[session_id] = (seq, row.inbound.text)
+    firsts = {text: session_id for session_id, (_, text) in began.items()}
     return {
-        row.inbound.text: row.routed[0] for row in saved.inbox if row.routed is not None
+        text: next(iter(sessions)) if len(sessions) == 1 else firsts[text]
+        for text, sessions in takers.items()
+        if len(sessions) == 1 or text in firsts
     }
 
 

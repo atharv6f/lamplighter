@@ -1239,7 +1239,8 @@ public struct Session: Codable, Sendable, Equatable {
     /// phone as its reply place.
     public let `private`: Bool
 
-    /// Whether it has read outside text. From then on every outward action asks.
+    /// Whether it has read outside text. From then on every outward action asks, but for a web page
+    /// read in Auto.
     public let readOutside: Bool
 
     /// Its permission mode.
@@ -2042,8 +2043,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// The agent's reply, or the harness's notice.
     public let replyKind: ReplyKind
 
-    /// The text. A reply has the source `model`; a notice has `harness`.
+    /// The text. A reply has the source `model`; a notice has `harness`. It never holds the footer.
     public let text: MarkedText
+
+    /// The harness's lines under a reply, as the terminal and the phone show them: its check, what
+    /// it changed, and how to undo it. Its source is `harness`. A client that draws these from the
+    /// run record leaves it out.
+    public let footer: MarkedText?
 
     /// True when the reply was held back and not sent on, for example because it is private and its
     /// place leaves the Mac.
@@ -2056,12 +2062,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     public let maybeRepeat: Bool
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
+    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, footer: MarkedText? = nil, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
         self.id = id
         self.run = run
         self.at = at
         self.replyKind = replyKind
         self.text = text
+        self.footer = footer
         self.held = held
         self.outId = outId
         self.maybeRepeat = maybeRepeat
@@ -2074,6 +2081,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         case at
         case replyKind = "reply_kind"
         case text
+        case footer
         case held
         case outId = "out_id"
         case maybeRepeat = "maybe_repeat"
@@ -2087,6 +2095,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         self.at = try container.decode(Time.self, forKey: .at)
         self.replyKind = try container.decode(ReplyKind.self, forKey: .replyKind)
         self.text = try container.decode(MarkedText.self, forKey: .text)
+        self.footer = try container.decodeIfPresent(MarkedText.self, forKey: .footer)
         self.held = try container.decode(Bool.self, forKey: .held)
         self.outId = try container.decodeIfPresent(OutId.self, forKey: .outId)
         self.maybeRepeat = try container.decode(Bool.self, forKey: .maybeRepeat)
@@ -2101,6 +2110,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         try container.encode(at, forKey: .at)
         try container.encode(replyKind, forKey: .replyKind)
         try container.encode(text, forKey: .text)
+        try container.encodeIfPresent(footer, forKey: .footer)
         try container.encode(held, forKey: .held)
         try container.encodeIfPresent(outId, forKey: .outId)
         try container.encode(maybeRepeat, forKey: .maybeRepeat)

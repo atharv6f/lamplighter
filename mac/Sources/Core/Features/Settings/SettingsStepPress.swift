@@ -27,6 +27,15 @@ public enum SettingsStepControl: Sendable, Equatable {
     case drawn(SettingsStepStage)
 }
 
+extension SettingsStepControl {
+    /// Whether the control's card is open and waits for its second press:
+    /// the page brings the card into view, since it is drawn under the
+    /// group and can sit below the window's bottom.
+    public var isAsking: Bool {
+        self == .drawn(.asking)
+    }
+}
+
 extension SettingsStepPress {
     /// The control as drawn from a source, in the main source's state:
     /// left out where that source may not run the step.

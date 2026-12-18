@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, cast
 
+from lamplighter.core.reply_footer import split_footer
 from lamplighter.ports import owner_wire
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import (
@@ -84,12 +85,19 @@ class MadeUpLink:
         maybe_repeat: bool = False,
         held: bool = False,
     ) -> None:
-        """Bring a reply to every open watch, as the stream would."""
+        """Bring a reply to every open watch, as the stream would.
+
+        A footer under the text goes in its own field, as the service puts it.
+        """
+        words, footer = split_footer(text)
         item = ReplyItem(
             id=f"item-{out_id}",
             at=AT,
             reply_kind=kind,
-            text=MarkedText(text=text, source="model", unseen=(), cut=False),
+            text=MarkedText(text=words, source="model", unseen=(), cut=False),
+            footer=None
+            if footer is None
+            else MarkedText(text=footer, source="harness", unseen=(), cut=False),
             held=held,
             out_id=out_id,
             maybe_repeat=maybe_repeat,
