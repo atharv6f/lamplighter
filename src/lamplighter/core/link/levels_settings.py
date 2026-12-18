@@ -2,7 +2,9 @@
 
 A looser default mode gives every new chat more than before, which adds
 power, so it asks for the stronger confirmation. Every other change of a
-setting, either way, is a press.
+setting, either way, is a press, and a press here is the request itself:
+it is done at once, with no challenge. Only three acts send a press
+challenge, and this is none of them.
 """
 
 from collections.abc import Mapping
@@ -14,7 +16,7 @@ from lamplighter.ports.owner_records import ConfirmLevel
 
 
 def default_mode_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of the default mode: a looser one is strong.
+    """Class a change of the default mode: a looser one is strong, any other done.
 
     A value that is no mode is strong, as a field with no rule is.
     """
@@ -22,13 +24,13 @@ def default_mode_level(difference: Difference, facts: JsonObject) -> ConfirmLeve
     before, after = as_mode(difference.before), as_mode(difference.after)
     if before is None or after is None or looser(after, before):
         return "strong"
-    return "press"
+    return "none"
 
 
 def press(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of a setting that adds no power: a press, either way."""
+    """Class a change of a setting that adds no power: done at once, either way."""
     del difference, facts
-    return "press"
+    return "none"
 
 
 SETTINGS_LEVELS: Mapping[str, LevelRow] = {
