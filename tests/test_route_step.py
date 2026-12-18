@@ -66,11 +66,18 @@ class Saved:
         self,
         health: Mapping[str, HealthCheck],
         clients: tuple[str, ...] = (LOCAL, FRONTIER),
+        kept_here: bool = False,
     ) -> Deps:
         model = ModelByRequest(lambda request: pytest.fail("no model is called"))
         made = in_memory(model).deps
         models = {name: model for name in clients}
-        return dataclasses.replace(made, log=self.log, models=models, health=health)
+        return dataclasses.replace(
+            made,
+            log=self.log,
+            models=models,
+            health=health,
+            keep_here=lambda: kept_here,
+        )
 
     def step(
         self,
@@ -78,8 +85,9 @@ class Saved:
         health: Mapping[str, HealthCheck] | None = None,
         given: Signal | None = None,
         clients: tuple[str, ...] = (LOCAL, FRONTIER),
+        kept_here: bool = False,
     ) -> Choice | Keep | NoModel | Failure:
-        deps = self.deps(health or {}, clients)
+        deps = self.deps(health or {}, clients, kept_here)
         return asyncio.run(route_step(SESSION, self.view(), spec, deps, given))
 
     def choices(self) -> list[dict[str, Any]]:
@@ -313,3 +321,50 @@ def test_a_choice_in_a_session_private_from_an_earlier_run_is_saved_as_private()
         "private", LOCAL, 0, "start"
     )
     assert saved.choices()[-1]["private"] is True
+
+
+def test_while_all_work_is_kept_here_a_new_run_is_routed_as_a_private_one() -> None:
+    saved = Saved(started())
+    assert saved.step(kept_here=True) == Choice("private", LOCAL, 0, "start")
+    assert saved.choices()[-1]["private"] is True
+
+
+def test_a_run_on_a_paid_model_moves_to_this_mac_when_the_hold_goes_on() -> None:
+    history = started()
+    history.chose(FRONTIER, 1)
+    saved = Saved(history)
+    assert saved.step() == Keep()
+    assert saved.step(kept_here=True) == Choice("private", LOCAL, 0, "start")
+
+
+def test_a_run_on_this_mac_s_model_keeps_it_when_the_hold_goes_on() -> None:
+    history = started()
+    history.chose(LOCAL, 0, route_id="private")
+    saved = Saved(history)
+    before = saved.events()
+    assert saved.step(kept_here=True) == Keep()
+    assert saved.events() == before
+
+
+def test_a_run_moved_here_by_the_hold_goes_back_to_its_route_once_it_is_off() -> None:
+    history = started()
+    history.chose(LOCAL, 0, route_id="private")
+    saved = Saved(history)
+    assert saved.step() == Choice("default", LOCAL, 0, "start")
+    assert saved.choices()[-1]["private"] is False
+
+
+def test_with_one_route_the_hold_still_strikes_the_paid_model() -> None:
+    # Settings with no private route: the veto alone keeps the run here.
+    one_route = dataclasses.replace(LADDER, routes=(DEFAULT_ROUTE,))
+    history = started()
+    history.chose(FRONTIER, 1)
+    saved = Saved(history)
+    answer = saved.step(one_route, kept_here=True)
+    assert answer == Choice("default", LOCAL, 0, "start")
+
+
+def test_with_the_hold_on_and_this_mac_s_model_down_no_model_is_given() -> None:
+    saved = Saved(started())
+    down = {LOCAL: SteeredHealth(DOWN)}
+    assert saved.step(health=down, kept_here=True) == NoModel("private", (LOCAL,))

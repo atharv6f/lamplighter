@@ -29,6 +29,14 @@ class OutboxRow:
     place: Place | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class SentRow:
+    """A row marked sent, and the channel its receipt names, or None for none."""
+
+    row: OutboxRow
+    channel: str | None
+
+
 class Outbox(Protocol):
     """Every message to you, saved before it is sent and marked once it is.
 
@@ -67,6 +75,8 @@ class Outbox(Protocol):
       they were enqueued.
     - `row` gives where one row stands, or None for an `out_id` never
       enqueued.
+    - `sent_between` gives every row marked sent at or after `start` and
+      before `end`, saved times both, in the order they were sent.
     - Any other call with an `out_id` the outbox never saw is
       `invalid_input`. An Outbound whose saved JSON is over the size limit
       is `too_large`.
@@ -110,4 +120,8 @@ class Outbox(Protocol):
 
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         """Give where one message stands, or None when it was never enqueued."""
+        ...
+
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        """Give each message sent from `start` up to `end`, and its channel."""
         ...

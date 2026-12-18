@@ -66,8 +66,9 @@ def _disagreements(session: str, events: Sequence[Event]) -> list[str]:
     return wrong
 
 
-# Long work saves no session, so it has nothing to fold.
-_WITH_SESSIONS = [s for s in SCENARIOS if not s.asks_long_work]
+# Long work and a rule put from the app save no session, so they have
+# nothing to fold.
+_WITH_SESSIONS = [s for s in SCENARIOS if not s.asks_long_work and not s.puts_rule]
 
 
 @pytest.mark.parametrize(

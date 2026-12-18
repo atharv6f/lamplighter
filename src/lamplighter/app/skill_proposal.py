@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from lamplighter.app.config_change import Change, apply_change
+from lamplighter.app.skill_header import skill_file_text
 from lamplighter.core import NO_CONFIG
 from lamplighter.ports import (
     CandidateBody,
@@ -259,7 +260,7 @@ class SkillProposals:
             surface="skill",
             target=name,
             replaces_sha256=None,
-            new_text=_skill_text(name, description, _text(arguments, "body")),
+            new_text=skill_file_text(name, description, _text(arguments, "body")),
         )
         # Only a tool's description needs the code's tool names.
         record = apply_change(parent, change, frozenset())
@@ -305,13 +306,6 @@ class SkillProposals:
                 check_note=None,
             ),
         )
-
-
-def _skill_text(name: str, description: str, body: str) -> str:
-    # The description goes in double quotes, so no character of it is read
-    # as one of YAML's marks.
-    quoted = description.replace("\\", "\\\\").replace('"', '\\"')
-    return f'---\nname: {name}\ndescription: "{quoted}"\n---\n{body}'
 
 
 def _made_today(rows: Sequence[RolloutRow], day: str) -> int:

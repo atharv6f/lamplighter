@@ -27,6 +27,7 @@ type HarnessKind = Literal[
     "sub_run_no_change",
     "shadow_skipped",
     "server_asks",
+    "lapsed",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -179,6 +180,15 @@ def expired(name: str) -> str:
     return (
         f"{name} was not run: nobody answered the question in time. Nobody said no."
         " If it still matters, tell the person what you wanted to do."
+    )
+
+
+def lapsed(name: str) -> str:
+    """Tell the model a held call's run could wait no longer, so it never ran."""
+    return (
+        f"{name} was not run: all work is kept on this Mac, and this run cannot"
+        " wait for that to change. Nothing was sent. Finish with what you have,"
+        " and say what you could not do."
     )
 
 
@@ -394,6 +404,18 @@ def private_no_model_notice(names: Sequence[str]) -> str:
         "This session is private, so it only uses models on this Mac, and none"
         f" of them is answering: {_listed(names)}. Nothing was sent off this Mac."
         " Start the local model server and send your message again."
+    )
+
+
+def kept_here_no_model_notice(names: Sequence[str]) -> str:
+    """Tell you no model on this Mac is answering while you keep all work on it.
+
+    `names` are the names on the run's ladder after the privacy veto.
+    """
+    return (
+        "All work is kept on this Mac, so it only uses models on this Mac, and"
+        f" none of them is answering: {_listed(names)}. Nothing was sent off this"
+        " Mac. Start the local model server and send your message again."
     )
 
 
@@ -850,6 +872,27 @@ def day_turn_asked(follows_zone: bool) -> str:
     if follows_zone:
         return "The spending day turns at your midnight."
     return "The spending day turns at midnight UTC."
+
+
+def keep_here_asked(on: bool, held: int) -> str:
+    """Say in a challenge what switching "Keep all work on this Mac" does.
+
+    `held` is how many pieces of work are held now, each named on a line
+    of its own after this one.
+    """
+    if on:
+        return (
+            "All work stays on this Mac: nothing goes to a paid model, no page is"
+            " read, no account tool is used and nothing is pushed. Messages to"
+            " your phone still go out."
+        )
+    if held == 0:
+        return "Work may leave this Mac again. Nothing is held now."
+    return (
+        f"Work may leave this Mac again, and what is held goes on at once: {held}"
+        f" {'piece' if held == 1 else 'pieces'} of work. Each still meets its own"
+        " rules and questions."
+    )
 
 
 # The mark in a session's timeline where it first read outside text.

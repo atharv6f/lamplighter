@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE
+from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE, SPEND_NOTED
+from lamplighter.core.held import Held
 from lamplighter.core.schedule import local_instant
 from lamplighter.ports import RUN_STARTED, Clock, Event, EventLog, Failure, utc_text
 
@@ -55,11 +56,26 @@ class DayCount:
     zone: str
 
 
+@dataclass(frozen=True, slots=True)
+class DayCaps:
+    """The day's caps: dollars, in millionths of a dollar, and runs started."""
+
+    micro_dollars: int
+    runs: int
+
+
+def day_caps(daily_dollars: float, daily_runs: int) -> DayCaps:
+    """Give the caps the settings' `[service]` table names, in dollars and runs."""
+    return DayCaps(round(daily_dollars * 1_000_000), daily_runs)
+
+
 NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
 
 
 class DayTally:
     """A fold over events: today's cost of model calls, those with no price, and runs.
+
+    Spend the service notes outside a run counts as a run's does.
 
     The day is the date of each event's time in `zone`. An event of a
     newer day starts the count again, and one of an older day is left
@@ -96,6 +112,20 @@ class DayTally:
                     self._unpriced += 1
             elif event.type == RUN_STARTED and event.payload.get("trigger") != "shadow":
                 self._runs += 1
+            elif event.type == SPEND_NOTED:
+                self._spent_outside(event)
+
+    def _spent_outside(self, event: Event) -> None:
+        # Work the service does outside a run, such as a test of your
+        # memory, says what it spent and how many runs it stands for.
+        cost = event.payload.get("micro_dollars")
+        runs = event.payload.get("runs")
+        if type(cost) is int:
+            self._micro_dollars += cost
+        else:
+            self._unpriced += 1
+        if type(runs) is int:
+            self._runs += runs
 
     def used(self, day: str) -> DayCount:
         """Give what `day`, a date such as 2026-11-26, has spent and started."""
@@ -149,9 +179,8 @@ class DailyCaps:
         "_after",
         "_clock",
         "_day_zone",
+        "_caps",
         "_log",
-        "_micro_dollars",
-        "_runs",
         "_tally",
     )
 
@@ -159,33 +188,35 @@ class DailyCaps:
         self,
         log: EventLog,
         clock: Clock,
-        daily_dollars: float,
-        daily_runs: int,
+        caps: Held[DayCaps],
         day_zone: Callable[[], ZoneInfo],
     ) -> None:
         """Count from the start of the log, at the first call.
 
-        `day_zone` gives the zone whose midnight starts the day now.
+        `caps` holds the caps, read at each call, so a change is taken up
+        with no restart. `day_zone` gives the zone whose midnight starts
+        the day now.
         """
         self._log = log
         self._clock = clock
-        self._micro_dollars = round(daily_dollars * 1_000_000)
-        self._runs = daily_runs
+        self._caps = caps
         self._day_zone = day_zone
         self._tally = DayTally(day_zone())
         self._after = 0
 
     @property
     def caps(self) -> tuple[int, int]:
-        """The caps: the dollars in millionths of a dollar, and the runs."""
-        return self._micro_dollars, self._runs
+        """The caps now: the dollars in millionths of a dollar, and the runs."""
+        held = self._caps.get()
+        return held.micro_dollars, held.runs
 
     async def __call__(self) -> CapsReached | Failure:
         """Give the caps reached today, after counting the events saved since."""
         today = await self._caught_up()
         if isinstance(today, Failure):
             return today
-        return self._tally.reached(today, self._micro_dollars, self._runs)
+        held = self._caps.get()
+        return self._tally.reached(today, held.micro_dollars, held.runs)
 
     async def used(self) -> DayCount | Failure:
         """Give today's spend, its count of runs and its calls with no price."""
