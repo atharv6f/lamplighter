@@ -194,7 +194,9 @@ private struct SearchHitView: View {
 /// column of their own. The words run on one line, and `quoted` sets them
 /// in quotation marks, as a chat's are, being a message's own; a job's or a
 /// skill's line is its description.
-func searchHitDetail(before: AppWords?, found: MarkedText?, quoted: Bool) -> AttributedString {
+@MainActor func searchHitDetail(before: AppWords?, found: MarkedText?, quoted: Bool)
+    -> AttributedString
+{
     var detail = AttributedString()
     if let before { detail += AttributedString(before.text) }
     guard let found else { return detail }

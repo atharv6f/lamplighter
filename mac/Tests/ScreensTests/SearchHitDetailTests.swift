@@ -12,20 +12,20 @@ import Testing
 private let reply = MarkedText(
     text: "It printed:\n\n```\nhello\n```", source: .model, unseen: [], cut: true)
 
-@Test func aChatHitsDetailIsOneTextWithTheQuoteInsideIt() {
+@MainActor @Test func aChatHitsDetailIsOneTextWithTheQuoteInsideIt() {
     let detail = searchHitDetail(
         before: ChatsInOrderWords.startedOnPhone, found: reply, quoted: true)
     #expect(String(detail.characters) == "Started on your phone. \"It printed: hello\"")
 }
 
-@Test func aJobsLineStandsWithoutQuotationMarks() {
+@MainActor @Test func aJobsLineStandsWithoutQuotationMarks() {
     let line = MarkedText(text: "Sends the\nmorning news", source: .you, unseen: [], cut: false)
     #expect(
         String(searchHitDetail(before: nil, found: line, quoted: false).characters)
             == "Sends the morning news")
 }
 
-@Test func wordsFromOutsideAreLedByWhereTheyCameFromBeforeTheQuote() {
+@MainActor @Test func wordsFromOutsideAreLedByWhereTheyCameFromBeforeTheQuote() {
     let page = MarkedText(text: "made-up page", source: .outside, unseen: [], cut: false)
     #expect(
         String(searchHitDetail(before: nil, found: page, quoted: true).characters)
