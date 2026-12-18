@@ -108,9 +108,6 @@ struct ChatView: View {
                 .onChange(of: state.stretch?.found, initial: true) { _, found in
                     if let found { proxy.scrollTo(found, anchor: .center) }
                 }
-                .onChange(of: state.questionToShow, initial: true) { _, question in
-                    if let question { proxy.scrollTo(question, anchor: .top) }
-                }
         }
     }
 
