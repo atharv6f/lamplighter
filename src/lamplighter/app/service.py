@@ -75,6 +75,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.key_notices import keys_settled
+from lamplighter.app.link.live_replies import LiveReplies
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.memory_probe import ProbeParts
@@ -630,6 +631,10 @@ class _Service:
             ReadySessions(self._lanes_moved),
             ReadySessions(self._lanes_moved),
         )
+        # The text each session's model is writing now, for the app.
+        self._live = LiveReplies(
+            lambda: working_sessions(self._readies), opened.signals.writing_changed
+        )
         # The ticks since the start, so the status is signalled every few.
         self._ticks = 0
         self._questions = OpenQuestions()
@@ -921,6 +926,7 @@ class _Service:
             own=self._own_parts(safe, operations),
             proofs=self._proofs,
             key_used=self._key_used,
+            writing=self._live.now,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -937,10 +943,12 @@ class _Service:
 
     def _lanes_moved(self) -> None:
         # A lane picked a session up or put it down: the status lists the
-        # sessions worked on, and each waiting session's place moved.
+        # sessions worked on, each waiting session's place moved, and a
+        # session put down has no model writing in it.
         signals = self._opened.signals
         signals.status_changed()
         signals.queue_changed()
+        signals.writing_changed()
 
     def _ahead(self) -> dict[str, int]:
         # A session is in one lane's line at a pick. One both lanes hold
@@ -1414,8 +1422,9 @@ class _Service:
             memory=stores.memory,
             clock=parts.clock,
             ids=parts.ids,
-            # A client of the link draws a run's steps from its events.
-            observers=Observers(),
+            # A client of the link draws a run's steps from its events, and
+            # is told a reply's text as the model writes it.
+            observers=Observers(writing=(self._live.write,)),
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,

@@ -58,7 +58,11 @@ from lamplighter.core.link.job_use import (
 from lamplighter.core.link.ledger_records import job_runs_mark, occurrence_record
 from lamplighter.core.link.levels import LEVELS
 from lamplighter.core.link.listing import built, listed
-from lamplighter.core.link.marked_text import marked, marked_up_to_limit
+from lamplighter.core.link.marked_text import (
+    marked,
+    marked_longer,
+    marked_up_to_limit,
+)
 from lamplighter.core.link.operations import (
     ENDED_SHOWN,
     error_of,
@@ -154,6 +158,7 @@ __all__ = [
     "level_of",
     "listed",
     "marked",
+    "marked_longer",
     "marked_up_to_limit",
     "step_in_full",
     "new_fold",

@@ -143,6 +143,7 @@ from lamplighter.core.next_move import STOP_COMMAND
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
+    ModelWriting,
     Observers,
     ToolCallEnded,
     ToolCallStarted,
@@ -624,6 +625,7 @@ __all__ = [
     "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
+    "ModelWriting",
     "Observers",
     "PassDone",
     "Prices",
