@@ -1,0 +1,465 @@
+{
+  "screen": "JobCheck",
+  "route": {
+    "jobCheck": {
+      "job": "bills-reminder"
+    }
+  },
+  "now": "2026-12-09T14:16:00Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "checks",
+      "folders",
+      "jobs",
+      "link",
+      "models",
+      "sessions",
+      "settings",
+      "watch"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:16:00Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [
+      {
+        "id": "ses_made_up_1",
+        "session_kind": "chat",
+        "name": "Invoices for 2026",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:59:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_2",
+        "session_kind": "chat",
+        "name": "Larkspur release",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:55:00Z",
+        "state": "asking",
+        "folder": "fld_made_up_1",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "ses_made_up_3",
+        "session_kind": "coding",
+        "name": "Fix the failing date test",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:51:00Z",
+        "state": "asking",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "ses_made_up_4",
+        "session_kind": "chat",
+        "name": "Dinner on Friday",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:47:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_5",
+        "session_kind": "chat",
+        "name": "Tax papers",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": true,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:43:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_6",
+        "session_kind": "chat",
+        "name": "Evening notes",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:39:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_7",
+        "session_kind": "review",
+        "name": "Review of pull request 42",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:35:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_1"
+      },
+      {
+        "id": "ses_made_up_8",
+        "session_kind": "chat",
+        "name": "GitHub notifications",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:31:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_9",
+        "session_kind": "chat",
+        "name": "Landlord mail",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:27:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      },
+      {
+        "id": "ses_made_up_10",
+        "session_kind": "chat",
+        "name": "Meeting summaries",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:23:00Z",
+        "state": "idle"
+      },
+      {
+        "id": "ses_made_up_11",
+        "session_kind": "chat",
+        "name": "Lisbon trip",
+        "began_on": "mac",
+        "reply_place": "mac",
+        "private": false,
+        "read_outside": false,
+        "mode": "auto",
+        "started_at": "2026-12-08T09:00:00Z",
+        "last_at": "2026-12-09T13:19:00Z",
+        "state": "idle",
+        "folder": "fld_made_up_2"
+      }
+    ],
+    "folders": [
+      {
+        "id": "fld_made_up_1",
+        "name": "Larkspur",
+        "sessions": 2
+      },
+      {
+        "id": "fld_made_up_2",
+        "name": "Home",
+        "sessions": 4
+      }
+    ],
+    "attention": [
+      {
+        "id": "att_made_up_1",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Larkspur release asks to push to main",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_2",
+        "question": "qst_made_up_1"
+      },
+      {
+        "id": "att_made_up_2",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "Fix the failing date test asks to run the tests",
+          "cut": false,
+          "unseen": []
+        },
+        "session": "ses_made_up_3",
+        "question": "qst_made_up_2"
+      },
+      {
+        "id": "att_made_up_3",
+        "kind": "question",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "flat-rota asks to send to your phone",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "flat-rota",
+        "question": "qst_made_up_3"
+      },
+      {
+        "id": "att_made_up_4",
+        "kind": "failed_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "bills-reminder failed at 09:00",
+          "cut": false,
+          "unseen": []
+        },
+        "job": "bills-reminder",
+        "run": "run_bills_3"
+      },
+      {
+        "id": "att_made_up_5",
+        "kind": "unchecked_run",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A run could not be checked",
+          "cut": false,
+          "unseen": []
+        },
+        "run": "run_made_up_2"
+      },
+      {
+        "id": "att_made_up_6",
+        "kind": "candidate_ready",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A skill finished its trial",
+          "cut": false,
+          "unseen": []
+        },
+        "candidate": "cfg_made_up_1"
+      },
+      {
+        "id": "att_made_up_7",
+        "kind": "held_fact",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A fact waits for your yes",
+          "cut": false,
+          "unseen": []
+        },
+        "memory": "mem_made_up_1"
+      },
+      {
+        "id": "att_made_up_8",
+        "kind": "connector_held_back",
+        "since": "2026-12-09T13:00:00Z",
+        "line": {
+          "source": "harness",
+          "text": "A connector was held back",
+          "cut": false,
+          "unseen": []
+        },
+        "connector": "made-up-connector"
+      }
+    ]
+  },
+  "app": {
+    "width": 1440,
+    "height": 1040
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "settings": {
+            "zone": "Europe/London",
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": null,
+            "trace_viewer_up": false,
+            "day_follows_zone": false
+          },
+          "rev": "made-up-settings",
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "job.get",
+      "params": {
+        "job": "bills-reminder"
+      },
+      "answer": {
+        "result": {
+          "job": {
+            "id": "bills-reminder",
+            "job_hash": "hash-bills-reminder",
+            "brief": {
+              "source": "you",
+              "text": "Remind me of each invoice in work/invoices that is due this week.",
+              "cut": false,
+              "unseen": []
+            },
+            "zone": "Europe/London",
+            "reply_place": "mac",
+            "private": false,
+            "read_outside": false,
+            "catch_up_hours": 12,
+            "wait_hours": 12,
+            "limits": {
+              "steps": 40,
+              "seconds": 1200,
+              "cost": 1000000
+            },
+            "enabled": true,
+            "check": "check-bills-reminder",
+            "connector_tools": [],
+            "mode": "auto",
+            "telling": "always",
+            "times": [
+              "09:00"
+            ],
+            "days": [
+              "mon",
+              "wed"
+            ],
+            "next_due": "2026-12-14T09:00:00Z"
+          },
+          "upcoming": [],
+          "if_resumed": null,
+          "at_pos": 1
+        }
+      }
+    },
+    {
+      "method": "check.get",
+      "params": {
+        "check": "check-bills-reminder"
+      },
+      "answer": {
+        "result": {
+          "check": {
+            "id": "check-bills-reminder",
+            "check_hash": "hash-check-bills",
+            "text": {
+              "source": "model",
+              "text": "def check(run, workspace):\n    invoices = workspace.read_folder(\"work/invoices\")\n    named = run.reply.invoice_named()\n    if named is None:\n        return fail(\"The reminder names no invoice.\")\n    invoice = invoices.get(named)\n    if invoice is None:\n        return fail(\"The reminder names an invoice that is not in work/invoices.\")\n    if run.reply.amount() != invoice.amount:\n        return fail(f\"The reminder names {run.reply.amount()}. The invoice says {invoice.amount}.\")\n    if not run.week.holds(invoice.due):\n        return fail(\"The invoice is not due this week.\")\n    return passed()\n",
+              "cut": false,
+              "unseen": []
+            },
+            "strength": "necessary_only",
+            "measured": "missed",
+            "planted": [
+              {
+                "name": "No amount in the reminder",
+                "wrong": true,
+                "caught": true
+              },
+              {
+                "name": "The amount of another invoice",
+                "wrong": true,
+                "caught": true
+              },
+              {
+                "name": "An invoice that is already paid",
+                "wrong": true,
+                "caught": true
+              },
+              {
+                "name": "A due date next month",
+                "wrong": true,
+                "caught": true
+              },
+              {
+                "name": "Paid to the wrong account",
+                "wrong": true,
+                "caught": false
+              },
+              {
+                "name": "A correct reminder",
+                "wrong": false,
+                "caught": true
+              },
+              {
+                "name": "A correct reminder for two invoices",
+                "wrong": false,
+                "caught": true
+              }
+            ],
+            "jobs": [
+              "bills-reminder"
+            ]
+          },
+          "at_pos": 1
+        }
+      }
+    }
+  ]
+}

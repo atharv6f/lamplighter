@@ -1,0 +1,62 @@
+// The home page's line while the model on this Mac is down: the private job
+// due next, which will not run unless the model is back by then.
+
+import Foundation
+import LinkRecords
+import Testing
+import Words
+
+@testable import Core
+
+private let london = DrawingZone(ownerZone: "Europe/London")
+private let now = Time(text: "2026-12-09T14:16:00Z")!.date
+
+private func job(_ id: String, private: Bool, due: String?, on: Bool = true) -> Job {
+    JobsMadeUp.job(
+        id,
+        [
+            "private": .bool(`private`), "enabled": .bool(on),
+            "next_due": due.map(Json.string) ?? .null,
+        ])
+}
+
+private func line(_ line: JobsLine?) -> String? {
+    line?.pieces.map { piece in
+        switch piece {
+        case .words(let words): words.text
+        case .record(let text):
+            text.drawnPieces.map { piece in
+                if case .shown(let characters) = piece { return characters }
+                return "?"
+            }.joined()
+        }
+    }.joined()
+}
+
+@Test func thePrivateJobDueNextIsNamed() {
+    let jobs = [
+        job("inbox-digest", private: false, due: "2026-12-09T15:00:00Z"),
+        job("tidy-downloads", private: true, due: "2026-12-10T02:00:00Z"),
+        job("paused-notes", private: true, due: "2026-12-09T15:30:00Z", on: false),
+    ]
+    let words = jobsPrivateWaiting(jobs, now: now, zone: london)
+    #expect(
+        line(words)
+            == "tidy-downloads is a private job. Its next run, tomorrow 02:00, will not start"
+            + " unless the model on this Mac is back by then.")
+}
+
+@Test func morePrivateJobsAreCountedAndNoneMeansNoLine() {
+    let jobs = [
+        job("tidy-downloads", private: true, due: "2026-12-10T02:00:00Z"),
+        job("evening-notes", private: true, due: "2026-12-09T21:00:00Z"),
+        job("night-backup", private: true, due: nil),
+    ]
+    let words = jobsPrivateWaiting(jobs, now: now, zone: london)
+    #expect(
+        line(words)?.contains("and 1 other private job wait. The next run, 21:00, will not start")
+            == true)
+    #expect(
+        jobsPrivateWaiting([job("inbox-digest", private: false, due: nil)], now: now, zone: london)
+            == nil)
+}
