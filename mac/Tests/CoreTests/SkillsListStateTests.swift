@@ -83,3 +83,23 @@ private func rows(_ skills: [Skill], candidates: [Candidate] = []) throws -> [Sk
         skillsListState(skills: .loaded(skills), candidates: .failed(.notReadable)).skills
             == .failed(.notReadable))
 }
+
+@Test func anEmptyListSaysThereIsNoSkillYetAndALoadingOneSaysNothing() throws {
+    let empty = skillsListState(
+        skills: .loaded(SkillListReturns(skills: [], rev: Rev(rawValue: "s"), atPos: 1)),
+        candidates: .loaded(
+            CandidateListReturns(candidates: [], rev: Rev(rawValue: "c"), atPos: 1)))
+    #expect(
+        empty.noSkills
+            == "No skills yet. New skill opens a chat: say what Lamplighter should learn, and it writes the skill."
+    )
+    let loading = skillsListState(skills: .loading, candidates: .loading)
+    #expect(loading.noSkills == nil)
+    let one = skillsListState(
+        skills: .loaded(
+            SkillListReturns(
+                skills: [madeUpSkill("invoice-names")], rev: Rev(rawValue: "s"), atPos: 1)),
+        candidates: .loaded(
+            CandidateListReturns(candidates: [], rev: Rev(rawValue: "c"), atPos: 1)))
+    #expect(one.noSkills == nil)
+}
