@@ -280,7 +280,7 @@ private struct FirstRun: View {
 }
 
 /// The contract's name for the paid model's key.
-private let paidKey = "anthropic_key"
+private let paidKey = "anthropic"
 
 /// A row of the first run: its number, or a tick once done, its words, and
 /// what is at its right: "Done", or its press.
