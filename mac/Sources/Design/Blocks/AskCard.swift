@@ -77,7 +77,7 @@ public struct AskFoot<Rule: View>: View {
             rule.role(.askRule)
             Button(action: notExpected) {
                 Text(verbatim: control.text)
-                    .textStyle(.ui(.size13, line: .line20))
+                    .textStyle(.small)
                     .underline()
                     .foregroundStyle(Palette.ink3)
                     .fixedSize()
@@ -104,10 +104,10 @@ public struct AskedLine<Title: View, How: View>: View {
         FlowRow(spacing: 10) {
             Dot(.idle, size: .size7)
             title
-                .textStyle(.ui(.size14, .medium, line: .line22))
+                .textStyle(.body.semibold)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink2)
             how
-                .textStyle(.ui(.size14, line: .line22))
+                .textStyle(.body)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
         }
     }

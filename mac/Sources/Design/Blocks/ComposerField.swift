@@ -65,7 +65,7 @@ struct ComposerField: NSViewRepresentable {
     }
 
     /// The canvas sets the composer's words at 15.5 points on 26.
-    static let style = TextStyle.ui(.size15Half, line: .line26)
+    static let style = TextStyle.reading
 
     /// Carries what the owner types back to the composer's draft.
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {

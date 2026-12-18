@@ -45,7 +45,7 @@ public struct Band<Actions: View>: View {
         HStack(spacing: 16) {
             Dot(look.dot, size: .size9)
             Text(verbatim: words.text)
-                .textStyle(.ui(.size14, .medium, line: .line22))
+                .textStyle(.body)
                 .foregroundStyle(look.words)
                 .frame(maxWidth: .infinity, alignment: .leading)
             actions

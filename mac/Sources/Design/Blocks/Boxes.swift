@@ -158,7 +158,7 @@ public struct ChangeLine<Line: View>: View {
             Text(verbatim: sign).frame(width: 12, alignment: .leading)
             line.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .textStyle(.mono(.size13, line: .line20))
+        .textStyle(.code)
         .foregroundStyle(colour)
     }
 }
@@ -175,7 +175,7 @@ public struct UnseenMark: View {
     /// The mark.
     public var body: some View {
         Text(verbatim: name.text)
-            .textStyle(.mono(.size12, line: .line18))
+            .textStyle(.small.inMono)
             .foregroundStyle(Palette.amberInk)
             .fixedSize()
             .padding(.horizontal, 6)

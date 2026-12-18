@@ -233,11 +233,11 @@ public struct ChatPage<
     private var head: some View {
         HStack(spacing: 14) {
             title
-                .textStyle(.ui(.size14Half, .medium, line: .line22))
+                .textStyle(.body.semibold)
                 .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
                 .lineLimit(1)
             note
-                .textStyle(.ui(.size13Half, line: .line22))
+                .textStyle(.body)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
                 .lineLimit(1)
             Spacer(minLength: 0)

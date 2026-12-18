@@ -13,7 +13,7 @@ public struct PickButtonStyle: ButtonStyle {
             configuration.label.foregroundStyle(Palette.ink)
             IconView(.down, size: .size14).foregroundStyle(Palette.ink3)
         }
-        .textStyle(.ui(.size14, .medium, line: .line20))
+        .textStyle(.body)
         .fixedSize()
         .padding(.top, 6)
         .padding(.bottom, 6)
@@ -40,7 +40,7 @@ public struct ChipStyle: ButtonStyle {
                 IconView(.down, size: .size13).foregroundStyle(Palette.ink3)
             }
         }
-        .textStyle(.ui(.size13Half, .medium, line: .line20))
+        .textStyle(.body)
         .fixedSize()
         .padding(.vertical, 4)
         .padding(.leading, 12)
@@ -57,7 +57,7 @@ public struct PillStyle: ButtonStyle {
     /// The pill.
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .textStyle(.ui(.size14, .medium, line: .line20))
+            .textStyle(.body)
             .foregroundStyle(Palette.ink2)
             .fixedSize()
             .padding(.vertical, 8)

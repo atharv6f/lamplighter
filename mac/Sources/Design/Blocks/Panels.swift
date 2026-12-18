@@ -30,7 +30,7 @@ public struct SidePanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 26) {
             HStack(spacing: 0) {
                 Text(verbatim: title.text)
-                    .textStyle(.ui(.size16, .semibold, line: .line24))
+                    .textStyle(.title)
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,7 +82,7 @@ public struct Drawer<Title: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 0) {
                 title
-                    .textStyle(.drawerTitle)
+                    .textStyle(.title)
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)

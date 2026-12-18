@@ -21,7 +21,7 @@ public struct OwnerMessage<Content: View>: View {
     public var body: some View {
         AtTheRight(part: 0.78) {
             content
-                .textStyle(.ui(.size15Half, line: .line25))
+                .textStyle(.reading)
                 .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
                 .padding(.vertical, 11)
                 .padding(.horizontal, 18)
@@ -71,7 +71,7 @@ public struct Reply<Content: View>: View {
     /// The paragraphs.
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) { content }
-            .textStyle(.ui(.size15Half, line: .line26))
+            .textStyle(.reading)
             .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -103,11 +103,11 @@ public struct ProofLine<Rest: View>: View {
             HStack(spacing: 8) {
                 Dot(shownKind)
                 Text(verbatim: words.text)
-                    .textStyle(.ui(.size13Half, .medium, line: .line20))
+                    .textStyle(.small)
                     .foregroundStyle(ground == .night ? Palette.ntext : Palette.ink2)
             }
             rest
-                .textStyle(.ui(.size13Half, line: .line20))
+                .textStyle(.small)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
         }
     }

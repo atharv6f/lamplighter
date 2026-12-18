@@ -162,7 +162,7 @@ public struct SideBrand: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: name.text).textStyle(.brand).foregroundStyle(Palette.ink)
                     Text(verbatim: line.text)
-                        .textStyle(.ui(.size12Half, line: .line18))
+                        .textStyle(.small)
                         .foregroundStyle(toneColour)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,11 +294,11 @@ extension SideItem where Label == Phrase {
 }
 
 extension TextRole {
-    /// The words of a side row: medium while its page is open, and a step
+    /// The words of a side row: semibold while its page is open, and a step
     /// quieter for a chat or a folder than for a place.
     public static func sideItem(level: SideItemLevel, isHere: Bool) -> TextRole {
         TextRole(
-            .ui(.size14, isHere ? .medium : .regular, line: .line20),
+            isHere ? .body.semibold : .body,
             isHere || level == .place ? Palette.ink : Palette.ink2)
     }
 }
@@ -320,7 +320,7 @@ private struct SideMarkView: View {
 
     private func countPill(_ count: AppWords, ground: Color, words: Color) -> some View {
         Text(verbatim: count.text)
-            .textStyle(.ui(.size12, .semibold, line: .line20))
+            .textStyle(.small.semibold)
             .foregroundStyle(words)
             .padding(.horizontal, 6)
             .frame(minWidth: 20)

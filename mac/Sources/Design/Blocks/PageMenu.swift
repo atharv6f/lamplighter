@@ -181,7 +181,7 @@ public struct MenuEntry: View {
                     IconView(icon, size: .size16).foregroundStyle(Palette.ink3)
                 }
                 Text(verbatim: words.text)
-                    .textStyle(.ui(.size14, line: .line22))
+                    .textStyle(.body)
                     .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 switch mark {
@@ -215,7 +215,7 @@ public struct MenuBack: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 IconView(.back, size: .size13)
-                Text(verbatim: words.text).textStyle(.ui(.size12, .medium, line: .line18))
+                Text(verbatim: words.text).textStyle(.small.semibold)
             }
             .foregroundStyle(Palette.ink3)
             .padding(.top, 6)

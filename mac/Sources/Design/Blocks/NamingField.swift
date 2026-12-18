@@ -53,7 +53,7 @@ public struct NamingField: View {
         TextField(text: $name) { Text(verbatim: label.text) }
             .textFieldStyle(.plain)
             .labelsHidden()
-            .textStyle(.ui(.size14, line: .line20))
+            .textStyle(.body)
             // One line of its text tall, with the text at the top. Left to
             // itself the field is sometimes two points taller, grown at its
             // foot, as the focus it takes on appearing lands before or after
@@ -75,5 +75,5 @@ public struct NamingField: View {
 
 extension TextRole {
     /// The quiet line under a naming field that says how to save or cancel.
-    static let namingHint = TextRole(.ui(.size12, line: .line18), Palette.ink3)
+    static let namingHint = TextRole(.small, Palette.ink3)
 }

@@ -87,13 +87,13 @@ public struct NeedsYouLine: View {
         if let open = piece.open {
             Button(action: open) {
                 Text(verbatim: piece.text)
-                    .textStyle(.ui(.size15Half, .medium, line: .line24))
+                    .textStyle(.reading.semibold)
                     .foregroundStyle(Palette.ink)
             }
             .buttonStyle(.press(.link))
         } else {
             Text(verbatim: piece.text)
-                .textStyle(.ui(.size15Half, line: .line24))
+                .textStyle(.reading)
                 .foregroundStyle(Palette.ink2)
         }
     }
@@ -133,7 +133,7 @@ public struct QuietLine<Content: View>: View {
     public var body: some View {
         Button(action: open) {
             content
-                .textStyle(.ui(.size14Half, line: .line23))
+                .textStyle(.body)
                 .foregroundStyle(Palette.ink3)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 560)

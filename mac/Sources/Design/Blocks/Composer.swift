@@ -151,7 +151,7 @@ public struct ModeControlStyle: ButtonStyle {
             configuration.label
             IconView(.down, size: .size13)
         }
-        .textStyle(.ui(.size13Half, .medium, line: .line20))
+        .textStyle(.small)
         .lineLimit(1)
         .fixedSize()
         .foregroundStyle(colour)

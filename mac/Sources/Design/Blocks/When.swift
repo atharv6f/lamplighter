@@ -19,7 +19,7 @@ public struct When: View {
     /// The time.
     public var body: some View {
         Text(verbatim: words.text)
-            .textStyle(.ui(.size13, line: .line21))
+            .textStyle(.small)
             .monospacedDigit()
             .foregroundStyle(Palette.ink3)
             // Kept on one line at its own width: in a narrow column a long

@@ -56,7 +56,7 @@ public struct CanvasButtonStyle: ButtonStyle {
         _ configuration: Configuration, _ colours: (words: Color, ground: Color, border: Color)
     ) -> some View {
         HStack(spacing: 8) { configuration.label }
-            .textStyle(.ui(.size14, .medium, line: .line20))
+            .textStyle(.body)
             .fixedSize()
             .foregroundStyle(colours.words)
             .padding(.vertical, height == .regular ? 8 : 6)
