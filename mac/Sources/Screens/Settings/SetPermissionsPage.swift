@@ -144,7 +144,7 @@ private struct SetPermissionsRulesGroups: View {
                         )
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press(.row))
                     if adding {
                         SetPermissionsRuleFormView(form: $form) {
                             if let tried = presses.tryRule(form) {
