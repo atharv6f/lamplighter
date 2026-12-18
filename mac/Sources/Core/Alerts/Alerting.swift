@@ -17,6 +17,9 @@ import Ports
     /// Fired when something the rules read, but the store does not hold,
     /// changed: the place in front, or a notice the owner saw.
     private var lookAgain: OnceSignal?
+    /// macOS's question while it waits for the owner's answer. A second ask
+    /// while one waits fails at once, so a press then waits for this one.
+    private var asking: Task<NotificationPermission, Never>?
 
     /// The place the window shows while it is the front window, or nil when
     /// it is not the front window. The shell keeps it.
@@ -39,8 +42,18 @@ import Ports
 
     /// The owner turned the switch on. macOS asks its own permission the
     /// first time, and the switch stays off unless the owner allows them.
+    /// macOS asks in a notification that waits in the corner of the screen,
+    /// so the owner may press again before answering: that press gets the
+    /// same answer, and macOS is not asked twice.
     public func turnOn() async -> NotificationPermission {
-        let permission = await notifier.askPermission()
+        if let asking {
+            return await asking.value
+        }
+        let notifier = notifier
+        let ask = Task { await notifier.askPermission() }
+        asking = ask
+        let permission = await ask.value
+        asking = nil
         switches.set(.notifyMe, to: permission == .allowed)
         return permission
     }

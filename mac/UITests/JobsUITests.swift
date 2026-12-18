@@ -1,5 +1,6 @@
 // Apple's accessibility audit on a list and on a form: the jobs page and a
-// new job's form, each started in the trial app on its screen's fixture. Each
+// new job's form, each started in the trial app on its screen's fixture; and
+// a pick on the form, which opens its list and takes a choice. Each
 // audit judges the page only; the side menu beside it is the shell's, and its
 // audit is the shell's. Contrast is left to the Design tests' contrast check,
 // which reads the colours the blocks draw.
@@ -29,6 +30,22 @@ final class JobsUITests: XCTestCase {
         XCTAssertTrue(brief.waitForExistence(timeout: drawn))
         XCTAssertTrue(app.buttons["Draft its check"].exists)
         try auditThePage(holding: brief, in: app)
+    }
+
+    @MainActor func testAPickOnTheFormOpensItsListAndTakesTheChoice() throws {
+        let app = launched(on: "JobForm")
+        // The pick's words end in a space, where the time would go.
+        let runs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Every day at'"))
+            .firstMatch
+        XCTAssertTrue(runs.waitForExistence(timeout: drawn))
+        runs.click()
+        let weekdays = app.buttons["Weekdays"]
+        XCTAssertTrue(weekdays.waitForExistence(timeout: drawn))
+        weekdays.click()
+        let chosen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Weekdays at'"))
+        XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: drawn))
+        // The list closes once a choice is taken.
+        XCTAssertFalse(app.buttons["Weekends"].exists)
     }
 
     @MainActor private func launched(on screen: String) -> XCUIApplication {
