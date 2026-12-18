@@ -112,7 +112,10 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "code_reason",
         "action_class",
         "outward",
+        "target",
     }
+    # What the call would touch is saved as the rules read it.
+    assert payload["target"] == "notes"
     # A change that can be undone, from a session with no outside text,
     # takes a press. The question keeps the kind of change it asks about.
     assert payload["code_reason"] is None

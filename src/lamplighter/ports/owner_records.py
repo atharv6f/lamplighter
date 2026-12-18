@@ -1881,11 +1881,22 @@ class Question:
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
-    # The question as the harness wrote it.
+    # The question as the harness wrote it, for a chat that has only text: its first
+    # line, then each argument on a line of its own. A client that draws the arguments
+    # itself titles the question from `label` and `target`.
     summary: MarkedText
 
     # The tool.
     tool: str
+
+    # A fixed name for what the call would do, the same names a step has. Example:
+    # `wrote_file`, `ran_command`. A client that does not know it shows `tool`.
+    label: str
+
+    # What the call would touch, as the rules read it: a path, a command, an address.
+    # Its source is `model`. Null when the call names nothing in particular, and for a
+    # question asked before the service saved it.
+    target: MarkedText | None = None
 
     # What kind of change it is.
     action_class: ActionClass
