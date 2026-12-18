@@ -3,9 +3,8 @@
 // app's sentence, the two answers in the order of the level, and the rule
 // with "I did not expect this". The answers take a press only as the core's
 // card allows, and the card tells it when it appears, moves or comes to the
-// front.
+// front or goes behind.
 
-import AppKit
 import Core
 import Design
 import Foundation
@@ -35,6 +34,8 @@ struct AskCardView: View {
     /// Which answer was pressed last, so only its button shows the act on
     /// its way.
     @State private var pressedYes: Bool?
+    /// Whether the card's own window is in front.
+    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         if let ending = card.question.ending {
@@ -54,10 +55,10 @@ struct AskCardView: View {
                 } action: { _ in
                     card.armed.moved()
                 }
-                .onReceive(
-                    NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
-                ) {
-                    _ in card.armed.windowCameToFront()
+                // The card's own window: one behind another draws the card
+                // off, and coming to the front arms it a second later.
+                .onChange(of: appearsActive, initial: true) { _, inFront in
+                    inFront ? card.armed.windowCameToFront() : card.armed.windowWentBehind()
                 }
                 .task(id: card.question.id) { await card.waitForItsTime() }
         }

@@ -94,6 +94,21 @@ private let alreadySetUp = "already_set_up"
         return downloaded ? chosenRoute : .paidOnly
     }
 
+    /// Whether the owner may leave the set-up for the rest of the app. Only
+    /// on a service that has run, as "Set it up again" opens it: while not
+    /// set up there is nothing else to show.
+    public var canLeave: Bool {
+        !notSetUp()
+    }
+
+    /// "Back to Settings", or Escape: leaves the set-up for the general
+    /// settings page that opens it again. While not set up it does nothing.
+    public func leave() {
+        guard canLeave else { return }
+        failure = nil
+        navigation.openTop(.settings(.general))
+    }
+
     /// "Continue" on the welcome.
     public func welcomed() {
         open(.service)

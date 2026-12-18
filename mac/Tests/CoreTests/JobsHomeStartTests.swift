@@ -5,9 +5,12 @@ import Testing
 
 @testable import Core
 
-@Test func theJobsPartsAreItsHomeStartCentreQuietLineAndCardBody() {
-    #expect(JobsRoutes.parts.map(\.kind) == [.homeStart, .homeCentre, .homeQuiet, .cardBody])
-    #expect(JobsRoutes.parts.map(\.into) == [.home, .home, .home, .chat])
+@Test func theJobsPartsAreOnTheHomePageAndInAChatThatSetsUpAJob() {
+    #expect(
+        JobsRoutes.parts.map(\.kind) == [
+            .homeStart, .homeCentre, .homeQuiet, .cardBody, .chatItem, .chatAboveComposer,
+        ])
+    #expect(JobsRoutes.parts.map(\.into) == [.home, .home, .home, .chat, .chat, .chat])
     #expect(JobsRoutes.parts.allSatisfy { $0.needs == "jobs" })
 }
 
