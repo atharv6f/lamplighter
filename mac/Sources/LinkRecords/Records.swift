@@ -1239,7 +1239,8 @@ public struct Session: Codable, Sendable, Equatable {
     /// phone as its reply place.
     public let `private`: Bool
 
-    /// Whether it has read outside text. From then on every outward action asks.
+    /// Whether it has read outside text. From then on every outward action asks, but for a web page
+    /// read in Auto.
     public let readOutside: Bool
 
     /// Its permission mode.
