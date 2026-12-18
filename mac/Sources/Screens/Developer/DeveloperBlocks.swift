@@ -25,8 +25,9 @@ struct DeveloperBack: View {
     }
 }
 
-/// A read's answer drawn by the page, nothing while it loads, and the line
-/// that it could not be read with "Try again" when it failed.
+/// A read's answer drawn by the page, a word while it loads, so a page
+/// never sits blank under its picks, and the line that it could not be read
+/// with "Try again" when it failed.
 struct DeveloperReadView<Value: Sendable, Content: View>: View {
     let state: ReadState<Value>
     let tryAgain: @MainActor () -> Void
@@ -43,8 +44,10 @@ struct DeveloperReadView<Value: Sendable, Content: View>: View {
 
     var body: some View {
         switch state {
-        case .notAsked, .loading:
+        case .notAsked:
             EmptyView()
+        case .loading:
+            Phrase(DeveloperWords.loading, .note)
         case .loaded(let value):
             content(value)
         case .failed:
