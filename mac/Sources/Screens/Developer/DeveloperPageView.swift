@@ -146,14 +146,11 @@ private struct DeveloperTrialProblemView: View {
 
     var body: some View {
         switch problem {
-        case .didNotStart(let message):
+        case .didNotStart(let saying):
             VStack(alignment: .leading, spacing: 4) {
                 Outcome(.fail, DeveloperWords.Page.trialDidNotStart)
-                if let message {
-                    RecordTextView(message, role: .note)
-                }
+                StepSayingView(saying: saying)
             }
-        case .couldNotRun: Outcome(.fail, DeveloperWords.Page.trialCouldNotRun)
         case .unsafeFolder: Outcome(.fail, DeveloperWords.Page.trialUnsafeFolder)
         case .didNotLink: Outcome(.fail, DeveloperWords.Page.trialDidNotLink)
         }
