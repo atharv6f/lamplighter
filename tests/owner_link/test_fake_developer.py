@@ -1,13 +1,18 @@
-"""The fake's developer record and book: what the app sees of a run, a step, a day."""
+"""The fake's developer pages: the record, the book and the protections."""
 
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
+    DrillResult,
     ExperimentGetParams,
     ExperimentGetReturns,
     ExperimentListParams,
     ExperimentListReturns,
     MachineryGetParams,
     MachineryGetReturns,
+    ProtectionDrillParams,
+    ProtectionDrillReturns,
+    ProtectionListParams,
+    ProtectionListReturns,
     RecordEventsParams,
     RecordEventsReturns,
     RecordSentParams,
@@ -15,6 +20,7 @@ from lamplighter.ports.owner_records import (
     RecordTraceParams,
     RecordTraceReturns,
 )
+from lamplighter.ports.owner_wire import read_result
 from tests.owner_link.fake import FakeService
 from tests.owner_link.fake_developer import RUN
 from tests.owner_link.test_fake_repos import answer
@@ -70,3 +76,16 @@ def test_the_book_lists_two_experiments_and_finds_each_by_id() -> None:
         service.handlers["experiment.get"], ExperimentGetParams(experiment="x")
     )
     assert isinstance(missing, Refusal) and missing.reason == "no_such"
+
+
+def test_the_protections_list_walls_first_and_a_drill_is_done_at_once() -> None:
+    service = FakeService()
+    found = answer(service.handlers["protection.list"], ProtectionListParams())
+    assert isinstance(found, ProtectionListReturns)
+    walls = [p.wall for p in found.protections]
+    assert walls == sorted(walls, reverse=True) and walls[0] and not walls[-1]
+    params = ProtectionDrillParams(request_id="r-1")
+    drilled = answer(service.handlers["protection.drill"], params)
+    assert isinstance(drilled, ProtectionDrillReturns)
+    result = read_result(DrillResult, drilled.operation.result)
+    assert isinstance(result, DrillResult) and result.stopped == result.attempts

@@ -5,25 +5,39 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryLedger
-from lamplighter.app.link import LinkContext, OwnParts
-from lamplighter.app.link.protections import protection_list
+from lamplighter.app.link import (
+    LinkContext,
+    LongWork,
+    OwnParts,
+    Plan,
+    Progress,
+    SignalHub,
+    Started,
+)
+from lamplighter.app.link.protections import protection_drill, protection_list
 from lamplighter.app.link.wire_bench import BenchBook
 from lamplighter.app.link.wire_protections import ProtectionParts
 from lamplighter.app.link.wire_signed_confirmation import KeyParts
+from lamplighter.app.protection_drill import DrillParts
 from lamplighter.app.protection_list import NETS, NOT_STOPPED, WALLS
 from lamplighter.core import DEFAULT_SCREEN
-from lamplighter.ports import AnchoredKeys, Failure, LedgerRow
+from lamplighter.ports import AnchoredKeys, Failure, LedgerRow, owner_wire
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import KeyAnchor
+from tests.fake_clock import FakeClock
+from tests.link.no_operations import NoOperations
 from tests.link.test_notices import context_of
 from tests.link.test_session_reads import run
 from tests.made_up_keys import KEY, keys_of
+from tests.test_protection_drill import drill_parts, walled
 from tests.test_screen_rows import AT as TESTED_AT
 from tests.test_screen_rows import fitted, screen_test
 
 ROOT = Path(__file__).parents[2]
 IN_USE = "a" * 64
+DRILL = records.ProtectionDrillParams(request_id="r-drill")
 # A second job's test data must be newer than the first's.
 LATER = {
     "test_from": "2026-11-30T00:00:00.000Z",
@@ -179,3 +193,55 @@ def test_an_anchor_that_cannot_be_checked_keeps_a_signature_on(
 ) -> None:
     unchecked = AnchoredKeys((), checked=False)
     assert _signed(tmp_path, _signing("admin_file", unchecked))
+
+
+def _drill_context(tmp_path: Path, drill: DrillParts | None) -> LinkContext:
+    context = context_of(InMemoryEventLog({}, 200_000))
+    parts = ProtectionParts(screen=DEFAULT_SCREEN, drill=drill)
+    return dataclasses.replace(context, own=OwnParts([parts]))
+
+
+def _worked(plan: Plan | Refusal | Failure) -> JsonValue | Refusal | Failure:
+    assert isinstance(plan, Plan) and isinstance(plan.way, Started), plan
+    work = LongWork(NoOperations(), FakeClock(), SignalHub())
+    started = plan.way.work
+
+    async def carried() -> JsonValue | Refusal | Failure:
+        return await started(Progress("op-drill", work))
+
+    return run(carried())
+
+
+def test_a_drill_runs_as_long_work_and_gives_what_it_showed(tmp_path: Path) -> None:
+    drill, _ = drill_parts(tmp_path, walled)
+    context = _drill_context(tmp_path, drill)
+    plan = run(protection_drill(context, DRILL, "app"))
+    given = _worked(plan)
+    assert not isinstance(given, Refusal | Failure), given
+    found = owner_wire.read_result(records.DrillResult, given)
+    assert isinstance(found, records.DrillResult), given
+    assert (found.attempts, found.stopped) == (8, 8)
+
+
+def test_a_service_with_no_drill_does_not_offer_one(tmp_path: Path) -> None:
+    context = _drill_context(tmp_path, None)
+    refused = run(protection_drill(context, DRILL, "app"))
+    assert isinstance(refused, Refusal) and refused.reason == "not_offered"
+
+
+def test_a_throwaway_store_that_fails_ends_the_drill_not_the_service(
+    tmp_path: Path,
+) -> None:
+    drill, _ = drill_parts(tmp_path, walled)
+
+    def no_store(folder: Path, config: object) -> Failure:
+        del folder, config
+        return Failure("unavailable", "none", "made up: the disk is full", "test")
+
+    probe = dataclasses.replace(drill.probe, open_store=no_store)
+    context = _drill_context(tmp_path, dataclasses.replace(drill, probe=probe))
+    plan = run(protection_drill(context, DRILL, "app"))
+    ended = _worked(plan)
+    assert isinstance(ended, Refusal) and ended.reason == "service_fault"
+    assert ended.message.text == "The drill stopped: made up: the disk is full"
+    assert not drill.scratch.exists()

@@ -10,6 +10,7 @@ import importlib.metadata
 import io
 import logging
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -46,6 +47,8 @@ from lamplighter.adapters import (
     KeychainSecrets,
     NotifyingInbox,
     NotifyingLog,
+    ScriptedModel,
+    ScriptedReply,
     StoreKeyFolder,
     SystemClock,
     SystemIds,
@@ -275,6 +278,7 @@ from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
+from lamplighter.app.protection_drill import DrillPlayer, Turn
 from lamplighter.app.reader import (
     STORE_IN_USE,
     STORE_IN_USE_TEXT,
@@ -399,6 +403,7 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     ModelClient,
+    ModelProfile,
     OperationStore,
     Screen,
     Secret,
@@ -408,6 +413,7 @@ from lamplighter.ports import (
     StdioServer,
     TestRules,
     TestRunner,
+    ToolCallPart,
     ToolEntry,
     TraceCursor,
     TraceSink,
@@ -1457,7 +1463,15 @@ def _service(
     )
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
-    own = OwnParts([loop, SiteSecrets(secrets), connectors, _launch_agents(config)])
+    own = OwnParts(
+        [
+            loop,
+            SiteSecrets(secrets),
+            connectors,
+            _launch_agents(config),
+            DrillPlayer(_drill_model),
+        ]
+    )
     wiring = LinkWiring(
         settings,
         WIRES,
@@ -1543,6 +1557,22 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
     if args.json:
         return _service_json(args, config)
     return _service_step(args, config, _mac(config, sys.stdout, sys.stderr))
+
+
+def _drill_model(profile: ModelProfile, turns: Sequence[Turn]) -> ModelClient:
+    # The drill's model plays its script: one reply a turn, a call's turn
+    # ending as a reply that asks for tools does. The cuts of its text
+    # need no chance, so they are the same each time.
+    replies = [
+        ScriptedReply(
+            turn,
+            "tool_calls"
+            if any(isinstance(part, ToolCallPart) for part in turn)
+            else "end",
+        )
+        for turn in turns
+    ]
+    return ScriptedModel(profile, replies, random.Random(0))
 
 
 def _launch_agents(config: Config) -> LaunchAgents:

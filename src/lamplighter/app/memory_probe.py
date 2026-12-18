@@ -308,7 +308,9 @@ async def _session(
         )
         if isinstance(accepted, Failure):
             return accepted
-        ended = await run_turn(SESSION, spec, _deps(parts, models, tooling, stores))
+        ended = await run_turn(
+            SESSION, spec, probe_deps(parts, models, tooling, stores)
+        )
         if isinstance(ended, (Waiting, Holding)):
             raise ValueError("a probe never waits: code answers each question")
         if isinstance(ended, Failure):
@@ -347,9 +349,10 @@ def _model_asked(events: Sequence[Event]) -> str | None:
     return model if isinstance(model, str) else None
 
 
-def _deps(
+def probe_deps(
     parts: ProbeParts, models: ModelSet, tooling: Tooling, stores: Stores
 ) -> Deps:
+    """Give what a run in a throwaway store needs: its stores, its tools, `models`."""
     return Deps(
         log=stores.log,
         inbox=stores.inbox,
