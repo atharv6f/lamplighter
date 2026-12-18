@@ -17,7 +17,13 @@ struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
     @State private var app = Self.makeApp()
     /// The owner's text size from the View menu, kept between runs.
-    @AppStorage("textScale") private var textScale = 1.0
+    @KeptTextScale private var textScale
+
+    init() {
+        // Before the window first opens; the Dock's delegate takes the light
+        // appearance again as the app starts, in the contrast told here.
+        ContrastSetting.follow { NSApplication.shared.contrastChanged(increased: $0) }
+    }
 
     var body: some Scene {
         Window("Lamplighter", id: "main") {

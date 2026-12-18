@@ -75,8 +75,8 @@ enum ShellCommandWords {
 
 extension View {
     /// Draws this view's text at the owner's text size, a share of the
-    /// canvas's sizes.
+    /// canvas's sizes, kept within the View menu's smallest and largest.
     public func drawsText(atScale scale: Double) -> some View {
-        environment(\.textScale, CGFloat(scale))
+        environment(\.textScale, TextScale.within(CGFloat(scale)))
     }
 }

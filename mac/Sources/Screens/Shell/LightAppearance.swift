@@ -5,25 +5,24 @@
 // look's near-white on the field's white. Set on the application, it reaches
 // every window, the menu bar's panel, the menus and the title bars. While the
 // Mac's Increase Contrast is on, the light appearance is its higher-contrast
-// one, so the canvas's quiet colours take their deeper values; the app
-// follows the setting when it changes.
+// one, so the canvas's quiet colours take their deeper values; each app reads
+// the setting through its adapter and tells it here when it changes.
 
 import AppKit
 
 extension NSApplication {
     /// Draws every window and panel of the app in the light appearance, of
-    /// higher contrast while the Mac asks for it, now and whenever the
-    /// setting changes.
+    /// higher contrast while the Mac asks for it, as last told.
     public func takeTheLightAppearance() {
-        followTheContrastSetting()
-        ContrastWatch.start()
+        appearance = NSAppearance(
+            named: lightAppearance(increasedContrast: MacContrast.increased))
     }
 
-    /// Takes the light appearance for the Mac's contrast setting now.
-    func followTheContrastSetting() {
-        appearance = NSAppearance(
-            named: lightAppearance(
-                increasedContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast))
+    /// Takes the Mac's Increase Contrast setting, now and at each change:
+    /// the app's adapter reads macOS and tells it here.
+    public func contrastChanged(increased: Bool) {
+        MacContrast.increased = increased
+        takeTheLightAppearance()
     }
 }
 
@@ -32,17 +31,8 @@ func lightAppearance(increasedContrast: Bool) -> NSAppearance.Name {
     increasedContrast ? .accessibilityHighContrastAqua : .aqua
 }
 
-/// Watches the Mac's display settings for the app's whole run.
-@MainActor private enum ContrastWatch {
-    static var watching: NSObjectProtocol?
-
-    static func start() {
-        guard watching == nil else { return }
-        watching = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
-            queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { NSApp.followTheContrastSetting() }
-        }
-    }
+/// The Mac's Increase Contrast as last told, kept so that taking the light
+/// appearance again before the window opens keeps the higher contrast.
+@MainActor private enum MacContrast {
+    static var increased = false
 }

@@ -20,11 +20,11 @@ struct TrialApp: App {
     private static let frameTimes = frameTimesFile(CommandLine.arguments)
     @State private var shell = Self.makeShell()
     /// The text size from the View menu, kept between runs.
-    @AppStorage("textScale") private var textScale = 1.0
+    @KeptTextScale private var textScale
 
     init() {
         // As the owner's app does, before its window first opens.
-        NSApplication.shared.takeTheLightAppearance()
+        ContrastSetting.follow { NSApplication.shared.contrastChanged(increased: $0) }
     }
 
     var body: some Scene {

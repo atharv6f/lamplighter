@@ -23,7 +23,7 @@ import Testing
 
 @MainActor @Test func biggerTextKeepsItsWordsAndGrowsItsTypeAndLines() throws {
     let shown = ShownText([.shown("Made-up words")], role: .lead)
-    let bigger = shown.scaled(by: 1.5)
+    let bigger = shown.drawn.atTextScale(1.5)
     #expect(bigger.string == shown.drawn.string)
     let before = try #require(shown.drawn.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
     let after = try #require(bigger.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
@@ -33,5 +33,5 @@ import Testing
     let canvas = try #require(
         shown.drawn.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
     #expect(lines.minimumLineHeight == canvas.minimumLineHeight * 1.5)
-    #expect(shown.scaled(by: 1).isEqual(to: shown.drawn))
+    #expect(shown.drawn.atTextScale(1).isEqual(to: shown.drawn))
 }

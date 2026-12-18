@@ -324,4 +324,40 @@ public enum TextScale {
     public static func smaller(than scale: CGFloat) -> CGFloat {
         steps.last { $0 < scale - 0.001 } ?? steps[0]
     }
+
+    /// The size kept between the smallest and the largest step. The size is
+    /// kept in the app's defaults, which another program can write, so a
+    /// size the menu never sets draws at the nearest end, and one that is not
+    /// a number at the canvas's own.
+    public static func within(_ scale: CGFloat) -> CGFloat {
+        guard scale.isFinite else { return 1 }
+        return min(max(scale, steps[0]), steps[steps.count - 1])
+    }
+}
+
+extension NSAttributedString {
+    /// This text at the owner's text size: each font, line height and letter
+    /// spacing times the scale. At 1 it is this text.
+    public func atTextScale(_ scale: CGFloat) -> NSAttributedString {
+        guard scale != 1 else { return self }
+        let scaled = NSMutableAttributedString(attributedString: self)
+        let whole = NSRange(location: 0, length: scaled.length)
+        scaled.enumerateAttributes(in: whole) { attributes, range, _ in
+            if let font = attributes[.font] as? NSFont {
+                scaled.addAttribute(
+                    .font, value: font.withSize(font.pointSize * scale), range: range)
+            }
+            if let lines = attributes[.paragraphStyle] as? NSParagraphStyle,
+                let bigger = lines.mutableCopy() as? NSMutableParagraphStyle
+            {
+                bigger.minimumLineHeight = lines.minimumLineHeight * scale
+                bigger.maximumLineHeight = lines.maximumLineHeight * scale
+                scaled.addAttribute(.paragraphStyle, value: bigger, range: range)
+            }
+            if let kern = attributes[.kern] as? CGFloat {
+                scaled.addAttribute(.kern, value: kern * scale, range: range)
+            }
+        }
+        return scaled
+    }
 }
