@@ -9,6 +9,7 @@
 // order of the areas, the card's first, so the links sit under the card.
 
 import Core
+import Design
 import LinkRecords
 import SwiftUI
 
