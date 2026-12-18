@@ -247,7 +247,8 @@ struct ModelTestPage: View {
     }
 }
 
-/// The model picked, and "Add a model", which the app cannot do yet.
+/// The model picked. No call adds a model, so the page offers none to add:
+/// a control that only said it could not be pressed was a dead end.
 private struct ModelTestPicker: View {
     let state: ModelTestState
     let presses: ModelTestPresses
@@ -258,12 +259,6 @@ private struct ModelTestPicker: View {
                 ModelTestMenu(state: state, picked: picked, presses: presses)
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                Button(ModelTestWords.addModel.text) {}
-                    .buttonStyle(.canvas(.line, height: .small))
-                    .disabled(true)
-                Phrase(ModelTestWords.addModelNotYet, .note)
-            }
         }
     }
 }
