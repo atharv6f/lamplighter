@@ -1,9 +1,10 @@
 // The app "Lamplighter Trial": the one that holds made-up data. It plays a
 // fixture on the scripted link when started with `--fixture` and a file, and
 // otherwise links to the trial copy on its socket, walking the routes of a
-// walk when started with `--walk` and a file. With `--frame-times` and a
-// file it also writes the intervals between its window's frames there. It
-// never links to the owner's own service.
+// walk when started with `--walk` and a file. With `--record` and a file it
+// writes every line to and from the trial copy there. With `--frame-times`
+// and a file it also writes the intervals between its window's frames
+// there. It never links to the owner's own service.
 
 import Core
 import Foundation
@@ -55,7 +56,8 @@ struct TrialApp: App {
                 clock: FixtureClock(startingAt: fixture.now.date, counting: SystemClock()))
         case .walk, .trialCopy:
             return TrialShell(
-                transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
+                transport: trialCopyTransport(CommandLine.arguments, socket: SocketTransport()),
+                clock: SystemClock(), ids: SystemIds(),
                 log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.trial"),
                 presence: TouchPresence(), signer: EnclaveKey())
         }
