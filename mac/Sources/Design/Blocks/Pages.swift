@@ -249,11 +249,12 @@ public struct ChatPage<
     }
 
     /// The talk scrolls, and opens at its newest part, at the foot. Its rows
-    /// are made only as they come near the window, so a chat of thousands
-    /// of items scrolls as smoothly as a short one.
+    /// are all made, not only those near the window: a lazy stack held at
+    /// the foot never settled once a reply came under the newest message,
+    /// and laid the page out again on every turn of the main loop.
     private var talkColumn: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 30) { talk }
+            VStack(alignment: .leading, spacing: 30) { talk }
                 .scrollTargetLayout()
                 .frame(maxWidth: PageWidth.regular.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
