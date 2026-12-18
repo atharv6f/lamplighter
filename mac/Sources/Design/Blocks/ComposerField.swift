@@ -61,7 +61,7 @@ struct ComposerField: NSViewRepresentable {
             let view = scroll.documentView as? PlainTextView
         else { return nil }
         let lines = min(max(view.lineCount(within: width), 1), 8)
-        return CGSize(width: width, height: CGFloat(lines) * Self.style.lineHeight.rawValue)
+        return CGSize(width: width, height: CGFloat(lines) * Self.style.lineHeight)
     }
 
     /// The canvas sets the composer's words at 15.5 points on 26.
@@ -136,10 +136,10 @@ final class PlainTextView: NSTextView {
         autoresizingMask = [.width]
         minSize = .zero
         maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        let font = style.appKitFont
+        let font = style.appKitFont()
         let lines = NSMutableParagraphStyle()
-        lines.minimumLineHeight = style.lineHeight.rawValue
-        lines.maximumLineHeight = style.lineHeight.rawValue
+        lines.minimumLineHeight = style.lineHeight
+        lines.maximumLineHeight = style.lineHeight
         self.font = font
         defaultParagraphStyle = lines
         typingAttributes = [.font: font, .paragraphStyle: lines]
@@ -154,7 +154,7 @@ final class PlainTextView: NSTextView {
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading]
         ).height
-        return Int((height / ComposerField.style.lineHeight.rawValue).rounded(.up))
+        return Int((height / ComposerField.style.lineHeight).rounded(.up))
     }
 
     /// Tab leaves the composer for the next control, as it leaves any

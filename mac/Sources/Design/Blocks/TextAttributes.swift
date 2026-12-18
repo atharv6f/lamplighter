@@ -9,11 +9,10 @@ import AppKit
 import SwiftUI
 
 extension TextRole {
-    /// The same role in the mono typeface, at the same size and line height:
-    /// how an id, a value this app does not know and a host are set.
+    /// The same role in the code's typeface, on the same line height: how an
+    /// id, a value this app does not know and a host are set.
     public var inMono: TextRole {
-        TextRole(
-            .mono(style.size, line: style.lineHeight), colour, oneLine: oneLine, heading: heading)
+        TextRole(style.inMono, colour, oneLine: oneLine, heading: heading)
     }
 
     /// The role as AppKit's text attributes.
@@ -23,16 +22,10 @@ extension TextRole {
 }
 
 extension TextRole {
-    /// The same role in the heavier weight of its typeface, as a formatted
-    /// reply's bold words are set: semibold for the interface's typeface,
-    /// medium for the mono.
+    /// The same role in semibold, as a formatted reply's bold words are set.
     public var heavier: TextRole {
-        let weight: Weight = style.family == .mono ? .medium : .semibold
-        return TextRole(
-            TextStyle(
-                family: style.family, weight: weight, size: style.size,
-                lineHeight: style.lineHeight, tracking: style.tracking),
-            colour, night: nightColour, oneLine: oneLine, heading: heading)
+        TextRole(
+            style.semibold, colour, night: nightColour, oneLine: oneLine, heading: heading)
     }
 }
 
@@ -55,7 +48,7 @@ extension NSAttributedString {
 /// plain ASCII, so a look-alike letter stands out.
 public enum TextMark {
     /// The mark's text style, as the canvas's mark for a hidden character.
-    static let style = TextStyle.mono(.size12, line: .line18)
+    static let style = TextStyle.small.inMono
 
     /// The mark's typeface, for SwiftUI's text.
     public static var font: Font { style.font }
@@ -75,37 +68,22 @@ public enum TextMark {
 }
 
 extension TextStyle {
-    /// The style's face as AppKit's font: the carried typeface when it loaded,
-    /// the system's of the same kind otherwise.
-    var appKitFont: NSFont {
-        if let carried = carriedFont() { return carried as NSFont }
-        switch family {
-        case .mono: return .monospacedSystemFont(ofSize: size.rawValue, weight: weight.appKit)
-        case .ui, .head: return .systemFont(ofSize: size.rawValue, weight: weight.appKit)
-        }
-    }
-
-    /// The style in a colour, as AppKit's text attributes.
+    /// The style in a colour, as AppKit's text attributes. A tracking is
+    /// written only where the style has one: AppKit reads a `kern` of 0 as
+    /// "no kerning at all", which would set every pair of letters apart
+    /// the typeface did not mean.
     func appKitAttributes(colour: Color) -> [NSAttributedString.Key: Any] {
         let lines = NSMutableParagraphStyle()
-        lines.minimumLineHeight = lineHeight.rawValue
-        lines.maximumLineHeight = lineHeight.rawValue
-        return [
-            .font: appKitFont,
+        lines.minimumLineHeight = lineHeight
+        lines.maximumLineHeight = lineHeight
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: appKitFont(),
             .foregroundColor: Palette.forAppKit(colour),
             .paragraphStyle: lines,
-            .kern: tracking.rawValue * size.rawValue,
         ]
-    }
-}
-
-extension Weight {
-    /// The weight as AppKit names it.
-    fileprivate var appKit: NSFont.Weight {
-        switch self {
-        case .regular: .regular
-        case .medium: .medium
-        case .semibold: .semibold
+        if tracking != 0 {
+            attributes[.kern] = tracking * size
         }
+        return attributes
     }
 }
