@@ -223,9 +223,11 @@ struct LimitsPage: View {
             case .listed(let entries):
                 RowList {
                     ForEach(entries.indices, id: \.self) { index in
+                        // Plain text, not selectable: a selectable text
+                        // reads to VoiceOver as a box that can be typed in.
                         ListRow(title: {
                             MarkedTextView(
-                                entries[index], role: .itemTitle,
+                                inRow: entries[index], role: .itemTitle,
                                 outsideLabel: ShellWords.fromOutside)
                         })
                     }

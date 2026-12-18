@@ -157,6 +157,16 @@ private func repoRow(_ repo: Repo) -> RepoRow {
             testCommand: command, testSeconds: testMinutes * 60)
     }
 
+    /// Why the form cannot be saved yet, said beside its greyed save. Nil
+    /// when it can be, and when the folder's own line under it already says
+    /// what is wrong.
+    public var notReadyBecause: AppWords? {
+        guard repo == nil else { return nil }
+        if folder == nil { return ConnectionsWords.chooseTheFolderFirst }
+        guard looked != nil else { return nil }
+        return ConnectionsWords.giveItAName
+    }
+
     /// The owner pressed "Add repository": the repository goes with the
     /// mark of the list the page drew, so a change since is refused.
     public func saveIt(shown rev: Rev) async {
