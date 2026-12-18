@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryJobLedger,
+    InMemoryRolloutLedger,
+)
+from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, JobTicker
 from lamplighter.app.link import JobsParts, LinkStores
 from lamplighter.app.link.own_parts import WireSources, wired
@@ -40,6 +45,8 @@ def sources_on(
         clock=FakeClock(),
         code_revision="made-up",
         stores=stores,
+        configs=InMemoryConfigStore(refused_config),
+        rollout=InMemoryRolloutLedger(),
         service=service,
     )
 
