@@ -1,6 +1,6 @@
-// The ask card's text is dark enough on its ground to read: each pair of
-// colours it draws meets the 4.5 to 1 contrast that WCAG 2.2 asks of text
-// under 18 points. The UI test's audit leaves contrast to this check, since
+// Text is dark enough on its ground to read: every text colour on every
+// ground, and each pair the ask card draws, meets the 4.5 to 1 contrast that
+// WCAG 2.2 asks of text under 18 points. The UI test's audit leaves contrast to this check, since
 // the audit judges contrast from the drawn pixels and misreads small text.
 
 import AppKit
@@ -60,4 +60,30 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     }
     // Without the setting the canvas's own colours stay.
     #expect(try contrast(try drawn(Palette.line, in: .aqua), on: Palette.bg) < 1.5)
+}
+
+@Test func everyTextColourCanBeReadOnEveryGround() throws {
+    // Each colour text is drawn in, on each ground a page, a card, a row or
+    // a band can have, meets the 4.5 to 1 that small text needs. The
+    // quietest grey fell under it on three grounds before it was darkened.
+    let texts: [(String, Color)] = [
+        ("ink", Palette.ink), ("ink2", Palette.ink2), ("ink3", Palette.ink3),
+        ("teal", Palette.teal), ("fail", Palette.fail), ("amberInk", Palette.amberInk),
+        ("failInk", Palette.failInk),
+    ]
+    let grounds: [(String, Color)] = [
+        ("bg", Palette.bg), ("side", Palette.side), ("fill", Palette.fill),
+        ("hover", Palette.hover), ("amberBg", Palette.amberBg), ("failBg", Palette.failBg),
+    ]
+    for (textName, text) in texts {
+        for (groundName, ground) in grounds {
+            #expect(try contrast(text, on: ground) >= 4.5, "\(textName) on \(groundName)")
+        }
+    }
+    // The dark ground of a private chat or a shown secret.
+    for (textName, text) in [("ntext", Palette.ntext), ("ntext2", Palette.ntext2)] {
+        for (groundName, ground) in [("night", Palette.night), ("night2", Palette.night2)] {
+            #expect(try contrast(text, on: ground) >= 4.5, "\(textName) on \(groundName)")
+        }
+    }
 }
