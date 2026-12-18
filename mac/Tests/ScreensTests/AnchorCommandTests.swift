@@ -27,9 +27,10 @@ import Testing
 
 /// The first button under the element whose label or title is the name,
 /// as the accessibility system finds it.
-@MainActor private func button(named name: String, under element: NSObject) -> NSObject? {
-    for child in element.accessibilityChildren() ?? [] {
-        guard let child = child as? NSObject else { continue }
+@MainActor private func button(
+    named name: String, under element: any NSAccessibilityProtocol
+) -> (any NSAccessibilityProtocol)? {
+    for case let child as any NSAccessibilityProtocol in element.accessibilityChildren() ?? [] {
         let named = child.accessibilityLabel() == name || child.accessibilityTitle() == name
         if child.accessibilityRole() == .button, named { return child }
         if let found = button(named: name, under: child) { return found }
