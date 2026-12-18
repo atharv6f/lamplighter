@@ -12,6 +12,7 @@ let sideMenuChatsLeastHeight: CGFloat = 148
 
 /// The side menu's frame: its five parts, top to bottom.
 public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: View>: View {
+    let shown: AnyHashable?
     let brand: Brand
     let top: Top
     let places: Places
@@ -19,14 +20,17 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
     let foot: Foot
 
     /// The menu, each part handed in. `chats` is the chats' heading and
-    /// their rows.
+    /// their rows. `shown` is the id of the row among the chats that is
+    /// kept on screen, the page the window has open, if it is one of them.
     public init(
+        shown: AnyHashable? = nil,
         @ViewBuilder brand: () -> Brand,
         @ViewBuilder top: () -> Top,
         @ViewBuilder places: () -> Places,
         @ViewBuilder chats: () -> Chats,
         @ViewBuilder foot: () -> Foot
     ) {
+        self.shown = shown
         self.brand = brand()
         self.top = top()
         self.places = places()
@@ -41,8 +45,17 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
             brand
             VStack(alignment: .leading, spacing: 2) { top }.padding(.top, 14)
             VStack(alignment: .leading, spacing: 2) { places }.padding(.top, 20)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 1) { chats }
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 1) { chats }
+                }
+                // The open chat's row is scrolled to, as little as it takes,
+                // so the owner sees where they are: an older chat's row is
+                // below the first rows a short window shows.
+                .task(id: shown) {
+                    guard let shown else { return }
+                    scroller.scrollTo(shown)
+                }
             }
             .scrollIndicators(.never)
             // A scroll view gives up all its height first, so in a short

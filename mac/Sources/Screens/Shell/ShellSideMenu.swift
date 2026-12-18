@@ -22,7 +22,7 @@ struct ShellSideMenu: View {
     let readChatsAgain: @MainActor () -> Void
 
     var body: some View {
-        SideMenu {
+        SideMenu(shown: state.here) {
             SideBrand(
                 ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
                 tone: state.lamp.tone.brand, isHere: state.here == .brand
@@ -60,8 +60,10 @@ struct ShellSideMenu: View {
             SideNote(ReadWords.couldNotRead)
             TextLink(ReadWords.tryAgain, action: readChatsAgain)
                 .padding(.horizontal, 12)
-        } else if folders.isEmpty && chats.isEmpty && state.chatsRead == .held {
-            SideNote(ShellWords.noChatsYet)
+        } else if folders.isEmpty && chats.isEmpty {
+            // While the first page is on its way, the menu says so, so an
+            // empty list is never read as no chats.
+            SideNote(state.chatsRead == .held ? ShellWords.noChatsYet : ShellWords.readingChats)
         }
         ForEach(folders, id: \.id) { folder in
             SideItem(
@@ -74,6 +76,7 @@ struct ShellSideMenu: View {
                     folder.name,
                     role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
             }
+            .id(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
             }
@@ -100,6 +103,7 @@ struct ShellSideMenu: View {
         } label: {
             ChatName(name: chat.name, role: .sideItem(level: level, isHere: isHere))
         }
+        .id(SideRow.chat(chat.id))
     }
 
     private func fixedRow(

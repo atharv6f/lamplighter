@@ -30,6 +30,8 @@ enum ShellWords {
     static let chats: AppWords = "Chats"
     /// In place of the chats when there are none yet.
     static let noChatsYet: AppWords = "No chats yet"
+    /// In place of the chats while their first page is on its way.
+    static let readingChats: AppWords = "Reading your chats"
     /// What VoiceOver says for a private chat's lock.
     static let privateChat: AppWords = "Private"
     /// What VoiceOver says for the dot of a chat or a place asking the owner.
