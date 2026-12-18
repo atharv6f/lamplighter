@@ -1,5 +1,6 @@
 """The fold's cases for a run: start, use, limit, verdict, end and seen mark."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 
 from lamplighter.core.link.marked_text import marked
@@ -67,7 +68,13 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     if first_run:
         session = _with_copy(session, payload.get("workspace"))
     started = replace(
-        fold, session=session, run=run, run_events=(event,), reply=None, steps={}
+        fold,
+        session=session,
+        run=run,
+        run_events=(event,),
+        reply=None,
+        steps={},
+        older_undoable=_with_older(fold),
     )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
@@ -192,13 +199,21 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
 def run_seen(fold: SessionFold, event: Event) -> Folded | None:
     """Mark the session's run seen, when the owner's mark names it.
 
-    The fold holds only the session's newest run. An older run the mark
+    The fold sends only the session's newest run. An older run the mark
     names is marked by the timeline, which holds every run of the session.
+    An older run the fold keeps to send again is marked here too, so it is
+    sent as it now is.
     """
+    named = seen_runs(event)
+    older = {
+        run_id: replace(run, seen=True) if run_id in named else run
+        for run_id, run in fold.older_undoable.items()
+    }
+    marked_older = replace(fold, older_undoable=older)
     run = fold.run
-    if run is None or run.seen or run.id not in seen_runs(event):
-        return None
-    return _with_run(fold, replace(run, seen=True))
+    if run is None or run.seen or run.id not in named:
+        return None if older == fold.older_undoable else Folded(marked_older, (), True)
+    return _with_run(marked_older, replace(run, seen=True))
 
 
 def seen_runs(event: Event) -> frozenset[str]:
@@ -207,6 +222,15 @@ def seen_runs(event: Event) -> frozenset[str]:
     if not isinstance(runs, list):
         return frozenset()
     return frozenset(run for run in runs if isinstance(run, str))
+
+
+def _with_older(fold: SessionFold) -> Mapping[records.RunId, records.Run]:
+    # The run a new one follows becomes an older run: it is kept while an
+    # undo could still put its changes back.
+    run = fold.run
+    if run is None or not run.can_undo:
+        return fold.older_undoable
+    return {**fold.older_undoable, run.id: run}
 
 
 def _own_run(fold: SessionFold, event: Event) -> records.Run | None:
