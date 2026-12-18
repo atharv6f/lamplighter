@@ -301,6 +301,24 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(rows.map(\.id) == ["message:m1", "asked:t1", "reply:y1", "run:r1"])
 }
 
+@MainActor @Test func aReviewsFirstMessageIsHandedOnAndTheOwnersLaterOnesAreNot() throws {
+    let review = sessionJSON().replacingOccurrences(
+        of: #""session_kind": "chat""#, with: #""session_kind": "review""#)
+    let items = [
+        messageJSON("m1", "[Review pull request #42 of made-up-repo.]"),
+        replyJSON("y1"),
+        messageJSON("m2", "Draft the comments"),
+    ]
+    let rows = shownRows(
+        try chatStore(session: review, items: items, runs: [runJSON(fields: endedDone)]))
+    #expect(rows.map(\.id).prefix(2) == ["item:m1", "reply:y1"])
+    #expect(rows.map(\.id).contains("message:m2"))
+    // In a chat that is not a review, the first message is the owner's.
+    let chat = shownRows(
+        try chatStore(session: sessionJSON(), items: items, runs: [runJSON(fields: endedDone)]))
+    #expect(chat.map(\.id).first == "message:m1")
+}
+
 @MainActor @Test func onlyWhatTheServiceSentCarriesItsOutboxRow() throws {
     let stopped = #"""
         "state": "ended", "reason": "cancelled", "differs": false, "changes": 0,

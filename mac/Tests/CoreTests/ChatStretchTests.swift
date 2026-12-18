@@ -10,7 +10,7 @@ import Testing
 private let found = ItemId(rawValue: "i3")
 
 /// The stretch's answer: two runs' items around `i3`, made up.
-private func stretchAnswer() throws -> SessionTimelineReturns {
+private func stretchAnswer(earlier: Cursor? = nil) throws -> SessionTimelineReturns {
     SessionTimelineReturns(
         items: try [
             messageJSON("i1", "made-up first ask"), replyJSON("i2"),
@@ -21,7 +21,7 @@ private func stretchAnswer() throws -> SessionTimelineReturns {
         runs: try [runJSON(fields: endedDone), runJSON("r2", fields: endedDone)].map {
             try chatRecord($0)
         },
-        earlier: nil, atPos: 90)
+        earlier: earlier, atPos: 90)
 }
 
 @MainActor private func stretch(
@@ -67,6 +67,28 @@ private func stretchAnswer() throws -> SessionTimelineReturns {
         return
     }
     #expect(state.stretch?.found == "run:r2")
+}
+
+@MainActor @Test func aReviewsStretchHandsOnItsFirstMessageOnlyFromTheStart() throws {
+    let review = sessionJSON().replacingOccurrences(
+        of: #""session_kind": "chat""#, with: #""session_kind": "review""#)
+    let store = try chatStore(session: review, items: [], runs: [])
+    guard case .shown(let start) = stretch(read: .loaded(try stretchAnswer()), store: store)
+    else {
+        Issue.record("The stretch is not shown")
+        return
+    }
+    #expect(start.rows.first?.id == "item:i1")
+    // A stretch with more before it starts partway, so its first message
+    // is the owner's.
+    let partway = stretch(
+        read: .loaded(try stretchAnswer(earlier: Cursor(rawValue: "made-up-cursor"))),
+        store: store)
+    guard case .shown(let later) = partway else {
+        Issue.record("The stretch is not shown")
+        return
+    }
+    #expect(later.rows.first?.id == "message:i1")
 }
 
 @MainActor @Test func aStretchNotYetReadIsReadingAndOneRefusedSaysSo() throws {
