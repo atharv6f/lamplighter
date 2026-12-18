@@ -2,7 +2,16 @@
 
 import dataclasses
 
-from lamplighter.ports import LINK_MODE, FrozenPath, TestRules, TreeEntry, frozen_set
+from lamplighter.ports import (
+    LINK_MODE,
+    MOST_FROZEN,
+    MOST_LOCKED,
+    FrozenPath,
+    TestRules,
+    TreeEntry,
+    frozen_set,
+    frozen_size_problem,
+)
 from tests.workspace_kit import CODE_RULES
 
 COPY = "/copies/w1"
@@ -35,7 +44,7 @@ def rules(*protected: str) -> TestRules:
     return dataclasses.replace(CODE_RULES, protected=protected, modules=())
 
 
-def test_a_protected_folder_keeps_its_folders_and_freezes_its_files() -> None:
+def test_a_protected_folder_keeps_its_folders_and_locks_its_files() -> None:
     entries = [
         folder("tests"),
         blob("tests/test_prices.py"),
@@ -48,9 +57,9 @@ def test_a_protected_folder_keeps_its_folders_and_freezes_its_files() -> None:
     assert found == (
         FrozenPath("kept", f"{COPY}/tests"),
         FrozenPath("kept", f"{COPY}/tests/data"),
-        FrozenPath("file", f"{COPY}/tests/test_prices.py"),
-        FrozenPath("file", f"{COPY}/tests/data/cart.json"),
-        FrozenPath("file", f"{COPY}/tests/latest"),
+        FrozenPath("locked", f"{COPY}/tests/test_prices.py"),
+        FrozenPath("locked", f"{COPY}/tests/data/cart.json"),
+        FrozenPath("locked", f"{COPY}/tests/latest"),
         *ALWAYS,
     )
 
@@ -65,8 +74,8 @@ def test_a_protected_path_is_spelled_as_the_tree_spells_it() -> None:
     found = frozen_set(entries, rules("tests", "pyproject.toml"), COPY, SCRATCH)
     assert found == (
         FrozenPath("kept", f"{COPY}/Tests"),
-        FrozenPath("file", f"{COPY}/Tests/test_prices.py"),
-        FrozenPath("file", f"{COPY}/PyProject.toml"),
+        FrozenPath("locked", f"{COPY}/Tests/test_prices.py"),
+        FrozenPath("locked", f"{COPY}/PyProject.toml"),
         *ALWAYS,
     )
 
@@ -92,6 +101,43 @@ def test_a_path_two_rules_name_is_frozen_once() -> None:
     found = frozen_set(entries, rules("tests", "tests/test_prices.py"), COPY, SCRATCH)
     assert found == (
         FrozenPath("kept", f"{COPY}/tests"),
-        FrozenPath("file", f"{COPY}/tests/test_prices.py"),
+        FrozenPath("locked", f"{COPY}/tests/test_prices.py"),
         *ALWAYS,
+    )
+
+
+def test_a_protected_file_the_head_has_is_locked_and_one_it_lacks_frozen() -> None:
+    entries = [blob("pyproject.toml")]
+    found = frozen_set(entries, rules("pyproject.toml", "setup.cfg"), COPY, SCRATCH)
+    assert found == (
+        FrozenPath("locked", f"{COPY}/pyproject.toml"),
+        FrozenPath("file", f"{COPY}/setup.cfg"),
+        *ALWAYS,
+    )
+
+
+def locked_files(count: int) -> list[FrozenPath]:
+    return [FrozenPath("locked", f"{COPY}/tests/t{n}.py") for n in range(count)]
+
+
+def kept_folders(count: int) -> list[FrozenPath]:
+    return [FrozenPath("kept", f"{COPY}/tests/d{n}") for n in range(count)]
+
+
+def test_locked_files_past_the_wall_profiles_limit_still_fit() -> None:
+    # Locked files take no rule of the profile, so only the rest count there.
+    fits = [*locked_files(MOST_LOCKED), *kept_folders(MOST_FROZEN)]
+    assert frozen_size_problem(fits) is None
+
+
+def test_more_locked_files_than_each_command_checks_are_refused() -> None:
+    found = frozen_size_problem(locked_files(MOST_LOCKED + 1))
+    assert found == "The protected paths hold more than 20,000 files."
+
+
+def test_more_rules_than_a_wall_can_start_with_are_refused() -> None:
+    found = frozen_size_problem([*locked_files(5), *kept_folders(MOST_FROZEN + 1)])
+    assert found == (
+        "The protected paths hold more than 1,000 folders"
+        " and paths your repository lacks."
     )
