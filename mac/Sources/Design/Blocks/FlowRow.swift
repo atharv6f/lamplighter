@@ -75,8 +75,7 @@ public struct FlowRow: Layout {
     /// own size, or the row's width when it would not fit even on a line of
     /// its own.
     static func offer(toPartOf ideal: CGSize, within width: CGFloat) -> ProposedViewSize {
-        // Not yet: every part keeps its own size, as before.
-        .unspecified
+        ideal.width > width ? ProposedViewSize(width: width, height: nil) : .unspecified
     }
 
     /// Parts of these sizes split into lines no wider than `width`. A part
