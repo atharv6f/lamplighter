@@ -152,7 +152,8 @@ struct ChatView: View {
             }
         } panel: {
             if let panel {
-                ChatPanelView(place: panel, session: state.session, context: context)
+                ChatPanelView(
+                    place: panel, session: state.session, context: context, parts: parts)
             } else {
                 PartsHost(kind: .chatPanel, plugged: parts, context: context)
             }
