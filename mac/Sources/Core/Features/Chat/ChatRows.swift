@@ -86,6 +86,8 @@ public struct ReplyRow: Sendable, Equatable {
     public let held: Bool
     /// Its outbox row, for the receipt once it is seen.
     public let outId: OutId?
+    /// The run that gave it.
+    public let run: RunId?
 }
 
 /// The service's words about a run, perhaps with what the owner can do
@@ -208,7 +210,7 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
             .reply(
                 ReplyRow(
                     id: reply.id, text: reply.text, maybeRepeat: reply.maybeRepeat,
-                    held: reply.held, outId: reply.outId))
+                    held: reply.held, outId: reply.outId, run: reply.run))
         ]
     case .step(let step):
         return stepRows(step, item: item)

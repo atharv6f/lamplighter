@@ -374,13 +374,9 @@ private struct KeysNotRead: View {
 }
 
 /// A command for Terminal, as it will run, with the control that copies it
-/// to this Mac's clipboard only. The control says "Copied" for a moment once
-/// the clipboard took the command: a press that changed nothing on the page
-/// read as a press that did nothing.
+/// to this Mac's clipboard only.
 private struct AnchorCommand: View {
     let command: String
-    /// Whether the control says "Copied".
-    @State private var copied = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.blocks) {
@@ -388,20 +384,8 @@ private struct AnchorCommand: View {
                 .role(.exact)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                copied = copyForThisMacOnly(command, to: NSPasteboard.general)
-            } label: {
-                let words = copied ? SignedConfirmationWords.copied : SignedConfirmationWords.copy
-                Text(verbatim: words.text)
-            }
-            .buttonStyle(.canvas(.line, height: .small))
-            .task(id: copied) {
-                guard copied else { return }
-                // The sleep fails only when the page goes, and then the
-                // words go with it.
-                try? await Task.sleep(for: .seconds(2))
-                copied = false
-            }
+            CopyButton(text: { command }) { words in Text(verbatim: words.text) }
+                .buttonStyle(.canvas(.line, height: .small))
         }
     }
 }

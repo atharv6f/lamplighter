@@ -4,6 +4,7 @@
 // chat, and the one-line rows of what was allowed or asked. An item another
 // area draws goes to that area's part.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -29,7 +30,7 @@ struct ChatRowView: View {
         case .notice(let notice):
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
-            RunLineView(line: line, session: session, context: context)
+            RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
         case .stepsAtWork(_, let steps):
             StepsAtWorkView(steps: steps)
         case .divider(_, let words):
@@ -231,10 +232,12 @@ private struct NoticeRowView: View {
 }
 
 /// The quiet line under a run that ended: its verdict, what it changed, the
-/// skills it used, and what can be opened.
+/// skills it used, then what can be done with it: copy its reply, open its
+/// details, undo it.
 private struct RunLineView: View {
     let line: RunLine
     let session: SessionId
+    let forms: ReplyForms
     let context: ScreenContext
     @Environment(\.ground) private var ground
 
@@ -257,13 +260,16 @@ private struct RunLineView: View {
                     .disabled(!context.opens(.skill(skill)))
                 }
             }
-            if line.canUndo, context.opens(.undoPlan(session, line.run)) {
-                ChatLink(ChatWords.undo) { context.navigation.open(.undoPlan(session, line.run)) }
+            if let reply = line.reply {
+                ReplyCopy(reply: reply, forms: forms)
             }
             if context.opens(.runDetails(session, line.run)) {
                 ChatLink(ChatWords.details) {
                     context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
+            }
+            if line.canUndo, context.opens(.undoPlan(session, line.run)) {
+                ChatLink(ChatWords.undo) { context.navigation.open(.undoPlan(session, line.run)) }
             }
         }
         // The canvas draws the line closer to the reply above it.
@@ -271,6 +277,37 @@ private struct RunLineView: View {
     }
 
     private var dot: DotKind { line.look.dot }
+}
+
+/// "Copy" for the reply above the line: the reply as plain text, its marks
+/// taken out, so it pastes into a note as it reads. Its menu adds "Copy as
+/// Markdown", the reply as the model wrote it.
+private struct ReplyCopy: View {
+    let reply: ReplyRow
+    let forms: ReplyForms
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        CopyButton(text: { plain }) { words in Phrase(words, TextRole.link.on(ground)) }
+            .buttonStyle(.press(.link))
+            .contextMenu {
+                Button(TextWords.copyAsMarkdown.text) {
+                    copyForThisMacOnly(
+                        MarkedTextView.copy(of: reply.text), to: NSPasteboard.general)
+                }
+            }
+    }
+
+    /// The reply as plain text: from its blocks once the parser read them,
+    /// and as written while it is drawn plain.
+    private var plain: String {
+        // Only the model's words are ever formatted, as the reply above
+        // draws them.
+        guard reply.text.source == .model, let blocks = forms.blocks(of: reply) else {
+            return MarkedTextView.copy(of: reply.text)
+        }
+        return plainText(of: blocks)
+    }
 }
 
 /// The steps of a run at work: the model calls done, quiet, and the one at
