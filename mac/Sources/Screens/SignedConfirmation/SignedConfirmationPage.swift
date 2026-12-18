@@ -148,6 +148,8 @@ private struct StepMark: View {
             Dot(.work)
         case .made:
             Outcome(.pass, SignedConfirmationWords.made)
+        case .waitingForMacOS:
+            Phrase(SignedConfirmationWords.waitingForMacOS, .said)
         case .next:
             TextLink(SignedConfirmationWords.next) {
                 Task { await setUp?.tryKey() }

@@ -39,9 +39,13 @@ public enum SignedConfirmationWords {
 
     /// The mark of a key made.
     public static let made: AppWords = "Made"
-    /// Over the command that puts the new key into the anchor.
+    /// The second step's mark while the owner runs the command in Terminal.
+    public static let waitingForMacOS: AppWords = "Waiting for macOS"
+    /// Over the command that puts the new key into the anchor. A program
+    /// could change the copy on its way to Terminal, so the owner checks the
+    /// key's id in it against the name the page shows.
     public static let addHow: AppWords =
-        "Paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press Next."
+        "Paste this into Terminal. Before you press Return, check that the file name at its end begins with this key's name above, without the space. Terminal asks for your Mac's password, and your account must be an administrator. Then press Next."
     /// The control that copies a command for Terminal.
     public static let copy: AppWords = "Copy"
     /// The control of the third step.

@@ -51,6 +51,8 @@ public enum KeyStepMark: Sendable, Equatable {
     case working
     /// The key is made.
     case made
+    /// The second step's mark while the owner runs the command in Terminal.
+    case waitingForMacOS
     /// The control that tries the key.
     case next
 }
@@ -133,7 +135,8 @@ private func keySteps(_ setUp: KeySetUpFacts) -> KeySteps {
             start: .setUp(sending: true), problem: nil)
     case .offered:
         return KeySteps(
-            made: .made, registered: .none, tried: .next, newKey: newKey, addCommand: command,
+            made: .made, registered: .waitingForMacOS, tried: .next, newKey: newKey,
+            addCommand: command,
             start: nil, problem: setUp.problem)
     case .trying:
         return KeySteps(

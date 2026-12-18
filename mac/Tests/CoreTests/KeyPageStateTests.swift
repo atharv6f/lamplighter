@@ -75,7 +75,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
     }
     #expect(steps.newKey == RecordText("4f2a 91c7"))
     #expect(steps.made == .made)
-    #expect(steps.registered == KeyStepMark.none)
+    #expect(steps.registered == .waitingForMacOS)
     #expect(steps.addCommand == anchorAddCommand(keyId: madeUpId, publicKey: madeUpHalf))
     #expect(steps.tried == .next)
     #expect(steps.start == nil)
@@ -195,7 +195,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
             role: .service, store: rig.link.store, setUp: facts, zone: utc, now: quarterPast)
             == .steps(
                 KeySteps(
-                    made: .made, registered: .none, tried: .next,
+                    made: .made, registered: .waitingForMacOS, tried: .next,
                     newKey: RecordText("4f2a 91c7"),
                     addCommand: anchorAddCommand(keyId: madeUpId, publicKey: madeUpHalf),
                     start: nil,

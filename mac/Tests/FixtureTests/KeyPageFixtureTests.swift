@@ -38,7 +38,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(steps.newKey == RecordText("4f2a 91c7"))
     #expect(steps.made == .made)
-    #expect(steps.registered == KeyStepMark.none)
+    #expect(steps.registered == .waitingForMacOS)
     #expect(steps.addCommand?.hasPrefix("sudo /bin/sh -c 'umask 022 && ") == true)
     #expect(steps.tried == .next)
 }
