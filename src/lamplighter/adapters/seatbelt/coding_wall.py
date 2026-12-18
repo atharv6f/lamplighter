@@ -39,8 +39,9 @@ class CodingWall:
 def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     """Give the rules the wall adds, for a profile whose folders are `roots`.
 
-    `roots` are the work folder and the scratch folder, resolved. The
-    folders above each frozen file and folder, up to them, can be neither
+    `roots` are the work folder and the scratch folder, resolved. A locked
+    file gets no rule of its own, since the executor sets its flag. The
+    folders above each file and frozen folder, up to them, can be neither
     made, renamed nor removed. So no rename of a folder above moves a
     frozen path away, and a frozen file whose folder the copy lacks cannot
     be made by moving in a folder that holds it, or a link to one.
@@ -49,7 +50,13 @@ def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     lines = [f"(allow file-read* (literal {marker}) (literal {twin}))"]
     lines.extend(_socket_rules(roots))
     lines.extend(_TERMINAL_RULES)
-    lines.extend(_frozen_rule(rule, roots[0]) for rule in wall.frozen)
+    # An immutable folder could not be moved aside when the copy is discarded.
+    lines.extend(f"(deny file-write-flags (literal {_string(root)}))" for root in roots)
+    for frozen in wall.frozen:
+        rule = _frozen_rule(frozen, roots[0])
+        if rule is not None:
+            lines.append(rule)
+    lines.extend(_flag_rules(wall.frozen))
     lines.extend(
         f"(deny file-write-create file-write-unlink (literal {_string(folder)}))"
         for folder in _parents(wall.frozen, roots)
@@ -100,10 +107,13 @@ _TERMINAL_RULES = (
 )
 
 
-def _frozen_rule(rule: FrozenPath, work: str) -> str:
+def _frozen_rule(rule: FrozenPath, work: str) -> str | None:
     match rule.how:
         case "file":
             return f"(deny file-write* (literal {_string(rule.path)}))"
+        case "locked":
+            # The disk keeps it: a rule per file would slow every start.
+            return None
         case "folder":
             return f"(deny file-write* (subpath {_string(rule.path)}))"
         case "kept":
@@ -113,10 +123,35 @@ def _frozen_rule(rule: FrozenPath, work: str) -> str:
             return f'(deny file-write* (regex #"{pattern}"))'
 
 
+def _flag_rules(frozen: Sequence[FrozenPath]) -> list[str]:
+    """Shut the change of a flag where it could open a locked file.
+
+    A locked file holds the disk's immutable flag, which its owner may
+    clear, so no flag changes in a protected folder or on a protected
+    file. Elsewhere flags stay open: a copy made with Python's `copy2`
+    sets them, and on a Mac sets them always.
+    """
+    kept = [rule.path for rule in frozen if rule.how == "kept"]
+    tops = [path for path in kept if not _inside(path, kept)]
+    files = [
+        rule.path
+        for rule in frozen
+        if rule.how == "locked" and not _inside(rule.path, tops)
+    ]
+    return [
+        *(f"(deny file-write-flags (subpath {_string(top)}))" for top in tops),
+        *(f"(deny file-write-flags (literal {_string(file)}))" for file in files),
+    ]
+
+
+def _inside(path: str, folders: Sequence[str]) -> bool:
+    return any(path.startswith(folder + "/") for folder in folders)
+
+
 def _parents(frozen: Sequence[FrozenPath], roots: Sequence[str]) -> list[str]:
     found: set[str] = set()
     for rule in frozen:
-        if rule.how not in ("file", "folder"):
+        if rule.how not in ("file", "locked", "folder"):
             continue
         folder = os.path.dirname(rule.path)
         while any(folder.startswith(root + "/") for root in roots):

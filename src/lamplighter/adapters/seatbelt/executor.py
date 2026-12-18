@@ -15,6 +15,7 @@ from lamplighter.adapters.seatbelt.coding_wall import (
     coding_rules,
     marker_twin,
 )
+from lamplighter.adapters.seatbelt.locked_files import lock_files
 from lamplighter.adapters.seatbelt.profile import (
     CLOSED_TO_READS,
     PROFILES,
@@ -58,7 +59,7 @@ class SeatbeltExecutor:
     by the hash of its text, so two walls that share a marker never share
     a file, and each command first checks that its file still holds that
     text. Each command also makes sure the marker's twin, an empty file,
-    is there beside it.
+    is there beside it, and that each locked file holds its flag.
     """
 
     def __init__(
@@ -148,7 +149,17 @@ class SeatbeltExecutor:
             if not self._tested:
                 self._test_failure = await self._self_test()
                 self._tested = True
-        return self._test_failure
+        return self._test_failure or await self._locked()
+
+    async def _locked(self) -> Failure | None:
+        # Before every command, since the copy's checkout writes its files
+        # in a wall that locks none, and a later wall must find them locked.
+        # A look at up to `MOST_LOCKED` files goes off the event loop.
+        if self._coding is None:
+            return None
+        paths = [rule.path for rule in self._coding.frozen if rule.how == "locked"]
+        problem = await asyncio.to_thread(lock_files, paths)
+        return None if problem is None else _unavailable(problem)
 
     def _coding_problem(self) -> Failure | None:
         if self._coding is None:
