@@ -90,7 +90,9 @@ def test_a_strong_question_takes_the_proofs_taken_now() -> None:
     now = Now(states={}, proofs=("presence", "signature", "code"))
     question = _sent_question(change, now)
     assert question.accepts == ("presence", "signature", "code")
-    assert question.sign == f"q1\nyes\n{'a' * 64}\n{question.expires_at}"
+    assert question.sign == (
+        f"Lamplighter confirmation\nq1\nyes\n{'a' * 64}\n{question.expires_at}"
+    )
     assert question.code == approval_code("q1")
     assert isinstance(change.item, Question)
     assert question == question_as_sent(change.item, now)

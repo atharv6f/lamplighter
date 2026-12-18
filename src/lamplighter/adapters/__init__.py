@@ -2,6 +2,7 @@
 
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
+from lamplighter.adapters.ecdsa_proofs import EcdsaProofs
 from lamplighter.adapters.fake_broker import FakeBroker
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_compensator import FakeCompensator
@@ -19,7 +20,6 @@ from lamplighter.adapters.job_proposal import JobProposals
 from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
-from lamplighter.adapters.no_signatures import NoSignatures
 from lamplighter.adapters.notifying_inbox import NotifyingInbox
 from lamplighter.adapters.notifying_log import NotifyingLog
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
@@ -56,6 +56,7 @@ __all__ = [
     "shown",
     "JobProposals",
     "CountingIds",
+    "EcdsaProofs",
     "FakeCheck",
     "FakeExecutor",
     "FileConfigStore",
@@ -72,7 +73,6 @@ __all__ = [
     "FakeCompensator",
     "FakeProofs",
     "made_up_signature",
-    "NoSignatures",
     "NotifyingInbox",
     "NotifyingLog",
     "OwnerSocketClient",
