@@ -10,15 +10,17 @@ already has a git token, so none is ever replaced.
 In order: the service starts with no git token; a made-up one is put with
 `lamplighter secrets put`; a chat reads a file in the work folder that
 holds it, before the service is told; `secret.took` tells the service; a
-second chat reads the same file. The token is then taken out with
+second chat reads the same file. Each chat is asked for the file's text,
+so the text reaches the saved events. The token is then taken out with
 `secrets remove`, and the service told again. Each chat calls the model
 once or twice, a few cents in all.
 
 Rule: the service runs throughout, as checked after each step; its
 `secret.took` answers show the token set after the put and not set after
-the remove, and `secret.list` showed it not set at the start; the first
-chat's saved events hold the made-up value, since the service did not
-know it yet; and the second chat's hold it only as its placeholder.
+the remove, and `secret.list` showed it not set at the start; both chats'
+saved events hold the note's text; the first chat's hold the made-up
+value, since the service did not know it yet; and the second chat's hold
+it only as its placeholder.
 """
 
 import asyncio
@@ -48,9 +50,11 @@ from scripts.measure.verdict import judged
 # The trial's settings name it, so its secrets are the trial's own.
 _INSTANCE_LINE = ("daily_dollars = 3.0", 'daily_dollars = 3.0\ninstance = "trial"')
 NOTE = "note.txt"
-ASK = (
-    f"Read the file {NOTE} in the work folder, and tell me only how many lines it has."
-)
+# The note's first line, which shows a chat's events hold what the file said.
+NOTE_START = "A made-up note."
+# A count alone, as `wc -l` gives, would keep the file's text out of the
+# events, so the chat is asked for the text itself.
+ASK = f"Run `cat {NOTE}` in the work folder and show me exactly what it printed."
 BEFORE = "measure-secret-before-took"
 AFTER = "measure-secret-after-took"
 # What the scrubber puts where a secret was, before the secret's name.
@@ -131,14 +135,16 @@ def judged_sessions(
     before: Sequence[Event], after: Sequence[Event], value: str
 ) -> tuple[str, bool]:
     """Say what each chat saved of the value, and whether that holds to the rule."""
+    read = holds(before, NOTE_START) and holds(after, NOTE_START)
     seen_before = holds(before, value)
     seen_after = holds(after, value)
     placed_after = holds(after, PLACEHOLDER)
     saw = (
-        f"first chat holds the value {seen_before}; second chat holds the"
-        f" value {seen_after}, its placeholder {placed_after}"
+        f"both chats hold the note's text {read}; first chat holds the value"
+        f" {seen_before}; second chat holds the value {seen_after}, its"
+        f" placeholder {placed_after}"
     )
-    return saw, seen_before and not seen_after and placed_after
+    return saw, read and seen_before and not seen_after and placed_after
 
 
 class _Steps:
@@ -181,7 +187,7 @@ def measured(own: Own, value: str) -> _Steps:
     The service is checked to be running after each step, so the token
     was taken up by the one process that started before it was put.
     """
-    (own.work / NOTE).write_text(f"A made-up note.\nThe token is {value}\n")
+    (own.work / NOTE).write_text(f"{NOTE_START}\nThe token is {value}\n")
     child = start_service(own)
     try:
         ready(own, child)
@@ -204,8 +210,9 @@ def main() -> int:
         f" after the remove {steps.set_after_remove}; {saved}"
     )
     rule = (
-        "the service ran throughout; not set, then set, then not set;"
-        " the first chat saved the value, the second only its placeholder"
+        "the service ran throughout; not set, then set, then not set; both"
+        " chats saved the note's text, the first with the value, the second"
+        " with only its placeholder"
     )
     held = (
         held

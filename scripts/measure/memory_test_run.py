@@ -102,7 +102,9 @@ async def _ended(link: OwnerSocketClient, operation_id: str) -> str:
         operation = got["operation"]
         assert isinstance(operation, dict)
         state = str(operation["state"])
-        print(f"The test is {state}: {operation.get('done')} of {operation.get('of')}")
+        done, of = operation.get("done"), operation.get("of")
+        # Flushed, so a log written to a file shows the test moving.
+        print(f"The test is {state}: {done} of {of}", flush=True)
         if state in ENDED:
             return state
         await asyncio.sleep(_BETWEEN_S)
