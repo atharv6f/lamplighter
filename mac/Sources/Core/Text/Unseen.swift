@@ -21,18 +21,33 @@ public enum TextPiece: Sendable, Hashable {
 /// The pieces of a marked text, each range in its `unseen` replaced by the
 /// range's name. Positions count Unicode code points. The ranges are sorted
 /// and overlapping ones merged first, with their names joined, and a range
-/// that runs past the text is cut to the text.
+/// that runs past the text is cut to the text. A line's end is a line
+/// break, not a name: the service marks it, as it marks all white space but
+/// the plain space, yet a reader sees where a line ends.
 public func pieces(of text: MarkedText) -> [TextPiece] {
     let scalars = Array(text.text.unicodeScalars)
     var result: [TextPiece] = []
     var next = 0
-    for range in merged(text.unseen, length: scalars.count) {
+    for range in spelledRanges(of: text, scalars: scalars) {
         result.append(shown(scalars[next..<range.start]))
         result.append(.unseen(range.name))
         next = range.end
     }
     result.append(shown(scalars[next...]))
-    return result.filter { $0 != .shown("") }
+    return result.map(withLineFeedsOnly).filter { $0 != .shown("") }
+}
+
+/// The piece with the carriage return of each carriage return and line
+/// feed pair taken out, so every line ends the same way.
+private func withLineFeedsOnly(_ piece: TextPiece) -> TextPiece {
+    guard case .shown(let characters) = piece else { return piece }
+    let scalars = Array(characters.unicodeScalars)
+    var kept = String.UnicodeScalarView()
+    for (place, scalar) in scalars.enumerated()
+    where !(scalar == "\r" && place + 1 < scalars.count && scalars[place + 1] == "\n") {
+        kept.append(scalar)
+    }
+    return .shown(String(kept))
 }
 
 /// The pieces of a marked text, line by line: split at each line's end,
@@ -59,9 +74,32 @@ public func linesOfPieces(of text: MarkedText) -> [[TextPiece]] {
 /// points in its unseen ranges, merged and cut to the text first, so none is
 /// counted twice.
 public func unseenCount(in text: MarkedText) -> Int {
-    merged(text.unseen, length: text.text.unicodeScalars.count).reduce(0) {
+    spelledRanges(of: text, scalars: Array(text.text.unicodeScalars)).reduce(0) {
         $0 + $1.end - $1.start
     }
+}
+
+/// The ranges a view spells out: merged and cut to the text, with each
+/// line's end taken out of them. A line's end is a line feed, with the
+/// carriage return before it when there is one. Any other carriage return
+/// is still spelled out, since a lone one can hide what comes before it.
+private func spelledRanges(of text: MarkedText, scalars: [Unicode.Scalar]) -> [Unseen] {
+    func endsALine(_ place: Int) -> Bool {
+        scalars[place] == "\n"
+            || (scalars[place] == "\r" && place + 1 < scalars.count && scalars[place + 1] == "\n")
+    }
+    var result: [Unseen] = []
+    for range in merged(text.unseen, length: scalars.count) {
+        var start = range.start
+        for place in range.start..<range.end where endsALine(place) {
+            if start < place { result.append(Unseen(start: start, end: place, name: range.name)) }
+            start = place + 1
+        }
+        if start < range.end {
+            result.append(Unseen(start: start, end: range.end, name: range.name))
+        }
+    }
+    return result
 }
 
 /// The pieces of a plain record string, by the app's own table: each

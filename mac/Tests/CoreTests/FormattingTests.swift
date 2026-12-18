@@ -123,3 +123,17 @@ private func blocks(_ text: String) -> [TextBlock]? {
     #expect(blocks(longest) != nil)
     #expect(blocks(longest + "b") == nil)
 }
+
+@Test func aReplyMarkedAsTheServiceMarksItKeepsItsParagraphs() {
+    // The service marks every line feed as unseen. Read as names, the reply
+    // would be one paragraph.
+    let text = "Made-up output:\nhello\n\nmade-up end"
+    let lineFeeds = text.unicodeScalars.enumerated().compactMap { place, scalar in
+        scalar == "\n" ? Unseen(start: place, end: place + 1, name: "U+000A") : nil
+    }
+    #expect(
+        formattedReply(reply(text, unseen: lineFeeds)) == [
+            .paragraph([plain("Made-up output:"), plain("hello")]),
+            .paragraph([plain("made-up end")]),
+        ])
+}
