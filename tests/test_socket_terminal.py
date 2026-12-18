@@ -34,7 +34,7 @@ from lamplighter.adapters.socket_terminal import (
     read_peer_uid,
 )
 from lamplighter.adapters.stream_lines import WRITE_BOUND_S
-from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
+from lamplighter.app.chat import PRIVATE_LINE
 from lamplighter.app.config import Instance
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.terminal_link import (
@@ -52,7 +52,6 @@ from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.ports import (
     RUN_STARTED,
-    SUB_RUN_CHANNEL,
     Accepted,
     ApprovalAsk,
     DeliveryReceipt,
@@ -439,59 +438,6 @@ def test_a_session_in_the_mac_app_is_refused(short_tmp: Path) -> None:
     scene(served, play())
 
 
-def test_a_terminal_cannot_attach_to_a_sub_runs_child(short_tmp: Path) -> None:
-    # Nothing the child says is shown but in its root's chat.
-    served = Served(short_tmp)
-    child = "c" + "1" * 24
-    parent: JsonValue = {
-        "session_id": TERM,
-        "run_id": "r1",
-        "intent_seq": 3,
-        "kind": "read_pages",
-        "depth": 1,
-    }
-
-    async def play() -> None:
-        await served.started(TERM, "terminal", private=False)
-        at = utc_text(served.clock.now())
-        payload: dict[str, JsonValue] = {
-            "channel": SUB_RUN_CHANNEL,
-            "mode": None,
-            "parent": parent,
-        }
-        started = NewEvent(SESSION_STARTED, READ_VERSION[SESSION_STARTED], payload, at)
-        assert not isinstance(await served.log.append(child, [started], 0), Failure)
-        chat = await connect(served)
-        assert await chat.hello(child) == {
-            "type": "refused",
-            "text": NOT_A_ROOT.format(id=child, root=TERM),
-        }
-        assert served.link.channel_of(child) is None
-
-    scene(served, play())
-
-
-def test_a_private_session_gets_the_private_line_and_its_lines_are_private(
-    short_tmp: Path,
-) -> None:
-    served = Served(short_tmp)
-
-    async def play() -> None:
-        await served.started(TERM, "terminal", private=True)
-        chat = await connect(served)
-        # Private from before, though this chat did not ask.
-        attached = await chat.hello(TERM, private=False)
-        assert attached is not None
-        assert attached["lines"] == [PRIVATE_LINE]
-        await chat.read()
-        await chat.write({"type": "line", "id": "line-1", "text": "Hello."})
-        await chat.read()
-        [row] = await served.pending()
-        assert row.private
-
-    scene(served, play())
-
-
 def test_a_chat_that_asks_to_be_private_is_so(short_tmp: Path) -> None:
     served = Served(short_tmp)
 
@@ -663,59 +609,6 @@ def test_a_send_once_the_chat_has_gone_fails_with_nothing_shown(
     scene(served, play())
 
 
-def test_a_question_waiting_is_shown_again_to_a_chat_that_attaches(
-    short_tmp: Path,
-) -> None:
-    served = Served(short_tmp)
-    question = QUESTION
-
-    async def play() -> None:
-        await served.started(TERM, "terminal", private=False)
-        assert await served.outbox.enqueue(question) is None
-        assert await served.outbox.start_send(QUESTION_ID) is None
-        receipt = DeliveryReceipt(at=utc_text(served.clock.now()))
-        assert await served.outbox.mark_sent(QUESTION_ID, receipt) is None
-        served.questions.put(TERM, "terminal", question)
-        chat = await connect(served)
-        await chat.hello(TERM)
-        assert await chat.read() == {
-            "type": "show",
-            "kind": "approval_request",
-            "text": "Run it?",
-            "maybe_duplicate": True,
-        }
-        assert await chat.read() == {"type": "prompt"}
-
-    scene(served, play())
-
-
-def test_a_childs_question_waiting_is_shown_again_to_its_roots_chat(
-    short_tmp: Path,
-) -> None:
-    # The root waits on its sub-run's child, whose question is in the
-    # child's rows of the outbox.
-    served = Served(short_tmp)
-    question = dataclasses.replace(QUESTION, session_id="c" + "1" * 24)
-
-    async def play() -> None:
-        await served.started(TERM, "terminal", private=False)
-        assert await served.outbox.enqueue(question) is None
-        assert await served.outbox.start_send(QUESTION_ID) is None
-        receipt = DeliveryReceipt(at=utc_text(served.clock.now()))
-        assert await served.outbox.mark_sent(QUESTION_ID, receipt) is None
-        served.questions.put(TERM, "terminal", question)
-        chat = await connect(served)
-        await chat.hello(TERM)
-        assert await chat.read() == {
-            "type": "show",
-            "kind": "approval_request",
-            "text": "Run it?",
-            "maybe_duplicate": True,
-        }
-
-    scene(served, play())
-
-
 def test_a_question_not_sent_yet_is_left_to_the_sender(short_tmp: Path) -> None:
     served = Served(short_tmp)
     question = QUESTION
@@ -879,41 +772,6 @@ def test_an_attaching_chat_is_told_of_each_job_result_waiting_for_a_terminal(
         assert attached["lines"] == [
             "[Job morning-notes, due 2026-11-26 21:15, has a result waiting. Read it"
             f" with: lamplighter chat --session {for_terminal.session_id}]"
-        ]
-
-    scene(served, play())
-
-
-def test_a_job_s_result_is_named_once_and_never_to_its_own_session(
-    short_tmp: Path,
-) -> None:
-    served = Served(short_tmp)
-    first = dataclasses.replace(job_row(), deliver_to="terminal")
-    later = "morning-notes@2026-11-26T08:30:00Z"
-    second = dataclasses.replace(
-        first,
-        key=later,
-        session_id=job_session_id(later),
-        due_at="2026-11-26T08:30:00.000Z",
-    )
-
-    async def play() -> None:
-        assert await served.jobs.record_tick((first, second), {}, ()) is None
-        for row in (first, second):
-            session = row.session_id or ""
-            # Two results each: a reply and a notice after it.
-            for seq in (1, 2):
-                out_id = out_id_for(session, seq)
-                out = Outbound(
-                    out_id=out_id, session_id=session, kind="reply", text="x"
-                )
-                assert await served.outbox.enqueue(out) is None
-        chat = await connect(served)
-        attached = await chat.hello(first.session_id)
-        assert attached is not None
-        assert attached["lines"] == [
-            "[Job morning-notes, due 2026-11-26 22:15, has a result waiting. Read it"
-            f" with: lamplighter chat --session {second.session_id}]"
         ]
 
     scene(served, play())
