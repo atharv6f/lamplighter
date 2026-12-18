@@ -261,8 +261,11 @@ private struct ChatStepPanelView: View {
                     }
                 }
             }
+            // The answer above the rule, not beside it: the rule is
+            // selectable text, which gives SwiftUI no baseline to line a
+            // row up on.
             LabelledPart(ChatWords.wasItAsked) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
                     switch step.asked {
                     case .words(let words): Phrase(words, .chatDetailText)
                     case .notKnown(let text): RecordTextView(text, role: .chatCode)
