@@ -115,6 +115,8 @@ public enum ActivityOpening: Sendable, Equatable {
     case dueTime(DueTime)
     /// The drawer of a run that could not be checked.
     case unchecked(RunId)
+    /// The drawer of a job's run at work, with its details.
+    case running(ActivityStop)
     /// A job's question, answered on its own page above the board.
     case question(QuestionId)
     /// Nothing: the card is not a control.
@@ -122,7 +124,7 @@ public enum ActivityOpening: Sendable, Equatable {
 }
 
 /// The run a running card's stop control stops, as the owner saw it working.
-public struct ActivityStop: Sendable, Equatable {
+public struct ActivityStop: Sendable, Hashable {
     /// The session.
     public let session: SessionId
     /// Its run.
@@ -183,7 +185,8 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
         foot: ActivityFoot(
             kind: names.kind(job: working.job, session: working.session),
             when: "\(minutes) min"),
-        opens: .route(.chat(working.session)), stops: names.stop(working.session))
+        opens: runningOpening(working, stop: names.stop(working.session)),
+        stops: names.stop(working.session))
 }
 
 @MainActor private func needsYouCard(
@@ -198,6 +201,13 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
             kind: names.kind(of: entry, question: question),
             when: needsYouWhen(entry, question: question, clock)),
         opens: names.opening(of: entry, question: question), stops: nil)
+}
+
+/// A job's run at work opens its details in a drawer beside the board. A
+/// chat's opens the chat, as does a run the store does not hold yet.
+private func runningOpening(_ working: Working, stop: ActivityStop?) -> ActivityOpening {
+    guard working.job != nil, let stop else { return .route(.chat(working.session)) }
+    return .running(stop)
 }
 
 private func needsYouMark(_ kind: AttentionKind) -> ActivityMark {

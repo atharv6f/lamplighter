@@ -94,6 +94,12 @@ struct ActivityScreen: View {
             ActivityUncheckedDrawer(entry: entry, run: run, context: context) {
                 self.opened = nil
             }
+        case .running(let stop):
+            // The chat's details of the run, beside the board. Closing it
+            // leaves the board as it was.
+            ChatPanelView(
+                place: .details(stop.run), session: stop.session, context: context,
+                onClose: { self.opened = nil })
         }
     }
 
@@ -109,6 +115,7 @@ struct ActivityScreen: View {
         case .route(let route): context.navigation.open(route)
         case .dueTime(let due): opened = .upNext(job: due.job.job, at: due.at)
         case .unchecked(let run): opened = .unchecked(run)
+        case .running(let stop): opened = .running(stop)
         case .question(let question): asking = question
         case .nothing: break
         }

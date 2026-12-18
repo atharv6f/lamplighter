@@ -5,8 +5,9 @@
 // The board reads `activity.board` and acts on its cards' jobs and runs, so
 // it needs the jobs and the sessions. A run that could not be checked is
 // labelled from its drawer, and the label is the audit's, so it needs the
-// audit too. Its drawers and a job's question's page are the board's own
-// state, not routes, so their screens are on its line.
+// audit too. Its drawers, a job's run at work among them, and a job's
+// question's page are the board's own state, not routes, so their screens
+// are on its line.
 
 /// The activity area's lines.
 public enum ActivityRoutes {
@@ -14,7 +15,9 @@ public enum ActivityRoutes {
     public static let lines: [RouteLine] = [
         RouteLine(
             route: .activity,
-            screens: ["Activity", "ActivityUpNext", "ActivityUnchecked", "ActivityAsk"],
+            screens: [
+                "Activity", "ActivityUpNext", "ActivityUnchecked", "ActivityAsk", "ActivityCard",
+            ],
             needs: ["watch", "jobs", "sessions", "audit"]),
         // The week's times reads `job.runs`, and the page sends no act.
         RouteLine(route: .activityMissed, screens: ["ActivityMissed"], needs: ["watch", "jobs"]),

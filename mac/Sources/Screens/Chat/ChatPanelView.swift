@@ -13,6 +13,10 @@ struct ChatPanelView: View {
     let place: ChatPanelPlace
     let session: SessionId
     let context: ScreenContext
+    /// What closing the panel does. Left out, it shows the chat in the
+    /// panel's place; a page that draws the panel beside itself, such as
+    /// the board, closes it there.
+    var onClose: (@MainActor () -> Void)?
 
     var body: some View {
         content.modifier(ChatPanelReads(place: place, session: session, context: context))
@@ -51,7 +55,11 @@ struct ChatPanelView: View {
     }
 
     private func close() {
-        context.navigation.closeChatPanel(of: session)
+        if let onClose {
+            onClose()
+        } else {
+            context.navigation.closeChatPanel(of: session)
+        }
     }
 
     private func tryAgain() async {
