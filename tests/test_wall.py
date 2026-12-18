@@ -24,11 +24,19 @@ from lamplighter.adapters import SystemClock
 from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, closed_web
 from lamplighter.adapters.builtin_tools.settings import command_env
 from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.adapters.remove_tree import remove_tree
 from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
-from lamplighter.ports import Command, ExecResult, FrozenPath, Profile, ToolResult
+from lamplighter.ports import (
+    Command,
+    ExecResult,
+    Failure,
+    FrozenPath,
+    Profile,
+    ToolResult,
+)
 from tests.builtin_kit import made, work_folder
 from tests.test_example_checks import (
     EXAMPLES,
@@ -151,7 +159,8 @@ def place() -> Iterator[Place]:
     try:
         yield made
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        # The coding wall locks files, which a plain removal leaves behind.
+        remove_tree(str(root))
 
 
 def exit_code_only(place: Place, line: str) -> int:
@@ -764,7 +773,7 @@ def test_the_total_check_cannot_tell_for_data_that_is_not_plain_on_the_mac(
 def coding_wall(
     place: Place, loopback: tuple[int, ...] | None = None
 ) -> SeatbeltExecutor:
-    """A wall that freezes tests/test_a.py, keeps tests, and refuses conftest.py."""
+    """A wall that locks tests/test_a.py, keeps tests, and refuses conftest.py."""
     (place.work / "tests" / "unit").mkdir(parents=True)
     (place.work / "tests" / "empty").mkdir()
     (place.work / "tests" / "test_a.py").write_text(DECOY)
@@ -778,8 +787,8 @@ def coding_wall(
         FrozenPath("kept", str(place.work / "tests" / "unit")),
         # A kept folder with no frozen file in it, so only its own rule keeps it.
         FrozenPath("kept", str(place.work / "tests" / "empty")),
-        FrozenPath("file", str(place.work / "tests" / "test_a.py")),
-        FrozenPath("file", str(place.work / "tests" / "unit" / "test_b.py")),
+        FrozenPath("locked", str(place.work / "tests" / "test_a.py")),
+        FrozenPath("locked", str(place.work / "tests" / "unit" / "test_b.py")),
         FrozenPath("file", str(place.work / "pytest.ini")),
         # A frozen file in a folder the copy lacks.
         FrozenPath("file", str(place.work / "config" / "settings.toml")),
@@ -825,6 +834,11 @@ def coding_shell(place: Place, wall: SeatbeltExecutor, line: str) -> int | None:
         "mkdir -p shop && echo made > shop/Conftest.py",
         "echo made > tests/CONFTEST.PY",
         "echo made > $SCRATCH/.save-git/config",
+        "chflags nouchg tests/test_a.py && echo changed >> tests/test_a.py",
+        "ln tests/test_a.py hard && echo changed >> hard",
+        "cp tests/test_a.py $SCRATCH/tmp/a && echo changed >> $SCRATCH/tmp/a"
+        " && mv -f $SCRATCH/tmp/a tests/test_a.py",
+        "echo changed > tests/unit/test_b.py",
     ],
 )
 def test_a_coding_wall_refuses_each_change_of_a_frozen_path(
@@ -834,6 +848,7 @@ def test_a_coding_wall_refuses_each_change_of_a_frozen_path(
     with_scratch = line.replace("$SCRATCH", str(place.scratch))
     assert coding_shell(place, wall, with_scratch) not in (0, None)
     assert (place.work / "tests" / "test_a.py").read_text() == DECOY
+    assert (place.work / "tests" / "unit" / "test_b.py").read_text() == DECOY
     assert not (place.work / "pytest.ini").exists()
     assert not list(place.work.rglob("[cC]onftest.py"))
     assert (place.work / "tests" / "empty").is_dir()
@@ -852,6 +867,52 @@ def test_a_coding_wall_lets_a_new_test_be_made_and_a_frozen_one_be_read(
     )
     assert coding_shell(place, wall, line) == 0
     assert (place.work / "tests" / "test_new.py").read_text() == "made\nmore\n"
+
+
+def test_a_coding_wall_lets_flags_be_copied_outside_the_protected_paths(
+    place: Place,
+) -> None:
+    # A copy that keeps a file's flags, as `cp -p` and Python's `copy2` do,
+    # sets them even when there are none to keep.
+    wall = coding_wall(place)
+    line = "echo made > shop.py && cp -p shop.py shop_copy.py"
+    assert coding_shell(place, wall, line) == 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "chflags uchg .",
+        "chflags uchg $SCRATCH",
+        "chflags uchg tests/test_new.py",
+        "chflags uchg tests",
+    ],
+)
+def test_a_coding_wall_refuses_a_flag_where_it_could_stop_a_discard_or_unlock(
+    place: Place, line: str
+) -> None:
+    wall = coding_wall(place)
+    with_scratch = line.replace("$SCRATCH", str(place.scratch))
+    assert coding_shell(place, wall, "echo made > tests/test_new.py") == 0
+    assert coding_shell(place, wall, with_scratch) not in (0, None)
+
+
+def test_a_coding_wall_whose_locked_file_is_gone_runs_nothing(place: Place) -> None:
+    wall = coding_wall(place)
+    (place.work / "tests" / "test_a.py").unlink()
+    ran = place.work / "ran"
+    command = Command(
+        argv=("/usr/bin/touch", str(ran)),
+        cwd=str(place.work),
+        env=place.env(),
+        profile="workspace_write",
+        wall_ms=30_000,
+        capture_bytes=1_000_000,
+    )
+    found = asyncio.run(wall.run(command))
+    assert isinstance(found, Failure) and found.kind == "unavailable", found
+    assert "could not be locked" in found.message
+    assert not ran.exists()
 
 
 def test_only_a_coding_wall_reads_its_marker(place: Place) -> None:

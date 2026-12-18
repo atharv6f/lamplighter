@@ -1,0 +1,90 @@
+{
+  "screen": "KeySetup",
+  "route": {
+    "settings": {
+      "page": "signedConfirmation"
+    }
+  },
+  "now": "2026-12-09T14:15:04Z",
+  "source": "main",
+  "watcher": "serving",
+  "hello": {
+    "protocol": 1,
+    "minor": 0,
+    "role": "service",
+    "capabilities": [
+      "link",
+      "watch",
+      "sessions",
+      "notices",
+      "settings",
+      "protections",
+      "signed_confirmation"
+    ],
+    "limits": {
+      "frame_bytes": 1048576,
+      "page": 200,
+      "text_chars": 16000
+    },
+    "owner": {
+      "phone_paired": false
+    },
+    "proofs": [],
+    "code_revision": "made-up"
+  },
+  "records": {
+    "status": {
+      "state": "serving",
+      "now": "2026-12-09T14:15:04Z",
+      "up_since": "2026-12-09T08:02:11Z",
+      "working": [],
+      "asking": [],
+      "today": {
+        "day": "2026-12-09",
+        "runs": 14,
+        "spent": 400000,
+        "cap": 5000000,
+        "cap_runs": 400,
+        "unpriced_calls": 0,
+        "resets_at": "2026-12-09T23:59:59Z"
+      },
+      "phone": {
+        "set_up": false,
+        "from_others": 0
+      },
+      "heartbeat": {
+        "set_up": false
+      },
+      "programs": [],
+      "next_jobs": [],
+      "results_waiting": 0,
+      "keep_here": false
+    },
+    "sessions": [],
+    "folders": [],
+    "keys": []
+  },
+  "reads": [
+    {
+      "method": "settings.get",
+      "answer": {
+        "result": {
+          "at_pos": 1,
+          "rev": "made-up-rev",
+          "settings": {
+            "day_follows_zone": true,
+            "default_mode": "auto",
+            "notices_to_phone": true,
+            "trace_port": 6006,
+            "trace_viewer_up": true,
+            "zone": "Europe/London"
+          }
+        }
+      }
+    }
+  ],
+  "app": {
+    "width": 1440,
+    "height": 1240
+  }
+}
