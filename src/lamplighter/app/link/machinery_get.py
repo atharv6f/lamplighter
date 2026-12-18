@@ -103,7 +103,9 @@ def _first_words(
 
 
 def _sizes(parts: MachineryParts) -> tuple[records.StoreSize, ...] | Failure:
-    # It reads the whole events table, which takes seconds on a large store.
+    # It reads the whole events table on the loop, which takes seconds on a
+    # large store and holds the chats that long. The page is opened by hand
+    # and rarely; the store's connection is not one a thread may share.
     report = store_sizes(parts.connection, parts.folder / "state.db")
     if isinstance(report, Failure):
         return report
