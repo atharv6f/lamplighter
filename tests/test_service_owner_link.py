@@ -309,10 +309,8 @@ def test_a_change_of_settings_is_kept_and_taken_up_with_no_restart(
         read = await client.read("settings.get", {})
         assert not isinstance(read, Refusal), read
         params: JsonObject = {"rev": read["rev"], "request_id": "req-1", **given}
-        asked = await client.act("settings.set", params)
-        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
-        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
-        return await client.act("settings.set", pressed)
+        # A press: the request itself is the press, so it is done at once.
+        return await client.act("settings.set", params)
 
     async def scene(
         made: Served,
@@ -378,10 +376,7 @@ def test_a_watch_hears_the_settings_mark_move_when_they_change(
             "request_id": "req-1",
             "notices_to_phone": False,
         }
-        asked = await client.act("settings.set", params)
-        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
-        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
-        assert isinstance(await client.act("settings.set", pressed), dict)
+        assert isinstance(await client.act("settings.set", params), dict)
         heard = await _collection_heard(watch, "settings")
         after = (await _status(client)).revs["settings"]
         await client.close()
