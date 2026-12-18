@@ -7,6 +7,7 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.owner import Owner
 from lamplighter.core import Held
 from lamplighter.ports import Failure
+from lamplighter.ports.json_value import JsonValue
 
 TRACE_SETTING = "http://127.0.0.1:6006"
 
@@ -19,6 +20,10 @@ class KeptSettings:
     refuse: Failure | None = None
     up: bool = True
     restarts: int = 0
+    # What the settings page shows of your versions, and a failure to give
+    # in its place when a test asks for one.
+    versions: JsonValue = None
+    versions_fail: Failure | None = None
     # A lock to look at each time the viewer is started or asked.
     lock: asyncio.Lock | None = None
     locked_when_asked: list[bool] = field(default_factory=list[bool])
@@ -34,6 +39,12 @@ class KeptSettings:
         """Say whether the viewer answers, as the test set it."""
         self._look()
         return self.up
+
+    async def versions_now(self) -> JsonValue | Failure:
+        """Give your versions as the test set them, or the failure it asked for."""
+        if self.versions_fail is not None:
+            return self.versions_fail
+        return self.versions
 
     async def restart_viewer(self) -> None:
         """Count a start of the viewer."""
@@ -59,4 +70,5 @@ def settings_parts(
         trace_setting=trace_setting,
         viewer_up=kept.viewer_up,
         restart_viewer=None if shares_viewer else kept.restart_viewer,
+        versions=kept.versions_now,
     )
