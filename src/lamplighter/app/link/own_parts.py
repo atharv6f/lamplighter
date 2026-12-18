@@ -16,11 +16,13 @@ from typing import TYPE_CHECKING
 from lamplighter.app.config import Config
 from lamplighter.ports import (
     Clock,
+    ConfigStore,
     EventLog,
     Inbox,
     JobLedger,
     OperationStore,
     Outbox,
+    RolloutLedger,
 )
 
 if TYPE_CHECKING:
@@ -84,9 +86,10 @@ class WireSources:
 
     `config` is the settings the process started with, read from
     `settings_file`, and `folder` the store's folder. `code_revision` is
-    the code the process runs. `service` is what only the running service
-    has, and None in the reader, which serves reads alone while the
-    service is down.
+    the code the process runs. `configs` is the store of configs and
+    `rollout` the rollout ledger, both files in the store's folder.
+    `service` is what only the running service has, and None in the
+    reader, which serves reads alone while the service is down.
     """
 
     config: Config
@@ -95,6 +98,8 @@ class WireSources:
     clock: Clock
     code_revision: str
     stores: LinkStores
+    configs: ConfigStore
+    rollout: RolloutLedger
     service: "RunningService | None"
 
 
