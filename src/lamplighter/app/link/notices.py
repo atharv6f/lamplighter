@@ -1,17 +1,24 @@
 """The capability `notices`: the service's notices, newest first, a page at a time."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from lamplighter.app.link.context import LinkContext, ReadHandler
-from lamplighter.core.event_types import NOTICE_SAVED
-from lamplighter.core.link import notice_of
-from lamplighter.ports import Failure, service_session_id
+from lamplighter.core.event_types import NOTICE_SAVED, SESSION_DELETED
+from lamplighter.core.link import deleted_notice_of, notice_of
+from lamplighter.ports import Event, Failure, service_session_id
 from lamplighter.ports.owner_link import PAGE, Refusal, refusal
 from lamplighter.ports.owner_records import Notice, NoticeListParams, NoticeListReturns
 
 # A seq this service gave has at most this many digits: a store's seq fits
 # in 64 bits.
 _MOST_DIGITS = 19
+
+# The events of the service's session that are notices, and how each is
+# read. A session's delete is its own notice.
+_NOTICE_OF: Mapping[str, Callable[[Event], Notice | None]] = {
+    NOTICE_SAVED: notice_of,
+    SESSION_DELETED: deleted_notice_of,
+}
 
 
 async def notice_list(
@@ -38,11 +45,12 @@ async def notice_list(
         return events
     found: list[tuple[int, Notice]] = []
     for event in reversed(events):
-        if event.pos > at_pos or event.type != NOTICE_SAVED:
+        read = _NOTICE_OF.get(event.type)
+        if event.pos > at_pos or read is None:
             continue
         if before is not None and event.seq >= before:
             continue
-        notice = notice_of(event)
+        notice = read(event)
         if notice is not None:
             found.append((event.seq, notice))
         # One past the page says whether there is more.
