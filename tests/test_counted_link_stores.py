@@ -10,25 +10,31 @@ from lamplighter.adapters import FakeProofs, made_up_signature
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteFolderStore,
+    SqliteMissedRunSearch,
     SqliteOperationStore,
+    SqliteSessionSearch,
 )
 from lamplighter.ports import (
     ActChange,
     ActStore,
     FolderStore,
+    MissedRunSearch,
     OperationEnd,
     OperationStart,
     OperationStore,
     ProofCheck,
     SavedAct,
+    SessionSearch,
 )
 from tests.crash_points import points_of
 from tests.fake_clock import FakeClock
 from tests.port_counter import (
     CountedActs,
     CountedFolders,
+    CountedMissedRunSearch,
     CountedOperations,
     CountedProofs,
+    CountedSessionSearch,
     Counter,
 )
 from tests.sqlite.helpers import AT, opened, run
@@ -49,6 +55,12 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     )
     folders: FolderStore = CountedFolders(SqliteFolderStore(connection), counter)
     proofs: ProofCheck = CountedProofs(FakeProofs("key"), counter)
+    search: SessionSearch = CountedSessionSearch(
+        SqliteSessionSearch(connection), counter
+    )
+    missed: MissedRunSearch = CountedMissedRunSearch(
+        SqliteMissedRunSearch(connection), counter
+    )
     act = SavedAct("req-1", "memory.test", "a" * 64, {}, AT)
     start = OperationStart("op-1", "memory.test", AT, {})
     assert isinstance(run(acts.save(act, ActChange(operations=(start,)))), int)
@@ -67,6 +79,9 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
     assert run(operations.drop_ended_before(AT)) == 0
     assert run(folders.all()) == ()
     assert proofs.signed("key", made_up_signature("key", "yes"), "yes")
+    assert run(search.names(["trip"], 1)) == ()
+    assert run(search.texts(["trip"], 1)) == ()
+    assert run(missed.missed(["trip"], 1)) == ()
     connection.close()
     assert {name: points_of(name) for name in counter.names} == {
         "acts.save": ("acts.save",),
@@ -81,4 +96,7 @@ def test_each_call_of_the_link_s_stores_is_counted_by_its_point(
         "operations.all": (),
         "folders.all": (),
         "proofs.signed": (),
+        "search.names": (),
+        "search.texts": (),
+        "missed.missed": (),
     }
