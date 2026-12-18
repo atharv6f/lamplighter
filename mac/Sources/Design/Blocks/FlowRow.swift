@@ -1,11 +1,14 @@
 // A row that wraps onto a next line when its parts do not fit, as the
 // canvas's rows with `flex-wrap` do: a line under a reply, the controls under
-// the composer.
+// the composer. A part wider than the whole row, such as a long title, is
+// offered the row's width, so its words wrap inside the row instead of
+// running past its edge.
 
 import SwiftUI
 
 /// Lays its parts out left to right, starting a new line when the next part
-/// would pass the right edge. Each part keeps its own size.
+/// would pass the right edge. Each part keeps its own size, but for one wider
+/// than the row, which wraps to the row's width.
 public struct FlowRow: Layout {
     let spacing: CGFloat
     let lineSpacing: CGFloat
@@ -33,10 +36,11 @@ public struct FlowRow: Layout {
         in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
     ) {
         var y = bounds.minY
-        for line in arrange(subviews, within: bounds.width) {
+        let sizes = measure(subviews, within: bounds.width)
+        for line in lines(of: sizes, within: bounds.width) {
             var x = bounds.minX
             for index in line.parts {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = sizes[index]
                 subviews[index].place(
                     at: CGPoint(x: x, y: y + (line.height - size.height) / 2),
                     proposal: ProposedViewSize(size))
@@ -54,7 +58,24 @@ public struct FlowRow: Layout {
     }
 
     private func arrange(_ subviews: Subviews, within width: CGFloat) -> [Line] {
-        lines(of: subviews.map { $0.sizeThatFits(.unspecified) }, within: width)
+        lines(of: measure(subviews, within: width), within: width)
+    }
+
+    /// Each part's size: its own, or, for a part wider than the row, the
+    /// size it takes when offered the row's width.
+    private func measure(_ subviews: Subviews, within width: CGFloat) -> [CGSize] {
+        subviews.map { part in
+            let ideal = part.sizeThatFits(.unspecified)
+            let offer = Self.offer(toPartOf: ideal, within: width)
+            return offer == .unspecified ? ideal : part.sizeThatFits(offer)
+        }
+    }
+
+    /// What a part of this ideal size is offered: nothing, so it keeps its
+    /// own size, or the row's width when it would not fit even on a line of
+    /// its own.
+    static func offer(toPartOf ideal: CGSize, within width: CGFloat) -> ProposedViewSize {
+        ideal.width > width ? ProposedViewSize(width: width, height: nil) : .unspecified
     }
 
     /// Parts of these sizes split into lines no wider than `width`. A part
