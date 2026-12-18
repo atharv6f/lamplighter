@@ -19,6 +19,9 @@ import Ports
     public let client: LinkClient
     /// This source's reads.
     public let loader: ReadLoader
+    /// The app's clock the source's link and reads wait on. A question's
+    /// card drawn from the source waits on it too.
+    public let clock: any Clock
     private var linkedBefore = false
 
     /// Makes a source of the role, with a store of its own.
@@ -27,6 +30,7 @@ import Ports
         appVersion: String
     ) {
         self.role = role
+        self.clock = clock
         let store = Store()
         let client = LinkClient(
             store: store, transport: transport, clock: clock, log: log, role: role,

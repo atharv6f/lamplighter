@@ -810,7 +810,8 @@ COPY = "/Users/made-up/lamplighter-code/copies/w0123456789abcdef"
 SCRATCH = "/Users/made-up/lamplighter-code/scratch/w0123456789abcdef"
 FROZEN = (
     FrozenPath("kept", f"{COPY}/tests"),
-    FrozenPath("file", f"{COPY}/tests/test_notes.py"),
+    # A file the copy's head has is locked, and one it lacks frozen.
+    FrozenPath("locked", f"{COPY}/tests/test_notes.py"),
     FrozenPath("file", f"{COPY}/pyproject.toml"),
     FrozenPath("folder", f"{SCRATCH}/venv"),
     FrozenPath("name", "conftest.py"),

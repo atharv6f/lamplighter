@@ -18,6 +18,8 @@ from lamplighter.app import service
 from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.handlers import listed_capabilities
+from lamplighter.app.link.settings import settings_mark
+from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
 from lamplighter.app.service import (
@@ -72,6 +74,7 @@ from tests.service_kit import (
     wired_as_main,
 )
 from tests.test_safe_mode import safe_start
+from tests.test_trace_commands import settings
 
 
 async def _status(client: OwnerSocketClient) -> StatusGetReturns:
@@ -303,10 +306,8 @@ def test_a_change_of_settings_is_kept_and_taken_up_with_no_restart(
         read = await client.read("settings.get", {})
         assert not isinstance(read, Refusal), read
         params: JsonObject = {"rev": read["rev"], "request_id": "req-1", **given}
-        asked = await client.act("settings.set", params)
-        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
-        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
-        return await client.act("settings.set", pressed)
+        # A press: the request itself is the press, so it is done at once.
+        return await client.act("settings.set", params)
 
     async def scene(
         made: Served,
@@ -372,10 +373,7 @@ def test_a_watch_hears_the_settings_mark_move_when_they_change(
             "request_id": "req-1",
             "notices_to_phone": False,
         }
-        asked = await client.act("settings.set", params)
-        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
-        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
-        assert isinstance(await client.act("settings.set", pressed), dict)
+        assert isinstance(await client.act("settings.set", params), dict)
         heard = await _collection_heard(watch, "settings")
         after = (await _status(client)).revs["settings"]
         await client.close()
@@ -685,6 +683,8 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert sources.folder == made.folder
     assert sources.config == made.config
     assert sources.code_revision == REVISION
+    assert sources.configs is parts.configs
+    assert sources.rollout is parts.rollout
     running = sources.service
     assert isinstance(running, RunningService)
     assert running.parts is parts
@@ -742,3 +742,33 @@ def test_the_folders_wire_reads_the_service_s_database_with_its_ids(
         assert asyncio.run(scene()) == ((), 0)
     [context] = contexts
     assert context.own.get(FolderParts).ids is parts.ids
+
+
+def test_the_settings_mark_shows_the_draft_of_the_settings_file_the_service_read(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offered() -> tuple[str, ...]:
+        return ("link", "settings")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+    made = served(short_tmp)
+    settings_file = Path(settings(short_tmp))
+    parts = dataclasses.replace(made.parts, wiring=LinkWiring(settings_file, ()))
+
+    async def scene() -> tuple[object, int]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        read = await client.read("settings.get", {})
+        await client.close()
+        stop_politely()
+        return read, await ended(running)
+
+    read, code = asyncio.run(scene())
+    assert code == 0
+    assert isinstance(read, dict), read
+    versions = asyncio.run(versions_shown(settings_file, parts.rollout))
+    assert not isinstance(versions, Failure), versions
+    owner = read_owner(made.folder)
+    assert not isinstance(owner, Failure), owner
+    assert read["rev"] == settings_mark(owner, versions)
+    assert read["rev"] != settings_mark(owner, None)
