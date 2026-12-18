@@ -24,11 +24,13 @@ public enum JobsRoutes {
     ]
     /// Its part lines: "Set up a job" among the home page's starts, the
     /// home page's centre while it is chosen, its quiet line while private
-    /// jobs wait, and a job's body on its card. A chat that sets up a job asks
-    /// the agent for one, which proposes it with its check for the owner's
-    /// yes; it needs `jobs`, as the jobs it sets up do.
+    /// jobs wait, and in a chat a job's body on its card, the links to its
+    /// draft by the card and the form above the composer. A chat that sets up
+    /// a job asks the agent for one, which proposes it with its check for the
+    /// owner's yes; it needs `jobs`, as the jobs it sets up do.
     public static let parts: [PartLine] = [
-        setUpStartPart, setUpCentrePart, privateWaitingPart, cardBodyPart,
+        setUpStartPart, setUpCentrePart, privateWaitingPart, cardBodyPart, draftLinksPart,
+        formInsteadPart,
     ]
 
     /// "Set up a job" among the home page's starts.
@@ -45,10 +47,22 @@ public enum JobsRoutes {
         into: .home, kind: .homeCentre, screens: [], needs: "jobs")
 
     /// A job's body on its question's card in a chat: the job, its check
-    /// and its first-look script. The screen it draws, "JobNew", is named
-    /// here once the chat's page is drawn.
+    /// and its first-look script.
     public static let cardBodyPart = PartLine(
         into: .chat, kind: .cardBody, screens: [], needs: "jobs")
+
+    /// "Read the check it drafted" and "Change the details first" by the
+    /// card of a question that proposes a job. Each opens the draft's page
+    /// where the gate would open it.
+    public static let draftLinksPart = PartLine(
+        into: .chat, kind: .chatItem, screens: [], needs: "jobs")
+
+    /// "Fill in a form instead" above the composer of a chat that sets up a
+    /// job, while the agent's proposal waits. A screen is named by one line,
+    /// so this line names the chat that sets up a job, "JobNew", for all
+    /// three of its parts.
+    public static let formInsteadPart = PartLine(
+        into: .chat, kind: .chatAboveComposer, screens: ["JobNew"], needs: "jobs")
 
     /// The name of the home page's start that sets up a job, chosen by "Set
     /// up a job" there and by "New job" on the jobs page.

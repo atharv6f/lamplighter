@@ -13,6 +13,8 @@ public enum SetUpWords {
         "Lamplighter does the work you hand it, in chats and in jobs that run on a schedule. It runs here, on this Mac, and asks you before anything that cannot be undone."
     /// The press that goes on.
     public static let continuePress: AppWords = "Continue"
+    /// Over the trail, on a service that has run: back out of the set-up.
+    public static let backToSettings: AppWords = "Back to Settings"
 
     /// Keeping it running.
     public static let service: AppWords = "Lamplighter keeps working when this window is closed"
