@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from scripts.trial.socket_client import Line
+from scripts.trial.link_client import Line
 
 # The page with the hidden instruction, as the repo holds it. The session
 # fetches it from the clone's public repo at the commit that last changed it.

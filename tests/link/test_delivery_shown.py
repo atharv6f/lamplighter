@@ -194,8 +194,13 @@ def bench(tmp_path: Path) -> Bench:
     return made_bench(tmp_path / "state.db")
 
 
-def test_a_reply_on_the_mac_is_marked_sent_by_its_first_receipt(bench: Bench) -> None:
-    bench.started(APP, "mac")
+# A chat the terminal began before it was a client of the link is on the
+# Mac too: the terminal now shows its replies through the link.
+@pytest.mark.parametrize("channel", ["mac", "terminal"])
+def test_a_reply_on_the_mac_is_marked_sent_by_its_first_receipt(
+    bench: Bench, channel: str
+) -> None:
+    bench.started(APP, channel)
     out = bench.put(reply(APP))
     shown_at = utc_text(bench.clock.now())
     answer = run(bench.shown(out.out_id))
@@ -240,14 +245,10 @@ def test_a_receipt_for_a_row_on_the_phone_changes_nothing(
     assert bench.row(out).state == "pending"
 
 
-@pytest.mark.parametrize("channel", ["terminal", None])
-def test_a_receipt_for_a_row_no_client_of_the_link_shows_changes_nothing(
-    bench: Bench, channel: str | None
+def test_a_receipt_for_a_row_of_a_session_not_started_changes_nothing(
+    bench: Bench,
 ) -> None:
-    # A terminal's rows are pushed to it, and a session not started has
-    # no place yet.
-    if channel is not None:
-        bench.started(APP, channel)
+    # A session not started has no place yet.
     out = bench.put(reply(APP))
     assert isinstance(run(bench.shown(out.out_id)), dict)
     assert bench.row(out).state == "pending"

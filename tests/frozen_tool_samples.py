@@ -173,6 +173,9 @@ class _Breaking:
     async def effects_of(self, session_id: str) -> Any:
         return await self.inner.effects_of(session_id)
 
+    async def effect(self, effect_id: int) -> Any:
+        return await self.inner.effect(effect_id)
+
     def _once(self, name: str, value: object) -> object:
         if self.fail == name:
             self.fail = None

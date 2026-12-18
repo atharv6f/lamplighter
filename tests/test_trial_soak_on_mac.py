@@ -8,6 +8,7 @@ from pathlib import Path
 
 from lamplighter.app.config import load_config
 from lamplighter.app.launchd import Ran
+from scripts.trial.link_client import Talk
 from scripts.trial.pmset_log import PowerLine, Slept
 from scripts.trial.report import open_report
 from scripts.trial.restarts import Restart
@@ -30,7 +31,6 @@ from scripts.trial.sessions.soak_on_mac import (
 )
 from scripts.trial.soak_plan import CHECK_SCRIPT, Fault, SoakLine, SoakPlan
 from scripts.trial.soak_samples import Sample, Sizes
-from scripts.trial.socket_client import Talk
 
 CLONE = Path(__file__).resolve().parents[1]
 BEGAN = datetime(2026, 12, 5, 1, 0, tzinfo=UTC)
@@ -107,7 +107,7 @@ def test_a_wake_pmset_does_not_show_is_missing() -> None:
         lines.append(list(line))
         return Ran(0, shown)
 
-    mac = OnMac(run, 501, Path("/nowhere"), 1)
+    mac = OnMac(run, 501, Path("/nowhere"))
     assert missing_wakes(mac, PLAN, UTC) == []
     assert lines == [["pmset", "-g", "sched"]]
     later = replace(PLAN, sleeps=(Fault(SLEEP.at, 1_801.0),))
@@ -281,7 +281,7 @@ def test_the_played_line_holds_counts_and_no_line_s_text() -> None:
         "lines": 1,
         "lines_ended": 0,
         "lines_taken": 0,
-        "frames_shown": 0,
+        "replies_noted": 0,
         "quiet": True,
         "barrier_ended": True,
     }
@@ -304,7 +304,7 @@ def test_the_soak_acts_on_the_mac_with_its_own_commands(tmp_path: Path) -> None:
         said = [text for key, text in answers.items() if key in line]
         return Ran(0, said[0] if said else "")
 
-    soak = soak_of(OnMac(run, 501, tmp_path, 1), "en0", tmp_path, "made-up-field")
+    soak = soak_of(OnMac(run, 501, tmp_path), "en0", tmp_path, "made-up-field")
     assert soak.idle_s() == 700.0
     soak.sleep_now()
     soak.set_wifi(False)

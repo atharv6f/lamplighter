@@ -2,7 +2,7 @@
 
 Three things run side by side, each on the wall clock, since the Mac
 sleeps on purpose and the loop's own clock does not count a sleep: the
-plan's chat lines, one an hour through the socket; a sample of the
+plan's chat lines, one an hour through the owner link; a sample of the
 process and the store every 10 minutes; and the faults, in time order.
 A kill is the `kills` session's, and its start is read back the same way.
 A sleep or a Wi-Fi drop waits for the Mac to be idle, and is read back:
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from lamplighter.app.launchd import Ran
+from scripts.trial.link_client import Line, Talk, say
 from scripts.trial.macos import pid_in
 from scripts.trial.pmset_log import Slept, first_sleep, power_lines
 from scripts.trial.restarts import Restart
@@ -25,7 +26,6 @@ from scripts.trial.sessions.kills import Trial, restart_by, wait_quiet
 from scripts.trial.soak_plan import Fault, SoakPlan
 from scripts.trial.soak_samples import Sample
 from scripts.trial.soak_wakes import SHORTEST_DROP, SHORTEST_SLEEP, may_start
-from scripts.trial.socket_client import Line, Talk, say
 
 SAMPLE_EVERY = timedelta(minutes=10)
 # How long a fault waits before it asks again whether the Mac is idle.

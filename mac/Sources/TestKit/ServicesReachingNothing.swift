@@ -15,7 +15,7 @@ extension ShellServices {
     ) -> ShellServices {
         ShellServices(
             steps: nil, stepSource: .of(shell, at: route), setUpDone: {}, setUp: nil,
-            keepHere: nil, seen: nil,
+            keepHere: nil, keySetUp: nil, seen: nil,
             trial: trial, switches: switches, alerting: nil, opener: nil,
             appVersion: appVersion, ids: ids, homeFolder: nil)
     }

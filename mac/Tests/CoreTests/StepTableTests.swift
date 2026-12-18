@@ -31,12 +31,12 @@ private let contractSteps = [
     let made = AppMadePath("/Users/made-up/Library/Lamplighter/reader.sock")
     let cases: [(Step, [StepArgument], [String])] = [
         (.serviceState, [], ["service", "status", "--json"]),
-        (.serviceInstall, [], ["service", "install"]),
-        (.serviceUninstall, [], ["service", "uninstall"]),
-        (.serviceStart, [], ["service", "start"]),
-        (.serviceStop, [], ["service", "stop"]),
-        (.serviceRestart, [], ["service", "restart"]),
-        (.serviceUpdate, [], ["service", "update"]),
+        (.serviceInstall, [], ["service", "install", "--json"]),
+        (.serviceUninstall, [], ["service", "uninstall", "--json"]),
+        (.serviceStart, [], ["service", "start", "--json"]),
+        (.serviceStop, [], ["service", "stop", "--json"]),
+        (.serviceRestart, [], ["service", "restart", "--json"]),
+        (.serviceUpdate, [], ["service", "update", "--json"]),
         (
             .setupSettings, [.choice("this_mac_first"), .zone("Europe/London")],
             ["setup", "write", "--route", "this_mac_first", "--zone", "Europe/London"]
@@ -51,11 +51,11 @@ private let contractSteps = [
         ),
         (
             .connectorSignIn, [.name("made-up-mail", from: ["made-up-mail"])],
-            ["connectors", "sign-in", "made-up-mail"]
+            ["connectors", "sign-in", "made-up-mail", "--json"]
         ),
         (
             .siteSignIn, [.host("news.example.org", from: ["news.example.org"])],
-            ["browser", "sign-in", "news.example.org"]
+            ["browser", "sign-in", "news.example.org", "--json"]
         ),
         (
             .modelStart, [.launchdLabel("org.made-up.model")],
@@ -69,11 +69,11 @@ private let contractSteps = [
         (.readerStart, [.appPath(made)], ["reader", "--socket", made.path]),
         (
             .trialStart, [],
-            ["--config", "/Users/made-up/Lamplighter/trial.toml", "service", "start"]
+            ["--config", "/Users/made-up/Lamplighter/trial.toml", "service", "start", "--json"]
         ),
         (
             .trialStop, [],
-            ["--config", "/Users/made-up/Lamplighter/trial.toml", "service", "stop"]
+            ["--config", "/Users/made-up/Lamplighter/trial.toml", "service", "stop", "--json"]
         ),
     ]
     #expect(Set(cases.map(\.0)) == Set(Step.allCases))
@@ -87,6 +87,23 @@ private let contractSteps = [
 @Test func theProgramIsLaunchctlOnlyForStartingTheModel() {
     for step in Step.allCases {
         #expect((step.row.program == .launchctl) == (step == .modelStart), "\(step)")
+    }
+}
+
+@Test func eachCommandThatTalksToAPersonUnlessAskedIsAskedForItsJSON() {
+    // These commands write words for a person on standard output unless
+    // `--json` asks for the one line the app reads. Without it a step that
+    // worked reads as an answer the app cannot read.
+    let askedForJSON: Set<Step> = [
+        .serviceState, .serviceInstall, .serviceUninstall, .serviceStart, .serviceStop,
+        .serviceRestart, .serviceUpdate, .connectorSignIn, .siteSignIn, .trialStart, .trialStop,
+    ]
+    for step in Step.allCases {
+        let words = step.row.words.compactMap { word -> String? in
+            if case .fixed(let text) = word { return text }
+            return nil
+        }
+        #expect(words.contains("--json") == askedForJSON.contains(step), "\(step)")
     }
 }
 

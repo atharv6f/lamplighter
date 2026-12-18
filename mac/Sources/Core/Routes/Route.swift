@@ -65,6 +65,9 @@ public enum Route: Sendable, Hashable {
     case settings(SettingsPage)
     // Developer.
     case developer
+    /// The developer's place, brought to its trial copy's row, as the
+    /// settings' trial copy row opens it. Its page is the developer's.
+    case developerTrial
     case recordSent(RunId)
     /// Two runs side by side; with none named, the page lets the owner pick.
     case recordCompare(first: RunId?, second: RunId?)
@@ -197,7 +200,7 @@ extension Route {
         case .notices: .notices
         case .keepHere: .keepHere
         case .settings(let page): page.routeName
-        case .developer: .developer
+        case .developer, .developerTrial: .developer
         case .recordSent: .recordSent
         case .recordCompare: .recordCompare
         case .rerun: .rerun

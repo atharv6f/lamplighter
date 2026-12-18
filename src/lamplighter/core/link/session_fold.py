@@ -1,7 +1,7 @@
 """The fold's record: what it holds for one session between two events."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 
 from lamplighter.core.mode_in_force import in_force
 from lamplighter.ports import Event, ToolCallPart, side_log_id
@@ -56,6 +56,15 @@ class SessionFold:
     events of it that its totals are summed from. `question` is the open
     question, and `reply` the model's newest reply, whose calls a question
     names.
+
+    `steps` holds each step of the newest reply by its call's place in the
+    reply, and `changed` each step of the session that made a change, by
+    its row in the action ledger, so an undo can mark it put back.
+
+    `undo` is the undo item of a saved plan whose undo has not ended.
+
+    `waiting_press` is the event id the lane gives the press of an answer
+    that is saved and waits, while the open question waits on it.
     """
 
     session_id: records.SessionId
@@ -71,6 +80,14 @@ class SessionFold:
     run_events: tuple[Event, ...] = ()
     question: records.Question | None = None
     reply: NewestReply | None = None
+    steps: Mapping[int, records.StepItem] = field(
+        default_factory=dict[int, records.StepItem]
+    )
+    changed: Mapping[int, records.StepItem] = field(
+        default_factory=dict[int, records.StepItem]
+    )
+    undo: records.UndoItem | None = None
+    waiting_press: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

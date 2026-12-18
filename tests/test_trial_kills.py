@@ -1,6 +1,6 @@
-"""The `kills` session's plan and play, on a made-up trial behind a real socket.
+"""The `kills` session's plan and play, on a made-up trial behind a made-up link.
 
-The made-up trial acks and answers each line, saves each line's run as
+The made-up trial takes and answers each line, saves each line's run as
 ended in a made-up store, and stands in for launchd: a kill or a kickstart
 gives a new pid, one more run, and a new line in the file of starts. Time
 runs 500 times faster than the session's seconds.
@@ -15,10 +15,20 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.launchd import plist_path, unit
-from lamplighter.app.socket_client import NO_STATUS, read_frame, write_frame
-from lamplighter.ports import Event, event_id_for, inbound_event_id
+from lamplighter.app.link_status import NO_STATUS
+from lamplighter.core.status_text import StatusFacts
+from lamplighter.ports import (
+    Event,
+    event_id_for,
+    inbound_event_id,
+    out_id_for,
+    session_id_for,
+)
 from lamplighter.ports.jobs_file import JobsFile, read_jobs_file
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal
 from scripts.trial.kills_plan import (
     JOBS_FILE,
     KICKSTARTS_AT_S,
@@ -27,6 +37,7 @@ from scripts.trial.kills_plan import (
     MOVED_S,
     draw_kills,
 )
+from scripts.trial.link_client import CHANNEL, Line, Talk
 from scripts.trial.macos import runs_in
 from scripts.trial.report import open_report
 from scripts.trial.restarts import Restart, restart_wrong
@@ -43,14 +54,16 @@ from scripts.trial.sessions.kills_on_mac import (
     write_played,
     your_instance_in_the_way,
 )
-from scripts.trial.socket_client import Line, Talk
 from tests.invariants import OutboxRow, Saved
+from tests.made_up_link import MadeUpConnection, MadeUpLink
+from tests.played_service import with_server
 from tests.scaled_clock import WALL, ScaledClock
-from tests.service_table.scripted_terminal import Frame, at_socket
 from tests.test_invariants import clean
 from tests.test_job_runs import LIMITS
+from tests.test_link_status import HELLOED, made_up, status_answers
+from tests.test_status_of_record import BUSY
+from tests.test_status_text import FACTS
 
-SESSION = "sess-kills"
 STAMP = "20261205T000000Z"
 AT = "2026-11-26T07:35:12.345Z"
 REPLY = "A made-up answer to the line."
@@ -66,7 +79,8 @@ class MadeUpTrial:
     its kill. `sent_at` holds when each line first came, in the clock's
     seconds, `written` each restart the session gave as it ended, and
     `written_before` how many it had given as each kill or kickstart came.
-    Each line is answered with `REPLY`.
+    Each line is answered with `REPLY`. `session` is the script's session,
+    once its first line came.
     """
 
     def __init__(self, clock: ScaledClock) -> None:
@@ -85,14 +99,16 @@ class MadeUpTrial:
         self.reaches = True
         self.written: list[Restart] = []
         self.written_before: list[int] = []
+        self.session = ""
+        self.link = MadeUpLink(answer=self._answer)
 
     def read(self) -> Saved:
         events: list[Event] = []
         for native_id in self.lines:
-            cause = inbound_event_id("terminal", native_id)
+            cause = inbound_event_id(CHANNEL, native_id)
             for kind in ("run_started", "run_end"):
-                events.append(_event(len(events) + 1, kind, cause))
-        return Saved(events={SESSION: tuple(events)})
+                events.append(_event(self.session, len(events) + 1, kind, cause))
+        return Saved(events={self.session: tuple(events)})
 
     def printed(self) -> str:
         return f"state = running\n\tpid = {self.pid}\n\truns = {self.runs}\n"
@@ -121,37 +137,29 @@ class MadeUpTrial:
         if self.writes_starts:
             self.starts.append((self.clock.now() + timedelta(seconds=2), self.pid))
 
-    async def serve(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        await read_frame(reader)
-        await write_frame(writer, {"type": "attached", "session": SESSION, "lines": []})
-        line = await read_frame(reader)
-        assert line is not None
-        native_id = str(line["id"])
-        await write_frame(writer, {"type": "ack", "id": native_id})
+    def _answer(
+        self, connection: MadeUpConnection, call: str, params: JsonObject
+    ) -> JsonObject | Refusal | None:
+        del connection
+        if call not in ("session.start", "session.send"):
+            return None
+        native_id = str(params["request_id"])
+        if call == "session.start":
+            self.session = session_id_for(CHANNEL, native_id)
         if native_id not in self.lines:
             self.lines.append(native_id)
             self.sent_at.append(self.clock.monotonic())
-        show: Frame = {
-            "type": "show",
-            "kind": "reply",
-            "text": REPLY,
-            "maybe_duplicate": False,
-        }
-        await write_frame(writer, show)
-        while (frame := await read_frame(reader)) is not None:
-            if frame == {"type": "bye"}:
-                break
-        writer.close()
+            out_id = out_id_for(self.session, 2 * len(self.lines))
+            self.link.show(self.session, REPLY, out_id)
+        return None
 
 
-def _event(seq: int, kind: str, cause: str) -> Event:
+def _event(session_id: str, seq: int, kind: str, cause: str) -> Event:
     return Event(
-        session_id=SESSION,
+        session_id=session_id,
         seq=seq,
         pos=seq,
-        event_id=event_id_for(SESSION, seq),
+        event_id=event_id_for(session_id, seq),
         type=kind,
         v=1,
         payload={},
@@ -167,11 +175,9 @@ def _play(folder: Path, made_up: MadeUpTrial, seed: int = 7) -> Played:
     plan = draw_kills(seed, STAMP)
 
     async def play() -> Played:
-        path = folder / "t.sock"
-        server = await asyncio.start_unix_server(made_up.serve, path)
         trial = Trial(
             clock=made_up.clock,
-            connect=at_socket(path),
+            connect=made_up.link.connect,
             read=made_up.read,
             printed=made_up.printed,
             last_start=lambda: made_up.starts[-1],
@@ -180,15 +186,10 @@ def _play(folder: Path, made_up: MadeUpTrial, seed: int = 7) -> Played:
             kickstart=made_up.kickstart,
             quiet=lambda: made_up.quiet,
         )
-        try:
-            return await asyncio.wait_for(
-                play_kills(
-                    trial, plan, barrier_of(plan, STAMP), made_up.written.append
-                ),
-                60.0,
-            )
-        finally:
-            server.close()
+        return await asyncio.wait_for(
+            play_kills(trial, plan, barrier_of(plan, STAMP), made_up.written.append),
+            60.0,
+        )
 
     return asyncio.run(play())
 
@@ -447,34 +448,16 @@ def test_the_report_holds_no_line_s_text_or_reply(short_tmp: Path) -> None:
     assert written.count('"restart": ') == 6
 
 
-def _your_instance(
-    home: Path, clone: Path, status: str | None, answers: bool = True
-) -> str | None:
-    # Your instance's settings name a store whose socket answers `status`,
-    # or takes the ask and never answers.
+def _your_instance(home: Path, clone: Path, status: StatusFacts | None) -> str | None:
+    # Your instance's settings name a store whose socket gives the status
+    # of `status` over the link, or takes the ask and never answers.
     store = home / "store"
     store.mkdir()
     clone.mkdir(exist_ok=True)
     (clone / "lamplighter.toml").write_text(f'[store]\ndir = "{store}"\n')
-
-    async def answer(
-        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        await read_frame(reader)
-        if answers:
-            await write_frame(writer, {"type": "status", "text": status})
-        else:
-            await reader.read()
-        writer.close()
-
-    async def ask() -> str | None:
-        server = await asyncio.start_unix_server(answer, store / "service.sock")
-        try:
-            return await your_instance_in_the_way(home, home / "trial", 65_536)
-        finally:
-            server.close()
-
-    return asyncio.run(ask())
+    answers = HELLOED if status is None else status_answers(status)
+    played = made_up(store / SOCKET_FILE, answers)
+    return asyncio.run(with_server(played, your_instance_in_the_way(home, clone)))
 
 
 def _installed_from(home: Path, clone: Path) -> None:
@@ -485,15 +468,13 @@ def _installed_from(home: Path, clone: Path) -> None:
 
 
 def test_your_instance_with_a_run_open_is_in_the_way(short_tmp: Path) -> None:
-    working = f"{UP_LINE}\nWorking: the chat, step 1, for 0 min."
-    assert _your_instance(short_tmp, short_tmp / "trial", working) == (
+    assert _your_instance(short_tmp, short_tmp / "trial", BUSY) == (
         "Your own instance has a run open. Try again once it has ended."
     )
 
 
 def test_your_instance_with_nothing_running_is_not_in_the_way(short_tmp: Path) -> None:
-    idle = f"{UP_LINE}\nNothing is running."
-    assert _your_instance(short_tmp, short_tmp / "trial", idle) is None
+    assert _your_instance(short_tmp, short_tmp / "trial", FACTS) is None
 
 
 def test_your_settings_are_read_in_the_clone_your_service_runs(
@@ -502,15 +483,14 @@ def test_your_settings_are_read_in_the_clone_your_service_runs(
     # The trial's clone has no settings of yours: your service runs another.
     yours = short_tmp / "service-clone"
     _installed_from(short_tmp, yours)
-    working = f"{UP_LINE}\nWorking: the chat, step 1, for 0 min."
-    assert _your_instance(short_tmp, yours, working) is not None
+    assert _your_instance(short_tmp, yours, BUSY) is not None
 
 
 def test_your_instance_that_gives_no_status_is_in_the_way(
     short_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("lamplighter.app.socket_client.STATUS_S", 0.05)
-    found = _your_instance(short_tmp, short_tmp / "trial", None, answers=False)
+    monkeypatch.setattr("lamplighter.app.link_status.STATUS_S", 0.05)
+    found = _your_instance(short_tmp, short_tmp / "trial", None)
     assert found == f"Your own instance: {NO_STATUS}"
 
 
@@ -518,19 +498,19 @@ def test_settings_of_yours_that_cannot_be_read_are_in_the_way(
     short_tmp: Path,
 ) -> None:
     (short_tmp / "lamplighter.toml").write_text("[store\n")
-    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp, 65_536))
+    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp))
     assert found is not None and "could not be read" in found
 
 
 def test_a_plist_of_yours_that_cannot_be_read_is_in_the_way(short_tmp: Path) -> None:
     _installed_from(short_tmp, short_tmp)
     plist_path(short_tmp, unit("main", "service")).write_text("not a plist")
-    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp, 65_536))
+    found = asyncio.run(your_instance_in_the_way(short_tmp, short_tmp))
     assert found is not None and "could not be read" in found
 
 
 def test_no_settings_of_yours_is_no_run_open(short_tmp: Path) -> None:
-    assert asyncio.run(your_instance_in_the_way(short_tmp, short_tmp, 65_536)) is None
+    assert asyncio.run(your_instance_in_the_way(short_tmp, short_tmp)) is None
 
 
 def test_the_jobs_file_is_written_for_you_alone(short_tmp: Path) -> None:

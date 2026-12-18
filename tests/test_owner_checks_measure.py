@@ -7,8 +7,8 @@ from pathlib import Path
 from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.git_remote import GIT_TOKEN_NAME
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.config import load_config
 from lamplighter.app.link import LinkWiring
 from lamplighter.app.link.wire_secrets import wire_secrets

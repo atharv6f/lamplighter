@@ -28,7 +28,8 @@ enum ShellLines {
         + DeveloperViews.parts + SignedConfirmationViews.parts
     /// The body of each field of a question this build draws on its card.
     /// An area that draws one adds its lines here.
-    @MainActor static let cardBodies: [CardBodyLine] = QuestionsViews.cardBodies
+    @MainActor static let cardBodies: [CardBodyLine] =
+        QuestionsViews.cardBodies + JobsViews.cardBodies
 }
 
 /// The main window's shell.
@@ -144,7 +145,7 @@ public struct ShellWindow: View {
                         chatsRead: frame.source.loader.list(
                             Calls.sessionList, SessionListParams())),
                     lamp: frame.lamp, live: frame.live,
-                    route: frame.navigation.current, showsDeveloper: showsDeveloper,
+                    route: frame.navigation.lightsAs, showsDeveloper: showsDeveloper,
                     opens: opens),
                 navigation: frame.navigation, parts: lines.sideMenuParts(offered: offered),
                 context: context,

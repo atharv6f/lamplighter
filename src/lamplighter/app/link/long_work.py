@@ -8,7 +8,9 @@ moves to `done`, `failed` or `cancelled`.
 No work outlives the process that ran it. A kill ends the task, and the
 next start moves every row still `running` to `failed`
 (`OperationStore.fail_running`). The work is not picked up again: you
-can ask for it again.
+can ask for it again. Safe mode runs the link again after a fault, in
+the same process: the work the fault cut off, and work whose end could
+not be saved, is failed the same way at the start of that next run.
 
 A cancel only raises the work's flag. The work looks at it where it can
 stop with what it has saved so far kept whole, and ends. Its row then
@@ -27,6 +29,13 @@ from lamplighter.ports.owner_link import Refusal
 # that counts many small parts does not fill every watch's queue. Its
 # start and its end are told at once.
 PROGRESS_EVERY_S = 0.5
+# How a row the link left running ends, at the link's next run.
+CUT_OFF = Failure(
+    kind="cancelled",
+    effect="unknown",
+    message="The owner link stopped before this work's end was saved. Start it again.",
+    source="long_work",
+)
 
 
 class Progress:
@@ -105,6 +114,10 @@ class LongWork:
         self.signals = signals
         self._running: dict[str, tuple[asyncio.Task[None], Progress]] = {}
         self._failed: asyncio.Future[Failure] | None = None
+        # The work whose row is left running with no task: cancelled as
+        # `until_failed` ended, or whose end could not be saved. The next
+        # run fails these rows.
+        self._left_running: list[str] = []
 
     def start(self, operation_id: str, work: Work) -> None:
         """Start the task of work whose row is saved as `running`."""
@@ -129,13 +142,26 @@ class LongWork:
 
         An exception in a work is raised here, so the service ends on it as
         a crash. When this ends or is cancelled, every task still running
-        is cancelled with it.
+        is cancelled with it. It may run again after it ends, as safe mode
+        does: it first fails the rows a past run left running, then gives
+        the next failure.
         """
         try:
+            ended = await self._end_left_running()
+            if ended is not None:
+                return ended
             return await self._failure()
         finally:
-            for task, _ in tuple(self._running.values()):
+            # Each is let go here, not in its own task: a task cancelled
+            # before it began never runs its `finally`.
+            for operation_id, (task, progress) in tuple(self._running.items()):
                 task.cancel()
+                progress.close()
+                del self._running[operation_id]
+                self._left_running.append(operation_id)
+            # A cancel cancels the awaited future too, so the next run
+            # waits on a new one.
+            self._failed = None
 
     def fault(self, failure: Failure) -> None:
         """Note a failed save for the service to end on. The first is kept."""
@@ -147,19 +173,42 @@ class LongWork:
         try:
             outcome = await work(progress)
             if isinstance(outcome, Failure):
+                self._left_running.append(operation_id)
                 self.fault(outcome)
                 return
             at = utc_text(self.clock.now())
             ending = _ending(outcome, progress.cancel_asked, at)
             ended = await self.store.end(operation_id, ending)
             if isinstance(ended, Failure):
+                self._left_running.append(operation_id)
                 self.fault(ended)
                 return
         finally:
             progress.close()
-            del self._running[operation_id]
+            # Gone already when `until_failed` cancelled it.
+            self._running.pop(operation_id, None)
         self.signals.operation_moved(operation_id)
         self.signals.collections_changed(("operations",))
+
+    async def _end_left_running(self) -> Failure | None:
+        # Each row is ended only while it still runs: a task cancelled in
+        # its own end's save may have ended it already. One whose end fails
+        # stays in the list for the run after.
+        while self._left_running:
+            operation_id = self._left_running[0]
+            row = await self.store.get(operation_id)
+            if isinstance(row, Failure):
+                return row
+            if row is not None and row.state == "running":
+                at = utc_text(self.clock.now())
+                ending = OperationEnd(state="failed", at=at, failure=CUT_OFF)
+                ended = await self.store.end(operation_id, ending)
+                if isinstance(ended, Failure):
+                    return ended
+            self._left_running.pop(0)
+            self.signals.operation_moved(operation_id)
+            self.signals.collections_changed(("operations",))
+        return None
 
     def _raised(self, task: asyncio.Task[None]) -> None:
         # A cancelled task is the service ending. A raised one is a bug.

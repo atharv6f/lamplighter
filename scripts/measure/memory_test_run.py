@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.core.event_types import SPEND_NOTED
 from lamplighter.ports import Event, service_session_id
 from lamplighter.ports.json_value import JsonObject

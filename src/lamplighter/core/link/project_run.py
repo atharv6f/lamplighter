@@ -1,9 +1,10 @@
-"""The fold's cases for a run: its start, what it used, its limit, verdict and end."""
+"""The fold's cases for a run: start, use, limit, verdict, end and seen mark."""
 
 from dataclasses import replace
 
 from lamplighter.core.link.marked_text import marked
-from lamplighter.core.link.project_question import end_question
+from lamplighter.core.link.project_undo import can_undo
+from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import (
     Folded,
     NewestReply,
@@ -65,7 +66,9 @@ def run_started(fold: SessionFold, event: Event) -> Folded | None:
     session = replace(session, run=run.id, private=session.private or private)
     if first_run:
         session = _with_copy(session, payload.get("workspace"))
-    started = replace(fold, session=session, run=run, run_events=(event,), reply=None)
+    started = replace(
+        fold, session=session, run=run, run_events=(event,), reply=None, steps={}
+    )
     changes = (records.RunChange(run=run), records.SessionChange(session=session))
     return Folded(started, changes, True)
 
@@ -79,7 +82,7 @@ def model_response(fold: SessionFold, event: Event) -> Folded | None:
     except ValueError:
         return None
     newest = NewestReply(seq=event.seq, calls=tool_calls(reply))
-    return totals_moved(replace(fold, reply=newest), event)
+    return totals_moved(replace(fold, reply=newest, steps={}), event)
 
 
 def route_decided(fold: SessionFold, event: Event) -> Folded | None:
@@ -173,6 +176,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         reason=reason,
         detail=marked(detail, "harness") if detail else None,
         totals=_totals(fold),
+        can_undo=can_undo(fold, run.id),
     )
     ended = replace(fold, run=run)
     changes: list[records.Change] = [records.RunChange(run=run)]
@@ -183,6 +187,26 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
     else:
         changes.append(records.SessionChange(session=session))
     return Folded(ended, tuple(changes), True)
+
+
+def run_seen(fold: SessionFold, event: Event) -> Folded | None:
+    """Mark the session's run seen, when the owner's mark names it.
+
+    The fold holds only the session's newest run. An older run the mark
+    names is marked by the timeline, which holds every run of the session.
+    """
+    run = fold.run
+    if run is None or run.seen or run.id not in seen_runs(event):
+        return None
+    return _with_run(fold, replace(run, seen=True))
+
+
+def seen_runs(event: Event) -> frozenset[str]:
+    """Give the runs a `run_seen` names, leaving out any that is not a run's id."""
+    runs = event.payload.get("runs")
+    if not isinstance(runs, list):
+        return frozenset()
+    return frozenset(run for run in runs if isinstance(run, str))
 
 
 def _own_run(fold: SessionFold, event: Event) -> records.Run | None:

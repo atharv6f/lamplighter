@@ -32,7 +32,7 @@ from pathlib import Path
 
 from lamplighter.adapters.git_remote import GIT_TOKEN_NAME
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.ports import Event, canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal

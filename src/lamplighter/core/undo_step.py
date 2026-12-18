@@ -140,6 +140,9 @@ async def save_undo(
             "plan": to_plain(handle),
             "plan_hash": handle.sha256,
             "answered_by": "you",
+            # How many actions it covers, so the owner link can show the
+            # undo without reading the plan's blob.
+            "planned": len(plan.items),
         },
         at=utc_text(deps.clock.now()),
     )

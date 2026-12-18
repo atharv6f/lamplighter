@@ -7,8 +7,10 @@ show every character a reader could miss.
 """
 
 import unicodedata
+from dataclasses import replace
 
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.owner_link import TEXT_CHARS
 
 # The categories the rule names: controls, format characters, surrogates,
 # private use and unassigned code points.
@@ -52,6 +54,19 @@ def marked(text: str, source: records.TextSource) -> records.MarkedText:
         if _is_unseen(character)
     )
     return records.MarkedText(text=text, source=source, unseen=unseen, cut=False)
+
+
+def marked_up_to_limit(
+    text: str, source: records.TextSource, whole: records.BlobRef | None
+) -> records.MarkedText:
+    """Give the text marked, cut to the longest text sent whole when it is longer.
+
+    `whole` names the blob that holds all of a cut text, when one was kept.
+    """
+    if len(text) <= TEXT_CHARS:
+        return marked(text, source)
+    start = marked(text[:TEXT_CHARS], source)
+    return replace(start, cut=True, whole=whole)
 
 
 def _is_unseen(character: str) -> bool:

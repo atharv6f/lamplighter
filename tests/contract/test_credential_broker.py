@@ -24,6 +24,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from tests.broker_world import HTTP, SIGN_IN, World, oauth_item
+from tests.contract.owner_part import parts_for
 from tests.fake_clock import START
 
 FILES = HttpServer("http", "https://files.example.invalid/mcp")
@@ -63,7 +64,10 @@ def oauth(tmp_path: Path) -> CredentialBroker:
     )
 
 
-BROKERS: dict[str, Callable[[Path], CredentialBroker]] = {"fake": fake, "oauth": oauth}
+BROKERS: dict[str, Callable[[Path], CredentialBroker]] = parts_for(
+    "CredentialBroker",
+    {"fake": fake, "oauth": oauth},
+)
 
 
 @pytest.fixture(params=sorted(BROKERS))

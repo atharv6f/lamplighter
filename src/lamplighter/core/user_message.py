@@ -3,6 +3,7 @@
 import json
 
 from lamplighter.core.harness_texts import FORWARDED_NOTE
+from lamplighter.core.worker_queue import CHAT_CHANNELS
 from lamplighter.ports import JOBS_CHANNEL, SHADOW_CHANNEL, Inbound, JsonObject
 
 
@@ -11,7 +12,11 @@ def user_message_payload(inbound: Inbound) -> JsonObject:
 
     A job's brief names its job: the part of its key before the `@`. A
     rehearsal's brief names it too, and the occurrence's key. A repair's
-    brief names the attempt it is and the verdict it answers.
+    brief names the attempt it is and the verdict it answers. A message
+    you typed names its channel, so a session that moved shows where each
+    message came from. A brief, which nobody typed, names none: it is
+    shown as sent from its session's own place. A message names the skill
+    you picked for it, when you picked one.
     """
     from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
     payload: JsonObject = {
@@ -26,10 +31,8 @@ def user_message_payload(inbound: Inbound) -> JsonObject:
             "attempt": inbound.repair.attempt,
             "verdict_seq": inbound.repair.verdict_seq,
         },
-        # Null until the owner link fills them: the session's first
-        # channel says where a message came in, and no skill is picked.
-        "channel": None,
-        "skill": None,
+        "channel": inbound.channel if inbound.channel in CHAT_CHANNELS else None,
+        "skill": inbound.skill,
     }
     if inbound.channel == SHADOW_CHANNEL:
         # A shadow session is told apart, and its occurrence found again

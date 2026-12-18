@@ -39,6 +39,8 @@ class LoopParts:
     a question and gives the line typed, or None when the input ends; it
     is None when there is no terminal. `read_log` reads one session's
     events from the store's log, beside the service that writes it.
+    `stop_asked` says whether you asked a try to stop: it is looked at
+    before each experiment, where what ran so far is whole.
     """
 
     rollout: RolloutLedger
@@ -54,6 +56,7 @@ class LoopParts:
     read_log: Callable[[str], Awaitable[Sequence[Event] | Failure]]
     out: TextIO
     errors: TextIO
+    stop_asked: Callable[[], bool] = lambda: False
 
     def refuse(self, message: str) -> int:
         """Print why the command stops, and give its exit code."""

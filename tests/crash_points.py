@@ -131,18 +131,23 @@ WRITES: tuple[Write, ...] = (
     Write("OperationStore", "end", "operations"),
     Write("OperationStore", "fail_running", "operations"),
     Write("OperationStore", "drop_ended_before", "operations"),
+    # The enrolled keys, written whole when a key is enrolled, dropped or
+    # signs a confirmation.
+    Write("KeyFile", "write", "keys"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
     "EventLog": frozenset({"read", "sessions", "tail", "head", "session_of_run"}),
     "Inbox": frozenset({"pending", "session_of"}),
-    "EffectLedger": frozenset({"unresolved", "effects_of"}),
+    "EffectLedger": frozenset({"unresolved", "effects_of", "effect"}),
     "BlobStore": frozenset({"get", "exists"}),
     "Outbox": frozenset(
         {"due", "session_of", "session_of_approval", "rows_of", "row", "sent_between"}
     ),
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
+    "Anchor": frozenset({"kind", "read"}),
+    "KeyFile": frozenset({"read"}),
     "ActStore": frozenset({"find"}),
     "FolderStore": frozenset({"all", "filed"}),
     "SessionSearch": frozenset({"names", "texts"}),
@@ -160,6 +165,8 @@ READS: Mapping[str, frozenset[str]] = {
             "newest_due",
             "unsettled",
             "rows",
+            "page",
+            "count",
             "due_between",
             "ended_between",
             "of_session",
@@ -294,6 +301,7 @@ _SHORTS = {write.port: write.short for write in WRITES} | {
     "SessionSearch": "search",
     "MissedRunSearch": "missed",
     "ProofCheck": "proofs",
+    "Anchor": "anchor",
 }
 # A job tick that writes nothing is counted as a read of its own name, so
 # quiet ticks add no kills.

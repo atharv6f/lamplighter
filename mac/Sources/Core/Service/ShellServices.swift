@@ -1,5 +1,5 @@
 // What a screen may use beyond the records it draws: the steps, the set-up's
-// presses, the keep-here switch, the rows seen, the trial copy's entry, the
+// presses, the keep-here switch, the key's set-up, the rows seen, the trial copy's entry, the
 // app's switches and notifications, the opener, the app's version, new ids
 // and the owner's home folder. The owner's app gives its own; the
 // trial app and a picture give ones that reach nothing on the Mac.
@@ -37,6 +37,11 @@ import Ports
     /// to a press in the menu bar's panel is drawn on the keep-here page.
     /// None for another source, whose pages make their own.
     public let keepHere: KeepHereSwitch?
+    /// The main source's key set-up, one for the run, so a key put into the
+    /// anchor while the owner was away from the page is still the one tried
+    /// when they come back. None for another source, whose page makes its
+    /// own.
+    public let keySetUp: KeySetUp?
     /// When each reply or notice row drawn counts as seen. None on the
     /// reader, which takes no receipt, in the trial app and in a picture.
     public let seen: SeenTracker?
@@ -63,7 +68,8 @@ import Ports
     /// Gathers the services.
     public init(
         steps: StepRunner?, stepSource: StepSource, setUpDone: @escaping @MainActor () -> Void,
-        setUp: SetUpFlow?, keepHere: KeepHereSwitch?, seen: SeenTracker?, trial: TrialEntry?,
+        setUp: SetUpFlow?, keepHere: KeepHereSwitch?, keySetUp: KeySetUp?, seen: SeenTracker?,
+        trial: TrialEntry?,
         switches: AppSwitches, alerting: Alerting?, opener: (any Opener)?, appVersion: String,
         ids: any IdSource, homeFolder: String?
     ) {
@@ -72,6 +78,7 @@ import Ports
         self.setUpDone = setUpDone
         self.setUp = setUp
         self.keepHere = keepHere
+        self.keySetUp = keySetUp
         self.seen = seen
         self.trial = trial
         self.switches = switches

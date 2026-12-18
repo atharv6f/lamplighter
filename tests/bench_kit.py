@@ -192,6 +192,8 @@ class Bench:
         self.passes: Callable[[Job, str, int], bool] = lambda job, task, n: True
         self.checked: Callable[[Job, str, int], CheckEnd] = _right_check
         self.record: Callable[[Job, str, int], TrialRecord | None] = _harness_only
+        # How long each harness trial ran, in milliseconds.
+        self.trial_ms = 60_000
         self.ledger = InMemoryLedger()
         self.jobs = WatchedJobs(self._trials, self.ledger)
         self.check_jobs = WatchedJobs(self._checks, self.ledger)
@@ -280,9 +282,10 @@ class Bench:
         def check(task: str, attempt: int) -> CheckEnd:
             return "passed" if self.passes(job, task, attempt) else "failed"
 
-        return made_up_trials(
+        found = made_up_trials(
             self.trial_folders, job, check, lambda t, n: self.record(job, t, n)
         )
+        return [dataclasses.replace(trial, ms=self.trial_ms) for trial in found]
 
     def _checks(self, job: Job) -> list[TrialFacts]:
         return made_up_trials(

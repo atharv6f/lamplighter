@@ -3,10 +3,11 @@
 Each timeline runs 21 days of 15 second ticks on a made-up clock, with
 sleeps of the Mac from 6 minutes to 30 hours, steps of the wall clock back
 and forward, changes of the jobs file, and kills before the ledger's write,
-after it, between the inbox rows, and before a row is settled. After each
-kill the start puts every claimed row's message in the inbox again, as the
-service does. The ledger is the fake, the inbox the real SQLite one, so its
-unique key is the one under test.
+after it, between the inbox rows, and before a row is settled. You skip
+due times ahead of the tick, and start runs by hand between ticks, as the
+link does. After each kill the start puts every claimed row's message in
+the inbox again, as the service does. The ledger is the fake, the inbox
+the real SQLite one, so its unique key is the one under test.
 """
 
 import asyncio
@@ -22,6 +23,7 @@ import pytest
 
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteInbox, open_database
+from lamplighter.core import by_hand_row
 from lamplighter.core.schedule import occurrence_key, occurrences
 from lamplighter.core.tick import TickPlan, tick
 from lamplighter.ports import (
@@ -47,9 +49,14 @@ type Planner = Callable[
         datetime,
         Set[str],
         Mapping[str, str | None],
+        Set[tuple[str, str]],
     ],
     TickPlan,
 ]
+# The chance, at each tick, that you skip a due time ahead, and that you
+# start a run by hand.
+SKIP_CHANCE = 0.01
+BY_HAND_CHANCE = 0.002
 
 JOBS = (
     job("tidy", times=("02:30", "03:00")),
@@ -82,6 +89,10 @@ class World:
     frontier: dict[str, datetime] = field(default_factory=dict[str, datetime])
     newest_key: dict[str, datetime] = field(default_factory=dict[str, datetime])
     implied: set[str] = field(default_factory=set[str])
+    # The due times you skipped, by job id and saved time, and the keys of
+    # the runs you started by hand.
+    skips: set[tuple[str, str]] = field(default_factory=set[tuple[str, str]])
+    by_hand: set[str] = field(default_factory=set[str])
     problems: list[str] = field(default_factory=list[str])
 
     def maybe_kill(self) -> None:
@@ -190,14 +201,47 @@ def note_implied(world: World, jobs: JobsFile) -> set[str]:
     return added
 
 
+def skip_ahead(world: World, jobs: JobsFile) -> None:
+    """As `job.skip`: you skip one due time after the job's frontier."""
+    shown = [found for found in jobs.jobs if found.id in world.frontier]
+    if not shown or world.rnd.random() >= SKIP_CHANCE:
+        return
+    found = world.rnd.choice(shown)
+    after = world.frontier[found.id]
+    ahead = occurrences(found, jobs.zone, after, after + timedelta(days=2))
+    if ahead:
+        instant = world.rnd.choice(ahead[:5])
+        world.skips.add((found.id, utc_text(instant)))
+
+
+async def run_by_hand(world: World, jobs: JobsFile, open_: set[str]) -> None:
+    """As `job.run_now`: a row by hand for a job with no run open, then its message."""
+    idle = [found for found in jobs.jobs if found.id not in open_]
+    if not idle or world.rnd.random() >= BY_HAND_CHANCE:
+        return
+    found = world.rnd.choice(idle)
+    row = by_hand_row(found, jobs, {}, world.now, world.by_hand)
+    await ok(await world.ledger.record_tick([row], {}, ()), world, "by_hand")
+    world.by_hand.add(row.key)
+    # The ledger names the job from now on, so a job seen again starts no
+    # earlier than this row, as it does after a row of the tick.
+    due = datetime.fromisoformat(row.due_at)
+    world.newest_key[found.id] = max(world.newest_key.get(found.id, due), due)
+    open_.add(found.id)
+    world.maybe_kill()
+    await start_runs(world, [row])
+
+
 async def one_tick(world: World, jobs: JobsFile, planner: Planner) -> None:
     # A claimed row whose run has not ended, or that has no run yet.
     left = await settle_ended(world)
     open_ = {row.job_id for row in left}
+    skip_ahead(world, jobs)
+    await run_by_hand(world, jobs, open_)
     horizons = await ok(await world.ledger.horizons(), world, "horizons")
     newest = await ok(await world.ledger.newest_due(), world, "newest_due")
     # The timeline's jobs have the claim check and no wake test.
-    plan = planner(jobs, horizons, newest, world.now, open_, {})
+    plan = planner(jobs, horizons, newest, world.now, open_, {}, world.skips)
     world.maybe_kill()
     await ok(
         await world.ledger.record_tick(plan.rows, plan.horizons, plan.removed),
@@ -215,7 +259,8 @@ async def one_tick(world: World, jobs: JobsFile, planner: Planner) -> None:
     claimed = [row for row in plan.rows if row.state == "running"]
     await start_runs(world, claimed)
     by_job: dict[str, int] = {}
-    for row in [*left, *claimed]:
+    still_open = await ok(await world.ledger.unsettled(), world, "unsettled")
+    for row in still_open:
         by_job[row.job_id] = by_job.get(row.job_id, 0) + 1
     world.problems.extend(f"{j} has {n} open runs" for j, n in by_job.items() if n > 1)
 
@@ -273,11 +318,15 @@ async def check_the_end(world: World) -> None:
     keys = [row.key for row in rows]
     if len(keys) != len(set(keys)):
         world.problems.append("a key is in the ledger twice")
-    if set(keys) != world.implied:
-        missing = sorted(world.implied - set(keys))[:3]
-        extra = sorted(set(keys) - world.implied)[:3]
+    expected = world.implied | world.by_hand
+    if set(keys) != expected:
+        missing = sorted(expected - set(keys))[:3]
+        extra = sorted(set(keys) - expected)[:3]
         world.problems.append(f"rows differ: missing {missing}, extra {extra}")
     for row in rows:
+        yours = (row.job_id, row.due_at) in world.skips and row.mode != "by_hand"
+        if yours != (row.reason == "you"):
+            world.problems.append(f"{row.key} is {row.state} {row.reason}")
         if row.state in ("running", "waiting"):
             world.problems.append(f"{row.key} has no end state")
         if row.mode is not None and world.new_accepts.get(row.key) != 1:
@@ -312,8 +361,9 @@ def horizon_set_to_now(
     now: datetime,
     open_: Set[str],
     check_hashes: Mapping[str, str | None],
+    skips: Set[tuple[str, str]],
 ) -> TickPlan:
-    found = tick(jobs, horizons, newest, now, open_, check_hashes)
+    found = tick(jobs, horizons, newest, now, open_, check_hashes, skips)
     return dataclasses.replace(
         found, horizons=dict.fromkeys(found.horizons, utc_text(now))
     )
@@ -326,13 +376,48 @@ def collapsed_rows_dropped(
     now: datetime,
     open_: Set[str],
     check_hashes: Mapping[str, str | None],
+    skips: Set[tuple[str, str]],
 ) -> TickPlan:
-    found = tick(jobs, horizons, newest, now, open_, check_hashes)
+    found = tick(jobs, horizons, newest, now, open_, check_hashes, skips)
     kept = tuple(row for row in found.rows if row.reason != "collapsed")
     return dataclasses.replace(found, rows=kept)
 
 
-@pytest.mark.parametrize("planted", [horizon_set_to_now, collapsed_rows_dropped])
+def skips_passed_over(
+    jobs: JobsFile | None,
+    horizons: Mapping[str, str],
+    newest: Mapping[str, str],
+    now: datetime,
+    open_: Set[str],
+    check_hashes: Mapping[str, str | None],
+    skips: Set[tuple[str, str]],
+) -> TickPlan:
+    return tick(jobs, horizons, newest, now, open_, check_hashes, frozenset())
+
+
+def runs_by_hand_left_out_of_the_open_jobs(
+    jobs: JobsFile | None,
+    horizons: Mapping[str, str],
+    newest: Mapping[str, str],
+    now: datetime,
+    open_: Set[str],
+    check_hashes: Mapping[str, str | None],
+    skips: Set[tuple[str, str]],
+) -> TickPlan:
+    # As if the tick read only its own rows to see which jobs run: a due
+    # time while a run by hand is open would start a second run.
+    return tick(jobs, horizons, newest, now, frozenset(), check_hashes, skips)
+
+
+@pytest.mark.parametrize(
+    "planted",
+    [
+        horizon_set_to_now,
+        collapsed_rows_dropped,
+        skips_passed_over,
+        runs_by_hand_left_out_of_the_open_jobs,
+    ],
+)
 def test_the_check_finds_each_planted_fault(planted: Planner, tmp_path: Path) -> None:
     found = [bool(asyncio.run(timeline(seed, tmp_path, planted))) for seed in range(20)]
     assert all(found), found

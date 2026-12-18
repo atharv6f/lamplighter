@@ -8,6 +8,7 @@ from lamplighter.adapters.in_memory.effect_ledger import InMemoryEffectLedger
 from lamplighter.adapters.in_memory.event_log import InMemoryEventLog
 from lamplighter.adapters.in_memory.inbox import InMemoryInbox
 from lamplighter.adapters.in_memory.job_ledger import InMemoryJobLedger
+from lamplighter.adapters.in_memory.key_file import InMemoryKeyFile
 from lamplighter.adapters.in_memory.ledger import InMemoryLedger
 from lamplighter.adapters.in_memory.made_up_stage import MadeUpStage
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
@@ -25,6 +26,7 @@ __all__ = [
     "InMemoryConfigStore",
     "InMemoryInbox",
     "InMemoryJobLedger",
+    "InMemoryKeyFile",
     "InMemoryLedger",
     "InMemoryRolloutLedger",
     "InMemoryMemoryStore",

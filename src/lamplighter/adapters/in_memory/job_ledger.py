@@ -9,6 +9,7 @@ from lamplighter.ports import (
     JobSkip,
     OccurrenceRow,
     OccurrenceState,
+    RowsQuery,
     check_move,
     check_tick_rows,
 )
@@ -106,6 +107,22 @@ class InMemoryJobLedger:
         found.sort(key=lambda row: row.due_at, reverse=True)
         return tuple(found[: max(0, limit)])
 
+    async def page(self, query: RowsQuery) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give one page of the rows the query keeps, newest first."""
+        failed = self._failed()
+        if failed is not None:
+            return failed
+        found = [row for row in self._rows.values() if _kept(row, query)]
+        found.sort(key=lambda row: (row.due_at, row.key), reverse=True)
+        return tuple(found[: max(0, query.limit)])
+
+    async def count(self) -> int | Failure:
+        """Give how many rows the ledger holds."""
+        failed = self._failed()
+        if failed is not None:
+            return failed
+        return len(self._rows)
+
     async def due_between(
         self, start: str, end: str
     ) -> tuple[OccurrenceRow, ...] | Failure:
@@ -166,3 +183,15 @@ class InMemoryJobLedger:
     def _failed(self) -> Failure | None:
         failed, self.fail_next = self.fail_next, None
         return failed
+
+
+def _kept(row: OccurrenceRow, query: RowsQuery) -> bool:
+    # Whether the query keeps the row: every filter it sets holds.
+    place = (row.due_at, row.key)
+    return (
+        (query.job_id is None or row.job_id == query.job_id)
+        and (query.states is None or row.state in query.states)
+        and (query.start is None or row.due_at >= query.start)
+        and (query.end is None or row.due_at < query.end)
+        and (query.older_than is None or place < query.older_than)
+    )

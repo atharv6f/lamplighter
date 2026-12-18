@@ -1,0 +1,150 @@
+"""The connection points: each port with contract tests, and the part filling it."""
+
+import ast
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from lamplighter.ports import (
+    ActStore,
+    Anchor,
+    BenchJobs,
+    BlobStore,
+    Channel,
+    Check,
+    ChildTools,
+    Clock,
+    Compensator,
+    ConfigStore,
+    Conversations,
+    CredentialBroker,
+    EffectLedger,
+    EventLog,
+    Executor,
+    ExperimentLedger,
+    FolderStore,
+    IdSource,
+    Inbox,
+    JobLedger,
+    KeyFile,
+    MemoryStore,
+    MissedRunSearch,
+    ModelClient,
+    OperationStore,
+    Outbox,
+    ProofCheck,
+    RepoRemote,
+    RolloutLedger,
+    Screen,
+    SecretStore,
+    SessionSearch,
+    TestRunner,
+    ToolProvider,
+    TraceCursor,
+    TraceSink,
+    Undoer,
+    WallProcesses,
+    Workspace,
+)
+
+
+@dataclass(frozen=True)
+class Point:
+    """One port, the parts the service builds for it, and its contract test files.
+
+    `parts` names the adapter that does the work: `app/main.py` wraps some
+    in others, such as a store that redacts, and those are left out.
+    `contract` names the files in `tests/contract/` that check the port.
+    """
+
+    port: type
+    parts: tuple[str, ...]
+    contract: tuple[str, ...]
+
+    @property
+    def name(self) -> str:
+        """Give the point's name: its port's class."""
+        return self.port.__name__
+
+    @property
+    def line(self) -> str:
+        """Give what the port's callers can rely on: its docstring's first line."""
+        return (self.port.__doc__ or "").strip().splitlines()[0]
+
+
+POINTS: tuple[Point, ...] = (
+    # Your service's anchor. The trial copy takes `StoreKeyFolder` instead.
+    Point(Anchor, ("AdminKeyFolder",), ("test_key_anchor.py",)),
+    Point(ActStore, ("SqliteActStore",), ("test_act_store.py",)),
+    Point(BenchJobs, ("HarborJobs",), ("test_bench_jobs.py",)),
+    Point(BlobStore, ("FileBlobStore",), ("test_blob_store.py",)),
+    Point(Channel, ("TelegramChannel",), ("test_channel.py",)),
+    Point(Check, ("ScriptCheck",), ("test_check.py",)),
+    Point(ChildTools, ("ChildToolsMap",), ("test_child_tools.py",)),
+    Point(Clock, ("SystemClock",), ("test_clock.py",)),
+    Point(Compensator, ("McpCompensator",), ("test_compensator.py",)),
+    Point(ConfigStore, ("FileConfigStore",), ("test_config_store.py",)),
+    Point(Conversations, ("SqliteConversations",), ("test_conversations.py",)),
+    Point(CredentialBroker, ("OAuthBroker",), ("test_credential_broker.py",)),
+    Point(EffectLedger, ("SqliteEffectLedger",), ("test_effect_ledger.py",)),
+    Point(EventLog, ("SqliteEventLog",), ("test_event_log.py",)),
+    Point(Executor, ("SeatbeltExecutor",), ("test_executor.py",)),
+    Point(ExperimentLedger, ("FileLedger",), ("test_experiment_ledger.py",)),
+    Point(FolderStore, ("SqliteFolderStore",), ("test_folder_store.py",)),
+    Point(IdSource, ("SystemIds",), ("test_id_source.py",)),
+    Point(Inbox, ("SqliteInbox",), ("test_inbox.py",)),
+    Point(JobLedger, ("SqliteJobLedger",), ("test_job_ledger.py",)),
+    Point(KeyFile, ("JsonKeyFile",), ("test_key_file.py",)),
+    Point(MemoryStore, ("FileMemoryStore",), ("test_memory_store.py",)),
+    Point(MissedRunSearch, ("SqliteMissedRunSearch",), ("test_missed_run_search.py",)),
+    Point(
+        ModelClient, ("AnthropicModel", "OpenAIChatModel"), ("test_model_client.py",)
+    ),
+    Point(OperationStore, ("SqliteOperationStore",), ("test_operation_store.py",)),
+    Point(Outbox, ("SqliteOutbox",), ("test_outbox.py", "test_outbox_lookups.py")),
+    Point(ProofCheck, ("EcdsaProofs",), ("test_proof_check.py",)),
+    Point(RepoRemote, ("GitRemote",), ("test_repo_remote.py",)),
+    Point(RolloutLedger, ("FileRolloutLedger",), ("test_rollout_ledger.py",)),
+    Point(Screen, ("MlxScreen",), ("test_screen.py",)),
+    Point(SecretStore, ("KeychainSecrets",), ("test_secret_store.py",)),
+    Point(SessionSearch, ("SqliteSessionSearch",), ("test_session_search.py",)),
+    Point(TestRunner, ("WallTestRunner",), ("test_test_runner.py",)),
+    Point(
+        ToolProvider,
+        ("BuiltinTools", "BrowserTools", "CodingTools", "McpToolProvider"),
+        ("test_tool_provider.py",),
+    ),
+    Point(TraceCursor, ("FileTraceCursor",), ("test_trace_cursor.py",)),
+    Point(TraceSink, ("PhoenixSink",), ("test_trace_sink.py",)),
+    Point(Undoer, ("BuiltinUndoer",), ("test_undoer.py",)),
+    Point(WallProcesses, ("SeatbeltWallProcesses",), ("test_wall_processes.py",)),
+    Point(Workspace, ("GitWorkspace",), ("test_workspace.py",)),
+)
+
+
+def point_named(name: str) -> Point | None:
+    """Give the point of that name, or None when there is none."""
+    return next((point for point in POINTS if point.name == name), None)
+
+
+def count_tests(point: Point, folder: Path) -> int:
+    """Give how many test functions the point's contract files in `folder` hold.
+
+    A file that is not there, as in a clone with no tests, counts none.
+    A file that does not parse counts none too: it would not run.
+    """
+    return sum(_tests_in(folder / name) for name in point.contract)
+
+
+def _tests_in(path: Path) -> int:
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return 0
+    return len(_test_functions(tree.body))
+
+
+def _test_functions(body: Sequence[ast.stmt]) -> list[str]:
+    # Only functions at the top of the file: pytest collects no other.
+    kinds = (ast.FunctionDef, ast.AsyncFunctionDef)
+    return [s.name for s in body if isinstance(s, kinds) and s.name.startswith("test_")]

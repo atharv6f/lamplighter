@@ -9,23 +9,46 @@ imports.
 
 from lamplighter.app.link.own_parts import Wire
 from lamplighter.app.link.wire_bench import wire_bench
+from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.link.wire_compare import wire_compare
+from lamplighter.app.link.wire_connectors import wire_connectors
+from lamplighter.app.link.wire_developer import wire_developer
 from lamplighter.app.link.wire_folders import wire_folders
+from lamplighter.app.link.wire_improvement import wire_improvement
+from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_memory import wire_memory
 from lamplighter.app.link.wire_memory_test import wire_memory_test
 from lamplighter.app.link.wire_models import wire_models
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_privacy import wire_privacy
+from lamplighter.app.link.wire_protections import wire_protections
+from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
+from lamplighter.app.link.wire_repos import wire_repos
+from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_record
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_search import wire_search
 from lamplighter.app.link.wire_secrets import wire_secrets
+from lamplighter.app.link.wire_self_tests import wire_self_tests
+from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
+from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
+from lamplighter.app.link.wire_sites import wire_sites
+from lamplighter.app.link.wire_undo import wire_undo
 from lamplighter.app.link.wire_usage import wire_usage
 from lamplighter.app.link.wire_version import wire_version
 
 WIRES: tuple[Wire, ...] = (
+    wire_sessions,
+    wire_session_shelf,
     wire_folders,
+    wire_run_record,
+    wire_idle_folds,
+    wire_quiet_lanes,
+    wire_undo,
+    wire_coding,
+    wire_repos,
+    wire_jobs,
     wire_manage_sessions,
     wire_reply_place,
     wire_safe_mode_messages,
@@ -40,4 +63,11 @@ WIRES: tuple[Wire, ...] = (
     wire_memory_test,
     wire_secrets,
     wire_phone,
+    wire_connectors,
+    wire_improvement,
+    wire_sites,
+    wire_signed_confirmation,
+    wire_developer,
+    wire_protections,
+    wire_self_tests,
 )

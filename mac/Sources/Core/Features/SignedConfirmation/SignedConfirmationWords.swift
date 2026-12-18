@@ -39,10 +39,15 @@ public enum SignedConfirmationWords {
 
     /// The mark of a key made.
     public static let made: AppWords = "Made"
-    /// The mark of the second step while this copy has no way to write the
-    /// anchor: the app never runs the checkout's own command as an
-    /// administrator, and the anchor's place is not known to it yet.
-    public static let cannotRegisterYet: AppWords = "This copy cannot register a key yet"
+    /// The second step's mark while the owner runs the command in Terminal.
+    public static let waitingForMacOS: AppWords = "Waiting for macOS"
+    /// Over the command that puts the new key into the anchor. A program
+    /// could change the copy on its way to Terminal, so the owner checks the
+    /// key's id in it against the name the page shows.
+    public static let addHow: AppWords =
+        "Paste this into Terminal. Before you press Return, check that the file name at its end begins with this key's name above, without the space. Terminal asks for your Mac's password, and your account must be an administrator. Then press Next."
+    /// The control that copies a command for Terminal.
+    public static let copy: AppWords = "Copy"
     /// The control of the third step.
     public static let next: AppWords = "Next"
     /// The first step's button.
@@ -106,10 +111,16 @@ public enum SignedConfirmationWords {
         "Takes an administrator's password. Lamplighter then goes back to Touch ID without a key, and says so in a notice."
     /// Its control.
     public static let remove: AppWords = "Remove"
-    /// Once "Remove" is pressed, while this copy has no command for the
-    /// anchor to show.
+    /// Over the commands that take the keys out of the anchor, once "Remove"
+    /// is pressed.
     public static let removeHow: AppWords =
-        "Take the key out of the anchor as an administrator, then tell Lamplighter. This copy cannot show the command for it yet."
+        "Paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press I ran it."
+    /// Under the steps when the anchor holds a key that was never tried.
+    public static let anchorStranded: AppWords =
+        "A key is in the anchor but was never tried, so Lamplighter cannot take a yes that needs a key. Set up a key to go on, or empty the anchor to go back to Touch ID alone."
+    /// Over the command that empties the anchor.
+    public static let emptyHow: AppWords =
+        "To empty it, paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press I ran it."
     /// The control that tells the service the anchor changed.
     public static let ranIt: AppWords = "I ran it"
     /// The label over the limits once a key is enrolled.

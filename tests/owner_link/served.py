@@ -12,21 +12,12 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from lamplighter.adapters import CountingIds, SystemClock
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    SocketTerminals,
-    TerminalConnection,
-)
+from lamplighter.adapters import SystemClock
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.ports.owner_link import NewConnection
 
 # Far longer than any start or stop takes, so only a hang reaches it.
 WAIT_S = 20
-
-
-async def _no_chats(connection: TerminalConnection) -> None:
-    # These tests serve the owner link alone; a chat's first frame ends it.
-    return None
 
 
 async def _end_the_rest() -> None:
@@ -45,14 +36,12 @@ def served(folder: Path, owner_link: NewConnection) -> Generator[Path]:
     loop = asyncio.new_event_loop()
     thread = threading.Thread(target=loop.run_forever, daemon=True)
     thread.start()
-    terminals = SocketTerminals(
-        path, SystemClock(), CountingIds(), os.getuid(), owner_link=owner_link
-    )
+    socket = OwnerSocketServer(path, SystemClock(), os.getuid(), owner_link)
     try:
-        opened = asyncio.run_coroutine_threadsafe(terminals.open(_no_chats), loop)
+        opened = asyncio.run_coroutine_threadsafe(socket.open(), loop)
         assert opened.result(timeout=WAIT_S) is None
         yield path
-        closed = asyncio.run_coroutine_threadsafe(terminals.close(), loop)
+        closed = asyncio.run_coroutine_threadsafe(socket.close(), loop)
         closed.result(timeout=WAIT_S)
         ended = asyncio.run_coroutine_threadsafe(_end_the_rest(), loop)
         ended.result(timeout=WAIT_S)

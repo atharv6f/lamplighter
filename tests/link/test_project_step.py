@@ -1,0 +1,262 @@
+"""The fold's cases for a step: one tool call, from its question to its result."""
+
+from collections.abc import Sequence
+
+import pytest
+
+from lamplighter.core.event_types import SCREEN_RESULT, TOOL_INTENT, TOOL_RESULT
+from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.ports import Event, ToolCallPart
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.owner_records import (
+    ItemChange,
+    Question,
+    Run,
+    RunChange,
+    StepItem,
+)
+from tests.link.made_events import SESSION, Log, at
+
+READ = ToolCallPart(id="call-1", name="read_file", arguments={"path": "notes.txt"})
+EDIT = ToolCallPart(id="call-2", name="edit_file", arguments={"path": "notes.txt"})
+HELP = ToolCallPart(id="call-3", name="explore", arguments={"ask": "Find it."})
+
+
+def _replied(log: Log, *calls: ToolCallPart) -> tuple[SessionFold, int]:
+    # A session whose run's newest reply made these calls, and its seq.
+    state = new_fold(SESSION, Outside())
+    for event in (log.started(), log.run(), log.asked_model()):
+        state = fold(state, event).fold
+    reply = log.replied(*calls)
+    return fold(state, reply).fold, reply.seq
+
+
+def _intent(log: Log, call: ToolCallPart, **more: JsonValue) -> Event:
+    payload: JsonObject = {
+        "call_id": call.id,
+        "name": call.name,
+        "action_class": "read",
+        "outward": False,
+        "seen_by_others": False,
+        "decision": "allow",
+        "rule_id": "allow_reads",
+    }
+    return log.in_run(TOOL_INTENT, {**payload, **more})
+
+
+def _change_intent(log: Log, call: ToolCallPart, effect: int = 7) -> Event:
+    return _intent(
+        log,
+        call,
+        action_class="reversible_write",
+        target="notes.txt",
+        effect_id=effect,
+        rule_id="allow_edits",
+    )
+
+
+def _result(log: Log, call: ToolCallPart, **more: JsonValue) -> Event:
+    payload: JsonObject = {
+        "call_id": call.id,
+        "text": "Made-up output.",
+        "is_error": False,
+    }
+    return log.in_run(TOOL_RESULT, {**payload, **more})
+
+
+def _steps(folded: Folded) -> list[StepItem]:
+    return [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, StepItem)
+    ]
+
+
+def _step(folded: Folded) -> StepItem:
+    (step,) = _steps(folded)
+    return step
+
+
+def _runs(folded: Folded) -> list[Run]:
+    return [change.run for change in folded.changes if isinstance(change, RunChange)]
+
+
+def _all(state: SessionFold, events: Sequence[Event]) -> Folded:
+    folded = Folded(state, (), True)
+    for event in events:
+        folded = fold(folded.fold, event)
+        assert folded.placed, event
+    return folded
+
+
+def test_a_read_starts_its_step_with_its_fixed_name_and_what_allowed_it() -> None:
+    log = Log()
+    state, seq = _replied(log, READ)
+    folded = fold(state, _intent(log, READ))
+    step = _step(folded)
+    assert step.id == f"{SESSION}/{seq}/0"
+    assert (step.tool, step.label, step.step) == ("read_file", "read_file", 1)
+    assert (step.state, step.decision, step.rule) == ("running", "allow", "allow_reads")
+    assert (step.action_class, step.target, step.ended_at) == ("read", None, None)
+    # A read makes no change.
+    assert [run.changes for run in _runs(folded)] == [0]
+
+
+def test_a_tool_with_no_fixed_name_is_named_as_used() -> None:
+    log = Log()
+    call = ToolCallPart(id="call-1", name="made_up_server__lookup", arguments={})
+    state, _ = _replied(log, call)
+    assert _step(fold(state, _intent(log, call))).label == "used_tool"
+
+
+def test_a_change_counts_once_and_names_its_target_as_the_models() -> None:
+    log = Log()
+    state, _ = _replied(log, EDIT)
+    folded = _all(state, [_change_intent(log, EDIT), _result(log, EDIT)])
+    step = _step(folded)
+    assert (step.state, step.label, step.ended_at) == ("done", "edited_file", at(6))
+    assert step.target is not None
+    assert (step.target.text, step.target.source) == ("notes.txt", "model")
+    assert folded.fold.run is not None and folded.fold.run.changes == 1
+    assert folded.fold.changed[7] == step
+
+
+def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
+    # A command's target is `.`, its work folder, which names nothing.
+    log = Log()
+    shell = ToolCallPart(id="call-4", name="shell", arguments={"command": "ls"})
+    state, _ = _replied(log, shell)
+    step = _step(fold(state, _intent(log, shell, target=".")))
+    assert (step.tool, step.label, step.target) == ("shell", "ran_command", None)
+
+
+def test_an_intent_saved_again_after_a_restart_counts_its_change_once() -> None:
+    # A process killed between the intent and the result finds its row still
+    # intended on restart, and saves the intent once more.
+    log = Log()
+    state, _ = _replied(log, EDIT)
+    folded = _all(state, [_change_intent(log, EDIT), _change_intent(log, EDIT)])
+    assert folded.fold.run is not None and folded.fold.run.changes == 1
+
+
+@pytest.mark.parametrize(
+    ("more", "state"),
+    [
+        ({"is_error": True}, "failed"),
+        ({"is_error": True, "harness": "interrupted"}, "unknown"),
+        ({"is_error": True, "harness": "stopped"}, "unknown"),
+        ({"is_error": True, "harness": "out_of_time"}, "unknown"),
+        ({"is_error": True, "harness": "declined"}, "refused"),
+        ({"is_error": True, "harness": "unknown_tool"}, "refused"),
+        ({"is_error": True, "harness": "not_run"}, "skipped"),
+    ],
+)
+def test_a_result_ends_its_step_by_its_own_outcome(
+    more: JsonObject, state: str
+) -> None:
+    log = Log()
+    replied, _ = _replied(log, READ)
+    folded = _all(replied, [_intent(log, READ), _result(log, READ, **more)])
+    assert _step(folded).state == state
+
+
+def test_a_refused_call_with_no_intent_is_a_refused_step_with_its_rule() -> None:
+    log = Log()
+    state, _ = _replied(log, EDIT)
+    denied = _result(
+        log,
+        EDIT,
+        is_error=True,
+        harness="denied",
+        decision="deny",
+        rule_id="deny_secrets",
+        reason="It touches a made-up secret.",
+    )
+    step = _step(fold(state, denied))
+    assert (step.state, step.decision, step.rule) == ("refused", "deny", "deny_secrets")
+    assert (step.rule_reason.text, step.rule_reason.source) == (
+        "It touches a made-up secret.",
+        "harness",
+    )
+    # Its kind of change was never saved: it is shown as the most careful.
+    assert step.action_class == "irreversible"
+
+
+def test_a_call_the_run_never_reached_was_not_decided() -> None:
+    log = Log()
+    state, _ = _replied(log, READ)
+    step = _step(fold(state, _result(log, READ, is_error=True, harness="not_run")))
+    assert (step.state, step.decision) == ("skipped", "skipped")
+
+
+def test_a_question_makes_its_step_ask_and_its_yes_runs_it() -> None:
+    log = Log()
+    state, seq = _replied(log, EDIT)
+    asked = fold(state, log.question(seq, call_id=EDIT.id))
+    step = _step(asked)
+    assert (step.state, step.decision, step.rule) == ("asking", "ask", "ask_put")
+    assert step.rule_reason.text == "The rule ask_put asks for it."
+    after_yes = _intent(
+        log, EDIT, action_class="reversible_write", effect_id=7, approval_id="q1"
+    )
+    running = _step(fold(asked.fold, after_yes))
+    assert (running.id, running.state, running.decision) == (step.id, "running", "ask")
+
+
+def test_a_result_for_a_call_whose_question_is_open_ends_the_question() -> None:
+    # The lane answers a call whose tool is gone before it looks at the
+    # question: the question ends with its run's ending.
+    log = Log()
+    state, seq = _replied(log, EDIT)
+    asked = fold(state, log.question(seq, call_id=EDIT.id)).fold
+    folded = fold(asked, _result(log, EDIT, is_error=True, harness="unknown_tool"))
+    (question,) = [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, Question)
+    ]
+    assert (question.ending, question.answer_waiting) == ("run_ended", None)
+    assert folded.fold.question is None
+    assert _step(folded).state == "refused"
+
+
+def test_outside_text_in_a_result_marks_its_step() -> None:
+    log = Log()
+    state, _ = _replied(log, READ)
+    folded = _all(state, [_intent(log, READ), _result(log, READ, outside=True)])
+    assert _step(folded).read_outside
+
+
+def test_the_screen_flags_the_step_it_read_and_a_pass_changes_nothing() -> None:
+    log = Log()
+    state, _ = _replied(log, READ)
+    done = _all(state, [_intent(log, READ), _result(log, READ, outside=True)]).fold
+    passed = fold(
+        done, log.in_run(SCREEN_RESULT, {"call_id": READ.id, "outcome": "pass"})
+    )
+    assert passed.placed and passed.changes == ()
+    hit = fold(done, log.in_run(SCREEN_RESULT, {"call_id": READ.id, "outcome": "hit"}))
+    assert _step(hit).flagged
+
+
+def test_a_helper_call_names_the_helper_it_started() -> None:
+    log = Log()
+    state, _ = _replied(log, HELP)
+    step = _step(fold(state, _intent(log, HELP, sub_run={"child": "sess-helper"})))
+    assert step.helper == "sess-helper"
+
+
+def test_an_event_of_a_call_no_reply_made_is_not_placed() -> None:
+    log = Log()
+    state, _ = _replied(log, READ)
+    assert not fold(state, _intent(log, EDIT)).placed
+    assert not fold(state, _result(log, EDIT)).placed
+
+
+def test_a_new_reply_starts_its_own_steps() -> None:
+    log = Log()
+    state, _ = _replied(log, READ)
+    state = _all(state, [_intent(log, READ), _result(log, READ)]).fold
+    state = _all(state, [log.asked_model(), log.replied(EDIT)]).fold
+    assert state.steps == {}
+    assert not fold(state, _result(log, READ)).placed

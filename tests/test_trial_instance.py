@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.socket_terminal import MAX_PATH_BYTES, SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import MAX_PATH_BYTES, SOCKET_FILE
 from lamplighter.app import main as main_module
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Instance, load_config

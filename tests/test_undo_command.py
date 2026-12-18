@@ -15,13 +15,13 @@ import pytest
 
 from lamplighter.adapters import FakeCompensator, FakeSecrets, SystemClock
 from lamplighter.adapters.builtin_tools import closed_web
+from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryInbox,
     InMemoryMemoryStore,
     InMemoryOutbox,
 )
-from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES
 from lamplighter.app import undo as undo_module
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.config import load_config
@@ -132,7 +132,7 @@ class Command:
             ask=self.typed,
             out=self.out,
             errors=self.errors,
-            frame_bytes=MAX_LINE_BYTES,
+            ids=CountingIds("undo"),
         )
 
     def ran(self, *words: str) -> int:

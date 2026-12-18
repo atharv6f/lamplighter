@@ -11,8 +11,8 @@ from collections.abc import Mapping, Sequence
 from lamplighter.ports import Event, JsonObject, inbound_event_id
 from scripts.numbers import Arrival, ReplyTime, Sending, nearest_rank, reply_times
 from scripts.trial.first_reply_plan import FirstReplyPlan
+from scripts.trial.link_client import CHANNEL
 from scripts.trial.sessions.first_reply import Played
-from scripts.trial.socket_client import CHANNEL
 
 # Each planned message's reply time in the plan's order, or None for a
 # message that started no run.

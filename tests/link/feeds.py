@@ -3,8 +3,8 @@
 import asyncio
 from collections.abc import Sequence
 
-from lamplighter.app.link import PROOFS, Feed, FeedParts
-from lamplighter.core import Wake
+from lamplighter.app.link import Feed, FeedParts
+from lamplighter.core import PROOFS_WITHOUT_A_KEY, Wake
 from lamplighter.core.link import Outside, ServiceNow
 from lamplighter.ports import (
     APPROVAL_ANSWERED,
@@ -37,7 +37,10 @@ def quiet_feed(log: EventLog, place: int = 0, wake: Wake | None = None) -> Feed:
 
     async def service_now() -> ServiceNow:
         return ServiceNow(
-            safe=False, waiting=frozenset(), carried=frozenset(), proofs=PROOFS
+            safe=False,
+            waiting=frozenset(),
+            carried=frozenset(),
+            proofs=PROOFS_WITHOUT_A_KEY,
         )
 
     parts = FeedParts(
@@ -71,6 +74,7 @@ async def save_made(log: EventLog, *events: Event) -> None:
             at=event.at,
             run_id=event.run_id,
             event_id=own_id,
+            duration_ms=event.duration_ms,
         )
         saved = await log.append(event.session_id, [new], event.seq - 1)
         assert saved == event.seq, saved

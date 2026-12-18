@@ -1,0 +1,293 @@
+"""The fold's cases for a step: one tool call of a run, from its question to its result.
+
+A step is made by the first event of its call: the question put for it,
+its saved intent, or its result when the harness answered the call
+without running it. Its id names the reply's seq and the call's place in
+the reply, so it is the same from the question to the result. Every word
+of a step comes from the saved call and the harness's fixed names, never
+from the model's account of what it did.
+"""
+
+from collections.abc import Mapping
+from dataclasses import replace
+
+from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.question_end import end_question
+from lamplighter.core.link.session_fold import Folded, NewestReply, SessionFold
+from lamplighter.core.progress_text import steps_in
+from lamplighter.ports import Event
+from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonValue
+
+# The fixed name of what a call of each built-in tool did, which a client
+# turns into its own words. A tool with no name of its own gets `used_tool`,
+# and a client that knows no name shows the tool.
+LABELS = {
+    "search_files": "searched_files",
+    "read_file": "read_file",
+    "edit_file": "edited_file",
+    "write_file": "wrote_file",
+    "web_fetch": "read_web_page",
+    "shell": "ran_command",
+}
+OTHER_LABEL = "used_tool"
+# The target of a call that names nothing in particular, as a command does:
+# it works in the work folder.
+_NAMES_NOTHING = "."
+
+# The state of a call the harness answered itself, by what it wrote. A
+# call cut off or stopped may have run: only the action ledger knows.
+_HARNESS_STATES: dict[str, records.StepState] = {
+    "interrupted": "unknown",
+    "stopped": "unknown",
+    "out_of_time": "unknown",
+    "not_run": "skipped",
+    "shadow_skipped": "skipped",
+}
+
+# A call saved before its kind of change was known is shown as the most
+# careful kind: a change that cannot be undone. Only a refused call that
+# no question was put for has none saved.
+_UNKNOWN_CLASS: records.ActionClass = "irreversible"
+
+
+def step_asked(
+    fold: SessionFold, question: records.Question
+) -> tuple[SessionFold, records.StepItem]:
+    """Make or update the step a question is put for, in the state `asking`.
+
+    The question's own case calls this, so the two change in one event.
+    """
+    place = int(question.step.rsplit("/", 1)[1])
+    known = fold.steps.get(place)
+    step = known or _new_step(
+        fold, question.step, question.tool, question.at, question.action_class
+    )
+    step = replace(
+        step,
+        state="asking",
+        decision="ask",
+        rule=question.rule,
+        rule_reason=question.rule_reason,
+        outward=question.outward,
+        action_class=question.action_class,
+    )
+    return replace(fold, steps={**fold.steps, place: step}), step
+
+
+def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
+    """Make or update the step as it starts, with what the rules decided.
+
+    A change it begins has a row in the action ledger, which counts as one
+    of the run's changes.
+    """
+    found = _call_of(fold, event)
+    payload = event.payload
+    action_class = payload.get("action_class")
+    if found is None or action_class not in records.ACTION_CLASS_VALUES:
+        return None
+    place, call_name, run = found
+    effect, outward = payload.get("effect_id"), payload.get("outward", False)
+    rule = payload.get("rule_id")
+    if not isinstance(outward, bool) or not isinstance(rule, str):
+        return None
+    if effect is not None and not _whole(effect):
+        return None
+    known = fold.steps.get(place)
+    step = known or _new_step(
+        fold, _step_id(fold, place), call_name, event.at, action_class
+    )
+    step = replace(
+        step,
+        state="running",
+        decision="ask" if "approval_id" in payload else "allow",
+        rule=rule,
+        action_class=action_class,
+        outward=outward,
+        target=_target(payload.get("target")),
+        helper=_helper(payload.get("sub_run")),
+    )
+    changed = fold.changed
+    if isinstance(effect, int) and effect not in changed:
+        run = replace(run, changes=run.changes + 1)
+        changed = {**changed, effect: step}
+    moved = replace(fold, run=run, steps={**fold.steps, place: step}, changed=changed)
+    changes = (
+        records.ItemChange(session=fold.session_id, item=step),
+        records.RunChange(run=run),
+    )
+    return Folded(moved, changes, True)
+
+
+def tool_result(fold: SessionFold, event: Event) -> Folded | None:
+    """End the step with its state, from the result's own outcome.
+
+    A result the lane wrote for a call whose question is still open, as
+    for a call whose tool is gone, ends that question with its run's
+    ending: the call will not run, and the owner's answer is not needed.
+    """
+    found = _call_of(fold, event)
+    payload = event.payload
+    is_error, harness = payload.get("is_error"), payload.get("harness")
+    if found is None or not isinstance(is_error, bool):
+        return None
+    if harness is not None and not isinstance(harness, str):
+        return None
+    place, call_name, _ = found
+    known = fold.steps.get(place)
+    step = known or _refused_step(fold, place, call_name, event)
+    if step is None:
+        return None
+    step = replace(
+        step,
+        state=_state_of(harness, is_error),
+        ended_at=event.at,
+        read_outside=payload.get("outside") is True or payload.get("tainted") is True,
+    )
+    moved = replace(fold, steps={**fold.steps, place: step})
+    moved = replace(moved, changed=_with_changed(moved.changed, step))
+    changes: list[records.Change] = [
+        records.ItemChange(session=fold.session_id, item=step)
+    ]
+    question = moved.question
+    if question is not None and question.step == step.id:
+        closed = end_question(moved, "run_ended", event.at)
+        moved = closed.fold
+        changes.extend(closed.changes)
+    return Folded(moved, tuple(changes), True)
+
+
+def screen_result(fold: SessionFold, event: Event) -> Folded | None:
+    """Mark the step whose result the screen flagged as a likely instruction.
+
+    A result the screen passed changes nothing that is shown.
+    """
+    call_id, outcome = event.payload.get("call_id"), event.payload.get("outcome")
+    if not isinstance(call_id, str) or not isinstance(outcome, str):
+        return None
+    place = _place_of(fold.reply, call_id)
+    step = None if place is None else fold.steps.get(place)
+    if place is None or step is None:
+        return None
+    if outcome != "hit":
+        return Folded(fold, (), True)
+    step = replace(step, flagged=True)
+    moved = replace(fold, steps={**fold.steps, place: step})
+    moved = replace(moved, changed=_with_changed(moved.changed, step))
+    change = records.ItemChange(session=fold.session_id, item=step)
+    return Folded(moved, (change,), True)
+
+
+def _call_of(fold: SessionFold, event: Event) -> tuple[int, str, records.Run] | None:
+    # The call an event of the open run names: its place in the newest
+    # reply, its tool, and the run.
+    run, call_id = fold.run, event.payload.get("call_id")
+    if run is None or run.state == "ended" or event.run_id != run.id:
+        return None
+    if not isinstance(call_id, str):
+        return None
+    place = _place_of(fold.reply, call_id)
+    if place is None or fold.reply is None:
+        return None
+    return place, fold.reply.calls[place].name, run
+
+
+def _place_of(reply: NewestReply | None, call_id: str) -> int | None:
+    if reply is None:
+        return None
+    for place, call in enumerate(reply.calls):
+        if call.id == call_id:
+            return place
+    return None
+
+
+def _step_id(fold: SessionFold, place: int) -> str:
+    reply = fold.reply
+    if reply is None:
+        raise ValueError("a step belongs to a reply")
+    return f"{fold.session_id}/{reply.seq}/{place}"
+
+
+def _new_step(
+    fold: SessionFold,
+    step_id: str,
+    tool: str,
+    at: str,
+    action_class: records.ActionClass,
+) -> records.StepItem:
+    run = fold.run
+    if run is None:
+        raise ValueError("a step belongs to a run")
+    return records.StepItem(
+        id=step_id,
+        run=run.id,
+        at=at,
+        step=steps_in(fold.run_events),
+        tool=tool,
+        label=LABELS.get(tool, OTHER_LABEL),
+        action_class=action_class,
+        outward=False,
+        decision="skipped",
+        rule="",
+        rule_reason=marked("", "harness"),
+        state="running",
+        read_outside=False,
+        flagged=False,
+    )
+
+
+def _refused_step(
+    fold: SessionFold, place: int, tool: str, event: Event
+) -> records.StepItem | None:
+    # The step of a call the harness answered with no question and no
+    # intent: refused by a rule, or never reached. Its kind of change is
+    # not saved, so it is shown as the most careful.
+    payload = event.payload
+    decision, rule, reason = (
+        payload.get(key) for key in ("decision", "rule_id", "reason")
+    )
+    if decision is not None and decision not in records.DECISION_VALUES:
+        return None
+    step = _new_step(fold, _step_id(fold, place), tool, event.at, _UNKNOWN_CLASS)
+    return replace(
+        step,
+        decision="skipped" if decision is None else decision,
+        rule=rule if isinstance(rule, str) else "",
+        rule_reason=marked(reason if isinstance(reason, str) else "", "harness"),
+    )
+
+
+def _state_of(harness: str | None, is_error: bool) -> records.StepState:
+    # A result the tool gave says whether it failed. One the harness wrote
+    # says why the call did not run, or that its outcome is not known.
+    if harness is None:
+        return "failed" if is_error else "done"
+    return _HARNESS_STATES.get(harness, "refused")
+
+
+def _with_changed(
+    changed: Mapping[int, records.StepItem], step: records.StepItem
+) -> dict[int, records.StepItem]:
+    # The step of a change is kept by its ledger row as it now is.
+    return {
+        effect: step if kept.id == step.id else kept for effect, kept in changed.items()
+    }
+
+
+def _target(target: JsonValue) -> records.MarkedText | None:
+    # The model chose what a call touches, so its target is the model's. A
+    # command, and a tool that names nothing in particular, give `.`: the
+    # work folder, which tells you nothing, so the step shows no target.
+    if not isinstance(target, str) or target == _NAMES_NOTHING:
+        return None
+    return marked(target, "model")
+
+
+def _helper(sub_run: JsonValue) -> str | None:
+    child = sub_run.get("child") if isinstance(sub_run, dict) else None
+    return child if isinstance(child, str) else None
+
+
+def _whole(value: JsonValue) -> bool:
+    # A whole number, and not a bool, which Python counts as one.
+    return isinstance(value, int) and not isinstance(value, bool)

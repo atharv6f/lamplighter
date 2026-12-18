@@ -12,6 +12,7 @@ from lamplighter.ports import (
     JobLedger,
     OccurrenceRow,
     OccurrenceState,
+    RowsQuery,
     job_session_id,
 )
 from tests.contract.stores import Stores
@@ -350,6 +351,68 @@ def test_rows_ended_between_two_times_come_in_the_order_they_ended(
         second.key,
         tied.key,
     ]
+
+
+def test_a_page_comes_newest_first_and_a_tie_in_time_by_the_greatest_key(
+    ledger: JobLedger,
+) -> None:
+    keys = [
+        "a@2026-11-28T06:00:00Z",
+        "b@2026-11-29T06:00:00Z",
+        "a@2026-11-29T06:00:00Z",
+        "a@2026-11-30T06:00:00Z",
+    ]
+    assert tick(ledger, [skipped(key) for key in keys]) is None
+    found = ok(run(ledger.page(RowsQuery())))
+    assert [r.key for r in found] == [keys[3], keys[1], keys[2], keys[0]]
+
+
+def test_pages_walk_the_rows_once_each_after_the_place_given(
+    ledger: JobLedger,
+) -> None:
+    keys = [f"a@2026-11-{day}T06:00:00Z" for day in ("26", "27", "28", "29", "30")]
+    assert tick(ledger, [skipped(key) for key in keys]) is None
+    first = ok(run(ledger.page(RowsQuery(limit=2))))
+    last = first[-1]
+    second = ok(
+        run(ledger.page(RowsQuery(older_than=(last.due_at, last.key), limit=2)))
+    )
+    end = second[-1]
+    third = ok(run(ledger.page(RowsQuery(older_than=(end.due_at, end.key), limit=2))))
+    walked = [r.key for r in (*first, *second, *third)]
+    assert walked == list(reversed(keys))
+    # A row due at the place's time with a smaller key is after it.
+    tied = "0@2026-11-29T06:00:00Z"
+    assert tick(ledger, [skipped(tied)]) is None
+    found = ok(run(ledger.page(RowsQuery(older_than=(last.due_at, last.key)))))
+    assert [r.key for r in found][:1] == [tied]
+
+
+def test_a_page_keeps_only_the_rows_each_filter_names(ledger: JobLedger) -> None:
+    a_old, a_new = row("a@2026-11-28T06:00:00Z"), row("a@2026-11-30T06:00:00Z")
+    b_mid = skipped("b@2026-11-29T06:00:00Z")
+    assert tick(ledger, [a_old, a_new, b_mid]) is None
+    assert run(ledger.move(a_old.key, "ok", None, LATER)) is None
+
+    def keys(query: RowsQuery) -> list[str]:
+        return [r.key for r in ok(run(ledger.page(query)))]
+
+    assert keys(RowsQuery(job_id="a")) == [a_new.key, a_old.key]
+    assert keys(RowsQuery(states=("ok", "skipped"))) == [b_mid.key, a_old.key]
+    assert keys(RowsQuery(states=())) == []
+    # The start is in, the end is not.
+    assert keys(RowsQuery(start=b_mid.due_at, end=a_new.due_at)) == [b_mid.key]
+    assert keys(RowsQuery(job_id="b", states=("running",))) == []
+    assert keys(RowsQuery(limit=0)) == []
+
+
+def test_the_count_is_every_row_in_any_state(ledger: JobLedger) -> None:
+    assert ok(run(ledger.count())) == 0
+    open_one = row("a@2026-11-30T06:00:00Z")
+    assert tick(ledger, [open_one, skipped("c@2026-11-29T06:00:00Z")]) is None
+    assert ok(run(ledger.count())) == 2
+    assert run(ledger.move(open_one.key, "ok", None, LATER)) is None
+    assert ok(run(ledger.count())) == 2
 
 
 def test_newest_due_names_every_job_that_ever_had_a_row(ledger: JobLedger) -> None:

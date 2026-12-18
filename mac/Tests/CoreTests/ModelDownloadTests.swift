@@ -16,8 +16,9 @@ private let checkout = "/Users/made-up/Lamplighter"
 private let commandPath = "/Users/made-up/Lamplighter/.venv/bin/lamplighter"
 
 private let madeUpPlan = Array(
-    #"{"ok": true, "name": "made-up-model", "size_bytes": 200, "source": "made-up.example.org"}"#
-        .utf8)
+    (#"{"ok": true, "name": "made-up-model", "repo": "made-up/model", "revision": "made-up", "#
+        + #""files": [{"path": "one.gguf", "bytes": 100}, {"path": "two.gguf", "bytes": 100}], "#
+        + #""bytes": 200, "free_bytes": 1000, "memory_bytes": 1000, "enough": true}"#).utf8)
 
 /// A download the test feeds one event at a time.
 private actor FedRun: LongRun {
@@ -137,7 +138,7 @@ private actor PlanThenDownload: CommandRunner {
     await rig.model.readPlan()
     #expect(rig.model.plan?.name == "made-up-model")
     #expect(rig.model.plan?.sizeBytes == 200)
-    #expect(rig.model.plan?.source == "made-up.example.org")
+    #expect(rig.model.plan?.source == "made-up/model")
     #expect(await rig.commands.ran == [["models", "fetch", "--plan"]])
 }
 
@@ -163,9 +164,12 @@ private actor PlanThenDownload: CommandRunner {
     async let downloaded: Void = rig.flow.downloadModel()
     await rig.downloadWaits()
     #expect(rig.model.part == 0)
-    await rig.commands.download.give(#"{"done_bytes": 50, "size_bytes": 200}"#)
+    // The second file's line: 50 of its 100 bytes, 150 of the whole 200.
+    await rig.commands.download.give(
+        #"{"progress": {"file": "two.gguf", "done_bytes": 50, "of_bytes": 100, "#
+            + #""all_done_bytes": 150, "all_bytes": 200}}"#)
     await rig.downloadWaits()
-    #expect(rig.model.part == 0.25)
+    #expect(rig.model.part == 0.75)
     #expect(rig.navigation.current == .setUp(.model))
     await rig.commands.download.give(#"{"ok": true}"#)
     await rig.commands.download.give(.ended(.exited(code: 0), errorByteCount: 0))

@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 
 from lamplighter.core.link.session_fold import SessionFold
 from lamplighter.core.link.session_state import StateFacts, session_state
+from lamplighter.core.signed_texts import question_text
 from lamplighter.ports import approval_code
 from lamplighter.ports import owner_records as records
 
@@ -99,14 +100,15 @@ def question_as_sent(question: records.Question, now: Now) -> records.Question:
     """Give a question with the proofs a yes to it takes now.
 
     A question a press answers takes no proof, and an ended one takes no
-    answer. The text a signature signs is four lines: the question's id,
-    the word `yes`, its `shown` hash and its expiry. The code is worked out
+    answer. The text a signature signs is the confirmation's form of
+    `core/signed_texts.py`: the question's id, the word `yes`, its `shown`
+    hash and its expiry, under the fixed first line. The code is worked out
     from the question's id, as for every channel.
     """
     open_and_strong = question.ending is None and question.level == "strong"
     accepts = now.proofs if open_and_strong else ()
     sign = (
-        "\n".join((question.id, "yes", question.shown, question.expires_at))
+        question_text(question.id, question.shown, question.expires_at)
         if "signature" in accepts
         else None
     )

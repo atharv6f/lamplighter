@@ -35,6 +35,7 @@ from lamplighter.app.link import (
     SignalHub,
     Started,
 )
+from lamplighter.app.link.long_work import CUT_OFF
 from lamplighter.app.link.operations import (
     ACTS,
     operation_get,
@@ -111,6 +112,25 @@ class FailingProgress:
 
     async def drop_ended_before(self, at: str) -> int | Failure:
         return await self._inner.drop_ended_before(at)
+
+
+class FailingFirstEnd(FailingProgress):
+    """An operation store whose first save of an end fails."""
+
+    def __init__(self, inner: OperationStore) -> None:
+        super().__init__(inner)
+        self.ends_failed = 0
+
+    async def progress(
+        self, operation_id: str, done: int | None, of: int | None, line: str | None
+    ) -> None | Failure:
+        return await self._inner.progress(operation_id, done, of, line)
+
+    async def end(self, operation_id: str, ending: OperationEnd) -> None | Failure:
+        if self.ends_failed == 0:
+            self.ends_failed = 1
+            return MADE_UP_FAILURE
+        return await self._inner.end(operation_id, ending)
 
 
 class FailingSave:
@@ -505,6 +525,76 @@ def test_the_service_ending_cancels_the_work_and_leaves_its_row_running(
             await asyncio.sleep(0)
         assert bench.work.running() == ()
         assert (await bench.row(operation_id)).state == "running"
+
+    scene(test)
+
+
+def test_a_run_after_a_fault_fails_the_rows_left_running_then_waits(
+    bench: Bench,
+) -> None:
+    async def test() -> None:
+        async def failing(progress: Progress) -> Failure:
+            return MADE_UP_FAILURE
+
+        watching = asyncio.ensure_future(bench.work.until_failed())
+        held = await bench.start(_held_until(asyncio.Event()), request_id="r-1")
+        failed = await bench.start(failing, request_id="r-2")
+        assert await watching == MADE_UP_FAILURE
+        await bench.ended(held)
+        bench.hub.moved.clear()
+        # Safe mode runs the link again in the same process.
+        again = asyncio.ensure_future(bench.work.until_failed())
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert not again.done()
+        for operation_id in (held, failed):
+            row = await bench.row(operation_id)
+            assert (row.state, row.failure) == ("failed", CUT_OFF)
+        assert sorted(bench.hub.moved) == [held, failed]
+        # The next fault is a fault of its own.
+        bench.work.fault(MADE_UP_FAILURE)
+        assert await again == MADE_UP_FAILURE
+
+    scene(test)
+
+
+def test_work_whose_end_could_not_be_saved_is_failed_at_the_run_after(
+    tmp_path: Path,
+) -> None:
+    bench = _bench(tmp_path, FailingFirstEnd)
+
+    async def test() -> None:
+        watching = asyncio.ensure_future(bench.work.until_failed())
+        operation_id = await bench.start(_done_with("made-up result"))
+        assert await watching == MADE_UP_FAILURE
+        again = asyncio.ensure_future(bench.work.until_failed())
+        for _ in range(20):
+            await asyncio.sleep(0)
+        row = await bench.row(operation_id)
+        assert (row.state, row.failure) == ("failed", CUT_OFF)
+        again.cancel()
+        await asyncio.gather(again, return_exceptions=True)
+
+    scene(test)
+
+
+def test_a_row_ended_before_the_run_after_is_left_as_it_is(bench: Bench) -> None:
+    async def test() -> None:
+        watching = asyncio.ensure_future(bench.work.until_failed())
+        operation_id = await bench.start(_held_until(asyncio.Event()))
+        bench.work.fault(MADE_UP_FAILURE)
+        assert await watching == MADE_UP_FAILURE
+        await bench.ended(operation_id)
+        # As a task cancelled in its own end's save may leave it.
+        done = OperationEnd(state="done", at="2026-12-01T09:00:00.000Z")
+        assert await bench.store.end(operation_id, done) is None
+        again = asyncio.ensure_future(bench.work.until_failed())
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert not again.done()
+        assert (await bench.row(operation_id)).state == "done"
+        again.cancel()
+        await asyncio.gather(again, return_exceptions=True)
 
     scene(test)
 

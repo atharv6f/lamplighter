@@ -17,7 +17,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.core import Reply, RunSpec, TurnEnd, prompt_limit, run_turn
-from lamplighter.core.context_build import built_under
+from lamplighter.core.context_build import shown_under
 from lamplighter.core.prompt_front import Front
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
@@ -85,7 +85,7 @@ SAID = {
     "received_at": FIRST_AT,
     "job_id": None,
     "repair": None,
-    "channel": None,
+    "channel": "terminal",
     "skill": None,
 }
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
@@ -142,7 +142,7 @@ UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wai
 
 # What the plain run's history is shown under: the stub tools, the
 # made-up system texts, the settings and the one model's limit.
-PLAIN_UNDER = built_under(
+PLAIN_SHOWN = shown_under(
     Front(
         tuple(entry.spec for entry in StubTools(JumpingClock()).list_tools()),
         SPEC.system_texts,
@@ -154,9 +154,12 @@ PLAIN_UNDER = built_under(
         SPEC.context.max_prompt_tokens,
     ),
 )
+PLAIN_UNDER = PLAIN_SHOWN.handle.sha256
 
 
-def asked(size_bytes: int, estimate: int) -> dict[str, object]:
+def asked(
+    size_bytes: int, estimate: int, blobs: list[object] | None = None
+) -> dict[str, object]:
     """A request as the model step saves it, with its hash, size and estimate."""
     return {
         "deadline_ms": 600_000,
@@ -166,7 +169,7 @@ def asked(size_bytes: int, estimate: int) -> dict[str, object]:
         "built_under": PLAIN_UNDER,
         "size_bytes": size_bytes,
         "estimate": estimate,
-        "blobs": [],
+        "blobs": blobs or [],
     }
 
 
@@ -175,7 +178,10 @@ def asked(size_bytes: int, estimate: int) -> dict[str, object]:
 # input tokens, so the second is 100 for the first 389 bytes and its 96 new
 # bytes at the fixed rate, 48, which is more than at the session's. The
 # third is 100 and 102 new bytes past 485, 51.
-ASKED_1, ASKED_2, ASKED_3 = asked(389, 195), asked(485, 148), asked(587, 151)
+# The first lists the blob of the text it is shown under; the others name it
+# by its hash alone.
+ASKED_1 = asked(389, 195, [to_plain(PLAIN_SHOWN.handle)])
+ASKED_2, ASKED_3 = asked(485, 148), asked(587, 151)
 # The one model of the settings, chosen at the start, with no health to ask.
 CHOSEN = {
     "route_id": "default",

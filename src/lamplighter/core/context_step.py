@@ -10,7 +10,7 @@ the log, so one pass makes at most one model call.
 
 from collections.abc import Sequence
 
-from lamplighter.core.context_build import NamedText
+from lamplighter.core.context_build import Built, NamedText
 from lamplighter.core.context_plan import (
     Compact,
     PlanInput,
@@ -50,10 +50,11 @@ async def context_step(
 ) -> Failure | None:
     """Plan the next request of the run's model, and do what the plan says.
 
-    A send saves the blobs the request names and makes the step's call. A
-    trim saves the blobs its stubs name, then `context_trimmed`. A
-    compaction saves the blobs its request names, then makes the summary
-    call. Too large saves `context_too_large`. Gives a store's failure, or
+    A send saves the text the request's history is shown under and the
+    blobs the request names, and makes the step's call. A trim saves the
+    blobs its stubs name, then `context_trimmed`. A compaction saves the
+    text it is shown under and the blobs its request names, then makes the
+    summary call. Too large saves `context_too_large`. Gives a store's failure, or
     the builder's, as it is. With memory on, the front holds the session's
     memory index, so every plan counts the front that is sent.
     """
@@ -80,19 +81,48 @@ async def context_step(
         case Failure():
             return plan
         case Send():
-            blobs = await _saved_blobs(plan.built.named, events, deps)
+            blobs = await _sent_blobs(plan.built, events, deps)
             if isinstance(blobs, Failure):
                 return blobs
             return await call_model(session_id, view, plan.built, blobs, spec, deps)
         case Trim():
             return await _trim(session_id, view, events, plan, deps)
         case Compact():
-            blobs = await _saved_blobs(plan.request.named, events, deps)
+            blobs = await _sent_blobs(plan.request, events, deps)
             if isinstance(blobs, Failure):
                 return blobs
             return await call_for_summary(session_id, view, plan, blobs, spec, deps)
         case TooLarge():
             return await _too_large(session_id, view, named.name, plan, deps)
+
+
+async def _sent_blobs(
+    built: Built, events: Sequence[Event], deps: Deps
+) -> tuple[BlobHandle, ...] | Failure:
+    # A request sent to a model lists the text it is shown under first, so
+    # the request can be built again from the log, then its named texts. A
+    # trim sends nothing, so it saves only what its stubs name.
+    shown = await _shown_blob(built.shown, events, deps)
+    named = await _saved_blobs(built.named, events, deps)
+    return named if isinstance(named, Failure) else (*shown, *named)
+
+
+async def _shown_blob(
+    shown: NamedText, events: Sequence[Event], deps: Deps
+) -> tuple[BlobHandle, ...]:
+    # No run reads this text back: it is kept so the app can show the
+    # request again. So a store that fails to save it costs only that, and
+    # the request is sent and lists nothing for it, as a tool result whose
+    # full text could not be saved is kept with no handle. Saving the same
+    # bytes again after a kill writes the same blob.
+    if shown.handle.sha256 in _listed(events):
+        return ()
+    saved = await deps.blobs.put(shown.text.encode("utf-8"), shown.handle.media_type)
+    if isinstance(saved, Failure):
+        return ()
+    if saved != shown.handle:
+        raise ValueError("the blob store gave another handle for the same text")
+    return (saved,)
 
 
 def _front(

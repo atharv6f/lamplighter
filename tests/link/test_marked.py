@@ -2,8 +2,13 @@
 
 import pytest
 
+from lamplighter.core.link import marked_up_to_limit
 from lamplighter.core.link.marked_text import marked
 from lamplighter.ports import owner_records as records
+from lamplighter.ports.owner_link import TEXT_CHARS
+from lamplighter.ports.owner_records import BlobRef
+
+_WHOLE = BlobRef(id="9" * 64, bytes=99_000)
 
 
 def test_text_of_letters_marks_and_plain_spaces_has_nothing_unseen() -> None:
@@ -41,3 +46,16 @@ def test_each_character_the_rule_names_is_marked_where_it_is(
         records.Unseen(start=4, end=5, name=name),
     )
     assert (found.text, found.source, found.cut) == (text, "outside", False)
+
+
+def test_a_text_as_long_as_the_limit_is_sent_whole() -> None:
+    found = marked_up_to_limit("a" * TEXT_CHARS, "outside", _WHOLE)
+    assert (len(found.text), found.cut, found.whole) == (TEXT_CHARS, False, None)
+
+
+def test_a_longer_text_is_cut_and_names_where_all_of_it_is() -> None:
+    text = "a" * (TEXT_CHARS - 1) + "\t\t"
+    found = marked_up_to_limit(text, "outside", _WHOLE)
+    assert (found.text, found.source) == (text[:TEXT_CHARS], "outside")
+    assert (found.cut, found.whole) == (True, _WHOLE)
+    assert [mark.start for mark in found.unseen] == [TEXT_CHARS - 1]

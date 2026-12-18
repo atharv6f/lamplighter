@@ -244,3 +244,9 @@ private func trial(refused: MarkedText? = nil) -> ReadState<RuleTryReturns> {
         draftHash: Hash(rawValue: "made-up-other-draft"), atPos: 4)
     #expect(!first.ref.isDrawn(from: changed))
 }
+
+@Test func theModesNoteSaysPlainlyThatNoModeSkipsEveryQuestion() {
+    // The hand test read "and no mode never asks", a double negative.
+    #expect(!SetPermissionsWords.modeNote.text.contains("no mode never"))
+    #expect(SetPermissionsWords.modeNote.text.hasSuffix("there is no mode that never asks."))
+}

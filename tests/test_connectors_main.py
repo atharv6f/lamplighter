@@ -1,6 +1,9 @@
 """The `connectors` commands from the command line, built on made-up settings."""
 
 import asyncio
+import dataclasses
+import io
+import json
 import os
 from pathlib import Path
 
@@ -14,10 +17,12 @@ from lamplighter.adapters.redacting import Redaction
 from lamplighter.app import main as main_module
 from lamplighter.app.config import load_config
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
+from lamplighter.app.json_line import step_line
 from lamplighter.app.main import (
     connector_parts,
     connector_wall,
     main,
+    piped_parts,
     review_parts,
     typed_client,
 )
@@ -180,23 +185,100 @@ def test_a_local_server_with_a_sign_in_runs_in_its_wall(tmp_path: Path) -> None:
     assert connector_wall(config, NoSignIn("none"))("/x", "/y") == ()
 
 
-def test_a_typed_client_s_secret_is_read_unshown(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_typed_client_s_secret_is_read_unshown() -> None:
     def typed(prompt: str) -> str:
+        assert prompt == "Client id: "
         return " made-up-client \n"
-
-    monkeypatch.setattr("builtins.input", typed)
 
     def hidden(prompt: str) -> str:
         assert prompt == "Client secret: "
         return "made-up-secret "
 
-    monkeypatch.setattr(main_module.getpass, "getpass", hidden)
     told: list[Secret] = []
-    client_id, secret = typed_client(True, told.append)
+    client_id, secret = typed_client(True, told.append, typed, hidden)
     assert client_id == "made-up-client"
     assert secret is not None and secret.reveal() == "made-up-secret"
     assert told == [secret]
-    assert typed_client(False, told.append) == ("made-up-client", None)
+    assert typed_client(False, told.append, typed, hidden) == ("made-up-client", None)
     assert told == [secret]
+
+
+def test_the_terminal_reads_a_client_s_secret_unshown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def typed(prompt: str) -> str:
+        return "made-up-client"
+
+    def hidden(prompt: str) -> str:
+        return "made-up-secret"
+
+    monkeypatch.setattr("builtins.input", typed)
+    monkeypatch.setattr(main_module.getpass, "getpass", hidden)
+    config = load_config(with_notes(tmp_path))
+
+    async def read() -> tuple[str, Secret | None]:
+        async with httpx.AsyncClient() as http:
+            redaction = Redaction((), lambda store, name: None)
+            parts = connector_parts(config, http, FakeSecrets({}), redaction)
+            return parts.sign_in.typed_client(True)
+
+    client_id, secret = asyncio.run(read())
+    assert client_id == "made-up-client"
+    assert secret is not None and secret.reveal() == "made-up-secret"
+
+
+def test_the_app_s_sign_in_prints_one_json_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = with_notes(tmp_path)
+    command = ["--config", str(settings), "connectors", "sign-in"]
+    assert main([*command, "calendar", "--json"], FakeSecrets({})) == 1
+    said = capsys.readouterr()
+    assert json.loads(said.out) == {
+        "ok": False,
+        "reason": "no_such",
+        "message": "There is no connectors/calendar.toml in your folder.",
+    }
+    assert said.out.count("\n") == 1
+    assert said.err == "There is no connectors/calendar.toml in your folder.\n"
+    mapping_path(str(tmp_path / "own"), "notes").write_text("v = 2\n")
+    assert main([*command, "notes", "--json"], FakeSecrets({})) == 1
+    found = json.loads(capsys.readouterr().out)
+    assert (found["ok"], found["reason"]) == (False, "bad_request")
+
+
+def test_a_step_s_line_gives_the_refusal_that_stopped_it() -> None:
+    refusals = [("not_signed_in", "First."), ("not_saved", "Second.")]
+    assert json.loads(step_line(1, refusals)) == {
+        "ok": False,
+        "reason": "not_signed_in",
+        "message": "First.",
+    }
+    assert step_line(0, []) == '{"ok":true}\n'
+
+
+def test_the_app_s_parts_say_to_the_log_and_read_what_is_piped(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO("made-up-client\nmade-up-secret\n"))
+    config = load_config(with_notes(tmp_path))
+    told: list[Secret] = []
+
+    async def read() -> tuple[str, Secret | None]:
+        async with httpx.AsyncClient() as http:
+            redaction = Redaction((), lambda store, name: None)
+            parts = connector_parts(config, http, FakeSecrets({}), redaction)
+            piped = piped_parts(dataclasses.replace(parts, on_new_secret=told.append))
+            piped.say("A line for the log.")
+            piped.sign_in.say("Another.")
+            return piped.sign_in.typed_client(True)
+
+    client_id, secret = asyncio.run(read())
+    assert client_id == "made-up-client"
+    assert secret is not None and secret.reveal() == "made-up-secret"
+    assert told == [secret]
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert said.err == "A line for the log.\nAnother.\nClient id: \nClient secret: \n"

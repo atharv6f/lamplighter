@@ -1,6 +1,6 @@
 """The `kills` session: the trial killed and kickstarted while it works, then checked.
 
-The made-up lines go through the socket one at a time while the kills and
+The made-up lines go through the owner link one at a time while the kills and
 kickstarts of the plan land. Once both are done and the trial is quiet,
 one last line, the barrier, proves every row of the script's session
 before it was handled. Then the trial is stopped politely and the store is
@@ -14,10 +14,9 @@ from datetime import datetime
 
 from lamplighter.ports import Clock
 from scripts.trial.kills_plan import KillsPlan
+from scripts.trial.link_client import Connect, Line, ReadStore, Talk, say
 from scripts.trial.macos import pid_in, runs_in
 from scripts.trial.restarts import Restart
-from scripts.trial.socket_client import Line, ReadStore, Talk, say
-from tests.service_table.scripted_terminal import Connect
 
 # How often the script asks whether a run is open, and reads launchd.
 POLL_S = 1.0

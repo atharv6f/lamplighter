@@ -9,6 +9,7 @@ from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
 from lamplighter.core.observers import Observers
 from lamplighter.core.out_of_use import none_out_of_use
+from lamplighter.core.proofs_taken import ProofsNow, no_key
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     BlobStore,
@@ -72,7 +73,9 @@ class Deps:
     leaves it out. `keep_here` says whether you keep all work on this Mac
     now, read at each pass: while it does, a run is routed as a private
     one is and each outward step is held. A caller with no owner file
-    leaves it out, and nothing is kept here.
+    leaves it out, and nothing is kept here. `proofs` gives what a strong
+    yes from the app is taken with now, read at each pass; a caller where
+    no key can be anchored leaves it out.
     """
 
     log: EventLog
@@ -101,3 +104,4 @@ class Deps:
     screen: Screen | None = None
     default_mode: Callable[[], PermissionMode] = auto_mode
     keep_here: Callable[[], bool] = never_kept_here
+    proofs: Callable[[], ProofsNow] = no_key
