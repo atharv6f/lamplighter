@@ -16,16 +16,15 @@ from dataclasses import dataclass, replace
 
 from lamplighter.app.link.act_runner import ActRow, Plan, Saved
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
-from lamplighter.core.event_types import READ_VERSION, SESSION_NAMED
 from lamplighter.core.link.folder_list import folders_mark, folders_shown
 from lamplighter.core.link.names import name_given, name_refused_because
+from lamplighter.core.link.session_named import filed_event
 from lamplighter.ports import (
     ActChange,
     Failure,
     FolderRow,
     FolderStore,
     IdSource,
-    NewEvent,
     SideLogEvents,
     utc_text,
 )
@@ -120,7 +119,7 @@ async def folder_remove(
         return filed
     at = utc_text(context.clock.now())
     unfiled = tuple(
-        SideLogEvents(session_id, (_unfiled(session_id, at),))
+        SideLogEvents(session_id, (filed_event(session_id, None, at),))
         for session_id, folder in sorted(filed.items())
         if folder == params.folder
     )
@@ -153,12 +152,6 @@ async def _shown(parts: FolderParts) -> tuple[Folder, ...] | Failure:
     if isinstance(filed, Failure):
         return filed
     return folders_shown(rows, filed)
-
-
-def _unfiled(session_id: str, at: str) -> NewEvent:
-    # The name is left out, so only the folder is touched.
-    payload = {"session": session_id, "folder": None}
-    return NewEvent(SESSION_NAMED, READ_VERSION[SESSION_NAMED], payload, at)
 
 
 async def _folders_rev(context: LinkContext) -> Rev | Failure:

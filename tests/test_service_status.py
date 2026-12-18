@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryJobLedger
 from lamplighter.app.service_status import (
     StatusParts,
     facts_of,
@@ -15,11 +15,13 @@ from lamplighter.app.service_status import (
 )
 from lamplighter.core import (
     DailyCaps,
+    Held,
     JobSessions,
     OpenQuestions,
     ReadySessions,
     Sender,
     StatusFacts,
+    day_caps,
 )
 from lamplighter.core.jobs_reading import NO_JOBS
 from lamplighter.core.reply_places import ReplyPlaces
@@ -30,6 +32,7 @@ from tests.model_by_request import ModelByRequest
 from tests.run_history import History
 from tests.store_samples import inbound
 from tests.test_day_tally import FailingTail
+from tests.test_taken_back_lanes import TakingBack
 from tests.undo_kit import seed
 
 
@@ -53,7 +56,9 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         places=channels,
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
-        caps=DailyCaps(loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")),
+        caps=DailyCaps(
+            loop.log, loop.clock, Held(day_caps(3.0, 100)), lambda: ZoneInfo("UTC")
+        ),
         readies=(chat_ready, code_ready),
         questions=OpenQuestions(),
         sender=Sender(
@@ -92,7 +97,10 @@ def _parts(caps_log: EventLog | None = None) -> StatusParts:
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
         caps=DailyCaps(
-            caps_log or loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")
+            caps_log or loop.log,
+            loop.clock,
+            Held(day_caps(3.0, 100)),
+            lambda: ZoneInfo("UTC"),
         ),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
@@ -125,6 +133,21 @@ def test_safe_mode_counts_the_messages_it_keeps_for_later() -> None:
     assert safe.kept_messages == 2
     # Out of safe mode a lane takes them, so none is kept.
     assert serving.kept_messages == 0
+
+
+def test_a_message_you_took_back_is_no_longer_counted_kept() -> None:
+    parts = _parts()
+    assert isinstance(parts.inbox, InMemoryInbox)
+    parts = dataclasses.replace(parts, inbox=TakingBack(parts.inbox, {"m1"}))
+
+    async def scene() -> StatusFacts | Failure:
+        for native_id in ("m1", "m2"):
+            accepted = await parts.inbox.accept(inbound(native_id))
+            assert not isinstance(accepted, Failure), accepted
+        return await facts_of(parts, safe_mode=True, leaves_mac=False)
+
+    safe = asyncio.run(scene())
+    assert isinstance(safe, StatusFacts) and safe.kept_messages == 1
 
 
 def test_the_status_reads_your_zone_each_time_it_is_given() -> None:
@@ -170,7 +193,9 @@ def test_the_link_s_status_counts_the_replies_waiting_on_the_mac() -> None:
                 text="Made up.",
             )
             assert await parts.outbox.enqueue(out) is None
-        status = await link_status(parts, safe_mode=False, reading=False)
+        status = await link_status(
+            parts, safe_mode=False, reading=False, keep_here=False
+        )
         assert not isinstance(status, Failure), status
         return status.results_waiting
 

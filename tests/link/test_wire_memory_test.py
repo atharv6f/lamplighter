@@ -34,6 +34,8 @@ def _sources(folder: Path, service: RunningService | None) -> WireSources:
         stores=LinkStores(
             InMemoryEventLog({}, 200_000), unused, unused, unused, unused, unused
         ),
+        configs=unused,
+        rollout=unused,
         service=service,
     )
 

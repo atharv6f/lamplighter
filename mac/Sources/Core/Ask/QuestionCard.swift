@@ -20,10 +20,19 @@ public enum CardField: Sendable, Hashable, CaseIterable {
 
 /// A body a thread plugs into the card for one field. It cannot change the
 /// answers, the arming or the order of the card: it says only whether every
-/// cut text it shows has been read to its end.
+/// cut text it shows has been read to its end, and it is told when the
+/// question it draws is replaced.
 @MainActor public protocol CardPart: AnyObject {
     /// Whether every cut text the part shows is on the card whole.
     var isWhole: Bool { get }
+    /// Whether a cut text the part shows could not be read whole, so the
+    /// question cannot be answered yes in the app.
+    var cannotReadWhole: Bool { get }
+    /// The stream brought the question with a new mark of what was shown.
+    /// The part draws the new record from its start: a text it read whole for
+    /// the old one no longer counts, and `cannotReadWhole` is false again, so
+    /// a failed read never refuses the yes on the record that replaced it.
+    func recordChanged(to question: Question)
 }
 
 /// The state of one question's card.
@@ -45,8 +54,9 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     public private(set) var refusedAsNotOpen = false
     /// Whether the card's answers take a press now.
     public let armed: Armed
-    /// The act that sends the answer.
-    public let answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>
+    /// The act that sends the answer. None on the reader, which takes no
+    /// act, so its card offers no answer.
+    public let answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>?
 
     /// Whether the question's time passed by the card's clock. A view that
     /// asks for the controls is drawn again when it turns.
@@ -57,15 +67,35 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     @ObservationIgnored private let parts: [CardField: any CardPart]
 
     /// Makes the card for the question, with the parts the threads plugged in.
-    public init(
+    public convenience init(
         question: Question, runner: ActRunner, clock: any Clock,
         parts: [CardField: any CardPart] = [:]
+    ) {
+        self.init(
+            question: question, client: runner.client,
+            answer: runner.control(for: Calls.questionAnswer), clock: clock, parts: parts)
+    }
+
+    /// Makes the card for a question the reader draws: it shows the question
+    /// whole, reading a cut text through the reader's client, and offers no
+    /// answer.
+    public convenience init(
+        question: Question, readingThrough client: LinkClient, clock: any Clock,
+        parts: [CardField: any CardPart] = [:]
+    ) {
+        self.init(question: question, client: client, answer: nil, clock: clock, parts: parts)
+    }
+
+    private init(
+        question: Question, client: LinkClient,
+        answer: ActControl<QuestionAnswerParams, QuestionAnswerReturns>?, clock: any Clock,
+        parts: [CardField: any CardPart]
     ) {
         self.question = question
         arguments = question.arguments
         armed = Armed(clock: clock)
-        answer = runner.control(for: Calls.questionAnswer)
-        client = runner.client
+        self.answer = answer
+        self.client = client
         self.clock = clock
         self.parts = parts
     }
@@ -97,8 +127,9 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         if newer.shown != question.shown {
             arguments = newer.arguments
             cannotReadWhole = false
+            for part in parts.values { part.recordChanged(to: newer) }
             armed.recordChanged()
-            answer.recordChanged()
+            answer?.recordChanged()
         }
         question = newer
     }
@@ -162,7 +193,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     /// The owner pressed yes on a `strong` question: the proof first, then
     /// the answer with the proof in it.
     public func pressYes(proving ask: ProofAsk) async {
-        guard question.level == .strong, armed.isArmed else { return }
+        guard question.level == .strong, armed.isArmed, let answer else { return }
         let drawn = question
         let withProof: @MainActor (Proof) -> QuestionAnswerParams = {
             QuestionAnswerParams(question: drawn.id, answer: .yes, shown: drawn.shown, proof: $0)
@@ -173,7 +204,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     }
 
     private func press(_ given: Answer) async {
-        guard armed.isArmed else { return }
+        guard armed.isArmed, let answer else { return }
         let params = QuestionAnswerParams(
             question: question.id, answer: given, shown: question.shown)
         await answer.press(params, stillAsShown: stillAsShown)
@@ -181,7 +212,7 @@ public enum CardField: Sendable, Hashable, CaseIterable {
     }
 
     private func noteNotOpen() {
-        if case .refused(let refusal) = answer.state, refusal.refusal?.reason == "not_open" {
+        if case .refused(let refusal) = answer?.state, refusal.refusal?.reason == "not_open" {
             refusedAsNotOpen = true
         }
     }
@@ -192,17 +223,11 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         return client.store.openQuestions[question.id]?.shown == shown
     }
 
-    private var fieldsSet: Set<CardField> {
-        var set: Set<CardField> = []
-        if question.changedFiles != nil || question.change != nil { set.insert(.change) }
-        if question.proposesJob != nil { set.insert(.job) }
-        if question.proposesSkill != nil { set.insert(.skill) }
-        return set
-    }
+    private var fieldsSet: Set<CardField> { question.cardFields }
 
     /// Why no answer may be pressed, if none may.
     private func closedReason(_ maySend: MaySend, now: Date) -> AnswerControl? {
-        if maySend == .leftOut { return .leftOut }
+        if maySend == .leftOut || answer == nil { return .leftOut }
         guard isOpen, !refusedAsNotOpen else { return .notOpen }
         if now >= question.expiresAt.date { return .closed }
         if !maySend.sends { return .disabled(maySend) }
@@ -211,7 +236,9 @@ public enum CardField: Sendable, Hashable, CaseIterable {
 
     /// Why the yes may not be pressed when the no may, if it may not.
     private func yesControl(_ pick: ProofPick?) -> AnswerControl? {
-        if cannotReadWhole { return .cannotReadWhole }
+        if cannotReadWhole || parts.values.contains(where: \.cannotReadWhole) {
+            return .cannotReadWhole
+        }
         if arguments.contains(where: \.value.cut) { return .notWhole }
         if !fieldsNotShown.isEmpty { return .fieldNotShown }
         if parts.values.contains(where: { !$0.isWhole }) { return .notWhole }
@@ -227,6 +254,17 @@ public enum CardField: Sendable, Hashable, CaseIterable {
         default:
             return .needsNewerApp
         }
+    }
+}
+
+extension Question {
+    /// The fields the question carries that a part draws on its card.
+    public var cardFields: Set<CardField> {
+        var set: Set<CardField> = []
+        if changedFiles != nil || change != nil { set.insert(.change) }
+        if proposesJob != nil { set.insert(.job) }
+        if proposesSkill != nil { set.insert(.skill) }
+        return set
     }
 }
 

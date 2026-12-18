@@ -25,6 +25,9 @@ def sample(hint: Any, depth: int = 0) -> Any:
     """Give a made-up value of the type, with optional fields filled while shallow."""
     if hint is JsonValue:
         return {"made_up": [1, "two", None]}
+    if hint is owner_records.Time:
+        # A saved time, so a call that checks its times takes the sample.
+        return "2026-11-26T07:35:12.345Z"
     if isinstance(hint, TypeAliasType):
         tagged = owner_records.UNIONS.get(hint.__name__)
         if tagged is not None:

@@ -1,0 +1,242 @@
+"""Contract tests for SessionSearch: words found in names, messages and replies.
+
+The SQLite adapter is the only one. Events are saved through the event log
+and the act store, as the service saves them.
+"""
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lamplighter.adapters import FileBlobStore
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteEventLog,
+    SqliteSessionSearch,
+)
+from lamplighter.adapters.sqlite.retention import export_session
+from lamplighter.core.event_types import (
+    READ_VERSION,
+    REPLY_READY,
+    SESSION_NAMED,
+    TOOL_RESULT,
+)
+from lamplighter.ports import (
+    RUN_STARTED,
+    USER_MESSAGE,
+    ActChange,
+    Failure,
+    FoundName,
+    FoundText,
+    NewEvent,
+    SessionDelete,
+    SessionSearch,
+    SideLogEvents,
+    inbound_event_id,
+)
+from lamplighter.ports.json_value import JsonObject, JsonValue
+from tests.fake_clock import FakeClock
+from tests.sqlite.helpers import AT, opened, run
+
+LIMIT = 200_000
+
+
+@dataclass
+class World:
+    """The log and the act store on one file, and the search on it."""
+
+    log: SqliteEventLog
+    acts: SqliteActStore
+    search: SessionSearch
+    folder: Path
+
+    def save(self, session: str, kind: str, payload: JsonObject, **more: Any) -> str:
+        """Save one made-up event at the end of a session's stream; give its id."""
+        held = run(self.log.read(session, 0))
+        assert not isinstance(held, Failure), held
+        event = NewEvent(kind, READ_VERSION.get(kind, 1), payload, AT, **more)
+        saved = run(self.log.append(session, [event], len(held)))
+        assert not isinstance(saved, Failure), saved
+        stream = run(self.log.read(session, 0))
+        assert not isinstance(stream, Failure), stream
+        return stream[-1].event_id
+
+    def said(self, session: str, text: str, outside: bool = False) -> str:
+        """Save a message of yours, or one passing on outside text."""
+        # A message's id is made from its channel and its own id there.
+        own_id = inbound_event_id("mac", f"n-{text}")
+        payload: JsonObject = {"text": text, "outside": outside}
+        return self.save(session, USER_MESSAGE, payload, event_id=own_id)
+
+    def replied(self, session: str, text: str, kind: str = "reply") -> str:
+        """Save a reply of the given kind."""
+        payload: JsonObject = {"text": text, "kind": kind, "held": False}
+        return self.save(session, REPLY_READY, payload)
+
+    def named(self, session: str, **keys: JsonValue) -> None:
+        """Save a `session_named` in the session's side log."""
+        event = NewEvent(
+            SESSION_NAMED,
+            READ_VERSION[SESSION_NAMED],
+            {"session": session, **keys},
+            AT,
+        )
+        change = ActChange(side_logs=(SideLogEvents(session, (event,)),))
+        assert not isinstance(run(self.acts.save(None, change)), Failure)
+
+    def texts(self, *words: str, limit: int = 50) -> tuple[FoundText, ...]:
+        found = run(self.search.texts(words, limit))
+        assert not isinstance(found, Failure), found
+        return found
+
+    def names(self, *words: str, limit: int = 50) -> tuple[FoundName, ...]:
+        found = run(self.search.names(words, limit))
+        assert not isinstance(found, Failure), found
+        return found
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> Iterator[World]:
+    connection = opened(tmp_path / "state.db")
+    clock = FakeClock()
+    yield World(
+        SqliteEventLog(connection, {}, LIMIT),
+        SqliteActStore(connection, clock, LIMIT),
+        SqliteSessionSearch(connection),
+        tmp_path,
+    )
+    connection.close()
+
+
+# Messages and replies.
+
+
+def test_a_word_is_found_whatever_its_case_in_any_script(world: World) -> None:
+    said = world.said("sess-a", "Book the train to MÜNCHEN on Friday")
+    assert [found.event_id for found in world.texts("münchen")] == [said]
+    assert [found.event_id for found in world.texts("friday")] == [said]
+    # Folding is more than lower case: "ß" folds to "ss".
+    street = world.said("sess-a", "Meet on the Hauptstraße")
+    assert [found.event_id for found in world.texts("hauptstrasse")] == [street]
+
+
+def test_a_hit_holds_every_word(world: World) -> None:
+    both = world.said("sess-a", "Pack the tent and the stove")
+    world.said("sess-a", "Pack the tent")
+    assert [found.event_id for found in world.texts("tent", "stove")] == [both]
+
+
+def test_hits_come_newest_first_up_to_the_limit(world: World) -> None:
+    first = world.said("sess-a", "the plan for Monday")
+    second = world.replied("sess-b", "Here is the plan.")
+    third = world.said("sess-a", "and a plan B")
+    assert [found.event_id for found in world.texts("plan")] == [third, second, first]
+    assert [found.event_id for found in world.texts("plan", limit=2)] == [
+        third,
+        second,
+    ]
+
+
+def test_each_hit_says_who_wrote_it(world: World) -> None:
+    world.said("sess-a", "note one")
+    world.said("sess-a", "note two", outside=True)
+    world.replied("sess-a", "note three")
+    world.replied("sess-a", "note four", kind="notice")
+    found = {hit.text: hit.source for hit in world.texts("note")}
+    assert found == {
+        "note one": "you",
+        "note two": "outside",
+        "note three": "model",
+        "note four": "harness",
+    }
+
+
+def test_a_hit_carries_its_session_time_and_whole_text(world: World) -> None:
+    said = world.said("sess-a", "Water the plants")
+    assert world.texts("plants") == (
+        FoundText(
+            session_id="sess-a",
+            event_id=said,
+            at=AT,
+            text="Water the plants",
+            source="you",
+            private=False,
+        ),
+    )
+
+
+def test_a_session_with_a_private_run_is_private(world: World) -> None:
+    world.said("sess-a", "the private budget")
+    world.save("sess-a", RUN_STARTED, {"private": True})
+    world.said("sess-b", "the open budget")
+    world.save("sess-b", RUN_STARTED, {"private": False})
+    found = {hit.session_id: hit.private for hit in world.texts("budget")}
+    assert found == {"sess-a": True, "sess-b": False}
+
+
+def test_other_events_are_not_searched(world: World) -> None:
+    world.save("sess-a", TOOL_RESULT, {"text": "a secret word in a tool's output"})
+    assert world.texts("secret") == ()
+
+
+def test_a_deleted_session_is_never_found(world: World) -> None:
+    world.said("sess-a", "the old draft")
+    world.named("sess-a", name="Old draft")
+    blobs = FileBlobStore(world.folder / "blobs", FakeClock(), LIMIT)
+    report = run(
+        export_session(
+            world.log._connection,  # pyright: ignore[reportPrivateUsage]
+            blobs,
+            "sess-a",
+            world.folder / "out",
+            FakeClock(),
+        )
+    )
+    assert not isinstance(report, Failure), report
+    delete = ActChange(delete=SessionDelete("sess-a", report.files_sha256))
+    assert not isinstance(run(world.acts.save(None, delete)), Failure)
+    assert world.texts("draft") == () and world.names("draft") == ()
+
+
+# Names.
+
+
+def test_a_name_is_found_as_it_is_now(world: World) -> None:
+    world.named("sess-a", name="Trip to Lisbon")
+    world.named("sess-a", name="Trip to Porto")
+    found = world.names("trip")
+    assert [(hit.session_id, hit.name) for hit in found] == [
+        ("sess-a", "Trip to Porto")
+    ]
+    assert world.names("lisbon") == ()
+
+
+def test_a_folder_alone_leaves_the_name_found(world: World) -> None:
+    world.named("sess-a", name="Trip to Porto")
+    world.named("sess-a", folder="fold-1")
+    assert [hit.name for hit in world.names("porto")] == ["Trip to Porto"]
+
+
+def test_a_name_taken_away_is_not_found(world: World) -> None:
+    world.named("sess-a", name="Trip to Porto")
+    world.named("sess-a", name=None)
+    assert world.names("porto") == ()
+
+
+def test_names_come_newest_first_up_to_the_limit(world: World) -> None:
+    world.named("sess-a", name="Plan A")
+    world.named("sess-b", name="Plan B")
+    world.named("sess-c", name="Plan C")
+    assert [hit.session_id for hit in world.names("plan", limit=2)] == [
+        "sess-c",
+        "sess-b",
+    ]
+
+
+def test_a_name_holds_every_word_whatever_its_case(world: World) -> None:
+    world.named("sess-a", name="Garden SHED repairs")
+    world.named("sess-b", name="Garden party")
+    assert [hit.session_id for hit in world.names("shed", "garden")] == ["sess-a"]

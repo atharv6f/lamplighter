@@ -948,6 +948,18 @@ def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
     assert (spec.sub_runs, spec.max_sub_runs, spec.site_names) == ((), 0, ())
 
 
+def test_a_job_s_held_call_lapses_when_its_time_to_catch_up_ends(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    # Due at 07:30, it may catch up for three hours.
+    row = job_row("catch_up_hours = 3")
+    spec = job_spec(config, row, tooling, tooling, "rev", False)
+    assert spec.hold_lapses_at == "2026-11-26T10:30:00.000Z"
+    assert run_spec(config, tooling, "rev", False).hold_lapses_at is None
+
+
 class OneTool(StubTools):
     """The stub tools with only their first entry listed, so a spec tells them apart."""
 
