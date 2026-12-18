@@ -6,6 +6,7 @@ from typing import Any
 
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.long_work import LongWork
+from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.core import ReplyPlaces, auto_mode
@@ -40,6 +41,8 @@ class LinkContext:
     that registered one: a collection with none is named nowhere.
     `attention` holds the source of each kind of attention entry built so
     far. `operations` runs the long work acts start, and holds its rows.
+    `own` holds each capability's own parts, which its wire gave: a
+    handler finds its own with `own.get(<its parts' type>)`.
     """
 
     log: EventLog
@@ -58,6 +61,7 @@ class LinkContext:
         default_factory=dict[CollectionName, "MarkOf"]
     )
     attention: Sequence["AttentionSource"] = ()
+    own: OwnParts = field(default_factory=OwnParts)
 
 
 # A collection's mark: a hash of what its reads show, worked out as it is
