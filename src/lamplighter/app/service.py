@@ -997,8 +997,12 @@ class _Service:
         # still ends the service as a crash.
         clock = self._parts.clock
         while True:
-            failed = await owner_link.until_failed()
-            _log.error("The owner link stopped in safe mode: %s", failed.message)
+            # The link logged its fault already; this line marks the rest.
+            await owner_link.until_failed()
+            _log.warning(
+                "The owner link stopped in safe mode. It runs again in %d seconds.",
+                SAFE_LINK_WAIT_S,
+            )
             await clock.sleep(SAFE_LINK_WAIT_S)
 
     async def _in_safe_mode(self, link: TerminalLink, owner_link: LinkService) -> int:
