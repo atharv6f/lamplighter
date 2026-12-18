@@ -17,7 +17,13 @@ struct MarkedTextView: View {
     let role: TextRole
     /// Where an outside text came from, as the box's label says it.
     let outsideLabel: AppWords
-    private let inRow: Bool
+    private let look: Look
+
+    /// How the text is set: as its source says, on a row's line, or always
+    /// in the box for outside text.
+    private enum Look {
+        case bySource, inRow, boxed
+    }
 
     /// The text, selectable, in a role. `outsideLabel` names where it came
     /// from, should it come from outside.
@@ -25,7 +31,17 @@ struct MarkedTextView: View {
         self.text = text
         self.role = role
         self.outsideLabel = outsideLabel
-        inRow = false
+        look = .bySource
+    }
+
+    /// The text, selectable, always in the box for outside text whatever
+    /// its source says, for a text a page sets apart by what it is, such as
+    /// the text a held fact came after.
+    init(boxed text: MarkedText, role: TextRole, outsideLabel: AppWords) {
+        self.text = text
+        self.role = role
+        self.outsideLabel = outsideLabel
+        look = .boxed
     }
 
     /// The text on one line inside a row a press must reach, such as a
@@ -35,13 +51,13 @@ struct MarkedTextView: View {
         self.text = text
         self.role = role
         self.outsideLabel = outsideLabel
-        inRow = true
+        look = .inRow
     }
 
     var body: some View {
-        if inRow {
+        if look == .inRow {
             Text(Self.rowLine(text, outsideLabel: outsideLabel)).role(role)
-        } else if Self.isOwnersOrAgents(text.source) {
+        } else if look == .bySource, Self.isOwnersOrAgents(text.source) {
             selectable
         } else {
             OutsideBox(from: outsideLabel) { selectable }
@@ -56,6 +72,12 @@ struct MarkedTextView: View {
     /// plain words. Any other source is drawn as outside.
     static func isOwnersOrAgents(_ source: TextSource) -> Bool {
         [.you, .model, .harness].contains(source)
+    }
+
+    /// The text as a copy gives it, the way a selection of the whole of it
+    /// copies: each unseen character spelled out as its name in brackets.
+    static func copy(of text: MarkedText) -> String {
+        ShownText.copy(of: ShownText(pieces(of: text), role: .exact).drawn)
     }
 
     /// The text as one row's line: its pieces, led by where it came from when

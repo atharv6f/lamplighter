@@ -26,7 +26,7 @@ from lamplighter.app.link.settings import settings_get, settings_mark
 from lamplighter.app.owner import Owner
 from lamplighter.core.link import LEVELS, Challenges
 from lamplighter.ports import Failure, SavedAct
-from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     Confirm,
@@ -192,7 +192,7 @@ def test_your_settings_are_given_with_the_trace_port_in_force(bench: Make) -> No
     assert (settings.notices_to_phone, settings.day_follows_zone) == (True, False)
     # No port of yours: the settings file's.
     assert (settings.trace_port, settings.trace_viewer_up) == (6006, True)
-    assert found.rev == settings_mark(YOURS)
+    assert found.rev == settings_mark(YOURS, None)
 
 
 def test_the_settings_collection_s_mark_is_the_one_settings_get_gives(
@@ -212,7 +212,7 @@ def test_with_traces_off_this_mac_there_is_no_trace_port(bench: Make) -> None:
 
 def test_the_mark_moves_with_every_setting() -> None:
     marks = {
-        settings_mark(owner)
+        settings_mark(owner, None)
         for owner in (
             YOURS,
             Owner(zone="Asia/Tokyo", default_mode="ask"),
@@ -225,15 +225,58 @@ def test_the_mark_moves_with_every_setting() -> None:
     assert len(marks) == 6
 
 
+@pytest.mark.parametrize(
+    "versions",
+    [
+        {"draft": {"policy": {"approval_minutes": 45}, "instructions": None}},
+        {"draft": {"policy": {}, "instructions": "Be brief."}},
+        {"draft": {"policy": {}, "instructions": None}, "in_use": "a" * 64},
+        {"draft": {"problem": "The settings file does not read."}},
+    ],
+)
+def test_the_mark_moves_with_what_the_page_shows_of_your_versions(
+    bench: Make, versions: JsonValue
+) -> None:
+    made = bench()
+    made.kept.versions = {"draft": {"policy": {}, "instructions": None}}
+    before = made.get().rev
+    made.kept.versions = versions
+    assert made.get().rev != before
+    assert made.get().rev == settings_mark(YOURS, versions)
+
+
+def test_a_change_from_a_page_whose_draft_moved_since_is_refused(
+    bench: Make,
+) -> None:
+    made = bench()
+    old = made.get().rev
+    made.kept.versions = {"draft": {"policy": {}, "instructions": "Be brief."}}
+    _refused(made.set(rev=old, notices_to_phone=False), "changed_since_shown")
+    assert made.kept.written == []
+
+
+def test_versions_that_do_not_read_are_a_failure_of_every_settings_call(
+    bench: Make,
+) -> None:
+    made = bench()
+    made.kept.versions_fail = Failure(
+        kind="unavailable", effect="none", message="made up", source="test"
+    )
+    context = dataclasses.replace(made.context, marks=MARKS)
+    assert run(settings_get(context, SettingsGetParams())) == made.kept.versions_fail
+    assert run(marks_of(context, ["settings"])) == made.kept.versions_fail
+    found = made.set(rev="any", zone="Asia/Tokyo")
+    assert found == made.kept.versions_fail
+    assert made.kept.written == []
+
+
 # Changing them.
 
 
-def test_a_change_is_a_press_then_written_and_held(bench: Make) -> None:
+def test_a_change_is_a_press_done_at_once_written_and_held(bench: Make) -> None:
+    # A press here is the request itself: no challenge is sent.
     made = bench()
-    pressed, lines = _asked(made.set(zone="Asia/Tokyo"), "press")
-    assert lines == ["Your zone changes from Europe/Lisbon to Asia/Tokyo."]
-    assert made.kept.written == []
-    settings = _answer(made.set(pressed, zone="Asia/Tokyo"))
+    settings = _answer(made.set(zone="Asia/Tokyo"))
     assert settings["zone"] == "Asia/Tokyo"
     assert made.held().zone == "Asia/Tokyo"
     assert made.kept.written == [made.held()]
@@ -241,18 +284,24 @@ def test_a_change_is_a_press_then_written_and_held(bench: Make) -> None:
 
 def test_only_the_fields_given_change(bench: Make) -> None:
     made = bench(Owner(telegram_user_id=7, zone="Europe/Lisbon"))
-    pressed, _ = _asked(made.set(notices_to_phone=False), "press")
-    made.set(pressed, notices_to_phone=False)
+    _answer(made.set(notices_to_phone=False))
     assert made.held() == Owner(
         telegram_user_id=7, zone="Europe/Lisbon", notices_to_phone=False
     )
 
 
 def test_each_change_has_its_own_line(bench: Make) -> None:
+    # The lines show in the challenge a looser default mode asks for.
     made = bench()
-    found = made.set(notices_to_phone=False, day_follows_zone=True, trace_port=7007)
-    _, lines = _asked(found, "press")
+    found = made.set(
+        default_mode="auto",
+        notices_to_phone=False,
+        day_follows_zone=True,
+        trace_port=7007,
+    )
+    _, lines = _asked(found, "strong")
     assert lines == [
+        "New chats start in auto rather than ask.",
         "Notices that need you are no longer copied to your phone.",
         "The trace viewer moves from port 6006 to port 7007.",
         "The spending day turns at your midnight.",
@@ -269,12 +318,10 @@ def test_a_looser_default_mode_asks_for_presence(bench: Make) -> None:
     assert _answer(made.set(shown, default_mode="auto"))["default_mode"] == "auto"
 
 
-def test_a_tighter_default_mode_is_a_press(bench: Make) -> None:
+def test_a_tighter_default_mode_is_done_at_once(bench: Make) -> None:
     made = bench()
     to: PermissionMode = "read_only"
-    pressed, lines = _asked(made.set(default_mode=to), "press")
-    assert lines == ["New chats start in read only rather than ask."]
-    made.set(pressed, default_mode=to)
+    assert _answer(made.set(default_mode=to))["default_mode"] == "read_only"
     assert made.held().default_mode == "read_only"
 
 
@@ -296,12 +343,8 @@ def test_a_change_from_settings_you_did_not_see_is_refused(bench: Make) -> None:
 
 def test_a_repeat_of_the_request_writes_nothing_again(bench: Make) -> None:
     made = bench()
-    pressed, _ = _asked(made.set(day_follows_zone=True), "press")
     params = SettingsSetParams(
-        day_follows_zone=True,
-        rev=made.get().rev,
-        request_id="req-once",
-        confirm=pressed,
+        day_follows_zone=True, rev=made.get().rev, request_id="req-once"
     )
     first = run(made.runner.run("settings.set", params, CLIENT))
     again = run(made.runner.run("settings.set", params, CLIENT))
@@ -314,8 +357,7 @@ def test_a_drive_that_refuses_the_file_leaves_the_settings_held(bench: Make) -> 
     made.kept.refuse = Failure(
         kind="unavailable", effect="none", message="made up", source="test"
     )
-    pressed, _ = _asked(made.set(zone="Asia/Tokyo"), "press")
-    assert isinstance(made.set(pressed, zone="Asia/Tokyo"), Failure)
+    assert isinstance(made.set(zone="Asia/Tokyo"), Failure)
     assert made.held() == YOURS
 
 
@@ -324,8 +366,7 @@ def test_a_drive_that_refuses_the_file_leaves_the_settings_held(bench: Make) -> 
 
 def test_a_new_trace_port_starts_the_viewer_again(bench: Make) -> None:
     made = bench()
-    pressed, _ = _asked(made.set(trace_port=7007), "press")
-    settings = _answer(made.set(pressed, trace_port=7007))
+    settings = _answer(made.set(trace_port=7007))
     assert settings["trace_port"] == 7007
     assert made.held().trace_port == 7007
     assert made.kept.restarts == 1
@@ -368,9 +409,8 @@ def test_a_zone_that_is_no_zone_is_refused(bench: Make) -> None:
 
 def test_a_repeat_gives_the_settings_as_they_are_now(bench: Make) -> None:
     made = bench()
-    pressed, _ = _asked(made.set(zone="Asia/Tokyo"), "press")
     params = SettingsSetParams(
-        zone="Asia/Tokyo", rev=made.get().rev, request_id="req-lost", confirm=pressed
+        zone="Asia/Tokyo", rev=made.get().rev, request_id="req-lost"
     )
     run(made.runner.run("settings.set", params, CLIENT))
     # Changed again from another client before the first one repeats.
@@ -383,9 +423,8 @@ def test_a_repeat_gives_the_settings_as_they_are_now(bench: Make) -> None:
 
 def test_a_write_whose_note_failed_is_made_again_by_its_repeat(bench: Make) -> None:
     made = bench()
-    pressed, _ = _asked(made.set(trace_port=7007), "press")
     params = SettingsSetParams(
-        trace_port=7007, rev=made.get().rev, request_id="req-cut", confirm=pressed
+        trace_port=7007, rev=made.get().rev, request_id="req-cut"
     )
     made.acts.fail_next = True
     first = run(made.runner.run("settings.set", params, CLIENT))
@@ -402,13 +441,11 @@ def test_the_viewer_is_started_and_asked_with_the_act_lock_free(bench: Make) -> 
     # Each waits on another program, so no other act or notice waits on it.
     made = bench()
     made.kept.lock = made.lock
-    pressed, _ = _asked(made.set(trace_port=7007), "press")
-    made.set(pressed, trace_port=7007)
+    _answer(made.set(trace_port=7007))
     assert made.kept.restarts == 1
     assert made.kept.locked_when_asked and not any(made.kept.locked_when_asked)
 
 
 def test_settings_change_in_safe_mode(bench: Make) -> None:
     made = bench(safe=True)
-    pressed, _ = _asked(made.set(day_follows_zone=True), "press")
-    assert _answer(made.set(pressed, day_follows_zone=True))["day_follows_zone"]
+    assert _answer(made.set(day_follows_zone=True))["day_follows_zone"]
