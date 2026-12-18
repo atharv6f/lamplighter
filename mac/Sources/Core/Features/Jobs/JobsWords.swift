@@ -49,10 +49,4 @@ public enum JobsWords {
     public static let restNotRead: AppWords = "The rest could not be read."
     /// Under a text on a job's card while its rest is read.
     public static let readingTheRest: AppWords = "Reading the rest"
-    /// On a job's card: opens the draft's page at its check and planted
-    /// answers.
-    public static let readTheCheck: AppWords = "Read the check it drafted"
-    /// On a job's card: opens the draft's page, whose review leads back to
-    /// its form.
-    public static let changeTheDetails: AppWords = "Change the details first"
 }

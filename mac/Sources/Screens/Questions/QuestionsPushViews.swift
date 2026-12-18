@@ -14,8 +14,8 @@ extension QuestionsViews {
     /// The body of a push's question, on a chat's card.
     @MainActor static let pushBody = CardBodyLine(
         line: QuestionsRoutes.chatPushBody, field: .change
-    ) { question, context in
-        let body = QuestionsPushBody(question: question, client: context.source.client)
+    ) { question, source in
+        let body = QuestionsPushBody(question: question, client: source.client)
         return CardBody(part: body, view: AnyView(QuestionsPushBodyView(push: body)))
     }
 }

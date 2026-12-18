@@ -1,13 +1,7 @@
-// A job's body on its question's card in a chat: two links to the draft's
-// own page, the job line by line, then its check and its first-look script.
-// Under a text the question carries only the start of, a line says so beside
-// "Show all of it", which reads the rest onto the card. The card itself draws
-// the box around the body.
-//
-// The canvas draws the two links under the agent's reply above the card. The
-// chat draws the reply and the card as separate items and cannot tie one to
-// the other, and both links act on the job the card proposes, so they sit at
-// the top of the card's body.
+// A job's body on its question's card in a chat: the job line by line, then
+// its check and its first-look script. Under a text the question carries only
+// the start of, a line says so beside "Show all of it", which reads the rest
+// onto the card. The card itself draws the box around the body.
 
 import Core
 import Design
@@ -19,29 +13,24 @@ extension JobsViews {
     /// The body of a question that proposes a job, on a chat's card.
     @MainActor static let cardBody = CardBodyLine(
         line: JobsRoutes.cardBodyPart, field: .job
-    ) { question, context in
-        let body = JobsCardBody(question: question, client: context.source.client)
-        let view = JobsCardBodyView(job: body, zone: context.zone) { draft in
-            let route = Route.jobForm(draft: draft)
-            guard context.opens(route) else { return nil }
-            return { context.navigation.open(route) }
-        }
-        return CardBody(part: body, view: AnyView(view))
+    ) { question, source in
+        let body = JobsCardBody(question: question, client: source.client)
+        return CardBody(
+            part: body, view: AnyView(JobsCardBodyView(job: body, loader: source.loader)))
     }
 }
 
 /// The job's body, drawn from its core part.
 struct JobsCardBodyView: View {
     let job: JobsCardBody
-    let zone: DrawingZone
-    /// What opens a draft's page, or nil where the gate would refuse it.
-    let opener: @MainActor (String) -> (() -> Void)?
+    /// The source's loader, whose owner's settings give the zone. It is read
+    /// on each drawing, since the card outlives the drawing it was made in.
+    let loader: ReadLoader
 
     var body: some View {
         JobsCardBodyDrawn(
-            lines: job.lines(zone: zone), check: job.text(.check),
-            firstLook: job.text(.firstLook), foot: foot,
-            openDraft: job.draft.flatMap { opener($0.draft) }
+            lines: job.lines(zone: loader.ownerZone), check: job.text(.check),
+            firstLook: job.text(.firstLook), foot: foot
         ) { which in
             Task { await job.showWhole(which) }
         }
@@ -71,18 +60,10 @@ struct JobsCardBodyDrawn: View {
     let check: MarkedText?
     let firstLook: MarkedText?
     let foot: JobsCardFoot
-    /// Opens the draft's page; nil leaves its two links out.
-    let openDraft: (() -> Void)?
     let showAll: (JobsCardText) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let openDraft {
-                FlowRow(spacing: 16) {
-                    TextLink(JobsWords.readTheCheck, action: openDraft)
-                    TextLink(JobsWords.changeTheDetails, action: openDraft)
-                }
-            }
             VStack(alignment: .leading, spacing: 4) {
                 JobsCardLineRows(lines: lines)
                 if lines.contains(where: \.isCutBrief) { footRow(.brief) }

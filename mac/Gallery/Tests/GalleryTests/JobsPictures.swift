@@ -1,6 +1,6 @@
 // Pictures of the jobs area's own parts, each drawn alone: a job's body on
-// the card of a question that proposes it: with its links and its check
-// cut, then whole, then cut with its rest not read. Every word is made up.
+// the card of a question that proposes it, its check cut, whole, and cut
+// with its rest not read. Every word is made up.
 
 import Core
 import Design
@@ -48,17 +48,17 @@ private func gardenDraft(check: String, cut: Bool) -> JobDraft {
         ExactBox {
             JobsCardBodyDrawn(
                 lines: jobsCardLines(cut, zone: zone), check: cut.checkText, firstLook: nil,
-                foot: .showAll, openDraft: {}, showAll: { _ in })
+                foot: .showAll, showAll: { _ in })
         }
         ExactBox {
             JobsCardBodyDrawn(
                 lines: jobsCardLines(whole, zone: zone), check: whole.checkText, firstLook: nil,
-                foot: .showAll, openDraft: nil, showAll: { _ in })
+                foot: .showAll, showAll: { _ in })
         }
         ExactBox {
             JobsCardBodyDrawn(
                 lines: jobsCardLines(cut, zone: zone), check: cut.checkText, firstLook: nil,
-                foot: .notRead, openDraft: nil, showAll: { _ in })
+                foot: .notRead, showAll: { _ in })
         }
     }
     expectPicture(of: view, width: 640, named: "JobCardBody", in: "jobs")

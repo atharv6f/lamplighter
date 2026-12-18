@@ -15,9 +15,9 @@ struct CardBodyLine {
     let line: PartLine
     /// The field it draws.
     let field: CardField
-    /// Makes the body for a question, reading through the client of the
-    /// screen's source and drawing times in the screen's zone.
-    let make: @MainActor (Question, ScreenContext) -> CardBody
+    /// Makes the body for a question, reading through the source's client
+    /// and drawing times in the zone of the owner's settings it holds.
+    let make: @MainActor (Question, Source) -> CardBody
 }
 
 /// One question's body for one field: the core's part, which says when the
@@ -35,7 +35,7 @@ struct CardBody {
 /// as long as it keeps the card: a body holds what was read whole, so bodies
 /// made again on each drawing would forget it and turn the yes off again.
 @MainActor func cardBodies(
-    for question: Question, context: ScreenContext, plugged: [PartLine],
+    for question: Question, source: Source, plugged: [PartLine],
     lines: [CardBodyLine] = ShellLines.cardBodies
 ) -> [CardField: CardBody] {
     var bodies: [CardField: CardBody] = [:]
@@ -43,7 +43,7 @@ struct CardBody {
     where plugged.contains(line.line) && question.cardFields.contains(line.field)
         && bodies[line.field] == nil
     {
-        bodies[line.field] = line.make(question, context)
+        bodies[line.field] = line.make(question, source)
     }
     return bodies
 }
