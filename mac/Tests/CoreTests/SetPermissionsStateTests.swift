@@ -274,3 +274,24 @@ private func trial(refused: MarkedText? = nil) -> ReadState<RuleTryReturns> {
     #expect(!SetPermissionsWords.modeNote.text.contains("no mode never"))
     #expect(SetPermissionsWords.modeNote.text.hasSuffix("there is no mode that never asks."))
 }
+
+@MainActor @Test func theStrongerConfirmationsNoteSaysWhetherThePhoneCanGiveIt() {
+    func note(_ proofs: [ProofKind]) -> String {
+        let facts = LinkFacts(
+            hello: MadeUp.hello(["link", "watch", "settings", "rules"], proofs: proofs))
+        return setPermissionsState(
+            SetPermissionsInputs(
+                state: .serving, settings: settings, rules: rules,
+                instructions: instructions("Be brief"), facts: facts, ruleTryOpens: true),
+            presses: SetPermissionsPresses(acts: nil, ids: CountingIds())
+        ).strongerNote.text
+    }
+    #expect(
+        note([.presence, .code])
+            == "It holds in every mode. On the phone it is a four-digit code typed for that one question."
+    )
+    #expect(
+        note([.signature])
+            == "It holds in every mode. It cannot be given on the phone, only on this Mac.")
+    #expect(note([]) == "It holds in every mode.")
+}
