@@ -186,8 +186,18 @@ private struct AuditLabelActs: View {
     private func labelButton(_ words: AppWords, _ value: String) -> some View {
         ActButton(
             words, kind: .line,
-            state: pressed == value && !label.state.isAtAnEnd ? .sending : .ready
+            state: pressed == value && isOnItsWay ? .sending : .ready
         ) { press(value) }
+    }
+
+    /// Whether the label is still on its way. Once no answer came, the press
+    /// shows no working dot: the lines under it say what happened and offer
+    /// to try again.
+    private var isOnItsWay: Bool {
+        switch label.state {
+        case .sending, .confirming, .proving: true
+        default: false
+        }
     }
 
     private func press(_ value: String) {
