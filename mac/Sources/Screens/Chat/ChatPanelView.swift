@@ -354,6 +354,7 @@ extension VerdictLook {
         case .fail: .fail
         case .unknown: .unknown
         case .idle: .idle
+        case .atWork: .work
         }
     }
 }
