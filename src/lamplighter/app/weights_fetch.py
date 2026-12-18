@@ -90,7 +90,7 @@ async def plan(parts: FetchParts, entries: Sequence[ModelEntry], name: str) -> i
     if isinstance(limit, Failure):
         return _stopped(parts, Stop("no_rule", limit.message))
     total = sum(f.size for f in files)
-    folder = _folder(parts, source)
+    folder = source.kept_in(parts.home)
     _say(
         parts,
         {
@@ -114,7 +114,7 @@ async def fetch(parts: FetchParts, entries: Sequence[ModelEntry], name: str) -> 
     if isinstance(found, Stop):
         return _stopped(parts, found)
     want, source = found
-    folder = _folder(parts, source)
+    folder = source.kept_in(parts.home)
     if folder.exists():
         return _already(parts, folder, want)
     async with parts.http() as client:
@@ -166,7 +166,7 @@ async def _fetched(
     files = await source_files(client, source)
     if isinstance(files, Stop):
         return files
-    partial = _partial(_folder(parts, source))
+    partial = _partial(source.kept_in(parts.home))
     left = sum(f.size - _have(partial / kept_name(f.path), f.size) for f in files)
     free = parts.free_bytes(_existing(partial))
     if free < left + SPARE_DISK_BYTES:
@@ -330,10 +330,6 @@ def _listed(plain: object) -> dict[str, SourceFile]:
         sha = lfs.get("oid") if isinstance(lfs, dict) else None
         found[path] = SourceFile(path, size, sha if isinstance(sha, str) else None)
     return found
-
-
-def _folder(parts: FetchParts, source: WeightsSource) -> Path:
-    return parts.home / source.folder.removeprefix("~/")
 
 
 def _partial(folder: Path) -> Path:

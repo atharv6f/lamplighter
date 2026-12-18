@@ -7,6 +7,7 @@ the arrival sweeps make a message or a stop arrive there.
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal, cast
 
 from lamplighter.ports import (
@@ -26,6 +27,7 @@ from lamplighter.ports import (
     Command,
     Compensated,
     Compensator,
+    ConfigStore,
     Conversations,
     CursorMark,
     DeliveryReceipt,
@@ -68,7 +70,10 @@ from lamplighter.ports import (
     Plan,
     ProofCheck,
     PutBack,
+    RolloutLedger,
+    RolloutRow,
     SavedAct,
+    SentRow,
     ServerQuestion,
     SessionInfo,
     SessionSearch,
@@ -289,6 +294,11 @@ class CountedOutbox:
 
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         return await self.counter.around("outbox.row", lambda: self.inner.row(out_id))
+
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        return await self.counter.around(
+            "outbox.sent_between", lambda: self.inner.sent_between(start, end)
+        )
 
 
 class CountedModel:
@@ -782,3 +792,37 @@ class CountedProofs:
         return self.counter.around_at_once(
             "proofs.signed", lambda: self.inner.signed(public_key, signature, text)
         )
+
+
+class CountedConfigs:
+    def __init__(self, inner: ConfigStore, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def put(self, record: JsonObject) -> str | Failure:
+        return await self.counter.around("config.put", lambda: self.inner.put(record))
+
+    async def get(self, config_id: str) -> JsonObject | Failure:
+        return await self.counter.around(
+            "config.get", lambda: self.inner.get(config_id)
+        )
+
+    async def ids(self) -> Sequence[str] | Failure:
+        return await self.counter.around("config.ids", self.inner.ids)
+
+    async def remove_cut_writes(self, before: datetime) -> int | Failure:
+        return await self.counter.around(
+            "config.remove_cut_writes", lambda: self.inner.remove_cut_writes(before)
+        )
+
+
+class CountedRollout:
+    def __init__(self, inner: RolloutLedger, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def append(self, row: RolloutRow) -> Failure | None:
+        return await self.counter.around(
+            "rollout.append", lambda: self.inner.append(row)
+        )
+
+    async def rows(self) -> Sequence[RolloutRow] | Failure:
+        return await self.counter.around("rollout.rows", self.inner.rows)

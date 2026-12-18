@@ -78,6 +78,7 @@ from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
+from lamplighter.app.pings_noted import pings_began
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
@@ -113,6 +114,7 @@ from lamplighter.core import (
     CopyDeps,
     CopyParts,
     DailyCaps,
+    DayCaps,
     Deps,
     Held,
     JobSessions,
@@ -136,6 +138,7 @@ from lamplighter.core import (
     Wake,
     Worker,
     WorkerParts,
+    day_caps,
     project_while_open,
     run_chat_intake,
     run_safe_intake,
@@ -278,7 +281,9 @@ class ServiceParts:
     agent again on the port in force, or is None for an instance that
     shares another's viewer. `wiring` builds each capability's own parts
     for the owner link (see `app/link/wiring.py`), or is None in a service
-    a test builds, whose link holds no such parts.
+    a test builds, whose link holds no such parts. `has_key` says the key
+    of the paid model was read at the start, which every paid model's
+    client of this process is built with.
     """
 
     models: Callable[[Config], ModelSet]
@@ -310,6 +315,7 @@ class ServiceParts:
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
+    has_key: bool = False
 
 
 @dataclass(frozen=True)
@@ -319,11 +325,16 @@ class RunningService:
     `parts` and `opened` are what the service was built from and the
     stores it opened. `settings` holds your own settings as they are now.
     `teller` tells you a notice. `safe` says whether the service runs in
-    safe mode, where nothing runs. `caps` is the day's caps and use.
+    safe mode, where nothing runs. `caps` is the day's caps and use,
+    `day_caps` holds the caps it reads, and `day_zone` gives the zone
+    whose midnight starts the day now.
     `running` marks each session a run holds now, and `questions` each
     question open now. `sender` pushes what is due to a channel. `jobs`
     is the ticker of your jobs, and `job_parts` what it runs them with.
     `readies` is each lane's line of sessions, chats then coding.
+    `model_health` is the health check of each model on this Mac, by its
+    name, of the config the service started on, and `models_down` gives
+    each of those that has not answered for three ticks, with since when.
 
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
@@ -340,6 +351,8 @@ class RunningService:
     teller: Teller
     safe: bool
     caps: DailyCaps
+    day_caps: Held[DayCaps]
+    day_zone: Callable[[], ZoneInfo]
     running: RunningSessions
     questions: OpenQuestions
     sender: Sender
@@ -350,6 +363,8 @@ class RunningService:
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
     wake_lanes: Callable[[], None]
+    model_health: Mapping[str, HealthCheck]
+    models_down: Callable[[], Mapping[str, datetime]]
     end_safe_mode: Callable[[], None]
 
 
@@ -535,13 +550,11 @@ class _Service:
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
         stores = opened.stores
-        self._caps = DailyCaps(
-            stores.log,
-            parts.clock,
-            config.service.daily_dollars,
-            config.service.daily_runs,
-            self._day_zone,
+        # The caps you set from the app are put here, and taken up at once.
+        self._day_caps = Held(
+            day_caps(config.service.daily_dollars, config.service.daily_runs)
         )
+        self._caps = DailyCaps(stores.log, parts.clock, self._day_caps, self._day_zone)
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = ReplyPlaces(stores.log, self._job_sessions)
         # The queue of each lane: chats and coding sessions run at once.
@@ -669,6 +682,9 @@ class _Service:
         owner_link = await self._owner_link_service(safe)
         if isinstance(owner_link, Failure):
             return _store_failed(owner_link)
+        pings = await self._pings_noted()
+        if pings is not None and not safe:
+            return _store_failed(pings)
         if safe:
             await self._safe_mode_told(off_since)
         else:
@@ -709,6 +725,8 @@ class _Service:
                 connection=self._opened.connection,
             ),
             service=self._running_service(safe),
+            bench_ledger=wiring.bench_ledger,
+            compare=wiring.compare,
         )
         return wired(wiring.wires, sources)
 
@@ -728,6 +746,8 @@ class _Service:
             teller=self._teller,
             safe=safe,
             caps=self._caps,
+            day_caps=self._day_caps,
+            day_zone=self._day_zone,
             running=self._running,
             questions=self._questions,
             sender=self._sender,
@@ -738,8 +758,20 @@ class _Service:
             coding=lambda: self._coding,
             connectors=self._chat_connectors,
             wake_lanes=self._woken,
+            model_health=self._models.health,
+            models_down=self._models_down,
             end_safe_mode=self._end_safe_mode,
         )
+
+    def _models_down(self) -> Mapping[str, datetime]:
+        # The watch tells each model by its label; the link names it.
+        labels = _model_labels(self._models)
+        down = {each.name: each.down_since for each in self._health.states()}
+        return {
+            name: since
+            for name, label in labels.items()
+            if (since := down.get(label)) is not None
+        }
 
     async def _owner_link_service(self, safe: bool) -> LinkService | Failure:
         # The feed starts at the newest place before any client can connect,
@@ -848,7 +880,8 @@ class _Service:
 
     async def _link_status(self, safe: bool) -> Status | Failure:
         reading = not self._open_runs_noted
-        return await link_status(self._status_parts(), safe, reading)
+        keep_here = self._settings.get().keep_here
+        return await link_status(self._status_parts(), safe, reading, keep_here)
 
     def _link_parts(self, safe: bool) -> LinkParts:
         stores = self._opened.stores
@@ -971,6 +1004,22 @@ class _Service:
         if channel == "terminal" and self._link is not None:
             return self._link.channel_of(session_id)
         return None
+
+    async def _pings_noted(self) -> Failure | None:
+        # Before the first tick, which pings and writes the heartbeat file
+        # again, so the file still says when the process before was last
+        # alive. Safe mode pings too, so it saves the record if the store
+        # lets it, and goes on if not.
+        if self._heartbeat is None:
+            return None
+        at = utc_text(self._parts.clock.now())
+        change = pings_began(at, last_alive(self._folder))
+        async with self._act_lock:
+            saved = await self._opened.acts.save(None, change)
+        if not isinstance(saved, Failure):
+            return None
+        _log.error("The start of the heartbeat pings was not saved: %s", saved.message)
+        return saved
 
     async def _start_told(self, off_since: datetime | None) -> Failure | None:
         # What a start out of safe mode tells: a long time off, and that
@@ -1328,6 +1377,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             default_mode=self._default_mode,
+            keep_here=self._keep_here,
             undoer=tooling.undoer,
             screen=models.screen,
             compensator=tooling.connectors.compensator,
@@ -1448,6 +1498,11 @@ class _Service:
         # start; a change made while it runs is taken up through the link's
         # settings, not a hand edit of the file.
         return self._settings.get().default_mode
+
+    def _keep_here(self) -> bool:
+        # Read at each pass of a run, and at each pick while a run holds a
+        # call, so switching it through the link is taken up at once.
+        return self._settings.get().keep_here
 
     def _copies_to_phone(self) -> bool:
         # A notice is copied only where it can be pushed, and only while
@@ -1641,10 +1696,18 @@ def _watched(phoenix: HealthCheck | None, first: ModelSet) -> dict[str, HealthCh
         checks["Phoenix"] = phoenix
     if first.screen_health is not None:
         checks["Screen"] = first.screen_health
-    models = sorted(first.health.items())
-    for name, check in models:
-        checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
+    labels = _model_labels(first)
+    for name, check in sorted(first.health.items()):
+        checks[labels[name]] = check
     return checks
+
+
+def _model_labels(models: ModelSet) -> dict[str, str]:
+    # The name you are told of each model on this Mac.
+    names = sorted(models.health)
+    if len(names) == 1:
+        return {names[0]: "Local model"}
+    return {name: f"Local model {name}" for name in names}
 
 
 def _default_branches(coding: CodingBuild | NoCoding) -> Mapping[str, str]:

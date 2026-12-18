@@ -59,6 +59,7 @@ from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryRepoRemote,
+    InMemoryRolloutLedger,
     InMemoryTestRunner,
     InMemoryTraceSink,
     InMemoryWorkspace,
@@ -89,6 +90,7 @@ from lamplighter.app.link.own_parts import LinkWiring, WireSources
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
+from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
@@ -161,6 +163,7 @@ from tests.port_counter import (
     CountedActs,
     CountedBlobs,
     CountedCheck,
+    CountedConfigs,
     CountedConversations,
     CountedCursor,
     CountedExecutor,
@@ -171,6 +174,7 @@ from tests.port_counter import (
     CountedModel,
     CountedOperations,
     CountedOutbox,
+    CountedRollout,
     CountedSink,
     CountedTestRunner,
     CountedTools,
@@ -184,6 +188,7 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
+from tests.service_table.owed_skill import SkillOwed, skill_owed
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     CheckFile,
@@ -195,6 +200,7 @@ from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
+from tests.service_table.scripted_rules import RulePutter, put_rule
 from tests.service_table.scripted_terminal import (
     Frame,
     TerminalYou,
@@ -262,9 +268,10 @@ class ServiceWorld:
     for long work there, and `changer` you tightening your chat's mode
     there, when the scenario has you do so, `placer` you naming your chat
     and moving it there while it asks you, `deleter` you deleting your
-    chat there, and `resumer` you taking a message back and leaving safe
-    mode there. `held_press` is your answer to a question, held until you
-    have tightened the mode, or named and moved the chat. `folder` is the
+    chat there, `resumer` you taking a message back and leaving safe
+    mode there, and `putter` you adding a rule there. `held_press` is your
+    answer to a question, held until you have tightened the mode, or named
+    and moved the chat. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
     `check` answers the scenario's check or wake test, when it has one, and
     `wake_wrong` holds each time the test ran again for a message after its
@@ -279,6 +286,9 @@ class ServiceWorld:
     `racing` says a late take back is being sent from inside one, and
     `resumed_before` says the process started after your resume. `said_in_delete`
     says your message from the phone in the delete's moment was sent.
+    `configs` and `rollout` are the stored configs and the rollout's rows,
+    which outlive every process as the disk would, and `owed` your draft
+    and what the rollout's rows left owed, when the scenario puts a rule.
     """
 
     root: Path
@@ -301,6 +311,8 @@ class ServiceWorld:
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
+    putter: RulePutter | None = None
+    owed: SkillOwed | None = None
     placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
     resumer: Resumer | None = None
@@ -311,6 +323,10 @@ class ServiceWorld:
     fetched: list[str] = field(default_factory=list[str])
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
+    configs: InMemoryConfigStore = field(
+        default_factory=lambda: InMemoryConfigStore(refused_config)
+    )
+    rollout: InMemoryRolloutLedger = field(default_factory=InMemoryRolloutLedger)
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -421,6 +437,7 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    put = world.putter is None or world.putter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
     deleted = deleter is None or deleter.deleted is not None
@@ -441,6 +458,7 @@ def is_done(world: ServiceWorld) -> bool:
         and placed
         and deleted
         and resumed
+        and put
         and nothing_left(saved)
     )
 
@@ -470,6 +488,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     _with_apps(world, scenario)
+    _with_versions(world, scenario)
     if scenario.at_terminal:
         world.terminal = TerminalYou(
             lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
@@ -498,6 +517,21 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
     if scenario.resumes:
         late = scenario.takes_back_at is not None
         world.resumer = Resumer(kept=len(scenario.said), late=late)
+    if scenario.puts_rule:
+        world.putter = RulePutter()
+
+
+def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # The settings' config is the one in use, but where you put a rule: your
+    # draft is a settings file of its own then, and its config is in use.
+    if not scenario.puts_rule:
+        world.rollout = in_use(world.config)
+        return
+    owed = skill_owed(world.root, world.config.context.own_dir)
+    # The rows and configs are kept in memory, where the service keeps them
+    # in the store's loop folder, beside the mark of the folder's writes.
+    (world.store / "loop").mkdir(mode=0o700)
+    world.owed, world.configs, world.rollout = owed, owed.configs, owed.rollout
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -711,6 +745,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.putter is not None:
+        added += ("rules",)
     if world.placer is not None:
         added += ("reply_place", "manage_sessions")
     if world.deleter is not None:
@@ -1090,10 +1126,8 @@ def _parts(
             close=folder.close,
         )
 
-    # The settings' config is the one in use, and no scenario stores
-    # another, so every run takes the same models and tools.
-    rollout = in_use(config)
-    configs = InMemoryConfigStore(refused_config)
+    rollout = CountedRollout(world.rollout, counter)
+    configs = CountedConfigs(world.configs, counter)
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
@@ -1130,15 +1164,20 @@ def _parts(
 
 def _wiring(world: ServiceWorld) -> LinkWiring | None:
     # The real wires of the capabilities an app of the scenario uses
-    # beyond the base's, on the process's own stores.
+    # beyond the base's, on the process's own stores. Your draft and the
+    # version in use have parts of their own, which only a scenario that
+    # puts a rule wires, on its own settings file.
+    owed = world.owed
     wires = (
+        *(() if owed is None else (wire_version,)),
         *(() if world.placer is None else (wire_reply_place,)),
         *(() if world.deleter is None else (_meeting_delete(world),)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
     )
     if not wires:
         return None
-    return LinkWiring(world.store / "made-up-settings.toml", wires)
+    settings = world.store / "made-up-settings.toml" if owed is None else owed.settings
+    return LinkWiring(settings, wires)
 
 
 # How long, on the clock, a message from the phone sent in a delete's
@@ -1275,6 +1314,10 @@ def _users(
     resuming: tuple[_Use, ...] = (
         () if resumer is None else (partial(resume, owner_link, clock, resumer),)
     )
+    putter = world.putter
+    putting: tuple[_Use, ...] = (
+        () if putter is None else (partial(put_rule, owner_link, putter),)
+    )
     return (
         *at_terminal,
         *apps,
@@ -1283,6 +1326,7 @@ def _users(
         *placing,
         *deleting,
         *resuming,
+        *putting,
     )
 
 
