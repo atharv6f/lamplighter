@@ -115,14 +115,16 @@ private struct MemoryHeldCardView: View {
                     }
                     .buttonStyle(.canvas(.line, height: .small))
                     Spacer(minLength: 0)
-                    MemoryActButton(
-                        MemoryWords.keep, height: .small, maySend: maySend,
-                        state: control?.state ?? .ready
-                    ) { Task { await page.decide(card, keep: true) } }
+                    // Discard first: the fact came after outside text, which
+                    // may have been written to mislead.
                     MemoryActButton(
                         MemoryWords.discard, height: .small, maySend: maySend,
                         state: control?.state ?? .ready
                     ) { Task { await page.decide(card, keep: false) } }
+                    MemoryActButton(
+                        MemoryWords.keep, height: .small, maySend: maySend,
+                        state: control?.state ?? .ready
+                    ) { Task { await page.decide(card, keep: true) } }
                 }
                 if let control,
                     let after = actAfter(

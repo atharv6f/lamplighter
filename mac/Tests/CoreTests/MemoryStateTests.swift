@@ -39,7 +39,7 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
     #expect(page.held.first?.shown == Rev(rawValue: "rev-held"))
     #expect(
         page.held.first?.line
-            == "You did not say this. It came after outside text Lamplighter read on Tuesday. It is not used until you decide."
+            == "You did not say this. It came after outside text Lamplighter read on Tuesday. Keep it only if you know it is true. It is not used until you decide."
     )
     #expect(rows(page.list).map(\.id) == [MemoryId(rawValue: "m-flights")])
 }
