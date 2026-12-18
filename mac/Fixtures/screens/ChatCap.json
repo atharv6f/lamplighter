@@ -19,7 +19,8 @@
       "folders",
       "jobs",
       "models",
-      "settings"
+      "settings",
+      "usage"
     ],
     "limits": {
       "frame_bytes": 1048576,
