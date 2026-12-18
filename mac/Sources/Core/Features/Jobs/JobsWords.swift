@@ -24,6 +24,8 @@ public enum JobsWords {
     public static let fromOutside: AppWords = "From outside"
     /// The link that runs a job once now.
     public static let runNow: AppWords = "Run now"
+    /// The button that stops a job's run at work.
+    public static let stop: AppWords = "Stop"
     /// After a job's name, what its switch does, for VoiceOver.
     public static let runsOnSchedule: AppWords = " runs on its schedule"
     /// The button that opens a job's settings.

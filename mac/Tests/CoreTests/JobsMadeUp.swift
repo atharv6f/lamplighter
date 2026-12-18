@@ -156,6 +156,24 @@ enum JobsMadeUp {
         return decoded(Item.self, from: encode(object))
     }
 
+    /// One call of a run, with its label, what it touched and its size.
+    static func step(
+        _ id: String, run: String, label: String, tool: String = "made_up_tool",
+        target: String? = nil, size: Int? = nil, state: String = "done"
+    ) -> Item {
+        let object: Json = .object([
+            "kind": .string("step"), "id": .string(id), "run": .string(run),
+            "at": .string("2026-12-09T14:15:30Z"), "ended_at": .null, "step": .int(1),
+            "tool": .string(tool), "label": .string(label),
+            "target": target.map(jobsMarked) ?? .null, "size": size.map(Json.int) ?? .null,
+            "action_class": .string("read"), "outward": .bool(false), "decision": .string("allow"),
+            "rule": .string("made-up-rule"), "rule_reason": jobsMarked("Made up."),
+            "state": .string(state), "read_outside": .bool(false), "flagged": .bool(false),
+            "helper": .null,
+        ])
+        return decoded(Item.self, from: encode(object))
+    }
+
     /// The first page of a list of occurrences, with the runs given.
     static func page(_ occurrences: [Occurrence], runs: [Run] = []) -> JobRunsReturns {
         JobRunsReturns(

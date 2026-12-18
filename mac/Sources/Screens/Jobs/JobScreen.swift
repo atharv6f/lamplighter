@@ -1,6 +1,6 @@
 // One job: its name with the switch that turns it on or off and Edit, what it
-// does, when and in which mode, "Run now", what its last run tried when that
-// run failed, and its runs. Turning it back on
+// does, when and in which mode, "Run now", its run while one works, what its
+// last run tried when that run failed, and its runs. Turning it back on
 // takes the service's stronger confirmation, whose card is drawn under the
 // head; a job that changes while that card is up takes the prompt back.
 
@@ -71,6 +71,18 @@ struct JobScreen: View {
         return jobLastFailed(list.pages.flatMap(\.occurrences))
     }
 
+    /// The job and its run at work, when the service's status names one and
+    /// offers its chat's timeline.
+    private func liveRun() -> (job: Job, working: Working)? {
+        let store = context.source.store
+        guard store.facts?.offers(Calls.sessionTimeline.row.capability) == true,
+            let working = store.status?.working.first(where: { $0.job?.job == job }),
+            case .loaded(let answer) = context.source.loader.state(
+                Calls.jobGet, JobGetParams(job: job))
+        else { return nil }
+        return (answer.job, working)
+    }
+
     private func page(_ facts: JobFacts, runs: JobRunsList, failed: Occurrence?) -> some View {
         PlacePage(
             title: { RecordTextView(facts.name, role: .pageTitle) },
@@ -89,6 +101,10 @@ struct JobScreen: View {
                 }
             }
             JobAfterView(controls: controls, zone: context.zone)
+            if let live = liveRun() {
+                JobLiveView(context: context, job: live.job, working: live.working)
+                    .id(live.working.session)
+            }
             if let failed, let session = failed.session {
                 JobFailedView(context: context, job: job, occurrence: failed, session: session)
                     .id(failed.key)

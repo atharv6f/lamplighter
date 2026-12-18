@@ -12,6 +12,8 @@ extension TextRole {
     static let jobsTryWho = TextRole(.ui(.size14Half, .medium, line: .line22), Palette.ink)
     /// What a try's check found: 14/22 ink2.
     static let jobsTryText = TextRole(.ui(.size14, line: .line22), Palette.ink2)
+    /// What a live run does after its calls, its check: 14/22 ink3.
+    static let jobsStepNext = TextRole(.ui(.size14, line: .line22), Palette.ink3)
     /// The reply of a run that failed: 14.5/23 ink.
     static let jobsReply = TextRole(.ui(.size14Half, line: .line23), Palette.ink)
 }

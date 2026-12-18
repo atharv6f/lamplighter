@@ -1,5 +1,6 @@
-// The body of a question that asks to set up a job: the job line by line,
-// then its check and its first-look script. Once saved, the job runs these on
+// The body of a question that asks to set up a job, and the texts of a job
+// the form's review shows: the job line by line, then its check and its
+// first-look script. Once saved, the job runs these on
 // its own with standing power, so the yes waits until each of the three texts
 // is on the card whole. A text the question carries only the start of is read
 // to its end with `record.blob`. One that cannot be read keeps the yes off,
@@ -34,9 +35,19 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     @ObservationIgnored private let client: LinkClient
 
     /// The body for a question, which reads through the client.
-    public init(question: Question, client: LinkClient) {
-        draft = question.proposesJob
-        shown = question.shown
+    public convenience init(question: Question, client: LinkClient) {
+        self.init(draft: question.proposesJob, shown: question.shown, client: client)
+    }
+
+    /// The texts of a draft the form's review shows, which read through the
+    /// client. The draft's own hash marks what was shown.
+    convenience init(draft: JobDraft, client: LinkClient) {
+        self.init(draft: draft, shown: draft.draftHash, client: client)
+    }
+
+    private init(draft: JobDraft?, shown: Hash, client: LinkClient) {
+        self.draft = draft
+        self.shown = shown
         self.client = client
     }
 
@@ -84,8 +95,8 @@ public enum JobsCardText: Sendable, Hashable, CaseIterable {
     }
 }
 
-/// One of the draft's texts as the question carries it.
-private func jobsCardText(_ which: JobsCardText, of draft: JobDraft) -> MarkedText? {
+/// One of the draft's texts as it came.
+func jobsCardText(_ which: JobsCardText, of draft: JobDraft) -> MarkedText? {
     switch which {
     case .brief: draft.job.brief
     case .check: draft.checkText
