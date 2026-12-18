@@ -354,9 +354,29 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         session: sessionJSON(), items: [messageJSON("m1", "Read a made-up file"), question],
         runs: [runJSON(fields: endedDone)])
     let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
-    #expect(asked.map(\.title) == [.question(madeUpTitle("made_up_tool asks for your yes."))])
+    #expect(
+        asked.map(\.title) == [.question(.harness(madeUpTitle("made_up_tool asks for your yes.")))])
 }
 
 private func madeUpTitle(_ text: String) -> MarkedText {
     MarkedText(text: text, source: .harness, unseen: [], cut: false)
+}
+
+@MainActor @Test func anEndedQuestionsLineAsksInTheAppsWordsWithItsTarget() throws {
+    let question = #"""
+        {"kind": "question", "id": "q1", "session": "s1", "run": "r1", "step": "t1",
+         "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
+         "accepts": [], "summary": \#(madeUpWords("write_file asks for your yes.")),
+         "tool": "write_file", "label": "wrote_file",
+         "target": \#(madeUpWords("made-up-note.txt", source: "model")),
+         "action_class": "reversible_write", "arguments": [], "can_undo": true,
+         "outward": false, "rule": "made-up", "rule_reason": \#(madeUpWords("made-up rule")),
+         "shown": "made-up", "asked_on": "mac", "ending": "yes"}
+        """#
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Write a made-up note"), question],
+        runs: [runJSON(fields: endedDone)])
+    let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
+    let target = MarkedText(text: "made-up-note.txt", source: .model, unseen: [], cut: false)
+    #expect(asked.map(\.title) == [.question(.asks("Save this file?", target: target))])
 }

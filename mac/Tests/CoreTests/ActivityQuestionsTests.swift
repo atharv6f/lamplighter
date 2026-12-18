@@ -74,9 +74,13 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
         ], store: store)
     let rows = shown.thisWeek + shown.earlier
     #expect(
-        rows.map(\.title.text) == [
-            "made-up a?", "made-up b?", "made-up c?", "made-up d?", "made-up e?",
-        ])
+        rows.map(\.title)
+            == [
+                "made-up a?", "made-up b?", "made-up c?", "made-up d?", "made-up e?",
+            ].map {
+                QuestionHeading.harness(
+                    MarkedText(text: $0, source: .harness, unseen: [], cut: false))
+            })
     #expect(
         rows.map(\.name) == [
             .record(RecordText("morning-notes")), .record(RecordText("Tax papers")),
@@ -110,5 +114,7 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
         .replacingOccurrences(
             of: #""arguments": []"#,
             with: #""arguments": [{"name": "path", "value": \#(ActivityMadeUp.harnessText)}]"#)
-    #expect(state([[withArgument]]).thisWeek.map(\.title.text) == ["made-up a?"])
+    #expect(
+        state([[withArgument]]).thisWeek.map(\.title)
+            == [.harness(MarkedText(text: "made-up a?", source: .harness, unseen: [], cut: false))])
 }
