@@ -13,7 +13,6 @@ import Words
 struct WorkingView: View {
     let working: WorkingNow
     let context: ScreenContext
-    @Environment(\.ground) private var ground
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -43,8 +42,8 @@ private struct LiveTextView: View {
     }
 }
 
-/// The turning star, the emoji line and the time worked, drawn again each
-/// tenth of a second.
+/// The turning star, the emoji line and the time worked, drawn again eight
+/// times a second.
 private struct WorkingLineView: View {
     let working: WorkingNow
     let now: @MainActor () -> Date
@@ -52,7 +51,7 @@ private struct WorkingLineView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.periodic(from: .distantPast, by: 0.1)) { _ in
+        TimelineView(.periodic(from: .distantPast, by: 0.125)) { _ in
             let elapsed = now().timeIntervalSince(working.since.date)
             let seconds = Int(elapsed.rounded(.down))
             HStack(spacing: 8) {
@@ -71,8 +70,8 @@ private struct WorkingLineView: View {
         }
     }
 
-    /// The star's shape now: it grows and shrinks through six shapes, about
-    /// eight a second, and stands still where motion is reduced.
+    /// The star's shape now: it grows and shrinks through six shapes, eight
+    /// a second, and stands still where motion is reduced.
     private func star(_ elapsed: TimeInterval) -> String {
         guard !reduceMotion else { return "✻" }
         let shapes = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"]
