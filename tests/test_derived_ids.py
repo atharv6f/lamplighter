@@ -14,6 +14,7 @@ from lamplighter.ports import (
     event_id_for,
     inbound_event_id,
     job_notice_out_id,
+    not_run_out_id,
     not_taken_out_id,
     notice_out_id,
     out_id_for,
@@ -210,6 +211,19 @@ def test_a_turned_away_notice_is_named_from_its_session_and_message() -> None:
         "9af64c944e8df5228c0ac4d78ec262eaafc996449aedc6b652c15b3ad3f930af"
     )
     assert turned_away_out_id("sess_a", "telegram", "m:1:3") != (
+        turned_away_out_id("sess_a", "telegram", "m:1:2")
+    )
+
+
+def test_a_not_run_notice_is_named_from_its_session_and_message() -> None:
+    assert not_run_out_id("sess_a", "telegram", "m:1:2") == (
+        "2ee4da44016fea3ff65c2149324b94002ee648cc738e65fdb2788f2c3e85e2f5"
+    )
+    assert not_run_out_id("sess_a", "telegram", "m:1:3") != (
+        not_run_out_id("sess_a", "telegram", "m:1:2")
+    )
+    # Its own kind, so it never takes the place of a turned-away notice.
+    assert not_run_out_id("sess_a", "telegram", "m:1:2") != (
         turned_away_out_id("sess_a", "telegram", "m:1:2")
     )
 
