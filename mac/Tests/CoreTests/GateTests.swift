@@ -33,6 +33,22 @@ private let everyRoute = Set(RouteName.allCases)
             == .opens(parts: [foldersPart, quietPart]))
 }
 
+@Test func aPanelOfAChatGetsTheChatsPartsAndItsOwn() {
+    let chatLine = RouteLine(route: .chat, screens: ["Chat"], needs: ["watch"])
+    let detailsLine = RouteLine(route: .runDetails, screens: ["ChatDetails"], needs: ["watch"])
+    let chipPart = PartLine(into: .chat, kind: .chatComposer, screens: [], needs: "modes")
+    let detailsPart = PartLine(into: .runDetails, kind: .chatPanel, screens: [], needs: "modes")
+    let chatLines = RouteLines(
+        routes: [chatLine, detailsLine], parts: [chipPart, detailsPart])
+    let offered: Set<String> = ["link", "watch", "modes"]
+    #expect(
+        gate(.runDetails, lines: chatLines, offered: offered, built: everyRoute)
+            == .opens(parts: [chipPart, detailsPart]))
+    #expect(
+        gate(.chat, lines: chatLines, offered: offered, built: everyRoute)
+            == .opens(parts: [chipPart]))
+}
+
 @Test func aRouteWithNoViewOrNoLineNeedsANewerLamplighter() {
     let offered: Set<String> = ["link", "watch", "jobs"]
     #expect(gate(.jobs, lines: lines, offered: offered, built: [.home]) == .needsNewer)

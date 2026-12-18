@@ -31,6 +31,7 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     ROUTE_DECIDED,
     RUN_SEEN,
+    SESSION_DELETED,
     SESSION_MOVED,
     SESSION_NAMED,
     SESSION_STARTED,
@@ -39,6 +40,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.link import (
     project_message,
     project_notice,
+    project_owner,
     project_question,
     project_run,
     project_session,
@@ -85,6 +87,7 @@ OWN_CASES: Mapping[str, Case] = {
     APPROVAL_EXPIRED: project_question.approval_expired,
     APPROVAL_SUPERSEDED: project_question.approval_superseded,
     NOTICE_SAVED: project_notice.notice_saved,
+    SESSION_DELETED: project_owner.session_deleted,
 }
 
 # The types of a run's events that its totals are summed from, as the
@@ -104,6 +107,9 @@ SUMMED_TYPES = frozenset(
 # The case of each type a side log holds.
 SIDE_CASES: Mapping[str, Case] = {
     MODE_CHANGED: project_session.mode_changed,
+    SESSION_NAMED: project_owner.session_named,
+    SESSION_MOVED: project_owner.session_moved,
+    MESSAGE_TAKEN_BACK: project_owner.message_taken_back,
 }
 
 
@@ -152,13 +158,15 @@ def _with_run_event(state: SessionFold, event: Event) -> SessionFold:
 
 
 def _with_newest_time(state: SessionFold, event: Event) -> SessionFold:
-    # A session's newest time moves with each event of its own stream, and
-    # is sent with the session's next change. The owner's own acts in the
-    # side log, such as marking a run seen, do not move it, so a list sorted
-    # by it does not reorder when the owner looks. A writer stamps its time
-    # before its transaction, so an event later in `pos` may carry an
-    # earlier time: the later of the two is kept.
+    # A session's newest time and place move with each event of its own
+    # stream, and are sent with the session's next change. The owner's own
+    # acts in the side log, such as marking a run seen, do not move them,
+    # so a list sorted by the time does not reorder when the owner looks,
+    # and a rename does not stop a delete the owner asked for. A writer
+    # stamps its time before its transaction, so an event later in `pos`
+    # may carry an earlier time: the later of the two is kept.
     if state.session is None:
         return state
     newest = max(state.session.last_at, event.at)
-    return replace(state, session=replace(state.session, last_at=newest))
+    moved_on = replace(state.session, last_at=newest, newest_pos=event.pos)
+    return replace(state, session=moved_on)

@@ -9,10 +9,15 @@ from collections.abc import Mapping
 from lamplighter.app.link import (
     attention,
     delivery,
+    folders,
     link,
+    manage_sessions,
     modes,
     notices,
     operations,
+    reply_place,
+    safe_mode_messages,
+    search,
     settings,
 )
 from lamplighter.app.link.act_runner import ActRow
@@ -22,27 +27,37 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
+    **folders.READS,
     **link.READS,
     **notices.READS,
     **operations.READS,
+    **search.READS,
     **settings.READS,
 }
 
 ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
+    **folders.ACTS,
+    **manage_sessions.ACTS,
     **modes.ACTS,
     **operations.ACTS,
+    **reply_place.ACTS,
+    **safe_mode_messages.ACTS,
     **settings.ACTS,
 }
 
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
+    **folders.MARKS,
     **operations.MARKS,
     **settings.MARKS,
 }
 
 # The source of each kind of attention entry built so far.
-ATTENTION: tuple[AttentionSource, ...] = (attention.open_questions,)
+ATTENTION: tuple[AttentionSource, ...] = (
+    attention.open_questions,
+    safe_mode_messages.kept_messages,
+)
 
 # The link service answers `link.hello` itself, and each connection opens
 # and closes its own watch, so these count as handled.

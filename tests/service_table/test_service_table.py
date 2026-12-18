@@ -17,9 +17,11 @@ each process after such a kill is killed again at each of its writes.
 import asyncio
 import sqlite3
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 import pytest
 
+from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
 from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
 from lamplighter.core.policy import MODE_READ_ONLY
@@ -35,20 +37,24 @@ from lamplighter.ports import (
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
-from tests.invariants import Saved, of, problems
+from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
 from tests.service_table.scenarios import (
     CODING,
+    DELETED,
     JOB_ON_TIME,
     LONG_RUN,
+    MOVED,
     NEW_SESSION,
     NOTES,
     NOTICE_IN_SAFE_MODE,
     NOTICE_SHOWN,
     NOTICE_TOLD,
     PRIVATE_JOB_REFUSED,
+    RACED,
     REPAIR_CAPPED,
     REPAIRED,
+    RESUMED,
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
@@ -60,6 +66,7 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
+from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
 from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
@@ -70,6 +77,7 @@ from tests.service_table.world import (
     remove,
     undo_line,
 )
+from tests.store_reading import read_exported
 
 NAMES = [scenario.name for scenario in SCENARIOS]
 
@@ -78,16 +86,72 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     """Give each rule the world breaks, and say if work was left undone."""
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
-    checked = problems(saved, world.seen(), world.expected())
+    checked = _checked(world, saved)
     spun = [] if world.spun is None else [world.spun]
     apps = [line for app in world.apps for line in app.wrong]
     if world.asker is not None:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
+    if world.placer is not None:
+        apps += world.placer.wrong + placed_wrong(world.placer, saved)
+    if world.deleter is not None:
+        apps += world.deleter.wrong
+    if world.resumer is not None:
+        apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
+    """How your chat's side log differs from the name and moves you made.
+
+    Each act is saved once, whatever kills fell between its save and its
+    answer, since a repeat with its request id finds the first.
+    """
+    if you.chat is None:
+        return ["the chat you name and move was never seen"]
+    events = saved.events.get(side_log_id(you.chat), [])
+    names = [e.payload.get("name") for e in events if e.type == "session_named"]
+    places = tuple(e.payload.get("to") for e in events if e.type == "session_moved")
+    wrong: list[str] = []
+    if names != [NAME]:
+        wrong.append(f"the chat's side log names it {names}, not once {NAME!r}")
+    if places != PLACES:
+        wrong.append(f"the chat's side log moves it to {places}, not {PLACES}")
+    return wrong
+
+
+def taken_back_ran(taken: str | None, saved: Saved) -> list[str]:
+    """The message you took back, if it was taken into a session or ran.
+
+    It must be saved as taken back, in its session's side log, and never
+    as what you said.
+    """
+    if taken is None:
+        return []
+    every = saved.every_event()
+    said = {e.event_id for e in of(every, "user_message")}
+    marked = {str(e.payload["message"]) for e in of(every, "message_taken_back")}
+    wrong = [f"{taken} was taken back but ran"] if taken in said else []
+    if taken not in marked:
+        wrong.append(f"{taken} was taken back but its session does not say so")
+    return wrong
+
+
+def _checked(world: ServiceWorld, saved: Saved) -> list[str]:
+    # A deleted chat is held to the rules about messages and replies by
+    # its export, read back as if kept. Only the rule that nothing of it
+    # is left reads the store as it is.
+    kept = world.kept()
+    if kept is saved:
+        return problems(saved, world.seen(), world.expected())
+    others = problems(kept, world.seen(), world.expected())
+    return [
+        *(line for line in others if not line.startswith("deleted_gone: ")),
+        *(f"deleted_gone: {line}" for line in deleted_gone(saved)),
+    ]
 
 
 def yes_ran_a_change(saved: Saved) -> list[str]:
@@ -262,6 +326,59 @@ def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
     assert set(session_of) == {native_id(first), native_id(then)}
     assert session_of[native_id(then)] == session_id_for("telegram", native_id(new))
     assert session_of[native_id(first)] != session_of[native_id(then)]
+
+
+def test_a_deleted_chat_leaves_its_export_and_the_next_message_starts_a_new_one() -> (
+    None
+):
+    world = calm(DELETED)
+    deleter = world.deleter
+    assert deleter is not None and deleter.deleted is not None
+    folder = Path(deleter.deleted.path)
+    assert (folder / "manifest.json").is_file()
+    saved = world.saved()
+    assert deleter.chat not in saved.events
+    [(text, routed)] = [
+        (row.inbound.text, row.routed) for row in saved.inbox if row.routed
+    ]
+    assert text == "Hi again." and routed[0] != deleter.chat
+    # The message from the phone in the delete's moment refused that
+    # delete, and the next one took it into the export.
+    assert world.said_in_delete and deleter.tries >= 1
+    exported = [row.inbound.text for row in read_exported(folder).inbox]
+    assert exported == ["Hi.", "One more thing."]
+    [deleted] = of(saved.events[service_session_id()], "session_deleted")
+    assert deleted.payload["exported_to"] == str(folder)
+
+
+def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> None:
+    world = calm(MOVED)
+    placer = world.placer
+    assert placer is not None and placer.done
+    assert placed_wrong(placer, world.saved()) == []
+    # The question is shown on the phone once: the moves came before the
+    # sender's round had pushed it, so the round showed it, not a repeat.
+    asked = [out for out in world.shown if out.kind == "approval_request"]
+    assert [out.maybe_duplicate for out in asked] == [False]
+
+
+def test_a_take_back_after_the_lane_picks_wins_and_one_after_it_reads_loses() -> None:
+    picked, reading = (calm(scenario).resumer for scenario in RACED)
+    assert picked is not None and picked.taken is not None
+    assert reading is not None and reading.lost and reading.taken is None
+
+
+def test_a_message_taken_back_in_safe_mode_never_runs_and_the_other_does() -> None:
+    world = calm(RESUMED)
+    resumer = world.resumer
+    assert resumer is not None and resumer.done and resumer.taken is not None
+    every = world.saved().every_event()
+    [taken] = of(every, "message_taken_back")
+    assert taken.payload["message"] == resumer.taken
+    [said] = of(every, "user_message")
+    assert said.payload["text"] == "Run this."
+    # The resume ends safe mode by ending the service, for launchd to start.
+    assert world.exits == [EXIT_LEFT_SAFE_MODE, 0]
 
 
 def test_the_long_run_is_stopped_and_the_next_carries_on_past_a_polite_stop() -> None:
@@ -518,6 +635,7 @@ NOT_YET: dict[str, str] = {
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
+    "log.append:outward_held": "no scenario keeps all work on this Mac",
     "blobs.renew": "no scenario copies a folder",
     "log.append:memory_candidate": "no scenario's model calls a memory tool",
     "memory.put": "no scenario's model calls a memory tool",
