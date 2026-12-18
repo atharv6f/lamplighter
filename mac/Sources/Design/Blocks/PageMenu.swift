@@ -38,7 +38,7 @@ public struct PageMenu<Entries: View>: View {
     /// The card, raised above the page by the menu's shadow. It takes the
     /// keyboard when it opens, so Escape and the arrow keys reach it.
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: width == .regular ? Radius.r14 : Radius.r16)
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
         return VStack(alignment: .leading, spacing: 2) { entries }
             .padding(8)
             .frame(width: width == .regular ? 264 : 400, alignment: .leading)
@@ -192,7 +192,7 @@ public struct MenuEntry: View {
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(mark == .chosen ? .isSelected : [])

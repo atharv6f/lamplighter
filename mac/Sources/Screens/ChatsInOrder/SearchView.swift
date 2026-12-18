@@ -100,8 +100,8 @@ private struct SearchField: View {
         .padding(.vertical, 10)
         .padding(.horizontal, 18)
         .frame(minHeight: 52)
-        .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.bg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.r16).strokeBorder(Palette.line))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
         .dropShadow(.card)
         .onAppear { focused = true }
     }

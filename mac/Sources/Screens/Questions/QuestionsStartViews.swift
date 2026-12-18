@@ -395,9 +395,9 @@ private struct QuestionsReviewForm: View {
         .padding(.horizontal, 24)
         .padding(.bottom, 20)
         .background(
-            RoundedRectangle(cornerRadius: Radius.r18).fill(Palette.bg).dropShadow(.card)
+            RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg).dropShadow(.card)
         )
-        .overlay(RoundedRectangle(cornerRadius: Radius.r18).strokeBorder(Palette.line))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
     }
 
     private var repoPick: some View {
@@ -579,7 +579,7 @@ private struct QuestionsMenuRow<Label: View>: View {
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(isChosen ? .isSelected : [])

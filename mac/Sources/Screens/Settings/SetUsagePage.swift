@@ -79,7 +79,7 @@ private struct UsageCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) { content }
             .padding(EdgeInsets(top: 18, leading: 20, bottom: 20, trailing: 20))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.side))
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
 }
 
@@ -137,7 +137,7 @@ private struct UsageWeek: View {
                 }
             }
             .padding(EdgeInsets(top: 18, leading: 20, bottom: 16, trailing: 20))
-            .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.side))
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
         }
     }
 
@@ -148,7 +148,7 @@ private struct UsageWeek: View {
         return VStack(spacing: 6) {
             Spacer(minLength: 0)
             Phrase(day.cost, role)
-            RoundedRectangle(cornerRadius: Radius.r4)
+            RoundedRectangle(cornerRadius: Radius.small)
                 .fill(day.isToday ? Palette.ink : Palette.soft)
                 // The tallest bar leaves room in the column for its two
                 // labels; a bar never vanishes, so a day of no spend shows.

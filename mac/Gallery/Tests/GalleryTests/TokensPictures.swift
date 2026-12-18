@@ -64,9 +64,9 @@ private let shadows: [(String, Shadow)] = [
         fourAcross(colours.count) { index in
             let (name, colour) = colours[index]
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: Radius.r8)
+                RoundedRectangle(cornerRadius: Radius.small)
                     .fill(colour)
-                    .overlay(RoundedRectangle(cornerRadius: Radius.r8).stroke(Palette.line))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.small).stroke(Palette.line))
                     .frame(width: 40, height: 40)
                 label(name)
             }
@@ -110,9 +110,9 @@ private let shadows: [(String, Shadow)] = [
             ForEach(shadows.indices, id: \.self) { index in
                 let (name, shadow) = shadows[index]
                 VStack(spacing: 12) {
-                    RoundedRectangle(cornerRadius: Radius.r18)
+                    RoundedRectangle(cornerRadius: Radius.card)
                         .fill(Palette.bg)
-                        .overlay(RoundedRectangle(cornerRadius: Radius.r18).stroke(Palette.line))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(Palette.line))
                         .frame(width: 120, height: 80)
                         .dropShadow(shadow)
                     label(name)

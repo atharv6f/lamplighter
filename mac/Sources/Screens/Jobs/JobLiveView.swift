@@ -60,7 +60,7 @@ struct JobLiveView: View {
                         }
                     } label: {
                         HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 2)
+                            RoundedRectangle(cornerRadius: Radius.mark)
                                 .fill(Palette.ink)
                                 .frame(width: 9, height: 9)
                                 .accessibilityHidden(true)

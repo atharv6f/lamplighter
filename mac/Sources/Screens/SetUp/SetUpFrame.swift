@@ -98,12 +98,12 @@ struct SetUpChoice: View {
             .padding(.vertical, 16)
             .padding(.horizontal, 18)
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r14)
+                RoundedRectangle(cornerRadius: Radius.card)
                     .strokeBorder(chosen ? Palette.ink : Palette.line, lineWidth: chosen ? 1.5 : 1)
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.press(.card(radius: Radius.r14)))
+        .buttonStyle(.press(.card(radius: Radius.card)))
         .disabled(choose == nil)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }

@@ -84,7 +84,9 @@ struct QuestionsModeList: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10)
                     .padding(.horizontal, 12)
-                    .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.amberBg))
+                    .background(
+                        RoundedRectangle(cornerRadius: Radius.control).fill(Palette.amberBg)
+                    )
                     .padding(.top, 4)
                     .padding(.horizontal, 4)
                     .padding(.bottom, 2)
@@ -135,12 +137,12 @@ private struct QuestionsModeRow: View {
             .padding(.vertical, 9)
             .padding(.horizontal, 12)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10)
+                RoundedRectangle(cornerRadius: Radius.control)
                     .fill(entry.isInUse ? Palette.fill : Color.clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
-        .buttonStyle(.press(.card(radius: Radius.r10)))
+        .buttonStyle(.press(.card(radius: Radius.control)))
         .accessibilityAddTraits(entry.isInUse ? .isSelected : [])
     }
 }

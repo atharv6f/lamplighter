@@ -29,8 +29,8 @@ extension View {
             .padding(.vertical, 8)
             .padding(.horizontal, 14)
             .frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
             .modifier(FocusRing())
     }
 
@@ -66,8 +66,8 @@ extension View {
             .frame(minHeight: CGFloat(lines) * TextStyle.body.lineHeight)
             .padding(.vertical, 10)
             .padding(.horizontal, 14)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
             .modifier(FocusRing())
             .onKeyPress(.tab, phases: .down) { press in
                 tabLeaves(with: press.modifiers) ? .handled : .ignored
@@ -97,7 +97,7 @@ struct FocusRing: ViewModifier {
         content
             .focused($focused)
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r10 + 2)
+                RoundedRectangle(cornerRadius: Radius.control + 2)
                     .strokeBorder(Palette.focusRing, lineWidth: 3)
                     .padding(-3)
                     .opacity(focused ? 1 : 0)

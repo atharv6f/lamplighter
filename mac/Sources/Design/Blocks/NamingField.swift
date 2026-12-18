@@ -62,9 +62,10 @@ public struct NamingField: View {
             .foregroundStyle(Palette.ink)
             .padding(.vertical, 4)
             .padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: Radius.r8).fill(Palette.bg))
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.bg))
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r8).strokeBorder(Palette.ink, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: Radius.small).strokeBorder(
+                    Palette.ink, lineWidth: 1.5)
             )
             .focused($typing)
             .accessibilityLabel(Text(verbatim: label.text))

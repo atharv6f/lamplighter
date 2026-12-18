@@ -301,8 +301,8 @@ private struct ModelTestMenu: View {
                 }
                 .padding(8)
                 .frame(width: 264, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Radius.r14).fill(Palette.bg))
-                .overlay(RoundedRectangle(cornerRadius: Radius.r14).strokeBorder(Palette.line))
+                .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
+                .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
                 .offset(y: 40)
             }
         }

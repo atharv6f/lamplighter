@@ -358,7 +358,7 @@ private struct SetPermissionsInstructionsGroup: View {
                                 .frame(minHeight: 96)
                                 .padding(6)
                                 .background(
-                                    RoundedRectangle(cornerRadius: Radius.r10)
+                                    RoundedRectangle(cornerRadius: Radius.control)
                                         .strokeBorder(Palette.line2))
                         } else {
                             text

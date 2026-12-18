@@ -20,9 +20,9 @@ public struct PickButtonStyle: ButtonStyle {
         .padding(.leading, 14)
         .padding(.trailing, 10)
         .frame(minHeight: 34)
-        .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
-        .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 

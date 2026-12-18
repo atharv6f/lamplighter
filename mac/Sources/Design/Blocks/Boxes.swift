@@ -66,9 +66,9 @@ public struct OutsideBox<Header: View, Content: View>: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
         .overlay(
-            RoundedRectangle(cornerRadius: Radius.r10)
+            RoundedRectangle(cornerRadius: Radius.control)
                 .strokeBorder(Palette.soft, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
     }
 }
@@ -95,7 +95,7 @@ public struct ExactBox<Content: View>: View {
             .padding(.vertical, 12)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
     }
 }
 
@@ -114,7 +114,7 @@ public struct CodeBox<Content: View>: View {
             .padding(.vertical, 14)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
     }
 }
 
@@ -179,8 +179,8 @@ public struct UnseenMark: View {
             .foregroundStyle(Palette.amberInk)
             .fixedSize()
             .padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: Radius.r4).fill(Palette.amberBg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.r4).strokeBorder(Palette.amber))
+            .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.amberBg))
+            .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.amber))
             .padding(.horizontal, 4)
     }
 }
@@ -202,6 +202,6 @@ public struct SideBox<Content: View>: View {
             .padding(.horizontal, 22)
             .padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.side))
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
 }

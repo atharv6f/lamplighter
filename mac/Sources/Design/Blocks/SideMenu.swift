@@ -171,11 +171,11 @@ public struct SideBrand: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 10)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(isHere ? Palette.hover : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(isHere ? Palette.hover : .clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
-        .buttonStyle(.press(.card(radius: Radius.r10)))
+        .buttonStyle(.press(.card(radius: Radius.control)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(name.text). \(line.text)"))
         .accessibilityAddTraits(.isButton)
@@ -272,11 +272,11 @@ public struct SideItem<Label: View>: View {
             .padding(.leading, level == .chatInFolder ? 40 : 12)
             .padding(.trailing, 12)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(isHere ? Palette.hover : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(isHere ? Palette.hover : .clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
-        .buttonStyle(.press(.card(radius: Radius.r10)))
+        .buttonStyle(.press(.card(radius: Radius.control)))
     }
 }
 
@@ -324,7 +324,7 @@ private struct SideMarkView: View {
             .foregroundStyle(words)
             .padding(.horizontal, 6)
             .frame(minWidth: 20)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(ground))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(ground))
     }
 
     /// The dot of a place where something asks. With the Mac's
@@ -333,7 +333,7 @@ private struct SideMarkView: View {
     private func askingDot(_ said: AppWords, colour: Color) -> some View {
         Group {
             if withoutColour {
-                RoundedRectangle(cornerRadius: 1).fill(colour)
+                RoundedRectangle(cornerRadius: Radius.mark).fill(colour)
                     .rotationEffect(.degrees(45)).scaleEffect(0.85)
             } else {
                 Circle().fill(colour)

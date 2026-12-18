@@ -188,7 +188,7 @@ private struct CandidateWaitBand: View {
         }
         .padding(.vertical, 18)
         .padding(.horizontal, 22)
-        .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.amberBg))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.amberBg))
     }
 }
 

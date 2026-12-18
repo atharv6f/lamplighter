@@ -26,7 +26,7 @@ public struct OwnerMessage<Content: View>: View {
                 .padding(.vertical, 11)
                 .padding(.horizontal, 18)
                 .background(
-                    RoundedRectangle(cornerRadius: Radius.r20)
+                    RoundedRectangle(cornerRadius: Radius.large)
                         .fill(ground == .night ? Palette.night2 : Palette.fill)
                 )
         }

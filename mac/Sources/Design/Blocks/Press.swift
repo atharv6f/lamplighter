@@ -74,7 +74,7 @@ private struct PressAnswer<Label: View>: View {
         let down = isEnabled && held
         switch look {
         case .row:
-            shaded(radius: Radius.r8, over: over, down: down)
+            shaded(radius: Radius.small, over: over, down: down)
                 .pointerStyle(isEnabled ? .link : nil)
         case .card(let radius):
             shaded(radius: radius, over: over, down: down)

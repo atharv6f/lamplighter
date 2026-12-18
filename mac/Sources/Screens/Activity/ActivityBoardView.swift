@@ -71,7 +71,7 @@ private struct ActivityColumnView: View {
         .padding(.horizontal, 8)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.r14).fill(Palette.side))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: name.text))
     }
@@ -133,7 +133,7 @@ private struct ActivityCardView: View {
     let open: (() -> Void)?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.r12)
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
         let face = VStack(alignment: .leading, spacing: 6) {
             ActivityNameView(name: card.title, role: .boardCardTitle)
             line
@@ -163,7 +163,7 @@ private struct ActivityCardView: View {
 
         if let open {
             Button(action: open) { face }
-                .buttonStyle(.press(.card(radius: Radius.r12)))
+                .buttonStyle(.press(.card(radius: Radius.card)))
                 .accessibilityAddTraits(picked ? .isSelected : [])
         } else {
             face
@@ -270,7 +270,7 @@ private struct ActivityStopFoot: View {
 
     private var stopButton: some View {
         Button(action: stop) {
-            RoundedRectangle(cornerRadius: Radius.r2)
+            RoundedRectangle(cornerRadius: Radius.mark)
                 .fill(Palette.ink)
                 .frame(width: 8, height: 8)
                 .frame(width: 26, height: 26)

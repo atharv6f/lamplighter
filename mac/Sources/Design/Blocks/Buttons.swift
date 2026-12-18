@@ -63,12 +63,12 @@ public struct CanvasButtonStyle: ButtonStyle {
             .padding(.horizontal, height == .regular ? 16 : 14)
             .frame(minHeight: height == .regular ? 38 : 34)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(colours.ground)
+                RoundedRectangle(cornerRadius: Radius.control).fill(colours.ground)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(colours.border)
+                RoundedRectangle(cornerRadius: Radius.control).strokeBorder(colours.border)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 
     /// The words', the ground's and the border's colours of each kind. Not
@@ -110,7 +110,7 @@ private struct CanvasButtonFace<Face: View>: View {
     var body: some View {
         face
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r10)
+                RoundedRectangle(cornerRadius: Radius.control)
                     .fill(
                         shade.opacity(
                             isEnabled

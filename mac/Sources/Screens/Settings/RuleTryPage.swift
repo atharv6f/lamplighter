@@ -65,7 +65,7 @@ private struct RuleTryContent: View {
                 .padding(.vertical, 12)
                 .padding(.horizontal, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.fill))
+                .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
         }
         switch state.trial {
         case .loading: EmptyView()

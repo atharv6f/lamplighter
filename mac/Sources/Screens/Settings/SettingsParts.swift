@@ -180,7 +180,7 @@ struct SettingsStepAfter: View {
             }
             .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r12).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.fill))
         case .running:
             Phrase(words.running, .note)
         case .ended(let outcome):

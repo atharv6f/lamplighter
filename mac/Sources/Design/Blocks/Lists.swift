@@ -88,7 +88,7 @@ public struct SettingsCard<Rows: View>: View {
                 }
             }
         }
-        .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.side))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
 }
 

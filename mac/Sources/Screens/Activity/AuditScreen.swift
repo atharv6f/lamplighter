@@ -142,8 +142,8 @@ private struct AuditRunCard: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.r18).fill(Palette.bg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.r18).strokeBorder(Palette.line))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
         .dropShadow(.card)
     }
 }

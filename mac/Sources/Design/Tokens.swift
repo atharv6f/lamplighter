@@ -1,9 +1,8 @@
 // The canvas's colours, radii and shadows, each named once. A view names one
 // of these and never writes a colour, a radius or a shadow of its own. The
-// colours keep the names the canvas's generator gives them. The generator
-// names no radius and no shadow, so a radius is named by its size and a
-// shadow by where the canvas puts it. The quiet colours have a deeper value
-// for the Mac's Increase Contrast.
+// colours keep the names the canvas's generator gives them. A radius is
+// named by what it rounds and a shadow by where the canvas puts it. The
+// quiet colours have a deeper value for the Mac's Increase Contrast.
 
 import AppKit
 import SwiftUI
@@ -34,8 +33,10 @@ public enum Palette {
     public static let ink = rgb(0x211F1C)
     /// Text one step quieter.
     public static let ink2 = rgb(0x55514B, deeper: 0x35322E)
-    /// Text two steps quieter.
-    public static let ink3 = rgb(0x76716A, deeper: 0x4A4641)
+    /// Text two steps quieter. A little darker than the canvas's 0x76716A,
+    /// which fell under 4.5 to 1 on a code box, a picked row and an amber
+    /// card; the difference is hard to see, but every pair now passes.
+    public static let ink3 = rgb(0x6E6962, deeper: 0x4A4641)
     /// What needs the owner.
     public static let amber = rgb(0xF5B544)
     /// The ground of a band or a card that needs the owner.
@@ -115,39 +116,23 @@ public enum Palette {
     }
 }
 
-/// The canvas's corner radii, in points.
+/// The corner radii, in points: four sizes, the bigger the thing, the bigger
+/// its corner, so small differences between pages cannot read as untidy.
 ///
 /// A round mark is a `Circle` and a pill is a `Capsule`, so neither has a
 /// radius here.
 public enum Radius {
-    /// The square mark of a failure, and the square in a stop control.
-    public static let r2: CGFloat = 2
-    /// A spelled-out unseen character, and a day's bar in a chart.
-    public static let r4: CGFloat = 4
-    /// A small control in the side menu.
-    public static let r6: CGFloat = 6
-    /// A small control with only an icon, and a row of a menu.
-    public static let r8: CGFloat = 8
-    /// A count beside a tab.
-    public static let r9: CGFloat = 9
-    /// A button and a field.
-    public static let r10: CGFloat = 10
-    /// The switch.
-    public static let r11: CGFloat = 11
-    /// A card in a list of cards.
-    public static let r12: CGFloat = 12
-    /// A menu.
-    public static let r14: CGFloat = 14
-    /// The composer's field, and a list of choices.
-    public static let r16: CGFloat = 16
-    /// A card that stands on the page.
-    public static let r18: CGFloat = 18
-    /// A message the owner wrote.
-    public static let r20: CGFloat = 20
-    /// The menu bar panel's field.
-    public static let r22: CGFloat = 22
-    /// The home page's composer.
-    public static let r24: CGFloat = 24
+    /// The shape of a mark itself, not a box's corner: the square of a
+    /// failure, the square in a stop control.
+    public static let mark: CGFloat = 2
+    /// Inline code, a small chip, a control with only an icon, a menu's row.
+    public static let small: CGFloat = 6
+    /// A button, a field, a code block.
+    public static let control: CGFloat = 10
+    /// A card, a menu, a list.
+    public static let card: CGFloat = 14
+    /// A message the owner wrote, and the composer.
+    public static let large: CGFloat = 20
 }
 
 /// A shadow, in the canvas's own terms: its colour, its blur and how far it

@@ -226,7 +226,7 @@ private struct FolderMenuEntry: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))
     }

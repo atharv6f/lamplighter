@@ -238,7 +238,7 @@ private struct ChatMenuFolder: View {
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(folder.holdsTheChat ? .isSelected : [])
@@ -290,9 +290,9 @@ struct ChatsInOrderNameField: View {
                 .foregroundStyle(Palette.ink)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 8)
-                .background(RoundedRectangle(cornerRadius: Radius.r8).fill(Palette.bg))
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.bg))
                 .overlay(
-                    RoundedRectangle(cornerRadius: Radius.r8)
+                    RoundedRectangle(cornerRadius: Radius.small)
                         .strokeBorder(Palette.ink, lineWidth: 1.5)
                 )
                 .focused($typing)

@@ -50,12 +50,12 @@ public struct Composer<Controls: View, Send: View>: View {
         .padding(.bottom, 10)
         .padding(.leading, 16)
         .background(
-            RoundedRectangle(cornerRadius: Radius.r24)
+            RoundedRectangle(cornerRadius: Radius.large)
                 .fill(ground == .night ? Palette.night2 : Palette.bg)
                 .dropShadow(.card)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: Radius.r24)
+            RoundedRectangle(cornerRadius: Radius.large)
                 .strokeBorder(ground == .night ? Palette.nline : Palette.line)
         )
     }
@@ -120,7 +120,7 @@ public struct SendButton: View {
             IconView(.up, size: .size16)
                 .foregroundStyle(ground == .night ? Palette.night : Palette.white)
         case .stop:
-            RoundedRectangle(cornerRadius: Radius.r2)
+            RoundedRectangle(cornerRadius: Radius.mark)
                 .fill(Palette.white)
                 .frame(width: 11, height: 11)
         }
@@ -159,7 +159,7 @@ public struct ModeControlStyle: ButtonStyle {
         .padding(.leading, 8)
         .padding(.trailing, 6)
         .frame(minHeight: 30)
-        .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.small))
     }
 }
 

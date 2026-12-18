@@ -35,14 +35,14 @@ public struct IconButton: View {
 
     /// The icon in its ground's quiet colour, with room to press around it.
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size == .regular ? Radius.r8 : Radius.r6)
+        let shape = RoundedRectangle(cornerRadius: Radius.small)
         return Button(action: action) {
             IconView(icon, size: size == .regular ? .size16 : .size15)
                 .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
                 .padding(size == .regular ? 6 : 4)
                 .contentShape(shape)
         }
-        .buttonStyle(.press(.mark(radius: size == .regular ? Radius.r8 : Radius.r6)))
+        .buttonStyle(.press(.mark(radius: Radius.small)))
         .accessibilityLabel(Text(verbatim: words.text))
         .help(Text(verbatim: words.text))
     }
