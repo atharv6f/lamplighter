@@ -155,14 +155,14 @@ def service_parts(
         told = dataclasses.replace(
             counted,
             log=NotifyingLog(counted.log, flag.wake),
-            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+            inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         jobs = CountedJobs(ticks, counter)
         operations = CountedOperations(
             operation_store_on(connection, config, NO_SECRETS), counter
         )
         built = ServiceStores(
-            told, conversations, jobs, acts, operations, flag, signals
+            told, conversations, jobs, acts, operations, flag, signals, connection
         )
         held.append(built)
         return built

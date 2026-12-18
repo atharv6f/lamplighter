@@ -7,6 +7,7 @@ touches launchd. The home folder is a temporary one.
 import dataclasses
 import io
 import json
+import os
 import plistlib
 import stat
 from collections.abc import Sequence
@@ -26,6 +27,7 @@ from lamplighter.app.launchd import (
     model_program,
     phoenix_program,
     plist_path,
+    print_line,
     run_program,
     screen_program,
     service_program,
@@ -652,11 +654,15 @@ def test_the_commands_from_the_command_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    # launchd is made up and has nothing loaded. The real one on a Mac where
+    # your own service runs would say it is running.
+    launchd = Launchctl()
+    monkeypatch.setattr("lamplighter.app.main.run_program", launchd.run)
     (tmp_path / "settings").mkdir()
     settings = tmp_path / "settings" / "lamplighter.toml"
     settings.write_text(with_local())
     given = ["--config", str(settings), "service"]
-    # Nothing is installed and nothing answers, so no launchctl line runs.
+    # Nothing is installed and nothing answers.
     assert main([*given, "status"]) == 0
     assert capsys.readouterr().out == (
         "The service is not running, and it has never been alive.\n"
@@ -709,6 +715,8 @@ def test_the_commands_from_the_command_line(
     with pytest.raises(SystemExit):
         main([*given, "stop", "screen-candidate"])
     assert not (tmp_path / "Library").exists()
+    # Only the JSON status asks launchd, and only whether the service runs.
+    assert launchd.lines == [print_line(os.getuid(), unit("main", "service"))]
 
 
 def test_the_model_server_s_label_is_the_same_for_every_instance() -> None:
