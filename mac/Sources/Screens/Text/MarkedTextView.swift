@@ -21,6 +21,9 @@ struct MarkedTextView: View {
     private let look: Look
     /// A reply's body in its forms, once the parser has read them.
     private var formatted: FormattedForms?
+    /// Whether the text is code, whose wrapped rows start past each line's
+    /// own indentation.
+    private var isCode = false
 
     /// How the text is set: as its source says, on a row's line, or always
     /// in the box for outside text.
@@ -57,6 +60,13 @@ struct MarkedTextView: View {
         look = .inRow
     }
 
+    /// The text, selectable, as code: a wrapped line's later rows start past
+    /// its own indentation, so a long line keeps its level.
+    init(code text: MarkedText, role: TextRole, outsideLabel: AppWords) {
+        self.init(text, role: role, outsideLabel: outsideLabel)
+        isCode = true
+    }
+
     /// The body of a reply: in the forms the parser read, once they are
     /// in, and plain until then or when the parser left it plain.
     init(reply text: MarkedText, blocks: [TextBlock]?, roles: ReplyRoles, outsideLabel: AppWords) {
@@ -77,7 +87,8 @@ struct MarkedTextView: View {
     }
 
     private var selectable: SelectableText {
-        SelectableText(shown: ShownText(pieces(of: text), role: role))
+        let shown = ShownText(pieces(of: text), role: role)
+        return SelectableText(shown: isCode ? shown.wrappedAsCode(role: role) : shown)
     }
 
     /// Whether the text is drawn as the owner's, the agent's or the app's

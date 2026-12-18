@@ -130,3 +130,18 @@ private let spaced = MarkedText(
     #expect(copyForThisMacOnly("made-up command", to: board))
     #expect(board.string(forType: .string) == "made-up command")
 }
+
+@MainActor @Test func aWrappedLineOfCodeContinuesPastItsOwnIndentation() {
+    let code = MarkedText(
+        text: "def check(run):\n        return fail(\"Made-up words.\")", source: .model,
+        unseen: [], cut: false)
+    let shown = ShownText(pieces(of: code), role: .exact).wrappedAsCode(role: .exact)
+    let column = NSAttributedString(string: "0", attributes: TextRole.exact.appKitAttributes)
+        .size().width
+    func headIndent(at location: Int) -> CGFloat? {
+        (shown.drawn.attribute(.paragraphStyle, at: location, effectiveRange: nil)
+            as? NSParagraphStyle)?.headIndent
+    }
+    #expect(headIndent(at: 0) == 4 * column)
+    #expect(headIndent(at: shown.drawn.length - 1) == 12 * column)
+}

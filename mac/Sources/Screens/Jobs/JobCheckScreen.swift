@@ -79,6 +79,10 @@ private struct JobCheckPage: View {
         .holdingRead(Calls.checkGet, read, in: loader)
     }
 
+    private func checkText(_ text: MarkedText) -> MarkedTextView {
+        MarkedTextView(code: text, role: .exact, outsideLabel: JobsWords.fromOutside)
+    }
+
     private func page(_ check: Check) -> some View {
         let facts = jobCheckFacts(check, job: job)
         return PlacePage(
@@ -91,7 +95,13 @@ private struct JobCheckPage: View {
             lead: { Phrase(facts.lead, .lead) }
         ) {
             LabelledPart(JobCheckWords.whatItTests) {
-                MarkedTextView(facts.text, role: .exact, outsideLabel: JobsWords.fromOutside)
+                // Code is set on the code box, as everywhere else; a text from
+                // outside has the outside box instead, never both.
+                if MarkedTextView.isOwnersOrAgents(facts.text.source) {
+                    CodeBox { checkText(facts.text) }
+                } else {
+                    checkText(facts.text)
+                }
             }
             if !facts.wrong.isEmpty {
                 RowGroup(JobCheckWords.plantedWrong, note: facts.wrongNote) {

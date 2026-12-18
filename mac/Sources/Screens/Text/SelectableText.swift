@@ -41,6 +41,33 @@ struct ShownText: Equatable {
         self.drawn = drawn
     }
 
+    private init(drawn: NSAttributedString) {
+        self.drawn = drawn
+    }
+
+    /// The text as code in a role of the mono typeface: each line's wrapped
+    /// rows start past its own indentation (`codeWrapColumn`), so a long line
+    /// keeps the level it is read at.
+    func wrappedAsCode(role: TextRole) -> ShownText {
+        let column = NSAttributedString(string: "0", attributes: role.appKitAttributes).size().width
+        let text = NSMutableAttributedString(attributedString: drawn)
+        let string = text.string as NSString
+        string.enumerateSubstrings(
+            in: NSRange(location: 0, length: string.length),
+            options: [.byParagraphs, .substringNotRequired]
+        ) { _, range, _, _ in
+            guard range.length > 0 else { return }
+            let style =
+                (text.attribute(.paragraphStyle, at: range.location, effectiveRange: nil)
+                as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+                ?? NSMutableParagraphStyle()
+            let line = Substring(string.substring(with: range))
+            style.headIndent = CGFloat(codeWrapColumn(line)) * column
+            text.addAttribute(.paragraphStyle, value: style, range: range)
+        }
+        return Self(drawn: text)
+    }
+
     static func == (left: ShownText, right: ShownText) -> Bool {
         left.drawn.isEqual(to: right.drawn)
     }
