@@ -24,6 +24,9 @@ public enum SetSecretsWords {
     public static let notSet: AppWords = "Not in the Keychain"
     /// After a check that worked, before when.
     public static let works: AppWords = "Works. Checked"
+    /// After a check that read the secret and had no form to check it by,
+    /// before when.
+    public static let inKeychain: AppWords = "Found in the Keychain. Checked"
     /// After a check that did not work, before when.
     public static let doesNotWork: AppWords = "Did not work when checked"
     /// The card before a removal.

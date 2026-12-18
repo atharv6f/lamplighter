@@ -62,11 +62,11 @@ struct SetDeveloperPage: View {
                             .buttonStyle(.canvas(.line, height: .small))
                         }
                     })
-                if state.trialCopy {
+                if let trialCopy = state.trialCopy {
                     SettingsLinkRow(
                         title: { Phrase(SetDeveloperWords.trialCopy, .itemTitle) },
                         detail: { Phrase(SetDeveloperWords.trialCopyDetail, .itemDetail) },
-                        action: { context.navigation.openTop(.developer) })
+                        action: { context.navigation.openTop(trialCopy) })
                 }
             }
             if let notOpened = state.notOpened {

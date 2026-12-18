@@ -1,6 +1,6 @@
 // The router: draws the route the shell shows now, through the gate. A route
-// the gate refuses is drawn as the page that says it needs a newer
-// Lamplighter, with the side menu as usual around it.
+// the gate refuses is drawn as the page that says why it cannot be shown,
+// with the side menu as usual around it.
 
 import Core
 import Design
@@ -24,7 +24,7 @@ struct Router: View {
         {
             line.draw(route, parts, context)
         } else {
-            NeedsNewerPage()
+            NeedsNewerPage(why: Self.why(route.name, lines: lines, views: views, built: built))
         }
     }
 
@@ -39,13 +39,26 @@ struct Router: View {
         else { return nil }
         return (line, parts)
     }
+
+    /// Why the route is not drawn. A route counted as built that no view
+    /// line draws, as in a picture, is one this build has no page for.
+    static func why(
+        _ route: RouteName, lines: RouteLines, views: [ViewLine], built: Set<RouteName>
+    ) -> RouteShut {
+        let drawn = built.filter { name in views.contains { $0.route == name } }
+        return whyShut(route, lines: lines, built: drawn)
+    }
 }
 
-/// In place of a route this service or this build cannot draw.
+/// In place of a route this service or this build cannot draw. A view line
+/// handed a route it does not draw, which the gate never does, says this
+/// build has no page for it.
 struct NeedsNewerPage: View {
+    var why: RouteShut = .notInThisApp
+
     var body: some View {
         PlainPage {
-            Phrase(ShellWords.needsNewer, .lead)
+            Phrase(ShellWords.shut(why), .lead)
         }
     }
 }

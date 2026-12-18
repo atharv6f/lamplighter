@@ -25,6 +25,11 @@ struct TrialApp: App {
     @State private var stepper = Self.firstStepper
     @State private var shell = Self.makeShell()
 
+    init() {
+        // As the owner's app does, before its window first opens.
+        NSApplication.shared.takeTheLightAppearance()
+    }
+
     var body: some Scene {
         Window("Lamplighter Trial", id: "main") {
             ShellWindow(

@@ -132,16 +132,21 @@ private struct SetSecretsRowView: View {
             if !row.isSet {
                 Phrase(SetSecretsWords.notSet, .note)
             } else if let checked = row.checked {
-                if checked.works {
-                    Outcome(
-                        .pass,
-                        checked.when.map { SetSecretsWords.works + " " + $0 }
-                            ?? SetSecretsWords.works)
-                } else {
+                switch checked.found {
+                case .works:
+                    Outcome(.pass, checkedWords(SetSecretsWords.works, checked.when))
+                case .inKeychain:
+                    Outcome(.pass, checkedWords(SetSecretsWords.inKeychain, checked.when))
+                case .doesNotWork:
                     Outcome(.fail, SetSecretsWords.doesNotWork)
                 }
             }
         }
+    }
+
+    /// The words of a check that found the secret, with when.
+    private func checkedWords(_ words: AppWords, _ when: AppWords?) -> AppWords {
+        when.map { words + " " + $0 } ?? words
     }
 
     @ViewBuilder private var controls: some View {

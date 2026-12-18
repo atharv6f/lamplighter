@@ -62,8 +62,13 @@ enum TextUnit: Equatable {
 
 /// The text as units, its unseen ranges spelled out first.
 func units(of text: MarkedText, steps: ParserSteps) -> [TextUnit] {
+    units(of: pieces(of: text), steps: steps)
+}
+
+/// The pieces as units.
+func units(of pieces: [TextPiece], steps: ParserSteps) -> [TextUnit] {
     var result: [TextUnit] = []
-    for piece in pieces(of: text) {
+    for piece in pieces {
         switch piece {
         case .shown(let characters), .outsideASCII(let characters):
             for scalar in characters.unicodeScalars {

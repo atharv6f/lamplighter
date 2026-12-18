@@ -13,6 +13,7 @@ from lamplighter.core.link.project_session import (
     waiting_session,
 )
 from lamplighter.core.link.session_fold import Folded, SessionFold
+from lamplighter.core.reply_footer import split_footer
 from lamplighter.ports import (
     Event,
     Inbound,
@@ -77,12 +78,16 @@ def reply_ready(fold: SessionFold, event: Event) -> Folded | None:
         return None
     rehearsal = run is not None and run.trigger == "shadow"
     unsent = held or session.parent is not None or rehearsal
+    # The footer is the harness's lines, built from the saved verdict and
+    # changes, so it never passes as the model's words.
+    words, footer = split_footer(text)
     reply = records.ReplyItem(
         id=event.event_id,
         run=event.run_id,
         at=event.at,
         reply_kind=kind,
-        text=marked(text, "model" if kind == "reply" else "harness"),
+        text=marked(words, "model" if kind == "reply" else "harness"),
+        footer=None if footer is None else marked(footer, "harness"),
         held=held,
         out_id=None if unsent else out_id_for(session.id, event.seq),
         maybe_repeat=False,

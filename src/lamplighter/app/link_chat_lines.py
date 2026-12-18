@@ -27,9 +27,16 @@ def reply_out(session_id: str, reply: records.ReplyItem) -> Outbound:
         out_id="",
         session_id=session_id,
         kind="reply" if reply.reply_kind == "reply" else "notice",
-        text=reply.text.text,
+        text=reply_text(reply),
         maybe_duplicate=reply.maybe_repeat,
     )
+
+
+def reply_text(reply: records.ReplyItem) -> str:
+    """Give a reply's words with its footer under them, as the phone shows it."""
+    if reply.footer is None:
+        return reply.text.text
+    return f"{reply.text.text}\n\n{reply.footer.text}"
 
 
 def question_out(session_id: str, question: records.Question, again: bool) -> Outbound:
