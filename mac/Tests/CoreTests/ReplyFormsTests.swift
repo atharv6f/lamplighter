@@ -1,5 +1,6 @@
-// The tests of the replies' formatted forms: plain until parsed, the
-// parser's blocks after, and parsed again when the words change.
+// The tests of the replies' formatted forms: a short reply formatted the
+// first time it is drawn, a long one plain until parsed, and each parsed
+// again when the words change.
 
 import Core
 import Foundation
@@ -24,25 +25,40 @@ import Testing
 
 private struct NoReply: Error {}
 
-@MainActor @Test(.timeLimit(.minutes(1))) func aReplyIsPlainUntilParsedThenHasItsBlocks()
-    async throws
-{
+/// Made-up words just longer than a reply parsed at once, with a form in them.
+private let longWords =
+    "Made-up **bold** words. "
+    + String(repeating: "made-up ", count: ReplyForms.longestParsedAtOnce / 8)
+
+@MainActor @Test func aShortReplyHasItsBlocksTheFirstTimeItIsDrawn() throws {
     let forms = ReplyForms()
     let reply = try replyRow("Made-up **bold** words")
-    #expect(forms.blocks(of: reply) == nil)
-    await forms.parse(reply)
     let blocks = try #require(forms.blocks(of: reply))
     #expect(blocks == formattedReply(reply.text))
     #expect(blocks.count == 1)
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func aLongReplyIsPlainUntilParsedThenHasItsBlocks()
+    async throws
+{
+    let forms = ReplyForms()
+    let reply = try replyRow(longWords)
+    #expect(forms.blocks(of: reply) == nil)
+    await forms.parse(reply)
+    let blocks = try #require(forms.blocks(of: reply))
+    #expect(blocks == formattedReply(reply.text))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aReplyWithOtherWordsIsParsedAgain() async throws {
     let forms = ReplyForms()
-    await forms.parse(try replyRow("# Made-up heading"))
-    let changed = try replyRow("Made-up plain words")
-    #expect(forms.blocks(of: changed) == nil)
-    await forms.parse(changed)
+    #expect(forms.blocks(of: try replyRow("# Made-up heading")) != nil)
+    let changed = try replyRow("Made-up **plain** words")
     #expect(forms.blocks(of: changed) == formattedReply(changed.text))
+    await forms.parse(try replyRow("# Made-up heading " + longWords))
+    let longChanged = try replyRow(longWords)
+    #expect(forms.blocks(of: longChanged) == nil)
+    await forms.parse(longChanged)
+    #expect(forms.blocks(of: longChanged) == formattedReply(longChanged.text))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func wordsNotTheModelsStayPlain() async throws {
