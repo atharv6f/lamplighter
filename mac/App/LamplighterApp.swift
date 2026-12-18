@@ -16,11 +16,25 @@ import SwiftUI
 struct LamplighterApp: App {
     @NSApplicationDelegateAdaptor private var dockAndMenuBar: DockAndMenuBar
     @State private var app = Self.makeApp()
+    /// The owner's text size from the View menu, kept between runs.
+    @KeptTextScale private var textScale
+
+    init() {
+        // Before the window first opens; the Dock's delegate takes the light
+        // appearance again as the app starts, in the contrast told here.
+        ContrastSetting.follow { NSApplication.shared.contrastChanged(increased: $0) }
+    }
 
     var body: some Scene {
         Window("Lamplighter", id: "main") {
             MainWindow(app: app, dockAndMenuBar: dockAndMenuBar)
                 .keepsItsWindowFrame(as: "Lamplighter main window")
+                .drawsText(atScale: textScale)
+        }
+        .commands {
+            ShellCommands(
+                navigation: { app.frame.navigation }, bringForward: { app.bringWindowForward() },
+                textScale: $textScale)
         }
         // At first, the canvas's size; the screen makes it smaller if need be.
         .defaultSize(width: 1440, height: 900)

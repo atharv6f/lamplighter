@@ -2,7 +2,8 @@
 // of these and never writes a colour, a radius or a shadow of its own. The
 // colours keep the names the canvas's generator gives them. The generator
 // names no radius and no shadow, so a radius is named by its size and a
-// shadow by where the canvas puts it.
+// shadow by where the canvas puts it. The quiet colours have a deeper value
+// for the Mac's Increase Contrast.
 
 import AppKit
 import SwiftUI
@@ -24,17 +25,17 @@ public enum Palette {
     /// A row under the pointer, and the row that is open.
     public static let hover = rgb(0xEFECE7)
     /// A card's border and a rule between rows.
-    public static let line = rgb(0xECE9E3)
+    public static let line = rgb(0xECE9E3, deeper: 0x948E85)
     /// A rule inside a soft card.
-    public static let line2 = rgb(0xE5E1DA)
+    public static let line2 = rgb(0xE5E1DA, deeper: 0x8E887F)
     /// A mark or a control that is at rest.
-    public static let soft = rgb(0xD6D2CB)
+    public static let soft = rgb(0xD6D2CB, deeper: 0x7F7970)
     /// The main text.
     public static let ink = rgb(0x211F1C)
     /// Text one step quieter.
-    public static let ink2 = rgb(0x55514B)
+    public static let ink2 = rgb(0x55514B, deeper: 0x35322E)
     /// Text two steps quieter.
-    public static let ink3 = rgb(0x76716A)
+    public static let ink3 = rgb(0x76716A, deeper: 0x4A4641)
     /// What needs the owner.
     public static let amber = rgb(0xF5B544)
     /// The ground of a band or a card that needs the owner.
@@ -54,11 +55,11 @@ public enum Palette {
     /// A raised part on the dark ground.
     public static let night2 = rgb(0x272420)
     /// A border on the dark ground.
-    public static let nline = rgb(0x3B3731)
+    public static let nline = rgb(0x3B3731, deeper: 0x77716A)
     /// Text on the dark ground.
     public static let ntext = rgb(0xF3F0EA)
     /// Quieter text on the dark ground.
-    public static let ntext2 = rgb(0xB8B2A8)
+    public static let ntext2 = rgb(0xB8B2A8, deeper: 0xE2DDD5)
 
     // The colours the generator writes inside single screens and pieces.
 
@@ -66,7 +67,7 @@ public enum Palette {
     public static let white = rgb(0xFFFFFF)
     /// The border of a band about a failure, and of a control that throws
     /// something away.
-    public static let failLine = rgb(0xE9C3B6)
+    public static let failLine = rgb(0xE9C3B6, deeper: 0xC07A63)
     /// The halo round the dot of a step that is working.
     public static let workHalo = rgb(0x211F1C, opacity: 0.12)
     /// The halo round the dot of what is happening now in a chat or a job.
@@ -86,6 +87,18 @@ public enum Palette {
             blue: Double(hex & 0xFF) / 255,
             opacity: opacity
         )
+    }
+
+    /// A colour that is deeper while the Mac's Increase Contrast is on:
+    /// quiet text darker, and rules and borders strong enough to see. The
+    /// app then draws in the light appearance of higher contrast, which
+    /// picks the deeper value.
+    static func rgb(_ hex: UInt32, deeper: UInt32) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let higher = appearance.bestMatch(from: [.aqua, .accessibilityHighContrastAqua])
+                return NSColor(rgb(higher == .accessibilityHighContrastAqua ? deeper : hex))
+            })
     }
 
     /// A colour of the canvas as AppKit's own kind of colour, for the two

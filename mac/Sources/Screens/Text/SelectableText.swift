@@ -90,9 +90,10 @@ struct SelectableText: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SelectableTextView, context: Context) {
+        let drawn = shown.drawn.atTextScale(context.environment.textScale)
         // Setting the same text again would drop the owner's selection.
-        guard let storage = view.textStorage, !storage.isEqual(to: shown.drawn) else { return }
-        storage.setAttributedString(shown.drawn)
+        guard let storage = view.textStorage, !storage.isEqual(to: drawn) else { return }
+        storage.setAttributedString(drawn)
     }
 
     func sizeThatFits(

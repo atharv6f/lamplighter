@@ -30,7 +30,12 @@ private let allowedImports: [String: Set<String>] = [
 /// that adapter may import beyond `Ports` and Foundation. A file with no row
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
-    "DefaultsSettings.swift": ("DefaultsSettings", []),
+    // The Mac's Increase Contrast and the notice of its change are the
+    // workspace's, which is AppKit's.
+    "ContrastSetting.swift": ("ContrastSetting", ["AppKit"]),
+    // The owner's text size is kept through SwiftUI's own reader of the
+    // defaults, so a change from the View menu redraws the window at once.
+    "DefaultsSettings.swift": ("DefaultsSettings", ["SwiftUI"]),
     // The system's own calls read a path without following a link, and its
     // access list; Foundation has no call for either.
     "DiskFacts.swift": ("DiskFacts", ["Darwin"]),

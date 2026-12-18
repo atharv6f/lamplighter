@@ -37,3 +37,27 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
         #expect(try contrast(colours.words, on: colours.ground) >= 4.5, "the \(kind) control")
     }
 }
+
+/// The colour as drawn in an appearance.
+@MainActor private func drawn(_ color: Color, in name: NSAppearance.Name) throws -> Color {
+    let appearance = try #require(NSAppearance(named: name))
+    var resolved: NSColor?
+    appearance.performAsCurrentDrawingAppearance {
+        resolved = NSColor(color).usingColorSpace(.sRGB)
+    }
+    return Color(nsColor: try #require(resolved))
+}
+
+@Test @MainActor func increaseContrastDeepensQuietTextAndBorders() throws {
+    let high = NSAppearance.Name.accessibilityHighContrastAqua
+    // Quiet text reaches 7 to 1, and a border or a rule 3 to 1, as WCAG 2.2
+    // asks of enhanced text contrast and of the parts of a control.
+    for text in [Palette.ink2, Palette.ink3] {
+        #expect(try contrast(try drawn(text, in: high), on: Palette.bg) >= 7)
+    }
+    for border in [Palette.line, Palette.line2, Palette.soft] {
+        #expect(try contrast(try drawn(border, in: high), on: Palette.bg) >= 3)
+    }
+    // Without the setting the canvas's own colours stay.
+    #expect(try contrast(try drawn(Palette.line, in: .aqua), on: Palette.bg) < 1.5)
+}
