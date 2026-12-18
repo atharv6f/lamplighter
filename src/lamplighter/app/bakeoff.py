@@ -89,12 +89,17 @@ class BakeoffParts:
 
     def rule(self) -> BakeoffRule | Failure:
         """Read the bake-off's rule from the checkout."""
-        path = self.bench.root / RULE_FILE
-        try:
-            plain = tomllib.loads(path.read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError) as error:
-            return _refused(f"{path} could not be read: {error}.")
-        return read_bakeoff_rule(plain)
+        return rule_in(self.bench.root)
+
+
+def rule_in(checkout: Path) -> BakeoffRule | Failure:
+    """Read the bake-off's rule from the checkout at `checkout`."""
+    path = checkout / RULE_FILE
+    try:
+        plain = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        return _refused(f"{path} could not be read: {error}.")
+    return read_bakeoff_rule(plain)
 
 
 async def capture(
