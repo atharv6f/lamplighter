@@ -228,7 +228,12 @@ private let opticalSizeAxis: UInt32 = 0x6F70_737A  // "opsz"
 extension TextStyle {
     /// The font: the carried typeface when it loaded, the system's otherwise.
     public var font: Font {
-        carriedFont().map { Font($0) } ?? systemFont
+        font(scale: 1)
+    }
+
+    /// The font at the owner's text size, as a share of the canvas's.
+    func font(scale: CGFloat) -> Font {
+        carriedFont(scale: scale).map { Font($0) } ?? systemFont(scale: scale)
     }
 
     /// The PostScript name of the face the typeface's file holds. Figtree's
@@ -256,24 +261,24 @@ extension TextStyle {
 
     /// The carried face at this style's size and weight, or nil when its
     /// typeface did not load.
-    func carriedFont() -> CTFont? {
+    func carriedFont(scale: CGFloat = 1) -> CTFont? {
         guard let face = Typefaces.face(named: postScriptName) else { return nil }
         let descriptor = axes.reduce(face) { descriptor, setting in
             CTFontDescriptorCreateCopyWithVariation(
                 descriptor, NSNumber(value: setting.axis) as CFNumber, setting.value)
         }
-        return CTFontCreateWithFontDescriptor(descriptor, size.rawValue, nil)
+        return CTFontCreateWithFontDescriptor(descriptor, size.rawValue * scale, nil)
     }
 
     /// The system's typeface of the same kind, for a typeface that did not load.
-    private var systemFont: Font {
+    private func systemFont(scale: CGFloat) -> Font {
         let design: Font.Design =
             switch family {
             case .ui: .default
             case .head: .serif
             case .mono: .monospaced
             }
-        return .system(size: size.rawValue, weight: weight.system, design: design)
+        return .system(size: size.rawValue * scale, weight: weight.system, design: design)
     }
 }
 
@@ -289,11 +294,34 @@ extension View {
 /// still draws in them: the gallery makes a view, then loads them.
 private struct TextStyleLook: ViewModifier {
     let style: TextStyle
+    @Environment(\.textScale) private var scale
 
     func body(content: Content) -> some View {
         content
-            .font(style.font)
-            .lineHeight(.exact(points: style.lineHeight.rawValue))
-            .tracking(style.tracking.rawValue * style.size.rawValue)
+            .font(style.font(scale: scale))
+            .lineHeight(.exact(points: style.lineHeight.rawValue * scale))
+            .tracking(style.tracking.rawValue * style.size.rawValue * scale)
+    }
+}
+
+extension EnvironmentValues {
+    /// The owner's text size, as a share of the canvas's: 1 draws the
+    /// canvas's sizes. The window's View menu sets it.
+    @Entry public var textScale: CGFloat = 1
+}
+
+/// The text sizes the View menu steps through, as shares of the canvas's.
+public enum TextScale {
+    /// The sizes, smallest first; the canvas's own is 1.
+    public static let steps: [CGFloat] = [0.9, 1, 1.1, 1.2, 1.35, 1.5]
+
+    /// The next size up from this one, or the same at the largest.
+    public static func bigger(than scale: CGFloat) -> CGFloat {
+        steps.first { $0 > scale + 0.001 } ?? steps[steps.count - 1]
+    }
+
+    /// The next size down from this one, or the same at the smallest.
+    public static func smaller(than scale: CGFloat) -> CGFloat {
+        steps.last { $0 < scale - 0.001 } ?? steps[0]
     }
 }

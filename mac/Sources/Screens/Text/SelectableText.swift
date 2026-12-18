@@ -41,6 +41,31 @@ struct ShownText: Equatable {
         self.drawn = drawn
     }
 
+    /// The drawn text at the owner's text size: each font, line height and
+    /// letter spacing times the scale. At 1 it is the text as drawn.
+    func scaled(by scale: CGFloat) -> NSAttributedString {
+        guard scale != 1 else { return drawn }
+        let scaled = NSMutableAttributedString(attributedString: drawn)
+        let whole = NSRange(location: 0, length: scaled.length)
+        scaled.enumerateAttributes(in: whole) { attributes, range, _ in
+            if let font = attributes[.font] as? NSFont {
+                scaled.addAttribute(
+                    .font, value: font.withSize(font.pointSize * scale), range: range)
+            }
+            if let lines = attributes[.paragraphStyle] as? NSParagraphStyle,
+                let bigger = lines.mutableCopy() as? NSMutableParagraphStyle
+            {
+                bigger.minimumLineHeight = lines.minimumLineHeight * scale
+                bigger.maximumLineHeight = lines.maximumLineHeight * scale
+                scaled.addAttribute(.paragraphStyle, value: bigger, range: range)
+            }
+            if let kern = attributes[.kern] as? CGFloat {
+                scaled.addAttribute(.kern, value: kern * scale, range: range)
+            }
+        }
+        return scaled
+    }
+
     static func == (left: ShownText, right: ShownText) -> Bool {
         left.drawn.isEqual(to: right.drawn)
     }
@@ -90,9 +115,10 @@ struct SelectableText: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SelectableTextView, context: Context) {
+        let drawn = shown.scaled(by: context.environment.textScale)
         // Setting the same text again would drop the owner's selection.
-        guard let storage = view.textStorage, !storage.isEqual(to: shown.drawn) else { return }
-        storage.setAttributedString(shown.drawn)
+        guard let storage = view.textStorage, !storage.isEqual(to: drawn) else { return }
+        storage.setAttributedString(drawn)
     }
 
     func sizeThatFits(

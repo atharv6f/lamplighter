@@ -19,6 +19,8 @@ struct TrialApp: App {
     private static let launch = trialLaunch(CommandLine.arguments)
     private static let frameTimes = frameTimesFile(CommandLine.arguments)
     @State private var shell = Self.makeShell()
+    /// The text size from the View menu, kept between runs.
+    @AppStorage("textScale") private var textScale = 1.0
 
     init() {
         // As the owner's app does, before its window first opens.
@@ -42,6 +44,11 @@ struct TrialApp: App {
                     await Walker(file: URL(fileURLWithPath: path), shell: shell).run()
                 }
             }
+            .drawsText(atScale: textScale)
+        }
+        .commands {
+            ShellCommands(
+                navigation: { shell.frame.navigation }, bringForward: {}, textScale: $textScale)
         }
         .restorationBehavior(.disabled)
         // Each start opens the window, whatever an earlier run left.

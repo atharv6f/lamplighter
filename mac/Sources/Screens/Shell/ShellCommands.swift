@@ -1,0 +1,82 @@
+// The app's own items in the Mac's menus, with their usual keys: Settings in
+// the app's menu (Command-comma), New Chat in the File menu (Command-N), Find
+// in the Edit menu (Command-F), which opens Search, and the text's size in
+// the View menu (Command-plus, Command-minus, Command-0). Each that opens a
+// page brings the window forward first, so it works with the window closed.
+
+import Core
+import Design
+import SwiftUI
+import Words
+
+/// The app's items in the Mac's menus.
+public struct ShellCommands: Commands {
+    let navigation: @MainActor () -> Navigation
+    let bringForward: @MainActor () -> Void
+    @Binding var textScale: Double
+
+    /// The items, opening pages in the shell the window shows, bringing the
+    /// window forward, and setting the text's size.
+    public init(
+        navigation: @escaping @MainActor () -> Navigation,
+        bringForward: @escaping @MainActor () -> Void, textScale: Binding<Double>
+    ) {
+        self.navigation = navigation
+        self.bringForward = bringForward
+        _textScale = textScale
+    }
+
+    /// The items, each in its usual menu.
+    public var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            item(ShellCommandWords.settings, key: ",") { open(.settings(.general)) }
+        }
+        CommandGroup(replacing: .newItem) {
+            item(ShellCommandWords.newChat, key: "n") { open(.home) }
+        }
+        CommandGroup(after: .textEditing) {
+            item(ShellCommandWords.find, key: "f") { open(.search) }
+        }
+        CommandGroup(before: .toolbar) {
+            item(ShellCommandWords.bigger, key: "+") {
+                textScale = Double(TextScale.bigger(than: CGFloat(textScale)))
+            }
+            item(ShellCommandWords.smaller, key: "-") {
+                textScale = Double(TextScale.smaller(than: CGFloat(textScale)))
+            }
+            item(ShellCommandWords.actualSize, key: "0") { textScale = 1 }
+            Divider()
+        }
+    }
+
+    private func item(
+        _ words: AppWords, key: KeyEquivalent, action: @escaping @MainActor () -> Void
+    ) -> some View {
+        Button(words.text, action: action).keyboardShortcut(key, modifiers: .command)
+    }
+
+    /// Brings the window forward, then shows the page as the side menu
+    /// would.
+    func open(_ route: Route) {
+        bringForward()
+        navigation().openTop(route)
+    }
+}
+
+/// The words of the app's menu items.
+enum ShellCommandWords {
+    static let settings: AppWords = "Settings…"
+    static let newChat: AppWords = "New Chat"
+    static let find: AppWords = "Find…"
+    static let bigger: AppWords = "Bigger"
+    static let smaller: AppWords = "Smaller"
+    static let actualSize: AppWords = "Actual Size"
+}
+
+extension View {
+    /// Draws this view's text at the owner's text size, a share of the
+    /// canvas's sizes.
+    public func drawsText(atScale scale: Double) -> some View {
+        environment(\.textScale, CGFloat(scale))
+    }
+}

@@ -43,3 +43,8 @@ import Testing
         #expect(drawnLook(of: window) == .darkAqua)
     }
 }
+
+@Test func theLightAppearanceIsOfHigherContrastWhenTheMacAsks() {
+    #expect(lightAppearance(increasedContrast: true) == .accessibilityHighContrastAqua)
+    #expect(lightAppearance(increasedContrast: false) == .aqua)
+}
