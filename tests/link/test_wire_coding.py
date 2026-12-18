@@ -26,6 +26,8 @@ def sources(config: Config, service: object = None) -> WireSources:
         clock=FakeClock(),
         code_revision="made-up-revision",
         stores=cast(Any, None),
+        configs=cast(Any, None),
+        rollout=cast(Any, None),
         service=cast(RunningService | None, service),
     )
 
