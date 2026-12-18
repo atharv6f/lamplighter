@@ -1,0 +1,413 @@
+"""The capability `memory`: your facts as records, read and changed from the app.
+
+You see every fact, private ones too, as each `lamplighter memory`
+command at your terminal does: you own every one of them.
+"""
+
+from collections.abc import Mapping, Sequence
+
+from lamplighter.app.link.act_runner import ActRow, Plan, Written
+from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
+from lamplighter.app.link.wire_memory import MemoryParts
+from lamplighter.app.memory_writes import (
+    FactWrites,
+    change_fact,
+    decided_moves,
+    new_item,
+    record_line,
+    retired_by_yes,
+    your_fact,
+)
+from lamplighter.core import (
+    Decision,
+    approved,
+    confirmed,
+    forgotten,
+    gate,
+    outside_text,
+    refused,
+    retired,
+)
+from lamplighter.core.link import (
+    FORGOTTEN_IN_APP,
+    SHOWN_FIRST,
+    after_cursor,
+    cursor_of,
+    fact_of,
+    held_fact_entry,
+    listed_in_order,
+    look_again,
+    marked,
+    memory_mark,
+)
+from lamplighter.ports import MOST_TEXT_CHARS, Failure, MemoryItem, utc_text
+from lamplighter.ports.owner_link import PAGE, TEXT_CHARS, Refusal, refusal
+from lamplighter.ports.owner_records import (
+    AttentionEntry,
+    CollectionName,
+    MarkedText,
+    MemoryAddParams,
+    MemoryAddReturns,
+    MemoryConfirmParams,
+    MemoryConfirmReturns,
+    MemoryDecideParams,
+    MemoryDecideReturns,
+    MemoryForgetParams,
+    MemoryForgetReturns,
+    MemoryGetParams,
+    MemoryGetReturns,
+    MemoryListParams,
+    MemoryListReturns,
+)
+
+_NO_SUCH = "No fact has that id."
+_DECIDE = "memory.decide"
+_FORGET = "memory.forget"
+_NOT_SAVED = "The fact is not saved."
+_BAD_FACT = {
+    "empty": "The fact is empty.",
+    "too_long": f"A fact is at most {MOST_TEXT_CHARS} characters.",
+    "hidden_character": "The fact holds a character that cannot be seen.",
+    "looks_secret": "The fact looks like it holds a secret, so it is not saved.",
+}
+
+
+async def memory_list(
+    context: LinkContext, params: MemoryListParams
+) -> MemoryListReturns | Refusal | Failure:
+    """Give a page of facts, held ones first, with the facts to look at again.
+
+    A file the store could not read is named in `unreadable`, and its
+    fact is left out, as each command at your terminal says and passes it
+    over.
+    """
+    limit = PAGE if params.limit is None else min(params.limit, PAGE)
+    if limit < 1:
+        return refusal("bad_request", "limit: must be 1 or more.")
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    stored = await context.own.get(MemoryParts).store.items()
+    if isinstance(stored, Failure):
+        return stored
+    statuses = SHOWN_FIRST if params.statuses is None else params.statuses
+    ordered = listed_in_order(stored.items, statuses)
+    rest = ordered if params.cursor is None else after_cursor(ordered, params.cursor)
+    if rest is None:
+        return refusal("bad_request", "cursor: not one this service gave.")
+    page = rest[:limit]
+    return MemoryListReturns(
+        facts=tuple(fact_of(item) for item in page),
+        look_again=look_again(stored.items, context.clock.now()),
+        unreadable=stored.skipped,
+        next=cursor_of(page[-1]) if len(rest) > limit else None,
+        rev=memory_mark(stored.items, stored.skipped),
+        at_pos=at_pos,
+    )
+
+
+async def memory_get(
+    context: LinkContext, params: MemoryGetParams
+) -> MemoryGetReturns | Refusal | Failure:
+    """Give one fact, the outside text it came after, and the runs that had it."""
+    at_pos = await context.log.head()
+    if isinstance(at_pos, Failure):
+        return at_pos
+    parts = context.own.get(MemoryParts)
+    item = await _item(parts, params.memory)
+    if isinstance(item, Refusal | Failure):
+        return item
+    source = await _source(context, item)
+    if isinstance(source, Failure):
+        return source
+    uses = await parts.uses.of(item.id)
+    if isinstance(uses, Failure):
+        return uses
+    return MemoryGetReturns(
+        fact=fact_of(item), source=source, used_in=uses, at_pos=at_pos
+    )
+
+
+async def memory_add(
+    context: LinkContext, params: MemoryAddParams, client: str
+) -> Plan:
+    """Plan to save a fact in your own words, used at once, as `memory add` does.
+
+    A fact that says what one in use says already is not saved again: that
+    one is marked confirmed and given back. So a repeat after a kill gives
+    the fact the first try saved.
+    """
+    del client
+    parts = context.own.get(MemoryParts)
+
+    async def write() -> MemoryAddReturns | Refusal | Failure:
+        stored = await parts.store.items()
+        if isinstance(stored, Failure):
+            return stored
+        at = _now(context)
+        made = your_fact(params.text, params.memory_type, params.private, at)
+        decision = gate(made, stored.items, parts.looks_secret)
+        refused = _bad_fact(decision)
+        if refused is not None:
+            return refused
+        writes = _writes(parts)
+        item = new_item(decision)
+        if item is not None:
+            put = await parts.store.put(item)
+            if isinstance(put, Failure):
+                return put
+            recorded = record_line(writes, None, item, item.reason, at, "memory.add")
+            if isinstance(recorded, Failure):
+                return recorded
+        for before, after in decided_moves(decision, stored.items, at):
+            moved = await change_fact(writes, before, after, at, "memory.add")
+            if isinstance(moved, Failure):
+                return moved
+        saved = await parts.store.get(_decided(decision).id)
+        if isinstance(saved, Failure):
+            return saved
+        return MemoryAddReturns(fact=fact_of(saved), at_pos=0)
+
+    return Plan(way=Written(write), state="")
+
+
+async def memory_decide(
+    context: LinkContext, params: MemoryDecideParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan to keep or discard a held fact, as `memory review` does.
+
+    A fact kept stays marked as having come after outside text, and
+    retires the fact it names. A fact already as you decided, as a repeat
+    after a kill finds it, is given back as it is.
+    """
+    del client
+    parts = context.own.get(MemoryParts)
+    item = await _item(parts, params.memory)
+    if isinstance(item, Refusal | Failure):
+        return item
+    done = _decided_already(item, params.keep)
+    if item.status != "quarantined" and not done:
+        return refusal("bad_request", "Only a held fact is kept or discarded.")
+
+    async def write() -> MemoryDecideReturns | Refusal | Failure:
+        at = _now(context)
+        now = item
+        if not done:
+            after = approved(item, at) if params.keep else refused(item, at)
+            changed = await change_fact(_writes(parts), item, after, at, _DECIDE)
+            if isinstance(changed, Failure):
+                return _changed_or(changed)
+            now = after
+        if now.status == "active":
+            retiring = await _retire_named(parts, now, at)
+            if retiring is not None:
+                return _changed_or(retiring)
+        return MemoryDecideReturns(fact=fact_of(now), at_pos=0)
+
+    # A fact already as decided has nothing left to be stale about.
+    shown = None if done else params.fact_rev
+    return Plan(way=Written(write), state=fact_of(item).fact_rev, shown=shown)
+
+
+async def memory_confirm(
+    context: LinkContext, params: MemoryConfirmParams, client: str
+) -> Plan | Refusal | Failure:
+    """Plan to mark a fact as confirmed now, as `memory upkeep` does with a yes."""
+    del client
+    parts = context.own.get(MemoryParts)
+    item = await _item(parts, params.memory)
+    if isinstance(item, Refusal | Failure):
+        return item
+
+    async def write() -> MemoryConfirmReturns | Refusal | Failure:
+        at = _now(context)
+        after = confirmed(item, at)
+        changed = await change_fact(_writes(parts), item, after, at, "memory.confirm")
+        if isinstance(changed, Failure):
+            return _changed_or(changed)
+        return MemoryConfirmReturns(at_pos=0)
+
+    return Plan(way=Written(write), state=fact_of(item).fact_rev)
+
+
+async def memory_forget(
+    context: LinkContext, params: MemoryForgetParams, client: str
+) -> Plan | Refusal:
+    """Plan to forget one fact, or every fact in use or held that one session made.
+
+    A forgotten fact's row stays, marked forgotten. Facts forgotten already
+    for the same ask are named again, so a repeat after a kill names them.
+    """
+    del client
+    if (params.memory is None) == (params.session is None):
+        return refusal("bad_request", "memory or session: give exactly one.")
+    parts = context.own.get(MemoryParts)
+
+    async def write() -> MemoryForgetReturns | Refusal | Failure:
+        stored = await parts.store.items()
+        if isinstance(stored, Failure):
+            return stored
+        at = _now(context)
+        why, chosen = _to_forget(params, stored.items)
+        known = any(item.id == params.memory for item in stored.items)
+        if params.memory is not None and not known:
+            return refusal("no_such", _NO_SUCH)
+        named: list[str] = []
+        for item in chosen:
+            if item.status != "forgotten":
+                after = forgotten(item, why, at)
+                changed = await change_fact(_writes(parts), item, after, at, _FORGET)
+                if isinstance(changed, Failure):
+                    return _changed_or(changed)
+            named.append(item.id)
+        return MemoryForgetReturns(forgotten=tuple(named), at_pos=0)
+
+    return Plan(way=Written(write), state="")
+
+
+async def held_facts(context: LinkContext) -> Sequence[AttentionEntry] | Failure:
+    """Give an entry for each fact that waits for your yes before it is used.
+
+    A link with no memory, such as the reader where it cannot open one,
+    has none.
+    """
+    parts = context.own.find(MemoryParts)
+    if parts is None:
+        return ()
+    stored = await parts.store.items()
+    if isinstance(stored, Failure):
+        return stored
+    return tuple(
+        held_fact_entry(item) for item in stored.items if item.status == "quarantined"
+    )
+
+
+async def _source(
+    context: LinkContext, item: MemoryItem
+) -> MarkedText | None | Failure:
+    # Only a fact that came after outside text has one (`outside_text`
+    # gives None for any other), and its session's log holds that text,
+    # unless the session was deleted since.
+    if item.session_id is None:
+        return None
+    events = await context.log.read(item.session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    text = outside_text(item, events)
+    if not text:
+        return None
+    shown = marked(text[:TEXT_CHARS], "outside")
+    return MarkedText(
+        text=shown.text,
+        source=shown.source,
+        unseen=shown.unseen,
+        cut=len(text) > TEXT_CHARS,
+    )
+
+
+def _now(context: LinkContext) -> str:
+    return utc_text(context.clock.now())
+
+
+def _writes(parts: MemoryParts) -> FactWrites:
+    return FactWrites(parts.store, parts.record, parts.looks_secret)
+
+
+async def _item(parts: MemoryParts, memory_id: str) -> MemoryItem | Refusal | Failure:
+    item = await parts.store.get(memory_id)
+    if isinstance(item, Failure):
+        # The store says `invalid_input` for an id that names no item.
+        return refusal("no_such", _NO_SUCH) if item.kind == "invalid_input" else item
+    return item
+
+
+def _bad_fact(decision: Decision) -> Refusal | None:
+    # A fact saved before, or one that says what a fact in use says, is not
+    # refused: it is what you asked for.
+    if decision.outcome != "rejected":
+        return None
+    if decision.reason in ("duplicate", "already_saved"):
+        return None
+    return refusal("bad_fact", _BAD_FACT.get(decision.reason, _NOT_SAVED))
+
+
+def _decided(decision: Decision) -> MemoryItem:
+    if decision.item is None:
+        raise ValueError("a fact the gate let through names its item")
+    return decision.item
+
+
+def _decided_already(item: MemoryItem, keep: bool) -> bool:
+    if keep:
+        return item.status == "active" and item.reason == "approved"
+    return item.status == "rejected" and item.reason == "rejected"
+
+
+async def _retire_named(
+    parts: MemoryParts, kept: MemoryItem, at: str
+) -> None | Failure:
+    # The second write of a yes, as at the terminal. A kill before it
+    # leaves a move that `memory check` or a repeat of this act finishes,
+    # and the old fact is out of use already.
+    stored = await parts.store.items()
+    if isinstance(stored, Failure):
+        return stored
+    named = retired_by_yes(kept, stored.items)
+    if named is None:
+        return None
+    after = retired(named, kept.id, at)
+    return await change_fact(_writes(parts), named, after, at, _DECIDE)
+
+
+def _changed_or(failure: Failure) -> Refusal | Failure:
+    # A conflict is the fact changed since it was read, by a run or a
+    # command: you look again. Anything else is the store failing.
+    if failure.kind == "conflict":
+        return refusal("changed_since_shown", "The fact changed. Look again.")
+    return failure
+
+
+def _to_forget(
+    params: MemoryForgetParams, items: Sequence[MemoryItem]
+) -> tuple[str, tuple[MemoryItem, ...]]:
+    # The reason saved, and the items it names: those still in use or
+    # held, and those this same ask forgot before.
+    if params.memory is not None:
+        why = FORGOTTEN_IN_APP
+        chosen = [item for item in items if item.id == params.memory]
+    else:
+        why = f"session {params.session} forgotten"
+        chosen = [item for item in items if item.session_id == params.session]
+    reason = f"forgotten: {why}"
+    return why, tuple(
+        item
+        for item in sorted(chosen, key=lambda each: each.id)
+        if item.status in ("active", "quarantined")
+        or (item.status == "forgotten" and item.reason == reason)
+    )
+
+
+async def _memory_rev(context: LinkContext) -> str | Failure:
+    # A link with no memory shows an empty collection.
+    parts = context.own.find(MemoryParts)
+    if parts is None:
+        return memory_mark((), ())
+    stored = await parts.store.items()
+    if isinstance(stored, Failure):
+        return stored
+    return memory_mark(stored.items, stored.skipped)
+
+
+READS: Mapping[str, ReadHandler] = {
+    "memory.list": memory_list,
+    "memory.get": memory_get,
+}
+
+ACTS: Mapping[str, ActRow] = {
+    "memory.add": ActRow(handler=memory_add),
+    "memory.decide": ActRow(handler=memory_decide),
+    "memory.confirm": ActRow(handler=memory_confirm),
+    "memory.forget": ActRow(handler=memory_forget),
+}
+
+MARKS: Mapping[CollectionName, MarkOf] = {"memory": _memory_rev}

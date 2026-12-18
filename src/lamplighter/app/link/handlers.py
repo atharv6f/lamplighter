@@ -14,6 +14,8 @@ from lamplighter.app.link import (
     folders,
     link,
     manage_sessions,
+    memory,
+    memory_test,
     model_comparisons,
     models,
     modes,
@@ -39,6 +41,8 @@ READS: Mapping[str, ReadHandler] = {
     **configs.READS,
     **folders.READS,
     **link.READS,
+    **memory.READS,
+    **memory_test.READS,
     **model_comparisons.READS,
     **models.READS,
     **notices.READS,
@@ -58,6 +62,8 @@ ACTS: Mapping[str, ActRow] = {
     **delivery.ACTS,
     **folders.ACTS,
     **manage_sessions.ACTS,
+    **memory.ACTS,
+    **memory_test.ACTS,
     **models.ACTS,
     **modes.ACTS,
     **operations.ACTS,
@@ -73,6 +79,7 @@ ACTS: Mapping[str, ActRow] = {
 MARKS: Mapping[CollectionName, MarkOf] = {
     **attention.MARKS,
     **folders.MARKS,
+    **memory.MARKS,
     **models.MARKS,
     **operations.MARKS,
     **settings.MARKS,
@@ -82,6 +89,7 @@ MARKS: Mapping[CollectionName, MarkOf] = {
 # The source of each kind of attention entry built so far.
 ATTENTION: tuple[AttentionSource, ...] = (
     attention.open_questions,
+    memory.held_facts,
     safe_mode_messages.kept_messages,
 )
 

@@ -76,6 +76,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.pings_noted import pings_began
@@ -283,7 +284,9 @@ class ServiceParts:
     for the owner link (see `app/link/wiring.py`), or is None in a service
     a test builds, whose link holds no such parts. `has_key` says the key
     of the paid model was read at the start, which every paid model's
-    client of this process is built with.
+    client of this process is built with. `memory_probe` builds the memory
+    test's throwaway runs, or is None in a service a test builds, which
+    then offers no memory test.
     """
 
     models: Callable[[Config], ModelSet]
@@ -316,6 +319,7 @@ class ServiceParts:
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
     has_key: bool = False
+    memory_probe: ProbeParts | None = None
 
 
 @dataclass(frozen=True)

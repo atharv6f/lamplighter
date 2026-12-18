@@ -124,9 +124,9 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
     # The moves, the acts on whole sessions, the modes, the skills, the safe
-    # mode messages, the folders, the settings, the configs and privacy need
-    # the sessions, which are not built, and the rules, the models and usage
-    # need the settings.
+    # mode messages, the folders, the memory, its test, the settings, the
+    # configs and privacy need the sessions, which are not built, and the
+    # rules, the models and usage need the settings.
     assert built_capabilities() == (
         "link",
         "watch",
@@ -137,6 +137,8 @@ def test_a_built_capability_whose_need_is_not_built_is_not_listed() -> None:
         "modes",
         "safe_mode_messages",
         "folders",
+        "memory",
+        "memory_test",
         "skills",
         "configs",
         "settings",

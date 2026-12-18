@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"open": "status"},
+    {"open": "notices"},
+    {"open": "keepHere"}
+  ]
+}

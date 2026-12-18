@@ -35,8 +35,10 @@ public struct HeldAnswer: Sendable {
 
 extension ReadLoader {
     /// Holds answers for reads that keep their answer. The first that fits a
-    /// read answers it. A read that fills the store is not held: what it
-    /// would bring is put in the store itself.
+    /// read answers it. A single read that fills the store is not held: what
+    /// it would bring is put in the store itself. A list that fills the store
+    /// is held, but only as where it ends, since its records are in the
+    /// store too.
     public func holdAnswers(_ answers: [HeldAnswer]) {
         heldAnswers = answers
     }
@@ -45,8 +47,15 @@ extension ReadLoader {
     func heldAnswer<Params: Encodable, Returns>(
         _ call: Call<Params, Returns>, _ params: Params
     ) -> HeldAnswer? {
-        guard !heldAnswers.isEmpty, !(Returns.self is any StoreFilling.Type),
-            case .object(let given) = encodedJson(params)
+        guard !(Returns.self is any StoreFilling.Type) else { return nil }
+        return heldAnswerFitting(call, params)
+    }
+
+    /// The held answer that fits the read, whatever the read does with it.
+    func heldAnswerFitting<Params: Encodable, Returns>(
+        _ call: Call<Params, Returns>, _ params: Params
+    ) -> HeldAnswer? {
+        guard !heldAnswers.isEmpty, case .object(let given) = encodedJson(params)
         else { return nil }
         return heldAnswers.first { held in
             held.method == call.row.name && held.params.allSatisfy { given[$0.key] == $0.value }
@@ -77,6 +86,21 @@ extension HeldAnswer {
         case .failed(let failure): return .failed(failure)
         case .loaded(let page):
             return .loaded(PagedList(pages: [page], more: page.next == nil ? .end : .ready))
+        }
+    }
+}
+
+extension HeldAnswer {
+    /// What a screen has of a list that fills the store, whose records a
+    /// picture put in the store itself: only whether the list ends there.
+    func storeListState() -> ReadState<PagedList<InTheStore>> {
+        switch answer {
+        case .never: return .loading
+        case .refused(let error): return .failed(.refused(error))
+        case .result(let result):
+            guard case .object(let fields) = result else { return .failed(.notReadable) }
+            let ends = (fields["next"] ?? .null) == .null
+            return .loaded(PagedList(pages: [InTheStore()], more: ends ? .end : .ready))
         }
     }
 }
