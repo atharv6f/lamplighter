@@ -13,6 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import (
     DiscardAsk,
     SocketTerminals,
@@ -42,6 +43,7 @@ from lamplighter.app.copies_at_start import (
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.link import (
@@ -72,6 +74,7 @@ from lamplighter.app.link import (
     wired,
 )
 from lamplighter.app.link.settings_parts import SettingsParts
+from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
@@ -162,6 +165,7 @@ from lamplighter.ports import (
     OperationStore,
     RolloutLedger,
     Secret,
+    SecretStore,
     ToolProvider,
     TraceCursor,
     TraceSink,
@@ -172,6 +176,7 @@ from lamplighter.ports import (
     service_session_id,
     utc_text,
 )
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
@@ -238,9 +243,12 @@ class ServiceParts:
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
     store's ledger and a reader of your zone, which gives None when none
     is set. `skill_tools` is the tool that proposes a skill. `open_stores`
-    opens the stores once the folder is locked. `telegram_token` is the
-    bot's token from the Keychain, or None when it could not be read, and
-    `telegram(token, user_id, zone)` makes the Telegram channel to that
+    opens the stores once the folder is locked. `held` holds the model
+    key, the bot's token and the ping URL from the Keychain (see
+    `HeldSecrets` for when each is read), `secrets` is the Keychain store
+    itself, and `redaction` the scrubber every store and log line was
+    built with, which a new secret is added to. `telegram(token, user_id,
+    zone)` makes the Telegram channel to that
     account, which reads your zone from `zone` at each message.
     `terminals(folder, owner_link)` makes the socket in the store that a
     chat attaches to, which also serves the owner link's connections.
@@ -274,7 +282,9 @@ class ServiceParts:
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
-    telegram_token: Secret | None
+    held: HeldSecrets
+    secrets: SecretStore
+    redaction: Redaction
     telegram: Callable[[Secret, int, Callable[[], ZoneInfo]], TelegramChannel]
     terminals: Callable[[Path, NewConnection], SocketTerminals]
     ping: HeartbeatPing | None
@@ -434,7 +444,7 @@ def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | N
     owner = settings.get()
     if owner.telegram_user_id is None:
         return None
-    token = parts.telegram_token
+    token = parts.held.bot_token.get()
     if token is None:
         _log.warning("Telegram is off: its token could not be read.")
         return None
@@ -676,6 +686,8 @@ class _Service:
             folder=self._folder,
             clock=self._parts.clock,
             code_revision=self._parts.code_revision,
+            configs=self._parts.configs,
+            rollout=self._parts.rollout,
             stores=LinkStores(
                 log=stores.log,
                 inbox=stores.inbox,
@@ -686,6 +698,14 @@ class _Service:
             service=self._running_service(safe),
         )
         return wired(wiring.wires, sources)
+
+    def _versions(self) -> Callable[[], Awaitable[JsonValue | Failure]]:
+        # What the settings page shows of your versions. A service a test
+        # builds with no wiring has no settings file to read a draft from.
+        wiring = self._parts.wiring
+        if wiring is None:
+            return _no_versions
+        return partial(versions_shown, wiring.settings_file, self._parts.rollout)
 
     def _running_service(self, safe: bool) -> RunningService:
         return RunningService(
@@ -752,6 +772,7 @@ class _Service:
                 trace_setting=self._config.traces.phoenix_url,
                 viewer_up=self._viewer_up,
                 restart_viewer=self._parts.restart_viewer,
+                versions=self._versions(),
             ),
             operations=LongWork(operations, clock, self._opened.signals),
             default_mode=self._default_mode,
@@ -1611,6 +1632,10 @@ def _owner_link_failed(owner_link: LinkService) -> asyncio.Task[Failure | None]:
     # A fault in the owner link ends the service, as a failed store does in
     # any other task. A client's mistake never reaches this.
     return asyncio.ensure_future(_failure_of(owner_link.until_failed))
+
+
+async def _no_versions() -> JsonValue | Failure:
+    return None
 
 
 async def _failure_of(work: Callable[[], Awaitable[Failure]]) -> Failure | None:

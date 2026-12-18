@@ -7,7 +7,7 @@ from typing import Literal
 
 from lamplighter.core.shell_words import command_matches, shell_words
 from lamplighter.core.sub_run_kinds import READ_PAGES
-from lamplighter.ports import Action, ActionClass, FrozenPath
+from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject
 from lamplighter.ports.owner_records import PermissionMode
 
 type Verdict = Literal["allow", "ask", "deny"]
@@ -175,7 +175,7 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "a proposed job or skill must carry this session's private and outside"
             " marks",
         )
-    table = _from_table(action, rules)
+    table = table_decision(action.tool, action.action_class, action.args, rules)
     found = _moded(table, action, context.mode)
     if found.decision == "deny":
         return found
@@ -271,20 +271,28 @@ def _frozen_target(target: str, context: PolicyContext) -> bool:
     for rule in context.frozen:
         if rule.how == "name" and in_work and parts[-1:] == _absolute(rule.path):
             return True
-        # A frozen file the head lacks may not be made, as a folder either.
-        if rule.how in ("file", "folder"):
+        # A locked file may not be written, and a frozen file the head
+        # lacks may not be made, as a folder either.
+        if rule.how in ("file", "locked", "folder"):
             front = _absolute(rule.path)
             if parts[: len(front)] == front:
                 return True
     return False
 
 
-def _from_table(action: Action, rules: Sequence[Rule]) -> Decision:
-    line = action.args.get("command")
+def table_decision(
+    tool: str, action_class: ActionClass, args: JsonObject, rules: Sequence[Rule]
+) -> Decision:
+    """Give the table's own answer on a call, with no fixed rule and no mode.
+
+    The strictest rule that matches decides, and among those the first in
+    the table. A call no rule matches asks.
+    """
+    line = args.get("command")
     words = shell_words(line) if isinstance(line, str) else None
     matched: list[tuple[Verdict, Rule]] = []
     for rule in rules:
-        verdict = _match(rule, action, words)
+        verdict = _match(rule, tool, action_class, words)
         if verdict is not None:
             matched.append((verdict, rule))
     if not matched:
@@ -302,11 +310,13 @@ def not_plain_reason(rule_id: str) -> str:
     return f"the line cannot be read for sure, and rule {rule_id} may match it"
 
 
-def _match(rule: Rule, action: Action, words: tuple[str, ...] | None) -> Verdict | None:
-    # The verdict a rule gives this action, or None when it does not match.
-    if rule.tool is not None and rule.tool != action.tool:
+def _match(
+    rule: Rule, tool: str, action_class: ActionClass, words: tuple[str, ...] | None
+) -> Verdict | None:
+    # The verdict a rule gives this call, or None when it does not match.
+    if rule.tool is not None and rule.tool != tool:
         return None
-    if rule.action_class is not None and rule.action_class != action.action_class:
+    if rule.action_class is not None and rule.action_class != action_class:
         return None
     if rule.command is None:
         return rule.decision
