@@ -61,6 +61,25 @@ _MICROS_PER_DOLLAR = 1_000_000
 type _RunKey = tuple[str, str]
 
 
+@dataclass(frozen=True, slots=True)
+class ModelTotals:
+    """One model's replies of the day, added up.
+
+    `tokens_in` counts every input token, `tokens_cached` those read from
+    the provider's cache. `cost` is in millionths of a dollar, or None
+    when any reply had no price: a sum of the priced ones alone would read
+    as the whole.
+    """
+
+    model: str
+    calls: int
+    ms: int
+    tokens_in: int
+    tokens_cached: int
+    tokens_out: int
+    cost: int | None
+
+
 @dataclass(slots=True)
 class _Sums:
     """The replies of a day, a model or a run, added up."""
@@ -280,11 +299,14 @@ class DayReport:
         self._checks = _Checks(audit)
         self._screen = ScreenDay()
         self._connectors = _ConnectorCalls()
+        self._runs_of_day: dict[_RunKey, None] = {}
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""
         today = event.at.startswith(self._day)
         run = self._run_of(event)
+        if today and event.run_id is not None and event.type in (RUN_STARTED, RUN_END):
+            self._runs_of_day[(event.session_id, event.run_id)] = None
         if event.type in (MODEL_REQUEST, COMPACTION_REQUEST):
             self._request(event, today, run)
         elif event.type in (MODEL_RESPONSE, COMPACTION):
@@ -350,6 +372,36 @@ class DayReport:
         word, so a call refused or held back is never counted as done.
         """
         return self._connectors.lines()
+
+    def model_totals(self) -> tuple[ModelTotals, ...]:
+        """Give each model's replies of the day, by the model's name."""
+        return tuple(
+            ModelTotals(
+                model=model,
+                calls=sums.calls,
+                ms=sums.ms,
+                tokens_in=sums.input,
+                tokens_cached=sums.read,
+                tokens_out=sums.output,
+                cost=None if sums.unpriced else sums.cost,
+            )
+            for model, sums in sorted(self._by_model.items())
+        )
+
+    def verdicts(self) -> dict[str, int]:
+        """Give how many verdicts of each outcome were saved on the day."""
+        return dict(self._checks.outcomes)
+
+    def no_reply_calls(self) -> int:
+        """Give the day's model calls with no saved reply, as the report counts them."""
+        return len(self._unanswered)
+
+    def runs_of_day(self) -> tuple[tuple[str, str], ...]:
+        """Give each run that started or ended on the day, as its session and its id.
+
+        They come in the order their first event of the day was saved.
+        """
+        return tuple(self._runs_of_day)
 
     def _run_of(self, event: Event) -> _Run | None:
         if event.run_id is None:

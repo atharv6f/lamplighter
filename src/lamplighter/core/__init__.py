@@ -33,7 +33,7 @@ from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.counted import counted
-from lamplighter.core.day_report import DayReport
+from lamplighter.core.day_report import DayReport, ModelTotals
 from lamplighter.core.day_tally import DailyCaps, DayCaps, DayCount, day_caps
 from lamplighter.core.deleted_session import (
     deleted_event,
@@ -609,6 +609,7 @@ __all__ = [
     "DayCaps",
     "DayCount",
     "DayReport",
+    "ModelTotals",
     "Deps",
     "UndoDeps",
     "UndoPlan",

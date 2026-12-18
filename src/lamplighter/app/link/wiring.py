@@ -12,6 +12,7 @@ from lamplighter.app.link.wire_bench import wire_bench
 from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.link.wire_compare import wire_compare
 from lamplighter.app.link.wire_connectors import wire_connectors
+from lamplighter.app.link.wire_developer import wire_developer
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_improvement import wire_improvement
 from lamplighter.app.link.wire_jobs import wire_jobs
@@ -64,4 +65,5 @@ WIRES: tuple[Wire, ...] = (
     wire_improvement,
     wire_sites,
     wire_signed_confirmation,
+    wire_developer,
 )

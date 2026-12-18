@@ -34,6 +34,7 @@ from lamplighter.app.link.wire_connectors import (
     FolderBroker,
     SignInEnds,
 )
+from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.app.link.wire_improvement import (
     ImprovementParts,
     LoopRead,
@@ -260,6 +261,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     _memory,
     _memory_test,
     _secrets,
+    # No bench on the tests' link, so the day's report has no audit line.
+    lambda loop: DeveloperParts(memory=loop.memory, jobs=loop.jobs, bench=None),
 )
 
 
