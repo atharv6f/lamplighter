@@ -6,7 +6,7 @@ First it asks macOS for a sleep, with no `sudo`, which settles whether that
 needs root. It asks only once your keyboard and trackpad have been still a
 while, as a key or a touch wakes the Mac at once. Then you close the lid
 while a job's run is in its first model call, and again while a chat run
-from the socket is, sending two messages from your phone while the lid is
+from the owner link is, sending two messages from your phone while the lid is
 shut. Then you switch Wi-Fi off while a chat run is in a hosted model call
 and Telegram's poll is open. Each fault is read back: the sleep and wake
 from `pmset -g log`, the drop from Wi-Fi's power and the service log. Last,
@@ -26,6 +26,7 @@ from lamplighter.adapters.telegram.channel import POLL_S as TELEGRAM_POLL_S
 from lamplighter.app.launchd import Ran
 from lamplighter.ports import Clock, Event, inbound_event_id
 from scripts.trial.clocks import Clocks
+from scripts.trial.link_client import CHANNEL, Connect, Line, ReadStore, Talk, say
 from scripts.trial.pmset_log import Slept, first_sleep, power_lines
 from scripts.trial.runs_seen import (
     answered,
@@ -37,9 +38,7 @@ from scripts.trial.runs_seen import (
     run_of,
 )
 from scripts.trial.service_lines import PollAgain, PollFailed, poll_lines
-from scripts.trial.socket_client import CHANNEL, Line, ReadStore, Talk, say
 from tests.invariants import Saved
-from tests.service_table.scripted_terminal import Connect
 
 JOB_ID = "attended-lid"
 TIMER_S = 60.0

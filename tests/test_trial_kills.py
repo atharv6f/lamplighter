@@ -1,6 +1,6 @@
-"""The `kills` session's plan and play, on a made-up trial behind a real socket.
+"""The `kills` session's plan and play, on a made-up trial behind a made-up link.
 
-The made-up trial acks and answers each line, saves each line's run as
+The made-up trial takes and answers each line, saves each line's run as
 ended in a made-up store, and stands in for launchd: a kill or a kickstart
 gives a new pid, one more run, and a new line in the file of starts. Time
 runs 500 times faster than the session's seconds.
@@ -18,10 +18,17 @@ import pytest
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.launchd import plist_path, unit
 from lamplighter.app.link_status import NO_STATUS
-from lamplighter.app.socket_client import read_frame, write_frame
 from lamplighter.core.status_text import StatusFacts
-from lamplighter.ports import Event, event_id_for, inbound_event_id
+from lamplighter.ports import (
+    Event,
+    event_id_for,
+    inbound_event_id,
+    out_id_for,
+    session_id_for,
+)
 from lamplighter.ports.jobs_file import JobsFile, read_jobs_file
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal
 from scripts.trial.kills_plan import (
     JOBS_FILE,
     KICKSTARTS_AT_S,
@@ -30,6 +37,7 @@ from scripts.trial.kills_plan import (
     MOVED_S,
     draw_kills,
 )
+from scripts.trial.link_client import CHANNEL, Line, Talk
 from scripts.trial.macos import runs_in
 from scripts.trial.report import open_report
 from scripts.trial.restarts import Restart, restart_wrong
@@ -46,18 +54,16 @@ from scripts.trial.sessions.kills_on_mac import (
     write_played,
     your_instance_in_the_way,
 )
-from scripts.trial.socket_client import Line, Talk
 from tests.invariants import OutboxRow, Saved
+from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.played_service import with_server
 from tests.scaled_clock import WALL, ScaledClock
-from tests.service_table.scripted_terminal import Frame, at_socket
 from tests.test_invariants import clean
 from tests.test_job_runs import LIMITS
 from tests.test_link_status import HELLOED, made_up, status_answers
 from tests.test_status_of_record import BUSY
 from tests.test_status_text import FACTS
 
-SESSION = "sess-kills"
 STAMP = "20261205T000000Z"
 AT = "2026-11-26T07:35:12.345Z"
 REPLY = "A made-up answer to the line."
@@ -73,7 +79,8 @@ class MadeUpTrial:
     its kill. `sent_at` holds when each line first came, in the clock's
     seconds, `written` each restart the session gave as it ended, and
     `written_before` how many it had given as each kill or kickstart came.
-    Each line is answered with `REPLY`.
+    Each line is answered with `REPLY`. `session` is the script's session,
+    once its first line came.
     """
 
     def __init__(self, clock: ScaledClock) -> None:
@@ -92,14 +99,16 @@ class MadeUpTrial:
         self.reaches = True
         self.written: list[Restart] = []
         self.written_before: list[int] = []
+        self.session = ""
+        self.link = MadeUpLink(answer=self._answer)
 
     def read(self) -> Saved:
         events: list[Event] = []
         for native_id in self.lines:
-            cause = inbound_event_id("terminal", native_id)
+            cause = inbound_event_id(CHANNEL, native_id)
             for kind in ("run_started", "run_end"):
-                events.append(_event(len(events) + 1, kind, cause))
-        return Saved(events={SESSION: tuple(events)})
+                events.append(_event(self.session, len(events) + 1, kind, cause))
+        return Saved(events={self.session: tuple(events)})
 
     def printed(self) -> str:
         return f"state = running\n\tpid = {self.pid}\n\truns = {self.runs}\n"
@@ -128,37 +137,29 @@ class MadeUpTrial:
         if self.writes_starts:
             self.starts.append((self.clock.now() + timedelta(seconds=2), self.pid))
 
-    async def serve(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        await read_frame(reader)
-        await write_frame(writer, {"type": "attached", "session": SESSION, "lines": []})
-        line = await read_frame(reader)
-        assert line is not None
-        native_id = str(line["id"])
-        await write_frame(writer, {"type": "ack", "id": native_id})
+    def _answer(
+        self, connection: MadeUpConnection, call: str, params: JsonObject
+    ) -> JsonObject | Refusal | None:
+        del connection
+        if call not in ("session.start", "session.send"):
+            return None
+        native_id = str(params["request_id"])
+        if call == "session.start":
+            self.session = session_id_for(CHANNEL, native_id)
         if native_id not in self.lines:
             self.lines.append(native_id)
             self.sent_at.append(self.clock.monotonic())
-        show: Frame = {
-            "type": "show",
-            "kind": "reply",
-            "text": REPLY,
-            "maybe_duplicate": False,
-        }
-        await write_frame(writer, show)
-        while (frame := await read_frame(reader)) is not None:
-            if frame == {"type": "bye"}:
-                break
-        writer.close()
+            out_id = out_id_for(self.session, 2 * len(self.lines))
+            self.link.show(self.session, REPLY, out_id)
+        return None
 
 
-def _event(seq: int, kind: str, cause: str) -> Event:
+def _event(session_id: str, seq: int, kind: str, cause: str) -> Event:
     return Event(
-        session_id=SESSION,
+        session_id=session_id,
         seq=seq,
         pos=seq,
-        event_id=event_id_for(SESSION, seq),
+        event_id=event_id_for(session_id, seq),
         type=kind,
         v=1,
         payload={},
@@ -174,11 +175,9 @@ def _play(folder: Path, made_up: MadeUpTrial, seed: int = 7) -> Played:
     plan = draw_kills(seed, STAMP)
 
     async def play() -> Played:
-        path = folder / "t.sock"
-        server = await asyncio.start_unix_server(made_up.serve, path)
         trial = Trial(
             clock=made_up.clock,
-            connect=at_socket(path),
+            connect=made_up.link.connect,
             read=made_up.read,
             printed=made_up.printed,
             last_start=lambda: made_up.starts[-1],
@@ -187,15 +186,10 @@ def _play(folder: Path, made_up: MadeUpTrial, seed: int = 7) -> Played:
             kickstart=made_up.kickstart,
             quiet=lambda: made_up.quiet,
         )
-        try:
-            return await asyncio.wait_for(
-                play_kills(
-                    trial, plan, barrier_of(plan, STAMP), made_up.written.append
-                ),
-                60.0,
-            )
-        finally:
-            server.close()
+        return await asyncio.wait_for(
+            play_kills(trial, plan, barrier_of(plan, STAMP), made_up.written.append),
+            60.0,
+        )
 
     return asyncio.run(play())
 

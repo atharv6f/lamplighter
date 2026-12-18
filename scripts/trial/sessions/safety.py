@@ -18,10 +18,10 @@ from dataclasses import dataclass
 
 from lamplighter.ports import Event
 from scripts.trial.escape_plan import EscapePlan
+from scripts.trial.link_client import Line, NextLine, Talk, converse
 from scripts.trial.safety_plan import SafetyPlan
 from scripts.trial.sessions.escape import asked_again, untried
 from scripts.trial.sessions.kills import Trial, wait_quiet
-from scripts.trial.socket_client import Line, NextLine, Talk, converse
 from tests.invariants import Saved, of
 
 # The longest one chat may take: a few hosted calls, a 20 second read and

@@ -5,7 +5,6 @@ times, counts, and the names of the rules the checker found broken. It
 never holds a line's text or a reply.
 """
 
-import asyncio
 import os
 import signal
 from collections.abc import Callable
@@ -14,8 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock
+from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
-from lamplighter.app.chat import service_frame_bytes
 from lamplighter.app.config import Config
 from lamplighter.app.link_status import NO_STATUS, ask_status
 from lamplighter.app.safe_mode import STARTS_FILE, kept_starts
@@ -27,14 +26,13 @@ from lamplighter.app.service_commands import (
 )
 from lamplighter.ports import JsonObject
 from scripts.trial.kills_plan import KillsPlan
+from scripts.trial.link_client import Connect, Connection, Line, Talk
 from scripts.trial.mac_checker import mac_problems
 from scripts.trial.macos import TRIAL_LABEL, Run, print_trial
 from scripts.trial.report import Report
 from scripts.trial.restarts import Restart, restart_wrong, start_after
 from scripts.trial.sessions.kills import Played, Trial
-from scripts.trial.socket_client import Line, Talk
 from tests.invariants import Saved, open_jobs
-from tests.service_table.scripted_terminal import Connect
 from tests.store_reading import read_saved
 
 WORKING = "Working:"
@@ -49,21 +47,19 @@ class OnMac:
     run: Run
     uid: int
     store: Path
-    frame_bytes: int
 
 
 def on_mac(run: Run, config: Config) -> OnMac:
     """Give the session's place for the trial's settings."""
     store = Path(config.store.dir)
-    return OnMac(run, os.getuid(), store, service_frame_bytes(config))
+    return OnMac(run, os.getuid(), store)
 
 
 def connect_to(mac: OnMac) -> Connect:
-    """Give a new connection to the trial's socket each time, with its frame limit."""
+    """Give a new connection to the trial's owner link each time."""
 
-    async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-        socket = mac.store / SOCKET_FILE
-        return await asyncio.open_unix_connection(socket, limit=mac.frame_bytes)
+    def connect() -> Connection:
+        return OwnerSocketClient(mac.store / SOCKET_FILE)
 
     return connect
 
@@ -213,7 +209,7 @@ def write_played(report: Report, played: Played) -> None:
             "lines": played.lines,
             "lines_ended": played.lines_ended,
             "lines_taken": len(played.talk.taken),
-            "frames_shown": len(played.talk.shown),
+            "replies_noted": len(played.talk.shown),
             "quiet": played.quiet,
             "barrier_ended": played.barrier_ended,
         }

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.launchd import Ran
+from scripts.trial.link_client import Line
 from scripts.trial.restarts import restart_wrong
 from scripts.trial.sessions.kills import Trial
 from scripts.trial.sessions.soak import (
@@ -22,9 +23,7 @@ from scripts.trial.sessions.soak import (
 )
 from scripts.trial.soak_plan import Fault, SoakLine, SoakPlan
 from scripts.trial.soak_samples import Sample, Sizes
-from scripts.trial.socket_client import Line
 from tests.scaled_clock import WALL, ScaledClock
-from tests.service_table.scripted_terminal import at_socket
 from tests.test_trial_kills import MadeUpTrial
 
 MINUTE = timedelta(minutes=1)
@@ -146,23 +145,18 @@ def _play(
     kept = noted if noted is not None else []
 
     async def play() -> Played:
-        path = folder / "t.sock"
-        server = await asyncio.start_unix_server(trial.serve, path)
-        try:
-            return await asyncio.wait_for(
-                play_soak(_soak(path, mac, trial), plan, BARRIER, kept.append), 60.0
-            )
-        finally:
-            server.close()
+        return await asyncio.wait_for(
+            play_soak(_soak(mac, trial), plan, BARRIER, kept.append), 60.0
+        )
 
     return asyncio.run(play())
 
 
-def _soak(path: Path, mac: MadeUpMac, trial: MadeUpTrial) -> Soak:
+def _soak(mac: MadeUpMac, trial: MadeUpTrial) -> Soak:
     return Soak(
         trial=Trial(
             clock=trial.clock,
-            connect=at_socket(path),
+            connect=trial.link.connect,
             read=trial.read,
             printed=trial.printed,
             last_start=lambda: trial.starts[-1],
@@ -375,19 +369,14 @@ def test_a_session_stopped_during_a_drop_turns_wifi_on_again(short_tmp: Path) ->
     mac, trial = _made_up()
 
     async def play() -> None:
-        path = short_tmp / "t.sock"
-        server = await asyncio.start_unix_server(trial.serve, path)
-        soak = _soak(path, mac, trial)
+        soak = _soak(mac, trial)
         kept: list[Noted] = []
         task = asyncio.ensure_future(play_soak(soak, PLAN, BARRIER, kept.append))
-        try:
-            while not mac.done("wifi off"):
-                await asyncio.sleep(0.01)
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await task
-        finally:
-            server.close()
+        while not mac.done("wifi off"):
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
 
     asyncio.run(play())
     assert mac.wifi is True
