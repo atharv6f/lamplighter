@@ -45,6 +45,7 @@ from lamplighter.ports.owner_records import (
     StatusGetReturns,
 )
 from tests.fake_clock import FakeClock
+from tests.owner_link.fakes import FAKE_CALLS
 
 PROTOCOL = 1
 # A made-up revision of the service's code.
@@ -88,7 +89,10 @@ class FakeService:
     def __init__(self, world: FakeWorld | None = None) -> None:
         self.world = world or FakeWorld()
         self.started = self.world.clock.now()
-        self.reads: dict[str, Handler] = {"status.get": self._status_get}
+        # Each call's handler: the base's own, then each capability's.
+        self.handlers: dict[str, Handler] = {"status.get": self._status_get}
+        for calls in FAKE_CALLS:
+            self.handlers.update(calls(self))
 
     def connect(self) -> OwnerLink:
         """Give a new client's connection."""
@@ -99,7 +103,7 @@ class FakeService:
         capabilities = owner_records.CAPABILITIES.values()
         calls_of = {row.name: row.calls for row in capabilities}
         needs_of = {row.name: row.after for row in capabilities}
-        return listed(needs_of, built(calls_of, {"link.hello", *self.reads}))
+        return listed(needs_of, built(calls_of, {"link.hello", *self.handlers}))
 
     def hello(self) -> LinkHelloReturns:
         """Give the answer to `link.hello` once the version is settled."""
@@ -214,5 +218,5 @@ class FakeConnection:
         read = owner_wire.read_request(row.params, params)
         if isinstance(read, owner_wire.Unfit):
             return bad_request(read)
-        handler = self.service.reads[call]
+        handler = self.service.handlers[call]
         return owner_wire.to_wire(await handler(read))
