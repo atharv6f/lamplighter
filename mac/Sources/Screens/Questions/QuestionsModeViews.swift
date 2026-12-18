@@ -39,8 +39,11 @@ struct QuestionsModeControl: View {
                     },
                     close: { isOpen = false }, openPermissions: openPermissions
                 )
-                .alignmentGuide(.bottom) { $0[.bottom] + questionsModeListLift }
                 .fixedSize()
+                // Moved up by an offset, which leaves the chip's own place
+                // alone: an alignment guide on the list was not carried
+                // through to the overlay in the chat's composer.
+                .offset(y: -questionsModeListLift)
             }
         }
     }
