@@ -1,0 +1,163 @@
+// The general settings page: "Keep Lamplighter running" follows the state,
+// the zone's row and its one choice, the steps only where the source may
+// run them and only from their card's second press, and the notification
+// switch staying off unless macOS allows them.
+
+import Foundation
+import LinkRecords
+import Ports
+import TestKit
+import Testing
+
+@testable import Core
+
+private let everything = LinkFacts(hello: MadeUp.hello(["link", "watch", "settings"]))
+
+private func settings(zone: String?) -> ReadState<SettingsGetReturns> {
+    .loaded(
+        SettingsGetReturns(
+            settings: OwnerSettings(
+                zone: zone, defaultMode: .auto, noticesToPhone: true, traceViewerUp: false,
+                dayFollowsZone: false),
+            rev: Rev(rawValue: "made-up-rev"), atPos: 3))
+}
+
+private func inputs(
+    state: WatcherState = .serving, settings read: ReadState<SettingsGetReturns>? = nil,
+    macZone: String? = "Europe/Lisbon"
+) -> SetGeneralInputs {
+    SetGeneralInputs(
+        state: state, settings: read ?? settings(zone: "Europe/Lisbon"), facts: everything,
+        macZone: macZone, version: "a1b2c3d", setUpOpens: true)
+}
+
+@MainActor private func page(
+    _ inputs: SetGeneralInputs, presses: SetGeneralPresses? = nil,
+    switches: AppSwitches = AppSwitches(settings: SettingsTable()), source: StepSource = .main
+) -> SetGeneralState {
+    let presses =
+        presses
+        ?? SetGeneralPresses(
+            acts: nil, steps: nil, source: source, switches: switches, alerting: nil)
+    return setGeneralState(inputs, switches: switches, presses: presses)
+}
+
+@MainActor @Test func keepRunningIsOnUnlessLamplighterIsNotSetUp() {
+    #expect(page(inputs(state: .serving)).keepsRunning)
+    #expect(page(inputs(state: .notRunning(since: Time(Date())))).keepsRunning)
+    #expect(!page(inputs(state: .notSetUp(.neverRan))).keepsRunning)
+}
+
+@MainActor @Test func theZoneSaysWhetherItIsThisMacs() {
+    #expect(page(inputs()).zone.shown == .sameAsThisMac)
+    #expect(
+        page(inputs(settings: settings(zone: "Asia/Kolkata"))).zone.shown
+            == .named(RecordText("Asia/Kolkata")))
+    #expect(page(inputs(settings: settings(zone: nil))).zone.shown == .notSet)
+    #expect(page(inputs(settings: .loading)).zone.shown == .loading)
+    #expect(page(inputs(settings: .failed(.noAnswer))).zone.shown == .couldNotRead)
+}
+
+@MainActor @Test func thisMacsZoneIsPickedOnlyWithANameAndTheSettingsRead() {
+    #expect(page(inputs()).zone.pick == .yes)
+    #expect(page(inputs(macZone: nil)).zone.pick == .leftOut)
+    #expect(page(inputs(settings: .loading)).zone.pick == .leftOut)
+    #expect(page(inputs(state: .reconnecting)).zone.pick == .disabled(.reconnecting))
+}
+
+@MainActor @Test func theStepsAreDrawnOnlyWhereTheirSourceMayRunThem() {
+    let fromMain = page(inputs(), source: .main)
+    #expect(fromMain.update == .drawn(.atRest))
+    #expect(fromMain.uninstall == .drawn(.atRest))
+    for source in [StepSource.trial, .reader] {
+        let other = page(inputs(), source: source)
+        #expect(other.update == .leftOut)
+        #expect(other.uninstall == .leftOut)
+    }
+}
+
+@MainActor @Test func theAppsSwitchesAreReadFromTheAppsSettings() {
+    let switches = AppSwitches(settings: SettingsTable())
+    switches.set(.showInMenuBar, to: false)
+    let shown = page(inputs(), switches: switches)
+    #expect(!shown.showInMenuBar)
+    #expect(!shown.notifyMe)
+    #expect(shown.version == RecordText("a1b2c3d", look: .mono))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func pickingThisMacsZoneSendsItsNameWithTheMark()
+    async
+{
+    let rig = ActRig(capabilities: ["link", "settings"])
+    let farEnd = await rig.link.connect()
+    let presses = SetGeneralPresses(
+        acts: rig.runner, steps: nil, source: .main,
+        switches: AppSwitches(settings: SettingsTable()), alerting: nil)
+    async let picked: Void = presses.pickZone(
+        "Europe/Lisbon", shownRev: Rev(rawValue: "made-up-rev"), stillAsShown: { true })
+    let line = await sentCall(farEnd)
+    #expect(line["method"] == .string("settings.set"))
+    guard case .object(let params) = line["params"] else {
+        Issue.record("no params")
+        return
+    }
+    #expect(params["zone"] == .string("Europe/Lisbon"))
+    #expect(params["rev"] == .string("made-up-rev"))
+    #expect(params["default_mode"] == nil)
+    await farEnd.write(resultLine(callNumber(line), settingsSet))
+    await picked
+    #expect(presses.zone?.state == .done)
+}
+
+private let settingsSet = SettingsSetReturns(
+    settings: OwnerSettings(
+        zone: "Europe/Lisbon", defaultMode: .auto, noticesToPhone: true, traceViewerUp: false,
+        dayFollowsZone: false),
+    atPos: 4)
+
+@MainActor @Test func notificationsStayOffWhenMacOSDoesNotAllowThem() async {
+    let switches = AppSwitches(settings: SettingsTable())
+    let alerting = Alerting(
+        store: Store(), notifier: NotificationList(ownerAnswers: .refused), switches: switches,
+        ids: CountingIds(), open: { _ in })
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
+    await presses.notifyMe(true)
+    let shown = page(inputs(), presses: presses, switches: switches)
+    #expect(!shown.notifyMe)
+    #expect(shown.notifyRefused == SetGeneralWords.notifyRefused(.refused))
+}
+
+@MainActor @Test func notificationsTurnOnWhenMacOSAllowsThemAndOffAtOnce() async {
+    let switches = AppSwitches(settings: SettingsTable())
+    let alerting = Alerting(
+        store: Store(), notifier: NotificationList(ownerAnswers: .allowed), switches: switches,
+        ids: CountingIds(), open: { _ in })
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: switches, alerting: alerting)
+    await presses.notifyMe(true)
+    #expect(page(inputs(), presses: presses, switches: switches).notifyMe)
+    #expect(page(inputs(), presses: presses, switches: switches).notifyRefused == nil)
+    await presses.notifyMe(false)
+    #expect(!page(inputs(), presses: presses, switches: switches).notifyMe)
+}
+
+@MainActor @Test func anAppThatRaisesNoNotificationsSaysSo() async {
+    let switches = AppSwitches(settings: SettingsTable())
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: switches, alerting: nil)
+    await presses.notifyMe(true)
+    let shown = page(inputs(), presses: presses, switches: switches)
+    #expect(!shown.notifyMe)
+    #expect(shown.notifyRefused == SetGeneralWords.notifyRefused(.notPossible))
+}
+
+@MainActor @Test func theMenuBarSwitchIsTheAppsOwn() {
+    let switches = AppSwitches(settings: SettingsTable())
+    let presses = SetGeneralPresses(
+        acts: nil, steps: nil, source: .main, switches: switches, alerting: nil)
+    presses.showInMenuBar(false)
+    #expect(!switches.value(of: .showInMenuBar))
+    presses.showInMenuBar(true)
+    #expect(switches.value(of: .showInMenuBar))
+}

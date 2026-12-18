@@ -12,12 +12,14 @@ from lamplighter.adapters import NotifyingLog
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app.link.feed import BATCH, KEEP_UP_S, Feed, FeedParts
 from lamplighter.core.chat_session import Wake
+from lamplighter.core.event_types import SESSION_DELETED
 from lamplighter.core.link import Outside, ServiceNow, SessionFold
 from lamplighter.ports import (
     Event,
     EventLog,
     Failure,
     ToolCallPart,
+    service_session_id,
 )
 from lamplighter.ports import owner_records as records
 from tests.fake_clock import FakeClock
@@ -479,3 +481,34 @@ def test_a_fold_built_while_a_step_moves_the_place_is_built_again() -> None:
     # The fold read before the step is behind the place, so it is read again.
     assert isinstance(found, SessionFold) and isinstance(kept, SessionFold)
     assert (found.changed_mode, kept.changed_mode) == ("read_only", "read_only")
+
+
+def test_a_deleted_session_s_fold_is_dropped_and_built_again_if_asked_for() -> None:
+    # The fold holds the session's words, which the delete removed. Asked
+    # for again, it is built from the log, as for a session never met.
+    world, log = World(), Log()
+    service = Log(session=service_session_id(), pos=10)
+
+    async def steps() -> None:
+        feed = world.feed()
+        await world.save(log.started())
+        await feed.step()
+        assert not isinstance(await feed.fold_of(SESSION), Failure)
+        deleted = {
+            "session": SESSION,
+            "events": 1,
+            "exported_to": "/made/up/export",
+            "out_id": "o" * 64,
+        }
+        await world.save(
+            service.started(channel="service"), service.own(SESSION_DELETED, deleted)
+        )
+        await feed.step()
+        assert not isinstance(await feed.fold_of(SESSION), Failure)
+
+    run(steps())
+    # Looked up at the session's start, at the service's session, whose two
+    # events were read in one batch, and once more for the deleted
+    # session's fold.
+    assert world.looked_up == [1, 2, 1]
+    assert kinds(world.heard[-1]) == ["session_deleted", "notice"]

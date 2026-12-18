@@ -134,6 +134,14 @@ class DropStops:
 
 
 @dataclass(frozen=True, slots=True)
+class DropTakenBack:
+    """Use up the messages you took back, with no run and no event of theirs."""
+
+    rows: tuple[InboxEntry, ...]
+    new_session: bool
+
+
+@dataclass(frozen=True, slots=True)
 class DropPress:
     """Use up a press that came with no run open: its notice, then route it."""
 
@@ -334,6 +342,7 @@ type Move = (
     | Idle
     | WakeTest
     | DropStops
+    | DropTakenBack
     | DropPress
     | StartRun
     | CloseRun
@@ -390,6 +399,12 @@ def next_move(
     routes = _already_saved(view, rows)
     if routes:
         return FinishRouting(routes)
+    # A message you took back is used up before any other row is looked
+    # at, so no run, question or copy ever reads it. Its side log already
+    # says it was taken back.
+    taken = tuple(row for row in rows if row.taken_back)
+    if taken:
+        return DropTakenBack(taken, new_session=not view.session_exists)
     # No run is open while an undo is pending: an undo is saved only with
     # no open run, and a pending one comes before any run can start.
     if view.pending_undo is not None:
