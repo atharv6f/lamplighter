@@ -14,6 +14,11 @@ public enum ConnectionsWords {
         "The accounts Lamplighter can reach, and what it may do in each."
     /// An empty list.
     public static let noConnectors: AppWords = "Lamplighter has no connector yet."
+    /// Under an empty list: how a connector is added. The app cannot add
+    /// one, since a connector is a file in the owner's own folder, which
+    /// only the owner changes.
+    public static let addingAConnector: AppWords =
+        "A connector is a file in your connectors folder, ~/.config/lamplighter/connectors. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in examples/connectors. Copy one there, and it shows here for you to review."
     /// The control of a connector whose tools wait for the owner's look.
     public static let review: AppWords = "Review"
     /// The control of a connector that is not signed in.
