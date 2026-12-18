@@ -232,6 +232,7 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     assert set(snapshot.revs) == {
         "attention",
         "folders",
+        "memory",
         "models",
         "operations",
         "settings",
