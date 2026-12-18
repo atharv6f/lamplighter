@@ -1,25 +1,15 @@
-"""You at a terminal chat on the service's socket, as the service table makes you up.
+"""You at the terminal, as the service table makes you up: you undo a run.
 
-You open a chat on a session of your own at each start of the service,
-and every ten minutes after, as you would with `lamplighter chat`. Your
-session holds no lines: you open it to read the lines the `attached`
-frame begins with. For each one that names a job's session with a
-result waiting, you leave, attach to that session, read what it shows
-until a minute passes with nothing new, and leave again, as you would
-with `lamplighter chat --session`. That is how a private job's notice or
-reply, which goes only to a terminal, is seen. When there is a run you
-want undone, you ask for its undo on the owner link at each start and
-every ten minutes after, as `lamplighter undo` does, and say yes to the
-plan shown, until an undo ends.
-
-You chat through `connect`: the real socket the service opens, so its
-frames are the ones a chat in its own process reads, or the connection
-in memory of `MemoryTerminals`, with the same frames. You undo through
+When there is a run you want undone, you ask for its undo on the owner
+link at each start and every ten minutes after, as `lamplighter undo`
+does, and say yes to the plan shown, until an undo ends. You undo through
 the link's own connections in memory, as the apps do.
+
+The socket parts below are the old terminal chat's, which the trial's
+scripts still speak until they move to the link.
 """
 
 import asyncio
-import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,28 +36,21 @@ type Connect = Callable[
 ]
 
 OPEN_EVERY_S = 600.0
-# How long you wait with nothing new shown before you leave a job's session.
-READ_S = 60.0
 # What you note when the plan shows nothing left to undo.
 NOTHING_LEFT = "Nothing is left to undo."
-_WAITING = re.compile(r"has a result waiting\. .* --session (\S+)\]$")
 
 
 @dataclass
 class TerminalYou:
     """You at the terminal through every process of a run.
 
-    `session_id` is your own session, once the service has given it.
-    `shown` is told of each `show` frame and the session it came in.
     `to_undo` gives the session and run you want undone now, if any, and
     `undo_ended` holds the text of each undo's end you were given: what
     was put back, or that the plan showed nothing left to undo.
     `undo_asks` counts the yeses you sent, each with its own request id.
     """
 
-    shown: Callable[[str, Frame], None]
-    to_undo: Callable[[], tuple[str, int] | None] = lambda: None
-    session_id: str | None = None
+    to_undo: Callable[[], tuple[str, int] | None]
     undo_ended: list[str] = field(default_factory=list[str])
     undo_asks: int = 0
 
@@ -79,13 +62,6 @@ def at_socket(path: Path) -> Connect:
         return await asyncio.open_unix_connection(path, limit=MAX_LINE_BYTES)
 
     return connect
-
-
-async def use_terminal(connect: Connect, clock: Clock, you: TerminalYou) -> None:
-    """Open a chat at once and every ten minutes after, until the process ends."""
-    while True:
-        await _open_chat(connect, clock, you)
-        await clock.sleep(OPEN_EVERY_S)
 
 
 async def undo_at_terminal(
@@ -101,55 +77,6 @@ async def undo_at_terminal(
         if wanted is not None:
             await _undo(owner_link, you, *wanted)
         await clock.sleep(OPEN_EVERY_S)
-
-
-async def _open_chat(connect: Connect, clock: Clock, you: TerminalYou) -> None:
-    attached = await attach(connect, you.session_id)
-    if attached is None:
-        return
-    reader, writer, first = attached
-    own = you.session_id = str(first["session"])
-    for frame in await leave(reader, writer, clock):
-        _shown(you, own, frame)
-    for session_id in waiting_sessions(first):
-        await _read_session(connect, clock, you, session_id)
-
-
-async def _read_session(
-    connect: Connect, clock: Clock, you: TerminalYou, session_id: str
-) -> None:
-    attached = await attach(connect, session_id)
-    if attached is None:
-        return
-    reader, writer, _ = attached
-    while (frame := await next_frame(reader, clock)) is not None:
-        _shown(you, session_id, frame)
-    for frame in await leave(reader, writer, clock):
-        _shown(you, session_id, frame)
-
-
-def _shown(you: TerminalYou, session_id: str, frame: Frame) -> None:
-    if frame.get("type") == "show":
-        you.shown(session_id, frame)
-
-
-async def attach(
-    connect: Connect, session_id: str | None
-) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Frame] | None:
-    """Attach to `session_id`, or a new session for None, as a chat does.
-
-    Gives the connection and its `attached` frame, or None when the service
-    is not there or ends the connection first, as it does when it stops.
-    """
-    reached = await say_hello(connect, session_id)
-    if reached is None:
-        return None
-    # Your own session and a job's are neither on Telegram nor attached
-    # elsewhere, so a refusal is the service going wrong.
-    assert reached[2].get("type") == "attached", (
-        f"the service refused you: {reached[2]}"
-    )
-    return reached
 
 
 async def say_hello(
@@ -214,45 +141,3 @@ async def _undo(
     you.undo_ended.append(
         UNDONE.format(undone=len(applied.undone), left=len(applied.left))
     )
-
-
-def waiting_sessions(first: Frame) -> list[str]:
-    """Give each job's session that the `attached` frame says has a result waiting."""
-    lines = first.get("lines")
-    assert isinstance(lines, list)
-    found = (_WAITING.search(line) for line in lines if isinstance(line, str))
-    return [match.group(1) for match in found if match is not None]
-
-
-async def next_frame(reader: asyncio.StreamReader, clock: Clock) -> Frame | None:
-    """Give the next frame, or None at the end or once a minute passes with none."""
-    read = asyncio.ensure_future(read_frame(reader))
-    quiet = asyncio.ensure_future(clock.sleep(READ_S))
-    try:
-        await asyncio.wait({read, quiet}, return_when=asyncio.FIRST_COMPLETED)
-    finally:
-        quiet.cancel()
-    if not read.done():
-        read.cancel()
-        return None
-    return read.result()
-
-
-async def leave(
-    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, clock: Clock
-) -> list[Frame]:
-    """Say bye and read until the service ends the connection, as a chat does.
-
-    Gives each frame read after the bye. The service counts a message as
-    shown once it is written, so one written before it read the bye is
-    shown too. Unlike a chat, which waits 10 seconds in all, this waits up
-    to a minute for each frame: the service here always ends the chat at
-    the bye, so the simulation cannot find a loss that only a slow service
-    would cause.
-    """
-    await write_frame(writer, {"type": "bye"})
-    frames: list[Frame] = []
-    while (frame := await next_frame(reader, clock)) is not None:
-        frames.append(frame)
-    writer.close()
-    return frames
