@@ -103,7 +103,11 @@ private struct SearchField: View {
         .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.bg))
         .overlay(RoundedRectangle(cornerRadius: Radius.r16).strokeBorder(Palette.line))
         .dropShadow(.card)
-        .onAppear { focused = true }
+        // The field takes the keys as the page opens, so the owner can type
+        // at once. Asked for while the page appears, the focus was lost: the
+        // field was not yet in the window. A task runs once it is.
+        .defaultFocus($focused, true)
+        .task { focused = true }
     }
 }
 
