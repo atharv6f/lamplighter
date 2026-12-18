@@ -154,6 +154,30 @@ public struct ActivityStop: Sendable, Hashable {
     }
 }
 
+/// The board when the service offers no jobs. `activity.board` needs them,
+/// so the page draws Needs you alone, from the attention records the watcher
+/// keeps: the same entries the side menu and Home count for Activity, so a
+/// press on that count lands on what it counted.
+@MainActor public func activityBoardWithoutJobs(store: Store, now: Date, zone: DrawingZone)
+    -> ActivityBoardState
+{
+    let names = ActivityNames(store: store)
+    let clock = ActivityClock(now: now, zone: zone)
+    let cards = activityNeedsYouWithoutJobs(store).needsYou.map { needsYouCard($0, names, clock) }
+    return .columns([ActivityColumn(kind: .needsYou, cards: cards)])
+}
+
+/// The board's records when the service offers no jobs: only Needs you,
+/// questions first as the board puts them, and nothing else. A drawer opened
+/// from it is drawn while its entry is still there.
+@MainActor public func activityNeedsYouWithoutJobs(_ store: Store) -> ActivityBoardReturns {
+    let entries = store.attention.filter { place(of: $0.kind) == .activity }
+    let questions = entries.filter { $0.kind == .question }
+    return ActivityBoardReturns(
+        upNext: [], running: [], needsYou: questions + entries.filter { $0.kind != .question },
+        done: [], didNotRun: [], atPos: store.appliedPlace ?? 0)
+}
+
 /// The owner's now and zone, which every card's times are said against.
 struct ActivityClock {
     let now: Date

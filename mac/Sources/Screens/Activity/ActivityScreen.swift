@@ -1,7 +1,8 @@
 // The Activity page: the board of one of the owner's days, today unless the
 // owner picked another from the choice at the title's right. The board is
 // one read, `activity.board`, which the page holds while it is shown; the
-// loader reads it again when one of its marks moves.
+// loader reads it again when one of its marks moves. While the service
+// offers no jobs, which that read needs, the page shows Needs you alone.
 
 import Core
 import Design
@@ -48,6 +49,8 @@ struct ActivityScreen: View {
             ActivityAskPage(state: state, asks: asks, plugged: plugged, context: context) {
                 self.asking = nil
             }
+        } else if context.source.store.facts?.offers("jobs") != true {
+            pageWithoutJobs(now: now)
         } else if let shown = choices.first(where: { $0.day == picked }) ?? choices.first {
             // A picked day that has left the week shows today again.
             page(shown, choices: choices, now: now)
@@ -83,6 +86,29 @@ struct ActivityScreen: View {
         }
         .onChange(of: drawn) { _, now in lastDrawer = now }
         .holdingRead(Calls.activityBoard, params, in: loader)
+    }
+
+    /// The page while the service offers no jobs: Needs you alone, from the
+    /// watched records, with no day to pick, since the board of a day is a
+    /// jobs read.
+    private func pageWithoutJobs(now: Date) -> some View {
+        let store = context.source.store
+        let drawn = activityDrawerShown(
+            opened, on: activityNeedsYouWithoutJobs(store), last: lastDrawer)
+        return PlacePage(
+            ActivityWords.title, width: .board,
+            lead: { Phrase(ActivityWords.withoutJobs, .note) }
+        ) {
+            ActivityBoardView(
+                state: activityBoardWithoutJobs(store: store, now: now, zone: context.zone),
+                opened: opened, context: context, open: open, tryAgain: {})
+        }
+        .overlay(alignment: .trailing) {
+            if let drawn, let opened {
+                drawer(drawn).id(opened)
+            }
+        }
+        .onChange(of: drawn) { _, now in lastDrawer = now }
     }
 
     /// The open drawer, with what it is about from the board.
