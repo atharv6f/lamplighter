@@ -44,6 +44,7 @@ from lamplighter.ports import (
 )
 from tests.fake_bot_api import OWNER_ID, STRANGER_ID, Drained, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
+from tests.no_pairing import no_pairing
 
 MOST_LIVES = 200
 QUESTION_SESSION = "sess-question"
@@ -239,6 +240,7 @@ async def one_life(
         workspaces=status,
         roots=SessionRoots(log),
         default_branches={},
+        pairing=no_pairing,
     )
     try:
         assert await run_chat_intake(intake) is None

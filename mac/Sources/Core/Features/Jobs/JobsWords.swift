@@ -47,4 +47,8 @@ public enum JobsWords {
     /// The box around that reply says whose words they are.
     public static let checkDidNotAccept: AppWords =
         "The model's words. The check did not accept them"
+    /// Under a text on a job's card whose rest could not be read.
+    public static let restNotRead: AppWords = "The rest could not be read."
+    /// Under a text on a job's card while its rest is read.
+    public static let readingTheRest: AppWords = "Reading the rest"
 }

@@ -5,6 +5,7 @@ import dataclasses
 import io
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -21,6 +22,7 @@ from lamplighter.adapters.browser import (
     browser_opener,
 )
 from lamplighter.adapters.fake_secrets import FakeSecrets
+from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
@@ -28,6 +30,9 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.held_secrets import HeldSecrets
+from lamplighter.app.link import LinkWiring
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     config_readers,
     main,
@@ -37,8 +42,9 @@ from lamplighter.app.main import (
     sweep_leftovers,
     trial_parts,
 )
+from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.run_offers import Offers, offers_of
-from lamplighter.core import SubRunSettings
+from lamplighter.core import Held, SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
@@ -427,6 +433,17 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert (parts.reader(config) is not None) == bool(browser)
 
 
+@dataclass(frozen=True)
+class _MadeUpParts:
+    """Stands in for the service's parts, with only the fields the start sets."""
+
+    wiring: LinkWiring | None
+    held: HeldSecrets = field(
+        default_factory=lambda: HeldSecrets(Held(None), Held(None), Held(None))
+    )
+    memory_probe: ProbeParts | None = None
+
+
 @pytest.mark.parametrize(
     ("browser", "moves"),
     [("", ["parts", "serve"]), (BROWSER, ["sweep", "parts", "serve"])],
@@ -436,20 +453,22 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
 ) -> None:
     made: list[str] = []
     readers: list[tuple[Config, Callable[[Config], object]]] = []
+    served: list[_MadeUpParts] = []
 
     async def sweep(*args: object) -> Swept:
         made.append("sweep")
         return Swept((), ())
 
-    def no_parts(*args: object) -> object:
+    def no_parts(*args: object) -> _MadeUpParts:
         made.append("parts")
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return None
+        return _MadeUpParts(wiring=None)
 
-    def no_serve(*args: object) -> int:
+    def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
+        served.append(parts)
         return 0
 
     def no_log(*args: object) -> None:
@@ -476,3 +495,27 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert made == moves
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
+    # The service runs every capability's wire, with the settings it read
+    # and the bench's book, and is given what the memory test runs its
+    # probes with.
+    [parts] = served
+    assert parts.wiring is not None
+    assert (parts.wiring.settings_file, parts.wiring.wires) == (settings, WIRES)
+    assert isinstance(parts.wiring.bench_ledger, FileLedger)
+    assert isinstance(parts.memory_probe, ProbeParts)
+    # Its models ask with the key held now, not the one read at the start.
+    asyncio.run(_paid_models_with(parts.memory_probe, config, parts.held))
+
+
+async def _paid_models_with(
+    probe: ProbeParts, config: Config, held: HeldSecrets
+) -> None:
+    paid = {entry.name for entry in config.models if entry.local is None}
+    assert paid
+    without = probe.models(config)
+    await without.close()
+    held.key.put(Secret("anthropic", "made-up-held-key"))
+    holding = probe.models(config)
+    await holding.close()
+    assert not paid & set(without.clients)
+    assert paid <= set(holding.clients)

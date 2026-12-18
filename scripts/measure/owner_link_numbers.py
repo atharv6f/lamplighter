@@ -22,6 +22,7 @@ status went through. Nothing leaves this Mac: only numbers are printed.
 
 import argparse
 import asyncio
+import functools
 import hashlib
 import json
 import shutil
@@ -46,9 +47,13 @@ from lamplighter.adapters.sqlite import (
     open_read_only,
 )
 from lamplighter.app.config import load_config
+from lamplighter.app.link import LinkStores, WireSources, wired
 from lamplighter.app.link.marks import every_mark
+from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wiring import WIRES
+from lamplighter.app.main import config_store, rollout_ledger
 from lamplighter.app.owner import Owner, read_owner
-from lamplighter.app.reader import ReaderFacts, ReaderStores, reader_link
+from lamplighter.app.reader import ReaderFacts, reader_link
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
@@ -263,14 +268,17 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         raise SystemExit(connection.message)
     limit = config.store.max_record_bytes
     clock = SystemClock()
-    stores = ReaderStores(
+    stores = LinkStores(
         log=SqliteEventLog(connection, UPCASTERS, limit),
         inbox=SqliteInbox(connection, limit),
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        connection=connection,
     )
     owner = read_owner(store)
+    # The settings' mark reads the ledger, as the reader's does.
+    rollout = rollout_ledger(str(store))
     facts = ReaderFacts(
         owner=Owner() if isinstance(owner, Failure) else owner,
         daily_dollars=config.service.daily_dollars,
@@ -278,9 +286,22 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         code_revision="measure",
         other_version="measure",
         trace_setting=config.traces.phoenix_url,
+        versions=functools.partial(versions_shown, settings, rollout),
     )
     try:
-        link = await reader_link(stores, facts, clock)
+        # The wires the reader runs, so the marks are the reader's own.
+        sources = WireSources(
+            config,
+            settings,
+            store,
+            clock,
+            "measure",
+            stores,
+            configs=config_store(str(store)),
+            rollout=rollout,
+            service=None,
+        )
+        link = await reader_link(stores, facts, clock, wired(WIRES, sources))
         if isinstance(link, Failure):
             raise SystemExit(link.message)
         times: list[float] = []

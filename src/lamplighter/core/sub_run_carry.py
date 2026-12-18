@@ -16,6 +16,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.hold_step import Holding
 from lamplighter.core.next_move import CarryChild
 from lamplighter.core.not_taken import late_notice
 from lamplighter.core.observers import ToolCallEnded, notify
@@ -55,7 +56,7 @@ _STOP = "#stop"
 _TOOLS_GONE = "#tools_gone"
 
 type RunTurn = Callable[
-    [str, RunSpec, Deps], Awaitable[TurnEnd | Waiting | Failure | None]
+    [str, RunSpec, Deps], Awaitable[TurnEnd | Waiting | Holding | Failure | None]
 ]
 
 # Said when a child's tools could not be built before its run began, and
@@ -80,7 +81,7 @@ async def carry_child(
     spec: RunSpec,
     deps: Deps,
     run_turn: RunTurn,
-) -> Waiting | Failure | None:
+) -> Waiting | Holding | Failure | None:
     """Carry the child of the call on, and save its report once its run ends.
 
     `run_turn` is the loop itself, passed in because the loop calls this.
@@ -88,7 +89,8 @@ async def carry_child(
     there, then a stop the parent has pending, so the child stops too.
     While the child runs, a stop that comes for the parent is passed on
     the same way. The child's question is the parent's: its `Waiting` is
-    given back as it is.
+    given back as it is, and so is its `Holding`, for a call it holds while
+    you keep all work on this Mac.
     """
     call = move.call
     brief = _brief(call)
@@ -127,7 +129,7 @@ async def carry_child(
     turned = await _run_watched(
         session_id, brief.child, child_spec(spec, brief), child_deps, stop, run_turn
     )
-    if isinstance(turned, (Waiting, Failure)):
+    if isinstance(turned, (Waiting, Holding, Failure)):
         return turned
     return await _save_report(session_id, view, call, brief, spec, deps)
 
@@ -250,7 +252,7 @@ async def _run_watched(
     deps: Deps,
     stop: Inbound,
     run_turn: RunTurn,
-) -> TurnEnd | Waiting | Failure | None:
+) -> TurnEnd | Waiting | Holding | Failure | None:
     """Run the child's turn, passing on a stop the parent gets meanwhile.
 
     The child is never cancelled as a task: its own loop stops it, within

@@ -1,0 +1,43 @@
+"""The wire of every capability that has parts of its own, one line each.
+
+A capability adds its line here, and its wire in its own
+`wire_<capability>.py`. Only `app/main.py` reads this list, and hands it
+to the service and the reader, which run every wire when they build the
+link: a wire may then use the service's own types without a loop in the
+imports.
+"""
+
+from lamplighter.app.link.own_parts import Wire
+from lamplighter.app.link.wire_bench import wire_bench
+from lamplighter.app.link.wire_compare import wire_compare
+from lamplighter.app.link.wire_folders import wire_folders
+from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
+from lamplighter.app.link.wire_memory import wire_memory
+from lamplighter.app.link.wire_memory_test import wire_memory_test
+from lamplighter.app.link.wire_models import wire_models
+from lamplighter.app.link.wire_phone import wire_phone
+from lamplighter.app.link.wire_privacy import wire_privacy
+from lamplighter.app.link.wire_reply_place import wire_reply_place
+from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
+from lamplighter.app.link.wire_search import wire_search
+from lamplighter.app.link.wire_secrets import wire_secrets
+from lamplighter.app.link.wire_usage import wire_usage
+from lamplighter.app.link.wire_version import wire_version
+
+WIRES: tuple[Wire, ...] = (
+    wire_folders,
+    wire_manage_sessions,
+    wire_reply_place,
+    wire_safe_mode_messages,
+    wire_search,
+    wire_version,
+    wire_models,
+    wire_usage,
+    wire_privacy,
+    wire_bench,
+    wire_compare,
+    wire_memory,
+    wire_memory_test,
+    wire_secrets,
+    wire_phone,
+)

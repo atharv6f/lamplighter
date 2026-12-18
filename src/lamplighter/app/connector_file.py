@@ -488,13 +488,22 @@ def _rows(server: str, given: object, limits: FileLimits) -> tuple[MappedRow, ..
     return tuple(rows)
 
 
+# What joins a connector's server to a tool's own name in the name the
+# model knows the tool by.
+_JOINED_BY = "__"
+
+
 def _row(
     server: str, place: int, table: dict[str, Any], limits: FileLimits
 ) -> MappedRow:
     name = table.get("name")
-    if not isinstance(name, str) or _ROW_NAME.fullmatch(name) is None or "__" in name:
+    if (
+        not isinstance(name, str)
+        or _ROW_NAME.fullmatch(name) is None
+        or _JOINED_BY in name
+    ):
         raise _Refused(f"tool {place}.name", "must be a-z, 0-9 and _, with no __")
-    model_name = f"{server}__{name}"
+    model_name = f"{server}{_JOINED_BY}{name}"
     if len(model_name) > _MOST_MODEL_NAME:
         raise _Refused(f"tool {name}", f"{model_name} is over 64 characters")
     where = f"tool {name}"
@@ -792,3 +801,14 @@ def _whole(
             f"{where}.{key}", f"must be a whole number from {least} to {most}"
         )
     return value
+
+
+def connector_server(model_name: str) -> str | None:
+    """Give the server of a connector tool by the name the model knows it by.
+
+    None for a tool that is no connector's: a row's own name never holds the
+    join, so the server is everything before its last one.
+    """
+    if _JOINED_BY not in model_name:
+        return None
+    return model_name.rsplit(_JOINED_BY, 1)[0]

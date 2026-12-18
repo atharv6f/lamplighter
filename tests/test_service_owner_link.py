@@ -4,21 +4,43 @@ import asyncio
 import dataclasses
 import itertools
 import time
+from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryTraceSink
+from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
-from lamplighter.app.owner import OWNER_FILE, Owner, read_owner
-from lamplighter.app.service import EXIT_STORE, STATUS_TICKS, run_service
+from lamplighter.app.config import Config
+from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
+from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.manage_sessions import ManageSessionsParts
+from lamplighter.app.link.reply_place import ReplyPlaceParts
+from lamplighter.app.link.search import SearchParts
+from lamplighter.app.link.settings import settings_mark
+from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_privacy import wire_privacy
+from lamplighter.app.link.wiring import WIRES
+from lamplighter.app.model_set import ModelSet
+from lamplighter.app.owner import OWNER_FILE, Owner, read_owner, write_owner
+from lamplighter.app.service import (
+    EXIT_STORE,
+    STATUS_TICKS,
+    RunningService,
+    run_service,
+)
 from lamplighter.app.ticker import TICK_S
 from lamplighter.app.worker_lanes import WorkerLanes
+from lamplighter.core import DayCaps
 from lamplighter.core.link import status_record
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActChange,
     Failure,
     HealthCheck,
@@ -40,6 +62,7 @@ from lamplighter.ports.owner_records import (
     WaitingSignal,
     WatchSignalParams,
 )
+from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
@@ -57,6 +80,11 @@ from tests.service_kit import (
     until_in_time,
 )
 from tests.test_safe_mode import safe_start
+from tests.test_service_run_config import every_event
+from tests.test_trace_commands import settings
+
+# When a test's owner file says all work was kept here.
+KEPT_SINCE = "2026-11-25T18:00:00.000Z"
 
 
 async def _status(client: OwnerSocketClient) -> StatusGetReturns:
@@ -120,7 +148,13 @@ def test_the_service_says_hello_serves_its_status_and_a_bad_call_ends_nothing(
     hello, states, code = asyncio.run(scene(served(short_tmp)))
     assert code == 0
     assert hello.role == "service"
-    assert hello.capabilities == ("link", "watch", "notices", "operations")
+    assert hello.capabilities == (
+        "link",
+        "watch",
+        "notices",
+        "operations",
+        "secrets",
+    )
     assert hello.owner == OwnerFacts(zone=ZONE, phone_paired=True)
     assert hello.code_revision == REVISION
     assert set(states) <= {"reading", "serving"}
@@ -287,10 +321,8 @@ def test_a_change_of_settings_is_kept_and_taken_up_with_no_restart(
         read = await client.read("settings.get", {})
         assert not isinstance(read, Refusal), read
         params: JsonObject = {"rev": read["rev"], "request_id": "req-1", **given}
-        asked = await client.act("settings.set", params)
-        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
-        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
-        return await client.act("settings.set", pressed)
+        # A press: the request itself is the press, so it is done at once.
+        return await client.act("settings.set", params)
 
     async def scene(
         made: Served,
@@ -356,10 +388,7 @@ def test_a_watch_hears_the_settings_mark_move_when_they_change(
             "request_id": "req-1",
             "notices_to_phone": False,
         }
-        asked = await client.act("settings.set", params)
-        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
-        pressed: JsonObject = {**params, "confirm": {"challenge": asked.challenge.id}}
-        assert isinstance(await client.act("settings.set", pressed), dict)
+        assert isinstance(await client.act("settings.set", params), dict)
         heard = await _collection_heard(watch, "settings")
         after = (await _status(client)).revs["settings"]
         await client.close()
@@ -584,3 +613,331 @@ def test_the_status_is_gathered_again_about_once_a_minute(short_tmp: Path) -> No
     # each ask is the ticker's: one every fourth tick of 15 seconds.
     gaps = {later - earlier for earlier, later in itertools.pairwise(asked_at)}
     assert gaps == {STATUS_TICKS * TICK_S}
+
+
+@dataclasses.dataclass(frozen=True)
+class _MadeUpParts:
+    """A capability's own parts, made up for the test."""
+
+    service: RunningService
+
+
+def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    heard: list[WireSources] = []
+    contexts: list[LinkContext] = []
+
+    def made_up(sources: WireSources) -> _MadeUpParts:
+        heard.append(sources)
+        assert sources.service is not None
+        return _MadeUpParts(sources.service)
+
+    def serves_nothing(_: WireSources) -> None:
+        return None
+
+    settings_file = made.folder / "made-up-settings.toml"
+    # Two wires that give nothing, as a wire that cannot serve here does.
+    bench = InMemoryLedger()
+    wiring = LinkWiring(settings_file, (made_up, serves_nothing, serves_nothing), bench)
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [sources] = heard
+    assert sources.settings_file == settings_file
+    assert sources.folder == made.folder
+    assert sources.config == made.config
+    assert sources.code_revision == REVISION
+    assert sources.configs is parts.configs
+    assert sources.rollout is parts.rollout
+    assert sources.bench_ledger is bench
+    running = sources.service
+    assert isinstance(running, RunningService)
+    assert running.parts is parts
+    assert running.safe is False
+    assert running.opened.stores.log is sources.stores.log
+    # A cap put in the holder is the one the day's tally counts against.
+    running.day_caps.put(DayCaps(7_000_000, 9))
+    assert running.caps.caps == (7_000_000, 9)
+    assert running.day_zone().key == "UTC"
+    [context] = contexts
+    assert context.own.get(_MadeUpParts).service is running
+
+
+class _Refusing:
+    """A model's server on this Mac that never answers."""
+
+    async def health(self) -> Failure | None:
+        return Failure(
+            kind="unavailable", effect="none", message="Refused.", source="local"
+        )
+
+
+class _Answering:
+    """A model's server on this Mac that answers."""
+
+    async def health(self) -> Failure | None:
+        return None
+
+
+def test_the_running_service_tells_which_model_on_this_mac_is_down(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    check = _Refusing()
+    heard: list[RunningService] = []
+
+    def made_up(sources: WireSources) -> None:
+        assert sources.service is not None
+        heard.append(sources.service)
+
+    # Two models on this Mac, each told by its own name: one never answers.
+    health = {"local": check, "local-large": _Answering()}
+
+    def with_local(config: Config) -> ModelSet:
+        return dataclasses.replace(made.parts.models(config), health=health)
+
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", (made_up,))
+    parts = dataclasses.replace(made.parts, wiring=wiring, models=with_local)
+    downs: list[Mapping[str, datetime]] = []
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        [service_now] = heard
+        downs.append(service_now.models_down())
+        await until_in_time(
+            lambda: bool(service_now.models_down()), made.clock, "see it down"
+        )
+        downs.append(service_now.models_down())
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    [running] = heard
+    assert running.model_health == health
+    first, later = downs
+    assert first == {}
+    assert list(later) == ["local"]
+
+
+def test_a_service_with_no_wiring_gives_its_handlers_no_parts(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [context] = contexts
+    assert context.own.find(_MadeUpParts) is None
+
+
+def test_the_folders_and_search_wires_read_the_service_s_database(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", WIRES)
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> tuple[object, object, object, int]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        [context] = contexts
+        read = await context.own.get(FolderParts).store.all()
+        # A search reads the same database, wired in the service too.
+        search = context.own.get(SearchParts)
+        found = await search.sessions.names(("word",), 1)
+        missed = await search.missed.missed(("word",), 1)
+        await client.close()
+        stop_politely()
+        return read, found, missed, await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == ((), (), (), 0)
+    [context] = contexts
+    assert context.own.get(FolderParts).ids is parts.ids
+
+
+def test_the_move_s_wire_reads_the_paired_phone_at_each_move(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    heard: list[RunningService] = []
+    contexts: list[LinkContext] = []
+
+    def running_of(sources: WireSources) -> None:
+        assert sources.service is not None
+        heard.append(sources.service)
+
+    # Every wire the service runs, so a move's left out of them is caught.
+    wires = (running_of, *WIRES)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", wires)
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [running], [context] = heard, contexts
+    moves = context.own.get(ReplyPlaceParts)
+    assert moves.conversations is running.opened.conversations
+    assert moves.question_of == running.questions.of
+    assert moves.show_again == running.sender.show_again
+    running.settings.put(
+        dataclasses.replace(running.settings.get(), telegram_user_id=None)
+    )
+    assert moves.phone() is None
+    running.settings.put(
+        dataclasses.replace(running.settings.get(), telegram_user_id=4242)
+    )
+    assert moves.phone() == "chat:4242"
+    # The exports' parts are wired in the service too, and a delete
+    # clears the audit's packets in the store's own folder.
+    exports = context.own.get(ManageSessionsParts)
+    packets = Path(made.config.store.dir) / AUDIT_FOLDER / "sess-gone"
+    packets.mkdir(parents=True)
+    assert exports.clear_after_delete("sess-gone")
+    assert not packets.exists()
+
+
+def test_the_settings_mark_shows_the_draft_of_the_settings_file_the_service_read(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offered() -> tuple[str, ...]:
+        return ("link", "settings")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+    made = served(short_tmp)
+    settings_file = Path(settings(short_tmp))
+    parts = dataclasses.replace(made.parts, wiring=LinkWiring(settings_file, ()))
+
+    async def scene() -> tuple[object, int]:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        read = await client.read("settings.get", {})
+        await client.close()
+        stop_politely()
+        return read, await ended(running)
+
+    read, code = asyncio.run(scene())
+    assert code == 0
+    assert isinstance(read, dict), read
+    versions = asyncio.run(versions_shown(settings_file, parts.rollout))
+    assert not isinstance(versions, Failure), versions
+    owner = read_owner(made.folder)
+    assert not isinstance(owner, Failure), owner
+    assert read["rev"] == settings_mark(owner, versions)
+    assert read["rev"] != settings_mark(owner, None)
+
+
+def test_keeping_all_work_here_is_switched_through_the_link_with_no_restart(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Privacy is built but not listed until all of its calls are, so the
+    # link offers it here as a client of a later service would see it.
+    def offered() -> tuple[str, ...]:
+        return ("link", "privacy")
+
+    monkeypatch.setattr(service, "listed_capabilities", offered)
+
+    async def switched(client: OwnerSocketClient, on: bool, n: int) -> object:
+        read = await client.read("privacy.keep_here", {})
+        assert not isinstance(read, Refusal), read
+        params: JsonObject = {"on": on, "request_id": f"req-{n}"}
+        if not on:
+            params = {**params, "held_hash": read["held_hash"]}
+        asked = await client.act("privacy.set_keep_here", params)
+        assert isinstance(asked, Refusal) and asked.challenge is not None, asked
+        confirm: JsonObject = {"challenge": asked.challenge.id}
+        if asked.challenge.level == "strong":
+            proof: JsonObject = {"kind": "presence", "by": "touch_id"}
+            confirm = {**confirm, "proof": proof}
+        return await client.act("privacy.set_keep_here", {**params, "confirm": confirm})
+
+    async def scene(made: Served) -> tuple[list[bool], Owner | Failure, int]:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        client, _ = await _hello(made)
+        seen = [(await _status(client)).status.keep_here]
+        assert isinstance(await switched(client, True, 1), dict)
+        seen.append((await _status(client)).status.keep_here)
+        on = read_owner(made.folder)
+        assert isinstance(await switched(client, False, 2), dict)
+        seen.append((await _status(client)).status.keep_here)
+        await client.close()
+        stop_politely()
+        return seen, on, await ended(running)
+
+    made = served(short_tmp, paired=False)
+    wiring = LinkWiring(made.folder / "made-up-settings.toml", (wire_privacy,))
+    made = dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, wiring=wiring)
+    )
+    seen, on, code = asyncio.run(scene(made))
+    assert code == 0
+    assert seen == [False, True, False]
+    assert isinstance(on, Owner) and on.keep_here
+    assert read_owner(made.folder) == Owner()
+
+
+def test_a_run_under_the_switch_is_routed_as_private_from_your_settings(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    made = served(short_tmp)
+    owner = Owner(OWNER_ID, ZONE, keep_here=True, keep_here_since=KEPT_SINCE)
+    assert write_owner(made.folder, owner) is None
+    assert asyncio.run(scene(made)) == 0
+    events = every_event(made.folder)
+    routes = [event.payload for event in events if event.type == "route_decided"]
+    assert [(route["route_id"], route["private"]) for route in routes] == [
+        ("private", True)
+    ]
+    # The run itself is not made private: only where its model calls go.
+    (started,) = [event for event in events if event.type == "run_started"]
+    assert started.payload["private"] is False

@@ -11,8 +11,8 @@ job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
 refused and its notice read at a terminal, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
-its own limit, and a notice with a copy for the phone, while serving and
-in safe mode.
+its own limit, a notice with a copy for the phone, while serving and
+in safe mode, and a rule put from the app.
 """
 
 import dataclasses
@@ -142,7 +142,23 @@ class ServiceScenario:
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
     it has a helper at work, then to `read_only` once it asks you, and
-    you answer the question only after that.
+    you answer the question only after that. With `puts_rule` you add a
+    rule from the app that allows a tool, while a promotion still owes
+    your own folder a skill.
+    With `moves_chat` you name
+    your chat in the app once it asks you, move it to the Mac and back to
+    the phone, and answer only then. With `deletes_chat` you
+    delete your chat in the app once it is idle, and later messages start
+    a new one; `said_in_delete`, if given, you send from the phone in the
+    moment between the delete's export and its save, the first time.
+    With `resumes` you take the oldest kept message back in the app once
+    safe mode keeps them all, then leave safe mode; with `takes_back_at`
+    you leave safe mode first, and take the message back at that read of
+    the inbox in the next process, or the first read after it that the
+    service is ready for.
+    With `changes_phone` you pair a second phone from the app once your
+    chat has its reply, unpair it, and say the made-up key is in the
+    Keychain.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
@@ -171,6 +187,13 @@ class ServiceScenario:
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
+    puts_rule: bool = False
+    moves_chat: bool = False
+    deletes_chat: bool = False
+    said_in_delete: str | None = None
+    resumes: bool = False
+    takes_back_at: int | None = None
+    changes_phone: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
@@ -178,10 +201,17 @@ class ServiceScenario:
 
     @property
     def stops(self) -> int:
-        """Give how many polite stops a run with no kill has before its last."""
-        return 0 if self.stopped is _never else 1
+        """Give how many ends a run with no kill has before its last.
+
+        A polite stop is one, and so is the end of safe mode a resume asks for.
+        """
+        return (0 if self.stopped is _never else 1) + self.resumes
 
 
+# The inbox reads of the process after a resume, just after which a
+# scenario takes a kept message back: the lane's read as it picks a
+# session, and its first read as it takes that session's messages.
+TAKE_BACK_READS = (1, 2)
 # Past the time a question stays open, as the policy below sets it.
 APPROVAL_MINUTES = 30
 LATER_S = APPROVAL_MINUTES * 60 + 1
@@ -672,6 +702,86 @@ TIGHTENED = ServiceScenario(
     in_a_folder=True,
 )
 
+# You add a rule from the app, which puts your whole draft in use at once.
+# Before the first start, a promotion was put in use and killed before it
+# wrote its skill into your folder.
+RULE_PUT = ServiceScenario(
+    name="a rule put from the app, with a skill still owed to your folder",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    puts_rule=True,
+    reaches=frozenset({"acts.note", "config.put", "rollout.append"}),
+)
+
+# A chat that asks you, which you name and move to the Mac and back to the
+# phone in the app before you say yes, so each act's event lands in the
+# side log while the run waits between its steps.
+MOVED = dataclasses.replace(
+    of_class(next(s for s in CLASS_SCENARIOS if s.name == "note, asked, yes")),
+    name="a chat named and moved while its question is open",
+    moves_chat=True,
+    reaches=frozenset({"acts.save"}),
+)
+
+# A chat deleted in the app once its first reply is shown, a message from
+# the phone between the delete's export and its save, which the save must
+# not lose, and a message long after, which starts a new chat on the phone.
+DELETED = ServiceScenario(
+    name="a chat deleted in the app, then a message that starts a new one",
+    action_class=None,
+    said=(Said("Hi."), Said("Hi again.", after_s=LATER_S)),
+    choose=answers(
+        {
+            "Hi.": (text("Hello."),),
+            "One more thing.": (text("Go on."),),
+            "Hi again.": (text("Hello again."),),
+        }
+    ),
+    deletes_chat=True,
+    said_in_delete="One more thing.",
+    reaches=frozenset({"acts.save"}),
+)
+
+# Two messages kept in safe mode: you take the first back in the app, then
+# leave safe mode, and only the second runs. A kill may end safe mode on
+# its own before the take back, and then both run.
+RESUMED = ServiceScenario(
+    name="a message kept in safe mode taken back, then the resume",
+    action_class=None,
+    said=(Said("Drop this."), Said("Run this.", after_s=1)),
+    choose=answers({"Drop this.": (text("Dropped."),), "Run this.": (text("Done."),)}),
+    safe_mode=True,
+    resumes=True,
+    reaches=frozenset({"acts.save"}),
+)
+
+# The same two messages, but you take the first back only after the
+# resume, just after a lane has read the inbox, before it acts on what it
+# read. The take back or the lane wins, never both.
+RACED = tuple(
+    dataclasses.replace(
+        RESUMED,
+        name=f"a kept message taken back at the lane's read {read} after the resume",
+        takes_back_at=read,
+    )
+    for read in TAKE_BACK_READS
+)
+
+PLANS = "Plan my made-up week."
+
+# Your chat on the phone has its reply. You then pair a second phone from
+# the app, unpair it, which moves your chat back to the Mac, and say the
+# made-up key is in the Keychain.
+PHONE_CHANGED = ServiceScenario(
+    name="a phone paired and unpaired from the app, and a secret taken",
+    action_class=None,
+    said=(Said(PLANS),),
+    choose=answers({PLANS: (text("Monday: rest."),)}),
+    changes_phone=True,
+    reaches=frozenset({"acts.note", "acts.save"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -693,4 +803,10 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NOTICE_SHOWN,
     LONG_WORK,
     TIGHTENED,
+    RULE_PUT,
+    MOVED,
+    DELETED,
+    RESUMED,
+    *RACED,
+    PHONE_CHANGED,
 )

@@ -1,9 +1,14 @@
-"""The bake-off's rule: its values and hash, and the choice it makes from the rows."""
+"""The bake-off's rule: its values and hash, and what it makes of the rows.
+
+It makes a choice among every candidate, and a verdict on one model tried
+against the model in use.
+"""
 
 import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Literal
 
 from lamplighter.bench.bakeoff_measures import HARD, CandidateMeasures, SoakCounts
 from lamplighter.ports import (
@@ -18,6 +23,8 @@ from lamplighter.ports import (
 )
 
 SOURCE = "bakeoff_rule"
+
+type ComparisonVerdict = Literal["better", "worse", "no_clear_difference"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +148,37 @@ def bakeoff_choice(rows: Sequence[LedgerRow]) -> BakeoffChoice | Failure:
             measured.append((candidate, kept))
     order = _ordered(rule, measured)
     return _soaked(latest, order, tuple(out), _latest_of_each(under, "soak"))
+
+
+def comparison_verdict(
+    rule: BakeoffRule, tried: BakeoffBody, in_use: BakeoffBody
+) -> ComparisonVerdict:
+    """Give the rule's answer for a model tried against the model in use.
+
+    Steps 1 and 2 put a model out as they do any candidate: a tried model
+    put out is worse, and one still in beside a model in use put out is
+    better. Between two still in, a share of usable replies within
+    `tie_points` of the other's is no clear difference, the same line
+    step 3 ties candidates by. Step 4's order by speed is not used: a
+    model tied on replies but faster is a trade-off to weigh, which the
+    comparison's rows show, not a winner. Step 5's soak is not part of a
+    comparison.
+    """
+    tried_kept = _kept(rule, tried)
+    if isinstance(tried_kept, str):
+        return "worse"
+    in_use_kept = _kept(rule, in_use)
+    if isinstance(in_use_kept, str):
+        return "better"
+    gap = _share(tried_kept) - _share(in_use_kept)
+    if abs(gap) <= Fraction(rule.tie_points, 100):
+        return "no_clear_difference"
+    return "better" if gap > 0 else "worse"
+
+
+def hard_passed(body: BakeoffBody) -> int:
+    """Count the hard requirements a candidate row shows passed, each once."""
+    return len({v.name for v in body.hard if v.passed} & set(HARD))
 
 
 def candidate_of(body: BakeoffBody) -> Candidate:

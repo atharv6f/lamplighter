@@ -2,9 +2,12 @@
 
 The first rule that holds wins: a message or press from anyone but you, in
 any chat but your private one, is a message that is not verified, which
-the intake confirms and drops. Only then is what you sent read.
+the intake confirms and drops. Its text is kept only when it is the code
+of an open pairing, sent in a private chat, so the intake can pair that
+account. Only then is what you sent read.
 """
 
+import dataclasses
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -14,6 +17,17 @@ from lamplighter.adapters.wire_json import Unreadable, as_object, text_in, whole
 from lamplighter.ports import Inbound, Sender, utc_text
 
 CHANNEL = "telegram"
+
+
+def conversation_of(chat_id: int) -> str:
+    """Give the conversation of a Telegram chat, as each message from it names it.
+
+    Your private chat with the bot has your account's id as its chat id,
+    so the paired phone's conversation is the one of your account's id.
+    """
+    return f"chat:{chat_id}"
+
+
 ONLY_TEXT = "This version reads only text messages."
 _COMMANDS = {
     "/stop": "stop",
@@ -52,15 +66,19 @@ class Skipped:
     answer: str | None = None
 
 
-def read_update(update: object, owner_id: int, received_at: str) -> Arrived | Skipped:
-    """Give what one update is. Raises Unreadable when it has no update id."""
+def read_update(
+    update: object, owner_id: int, received_at: str, code: str | None = None
+) -> Arrived | Skipped:
+    """Give what one update is. Raises Unreadable when it has no update id.
+
+    `code` is the code of the pairing open now, or None when none is.
+    """
     fields = as_object(update)
     update_id = whole_in(fields, "update_id")
     try:
         if "message" in fields:
-            return _message(
-                update_id, as_object(fields["message"]), owner_id, received_at
-            )
+            message = as_object(fields["message"])
+            return _message(update_id, message, owner_id, received_at, code)
         if "callback_query" in fields:
             press = as_object(fields["callback_query"])
             return _press(update_id, press, owner_id, received_at)
@@ -76,7 +94,11 @@ def native_message_id(chat_id: int, message_id: int) -> str:
 
 
 def _message(
-    update_id: int, message: dict[str, Any], owner_id: int, received_at: str
+    update_id: int,
+    message: dict[str, Any],
+    owner_id: int,
+    received_at: str,
+    code: str | None,
 ) -> Arrived | Skipped:
     sender_id = whole_in(as_object(message.get("from")), "id")
     chat = as_object(message.get("chat"))
@@ -87,9 +109,12 @@ def _message(
     native_id = native_message_id(chat_id, whole_in(message, "message_id"))
     sent_at = _time(whole_in(message, "date"))
     base = _inbound(native_id, chat_id, sender_id, yours, received_at, sent_at)
-    if not yours:
-        return Arrived(update_id, base)
     text = message.get("text")
+    if not yours:
+        private = chat_id == sender_id and chat.get("type") == "private"
+        if private and _is_code(text, code):
+            return Arrived(update_id, dataclasses.replace(base, text=str(text).strip()))
+        return Arrived(update_id, base)
     if not isinstance(text, str):
         return Skipped(update_id, tell_chat=chat_id)
     outside = any(key in message for key in _OUTSIDE_KEYS)
@@ -116,6 +141,11 @@ def _message(
             reply_to=reply_to,
         ),
     )
+
+
+def _is_code(text: object, code: str | None) -> bool:
+    # Spaces around it are let be, as a pairing at the terminal lets them.
+    return isinstance(text, str) and text.strip() == code
 
 
 def _press(
@@ -165,7 +195,7 @@ def _inbound(
     return Inbound(
         channel=CHANNEL,
         native_id=native_id,
-        conversation=f"chat:{chat_id}",
+        conversation=conversation_of(chat_id),
         sender=Sender(id=str(sender_id), verified=yours),
         kind="message",
         text="",

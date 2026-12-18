@@ -222,3 +222,20 @@ private func line(_ line: JobsLine) -> String {
         ])
     #expect(facts.used == "Step 3 of 10. 1 minute of its 5. No money spent.")
 }
+
+@MainActor @Test func theModelDownPictureSaysThePrivateJobWaits() throws {
+    let frame = try screenFixture("ModelDown").pictureFrame()
+    let loader = frame.source.loader
+    #expect(loader.modelDown?.onlyModel == false)
+    guard case .loaded(let answer) = loader.state(Calls.jobList, JobListParams()),
+        let words = jobsPrivateWaiting(answer.jobs, now: frame.now(), zone: frame.zone)
+    else {
+        Issue.record("The picture has no private job waiting")
+        return
+    }
+    // The picture sets no owner zone, so the time says it is UTC.
+    #expect(
+        line(words)
+            == "tidy-downloads is a private job. Its next run, tomorrow 02:00 UTC, will not start"
+            + " unless the model on this Mac is back by then.")
+}
