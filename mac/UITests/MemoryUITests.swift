@@ -32,14 +32,6 @@ final class MemoryUITests: XCTestCase {
         let fact = app.textFields["The fact"]
         let found = fact.waitForExistence(timeout: drawn)
         keepAPicture(of: app, named: "memory_form_open")
-        if !found {
-            // The elements the app shows, so a failure says what it offered
-            // in place of the field.
-            let tree = XCTAttachment(string: app.debugDescription)
-            tree.name = "memory_form_elements"
-            tree.lifetime = .keepAlways
-            add(tree)
-        }
         XCTAssertTrue(found)
         XCTAssertFalse(app.buttons["Add"].isEnabled)
 

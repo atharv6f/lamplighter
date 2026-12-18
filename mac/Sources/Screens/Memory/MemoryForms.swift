@@ -17,11 +17,10 @@ struct MemoryAddForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsGroup {
-                SettingsRow {
-                    MemoryFactField(words: MemoryWords.factField, text: $adding.text)
-                } control: {
-                    EmptyView()
-                }
+                // The field is the card's row itself. Set as a settings row's
+                // title, a click on it did not give it the keyboard on the
+                // Mac, so what the owner typed went to the field used before.
+                MemoryFactField(words: MemoryWords.factField, text: $adding.text)
                 SettingsRow {
                     Phrase(MemoryWords.kindLabel, .itemTitle)
                 } control: {
