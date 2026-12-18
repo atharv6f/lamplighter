@@ -29,7 +29,9 @@ struct QuestionsChatReviewStart: View {
 
     var body: some View {
         if case .message(let message) = item {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // Marked text has no baseline for the dot to meet, and the
+            // service writes this message as one line, so the two centre.
+            HStack(alignment: .center, spacing: 12) {
                 Dot(.idle, size: .size7)
                 MarkedTextView(
                     message.text, role: TextRole.chatLine.on(ground),
