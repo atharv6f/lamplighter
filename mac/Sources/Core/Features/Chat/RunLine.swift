@@ -58,7 +58,14 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
         return step
     }
     guard run.state == .ended else {
-        return rows + [.stepsAtWork(run.id, stepsAtWork(steps))]
+        var atWork = stepsAtWork(steps)
+        let replied = input.items.contains { item in
+            guard case .reply(let reply) = item else { return false }
+            return reply.run == run.id
+        }
+        atWork.working = workingNow(
+            run, session: input.session, steps: steps, replied: replied, writing: input.writing)
+        return rows + [.stepsAtWork(run.id, atWork)]
     }
     let ending = endingChoices(run, session: input.session, leftAlone: input.leftAlone)
     if let at = rows.lastIndex(where: { $0.isNotice(of: run.id, in: input.items) }) {

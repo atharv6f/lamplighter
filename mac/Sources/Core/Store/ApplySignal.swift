@@ -20,6 +20,8 @@ extension Store {
             replaceWaiting(told.messages, at: appliedPlace ?? Pos.min)
         case .operation(let told):
             operations[told.operation.id] = told.operation
+        case .writing(let told):
+            writing.apply(told)
         case .dropped:
             // A dropped `queue` signal is made good by the next one for its
             // session, so the line is not read.

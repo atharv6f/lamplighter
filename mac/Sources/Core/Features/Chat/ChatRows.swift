@@ -158,6 +158,8 @@ struct ChatRowsInput: Sendable {
     let leftAlone: Set<RunId>
     /// Whether the oldest item held is the session's first.
     let holdsStart: Bool
+    /// The call the session's model is writing in, as last told.
+    var writing: WritingCall? = nil
 }
 
 /// The chat's rows, oldest first: its timeline, then its messages in the
