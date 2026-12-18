@@ -28,7 +28,8 @@ final class ChatAskUITests: XCTestCase {
 
         let allow = app.buttons["Allow once"]
         XCTAssertTrue(allow.waitForExistence(timeout: drawn))
-        XCTAssertTrue(app.showing("Read this web page?").exists)
+        XCTAssertNotNil(
+            text(startingWith: "Read this web page?", in: app), "The card shows no question")
 
         // The chat's page is audited with the card on it: an element counts
         // when it lies within the page, right of the side menu, whose own
@@ -56,5 +57,17 @@ final class ChatAskUITests: XCTestCase {
         picture.name = "chat_question_answered"
         picture.lifetime = .keepAlways
         add(picture)
+    }
+
+    /// The text on the window whose value starts with the words. The card's
+    /// question is text the harness wrote, drawn with its marks, so its value
+    /// is styled text, which a query's predicate cannot search; each text is
+    /// read here.
+    @MainActor private func text(startingWith words: String, in app: XCUIApplication)
+        -> XCUIElement?
+    {
+        (app.staticTexts.allElementsBoundByIndex + app.textViews.allElementsBoundByIndex).first {
+            String(describing: $0.value ?? "").hasPrefix(words)
+        }
     }
 }
