@@ -93,7 +93,7 @@ struct FocusRing: ViewModifier {
             .focused($focused)
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.r10 + 2)
-                    .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3)
+                    .strokeBorder(Palette.focusRing, lineWidth: 3)
                     .padding(-3)
                     .opacity(focused ? 1 : 0)
                     .allowsHitTesting(false)
