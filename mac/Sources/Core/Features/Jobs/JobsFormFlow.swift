@@ -44,6 +44,12 @@ public enum JobsReviewCard {
         ActControl<JobDiscardDraftParams, JobDiscardDraftReturns>?
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let navigation: Navigation
+    /// The client a cut text of the review is read whole through. None on
+    /// the reader, which takes no act, so its review saves nothing anyway.
+    @ObservationIgnored private let client: LinkClient?
+    /// The texts of a reviewed draft read whole, once the owner asks for
+    /// one. Those of an earlier draft count for nothing.
+    private var readTexts: JobsCardBody?
     /// The long work of the drafting the page waits on, as its act gave it.
     private var started: LinkOperation?
     /// A draft left earlier and opened again from the jobs.
@@ -66,6 +72,7 @@ public enum JobsReviewCard {
         drafting = acts?.control(for: Calls.jobDraft)
         saving = acts?.control(for: Calls.jobSave)
         discarding = acts?.control(for: Calls.jobDiscardDraft)
+        client = acts?.client
     }
 
     /// Where the form stands: the long work as the store now has it, which
@@ -90,7 +97,45 @@ public enum JobsReviewCard {
     public func reviewCard(zone: DrawingZone) -> JobsReviewCard? {
         guard case .review(let draft) = stage else { return nil }
         if let card = saving?.card { return .challenged(card) }
-        return .drafted(jobsCardLines(draft, zone: zone))
+        return .drafted(texts(of: draft)?.lines(zone: zone) ?? jobsCardLines(draft, zone: zone))
+    }
+
+    /// A text of the draft under review, read whole or as it came.
+    public func reviewText(_ which: JobsCardText) -> MarkedText? {
+        guard case .review(let draft) = stage else { return nil }
+        return texts(of: draft)?.text(which) ?? jobsCardText(which, of: draft)
+    }
+
+    /// Whether every text of the draft under review is shown whole. A job
+    /// runs its check and its script on its own once saved, so "Set up"
+    /// waits until the owner has read them to their end.
+    public var reviewIsWhole: Bool {
+        JobsCardText.allCases.allSatisfy { reviewText($0)?.cut != true }
+    }
+
+    /// Whether the rest of a text under review could not be read.
+    public var reviewCannotReadWhole: Bool {
+        guard case .review(let draft) = stage else { return false }
+        return texts(of: draft)?.cannotReadWhole ?? false
+    }
+
+    /// The text under review whose rest is being read now.
+    public var reviewReading: JobsCardText? {
+        guard case .review(let draft) = stage else { return nil }
+        return texts(of: draft)?.reading
+    }
+
+    /// "Show all of it" under a text of the draft under review.
+    public func showWholeInReview(_ which: JobsCardText) async {
+        guard case .review(let draft) = stage, let client else { return }
+        if texts(of: draft) == nil { readTexts = JobsCardBody(draft: draft, client: client) }
+        await readTexts?.showWhole(which)
+    }
+
+    /// The texts read for this draft, if any were.
+    private func texts(of draft: JobDraft) -> JobsCardBody? {
+        guard let readTexts, readTexts.draft?.draftHash == draft.draftHash else { return nil }
+        return readTexts
     }
 
     /// Opens a draft left earlier at its review, with the form filled in
@@ -139,12 +184,13 @@ public enum JobsReviewCard {
         started = drafting.result?.operation
     }
 
-    /// "Set up": saves the draft as it is shown. The service answers with
-    /// its confirmation, whose card the page draws.
+    /// "Set up": saves the draft as it is shown, once it is shown whole. The
+    /// service answers with its confirmation, whose card the page draws.
     /// A change is saved only when the draft replaces the job as the page
     /// drew it.
     public func setUp() async {
-        guard let saving, case .review(let draft) = stage, isOfTheJobShown(draft) else { return }
+        guard let saving, case .review(let draft) = stage, isOfTheJobShown(draft), reviewIsWhole
+        else { return }
         await saving.press(
             JobSaveParams(draft: draft.draft, draftHash: draft.draftHash),
             stillAsShown: { [weak self] in
