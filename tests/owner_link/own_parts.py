@@ -42,12 +42,13 @@ from lamplighter.app.link.wire_improvement import (
 )
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
+from lamplighter.app.link.wire_protections import ProtectionParts
 from lamplighter.app.link.wire_repos import RepoParts
 from lamplighter.app.link.wire_secrets import SecretsParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.secret_change import SECRET_NAMES
-from lamplighter.core import NO_JOBS, Held
+from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held
 from lamplighter.core.day_tally import DailyCaps, day_caps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
@@ -263,6 +264,8 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     _secrets,
     # No bench on the tests' link, so the day's report has no audit line.
     lambda loop: DeveloperParts(memory=loop.memory, jobs=loop.jobs, bench=None),
+    # The screen off, as a settings file with no `[screen]` table has it.
+    lambda loop: ProtectionParts(screen=DEFAULT_SCREEN),
 )
 
 

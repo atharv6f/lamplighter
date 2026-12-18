@@ -48,7 +48,7 @@ async def experiment_list(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    rows = await _rows(context)
+    rows = await book_rows(context)
     if isinstance(rows, Failure):
         return rows
     plans = [row for row in reversed(rows) if isinstance(row, PlanRow)]
@@ -75,7 +75,7 @@ async def experiment_get(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    rows = await _rows(context)
+    rows = await book_rows(context)
     if isinstance(rows, Failure):
         return rows
     plan = next(
@@ -98,7 +98,8 @@ async def experiment_get(
     )
 
 
-async def _rows(context: LinkContext) -> Sequence[LedgerRow] | Failure:
+async def book_rows(context: LinkContext) -> Sequence[LedgerRow] | Failure:
+    """Give the rows of the bench's book, or none before the bench's folder is made."""
     # A process given no book, as in a test, has no experiment either.
     book = context.own.find(BenchBook)
     if book is None or not book.folder.is_dir():
@@ -201,7 +202,7 @@ def _whole(value: JsonValue) -> int | None:
 async def _experiments_rev(context: LinkContext) -> records.Rev | Failure:
     # The count of the book's rows and the hash of the newest: the book is
     # only added to, so any new row moves both.
-    rows = await _rows(context)
+    rows = await book_rows(context)
     if isinstance(rows, Failure):
         return rows
     newest = canonical_json(to_plain(rows[-1])) if rows else ""
