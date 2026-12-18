@@ -21,7 +21,7 @@ extension QuestionsViews {
 }
 
 /// The review's first message, as a quiet line with the idle dot, in the
-/// service's own words.
+/// service's own words without the brackets it writes around them.
 struct QuestionsChatReviewStart: View {
     let context: ScreenContext
     @Environment(\.chatItem) private var item
@@ -34,7 +34,7 @@ struct QuestionsChatReviewStart: View {
             HStack(alignment: .center, spacing: 12) {
                 Dot(.idle, size: .size7)
                 MarkedTextView(
-                    message.text, role: TextRole.chatLine.on(ground),
+                    questionsReviewStart(message.text), role: TextRole.chatLine.on(ground),
                     outsideLabel: ShellWords.fromOutside)
             }
         }
