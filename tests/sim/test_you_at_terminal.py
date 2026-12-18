@@ -3,6 +3,9 @@
 import asyncio
 from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import Literal
+
+import pytest
 
 from lamplighter.core import MAC_CHANNEL
 from lamplighter.ports import JsonObject, owner_wire, session_id_for
@@ -30,11 +33,13 @@ class Service:
     """What each connection of a made-up service answers, kept across connections.
 
     `cut` names the acts whose answer the connection's end cuts off, once
-    each. `streams` holds, for each connection in turn, what its watch
+    each. `refused` gives, for an act, the refusal it is answered with,
+    once. `streams` holds, for each connection in turn, what its watch
     sends before the service ends it. `safe` puts the service in safe mode.
     """
 
     cut: list[str] = field(default_factory=list[str])
+    refused: dict[str, Refusal] = field(default_factory=dict[str, Refusal])
     streams: list[list[StreamMessage]] = field(
         default_factory=list[list[StreamMessage]]
     )
@@ -87,7 +92,7 @@ class _Connection:
             service.cut.remove(call)
             await self.end()
             return connection_ended()
-        return {}
+        return service.refused.pop(call, {})
 
     async def end(self) -> None:
         if not self._ended:
@@ -177,6 +182,36 @@ def test_a_line_cut_off_is_sent_again_at_the_next_start_with_its_id() -> None:
     assert [params["request_id"] for _, params in service.acts] == ["line-1", "line-1"]
     assert you.to_type == []
     assert you.typed == [line]
+
+
+def _refusal(effect: Literal["none", "done"]) -> Refusal:
+    return sample_record(
+        records.ErrorData, kind="denied", effect=effect, reason="cap_reached"
+    )
+
+
+def test_a_line_refused_once_saved_is_typed_and_the_next_is_sent() -> None:
+    # As at the day's cap: the line is saved and its run ends at once.
+    service = Service(refused={"session.send": _refusal("done")})
+    you = _you()
+    lines = [you.line(START, None, f"Line {n}.") for n in (1, 2, 3)]
+    you.add(lines)
+    _played(service, you, 1)
+    assert [params["request_id"] for _, params in service.acts] == [
+        "line-1",
+        "line-2",
+        "line-3",
+    ]
+    assert you.to_type == []
+    assert you.typed == lines
+
+
+def test_a_line_refused_with_nothing_saved_is_a_fault() -> None:
+    service = Service(refused={"session.send": _refusal("none")})
+    you = _you()
+    you.add([you.line(START, None, "Line 1."), you.line(START, None, "Line 2.")])
+    with pytest.raises(AssertionError, match="the service refused"):
+        _played(service, you, 1)
 
 
 def test_a_line_waits_for_its_time() -> None:
