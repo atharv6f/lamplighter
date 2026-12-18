@@ -25,6 +25,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from lamplighter.app.link_chat_lines import reply_text
 from lamplighter.core import MAC_CHANNEL
 from lamplighter.ports import (
     Clock,
@@ -384,7 +385,8 @@ async def _reply_seen(
             out_id=item.out_id,
             session_id=session_id,
             kind=item.reply_kind,
-            text=item.text.text,
+            # Shown as the terminal shows it, with the footer under the words.
+            text=reply_text(item),
             maybe_duplicate=item.maybe_repeat,
         )
     )

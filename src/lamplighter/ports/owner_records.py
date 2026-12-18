@@ -1832,8 +1832,14 @@ class ReplyItem:
     # The agent's reply, or the harness's notice.
     reply_kind: ReplyKind
 
-    # The text. A reply has the source `model`; a notice has `harness`.
+    # The text. A reply has the source `model`; a notice has `harness`. It never holds
+    # the footer.
     text: MarkedText
+
+    # The harness's lines under a reply, as the terminal and the phone show them: its
+    # check, what it changed, and how to undo it. Its source is `harness`. A client that
+    # draws these from the run record leaves it out.
+    footer: MarkedText | None = None
 
     # True when the reply was held back and not sent on, for example because it is
     # private and its place leaves the Mac.
