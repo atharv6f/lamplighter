@@ -234,6 +234,7 @@ from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.launch_agents import LaunchAgents
 from lamplighter.app.launchd import (
     AGENT_NAMES,
     Ran,
@@ -1456,7 +1457,7 @@ def _service(
     )
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
-    own = OwnParts([loop, SiteSecrets(secrets), connectors])
+    own = OwnParts([loop, SiteSecrets(secrets), connectors, _launch_agents(config)])
     wiring = LinkWiring(
         settings,
         WIRES,
@@ -1542,6 +1543,12 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
     if args.json:
         return _service_json(args, config)
     return _service_step(args, config, _mac(config, sys.stdout, sys.stderr))
+
+
+def _launch_agents(config: Config) -> LaunchAgents:
+    # How the link asks launchd which of the settings' instance's programs
+    # run, as the service commands ask.
+    return LaunchAgents(Path.home(), os.getuid(), config.service.instance, run_program)
 
 
 def _mac(config: Config, out: TextIO, err: TextIO) -> Mac:
@@ -3602,7 +3609,8 @@ async def _read_until_closed(
     # It finds a run's trace as the service does: how far spans were sent,
     # and whether the viewer answers.
     traces = TraceParts(trace_cursor(config), _phoenix(config))
-    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces])
+    agents = _launch_agents(config)
+    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces, agents])
     sources = WireSources(
         config,
         settings,

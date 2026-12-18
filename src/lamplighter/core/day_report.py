@@ -13,6 +13,7 @@ is counted with the others. A verdict is counted on the day it was saved.
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from statistics import median
 from typing import cast
 
 from lamplighter.core.connector_grant import is_connector_name, server_of
@@ -33,6 +34,9 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
+from lamplighter.core.next_move import REPEATED_CALL
+from lamplighter.core.reductions import summary_of
+from lamplighter.core.reply import Reply
 from lamplighter.core.run_spans import model_name
 from lamplighter.core.saved_facts import (
     reply_failure,
@@ -42,7 +46,7 @@ from lamplighter.core.saved_facts import (
 )
 from lamplighter.core.screen_report import ScreenDay
 from lamplighter.core.vetted_name import reply_tool_calls, vetted_tool_name
-from lamplighter.ports import RUN_END, RUN_STARTED, Event, JsonObject
+from lamplighter.ports import RUN_END, RUN_STARTED, Event, JsonObject, from_stored
 
 NO_REPLY = (
     "Model calls with no saved reply: {n}. The provider may have billed them."
@@ -274,15 +278,18 @@ class _ConnectorCalls:
 
 
 class DayReport:
-    """The counts of one day, built up one event at a time."""
+    """The counts of one day, or of some days in a row, built up one event at a time."""
 
-    def __init__(self, day: str, audit: str | None) -> None:
-        """Count the day `day`, written as YYYY-MM-DD.
+    def __init__(
+        self, day: str, audit: str | None, last_day: str | None = None
+    ) -> None:
+        """Count the day `day`, written as YYYY-MM-DD, or the days to `last_day`.
 
         `audit` is a line shown last under Checks, about the weekly audit,
         or None for no line.
         """
         self._day = day
+        self._last_day = last_day or day
         self._ended: Counter[str] = Counter()
         self._steps = 0
         self._tool_calls = 0
@@ -300,10 +307,13 @@ class DayReport:
         self._screen = ScreenDay()
         self._connectors = _ConnectorCalls()
         self._runs_of_day: dict[_RunKey, None] = {}
+        self._repeats = 0
+        self._cuts = 0
+        self._first_texts = _FirstTexts()
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""
-        today = event.at.startswith(self._day)
+        today = self._day <= event.at[:10] <= self._last_day
         run = self._run_of(event)
         if today and event.run_id is not None and event.type in (RUN_STARTED, RUN_END):
             self._runs_of_day[(event.session_id, event.run_id)] = None
@@ -321,8 +331,14 @@ class DayReport:
             self._questions.closed(event)
         elif today:
             self._count_today(event)
-        if today and event.type in (CONTEXT_TRIMMED, COMPACTION, CONTEXT_TOO_LARGE):
+        if today:
+            self._count_context(event)
+
+    def _count_context(self, event: Event) -> None:
+        if event.type in (CONTEXT_TRIMMED, COMPACTION, CONTEXT_TOO_LARGE):
             self._context[event.type] += 1
+        if _cut_older_text(event):
+            self._cuts += 1
 
     def _count_today(self, event: Event) -> None:
         # These count only on the day they happen.
@@ -337,7 +353,7 @@ class DayReport:
         """Give the report of the day, as counted so far, one line each."""
         sums = self._replies
         lines = [
-            f"Day {self._day}, 00:00 to 24:00 UTC",
+            _period(self._day, self._last_day),
             _runs_ended(self._ended),
             f"Steps: {self._steps}",
             f"Tool calls: {self._tool_calls}",
@@ -403,6 +419,30 @@ class DayReport:
         """
         return tuple(self._runs_of_day)
 
+    def repeats(self) -> int:
+        """Give the runs that ended for calling a tool the same way again."""
+        return self._repeats
+
+    def cuts(self) -> int:
+        """Give the times older text was cut: each trim, and each summary in force."""
+        return self._cuts
+
+    def cache_ppm(self) -> int | None:
+        """Give the share of tokens sent that the cache gave, in parts per million.
+
+        None when no reply counted a token sent.
+        """
+        sums = self._replies
+        return None if sums.input == 0 else sums.read * 1_000_000 // sums.input
+
+    def first_text_seconds(self, model: str) -> tuple[float | None, float | None]:
+        """Give the middle wait for the model's first text, in the period and at first.
+
+        At first is over the model's first replies in the whole log that
+        had text. Each is None with no such reply.
+        """
+        return self._first_texts.seconds(model)
+
     def _run_of(self, event: Event) -> _Run | None:
         if event.run_id is None:
             return None
@@ -427,10 +467,11 @@ class DayReport:
         self._connectors.replied(reply)
         if run is not None:
             run.replies.add(reply)
+        model = requested or _reported_model(reply) or _UNKNOWN_MODEL
+        self._first_texts.replied(model, reply, today)
         if not today:
             return
         self._replies.add(reply)
-        model = requested or _reported_model(reply) or _UNKNOWN_MODEL
         self._by_model.setdefault(model, _Sums()).add(reply)
         if token_counts(reply.payload) is None:
             self._count_missing += 1
@@ -468,6 +509,8 @@ class DayReport:
         detail = _text(ended.payload.get("detail"))
         how = reason if detail is None else f"{reason}: {detail}"
         self._ended[reason] += 1
+        if detail == REPEATED_CALL:
+            self._repeats += 1
         if reason in ("failed", "limit"):
             self._errors[f"run {how}"] += 1
         # A run whose calls were all cut off may still have been billed.
@@ -494,6 +537,57 @@ def _reported_model(reply: Event) -> str | None:
     if not isinstance(end, Mapping):
         return None
     return model_name(cast(JsonObject, end).get("model_reported"))
+
+
+def _period(first: str, last: str) -> str:
+    if first == last:
+        return f"Day {first}, 00:00 to 24:00 UTC"
+    return f"Days {first} to {last}, 00:00 to 24:00 UTC"
+
+
+def _cut_older_text(event: Event) -> bool:
+    # A compaction cuts only when its summary is in force: a failed one
+    # leaves the history as it was.
+    if event.type == CONTEXT_TRIMMED:
+        return True
+    if event.type != COMPACTION:
+        return False
+    try:
+        return summary_of(from_stored(Reply, event.payload)) is not None
+    except ValueError:
+        return False
+
+
+# How many of a model's first replies with text give its wait at first.
+FIRST_REPLIES = 10
+
+
+class _FirstTexts:
+    """The waits for each model's first text: in the period, and its first ever."""
+
+    def __init__(self) -> None:
+        self._period: dict[str, list[int]] = {}
+        self._first: dict[str, list[int]] = {}
+
+    def replied(self, model: str, reply: Event, today: bool) -> None:
+        waited = reply.payload.get("first_text_ms")
+        if not isinstance(waited, int) or isinstance(waited, bool):
+            return
+        first = self._first.setdefault(model, [])
+        if len(first) < FIRST_REPLIES:
+            first.append(waited)
+        if today:
+            self._period.setdefault(model, []).append(waited)
+
+    def seconds(self, model: str) -> tuple[float | None, float | None]:
+        return _middle(self._period.get(model)), _middle(self._first.get(model))
+
+
+def _middle(waits: list[int] | None) -> float | None:
+    # The median, in seconds: one slow reply does not move it.
+    if not waits:
+        return None
+    return median(waits) / 1_000
 
 
 def _runs_ended(ended: Counter[str]) -> str:
