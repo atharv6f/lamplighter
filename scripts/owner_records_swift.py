@@ -392,7 +392,8 @@ public enum Json: Codable, Sendable, Equatable {
 }
 
 /// A moment, in UTC, written as ISO 8601 with a Z: `2026-12-09T22:15:04Z`. The
-/// service may add a fraction of a second.
+/// service may add a fraction of a second, and always writes its own times
+/// with milliseconds: `2026-12-09T22:15:04.000Z`.
 ///
 /// The text is kept as the service wrote it, because some calls take a time
 /// back "as shown" and the service compares it as text.
@@ -402,7 +403,9 @@ public struct Time: Codable, Sendable, Hashable, Comparable {
     /// The moment it names.
     public let date: Date
 
-    /// Makes the time of a moment, to the whole second.
+    /// Makes the time of a moment, to the whole second, in the service's own
+    /// form with milliseconds. A call that takes a time refuses one without
+    /// them.
     public init(_ date: Date) {
         let seconds = date.timeIntervalSince1970.rounded(.down)
         let whole = Date(timeIntervalSince1970: seconds)
@@ -417,7 +420,7 @@ public struct Time: Codable, Sendable, Hashable, Comparable {
         }
         let day = digits[0...2].joined(separator: "-")
         let clock = digits[3...5].joined(separator: ":")
-        self.text = "\\(day)T\\(clock)Z"
+        self.text = "\\(day)T\\(clock).000Z"
         self.date = whole
     }
 
