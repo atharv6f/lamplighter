@@ -9,6 +9,7 @@ from typing import Literal
 
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.delivery import deliver_due
+from lamplighter.core.hold_step import STILL_HELD, Holding, held_text
 from lamplighter.core.question import stays_open_text
 from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
@@ -90,7 +91,10 @@ async def drive(
     When the run waits for your answer, the question is shown once in this
     call, again if it was sent before a restart, and the driver waits for
     the flag or for the question to close. When input ends, the question
-    stays open, and `show_line` says until when.
+    stays open, and `show_line` says until when. When the run holds a call
+    because you keep all work on this Mac, the hold is shown once, and the
+    driver goes round at least once a minute, so it carries on once you
+    switch the hold off.
 
     Each trip asks `turn_parts` for the spec and parts of its turn, given
     the session's log as it is then, even a trip that finds nothing to do,
@@ -113,6 +117,10 @@ async def drive(
             if waited is not None:
                 return None if waited == "input_ended" else waited
             continue
+        if isinstance(turned, Holding):
+            if await _wait_while_held(turned, deps, wake, screen):
+                return None
+            continue
         if turned is not None or wake.raised:
             continue
         if wake.input_ended:
@@ -125,7 +133,7 @@ async def _turn(
     session_id: str,
     deps: Deps,
     turn_parts: Callable[[Sequence[Event]], Awaitable[TurnParts | Failure]],
-) -> TurnEnd | Waiting | Failure | None:
+) -> TurnEnd | Waiting | Holding | Failure | None:
     events = await deps.log.read(session_id, 0)
     if isinstance(events, Failure):
         return events
@@ -144,6 +152,7 @@ class _Screen:
     show_line: Callable[[str], None]
     shown: set[str] = field(default_factory=set[str])
     prompted: set[str] = field(default_factory=set[str])
+    holds: set[tuple[str, str]] = field(default_factory=set[tuple[str, str]])
 
 
 async def _wait_for_answer(
@@ -174,6 +183,26 @@ async def _wait_for_answer(
         screen.prompted.add(question.out_id)
     await wake.wait_at_most(_step_s(turned.until, deps.clock), deps.clock)
     return None
+
+
+async def _wait_while_held(
+    turned: Holding, deps: Deps, wake: Wake, screen: _Screen
+) -> bool:
+    # Shows the hold once, then waits one step at most, since the hold is
+    # switched off elsewhere and read again at each pass. True ends the
+    # drive, as the input has ended with the call still held.
+    held = (turned.session_id, turned.since)
+    if held not in screen.holds:
+        screen.show_line(held_text(turned))
+        screen.holds.add(held)
+        screen.show_prompt()
+    if wake.raised:
+        return False
+    if wake.input_ended:
+        screen.show_line(STILL_HELD)
+        return True
+    await wake.wait_at_most(WAIT_STEP_S, deps.clock)
+    return False
 
 
 def _step_s(until: str, clock: Clock) -> float:

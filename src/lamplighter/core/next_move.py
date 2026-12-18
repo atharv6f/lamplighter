@@ -134,6 +134,14 @@ class DropStops:
 
 
 @dataclass(frozen=True, slots=True)
+class DropTakenBack:
+    """Use up the messages you took back, with no run and no event of theirs."""
+
+    rows: tuple[InboxEntry, ...]
+    new_session: bool
+
+
+@dataclass(frozen=True, slots=True)
 class DropPress:
     """Use up a press that came with no run open: its notice, then route it."""
 
@@ -296,6 +304,35 @@ class Wait:
 
 
 @dataclass(frozen=True, slots=True)
+class Hold:
+    """Hold the call, which would send something off this Mac, while work stays on it.
+
+    Its hold is saved once, as `outward_held`, and the run then waits.
+    `until` is when the hold lapses, for a job's run, and None for one
+    that waits until you switch it off or send a message.
+    """
+
+    call: OpenCall
+    until: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class LapseHold:
+    """Answer the held call `lapsed`: its run cannot wait for the hold to end.
+
+    A job's run waits until its time to catch up ends, and a rehearsal not
+    at all.
+    """
+
+    call: OpenCall
+
+
+@dataclass(frozen=True, slots=True)
+class MakeWay:
+    """Answer the reply's open calls `superseded`: a row came while one was held."""
+
+
+@dataclass(frozen=True, slots=True)
 class TakeMessages:
     """Add the waiting messages to the open run."""
 
@@ -334,6 +371,7 @@ type Move = (
     | Idle
     | WakeTest
     | DropStops
+    | DropTakenBack
     | DropPress
     | StartRun
     | CloseRun
@@ -350,6 +388,9 @@ type Move = (
     | SetAside
     | Expire
     | Wait
+    | Hold
+    | LapseHold
+    | MakeWay
     | TakeMessages
     | ScreenResults
     | CallModel
@@ -370,6 +411,7 @@ def next_move(
     now: str,
     caps: CapsReached,
     out_of_use: frozenset[str],
+    keep_here: bool = False,
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
@@ -378,6 +420,8 @@ def next_move(
     for the pass. `out_of_use` are the stored configs a revert or a
     withdrawal took out of use: an open run on one ends before its next
     model call or effect step, once an effect it began has settled.
+    `keep_here` says you keep all work on this Mac, read once for the pass:
+    a call that would send something off it is held, not run.
 
     Raises ValueError for a row that is not a message, a stop or a press,
     because the intake lets nothing else in, so such a row is a bug.
@@ -390,6 +434,12 @@ def next_move(
     routes = _already_saved(view, rows)
     if routes:
         return FinishRouting(routes)
+    # A message you took back is used up before any other row is looked
+    # at, so no run, question or copy ever reads it. Its side log already
+    # says it was taken back.
+    taken = tuple(row for row in rows if row.taken_back)
+    if taken:
+        return DropTakenBack(taken, new_session=not view.session_exists)
     # No run is open while an undo is pending: an undo is saved only with
     # no open run, and a pending one comes before any run can start.
     if view.pending_undo is not None:
@@ -405,7 +455,35 @@ def next_move(
     # run sees it as no message waiting: it sets no question aside.
     yours = [row for row in rows if not _is_job_brief(row)]
     move = _in_open_run(view, yours, spec, entries, now, caps, out_of_use)
+    if keep_here:
+        move = _kept_here(move, bool(yours), spec, entries, now)
     return _in_copy(view, spec, entries, move)
+
+
+def _kept_here(
+    move: Move,
+    rows_waiting: bool,
+    spec: RunSpec,
+    entries: Mapping[str, ToolEntry],
+    now: str,
+) -> Move:
+    # A call that would send something off this Mac is held where it would
+    # run: before the policy decides it, or after your yes. So once you
+    # switch the hold off, it still meets its own rule and its own
+    # question. A row that waits sets it aside, as it sets a question
+    # aside, so a held run never keeps your next message waiting.
+    if not isinstance(move, RunCall):
+        return move
+    entry = entries.get(move.call.call.name)
+    if entry is None or not entry.outward:
+        return move
+    if rows_waiting:
+        return MakeWay()
+    # A rehearsal never waits, so its call is given up at once.
+    lapses = spec.hold_lapses_at
+    if spec.kind == "shadow" or (lapses is not None and now >= lapses):
+        return LapseHold(move.call)
+    return Hold(move.call, lapses)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:

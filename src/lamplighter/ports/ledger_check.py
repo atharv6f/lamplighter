@@ -292,9 +292,14 @@ def _audit_check_fault(body: AuditBody) -> str | None:
     return None
 
 
+# The folder, below the store, of the audit's packets: one folder for each
+# session, so a session's delete removes its packets whole.
+AUDIT_FOLDER = "audit"
+
+
 def audit_packet(session_id: str, run_id: str) -> str:
     """Give the path, below the store, of the text shown for a run's label."""
-    return f"audit/{session_id}/{run_id}.txt"
+    return f"{AUDIT_FOLDER}/{session_id}/{run_id}.txt"
 
 
 def _planted_counts(body: PlantedBody) -> tuple[int, int, int, int]:

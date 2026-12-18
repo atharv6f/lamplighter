@@ -151,7 +151,7 @@ from lamplighter.adapters.test_runner import TestsWalls, WallTestRunner
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
-from lamplighter.app.bakeoff import BakeoffParts
+from lamplighter.app.bakeoff import BakeoffParts, rule_in
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
 from lamplighter.app.bench_commands import add_bench_parts, bench_command
@@ -344,6 +344,7 @@ from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
+from lamplighter.app.weights_fetch import FetchParts, fetch, plan
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import IMAGE_PYTHON, TESTS_RUNS, TESTS_USER, TrialRecord
 from lamplighter.core import (
@@ -369,6 +370,7 @@ from lamplighter.core import (
     service_session_started,
 )
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     ActStore,
     BlobStore,
     Check,
@@ -803,6 +805,12 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     add_bakeoff_parts(
         actions.add_parser("bakeoff", help="choose the model to run on this Mac")
     )
+    fetched = actions.add_parser("fetch", help="download a model's weights")
+    fetched.add_argument("--settings", type=Path, help="settings file")
+    fetched.add_argument(
+        "--plan", action="store_true", help="say what it would fetch, fetch nothing"
+    )
+    fetched.add_argument("name")
 
 
 async def _connectors(
@@ -1430,9 +1438,10 @@ def service_parts(
         feed_flag = Wake()
         log = NotifyingLog(stores.log, feed_flag.wake)
         # The link's signal hub is told of each message that starts or
-        # stops waiting, from any channel and any run, through this inbox.
+        # stops waiting, from any channel and any run, through this inbox,
+        # for the waiting set and the attention list.
         signals = SignalHub()
-        inbox = NotifyingInbox(stores.inbox, signals.waiting_changed)
+        inbox = NotifyingInbox(stores.inbox, signals.inbox_changed)
         return ServiceStores(
             dataclasses.replace(stores, log=log, inbox=inbox),
             SqliteConversations(connection),
@@ -1441,6 +1450,7 @@ def service_parts(
             operation_store_on(connection, config, redaction),
             feed_flag,
             signals,
+            connection,
         )
 
     def telegram(
@@ -2713,6 +2723,8 @@ def _models(args: argparse.Namespace) -> int:
         return _bakeoff(args)
     if args.action == "weights-hash":
         return _printed(weights_hash(args.path))
+    if args.action == "fetch":
+        return _fetch(args)
     if args.action == "field":
         config = load_config(args.settings or args.config)
         return _printed(entry_field(config.models, args.name, args.field))
@@ -2728,6 +2740,30 @@ def _models(args: argparse.Namespace) -> int:
 
     asyncio.run(listed())
     return 0
+
+
+def _fetch(args: argparse.Namespace) -> int:
+    entries = load_config(args.settings or args.config).models
+    parts = FetchParts(
+        # Hugging Face answers a file's address with a redirect to its own
+        # download host. A read may wait long on a busy host, never forever.
+        http=lambda: httpx.AsyncClient(
+            follow_redirects=True, timeout=httpx.Timeout(60.0, connect=30.0)
+        ),
+        clock=SystemClock(),
+        home=Path.home(),
+        free_bytes=lambda folder: shutil.disk_usage(folder).free,
+        memory_bytes=os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"),
+        memory_limit=_memory_limit,
+        out=sys.stdout,
+    )
+    chosen = plan if args.plan else fetch
+    return asyncio.run(chosen(parts, entries, args.name))
+
+
+def _memory_limit() -> int | Failure:
+    rule = rule_in(REPO_ROOT)
+    return rule if isinstance(rule, Failure) else rule.memory_limit_bytes
 
 
 def _screen(args: argparse.Namespace) -> int:
@@ -3240,6 +3276,7 @@ async def _read_until_closed(
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        connection=connection,
     )
     folder = Path(config.store.dir)
     owner = read_owner(folder)
@@ -3538,7 +3575,7 @@ async def _delete(
         session_id,
         export_to,
         clock,
-        folder / "audit",
+        folder / AUDIT_FOLDER,
         lambda exported: told_deleted(session_id, exported, utc_text(clock.now())),
         max_record_bytes,
     )

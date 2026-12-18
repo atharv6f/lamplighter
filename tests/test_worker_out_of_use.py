@@ -52,6 +52,7 @@ def test_a_parked_run_ends_soon_after_its_config_is_taken_out_of_use() -> None:
     async def scenario() -> dict[str, object]:
         await parked(made)
         (until,) = made.ready.parked.values()
+        assert until is not None
         rollout.answer = frozenset({PORTABLE})
         await made.work_until(lambda: not made.ready.parked, most_s=60)
         await made.work_until(lambda: len(made.phone.sent) >= 2, most_s=60)
@@ -89,6 +90,7 @@ def test_a_rollout_that_cannot_be_read_stops_the_worker() -> None:
     async def scenario() -> tuple[Failure, bool]:
         await parked(made)
         (until,) = made.ready.parked.values()
+        assert until is not None
         rollout.answer = STORE_DOWN
         failed = await made.worker.run()
         # At the next pick, not at the run's next turn when the question closes.

@@ -142,7 +142,9 @@ READS: Mapping[str, frozenset[str]] = {
     "Conversations": frozenset({"current"}),
     "ProofCheck": frozenset({"signed"}),
     "ActStore": frozenset({"find"}),
-    "FolderStore": frozenset({"all"}),
+    "FolderStore": frozenset({"all", "filed"}),
+    "SessionSearch": frozenset({"names", "texts"}),
+    "MissedRunSearch": frozenset({"missed"}),
     "OperationStore": frozenset({"get", "all"}),
     "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
@@ -221,6 +223,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "screen_result",
         "workspace_saved",
         "workspace_marked",
+        "outward_held",
         "wake_checked",
         "session_named",
         "session_moved",
@@ -284,6 +287,8 @@ _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
 _SHORTS = {write.port: write.short for write in WRITES} | {
     "Check": "check",
     "FolderStore": "folders",
+    "SessionSearch": "search",
+    "MissedRunSearch": "missed",
     "ProofCheck": "proofs",
 }
 # A job tick that writes nothing is counted as a read of its own name, so
