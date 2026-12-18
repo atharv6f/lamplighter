@@ -50,6 +50,8 @@ from lamplighter.ports import (
 )
 
 type Reader = Callable[[], int | None]
+# Hears how many of the captured requests have their reply judged so far.
+type Told = Callable[[int], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -114,7 +116,7 @@ async def run(parts: MeasureParts, settings: Path, model: str, notes: Path) -> i
     written = read_notes(notes)
     if isinstance(written, Failure):
         return bakeoff.refuse(written.message)
-    measures = await _measured(parts, found, written)
+    measures = await measured(parts, found, written, _untold)
     if isinstance(measures, Failure):
         return bakeoff.refuse(measures.message)
     body = dataclasses.replace(
@@ -149,9 +151,6 @@ async def ready(parts: BakeoffParts, settings: Path, model: str) -> Ready | Fail
     ]
     if not rules:
         return _refused("There is no bake-off rule row. Write it first.")
-    rule = read_bakeoff_rule(rules[-1].rule)
-    if isinstance(rule, Failure):
-        return rule
     settings_file = loaded(parts.bench, settings)
     if isinstance(settings_file, str):
         return _refused(settings_file)
@@ -159,17 +158,34 @@ async def ready(parts: BakeoffParts, settings: Path, model: str) -> Ready | Fail
     entry = next((e for e in config.models if e.name == model), None)
     if entry is None:
         return _refused(f"{settings} has no model entry named {model}.")
+    return ready_on(parts, rows, rules[-1], config, entry)
+
+
+def ready_on(
+    parts: BakeoffParts,
+    rows: list[LedgerRow],
+    rule_row: BakeoffBody,
+    config: Config,
+    entry: ModelEntry,
+) -> Ready | Failure:
+    """Check one entry of `config` and the capture set against the rule row.
+
+    `rule_row` must be the latest rule row in `rows`.
+    """
+    rule = read_bakeoff_rule(rule_row.rule)
+    if isinstance(rule, Failure):
+        return rule
     if entry.local is None or not entry.profile.stays_on_mac:
-        return _refused(f"{model} does not stay on this Mac.")
+        return _refused(f"{entry.name} does not stay on this Mac.")
     fault = _size_fault(entry, rule)
     if fault is not None:
         return _refused(fault)
-    captured = _captured(parts, rules[-1].capture_set_hash)
+    captured = _captured(parts, rule_row.capture_set_hash)
     if isinstance(captured, Failure):
         return captured
     if not captured:
         return _refused("The capture set holds no request.")
-    return Ready(rows, rules[-1], config, entry, entry.local, captured)
+    return Ready(rows, rule_row, config, entry, entry.local, captured)
 
 
 def candidate_body(found: Ready, stage: BakeoffStage) -> BakeoffBody:
@@ -200,9 +216,12 @@ async def watched_server(
 
 
 async def usable_replies(
-    client: ModelClient, captured: Sequence[Captured]
+    client: ModelClient, captured: Sequence[Captured], told: Told
 ) -> UsableReplies:
-    """Send each captured request once, in order, and judge each reply."""
+    """Send each captured request once, in order, and judge each reply.
+
+    `told` hears how many replies are judged after each one.
+    """
     each: list[ReplyReason] = []
     calls = good = 0
     for one in captured:
@@ -214,6 +233,7 @@ async def usable_replies(
         each.append(verdict.reason)
         calls += verdict.calls
         good += verdict.good_calls
+        await told(len(each))
     return UsableReplies(each.count("usable"), len(captured), tuple(each), calls, good)
 
 
@@ -239,9 +259,13 @@ def read_notes(path: Path) -> CandidateNotes | Failure:
     return dataclasses.replace(notes, hard=tuple(ordered))
 
 
-async def _measured(
-    parts: MeasureParts, found: Ready, notes: CandidateNotes
+async def measured(
+    parts: MeasureParts, found: Ready, notes: CandidateNotes, told: Told
 ) -> CandidateMeasures | Failure:
+    """Measure the candidate against its running server, as `run` does.
+
+    `told` hears how many of the captured requests have their reply judged.
+    """
     models = parts.bakeoff.models(found.config)
     try:
         footprint = await watched_server(parts, found, models)
@@ -252,7 +276,7 @@ async def _measured(
         async with parts.http() as http:
             wire = Wire(http, found.local.base_url, found.entry.profile.model, clock)
             client = models.clients[found.entry.name]
-            asked = await _beside(watch, _asked(client, found.captured, wire))
+            asked = await _beside(watch, _asked(client, found.captured, wire, told))
             if isinstance(asked, Failure):
                 return asked
             forced = await wire.forced_schema()
@@ -286,9 +310,9 @@ async def _measured(
 
 
 async def _asked(
-    client: ModelClient, captured: Sequence[Captured], wire: Wire
+    client: ModelClient, captured: Sequence[Captured], wire: Wire, told: Told
 ) -> tuple[UsableReplies, FirstToken, Speeds] | Failure:
-    usable = await usable_replies(client, captured)
+    usable = await usable_replies(client, captured, told)
     first = await wire.first_token()
     if isinstance(first, Failure):
         return first
@@ -310,6 +334,11 @@ async def _beside[T](watch: MemoryWatch, work: Awaitable[T]) -> T:
         await asyncio.wait([task])
         if not task.cancelled():
             task.result()
+
+
+async def _untold(judged: int) -> None:
+    # The command prints only its result.
+    del judged
 
 
 def _size_fault(entry: ModelEntry, rule: BakeoffRule) -> str | None:

@@ -17,6 +17,17 @@ from lamplighter.adapters.wire_json import Unreadable, as_object, text_in, whole
 from lamplighter.ports import Inbound, Sender, utc_text
 
 CHANNEL = "telegram"
+
+
+def conversation_of(chat_id: int) -> str:
+    """Give the conversation of a Telegram chat, as each message from it names it.
+
+    Your private chat with the bot has your account's id as its chat id,
+    so the paired phone's conversation is the one of your account's id.
+    """
+    return f"chat:{chat_id}"
+
+
 ONLY_TEXT = "This version reads only text messages."
 _COMMANDS = {
     "/stop": "stop",
@@ -184,7 +195,7 @@ def _inbound(
     return Inbound(
         channel=CHANNEL,
         native_id=native_id,
-        conversation=f"chat:{chat_id}",
+        conversation=conversation_of(chat_id),
         sender=Sender(id=str(sender_id), verified=yours),
         kind="message",
         text="",

@@ -13,6 +13,7 @@ from lamplighter.ports import (
     Outbound,
     OutboxRow,
     OutboxState,
+    SentRow,
     as_saved,
     check_enqueue,
     check_give_up,
@@ -196,6 +197,29 @@ class SqliteOutbox:
             found.append(read_row)
         return tuple(found)
 
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        """Give each message sent from `start` up to `end`, and its channel."""
+        # Only a row marked sent has a time sent.
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_ROW_COLUMNS}, receipt FROM outbox"
+                " WHERE sent_at >= ? AND sent_at < ?"
+                " ORDER BY sent_at, outbox_id",
+                (start, end),
+            ).fetchall(),
+        )
+        if isinstance(rows, Failure):
+            return rows
+        found: list[SentRow] = []
+        for row in rows:
+            sent = _sent_row(row)
+            if isinstance(sent, Failure):
+                return sent
+            found.append(sent)
+        return tuple(found)
+
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         """Give where one message stands, or None when it was never enqueued."""
         found = read(
@@ -339,6 +363,19 @@ def _state(connection: sqlite3.Connection, out_id: str) -> str | None:
 
 def _read_outbound(text: str) -> Outbound:
     return from_stored(Outbound, read_saved_json(text))
+
+
+def _sent_row(row: tuple[Any, ...]) -> SentRow | Failure:
+    read_row = _outbox_row(row[:-1])
+    if isinstance(read_row, Failure):
+        return read_row
+    try:
+        receipt = _read_receipt(row[-1])
+    except ValueError:
+        return damaged(
+            f"The receipt of outbox row {read_row.out_id} does not fit.", _SOURCE
+        )
+    return SentRow(read_row, receipt.channel)
 
 
 def _read_receipt(text: str) -> DeliveryReceipt:

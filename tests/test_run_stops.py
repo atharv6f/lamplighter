@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
-from lamplighter.core import TurnEnd, Waiting, harness_texts, run_turn
+from lamplighter.core import Holding, TurnEnd, Waiting, harness_texts, run_turn
 from lamplighter.ports import (
     Accepted,
     Event,
@@ -89,7 +89,9 @@ def loop_with(
     return in_memory(model, clock, tools), tools, model
 
 
-async def start(loop: Loop) -> asyncio.Task[TurnEnd | Waiting | Failure | None]:
+async def start(
+    loop: Loop,
+) -> asyncio.Task[TurnEnd | Waiting | Holding | Failure | None]:
     await loop.inbox.accept(inbound("n1", QUESTION))
     task = asyncio.ensure_future(run_turn(SESSION, SPEC, loop.deps))
     await settle()
@@ -244,6 +246,9 @@ class StopDuringAppend:
 
     async def head(self) -> int | Failure:
         return await self.inner.head()
+
+    async def session_of_run(self, run_id: str) -> str | None | Failure:
+        return await self.inner.session_of_run(run_id)
 
 
 def test_a_tool_is_not_started_once_a_stop_is_known() -> None:

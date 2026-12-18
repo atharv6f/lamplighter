@@ -32,6 +32,7 @@ from lamplighter.core import (
     MODEL_RESPONSE,
     PROBE_KINDS,
     Deps,
+    Holding,
     Observers,
     Probe,
     ProbeKind,
@@ -308,7 +309,7 @@ async def _session(
         if isinstance(accepted, Failure):
             return accepted
         ended = await run_turn(SESSION, spec, _deps(parts, models, tooling, stores))
-        if isinstance(ended, Waiting):
+        if isinstance(ended, (Waiting, Holding)):
             raise ValueError("a probe never waits: code answers each question")
         if isinstance(ended, Failure):
             return ended

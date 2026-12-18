@@ -29,7 +29,7 @@ import dataclasses
 import fcntl
 import os
 import signal
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -60,6 +60,7 @@ from lamplighter.core import (
     ReplyPlaces,
     StatusFacts,
     Wake,
+    day_caps,
     results_waiting,
 )
 from lamplighter.core.held import Held
@@ -77,6 +78,7 @@ from lamplighter.ports import (
     Inbox,
     Outbox,
 )
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_records import OwnerFacts, Status
 
 # Why the reader did not start, as its line of JSON names it.
@@ -98,7 +100,8 @@ class ReaderFacts:
     `daily_dollars` and `daily_runs` are the day's caps the settings give,
     which the status shows beside the day's use. `code_revision` is the
     code the reader runs, and `other_version` the sentence a client of
-    another version is refused with.
+    another version is refused with. `versions` gives what the settings
+    page shows of your draft and of the version in use.
     """
 
     owner: Owner
@@ -107,6 +110,7 @@ class ReaderFacts:
     code_revision: str
     other_version: str
     trace_setting: str
+    versions: Callable[[], Awaitable[JsonValue | Failure]]
 
 
 def service_holds(store: Path) -> bool:
@@ -146,8 +150,7 @@ async def reader_link(
     caps = DailyCaps(
         stores.log,
         clock,
-        facts.daily_dollars,
-        facts.daily_runs,
+        Held(day_caps(facts.daily_dollars, facts.daily_runs)),
         lambda: day_zone(owner),
     )
     feed = Feed(
@@ -180,6 +183,7 @@ async def reader_link(
             trace_setting=facts.trace_setting,
             viewer_up=_viewer_down,
             restart_viewer=None,
+            versions=facts.versions,
         ),
         operations=LongWork(stores.operations, clock, signals),
         default_mode=lambda: owner.default_mode,
@@ -246,7 +250,8 @@ async def reader_status(parts: _StatusParts) -> Status | Failure:
         health=(),
         unused_copies=None,
     )
-    record = status_record(facts, False, results_waiting=waiting, keep_here=False)
+    keep_here = parts.owner.keep_here
+    record = status_record(facts, False, results_waiting=waiting, keep_here=keep_here)
     return dataclasses.replace(record, state="not_running")
 
 

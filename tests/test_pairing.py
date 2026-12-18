@@ -382,6 +382,8 @@ def test_a_file_of_the_first_version_is_read_with_the_defaults(tmp_path: Path) -
         Owner(default_mode="read_only"),
         Owner(zone="Asia/Kolkata", day_follows_zone=True),
         Owner(trace_port=7007),
+        Owner(keep_here=True, keep_here_since="2026-11-25T18:00:00.000Z"),
+        Owner(keep_here=True),
     ],
 )
 def test_settings_with_no_phone_or_no_zone_are_read_back(
@@ -417,6 +419,10 @@ def test_a_first_version_file_is_written_again_as_the_second(tmp_path: Path) -> 
         "v = 2\ntrace_port = 65536\n",
         "v = 2\ntrace_port = true\n",
         "v = 2\ntrace_port = '7007'\n",
+        "v = 2\nkeep_here = 'yes'\n",
+        "v = 2\nkeep_here_since = '2026-11-25T18:00:00.000Z'\n",
+        "v = 2\nkeep_here = true\nkeep_here_since = 'last night'\n",
+        "v = 2\nkeep_here = true\nkeep_here_since = 5\n",
         "v = 2\nphone = 5\n",
         "v = 2\n[phone]\ntelegram_user_id = 5\nzone = 'UTC'\n",
         "v = 2\n[phone]\ntelegram_user_id = 0\n",

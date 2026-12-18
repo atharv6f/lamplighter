@@ -93,6 +93,7 @@ INTENT = {
     "call_id": "c1",
     "name": "look",
     "action_class": "read",
+    "target": ".",
     "outward": False,
     "seen_by_others": False,
     "decision": "allow",
