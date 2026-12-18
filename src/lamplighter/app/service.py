@@ -74,6 +74,7 @@ from lamplighter.app.link import (
     listed_capabilities,
     wired,
 )
+from lamplighter.app.link.key_notices import keys_settled
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.memory_probe import ProbeParts
@@ -371,7 +372,8 @@ class RunningService:
     `act_lock` is the act lock, which the service's notices take too. It
     is held only for the store's and the owner file's writes, never while
     waiting on the phone or the network. `phone` is the channel to your
-    phone and the pairing open now.
+    phone and the pairing open now. `signing` holds your signing keys as the
+    service takes them, or None in a service a test builds without them.
     """
 
     parts: ServiceParts
@@ -400,6 +402,7 @@ class RunningService:
     end_safe_mode: Callable[[], None]
     act_lock: asyncio.Lock
     phone: PhoneDesk
+    signing: SigningKeys | None = None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -740,7 +743,9 @@ class _Service:
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
         self._safe = safe
-        await self._keys_read()
+        settled = await self._keys_settled()
+        if settled is not None:
+            return _store_failed(settled)
         # Built before the lanes, so a client sees the service start, read
         # the runs a kill left open, then serve, and never a closed socket
         # once the store is open.
@@ -767,16 +772,13 @@ class _Service:
         finally:
             await socket.close()
 
-    async def _keys_read(self) -> None:
-        # Read before a client or a lane can take a yes, so the first strong
-        # question already asks for the proof the anchor holds. A key file
-        # that cannot be read leaves no signature taken while the anchor
-        # holds a key: a strong yes then waits until it is fixed.
+    async def _keys_settled(self) -> Failure | None:
+        # Taken before a client or a lane can take a yes, so the first strong
+        # question already asks for the proof the anchor holds.
         if self._signing is None:
-            return
-        read = await self._signing.read()
-        if isinstance(read, Failure):
-            _log.warning("Your signing keys could not be read: %s", read.message)
+            return None
+        log = self._opened.stores.log
+        return await keys_settled(self._signing, self._teller, log)
 
     def _proofs(self) -> ProofsNow:
         return NO_KEY if self._signing is None else self._signing.proofs()
@@ -852,6 +854,7 @@ class _Service:
             end_safe_mode=self._end_safe_mode,
             act_lock=self._act_lock,
             phone=self._phone,
+            signing=self._signing,
         )
 
     def _models_down(self) -> Mapping[str, datetime]:

@@ -1,12 +1,15 @@
-"""The keys a signature is taken from: the anchor and the key file, as last read.
+"""The keys a signature is taken from: the anchor and the key file, as last taken.
 
-The service reads them at its start. What the anchor held at the last
-read decides what a strong yes is taken with: only a signature once it
-holds a key. A signature then counts only from a key in both the anchor
-and the key file, since only an enrolled key has signed its own try.
+What the anchor held when it was last taken decides what a strong yes is
+taken with: only a signature once it holds a key. A signature then counts
+only from a key in both the anchor and the key file, since only an
+enrolled key has signed its own try.
+
+A look reads both and changes nothing. The service takes what a look
+found at its start, at each key enrolled, and when you say the anchor
+changed.
 """
 
-import logging
 from dataclasses import dataclass, replace
 
 from lamplighter.core import ProofsNow
@@ -18,8 +21,6 @@ from lamplighter.ports import (
     ProofCheck,
 )
 from lamplighter.ports.owner_records import KeyAnchor
-
-_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -37,29 +38,44 @@ class KeySources:
 
 @dataclass(frozen=True)
 class KeysRead:
-    """One read of the anchor and the key file.
+    """One look at the anchor and the key file.
 
-    `anchored` holds the anchor's keys. `enrolled` holds the key file's
-    keys that are still anchored, and `gone` those that are not, which
-    the caller drops. `problems` says what the anchor did not take.
+    `anchored` holds the public key of each key the anchor holds, and
+    `problems` says what it did not take. `kept` holds the key file's keys,
+    or why it could not be read.
     """
 
     anchored: tuple[str, ...]
-    enrolled: tuple[EnrolledKey, ...]
-    gone: tuple[EnrolledKey, ...]
-    problems: tuple[str, ...]
+    kept: tuple[EnrolledKey, ...] | Failure
+    problems: tuple[str, ...] = ()
+
+    @property
+    def enrolled(self) -> tuple[EnrolledKey, ...]:
+        """Give the kept keys still in the anchor, or none when the file failed."""
+        if isinstance(self.kept, Failure):
+            return ()
+        return tuple(key for key in self.kept if key.public_key in self.anchored)
+
+    @property
+    def gone(self) -> tuple[EnrolledKey, ...]:
+        """Give the kept keys no longer in the anchor, which are to be dropped."""
+        if isinstance(self.kept, Failure):
+            return ()
+        return tuple(key for key in self.kept if key.public_key not in self.anchored)
 
 
 class SigningKeys:
-    """Holds what a strong yes is taken with now, and reads and keeps the keys.
+    """Holds what a strong yes is taken with now, and looks at and keeps the keys.
 
     Its writes are made under the act lock, as every write of the
     service's own files is, so two never meet.
     """
 
     def __init__(self, sources: KeySources) -> None:
-        """Take no key until the first read."""
+        """Take no key until the first look is taken."""
         self._sources = sources
+        self._anchored: tuple[str, ...] = ()
+        self._enrolled: tuple[EnrolledKey, ...] = ()
         self._now = ProofsNow(check=sources.check)
 
     @property
@@ -67,54 +83,74 @@ class SigningKeys:
         """Name the anchor this service takes keys from."""
         return self._sources.anchor.kind
 
+    @property
+    def check(self) -> ProofCheck:
+        """Give the check of a signature, for a key's own try."""
+        return self._sources.check
+
+    @property
+    def anchored(self) -> tuple[str, ...]:
+        """Give the public keys the anchor held when it was last taken."""
+        return self._anchored
+
+    @property
+    def enrolled(self) -> tuple[EnrolledKey, ...]:
+        """Give the enrolled keys taken now, with their uses."""
+        return self._enrolled
+
     def proofs(self) -> ProofsNow:
-        """Give what a strong yes is taken with, as the last read left it."""
+        """Give what a strong yes is taken with, as the last look taken left it."""
         return self._now
 
-    async def read(self) -> KeysRead | Failure:
-        """Read the anchor and the key file, and take what they hold from now on.
-
-        A key file that cannot be read gives its failure, and leaves the
-        service taking no signature at all while the anchor holds a key:
-        it fails closed, never back to the weaker proofs.
-        """
+    async def look(self) -> KeysRead:
+        """Read the anchor and the key file, and change nothing."""
         anchored = await self._sources.anchor.read()
-        for problem in anchored.problems:
-            _log.warning("The key anchor did not take a file: %s", problem)
-        self._now = ProofsNow(anchored=bool(anchored.keys), check=self._sources.check)
         kept = await self._sources.key_file.read()
-        if isinstance(kept, Failure):
-            return kept
-        enrolled = tuple(key for key in kept if key.public_key in anchored.keys)
-        gone = tuple(key for key in kept if key not in enrolled)
-        self._now = replace(self._now, keys=_by_id(enrolled))
-        return KeysRead(anchored.keys, enrolled, gone, anchored.problems)
+        return KeysRead(anchored.keys, kept, anchored.problems)
 
-    async def keep(self, keys: tuple[EnrolledKey, ...]) -> Failure | None:
-        """Write `keys` as the enrolled keys, all of them anchored, and take them."""
-        failed = await self._sources.key_file.write(keys)
+    def take(self, read: KeysRead, enrolled: tuple[EnrolledKey, ...]) -> None:
+        """Take what `read` found in the anchor, and `enrolled` as the enrolled keys.
+
+        Each key in `enrolled` must be in `read`'s anchor. A look whose key
+        file failed is taken with no enrolled keys, so while the anchor
+        holds a key no signature is taken at all: it fails closed, never
+        back to the weaker proofs.
+        """
+        self._anchored = read.anchored
+        self._enrolled = enrolled
+        self._now = ProofsNow(
+            anchored=bool(read.anchored),
+            keys={key.id: key.public_key for key in enrolled},
+            check=self._sources.check,
+        )
+
+    async def keep(
+        self, read: KeysRead, enrolled: tuple[EnrolledKey, ...]
+    ) -> Failure | None:
+        """Write `enrolled` as the whole key file, then take it with `read`.
+
+        A write that fails takes nothing.
+        """
+        failed = await self._sources.key_file.write(enrolled)
         if failed is not None:
             return failed
-        self._now = replace(self._now, keys=_by_id(keys))
+        self.take(read, enrolled)
         return None
 
     async def used(self, key_id: str, at: str) -> Failure | None:
-        """Count one confirmation the key signed, at `at`.
+        """Count one confirmation the key signed, at `at`, and write the key file.
 
         Called once the signature is checked and before the yes is saved:
         a kill between the two leaves one more use counted than saved.
         """
-        kept = await self._sources.key_file.read()
-        if isinstance(kept, Failure):
-            return kept
         counted = tuple(
             replace(key, last_used_at=at, uses=key.uses + 1)
             if key.id == key_id
             else key
-            for key in kept
+            for key in self._enrolled
         )
-        return await self._sources.key_file.write(counted)
-
-
-def _by_id(keys: tuple[EnrolledKey, ...]) -> dict[str, str]:
-    return {key.id: key.public_key for key in keys}
+        failed = await self._sources.key_file.write(counted)
+        if failed is not None:
+            return failed
+        self._enrolled = counted
+        return None

@@ -3,13 +3,18 @@
 The feed folds each new event once for every watch. A watch that opens
 behind the feed folds the events it missed with folds of its own, built
 the same way, so the two never disagree about what an event changed.
+
+A notice that a key was enrolled or dropped comes with every strong
+question open then, in the same message: the proofs a yes takes changed,
+and no client is left offering one that is no longer taken. A watch that
+catches up past the notice gets them the same way.
 """
 
 import heapq
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from lamplighter.core.event_types import SESSION_DELETED
+from lamplighter.core.event_types import NOTICE_SAVED, SESSION_DELETED
 from lamplighter.core.link import SIDE_LOG_TYPES, Outside, SessionFold, fold, new_fold
 from lamplighter.ports import Event, EventLog, Failure, is_id, side_log_id
 from lamplighter.ports import owner_records as records
@@ -65,13 +70,51 @@ async def fold_batch(
         elif event.type == SESSION_DELETED:
             batch.deleted.append(str(event.payload["session"]))
         batch.folds[session_id] = after.fold
-        if after.changes:
+        changes = after.changes
+        if _changes_proofs(event):
+            asked = await _strong_questions(event, batch, kept, log, outside)
+            if isinstance(asked, Failure):
+                return asked
+            changes = (*changes, *asked)
+        if changes:
             batch.messages.append(
-                records.WatchChangesParams(
-                    pos=event.pos, at=event.at, changes=after.changes
-                )
+                records.WatchChangesParams(pos=event.pos, at=event.at, changes=changes)
             )
     return batch
+
+
+async def _strong_questions(
+    event: Event,
+    batch: FoldedBatch,
+    kept: Mapping[str, SessionFold],
+    log: EventLog,
+    outside: OutsideLookup,
+) -> list[records.ItemChange] | Failure:
+    # Every strong question open as of `event`, sent whole again: the proofs
+    # taken changed, and the record as sent fills `accepts` with them. A
+    # question is open only in a session that has not ended.
+    infos = await log.sessions("unfinished")
+    if isinstance(infos, Failure):
+        return infos
+    asked: list[records.ItemChange] = []
+    for info in infos:
+        session_id = info.session_id
+        state = batch.folds.get(session_id) or kept.get(session_id)
+        if state is None:
+            state = await built_fold(log, outside, session_id, event.pos + 1)
+            if isinstance(state, Failure):
+                return state
+        question = state.question
+        if question is not None and question.level == "strong":
+            asked.append(records.ItemChange(session=session_id, item=question))
+    return asked
+
+
+def _changes_proofs(event: Event) -> bool:
+    # A notice that a key was enrolled or dropped: the proofs a strong yes
+    # is taken with may have changed with it.
+    kind = event.payload.get("notice_kind")
+    return event.type == NOTICE_SAVED and kind in ("key_enrolled", "key_removed")
 
 
 async def built_fold(
