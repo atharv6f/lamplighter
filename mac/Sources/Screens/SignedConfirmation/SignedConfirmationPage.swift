@@ -377,8 +377,10 @@ private struct KeysNotRead: View {
 /// to this Mac's clipboard only. The control says "Copied" for a moment once
 /// the clipboard took the command: a press that changed nothing on the page
 /// read as a press that did nothing.
-private struct AnchorCommand: View {
+struct AnchorCommand: View {
     let command: String
+    /// Where "Copy" writes. Only a test gives another.
+    var board: any CopyBoard = NSPasteboard.general
     /// Whether the control says "Copied".
     @State private var copied = false
 
@@ -389,7 +391,7 @@ private struct AnchorCommand: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                copied = copyForThisMacOnly(command, to: NSPasteboard.general)
+                copied = copyForThisMacOnly(command, to: board)
             } label: {
                 let words = copied ? SignedConfirmationWords.copied : SignedConfirmationWords.copy
                 Text(verbatim: words.text)
