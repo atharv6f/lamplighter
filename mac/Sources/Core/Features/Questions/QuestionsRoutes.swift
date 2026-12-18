@@ -52,10 +52,9 @@ public enum QuestionsRoutes {
         into: .chat, kind: .chatComposer, screens: ["ChatMode", "ChatModeOutside"],
         needs: "modes")
 
-    /// A push's body on its question's card in a chat: the files, the start
-    /// of the change, and "See all of it". A push comes only from coding.
-    /// The screen it draws, "ChatCode", is named here once the chat's page
-    /// is drawn.
+    /// A push's body on its question's card in a chat, "ChatCode": the
+    /// files, the start of the change, and "See all of it". A push comes
+    /// only from coding.
     public static let chatPushBody = PartLine(
-        into: .chat, kind: .cardBody, screens: [], needs: "coding")
+        into: .chat, kind: .cardBody, screens: ["ChatCode"], needs: "coding")
 }
