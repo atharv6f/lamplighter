@@ -90,6 +90,62 @@ public enum ChatsInOrderWords {
     /// Under the field a new folder is named in.
     public static let namingHint: AppWords = "Return to save. Esc to cancel."
 
+    /// Over the places a chat's replies can go, in its menu.
+    public static let repliesGoTo: AppWords = "Replies go to"
+    /// The Mac, as a chat's reply place.
+    public static let thisMac: AppWords = "This Mac"
+    /// The phone, as a chat's reply place.
+    public static let yourPhone: AppWords = "Your phone"
+    /// What VoiceOver calls the field a chat is renamed in.
+    public static let chatName: AppWords = "Name of this chat"
+    /// The entry of a chat's menu that opens the folders, and the way back
+    /// from them.
+    public static let moveToFolder: AppWords = "Move to folder"
+    /// The entry that takes a chat out of its folder.
+    public static let takeOutOfFolder: AppWords = "Take out of folder"
+    /// The bar above the composer while a chat's replies go to the phone.
+    public static let repliesGoToPhone: AppWords = "Replies to this chat go to your phone."
+    /// Moves the chat's replies to this Mac.
+    public static let carryOnHere: AppWords = "Carry on here"
+    /// Takes back a message kept in safe mode.
+    public static let takeItBack: AppWords = "Take it back"
+    /// What VoiceOver calls the control that closes a chat's side panel.
+    public static let closePanel: AppWords = "Close"
+
+    /// The heading of the chat's side panel that deletes it, and the entry
+    /// of the chat's menu that opens it.
+    public static let deleteThisChat: AppWords = "Delete this chat"
+    /// Under that heading.
+    public static let deleteLead: AppWords =
+        "Lamplighter first exports the chat to a folder you choose, checks the copy, and only then deletes it. Nothing in the record can be edited, only removed whole."
+    /// Over the field that holds the folder an export is written in.
+    public static let exportTo: AppWords = "Export to"
+    /// What VoiceOver calls that field.
+    public static let exportFolder: AppWords = "Folder for the export"
+    /// Over what a deletion removes.
+    public static let whatGoes: AppWords = "What goes"
+    /// What a deletion removes. The canvas counts the chat's changes; no
+    /// read gives a chat's count, so the words name them without one.
+    public static let whatGoesLine: AppWords =
+        "Every message, step and result of this chat, the record of its changes, and the kept copies behind its undo. After this, these changes can no longer be undone."
+    /// Over what a deletion keeps.
+    public static let whatStays: AppWords = "What stays"
+    /// What a deletion keeps.
+    public static let whatStaysLine: AppWords =
+        "The files it changed, as they are now. Memories that came from this chat, until you forget them."
+    /// The control that deletes the chat.
+    public static let exportThenDelete: AppWords = "Export, then delete"
+    /// The control that closes the panel and deletes nothing.
+    public static let keepTheChat: AppWords = "Keep the chat"
+    /// Beside a control the contract cannot serve yet.
+    public static let notFromTheAppYet: AppWords = "This cannot be done from the app yet"
+    /// The entry of the chat's menu that exports it, and the panel's heading.
+    public static let exportThisChat: AppWords = "Export this chat"
+    /// The control that exports the chat.
+    public static let export: AppWords = "Export"
+    /// Before the path an export was written to.
+    public static let exportedTo: AppWords = "Exported to"
+
     /// Under "Remove folder": what happens to the chats filed in it.
     public static func removeKeeps(chats: Int) -> AppWords {
         switch chats {

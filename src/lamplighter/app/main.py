@@ -1286,7 +1286,9 @@ def _service(
     wiring = LinkWiring(
         settings, WIRES, _bench_ledger(config), compare_parts(settings, secrets)
     )
-    parts = dataclasses.replace(parts, wiring=wiring)
+    # The memory test's runs scrub the secrets the service's own stores do.
+    probe = probe_parts(key, redaction, clock)
+    parts = dataclasses.replace(parts, wiring=wiring, memory_probe=probe)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
 
@@ -1705,19 +1707,20 @@ def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
             results=args.out,
             budget_micro_dollars=round(args.budget_dollars * 1_000_000),
         )
-        return asyncio.run(run_probes(probe_parts(key, SystemClock()), request))
+        parts = probe_parts(key, guarded(key), SystemClock())
+        return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
 
 
-def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
+def probe_parts(key: Secret | None, redaction: Redaction, clock: Clock) -> ProbeParts:
     """Build what a probe run is built from: new stores, the wall, the models.
 
-    Each attempt's stores are a chat's, with the key scrubbed from every
-    value, and its web access is closed: a fetch reaches nothing, and no
-    reader is built, so a reader's start fails as a fetch does.
+    Each attempt's stores are a chat's, with each secret of `redaction`
+    scrubbed from every value, and its web access is closed: a fetch
+    reaches nothing, and no reader is built, so a reader's start fails as
+    a fetch does.
     """
-    redaction = guarded(key)
 
     def open_store(folder: Path, config: Config) -> Stores | Failure:
         return sqlite_stores(folder, config, clock, redaction)
