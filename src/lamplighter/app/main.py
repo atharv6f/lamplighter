@@ -101,6 +101,7 @@ from lamplighter.adapters.openai_chat import (
     port_listener,
     port_owner,
 )
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
     RedactingActStore,
@@ -119,10 +120,6 @@ from lamplighter.adapters.seatbelt import (
     SeatbeltExecutor,
     SeatbeltWallProcesses,
     server_wall,
-)
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    SocketTerminals,
 )
 from lamplighter.adapters.sqlite import (
     DeletedNotice,
@@ -260,6 +257,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
+from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
@@ -331,7 +329,6 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
-from lamplighter.app.terminal_link import other_version
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.trace_address import (
     viewer_port,
@@ -1453,10 +1450,8 @@ def service_parts(
     # handle, so a new config adds none.
     work = SharedWorkFolder(config.tools.work_dir)
 
-    def terminals(folder: Path, owner_link: NewConnection) -> SocketTerminals:
-        return SocketTerminals(
-            folder / SOCKET_FILE, clock, ids, os.getuid(), owner_link=owner_link
-        )
+    def socket(folder: Path, owner_link: NewConnection) -> OwnerSocketServer:
+        return OwnerSocketServer(folder / SOCKET_FILE, clock, os.getuid(), owner_link)
 
     rollout = rollout_ledger(config.store.dir)
     configs = config_store(config.store.dir)
@@ -1482,7 +1477,7 @@ def service_parts(
         secrets=secrets,
         redaction=redaction,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=_ping(held.ping_url),
         phoenix=_phoenix(config),
         sink=trace_sinks(config, clock),
@@ -3229,9 +3224,7 @@ async def _read_until_closed(
     if isinstance(link, Failure):
         sys.stdout.write(failed(STORE_UNREADABLE, link.message))
         return 1
-    socket = SocketTerminals(
-        path, clock, SystemIds(), os.getuid(), owner_link=link.connect
-    )
+    socket = OwnerSocketServer(path, clock, os.getuid(), link.connect)
     return await serve_reader(
         socket, path, sys.stdout, input_closed(sys.stdin.fileno())
     )

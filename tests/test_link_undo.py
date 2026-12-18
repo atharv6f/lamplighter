@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.link_undo import ENDED_EARLY, LEFT_ITEM, NOTHING_UNDONE, UNDONE
 from lamplighter.core.link import marked
 from lamplighter.ports import owner_records as records

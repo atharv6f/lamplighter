@@ -38,8 +38,8 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
 )
 from lamplighter.adapters.owner_rpc import error, line_of
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,

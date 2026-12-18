@@ -19,8 +19,8 @@ import sys
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters import CountingIds, SystemClock
-from lamplighter.adapters.socket_terminal import SocketTerminals, TerminalConnection
+from lamplighter.adapters import SystemClock
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_records import LINK_ROLE_VALUES, LinkRole
 from tests.owner_link.fake import FakeService, FakeWorld
@@ -28,18 +28,11 @@ from tests.owner_link.fake import FakeService, FakeWorld
 READY = "Serving the fake owner link at {path} as {role}."
 
 
-async def _no_chats(connection: TerminalConnection) -> None:
-    # Only the owner link is served here: a chat's first frame ends it.
-    return None
-
-
 async def serve(path: Path, role: LinkRole) -> int:
     """Serve the fake at `path` until a stop signal; give the exit code."""
     service = FakeService(FakeWorld(role=role))
-    terminals = SocketTerminals(
-        path, SystemClock(), CountingIds(), os.getuid(), owner_link=service.connect
-    )
-    opened = await terminals.open(_no_chats)
+    socket = OwnerSocketServer(path, SystemClock(), os.getuid(), service.connect)
+    opened = await socket.open()
     if isinstance(opened, Failure):
         print(opened.message, file=sys.stderr)
         return 1
@@ -49,7 +42,7 @@ async def serve(path: Path, role: LinkRole) -> int:
         loop.add_signal_handler(number, stop.set)
     print(READY.format(path=path, role=role), flush=True)
     await stop.wait()
-    await terminals.close()
+    await socket.close()
     return 0
 
 

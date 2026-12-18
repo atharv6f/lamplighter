@@ -15,7 +15,7 @@ import pytest
 
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.in_memory import InMemoryWorkspace
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import link_copies
 from lamplighter.app import main as main_module
 from lamplighter.app.code_commands import (

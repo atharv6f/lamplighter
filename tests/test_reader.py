@@ -16,11 +16,11 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import CountingIds, SystemClock
+from lamplighter.adapters import SystemClock
 from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SocketTerminals
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import SqliteFolderStore
 from lamplighter.app import main as main_module
 from lamplighter.app import reader as reader_module
@@ -51,6 +51,7 @@ from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import LinkHelloReturns, WatchCaughtUpParams
+from tests.owner_link.fake import FakeService
 from tests.owner_link.greeted import HELLO
 from tests.service_table.scenarios import TIGHTENED
 from tests.service_table.world import played, remove
@@ -301,7 +302,8 @@ def test_the_lock_is_held_only_while_a_process_holds_it(tmp_path: Path) -> None:
 async def _served(
     path: Path, ended: asyncio.Future[None], out: io.StringIO
 ) -> tuple[int, bool]:
-    socket = SocketTerminals(path, SystemClock(), CountingIds(), os.getuid())
+    link = FakeService().connect
+    socket = OwnerSocketServer(path, SystemClock(), os.getuid(), link)
     code = await serve_reader(socket, path, out, ended)
     return code, path.exists()
 
@@ -333,27 +335,6 @@ def test_a_socket_that_does_not_open_is_said_in_the_line(short_tmp: Path) -> Non
     line = json.loads(out.getvalue())
     assert (line["ok"], line["reason"]) == (False, SOCKET_FAILED)
     assert "longer than" in line["message"]
-
-
-def test_a_chat_on_the_reader_s_socket_is_refused(short_tmp: Path) -> None:
-    path = short_tmp / "reader.sock"
-
-    async def scene() -> JsonObject:
-        ended: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-        served = asyncio.ensure_future(_served(path, ended, io.StringIO()))
-        await asyncio.to_thread(_wait_for, path)
-        reader, writer = await asyncio.open_unix_connection(path)
-        writer.write(b'{"v": 1, "type": "hello", "session": "sess-made-up"}\n')
-        answer = json.loads(await asyncio.wait_for(reader.readline(), WAIT_S))
-        writer.close()
-        ended.set_result(None)
-        await served
-        return answer
-
-    assert asyncio.run(scene()) == {
-        "type": "refused",
-        "text": "The service is not running, so no chat can start.",
-    }
 
 
 def test_the_input_is_closed_once_its_other_end_is_closed() -> None:

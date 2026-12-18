@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.launchd import plist_path, unit
 from lamplighter.app.link_status import NO_STATUS
 from lamplighter.core.status_text import StatusFacts

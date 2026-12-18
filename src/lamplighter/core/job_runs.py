@@ -178,15 +178,6 @@ def first_line(
     )
 
 
-def result_waiting_line(row: OccurrenceRow, zone: ZoneInfo) -> str:
-    """Give the line an attaching chat shows for a job's result that waits for it."""
-    due = _local(row.due_at, zone)
-    return (
-        f"[Job {row.job_id}, due {due:%Y-%m-%d %H:%M}, has a result waiting. Read"
-        f" it with: lamplighter chat --session {row.session_id}]"
-    )
-
-
 def run_is_open(events: Sequence[Event]) -> bool:
     """Say whether an occurrence's session has a run that has not ended, or will have.
 

@@ -4,20 +4,13 @@ When there is a run you want undone, you ask for its undo on the owner
 link at each start and every ten minutes after, as `lamplighter undo`
 does, and say yes to the plan shown, until an undo ends. You undo through
 the link's own connections in memory, as the apps do.
-
-The socket parts below are the old terminal chat's, which the trial's
-scripts still speak until they move to the link.
 """
 
-import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 
-from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES, VERSION
 from lamplighter.app.link_undo import UNDONE
-from lamplighter.app.socket_client import read_frame, write_frame
-from lamplighter.ports import Clock, JsonValue, owner_wire
+from lamplighter.ports import Clock, owner_wire
 from lamplighter.ports.owner_link import NewConnection, Refusal
 from lamplighter.ports.owner_records import (
     ClientInfo,
@@ -27,13 +20,6 @@ from lamplighter.ports.owner_records import (
     UndoPlanParams,
     UndoPlanReturns,
 )
-
-type Frame = dict[str, JsonValue]
-# Opens a connection to the service, or fails with an OSError when no
-# service takes one.
-type Connect = Callable[
-    [], Awaitable[tuple[asyncio.StreamReader, asyncio.StreamWriter]]
-]
 
 OPEN_EVERY_S = 600.0
 # What you note when the plan shows nothing left to undo.
@@ -55,15 +41,6 @@ class TerminalYou:
     undo_asks: int = 0
 
 
-def at_socket(path: Path) -> Connect:
-    """Connect to the service's socket file at `path`."""
-
-    async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-        return await asyncio.open_unix_connection(path, limit=MAX_LINE_BYTES)
-
-    return connect
-
-
 async def undo_at_terminal(
     owner_link: NewConnection, clock: Clock, you: TerminalYou
 ) -> None:
@@ -77,30 +54,6 @@ async def undo_at_terminal(
         if wanted is not None:
             await _undo(owner_link, you, *wanted)
         await clock.sleep(OPEN_EVERY_S)
-
-
-async def say_hello(
-    connect: Connect, session_id: str | None
-) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Frame] | None:
-    """Ask to attach to `session_id`, and give the service's first answer, whatever.
-
-    Gives None when the service is not there or ends the connection first.
-    """
-    try:
-        reader, writer = await connect()
-    except OSError:
-        return None
-    hello: Frame = {
-        "v": VERSION,
-        "type": "hello",
-        "session": session_id,
-        "private": False,
-    }
-    first = await read_frame(reader) if await write_frame(writer, hello) else None
-    if first is None:
-        writer.close()
-        return None
-    return reader, writer, first
 
 
 async def _undo(

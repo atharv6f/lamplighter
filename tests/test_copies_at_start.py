@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryWorkspace
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.code_commands import start_coding
 from lamplighter.app.coding_parts import CodingBuild
 from lamplighter.app.copies_at_start import (

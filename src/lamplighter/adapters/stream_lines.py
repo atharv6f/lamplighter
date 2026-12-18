@@ -1,7 +1,7 @@
 """Reading lines from, and writing to, a client of the service's socket.
 
-Both wires on the socket, the chat's first-frame wire and the owner link,
-use these, so the two keep one rule for a line and one bound on a write.
+The owner link's server and its client both use these, so the two keep
+one rule for a line and one bound on a write.
 """
 
 import asyncio

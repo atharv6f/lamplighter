@@ -17,11 +17,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import CountingIds, TerminalChannel
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    SocketTerminals,
-    TerminalConnection,
-)
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.terminal import REPEAT_LINE
 from lamplighter.app.link_chat import (
     ENDED,
@@ -310,18 +306,12 @@ def with_link(
 
     async def whole() -> None:
         path = folder / SOCKET_FILE
-        terminals = SocketTerminals(
-            path, FakeClock(), CountingIds(), os.getuid(), owner_link=lambda: link
-        )
-
-        async def no_chat(connection: TerminalConnection) -> None:
-            return None
-
-        assert await terminals.open(no_chat) is None
+        socket = OwnerSocketServer(path, FakeClock(), os.getuid(), lambda: link)
+        assert await socket.open() is None
         try:
             await asyncio.wait_for(scene(path), WAIT_S)
         finally:
-            await terminals.close()
+            await socket.close()
 
     asyncio.run(whole())
 

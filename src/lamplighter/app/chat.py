@@ -12,7 +12,7 @@ from typing import NoReturn, TextIO, cast
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import TerminalChannel
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.built_configs import BuiltConfigs
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild
 from lamplighter.app.children import session_children
@@ -142,14 +142,6 @@ _ENDINGS = (signal.SIGHUP, signal.SIGTERM)
 # The command that brings on the wall's self-test before the first message.
 _FIRST_COMMAND = ("/usr/bin/true",)
 _FIRST_COMMAND_MS = 5_000
-# A frame from the service holds a saved record, and a byte of it takes at
-# most six in JSON, as a control character's escape.
-_ESCAPED_BYTES = 8
-
-
-def service_frame_bytes(config: Config) -> int:
-    """Give the longest frame the service may send a chat attached to it."""
-    return _ESCAPED_BYTES * config.store.max_record_bytes
 
 
 @dataclass(frozen=True)
@@ -281,8 +273,8 @@ def chat(
     """Talk to one session until the input ends, and give the exit code.
 
     With no session id a new session is started. When the service runs,
-    the chat attaches to it through the socket in the store, and the
-    service carries the session on. Otherwise a trace store that is not
+    the chat talks to it over the owner link at the socket in the store,
+    and the service carries the session on. Otherwise a trace store that is not
     on this Mac is refused before anything is made. The store folder is
     made and locked before the store is opened, so a second process is
     refused before it touches anything. `private` keeps every call of the

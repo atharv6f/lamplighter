@@ -26,7 +26,6 @@ import signal
 import sqlite3
 from collections.abc import (
     AsyncGenerator,
-    Awaitable,
     Callable,
     Coroutine,
     Generator,
@@ -63,11 +62,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
     InMemoryWorkspace,
 )
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    SocketTerminals,
-    TerminalConnection,
-)
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -919,16 +914,12 @@ def _parts(
         transport = world.api.transport(clock, alive)
         return CountedTelegram(secret, user_id, zone, clock, transport, counter)
 
-    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
+    def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
         path = at / SOCKET_FILE
         users = _users(world, clock, owner_link)
         if not users:
-            return SocketTerminals(
-                path, clock, world.ids, os.getuid(), owner_link=owner_link
-            )
-        return _YouAtTheSocket(
-            path, clock, world.ids, users, _failure_kept(world), owner_link
-        )
+            return OwnerSocketServer(path, clock, os.getuid(), owner_link)
+        return _YouAtTheSocket(path, clock, users, _failure_kept(world), owner_link)
 
     model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
     counted_model = CountedModel(_Asked(model, world), counter)
@@ -981,7 +972,7 @@ def _parts(
         secrets=FakeSecrets({}),
         redaction=NO_SECRETS,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=None,
         phoenix=None,
         sink=lambda _: CountedSink(world.sink, counter),
@@ -1078,7 +1069,7 @@ def _users(
     return (*at_terminal, *apps, *asking, *changing)
 
 
-class _YouAtTheSocket(SocketTerminals):
+class _YouAtTheSocket(OwnerSocketServer):
     # The service's socket, where you start to use the terminal and the
     # apps once it takes connections, so you never reach a socket a killed
     # process left.
@@ -1087,20 +1078,17 @@ class _YouAtTheSocket(SocketTerminals):
         self,
         path: Path,
         clock: Clock,
-        ids: HexIds,
         users: tuple[_Use, ...],
         ended: Callable[[asyncio.Task[None]], None],
         owner_link: NewConnection,
     ) -> None:
-        super().__init__(path, clock, ids, os.getuid(), owner_link=owner_link)
+        super().__init__(path, clock, os.getuid(), owner_link)
         self._users, self._ended = users, ended
         # Kept, since the loop holds only a weak reference to a task.
         self._using: list[asyncio.Task[None]] = []
 
-    async def open(
-        self, handle: Callable[[TerminalConnection], Awaitable[None]]
-    ) -> Failure | None:
-        opened = await super().open(handle)
+    async def open(self) -> Failure | None:
+        opened = await super().open()
         if opened is None:
             for use in self._users:
                 task = asyncio.ensure_future(use())

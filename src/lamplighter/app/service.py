@@ -14,10 +14,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import (
-    SocketTerminals,
-)
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.built_configs import BuiltConfigs
 from lamplighter.app.chat import (
@@ -79,22 +77,15 @@ from lamplighter.app.link import (
 from lamplighter.app.link.settings_parts import SettingsParts
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
-from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
-from lamplighter.app.service_code_on import RUNS_NOT_READ as COPY_RUNS_NOT_READ
-from lamplighter.app.service_code_on import copy_ask
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.terminal_link import (
-    LinkParts,
-    TerminalLink,
-    other_version,
-)
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.trace_address import trace_url
@@ -118,6 +109,7 @@ from lamplighter.core import (
     JobSessions,
     Lane,
     NoCoding,
+    Observers,
     OpenQuestions,
     OutOfUse,
     ReadySessions,
@@ -170,7 +162,6 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
-    WorkspaceAsk,
     WorkspaceHandle,
     WorkspaceInfo,
     rollout_state,
@@ -255,8 +246,8 @@ class ServiceParts:
     built with, which a new secret is added to. `telegram(token, user_id,
     zone)` makes the Telegram channel to that
     account, which reads your zone from `zone` at each message.
-    `terminals(folder, owner_link)` makes the socket in the store that a
-    chat attaches to, which also serves the owner link's connections.
+    `socket(folder, owner_link)` makes the socket in the store that serves
+    the owner link's connections.
     `ping` is the heartbeat ping, or None with no ping URL. `phoenix`
     builds the health check of the trace store at an address, or is None
     when traces go nowhere, and `sink` builds the trace sink for an
@@ -291,7 +282,7 @@ class ServiceParts:
     secrets: SecretStore
     redaction: Redaction
     telegram: Callable[[Secret, int, Callable[[], ZoneInfo]], TelegramChannel]
-    terminals: Callable[[Path, NewConnection], SocketTerminals]
+    socket: Callable[[Path, NewConnection], OwnerSocketServer]
     ping: HeartbeatPing | None
     phoenix: Callable[[str], HealthCheck] | None
     sink: Callable[[str], TraceSink]
@@ -572,8 +563,6 @@ class _Service:
         # None from when the step that counts them is begun until it ends.
         # Safe mode begins none, and says nothing of the copies.
         self._unused_copies: int | None = 0
-        # Made at the start, when it is known whether it is in safe mode.
-        self._link: TerminalLink | None = None
         self._safe = False
         self._heartbeat = (
             None
@@ -662,8 +651,6 @@ class _Service:
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
         self._safe = safe
-        link = TerminalLink(self._link_parts(safe))
-        self._link = link
         # Built before the lanes, so a client sees the service start, read
         # the runs a kill left open, then serve, and never a closed socket
         # once the store is open.
@@ -676,16 +663,16 @@ class _Service:
             told = await self._start_told(off_since)
             if told is not None:
                 return _store_failed(told)
-        terminals = self._parts.terminals(self._folder, owner_link.connect)
+        socket = self._parts.socket(self._folder, owner_link.connect)
         try:
-            opened = await terminals.open(link.handle)
+            opened = await socket.open()
             if opened is not None:
                 return _store_failed(opened)
             if safe:
-                return await self._in_safe_mode(link, owner_link)
-            return await self._serving(link, terminals, owner_link)
+                return await self._in_safe_mode(owner_link)
+            return await self._serving(socket, owner_link)
         finally:
-            await terminals.close()
+            await socket.close()
 
     def _own_parts(self, safe: bool, operations: OperationStore) -> OwnParts:
         # Each capability's own parts, from the wires `app/main.py` gives.
@@ -852,27 +839,6 @@ class _Service:
         reading = not self._open_runs_noted
         return await link_status(self._status_parts(), safe, reading)
 
-    def _link_parts(self, safe: bool) -> LinkParts:
-        stores = self._opened.stores
-        return LinkParts(
-            log=stores.log,
-            inbox=stores.inbox,
-            outbox=stores.outbox,
-            channels=self._channels,
-            questions=self._questions,
-            running=self._running,
-            ids=self._parts.ids,
-            wake_worker=self._wake_worker,
-            wake_sender=self._sender.wake.wake,
-            is_working=lambda session_id: session_id in working_sessions(self._readies),
-            refusing=self._safe_notice() if safe else None,
-            jobs=self._job_sessions,
-            zone=self._zone_now,
-            copy_for=self._copy_for,
-            default_branches=_default_branches(self._parts.coding),
-            instance=self._config.service.instance,
-        )
-
     def _copies_begun(self, workers: WorkerLanes) -> asyncio.Task[None]:
         self._unused_copies = None
         return asyncio.ensure_future(self._copies_counted(workers))
@@ -924,25 +890,14 @@ class _Service:
     def _safe_notice(self) -> str:
         return safe_notice(self._config.service.instance)
 
-    async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
-        coding, holders = self._coding, self._holders()
-        if isinstance(coding, NoCoding):
-            return coding.reason
-        if holders is None:
-            # A run a kill left open may hold the copy, and is not known yet.
-            return COPY_RUNS_NOT_READ
-        return await copy_ask(coding.workspace, holders, workspace_id, private)
-
     def _wake_worker(self) -> None:
         if self._workers is not None:
             self._workers.wake()
 
     def _pick(self, channel: str, session_id: str) -> Channel | None:
-        if channel == PHONE_CHANNEL:
-            return self._telegram
-        if channel == "terminal" and self._link is not None:
-            return self._link.channel_of(session_id)
-        return None
+        # Every other channel's replies are shown by a client of the link.
+        del session_id
+        return self._telegram if channel == PHONE_CHANNEL else None
 
     async def _start_told(self, off_since: datetime | None) -> Failure | None:
         # What a start out of safe mode tells: a long time off, and that
@@ -1005,11 +960,10 @@ class _Service:
             )
             await clock.sleep(SAFE_LINK_WAIT_S)
 
-    async def _in_safe_mode(self, link: TerminalLink, owner_link: LinkService) -> int:
+    async def _in_safe_mode(self, owner_link: LinkService) -> int:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._safe_sending()),
             "ticker": asyncio.ensure_future(run_ticker(self._ticker_parts(True))),
-            "socket": asyncio.ensure_future(_failure_of(link.until_failed)),
             "owner link": asyncio.ensure_future(self._safe_link(owner_link)),
         }
         if self._telegram is not None:
@@ -1023,26 +977,24 @@ class _Service:
             await self._sender_stopped(tasks["sender"])
             await _cancel(tasks.values(), self._parts.clock)
 
-    async def _serving(
-        self, link: TerminalLink, terminals: SocketTerminals, owner_link: LinkService
-    ) -> int:
+    async def _serving(self, socket: OwnerSocketServer, owner_link: LinkService) -> int:
         # Waited on from the start: a client may meet a fault while the runs
         # a kill left open are read, and then no lane may start.
         link_failed = _owner_link_failed(owner_link)
         try:
-            started = await self._started(link)
+            started = await self._started()
             if isinstance(started, int):
                 return started
             if link_failed.done():
                 # Ends as the lanes' own wait would have: 74, or the crash.
                 return await self._until_stopped({"owner link": link_failed})
-            return await self._run_lanes(started, link, terminals, link_failed)
+            return await self._run_lanes(started, socket, link_failed)
         finally:
             link_failed.cancel()
 
-    async def _started(self, link: TerminalLink) -> WorkerLanes | int:
+    async def _started(self) -> WorkerLanes | int:
         # The workers, once the runs a kill left open are noted, or the exit code.
-        built = self._built(link, await _checked(self._parts.coding))
+        built = self._built(await _checked(self._parts.coding))
         if isinstance(built, int):
             return built
         # The sender's own first round sends again what a kill cut off: the
@@ -1058,16 +1010,15 @@ class _Service:
     async def _run_lanes(
         self,
         workers: WorkerLanes,
-        link: TerminalLink,
-        terminals: SocketTerminals,
+        socket: OwnerSocketServer,
         link_failed: asyncio.Task[Failure | None],
     ) -> int:
-        tasks = self._tasks(workers, link, link_failed)
+        tasks = self._tasks(workers, link_failed)
         try:
             ended = await self._until_stopped(tasks)
             if ended != 0:
                 return ended
-            await self._stop_politely(tasks, terminals)
+            await self._stop_politely(tasks, socket)
             return 0
         finally:
             # A failure, a crash or a stop that took too long leaves tasks
@@ -1087,9 +1038,7 @@ class _Service:
             for copies in self._copies:
                 copies.close_all()
 
-    def _built(
-        self, link: TerminalLink, coding: CodingBuild | NoCoding
-    ) -> WorkerLanes | int:
+    def _built(self, coding: CodingBuild | NoCoding) -> WorkerLanes | int:
         # The workers, or the exit code when the settings name tool folders
         # the service cannot use.
         refused = make_tool_folders(self._config.tools)
@@ -1099,10 +1048,10 @@ class _Service:
         self._coding = coding
         if not isinstance(coding, NoCoding):
             self._copies = self._copy_toolings(coding)
-        first = self._config_parts(self._config, self._models, link)
+        first = self._config_parts(self._config, self._models)
 
         def build(config: Config) -> ConfigRunParts:
-            return self._config_parts(config, self._parts.models(config), link)
+            return self._config_parts(config, self._parts.models(config))
 
         built = BuiltConfigs(build, self._parts.configs, self._parts.place)
         built.keep(first.spec(False).portable_config_id, first)
@@ -1182,7 +1131,7 @@ class _Service:
         return shown, private
 
     def _copy_parts(
-        self, config_id: str, config: Config, models: ModelSet, link: TerminalLink
+        self, config_id: str, config: Config, models: ModelSet
     ) -> CopyParts | None:
         # The ports of a run on `config` in a copy, or None with no coding.
         coding = self._coding
@@ -1199,7 +1148,7 @@ class _Service:
                 return tooling
             # Every run in a copy is given the runner, but only a coding
             # job's check uses it: other runs are judged by their claims.
-            deps = self._deps(tooling, models, link, reader)
+            deps = self._deps(tooling, models, reader)
             deps = dataclasses.replace(deps, tests=coding.tests)
             return CopyDeps(deps, tooling.executor.wall())
 
@@ -1230,9 +1179,7 @@ class _Service:
         parts = await built(active)
         return parts if isinstance(parts, Failure) else parts.deps.health
 
-    def _config_parts(
-        self, config: Config, models: ModelSet, link: TerminalLink
-    ) -> ConfigRunParts:
+    def _config_parts(self, config: Config, models: ModelSet) -> ConfigRunParts:
         # Raises ValueError for a tool schema or a policy rule that cannot
         # be checked, as a chat does at its start.
         parts = self._parts
@@ -1269,19 +1216,18 @@ class _Service:
 
         reader = parts.reader(config)
         return ConfigRunParts(
-            deps=self._deps(tooling, models, link, reader),
-            private_deps=self._deps(private, models, link, reader),
+            deps=self._deps(tooling, models, reader),
+            private_deps=self._deps(private, models, reader),
             spec=specs.__getitem__,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
-            copies=self._copy_parts(chats.portable_config_id, config, models, link),
+            copies=self._copy_parts(chats.portable_config_id, config, models),
         )
 
     def _deps(
         self,
         tooling: Tooling,
         models: ModelSet,
-        link: TerminalLink,
         reader: OpenChild | None,
     ) -> Deps:
         parts = self._parts
@@ -1298,8 +1244,8 @@ class _Service:
             memory=stores.memory,
             clock=parts.clock,
             ids=parts.ids,
-            # A run's lines go to the chat attached to its session, if any.
-            observers=session_progress_lines(link.show_line),
+            # A client of the link draws a run's steps from its events.
+            observers=Observers(),
             running=self._running,
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
@@ -1316,7 +1262,6 @@ class _Service:
     def _tasks(
         self,
         workers: WorkerLanes,
-        link: TerminalLink,
         link_failed: asyncio.Task[Failure | None],
     ) -> dict[str, asyncio.Task[Failure | None]]:
         parts = self._parts
@@ -1331,7 +1276,6 @@ class _Service:
             "copies": self._copies_begun(workers),
             "coding worker": asyncio.ensure_future(_failure_of(workers.code.run)),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
-            "socket": asyncio.ensure_future(_failure_of(link.until_failed)),
             "owner link": link_failed,
             "notices": asyncio.ensure_future(self._saying()),
         }
@@ -1557,10 +1501,10 @@ class _Service:
     async def _stop_politely(
         self,
         tasks: dict[str, asyncio.Task[Failure | None]],
-        terminals: SocketTerminals,
+        socket: OwnerSocketServer,
     ) -> None:
         clock = self._parts.clock
-        stopped = asyncio.ensure_future(self._in_order(tasks, terminals))
+        stopped = asyncio.ensure_future(self._in_order(tasks, socket))
         bound = asyncio.ensure_future(clock.sleep(STOP_BOUND_S))
         await asyncio.wait({stopped, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
@@ -1582,13 +1526,13 @@ class _Service:
     async def _in_order(
         self,
         tasks: dict[str, asyncio.Task[Failure | None]],
-        terminals: SocketTerminals,
+        socket: OwnerSocketServer,
     ) -> None:
         intake = tasks.get("intake")
         clock = self._parts.clock
         await _cancel(() if intake is None else (intake,), clock)
-        # No line comes in after this, from Telegram or from a chat.
-        await terminals.close()
+        # No line comes in after this, from Telegram or from a client.
+        await socket.close()
         # The copies' start step waits for the coding lane, so it ends with
         # it; a discard it cut off is finished at the next start.
         workers = (tasks["chat worker"], tasks["coding worker"], tasks["copies"])

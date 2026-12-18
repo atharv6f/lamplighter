@@ -11,7 +11,7 @@ import asyncio
 import contextlib
 import dataclasses
 import sqlite3
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -25,7 +25,7 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore
-from lamplighter.adapters.socket_terminal import SocketTerminals, TerminalConnection
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -188,7 +188,7 @@ def service_parts(
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
         return Tooling(tools, CountedExecutor(executor, counter), check=check)
 
-    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
+    def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
         # The simulation's terminal is its only client; no app connects.
         built = _YouOnTheLink(outside, owner_link)
         held.append(built)
@@ -215,7 +215,7 @@ def service_parts(
         secrets=FakeSecrets({}),
         redaction=NO_SECRETS,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=None,
         phoenix=None,
         sink=lambda _: CountedSink(outside.sink, counter),
@@ -297,7 +297,7 @@ class _Kept:
         return await self._model.count_tokens(request)
 
 
-class _YouOnTheLink(SocketTerminals):
+class _YouOnTheLink(OwnerSocketServer):
     # The service's socket, in memory: it opens no file, as the jumping
     # loop refuses every real one, and you reach the service through the
     # link's own connections. You start to use the terminal once the
@@ -306,18 +306,13 @@ class _YouOnTheLink(SocketTerminals):
 
     def __init__(self, outside: Outside, owner_link: NewConnection) -> None:
         # The path and the user id only name what this does not use.
-        super().__init__(
-            Path("in-memory"), outside.clock, outside.ids, -1, owner_link=owner_link
-        )
+        super().__init__(Path("in-memory"), outside.clock, -1, owner_link)
         self._outside = outside
         self._owner_link = owner_link
         # Kept, since the loop holds only a weak reference to a task.
         self._using: asyncio.Task[None] | None = None
 
-    async def open(
-        self, handle: Callable[[TerminalConnection], Awaitable[None]]
-    ) -> Failure | None:
-        del handle
+    async def open(self) -> Failure | None:
         outside = self._outside
         self._using = asyncio.ensure_future(
             use_terminal(self._owner_link, outside.true_clock, outside.you)

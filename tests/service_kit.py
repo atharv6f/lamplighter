@@ -26,8 +26,8 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceCursor,
     InMemoryTraceSink,
 )
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -270,10 +270,8 @@ def served(
 
     ids = CountingIds()
 
-    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
-        return SocketTerminals(
-            at / SOCKET_FILE, clock, ids, os.getuid(), owner_link=owner_link
-        )
+    def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
+        return OwnerSocketServer(at / SOCKET_FILE, clock, os.getuid(), owner_link)
 
     rollout = in_use(config)
     configs = InMemoryConfigStore(refused_config)
@@ -295,7 +293,7 @@ def served(
         secrets=FakeSecrets({}),
         redaction=NO_SECRETS,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=None,
         phoenix=None,
         sink=lambda _: InMemoryTraceSink(),

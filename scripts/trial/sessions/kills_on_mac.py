@@ -14,7 +14,7 @@ from pathlib import Path
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.config import Config
 from lamplighter.app.link_status import NO_STATUS, ask_status
 from lamplighter.app.safe_mode import STARTS_FILE, kept_starts

@@ -3,16 +3,15 @@
 import asyncio
 import dataclasses
 import hashlib
-import json
 import stat
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import SystemClock
-from lamplighter.adapters.socket_terminal import SOCKET_FILE, VERSION
+from lamplighter.adapters import OwnerSocketClient, SystemClock
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
@@ -21,6 +20,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, last_alive, write_heartbeat
 from lamplighter.app.link_status import ask_status
+from lamplighter.app.other_version import other_version
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import (
     SAFE_NOTICE,
@@ -38,11 +38,12 @@ from lamplighter.app.service import (
     ServiceStores,
     run_service,
 )
-from lamplighter.app.terminal_link import other_version
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core import SAFE_LINE
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.ports import Failure, InboxEntry, NewEvent, Outbound, utc_text
+from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import ClientInfo, LinkHelloParams
 from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import START
 from tests.link.test_tell import MADE_UP_FAILURE, FailingActs
@@ -264,8 +265,6 @@ def test_the_trial_in_safe_mode_sends_the_trial_s_notice(short_tmp: Path) -> Non
     config = dataclasses.replace(made.config, service=service)
     notice = safe_notice("trial")
 
-    hello = {"v": VERSION, "type": "hello", "session": None, "private": False}
-    old = {"v": 0, "type": "code"}
     answered: list[object] = []
 
     async def scene() -> int:
@@ -277,34 +276,29 @@ def test_the_trial_in_safe_mode_sends_the_trial_s_notice(short_tmp: Path) -> Non
             made.clock,
             "answer the message",
         )
-        for frame in (hello, old):
-            answered.append(await _answer(made.folder / SOCKET_FILE, frame))
+        answered.append(await _old_client_told(made.folder / SOCKET_FILE))
         answered.append(await ask_status(made.folder / SOCKET_FILE))
         stop_politely()
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
     assert SAFE_NOTICE not in made.api.sent_texts()
-    assert answered == [
-        {"type": "refused", "text": notice},
-        {"type": "refused", "text": other_version("trial")},
-        answered[-1],
-    ]
+    assert answered == [other_version("trial"), answered[-1]]
     # The status is given in safe mode too, over the owner link.
     status = answered[-1]
     assert isinstance(status, str) and status.startswith(SAFE_LINE), status
 
 
-async def _answer(path: Path, frame: Mapping[str, object]) -> object:
-    # One frame to the service's socket, and its first answer.
-    reader, writer = await asyncio.open_unix_connection(path)
+async def _old_client_told(path: Path) -> str:
+    # What a client that speaks only another version of the link is told.
+    client = OwnerSocketClient(path)
+    old = LinkHelloParams(protocols=(0,), client=ClientInfo(name="old", version="0"))
     try:
-        writer.write(json.dumps(frame).encode() + b"\n")
-        await writer.drain()
-        return json.loads(await reader.readuntil(b"\n"))
+        answer = await client.hello(old)
     finally:
-        writer.close()
-        await writer.wait_closed()
+        await client.close()
+    assert isinstance(answer, Refusal), answer
+    return answer.message.text
 
 
 def test_safe_mode_is_told_once_a_stretch_and_its_end_on_the_mac(

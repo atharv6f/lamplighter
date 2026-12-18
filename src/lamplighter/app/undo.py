@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.link.undo_lines import plan_record
 from lamplighter.app.link_undo import NOTHING_UNDONE, YES, UndoTalk, undo_over_link

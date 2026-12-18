@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from lamplighter.adapters import FakeSecrets
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import open_read_only
 from lamplighter.app.chat import Stores, Tooling
 from lamplighter.app.config import Config
@@ -321,7 +321,7 @@ def test_a_stop_ends_an_undo_that_waits_for_a_turn(short_tmp: Path) -> None:
         answering = [
             task
             for task in asyncio.all_tasks()
-            if "SocketTerminals.open" in repr(task.get_coro())
+            if "OwnerSocketServer.open" in repr(task.get_coro())
         ]
         assert answering == []
         return await asyncio.wait_for(undoing, REAL_BOUND_S), exit_code

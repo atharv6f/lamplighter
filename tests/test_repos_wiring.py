@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import patch
 
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import service
 from lamplighter.app.coding_parts import CodingBuild
 from lamplighter.app.job_ticker import JobParts, JobTicker

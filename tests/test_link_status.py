@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.app import link_status
 from lamplighter.app.link_status import NO_STATUS, UNREAD, ask_status
 from lamplighter.app.service import run_service
