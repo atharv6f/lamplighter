@@ -66,11 +66,12 @@ from tests.owner_link.not_safe import safe_mode_parts
 def repo_parts(loop: Loop) -> RepoParts:
     """Give the repositories' parts on a settings file that is not there.
 
-    A look reads no file, and a save or a removal is refused as one of a
-    file that cannot be read. `tests/link/test_repos.py` writes real files.
+    Nothing is held, as in a service with coding sessions off: a look
+    reads no file, and a save or a removal is refused. The tests in
+    `tests/link/test_repos.py` write real files.
     """
     del loop
-    return RepoParts(Path("/made-up/settings.toml"), Held(None))
+    return RepoParts(Path("/made-up/settings.toml"), None)
 
 
 def improvement_parts(loop: Loop) -> ImprovementParts:

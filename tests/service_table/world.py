@@ -1379,6 +1379,7 @@ def _coding(
         review=ReviewStartParts(InMemoryRepoRemote(REPOS, {}), runner, {}),
         default_branches={"shop": "main"},
         tests=runner,
+        code=Held(code),
     )
 
 
