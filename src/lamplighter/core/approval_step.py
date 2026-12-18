@@ -470,6 +470,9 @@ async def ask(
         # asked, before any intent of the call is saved.
         "action_class": action.action_class,
         "outward": action.outward,
+        # What the call would touch, as the rules read it, so a client can
+        # title the question without the summary's argument lines.
+        "target": action.target,
     }
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}

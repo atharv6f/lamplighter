@@ -4753,6 +4753,7 @@
    "rehearsal": true
   },
   "kind": "question",
+  "label": "made-up text",
   "level": "strong",
   "outward": true,
   "parent": "made-up SessionId",
@@ -4913,6 +4914,22 @@
     "id": "made-up text"
    }
   },
+  "target": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "tool": "made-up text",
   "why_strong": "adds_power"
  },
@@ -4991,6 +5008,7 @@
     "rehearsal": true
    },
    "kind": "question",
+   "label": "made-up text",
    "level": "strong",
    "outward": true,
    "parent": "made-up SessionId",
@@ -5123,6 +5141,22 @@
      "id": "made-up text"
     }
    },
+   "target": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   },
    "tool": "made-up text",
    "why_strong": "adds_power"
   }
@@ -5192,6 +5226,7 @@
      "rehearsal": true
     },
     "kind": "question",
+    "label": "made-up text",
     "level": "strong",
     "outward": true,
     "parent": "made-up SessionId",
@@ -5271,6 +5306,16 @@
     "sign": "made-up text",
     "step": "made-up ItemId",
     "summary": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "target": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
@@ -9128,6 +9173,7 @@
      "rehearsal": true
     },
     "kind": "question",
+    "label": "made-up text",
     "level": "strong",
     "outward": true,
     "parent": "made-up SessionId",
@@ -9207,6 +9253,16 @@
     "sign": "made-up text",
     "step": "made-up ItemId",
     "summary": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    },
+    "target": {
      "cut": true,
      "source": "outside",
      "text": "made-up text",
