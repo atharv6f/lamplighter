@@ -24,6 +24,7 @@ from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     Deps,
+    Holding,
     Observers,
     Route,
     RunningSessions,
@@ -131,7 +132,7 @@ class LiveChat:
 
     async def say(
         self, models: ModelSet, native_id: str, text: str
-    ) -> TurnEnd | Waiting | Failure | None:
+    ) -> TurnEnd | Waiting | Holding | Failure | None:
         """Send one typed message and run the turn it starts, as the chat does."""
         at = utc_text(self.clock.now())
         accepted = await self.stores.inbox.accept(

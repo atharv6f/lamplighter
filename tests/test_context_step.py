@@ -16,6 +16,7 @@ from lamplighter.adapters import (
 )
 from lamplighter.core import (
     Deps,
+    Holding,
     RunningSessions,
     TurnEnd,
     Waiting,
@@ -140,7 +141,7 @@ def reading(model: ModelByRequest) -> Loop:
 
 async def asked(
     loop: Loop, spec: RunSpec = SMALL
-) -> TurnEnd | Waiting | Failure | None:
+) -> TurnEnd | Waiting | Holding | Failure | None:
     accepted = await loop.inbox.accept(inbound("n1", "Read the book."))
     assert not isinstance(accepted, Failure), accepted
     return await run_turn(SESSION, spec, loop.deps)

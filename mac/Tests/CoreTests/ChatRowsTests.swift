@@ -30,12 +30,15 @@ func messageJSON(
         """#
 }
 
-func replyJSON(_ id: String, run: String = "r1", kind: String = "reply") -> String {
-    #"""
-    {"kind": "reply", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:16:04Z",
-     "reply_kind": "\#(kind)", "text": \#(madeUpWords("made-up reply", source: "model")),
-     "held": false, "maybe_repeat": false}
-    """#
+func replyJSON(_ id: String, run: String = "r1", kind: String = "reply", outId: String? = nil)
+    -> String
+{
+    let outField = outId.map { #""\#($0)""# } ?? "null"
+    return #"""
+        {"kind": "reply", "id": "\#(id)", "run": "\#(run)", "at": "2026-12-09T22:16:04Z",
+         "reply_kind": "\#(kind)", "text": \#(madeUpWords("made-up reply", source: "model")),
+         "held": false, "out_id": \#(outField), "maybe_repeat": false}
+        """#
 }
 
 func stepJSON(
@@ -296,4 +299,23 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         ], runs: [runJSON(fields: endedDone)])
     let rows = shownRows(store)
     #expect(rows.map(\.id) == ["message:m1", "asked:t1", "reply:y1", "run:r1"])
+}
+
+@MainActor @Test func onlyWhatTheServiceSentCarriesItsOutboxRow() throws {
+    let stopped = #"""
+        "state": "ended", "reason": "cancelled", "differs": false, "changes": 0,
+        "can_undo": false, "detail": \#(madeUpWords("Stopped at your ask.", source: "harness"))
+        """#
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("i1", "made-up ask"), replyJSON("i2", outId: "out-made-up-1"),
+            replyJSON("i3", kind: "notice", outId: "out-made-up-2"), replyJSON("i4", run: "r2"),
+        ],
+        runs: [runJSON(fields: endedDone), runJSON("r2", fields: stopped)])
+    let rows = shownRows(store)
+    let sent = rows.compactMap { row in row.outId.map { (row.id, $0.rawValue) } }
+    #expect(sent.map(\.0) == ["reply:i2", "notice:i3"])
+    #expect(sent.map(\.1) == ["out-made-up-1", "out-made-up-2"])
+    #expect(rows.contains { if case .notice = $0 { $0.id == "notice:ended:r2" } else { false } })
 }
