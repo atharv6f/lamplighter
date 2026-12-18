@@ -216,10 +216,10 @@ private struct FolderMenuEntry: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: words.text)
-                    .textStyle(.ui(.size14, line: .line22))
+                    .textStyle(.body)
                     .foregroundStyle(Palette.ink)
                 Text(verbatim: detail.text)
-                    .textStyle(.ui(.size13, line: .line20))
+                    .textStyle(.small)
                     .foregroundStyle(Palette.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }

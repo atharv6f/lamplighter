@@ -134,7 +134,7 @@ private struct QuestionsChangedFileRow: View {
             QuestionsShownValue(value: status)
         }
         Text(verbatim: counts.text)
-            .textStyle(.mono(.size13, line: .line20))
+            .textStyle(.code)
             .foregroundStyle(Palette.ink3)
             .fixedSize()
     }
@@ -153,7 +153,7 @@ private struct QuestionsFileMark: View {
 
     var body: some View {
         Text(verbatim: words.text)
-            .textStyle(.ui(.size12Half, .medium, line: .line18))
+            .textStyle(.small.semibold)
             .foregroundStyle(Palette.amberInk)
             .padding(.vertical, 1)
             .padding(.horizontal, 8)

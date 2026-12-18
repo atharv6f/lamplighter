@@ -77,7 +77,7 @@ private struct PanelAsk: View {
                 Text(verbatim: MenuBarWords.ask.text)
             }
             .textFieldStyle(.plain)
-            .textStyle(.ui(.size14Half, line: .line22))
+            .textStyle(.body)
             .foregroundStyle(Palette.ink)
             .autocorrectionDisabled()
             .accessibilityLabel(Text(verbatim: MenuBarWords.ask.text))
@@ -295,13 +295,13 @@ private struct PanelChatName: View {
 
 extension TextRole {
     /// The panel's section headings and the count.
-    static let panelHeading = TextRole(.ui(.size13, .medium, line: .line20), Palette.ink3)
+    static let panelHeading = TextRole(.small.semibold, Palette.ink3)
     /// A row's first line.
-    static let panelTitle = TextRole(.ui(.size14, .medium, line: .line21), Palette.ink)
+    static let panelTitle = TextRole(.body.semibold, Palette.ink)
     /// A row's second line, and the foot's words.
-    static let panelDetail = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+    static let panelDetail = TextRole(.small, Palette.ink3)
     /// "and 6 more".
-    static let panelMore = TextRole(.ui(.size13, .medium, line: .line20), Palette.ink2)
+    static let panelMore = TextRole(.small, Palette.ink2)
     /// "Open".
-    static let panelOpen = TextRole(.ui(.size13Half, .medium, line: .line22), Palette.ink)
+    static let panelOpen = TextRole(.body, Palette.ink)
 }

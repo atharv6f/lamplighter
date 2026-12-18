@@ -316,7 +316,7 @@ private struct FirstRunRow<Press: View>: View {
                 } else {
                     Circle().strokeBorder(Palette.soft, lineWidth: 1)
                     Text(verbatim: "\(number)")
-                        .textStyle(.ui(.size13, .medium, line: .line20))
+                        .textStyle(.body.semibold)
                         .foregroundStyle(Palette.ink3)
                 }
             }
@@ -457,5 +457,5 @@ private struct FailedStepLines: View {
 
 extension TextRole {
     /// A first run row's title.
-    static let firstRunTitle = TextRole(.ui(.size15Half, .medium, line: .line24), Palette.ink)
+    static let firstRunTitle = TextRole(.heading, Palette.ink)
 }

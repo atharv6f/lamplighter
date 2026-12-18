@@ -22,7 +22,7 @@ func ownColoursAndSizes(in line: Substring) -> [String] {
 @Test func theReaderFindsAColourOrASizeWrittenInACall() {
     let lines: [Substring: [String]] = [
         "Text(words).foregroundStyle(Palette.ink)": [],
-        "Text(words).textStyle(.ui(.size14, line: .line22))": [],
+        "Text(words).textStyle(.body)": [],
         "    .background(Color(red: 1, green: 0, blue: 0))": ["Color("],
         "let tone = NSColor.systemRed": ["NSColor"],
         ".font(.system(size: 13))": [".system(size:"],

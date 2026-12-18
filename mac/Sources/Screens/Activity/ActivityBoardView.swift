@@ -58,7 +58,7 @@ private struct ActivityColumnView: View {
                     context.navigation.open(foot.route)
                 } label: {
                     Text(verbatim: foot.words.text)
-                        .textStyle(.ui(.size12Half, .medium, line: .line20))
+                        .textStyle(.small)
                         .foregroundStyle(Palette.ink3)
                 }
                 .buttonStyle(.press(.link))
@@ -88,11 +88,11 @@ private struct ActivityColumnView: View {
                 Dot(.needs, size: .size8).accessibilityHidden(true)
             }
             Text(verbatim: name.text)
-                .textStyle(.ui(.size13, .semibold, line: .line20))
+                .textStyle(.body.semibold)
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: countWords(column.cards.count).text)
-                .textStyle(.ui(.size13, line: .line20))
+                .textStyle(.body)
                 .foregroundStyle(Palette.ink3)
         }
         .padding(.top, 2)
@@ -139,7 +139,7 @@ private struct ActivityCardView: View {
             line
             if let flag = card.flag {
                 Text(verbatim: flag.text)
-                    .textStyle(.ui(.size12, .medium, line: .line18))
+                    .textStyle(.small.semibold)
                     .foregroundStyle(Palette.amberInk)
                     .padding(.vertical, 1)
                     .padding(.horizontal, 8)

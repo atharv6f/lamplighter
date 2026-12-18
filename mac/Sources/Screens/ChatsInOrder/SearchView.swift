@@ -93,7 +93,7 @@ private struct SearchField: View {
                 Text(verbatim: ChatsInOrderWords.searchField.text)
             }
             .textFieldStyle(.plain)
-            .textStyle(.ui(.size16, line: .line26))
+            .textStyle(.reading)
             .foregroundStyle(Palette.ink)
             .focused($focused)
         }

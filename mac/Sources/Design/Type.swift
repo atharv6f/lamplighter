@@ -8,91 +8,18 @@ import AppKit
 import CoreText
 import SwiftUI
 
-/// A text size of the canvas, in points, for the roles that have not moved
-/// onto the eight styles yet. Every role moves in the changes that follow this
-/// one, and the list goes with the last of them.
-public enum TextSize: CGFloat, Sendable, CaseIterable {
-    case size11Half = 11.5
-    case size12 = 12
-    case size12Half = 12.5
-    case size13 = 13
-    case size13Half = 13.5
-    case size14 = 14
-    case size14Half = 14.5
-    case size15 = 15
-    case size15Half = 15.5
-    case size16 = 16
-    case size16Half = 16.5
-    case size17 = 17
-    case size18 = 18
-    case size21 = 21
-    case size24 = 24
-    case size26 = 26
-    case size33 = 33
-    case size38 = 38
-}
-
-/// A line height of the canvas, in points, for the roles that have not moved
-/// yet, as `TextSize` is.
-public enum LineHeight: CGFloat, Sendable, CaseIterable {
-    case line18 = 18
-    case line20 = 20
-    case line21 = 21
-    case line22 = 22
-    case line23 = 23
-    case line24 = 24
-    case line25 = 25
-    case line26 = 26
-    case line28 = 28
-    case line32 = 32
-    case line40 = 40
-    case line46 = 46
-}
-
-/// How much closer the letters stand than the typeface sets them, as a part
-/// of the text's size, for the roles that have not moved yet.
-public enum Tracking: CGFloat, Sendable {
-    case none = 0
-    case slight = -0.005
-    case tight = -0.01
-}
-
-/// A weight of the words' typeface, for the roles that have not moved yet.
-public enum UIWeight: Sendable {
-    case regular, medium, semibold
-
-    var weight: Weight {
-        switch self {
-        case .regular: .regular
-        case .medium: .medium
-        case .semibold: .semibold
-        }
-    }
-}
-
-/// A weight of the code's typeface, for the roles that have not moved yet.
-public enum MonoWeight: Sendable {
-    case regular, medium
-
-    var weight: Weight {
-        switch self {
-        case .regular: .regular
-        case .medium: .medium
-        }
-    }
-}
-
-/// A weight, by the number a typeface's weight axis takes.
+/// A weight, by the number a typeface's weight axis takes. Two only:
+/// regular for reading, semibold for a heading, a row's name and the model's
+/// own bold. Apple advises against light weights, and a medium reads as bold
+/// that did not quite happen.
 enum Weight: CGFloat, Sendable {
     case regular = 400
-    case medium = 500
     case semibold = 600
 
     /// The system typeface's weight of the same name.
     var system: Font.Weight {
         switch self {
         case .regular: .regular
-        case .medium: .medium
         case .semibold: .semibold
         }
     }
@@ -101,7 +28,6 @@ enum Weight: CGFloat, Sendable {
     var appKit: NSFont.Weight {
         switch self {
         case .regular: .regular
-        case .medium: .medium
         case .semibold: .semibold
         }
     }
@@ -190,33 +116,6 @@ public struct TextStyle: Sendable, Equatable {
             family: .code, weight: .regular, size: max((size * 0.9).rounded(), Self.small.size),
             lineHeight: lineHeight, tracking: 0)
     }
-
-    // The canvas's sizes, for the roles that have not moved yet. The words'
-    // sizes draw in SF Pro and the code's in SF Mono already.
-
-    /// Text in the words' typeface at one of the canvas's sizes.
-    public static func ui(
-        _ size: TextSize, _ weight: UIWeight = .regular, line: LineHeight,
-        tracking: Tracking = .none
-    ) -> TextStyle {
-        TextStyle(
-            family: .words, weight: weight.weight, size: size.rawValue,
-            lineHeight: line.rawValue, tracking: tracking.rawValue)
-    }
-
-    /// Text in the code's typeface at one of the canvas's sizes.
-    public static func mono(
-        _ size: TextSize, _ weight: MonoWeight = .regular, line: LineHeight
-    ) -> TextStyle {
-        TextStyle(
-            family: .code, weight: weight.weight, size: size.rawValue,
-            lineHeight: line.rawValue, tracking: 0)
-    }
-
-    /// The title of a drawer, which opens over the right of the page.
-    public static let drawerTitle = title
-    /// The title of a card that stands alone on a page.
-    public static let cardTitle = pageTitle
 }
 
 /// Newsreader's file, which the app carries in this target's resources.

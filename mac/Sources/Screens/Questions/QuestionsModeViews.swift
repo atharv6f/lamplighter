@@ -79,7 +79,7 @@ struct QuestionsModeList: View {
             }
             if let outsideText = menu.outsideText {
                 Text(verbatim: outsideText.text)
-                    .textStyle(.ui(.size13, line: .line20))
+                    .textStyle(.small)
                     .foregroundStyle(Palette.amberInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10)
@@ -123,10 +123,10 @@ private struct QuestionsModeRow: View {
                     .padding(.top, 4)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: entry.name.text)
-                        .textStyle(.ui(.size14Half, .medium, line: .line22))
+                        .textStyle(.body.semibold)
                         .foregroundStyle(Palette.ink)
                     Text(verbatim: entry.line.text)
-                        .textStyle(.ui(.size13, line: .line20))
+                        .textStyle(.small)
                         .foregroundStyle(Palette.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 }

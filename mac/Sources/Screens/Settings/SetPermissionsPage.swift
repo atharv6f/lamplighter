@@ -354,7 +354,7 @@ private struct SetPermissionsInstructionsGroup: View {
                         Phrase(SetPermissionsWords.standingDetail, .itemDetail)
                         if editing {
                             TextEditor(text: $typed)
-                                .textStyle(.ui(.size14Half, line: .line22))
+                                .textStyle(.body)
                                 .frame(minHeight: 96)
                                 .padding(6)
                                 .background(

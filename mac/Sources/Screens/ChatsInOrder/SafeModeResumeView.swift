@@ -34,7 +34,7 @@ struct SafeModeResumeView: View {
         let page = safeModeResumeState(store: context.source.store, zone: context.zone)
         SafeModeResumeCard {
             Text(verbatim: page.heading.text)
-                .textStyle(.cardTitle)
+                .textStyle(.pageTitle)
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             if page.inSafeMode {

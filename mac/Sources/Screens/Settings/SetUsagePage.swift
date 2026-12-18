@@ -60,18 +60,15 @@ struct SetUsagePage: View {
 
 extension TextRole {
     /// A count in a usage card: "$0.40", "14".
-    fileprivate static let usageFigure = TextRole(
-        .ui(.size26, .semibold, line: .line32, tracking: .tight), Palette.ink, oneLine: true)
+    fileprivate static let usageFigure = TextRole(.pageTitle, Palette.ink, oneLine: true)
     /// What a count is "of", beside it.
-    fileprivate static let usageOf = TextRole(.ui(.size14, line: .line22), Palette.ink3)
+    fileprivate static let usageOf = TextRole(.body, Palette.ink3)
     /// The note under a card's bar.
-    fileprivate static let usageNote = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+    fileprivate static let usageNote = TextRole(.small, Palette.ink3)
     /// A bar's value and day.
-    fileprivate static let usageBar = TextRole(
-        .ui(.size12, line: .line18), Palette.ink3, oneLine: true)
+    fileprivate static let usageBar = TextRole(.small, Palette.ink3, oneLine: true)
     /// Today's bar's value and day.
-    fileprivate static let usageBarToday = TextRole(
-        .ui(.size12, line: .line18), Palette.ink, oneLine: true)
+    fileprivate static let usageBarToday = TextRole(.small, Palette.ink, oneLine: true)
 }
 
 /// A soft card of the usage page's top row.

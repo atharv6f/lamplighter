@@ -66,7 +66,7 @@ private struct QuestionsStartTitle: View {
     var body: some View {
         Greeting(title, lamp: context.lamp.light.dot) {
             Text(verbatim: lead.text)
-                .textStyle(.ui(.size15Half, line: .line24))
+                .textStyle(.reading)
                 .foregroundStyle(Palette.ink2)
                 .frame(maxWidth: 520)
                 .fixedSize(horizontal: false, vertical: true)

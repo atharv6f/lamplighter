@@ -114,9 +114,9 @@ extension TextRole {
     /// size.
     static let setUpHeading = TextRole(.greeting, Palette.ink, heading: true)
     /// The trail's word for the screen the owner is at.
-    static let trailHere = TextRole(.ui(.size12Half, .medium, line: .line18), Palette.ink)
+    static let trailHere = TextRole(.small.semibold, Palette.ink)
     /// The trail's other words.
-    static let trailOther = TextRole(.ui(.size12Half, line: .line18), Palette.ink3)
+    static let trailOther = TextRole(.small, Palette.ink3)
     /// The line under a choice's title.
-    static let choiceDetail = TextRole(.ui(.size14, line: .line22), Palette.ink3)
+    static let choiceDetail = TextRole(.small, Palette.ink3)
 }

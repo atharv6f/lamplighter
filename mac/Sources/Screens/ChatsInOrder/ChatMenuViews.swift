@@ -286,7 +286,7 @@ struct ChatsInOrderNameField: View {
             TextField(text: $name) { Text(verbatim: label.text) }
                 .textFieldStyle(.plain)
                 .labelsHidden()
-                .textStyle(.ui(.size14, line: .line20))
+                .textStyle(.body)
                 .foregroundStyle(Palette.ink)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 8)
@@ -310,7 +310,7 @@ struct ChatsInOrderNameField: View {
 
 extension TextRole {
     /// A folder's name as a menu's entry draws its words.
-    static let menuEntry = TextRole(.ui(.size14, line: .line22), Palette.ink)
+    static let menuEntry = TextRole(.body, Palette.ink)
     /// The quiet line under a field in a menu.
-    static let menuHint = TextRole(.ui(.size12, line: .line18), Palette.ink3)
+    static let menuHint = TextRole(.small, Palette.ink3)
 }
