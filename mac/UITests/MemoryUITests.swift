@@ -16,14 +16,7 @@ final class MemoryUITests: XCTestCase {
     private let drawn: TimeInterval = 30
 
     @MainActor func testAFactTypedInItsFieldCanBeAdded() throws {
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "--fixture", screens.appendingPathComponent("Memory.json").path,
-            // macOS keeps no window state from an earlier run of the test.
-            "-ApplePersistenceIgnoreState", "YES",
-        ]
-        app.launch()
-
+        let app = launched(on: "Memory")
         let addAFact = app.buttons["Add a fact"]
         let drawnPage = addAFact.waitForExistence(timeout: drawn)
         keepAPicture(of: app, named: "memory_page")
@@ -43,6 +36,40 @@ final class MemoryUITests: XCTestCase {
         XCTAssertEqual(
             app.textFields["Search what Lamplighter remembers"].value as? String, "")
         XCTAssertTrue(app.buttons["Add"].isEnabled)
+    }
+
+    @MainActor func testWordsTypedInTheSearchFieldGoThere() throws {
+        let app = launched(on: "Memory")
+        let search = app.textFields["Search what Lamplighter remembers"]
+        XCTAssertTrue(search.waitForExistence(timeout: drawn))
+        search.click()
+        search.typeText("flights")
+        keepAPicture(of: app, named: "memory_search_typed")
+        XCTAssertEqual(search.value as? String, "flights")
+    }
+
+    @MainActor func testAFactTypedInItsCorrectionIsKept() throws {
+        let app = launched(on: "MemoryFact")
+        let correctIt = app.buttons["Correct it"]
+        XCTAssertTrue(correctIt.waitForExistence(timeout: drawn))
+        correctIt.click()
+        let fact = app.textFields["The fact as it should be"]
+        XCTAssertTrue(fact.waitForExistence(timeout: drawn))
+        fact.click()
+        fact.typeText(" Every day.")
+        keepAPicture(of: app, named: "memory_correction_typed")
+        XCTAssertTrue((fact.value as? String ?? "").hasSuffix(" Every day."))
+    }
+
+    @MainActor private func launched(on screen: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--fixture", screens.appendingPathComponent(screen + ".json").path,
+            // macOS keeps no window state from an earlier run of the test.
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
+        return app
     }
 
     /// Keeps a picture of the window, so a failure shows what was drawn.
