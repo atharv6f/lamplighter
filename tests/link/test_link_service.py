@@ -131,6 +131,7 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
             "privacy",
             "secrets",
             "phone",
+            "developer",
         ),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
@@ -185,8 +186,10 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
         "privacy",
         "secrets",
         "phone",
+        "developer",
     )
-    built = (*listed[:-2], "signed_confirmation", *listed[-2:])
+    at = listed.index("secrets")
+    built = (*listed[:at], "signed_confirmation", *listed[at:])
     assert built_capabilities() == built
     assert listed_capabilities() == listed
 
