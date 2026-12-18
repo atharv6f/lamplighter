@@ -76,6 +76,9 @@ private struct MemoryFactField: View {
         TextField(text: $text, prompt: Text(verbatim: MemoryWords.factPrompt.text)) {
             Text(verbatim: words.text)
         }
+        // A plain field on the Mac does not take its label from the label
+        // view, so VoiceOver and the UI test would find it by name only so.
+        .accessibilityLabel(Text(verbatim: words.text))
         .fieldLook()
     }
 }
