@@ -53,7 +53,7 @@
         "cap": 5000000,
         "cap_runs": 400,
         "unpriced_calls": 0,
-        "resets_at": "2026-12-09T23:59:59Z"
+        "resets_at": "2026-12-10T00:00:00Z"
       },
       "phone": {
         "set_up": false,
@@ -96,7 +96,7 @@
         "result": {
           "today": {
             "day": "2026-12-09",
-            "resets_at": "2026-12-09T23:59:59Z",
+            "resets_at": "2026-12-10T00:00:00Z",
             "spent": 0,
             "cap": 3000000,
             "unpriced_calls": 0,
