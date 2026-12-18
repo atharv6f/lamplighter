@@ -2,12 +2,15 @@
 
 import asyncio
 import re
+from collections.abc import Callable
 
 import httpx
 
 from lamplighter.ports import Failure, Secret
 
 PING_NAME = "heartbeat"
+# Where every ping goes: the one host a ping URL may name.
+PING_HOST = "hc-ping.com"
 PING_TIMEOUT_S = 10.0
 # One plain part after the host: the check's own key. The form with a
 # project's key and a slug is refused, since its secret is not its last part,
@@ -36,13 +39,17 @@ class HeartbeatPing:
       redirect followed, and an answer within 10 seconds.
     - A ping that does not get a 200 gives a `Failure` of kind
       `unavailable`, whose text holds no part of the URL.
-    - The URL must have passed `has_ping_form`.
+    - The URL must have passed `has_ping_form`. It is asked for at each
+      ping, so a new one is used at once; with none, a ping gives a
+      `Failure` of kind `unavailable`.
     """
 
     def __init__(
-        self, url: Secret, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        url: Callable[[], Secret | None],
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        """Ping `url`; a test gives its own `transport`."""
+        """Ping the URL `url` gives at each ping; a test gives its own `transport`."""
         self._url = url
         self._http = httpx.AsyncClient(
             trust_env=False,
@@ -54,11 +61,17 @@ class HeartbeatPing:
 
     async def ping(self) -> Failure | None:
         """Say the service is alive and well."""
-        return await self._get(self._url.reveal())
+        url = self._url()
+        if url is None:
+            return _failure("The heartbeat ping has no URL.")
+        return await self._get(url.reveal())
 
     async def ping_fail(self) -> Failure | None:
         """Say the service is alive but not well, so Healthchecks.io alerts you."""
-        return await self._get(f"{self._url.reveal()}/fail")
+        url = self._url()
+        if url is None:
+            return _failure("The heartbeat ping has no URL.")
+        return await self._get(f"{url.reveal()}/fail")
 
     async def _get(self, url: str) -> Failure | None:
         try:

@@ -14,6 +14,9 @@ public enum Route: Sendable, Hashable {
     // Chats.
     case search
     case chat(SessionId)
+    /// A stretch of a chat read around one of its items, as a search hit
+    /// opens it.
+    case chatAround(SessionId, ItemId)
     case runStep(SessionId, RunId, ItemId)
     case runChanges(SessionId, RunId)
     case runDetails(SessionId, RunId)
@@ -81,16 +84,21 @@ public enum SetUpPage: String, Sendable, Hashable, CaseIterable {
 
 /// A page of the settings.
 public enum SettingsPage: Sendable, Hashable, CaseIterable {
-    case general, models, modelTest, permissions, ruleTry, usage, limits, privacy
+    case general, models, modelTest, permissions
+    /// The page that tries a rule before it is added: with the rule, or with
+    /// none when it was opened some other way.
+    case ruleTry(SettingsRuleTried?)
+    case usage, limits, privacy
     case privacyLeft, protections, signedConfirmation, secrets
     /// The form that saves a secret: for the one named, whose saved value it
     /// replaces, or with none picked yet.
     case secretAdd(name: String?)
     case phone, developer
 
-    /// Every page, the secret's form with none picked.
+    /// Every page, the secret's form with none picked and the rule's trial
+    /// with no rule.
     public static let allCases: [SettingsPage] = [
-        .general, .models, .modelTest, .permissions, .ruleTry, .usage, .limits, .privacy,
+        .general, .models, .modelTest, .permissions, .ruleTry(nil), .usage, .limits, .privacy,
         .privacyLeft, .protections, .signedConfirmation, .secrets, .secretAdd(name: nil), .phone,
         .developer,
     ]
@@ -99,7 +107,7 @@ public enum SettingsPage: Sendable, Hashable, CaseIterable {
 /// A route without what it shows, as the lines and the gate name it.
 public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case home, menuBar, setUp
-    case search, chat, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
+    case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
     case activity, activityMissed, questionHistory, audit
     case jobs, jobsDay, job, jobEdit, jobCheck, jobRehearse, jobForm
     case memory, memoryFact, memoryTest, connections, connector, sites, repos, repoForm, copies
@@ -150,6 +158,7 @@ extension Route {
         case .setUp: .setUp
         case .search: .search
         case .chat: .chat
+        case .chatAround: .chatAround
         case .runStep: .runStep
         case .runChanges: .runChanges
         case .runDetails: .runDetails

@@ -19,6 +19,9 @@ public enum GateAnswer: Sendable, Equatable {
 /// `built` is the routes this build has a view line for. In a picture every
 /// route counts as built, so the side menu does not change on the day
 /// another area's views merge.
+///
+/// A route drawn on another route's page also gets that page's parts: a
+/// chat's card or chip stays while one of its panels is open.
 public func gate(
     _ route: RouteName, lines: RouteLines, offered: Set<String>, built: Set<RouteName>
 ) -> GateAnswer {
@@ -26,6 +29,18 @@ public func gate(
     guard built.contains(route), !routeLines.isEmpty,
         routeLines.allSatisfy({ $0.needs.isSubset(of: offered) })
     else { return .needsNewer }
-    let parts = lines.parts.filter { $0.into == route && offered.contains($0.needs) }
+    let pages = Set([route, route.drawnOnPageOf].compactMap { $0 })
+    let parts = lines.parts.filter { pages.contains($0.into) && offered.contains($0.needs) }
     return .opens(parts: parts)
+}
+
+extension RouteName {
+    /// The route whose page draws this one, for a panel or a stretch of a
+    /// chat that is drawn on the chat's own page. Nil for a page of its own.
+    public var drawnOnPageOf: RouteName? {
+        switch self {
+        case .chatAround, .runStep, .runChanges, .runDetails, .undoPlan: .chat
+        default: nil
+        }
+    }
 }

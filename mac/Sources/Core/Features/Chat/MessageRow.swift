@@ -15,6 +15,9 @@ public struct MessageRow: Sendable, Equatable {
     public let moment: MessageMoment
     /// The skill the owner picked for it.
     public let skill: SkillName?
+    /// The number of the send it is on its way in, until the service's
+    /// record draws it.
+    public let send: Int?
 }
 
 /// The words of a message.
@@ -63,7 +66,7 @@ extension MessageRow {
             }
         self.init(
             id: message.id.rawValue, text: .saved(message.text), moment: moment,
-            skill: message.skill)
+            skill: message.skill, send: nil)
     }
 }
 

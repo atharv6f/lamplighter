@@ -17,9 +17,12 @@ each process after such a kill is killed again at each of its writes.
 import asyncio
 import sqlite3
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 import pytest
 
+from lamplighter.app.config_record import read_draft
+from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
 from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
 from lamplighter.core.policy import MODE_READ_ONLY
@@ -28,27 +31,38 @@ from lamplighter.ports import (
     Effect,
     Event,
     Failure,
+    JsonObject,
+    RolloutRow,
+    config_record_id,
+    rollout_state,
     service_session_id,
     session_id_for,
     side_log_id,
 )
+from tests.config_kit import SKILL
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
-from tests.invariants import Saved, of, problems
+from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
+from tests.service_table.owed_skill import SKILL_NAME
 from tests.service_table.scenarios import (
     CODING,
+    DELETED,
     JOB_ON_TIME,
     LONG_RUN,
+    MOVED,
     NEW_SESSION,
     NOTES,
     NOTICE_IN_SAFE_MODE,
     NOTICE_SHOWN,
     NOTICE_TOLD,
     PRIVATE_JOB_REFUSED,
+    RACED,
     REPAIR_CAPPED,
     REPAIRED,
+    RESUMED,
+    RULE_PUT,
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
@@ -60,6 +74,8 @@ from tests.service_table.scenarios import (
     WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
+from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
+from tests.service_table.scripted_rules import ALLOWED, REQUEST
 from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
     ServiceWorld,
@@ -70,6 +86,7 @@ from tests.service_table.world import (
     remove,
     undo_line,
 )
+from tests.store_reading import read_exported
 
 NAMES = [scenario.name for scenario in SCENARIOS]
 
@@ -78,16 +95,74 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     """Give each rule the world breaks, and say if work was left undone."""
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
-    checked = problems(saved, world.seen(), world.expected())
+    checked = _checked(world, saved)
     spun = [] if world.spun is None else [world.spun]
     apps = [line for app in world.apps for line in app.wrong]
     if world.asker is not None:
         apps += world.asker.wrong + work_wrong(world.asker, world.store)
     if world.changer is not None:
         apps += world.changer.wrong + yes_ran_a_change(saved)
+    if world.putter is not None:
+        apps += world.putter.wrong + rule_wrong(world)
+    if world.placer is not None:
+        apps += world.placer.wrong + placed_wrong(world.placer, saved)
+    if world.deleter is not None:
+        apps += world.deleter.wrong
+    if world.resumer is not None:
+        apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
+    """How your chat's side log differs from the name and moves you made.
+
+    Each act is saved once, whatever kills fell between its save and its
+    answer, since a repeat with its request id finds the first.
+    """
+    if you.chat is None:
+        return ["the chat you name and move was never seen"]
+    events = saved.events.get(side_log_id(you.chat), [])
+    names = [e.payload.get("name") for e in events if e.type == "session_named"]
+    places = tuple(e.payload.get("to") for e in events if e.type == "session_moved")
+    wrong: list[str] = []
+    if names != [NAME]:
+        wrong.append(f"the chat's side log names it {names}, not once {NAME!r}")
+    if places != PLACES:
+        wrong.append(f"the chat's side log moves it to {places}, not {PLACES}")
+    return wrong
+
+
+def taken_back_ran(taken: str | None, saved: Saved) -> list[str]:
+    """The message you took back, if it was taken into a session or ran.
+
+    It must be saved as taken back, in its session's side log, and never
+    as what you said.
+    """
+    if taken is None:
+        return []
+    every = saved.every_event()
+    said = {e.event_id for e in of(every, "user_message")}
+    marked = {str(e.payload["message"]) for e in of(every, "message_taken_back")}
+    wrong = [f"{taken} was taken back but ran"] if taken in said else []
+    if taken not in marked:
+        wrong.append(f"{taken} was taken back but its session does not say so")
+    return wrong
+
+
+def _checked(world: ServiceWorld, saved: Saved) -> list[str]:
+    # A deleted chat is held to the rules about messages and replies by
+    # its export, read back as if kept. Only the rule that nothing of it
+    # is left reads the store as it is.
+    kept = world.kept()
+    if kept is saved:
+        return problems(saved, world.seen(), world.expected())
+    others = problems(kept, world.seen(), world.expected())
+    return [
+        *(line for line in others if not line.startswith("deleted_gone: ")),
+        *(f"deleted_gone: {line}" for line in deleted_gone(saved)),
+    ]
 
 
 def yes_ran_a_change(saved: Saved) -> list[str]:
@@ -133,6 +208,48 @@ def _ran_after(events: Sequence[Event], at: int, call_id: str) -> bool:
         None,
     )
     return first is not None and first.payload.get("rule_id") != MODE_READ_ONLY
+
+
+def rule_wrong(world: ServiceWorld) -> list[str]:
+    """Your rule is in your draft once, the draft is in use, the owed skill written.
+
+    The put adds one override of yours, and its request is noted once.
+    """
+    owed = world.owed
+    assert owed is not None
+    draft = read_draft(owed.settings)
+    if isinstance(draft, str):
+        return [f"rule: your draft does not load: {draft}"]
+    wrong: list[str] = []
+    rows = _rollout_rows(world)
+    if rollout_state(rows).active != config_record_id(draft.record):
+        wrong.append("rule: your draft is not the config in use")
+    ids = [rule["id"] for rule in _policy_rules(draft.record)]
+    if ids.count(ALLOWED.id) != 1:
+        wrong.append(f"rule: your draft's rules are {ids}")
+    skill = Path(world.config.context.own_dir) / "skills" / SKILL_NAME / "SKILL.md"
+    if not skill.is_file() or skill.read_text() != SKILL:
+        wrong.append("rule: the skill the promotion owed is not in your folder")
+    added = [(row.kind, row.by) for row in rows[owed.seeded :]]
+    if added != [("override", "you")]:
+        wrong.append(f"rule: the rows the put added are {added}")
+    if _requests(world, "rule.put") != [REQUEST]:
+        wrong.append(f"rule: the noted puts are {_requests(world, 'rule.put')}")
+    return wrong
+
+
+def _rollout_rows(world: ServiceWorld) -> list[RolloutRow]:
+    rows = asyncio.run(world.rollout.rows())
+    assert not isinstance(rows, Failure), rows
+    return list(rows)
+
+
+def _policy_rules(record: JsonObject) -> list[JsonObject]:
+    settings = record["settings"]
+    assert isinstance(settings, dict)
+    policy = settings["policy"]
+    assert isinstance(policy, dict) and isinstance(policy["rules"], list)
+    return [rule for rule in policy["rules"] if isinstance(rule, dict)]
 
 
 def folder_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -262,6 +379,59 @@ def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
     assert set(session_of) == {native_id(first), native_id(then)}
     assert session_of[native_id(then)] == session_id_for("telegram", native_id(new))
     assert session_of[native_id(first)] != session_of[native_id(then)]
+
+
+def test_a_deleted_chat_leaves_its_export_and_the_next_message_starts_a_new_one() -> (
+    None
+):
+    world = calm(DELETED)
+    deleter = world.deleter
+    assert deleter is not None and deleter.deleted is not None
+    folder = Path(deleter.deleted.path)
+    assert (folder / "manifest.json").is_file()
+    saved = world.saved()
+    assert deleter.chat not in saved.events
+    [(text, routed)] = [
+        (row.inbound.text, row.routed) for row in saved.inbox if row.routed
+    ]
+    assert text == "Hi again." and routed[0] != deleter.chat
+    # The message from the phone in the delete's moment refused that
+    # delete, and the next one took it into the export.
+    assert world.said_in_delete and deleter.tries >= 1
+    exported = [row.inbound.text for row in read_exported(folder).inbox]
+    assert exported == ["Hi.", "One more thing."]
+    [deleted] = of(saved.events[service_session_id()], "session_deleted")
+    assert deleted.payload["exported_to"] == str(folder)
+
+
+def test_a_chat_named_and_moved_while_it_asks_keeps_both_and_its_yes_runs() -> None:
+    world = calm(MOVED)
+    placer = world.placer
+    assert placer is not None and placer.done
+    assert placed_wrong(placer, world.saved()) == []
+    # The question is shown on the phone once: the moves came before the
+    # sender's round had pushed it, so the round showed it, not a repeat.
+    asked = [out for out in world.shown if out.kind == "approval_request"]
+    assert [out.maybe_duplicate for out in asked] == [False]
+
+
+def test_a_take_back_after_the_lane_picks_wins_and_one_after_it_reads_loses() -> None:
+    picked, reading = (calm(scenario).resumer for scenario in RACED)
+    assert picked is not None and picked.taken is not None
+    assert reading is not None and reading.lost and reading.taken is None
+
+
+def test_a_message_taken_back_in_safe_mode_never_runs_and_the_other_does() -> None:
+    world = calm(RESUMED)
+    resumer = world.resumer
+    assert resumer is not None and resumer.done and resumer.taken is not None
+    every = world.saved().every_event()
+    [taken] = of(every, "message_taken_back")
+    assert taken.payload["message"] == resumer.taken
+    [said] = of(every, "user_message")
+    assert said.payload["text"] == "Run this."
+    # The resume ends safe mode by ending the service, for launchd to start.
+    assert world.exits == [EXIT_LEFT_SAFE_MODE, 0]
 
 
 def test_the_long_run_is_stopped_and_the_next_carries_on_past_a_polite_stop() -> None:
@@ -428,11 +598,16 @@ def test_a_notice_two_apps_showed_is_marked_sent_once() -> None:
 
 def _receipts(world: ServiceWorld) -> list[str]:
     # The request id of each receipt the link saved.
+    return _requests(world, "delivery.shown")
+
+
+def _requests(world: ServiceWorld, call: str) -> list[str]:
+    # The request id of each act of `call` the link saved.
     path = (world.store / "state.db").resolve()
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         rows = connection.execute(
-            "SELECT request_id FROM act_requests WHERE call = 'delivery.shown'"
+            "SELECT request_id FROM act_requests WHERE call = ?", (call,)
         ).fetchall()
     finally:
         connection.close()
@@ -486,6 +661,25 @@ def _moves(saved: Saved, session_id: str) -> list[tuple[object, object]]:
     return [(e.payload["to"], e.payload["by"]) for e in of(events, MODE_CHANGED)]
 
 
+def test_a_rule_put_from_the_app_asks_once_and_names_only_itself() -> None:
+    # The skill the promotion owed is written before your draft is read,
+    # so it never reads as a hand edit that would go in use with the rule.
+    world = calm(RULE_PUT)
+    assert world.putter is not None
+    assert world.putter.asked == [
+        ["The rule allow_notes is added: allow the tool write_file."]
+    ]
+    assert [rule["decision"] for rule in _in_use_rules(world)][-1] == "allow"
+
+
+def _in_use_rules(world: ServiceWorld) -> list[JsonObject]:
+    active = rollout_state(_rollout_rows(world)).active
+    assert active is not None
+    record = asyncio.run(world.configs.get(active))
+    assert not isinstance(record, Failure), record
+    return _policy_rules(record)
+
+
 @pytest.mark.parametrize(
     ("scenario", "detail"),
     [(SPENT_FOR_THE_DAY, "daily_cap"), (SPENT_FOR_THE_RUN, "micro_dollars")],
@@ -511,7 +705,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "acts.note": "the service has no owner link yet",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
@@ -519,12 +712,12 @@ NOT_YET: dict[str, str] = {
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
     "log.append:spend_noted": "no scenario runs a test of your memory",
+    "log.append:outward_held": "no scenario keeps all work on this Mac",
+    "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",
     "log.append:memory_candidate": "no scenario's model calls a memory tool",
     "memory.put": "no scenario's model calls a memory tool",
     "memory.change": "no scenario's model calls a memory tool",
-    "config.put": "no scenario's model proposes a skill",
-    "rollout.append": "no scenario proposes a skill or has a candidate config",
     "broker.token": "no scenario's service has a connector",
     "broker.renew": "no scenario's service has a connector",
     "broker.ensure_fresh": "no scenario's service has a connector",

@@ -19,6 +19,7 @@ from lamplighter.adapters import (
     ScriptedReply,
 )
 from lamplighter.adapters.browser import BrowserSettings
+from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryRolloutLedger,
@@ -37,6 +38,7 @@ from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.link import SignalHub
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
@@ -44,7 +46,7 @@ from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
-from lamplighter.core import NO_CODE_SETTINGS, NoCoding, Wake
+from lamplighter.core import NO_CODE_SETTINGS, Held, NoCoding, Wake
 from lamplighter.ports import (
     Accepted,
     Failure,
@@ -247,7 +249,7 @@ def served(
         log = NotifyingLog(stores.log, flag.wake)
         signals = SignalHub()
         hubs.append(signals)
-        told = NotifyingInbox(inbox, signals.waiting_changed)
+        told = NotifyingInbox(inbox, signals.inbox_changed)
         stores = dataclasses.replace(stores, inbox=told, log=log)
         return ServiceStores(
             stores,
@@ -257,6 +259,7 @@ def served(
             operation_store_on(connection, config, redaction),
             flag,
             signals,
+            connection,
         )
 
     def telegram(
@@ -287,7 +290,9 @@ def served(
         clock=clock,
         ids=ids,
         open_stores=open_stores,
-        telegram_token=MadeUpToken(),
+        held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
+        secrets=FakeSecrets({}),
+        redaction=NO_SECRETS,
         telegram=telegram,
         terminals=terminals,
         ping=None,

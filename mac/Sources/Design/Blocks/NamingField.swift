@@ -54,6 +54,11 @@ public struct NamingField: View {
             .textFieldStyle(.plain)
             .labelsHidden()
             .textStyle(.ui(.size14, line: .line20))
+            // One line of its text tall, with the text at the top. Left to
+            // itself the field is sometimes two points taller, grown at its
+            // foot, as the focus it takes on appearing lands before or after
+            // a picture is drawn; at the top, the words sit still either way.
+            .frame(height: 20, alignment: .top)
             .foregroundStyle(Palette.ink)
             .padding(.vertical, 4)
             .padding(.horizontal, 8)

@@ -1,0 +1,340 @@
+"""Your models through the link: listed as they stand, and the choice put in use."""
+
+import asyncio
+import dataclasses
+import tomllib
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+from lamplighter.app.link import LinkContext, OwnParts
+from lamplighter.app.link.act_runner import Plan, Unchanged, Written
+from lamplighter.app.link.models import (
+    MARKS,
+    model_choose,
+    model_list,
+    models_mark,
+)
+from lamplighter.app.link.wire_models import ModelsParts
+from lamplighter.ports import Failure
+from lamplighter.ports.owner_records import (
+    ModelChooseParams,
+    ModelListParams,
+    ModelListReturns,
+)
+from tests.fake_clock import START
+from tests.link.test_moved_up import moved
+from tests.link.version_kit import (
+    VersionLink,
+    asked,
+    models_running,
+    refused,
+    rows_of,
+    version_link,
+    version_stores,
+)
+from tests.run_history import History
+from tests.settings_text import GOOD, LOCAL, with_local
+
+DOWN_AT = START - timedelta(minutes=3)
+
+
+def local_only() -> str:
+    """Give settings whose only model is on this Mac, and the default route to it."""
+    start, end = GOOD.index("[[models]]"), GOOD.index("[[routes]]")
+    routes = GOOD[end:].replace('models = ["frontier"]', 'models = ["local"]', 1)
+    return GOOD[:start] + LOCAL.lstrip() + "\n" + routes
+
+
+def with_local_only_named(model: str) -> str:
+    """Give GOOD with `model`'s table before the routes, named by none of them."""
+    at = GOOD.index("[[routes]]")
+    return GOOD[:at] + model.lstrip() + "\n" + GOOD[at:]
+
+
+@dataclass
+class Answers:
+    """A model's server that answers with `answer`."""
+
+    answer: Failure | None
+
+    async def health(self) -> Failure | None:
+        return self.answer
+
+
+GONE = Failure(kind="unavailable", effect="none", message="Refused.", source="local")
+
+
+def link_on(
+    tmp_path: Path, text: str = GOOD, models: ModelsParts | None = None
+) -> VersionLink:
+    # A link whose draft, from `text`, is the config in use.
+    stores = version_stores(tmp_path, text)
+    link = version_link(tmp_path, stores=stores, models=models)
+    link.draft_put_in_use()
+    return link
+
+
+def listed(link: VersionLink) -> ModelListReturns:
+    found = asyncio.run(model_list(link.context, ModelListParams()))
+    assert isinstance(found, ModelListReturns), found
+    return found
+
+
+def choose(
+    link: VersionLink, choice: str, rev: str | None = None, **more: Any
+) -> object:
+    shown = listed(link).rev if rev is None else rev
+    return link.act("model.choose", choice=choice, rev=shown, **more)
+
+
+def file_routes(link: VersionLink) -> dict[str, list[str]]:
+    held = tomllib.loads(link.stores.settings.read_text())
+    return {route["id"]: route["models"] for route in held["routes"]}
+
+
+def in_use_routes(link: VersionLink) -> dict[str, tuple[str, ...]]:
+    return dict(listed(link).routes)
+
+
+# The list.
+
+
+def test_a_paid_model_is_listed_with_its_key_and_the_routes(tmp_path: Path) -> None:
+    found = listed(link_on(tmp_path))
+    (model,) = found.models
+    assert (model.name, model.on_this_mac, model.priced) == ("frontier", False, True)
+    assert model.key_set is True and model.up is None and model.weights_hash is None
+    assert found.routes == {"default": ("frontier",)}
+    assert found.choice == "paid_only"
+    assert found.moved_up == 0
+
+
+def test_a_model_on_this_mac_shows_whether_it_answers(tmp_path: Path) -> None:
+    parts = ModelsParts(health={"local": Answers(None)}, down=lambda: {}, has_key=False)
+    found = listed(link_on(tmp_path, with_local(), parts))
+    frontier, local = found.models
+    assert (local.name, local.on_this_mac, local.priced) == ("local", True, False)
+    assert local.up is True and local.down_since is None
+    assert local.weights_hash == "0" * 64 and local.key_set is None
+    assert frontier.key_set is False
+    # The private route always stays on this Mac, so only the other counts.
+    assert found.routes == {"private": ("local",), "default": ("frontier",)}
+    assert found.choice == "paid_only"
+
+
+def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> None:
+    parts = ModelsParts(
+        health={"local": Answers(GONE)},
+        down=lambda: {"local": DOWN_AT},
+        has_key=True,
+    )
+    (_, local) = listed(link_on(tmp_path, with_local(), parts)).models
+    assert local.up is False
+    assert local.down_since == "2026-11-26T07:32:12.345Z"
+
+
+def test_nothing_in_use_lists_no_models(tmp_path: Path) -> None:
+    found = listed(version_link(tmp_path))
+    assert found.models == () and found.routes == {} and found.choice is None
+
+
+def test_runs_that_moved_up_in_the_last_week_are_counted(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    recent = History("sess-recent")
+    moved(recent, "run-1")
+    moved(recent, "run-2")
+    old = History("sess-old")
+    moved(old, "run-3")
+    # A week and a moment before the link's clock.
+    week_ago = "2026-11-19T07:35:12.344Z"
+    old_events = [dataclasses.replace(e, at=week_ago) for e in old.events]
+    link.saved([*recent.events, *old_events])
+    assert listed(link).moved_up == 2
+
+
+def test_the_mark_leaves_out_what_the_service_reads_live(tmp_path: Path) -> None:
+    up = link_on(tmp_path / "up", with_local())
+    down = link_on(
+        tmp_path / "down",
+        with_local(),
+        ModelsParts(
+            health={"local": Answers(GONE)},
+            down=lambda: {"local": DOWN_AT},
+            has_key=False,
+        ),
+    )
+    assert listed(up).rev == listed(down).rev
+
+
+def test_the_mark_of_the_collection_is_the_page_s(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    mark = asyncio.run(_marked(link.context))
+    assert mark == listed(link).rev
+    # With no version's stores wired, the page is empty.
+    bare = dataclasses.replace(link.context, own=OwnParts([]))
+    assert asyncio.run(_marked(bare)) == models_mark((), ())
+
+
+# The choice.
+
+
+def test_keeping_more_on_this_mac_is_done_at_once(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    assert choose(link, "this_mac_first") == {"at_pos": 0}
+    assert file_routes(link) == {"private": ["local"], "default": ["local", "frontier"]}
+    assert in_use_routes(link)["default"] == ("local", "frontier")
+    assert listed(link).choice == "this_mac_first"
+    assert choose(link, "this_mac_only") == {"at_pos": 0}
+    assert listed(link).choice == "this_mac_only"
+
+
+def test_sending_more_off_this_mac_needs_a_strong_yes(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    choose(link, "this_mac_only")
+    shown = listed(link).rev
+    confirm, lines = asked(choose(link, "paid_only", shown), "strong")
+    assert lines[0] == "Work that is not private uses the paid model."
+    assert file_routes(link)["default"] == ["local"]
+    assert choose(link, "paid_only", shown, confirm=confirm) == {"at_pos": 0}
+    assert in_use_routes(link) == {"private": ("local",), "default": ("frontier",)}
+
+
+def test_the_choice_in_use_already_changes_nothing(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    link.edit("\n# A note of yours, not in use.\n")
+    before = link.stores.settings.read_text()
+    count = len(rows_of(link.stores))
+    params = ModelChooseParams(choice="paid_only", rev="any", request_id="req-same")
+    found = asyncio.run(model_choose(link.context, params, "Made-up Mac app"))
+    assert isinstance(found, Unchanged), found
+    assert choose(link, "paid_only", "any") == {"at_pos": 0}
+    assert link.stores.settings.read_text() == before
+    assert len(rows_of(link.stores)) == count
+
+
+def test_a_choice_on_this_mac_with_no_model_there_is_refused(tmp_path: Path) -> None:
+    link = link_on(tmp_path)
+    for choice in ("this_mac_only", "this_mac_first"):
+        refused(choose(link, choice), "no_local_model")
+
+
+def test_a_paid_choice_with_no_paid_model_is_refused(tmp_path: Path) -> None:
+    link = link_on(tmp_path, local_only())
+    found = refused(choose(link, "this_mac_first"), "no_key")
+    assert "no paid model" in found.message.text
+
+
+def test_a_paid_choice_with_no_key_read_is_refused(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local(), models_running(has_key=False))
+    choose(link, "this_mac_only")
+    for choice in ("this_mac_first", "paid_only"):
+        found = refused(choose(link, choice), "no_key")
+        assert "start the service again" in found.message.text
+
+
+def test_a_choice_the_settings_would_refuse_changes_nothing(tmp_path: Path) -> None:
+    # A model on this Mac that takes no tool calls, in no route yet.
+    at = GOOD.index("[[routes]]")
+    no_tools = LOCAL.replace("tool_calls = true", "tool_calls = false")
+    link = link_on(tmp_path, GOOD[:at] + no_tools.lstrip() + "\n" + GOOD[at:])
+    before = link.stores.settings.read_text()
+    found = refused(choose(link, "this_mac_first"), "changed_since_shown")
+    assert "takes no tool calls" in found.message.text
+    assert link.stores.settings.read_text() == before
+
+
+def test_with_no_model_on_this_mac_no_key_is_asked_about(tmp_path: Path) -> None:
+    link = link_on(tmp_path, GOOD, models_running(has_key=False))
+    refused(choose(link, "this_mac_first"), "no_local_model")
+
+
+def test_a_choice_writes_every_model_of_its_kind_into_the_ladder(
+    tmp_path: Path,
+) -> None:
+    # A second model on this Mac that no route names yet.
+    other = (
+        LOCAL.replace('name = "local"', 'name = "local-large"')
+        .replace('model = "local"', 'model = "local-large"')
+        .replace("9931", "9932")
+    )
+    link = link_on(tmp_path, with_local(with_local_only_named(other)))
+    choose(link, "this_mac_first")
+    # In the settings' order: the second model was written first.
+    assert file_routes(link)["default"] == ["local-large", "local", "frontier"]
+    assert choose(link, "this_mac_first") == {"at_pos": 0}
+
+
+def test_a_choice_from_a_page_since_changed_is_refused(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    shown = listed(link).rev
+    choose(link, "this_mac_first")
+    refused(choose(link, "this_mac_only", shown), "changed_since_shown")
+
+
+def test_a_draft_that_does_not_load_is_refused(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    link.edit("\n[run]\nmax_steps = 3\n")
+    found = refused(choose(link, "this_mac_first"), "changed_since_shown")
+    assert "does not load" in found.message.text
+
+
+def test_a_hand_edit_of_the_routes_before_the_write_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    link = link_on(tmp_path, with_local())
+    params = ModelChooseParams(
+        choice="this_mac_first", rev=listed(link).rev, request_id="req-edit"
+    )
+    plan = asyncio.run(model_choose(link.context, params, "Made-up Mac app"))
+    assert isinstance(plan, Plan) and isinstance(plan.way, Written), plan
+    text = link.stores.settings.read_text()
+    link.stores.settings.write_text(
+        text.replace('models = ["frontier"]', 'models = ["frontier", "local"]')
+    )
+    before = link.stores.settings.read_text()
+    found = asyncio.run(_written(plan.way))
+    message = refused(found, "changed_since_shown").message.text
+    assert "routes in the settings file changed" in message
+    assert link.stores.settings.read_text() == before
+    assert len(rows_of(link.stores)) == 1
+
+
+def test_a_repeat_after_a_kill_between_the_file_and_the_override_asks_again(
+    tmp_path: Path,
+) -> None:
+    link = link_on(tmp_path, with_local())
+    shown = listed(link).rev
+    # The file as the act writes it, with nothing put in use: a kill
+    # after the write.
+    text = link.stores.settings.read_text()
+    link.stores.settings.write_text(
+        text.replace('models = ["frontier"]', 'models = ["local", "frontier"]')
+    )
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    confirm, lines = asked(choose(after_kill, "this_mac_first", shown), "press")
+    assert "Your draft goes in use whole, with:" in lines
+    found = choose(after_kill, "this_mac_first", shown, confirm=confirm)
+    assert found == {"at_pos": 0}
+    assert in_use_routes(link)["default"] == ("local", "frontier")
+
+
+def test_a_repeat_after_a_kill_past_the_override_gets_the_answer(
+    tmp_path: Path,
+) -> None:
+    link = link_on(tmp_path, with_local())
+    shown = listed(link).rev
+    assert choose(link, "this_mac_first", shown) == {"at_pos": 0}
+    count = len(rows_of(link.stores))
+    after_kill = version_link(tmp_path, "acts-after-kill.db", link.stores)
+    assert choose(after_kill, "this_mac_first", shown) == {"at_pos": 0}
+    assert len(rows_of(link.stores)) == count
+
+
+async def _marked(context: LinkContext) -> object:
+    return await MARKS["models"](context)
+
+
+async def _written(way: Written) -> object:
+    return await way.write()

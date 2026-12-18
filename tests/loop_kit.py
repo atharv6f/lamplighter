@@ -19,6 +19,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.core import Deps, Observers, RunningSessions, secret_shape
+from lamplighter.core.keep_here import never_kept_here
 from lamplighter.core.mode_in_force import auto_mode
 from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.ports import (
@@ -64,6 +65,7 @@ class Loop:
     observers: Observers = Observers()
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
     default_mode: Callable[[], PermissionMode] = auto_mode
+    keep_here: Callable[[], bool] = never_kept_here
 
     @property
     def deps(self) -> Deps:
@@ -84,6 +86,7 @@ class Loop:
             looks_secret=secret_shape,
             out_of_use=self.out_of_use,
             default_mode=self.default_mode,
+            keep_here=self.keep_here,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:
