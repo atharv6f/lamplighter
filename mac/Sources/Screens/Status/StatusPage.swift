@@ -236,7 +236,7 @@ private struct StatusNoticeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            When(notice.when)
+            NoticeWhen(notice.when)
             MarkedTextView(notice.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
