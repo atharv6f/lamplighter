@@ -72,8 +72,13 @@ class Executor(Protocol):
       or written from inside.
     - A coding session's wall behind the macOS sandbox adds four things. A
       frozen file can be read and not written, made, renamed or removed. A
-      frozen folder can be read and nothing under it written. A kept
-      folder, and each folder that holds a frozen file, cannot be renamed
+      locked file, one the copy's head has, is kept the same way by the
+      disk's immutable flag, which the wall sets before each command and
+      leaves set, so whatever removes the copy must clear it first. No
+      command changes a flag in a kept folder, on a locked file, or on the
+      work folder or the scratch folder themselves. A frozen folder can be
+      read and nothing under it written. A kept
+      folder, and each folder that holds a frozen or locked file, cannot be renamed
       or removed, and new files may be made in it; such a folder that is
       missing cannot be made. A file of a frozen name can be made or
       written nowhere in the work folder, in any case, but inside a folder

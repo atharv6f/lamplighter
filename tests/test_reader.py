@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import CountingIds, SystemClock
+from lamplighter.adapters.file_config_store import FileConfigStore
+from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SocketTerminals
 from lamplighter.adapters.sqlite import SqliteFolderStore
@@ -32,8 +34,11 @@ from lamplighter.app.link import (
 from lamplighter.app.link.dispatcher import READER_TEXT
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.quiet_lanes import QuietLanes
+from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.undo_parts import UndoParts
-from lamplighter.app.main import main
+from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.main import main, rollout_ledger
+from lamplighter.app.owner import read_owner
 from lamplighter.app.reader import (
     SOCKET_FAILED,
     input_closed,
@@ -41,7 +46,7 @@ from lamplighter.app.reader import (
     service_holds,
 )
 from lamplighter.app.single_instance import lock_store
-from lamplighter.ports import owner_records
+from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import LinkHelloReturns, WatchCaughtUpParams
@@ -375,6 +380,11 @@ class _MadeUpParts:
     folder: Path
 
 
+def sources_rollout(tmp_path: Path) -> FileRolloutLedger:
+    """Give the rollout ledger of the store the reader reads."""
+    return rollout_ledger(str(tmp_path / "store"))
+
+
 def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_parts(
     tmp_path: Path,
     short_tmp: Path,
@@ -400,19 +410,35 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     monkeypatch.setattr(main_module, "WIRES", (made_up, needs_the_service))
     monkeypatch.setattr(reader_module, "LinkService", linked)
 
-    async def hello_only(socket: Path, store: Path) -> None:
+    marks: list[str] = []
+
+    async def hello_and_watch(socket: Path, store: Path) -> None:
         link = OwnerSocketClient(socket)
         try:
             assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+            watch = await link.watch(None)
+            assert not isinstance(watch, Refusal), watch
+            marks.append(watch.snapshot.revs["settings"])
+            await watch.stream.close()
         finally:
             await link.close()
 
-    assert _read_while(path, short_tmp / "reader.sock", hello_only, monkeypatch) == 0
+    socket = short_tmp / "reader.sock"
+    assert _read_while(path, socket, hello_and_watch, monkeypatch) == 0
+    # The settings' mark shows the draft and the version in use, as the
+    # service's does.
+    versions = asyncio.run(versions_shown(Path(path), sources_rollout(tmp_path)))
+    owner = read_owner(tmp_path / "store")
+    assert not isinstance(versions, Failure), versions
+    assert not isinstance(owner, Failure), owner
+    assert marks == [settings_mark(owner, versions)]
     [sources] = heard
     assert sources.service is None
     assert sources.settings_file == Path(path)
     assert sources.folder == tmp_path / "store"
     assert sources.config == load_config(Path(path))
+    assert isinstance(sources.configs, FileConfigStore)
+    assert isinstance(sources.rollout, FileRolloutLedger)
     [context] = contexts
     assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")
 
