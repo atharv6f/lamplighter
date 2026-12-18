@@ -48,6 +48,9 @@ public enum SignedConfirmationWords {
         "Paste this into Terminal. Before you press Return, check that the file name at its end begins with this key's name above, without the space. Terminal asks for your Mac's password, and your account must be an administrator. Then press Next."
     /// The control that copies a command for Terminal.
     public static let copy: AppWords = "Copy"
+    /// The same control for a moment once the command is on the clipboard,
+    /// so a press is seen to have done something.
+    public static let copied: AppWords = "Copied"
     /// The control of the third step.
     public static let next: AppWords = "Next"
     /// The first step's button.

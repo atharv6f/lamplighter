@@ -115,10 +115,11 @@ struct SelectableText: NSViewRepresentable {
 extension NSPasteboard: CopyBoard {}
 
 /// Writes a copy to the clipboard for this Mac only, so it does not travel to
-/// the owner's other devices.
-@MainActor func copyForThisMacOnly(_ text: String, to board: any CopyBoard) {
+/// the owner's other devices. Says whether the clipboard took it.
+@discardableResult
+@MainActor func copyForThisMacOnly(_ text: String, to board: any CopyBoard) -> Bool {
     board.prepareForNewContents(with: .currentHostOnly)
-    board.setString(text, forType: .string)
+    return board.setString(text, forType: .string)
 }
 
 /// AppKit's text view, read-only, with selecting led only to "Copy".
