@@ -55,7 +55,10 @@ struct FormattedReply: View {
                     shown: ShownText(lines: lines.map { $0.map { Span($0) } }, role: roles.code))
             }
         case .listItem(let level, let marker, let line):
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // Top, not first baseline: the selectable text gives SwiftUI no
+            // baseline, so a baseline row set the marker above its words.
+            // Both have no inset, so their first lines start level.
+            HStack(alignment: .top, spacing: 8) {
                 Text(verbatim: Self.words(of: marker)).role(roles.body)
                 words([line], roles.body)
             }
