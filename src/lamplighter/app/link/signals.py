@@ -137,6 +137,15 @@ class SignalHub:
         self._waiting_changed = True
         self._flag.wake()
 
+    def inbox_changed(self) -> None:
+        """Note that a message started or stopped waiting in the inbox.
+
+        The waiting set changes, and so may the attention list, which has
+        an entry for each message safe mode keeps.
+        """
+        self.waiting_changed()
+        self.collections_changed(("attention",))
+
     def collections_changed(self, names: Collection[records.CollectionName]) -> None:
         """Note that the marks of the collections `names` may have moved."""
         self._collections.update(names)

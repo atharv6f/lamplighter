@@ -32,6 +32,7 @@ from lamplighter.ports import (
     Outbound,
     Outbox,
     OutboxRow,
+    SentRow,
     SessionInfo,
     SessionState,
     Stamp,
@@ -202,14 +203,14 @@ EXPECTED: list[tuple[object, ...]] = [
      RUN, 1, eid(5), 0, FIRST_AT),
     (7, "tool_intent",
      {"call_id": "call_1", "name": "current_time", "action_class": "read",
-      "outward": False, "seen_by_others": False, "decision": "allow",
+      "target": ".", "outward": False, "seen_by_others": False, "decision": "allow",
       "rule_id": "allow_read"},
      RUN, 1, eid(6), None, FIRST_AT),
     (8, "tool_result", {"call_id": "call_1", "text": FIRST_AT, "is_error": False},
      RUN, 1, eid(7), 0, FIRST_AT),
     (9, "tool_intent",
      {"call_id": "call_2", "name": "wait", "action_class": "read",
-      "outward": False, "seen_by_others": False, "decision": "allow",
+      "target": ".", "outward": False, "seen_by_others": False, "decision": "allow",
       "rule_id": "allow_read"},
      RUN, 1, eid(6), None, FIRST_AT),
     (10, "tool_result",
@@ -629,6 +630,9 @@ class FailingOutbox:
 
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         return await self.inner.row(out_id)
+
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        return await self.inner.sent_between(start, end)
 
 
 def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:

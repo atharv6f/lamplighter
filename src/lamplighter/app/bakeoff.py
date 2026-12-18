@@ -89,12 +89,17 @@ class BakeoffParts:
 
     def rule(self) -> BakeoffRule | Failure:
         """Read the bake-off's rule from the checkout."""
-        path = self.bench.root / RULE_FILE
-        try:
-            plain = tomllib.loads(path.read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError) as error:
-            return _refused(f"{path} could not be read: {error}.")
-        return read_bakeoff_rule(plain)
+        return rule_in(self.bench.root)
+
+
+def rule_in(checkout: Path) -> BakeoffRule | Failure:
+    """Read the bake-off's rule from the checkout at `checkout`."""
+    path = checkout / RULE_FILE
+    try:
+        plain = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        return _refused(f"{path} could not be read: {error}.")
+    return read_bakeoff_rule(plain)
 
 
 async def capture(
@@ -111,11 +116,14 @@ async def capture(
     config = _loaded(settings)
     if isinstance(config, str):
         return parts.refuse(config)
-    built = await _capture_set(parts, config, count_with)
+    counters = _counters(count_with)
+    if isinstance(counters, Failure):
+        return parts.refuse(counters.message)
+    built = await capture_set(parts, config, counters)
     if isinstance(built, Failure):
         return parts.refuse(built.message)
     text, summary = built
-    written = _written(folder, set_hash(text), text, summary)
+    written = write_capture(folder, text, summary)
     if isinstance(written, Failure):
         return parts.refuse(written.message)
     for key, value in summary.items():
@@ -124,9 +132,15 @@ async def capture(
     return 0
 
 
-async def _capture_set(
-    parts: BakeoffParts, config: Config, count_with: Sequence[Path]
+async def capture_set(
+    parts: BakeoffParts, config: Config, counters: Sequence[Config]
 ) -> tuple[str, JsonObject] | Failure:
+    """Build the capture set's text and its summary, from the store and the bench.
+
+    `config` names the store the chats are read from. Each of `counters`
+    holds one model on this Mac whose server is up, and a request is kept
+    only when it fits the rule's window by every one of their counts.
+    """
     rule = parts.rule()
     if isinstance(rule, Failure):
         return rule
@@ -138,7 +152,7 @@ async def _capture_set(
     if isinstance(held_out, Failure):
         return held_out
     passed = first_pass((*chat.runs, *trials.runs), held_out)
-    counts = await _counted(parts, passed.runs, count_with)
+    counts = await _counted(parts, passed.runs, counters)
     if isinstance(counts, Failure):
         return counts
     found = chosen(passed.runs, counts, rule.capture_window, rule.capture_max_tokens)
@@ -167,23 +181,32 @@ async def write_rule(parts: BakeoffParts, replaces: str, why: str) -> int:
     summary = latest_capture(parts.captures())
     if isinstance(summary, Failure):
         return parts.refuse(summary.message)
+    body = rule_body(rule, summary, replaces, why)
+    answer = await append_step(
+        parts, parts.bench.ids.new_id(), body, parts.bench.revision()
+    )
+    if answer is not None:
+        return parts.refuse(answer.message)
+    parts.say(
+        f"The rule row is in: {body.rule_hash}, on the capture set"
+        f" {body.capture_set_hash}."
+    )
+    return 0
+
+
+def rule_body(
+    rule: BakeoffRule, summary: JsonObject, replaces: str, why: str
+) -> BakeoffBody:
+    """Give the rule row's body, on the capture set the summary describes."""
     digest = summary["capture_set_hash"]
-    body = empty_body("rule", bakeoff_rule_hash(rule))
-    body = dataclasses.replace(
-        body,
+    return dataclasses.replace(
+        empty_body("rule", bakeoff_rule_hash(rule)),
         rule=to_plain(rule),
         replaces=replaces,
         why=why,
         capture_set_hash=digest if isinstance(digest, str) else "",
         capture_counts=summary,
     )
-    answer = await append_step(
-        parts, parts.bench.ids.new_id(), body, parts.bench.revision()
-    )
-    if answer is not None:
-        return parts.refuse(answer.message)
-    parts.say(f"The rule row is in: {body.rule_hash}, on the capture set {digest}.")
-    return 0
 
 
 async def choose(parts: BakeoffParts) -> int:
@@ -378,16 +401,30 @@ def _held_out_texts(parts: BakeoffParts) -> list[str] | Failure:
     return texts
 
 
-async def _counted(
-    parts: BakeoffParts, runs: Sequence[CapturedRun], count_with: Sequence[Path]
-) -> dict[str, list[int]] | Failure:
-    if not count_with:
+def _counters(paths: Sequence[Path]) -> list[Config] | Failure:
+    if not paths:
         return _refused("Name at least one settings file to count with.")
+    counters: list[Config] = []
+    for path in paths:
+        config = _loaded(path)
+        if isinstance(config, str):
+            return _refused(config)
+        if len(config.models) != 1 or config.models[0].local is None:
+            return _refused(f"{path} must hold exactly one model entry on this Mac.")
+        if config.models[0].local.count != "llama_cpp":
+            return _refused(f"{path}: its entry must count with llama_cpp.")
+        counters.append(config)
+    return counters
+
+
+async def _counted(
+    parts: BakeoffParts, runs: Sequence[CapturedRun], counters: Sequence[Config]
+) -> dict[str, list[int]] | Failure:
     counts: dict[str, list[int]] = {
         request_hash(c.request): [] for run in runs for c in run.requests
     }
-    for path in count_with:
-        added = await _count_with(parts, runs, path, counts)
+    for config in counters:
+        added = await _count_with(parts, runs, config, counts)
         if added is not None:
             return added
     return counts
@@ -396,22 +433,15 @@ async def _counted(
 async def _count_with(
     parts: BakeoffParts,
     runs: Sequence[CapturedRun],
-    path: Path,
+    config: Config,
     counts: dict[str, list[int]],
 ) -> Failure | None:
-    config = _loaded(path)
-    if isinstance(config, str):
-        return _refused(config)
-    if len(config.models) != 1 or config.models[0].local is None:
-        return _refused(f"{path} must hold exactly one model entry on this Mac.")
-    if config.models[0].local.count != "llama_cpp":
-        return _refused(f"{path}: its entry must count with llama_cpp.")
     models = parts.models(config)
     try:
         name = config.models[0].name
         down = await models.health[name].health()
         if down is not None:
-            return _refused(f"The server of {path} is not up: {down.message}")
+            return _refused(f"The server of {name} is not up: {down.message}")
         return await _count_each(models.clients[name], runs, counts)
     finally:
         await models.close()
@@ -429,10 +459,13 @@ async def _count_each(
     return None
 
 
-def _written(
-    folder: Path, digest: str, text: str, summary: JsonObject
-) -> Path | Failure:
-    path = capture_path(folder, digest)
+def write_capture(folder: Path, text: str, summary: JsonObject) -> Path | Failure:
+    """Write the capture set and its summary, each readable only by you.
+
+    Each file is written beside its place and then moved there, so a kill
+    leaves the old file or the new one whole.
+    """
+    path = capture_path(folder, set_hash(text))
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         for target, content in (

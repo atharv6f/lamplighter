@@ -25,10 +25,13 @@ from lamplighter.bench import (
     UsableReplies,
     bakeoff_choice,
     bakeoff_rule_hash,
+    comparison_verdict,
+    hard_passed,
     read_bakeoff_rule,
     stays_up,
 )
 from lamplighter.ports import (
+    BakeoffBody,
     BakeoffRow,
     Failure,
     JsonObject,
@@ -422,3 +425,54 @@ def test_only_the_rows_on_the_latest_rule_row_s_capture_set_count() -> None:
     assert choice.to_soak == Candidate(
         "new", "made-up-27b", choice.order[0].weights_sha256
     )
+
+
+# A model tried against the model in use.
+
+
+def _body(row: LedgerRow) -> BakeoffBody:
+    assert isinstance(row, BakeoffRow)
+    return row.body
+
+
+def _verdict(tried: LedgerRow, in_use: LedgerRow) -> str:
+    return comparison_verdict(RULE, _body(tried), _body(in_use))
+
+
+def test_a_tried_model_put_out_is_worse_whatever_the_model_in_use() -> None:
+    out = _measured("tried", hard=ALL_PASS[1:])
+    assert _verdict(out, _measured("in-use")) == "worse"
+    over = _measured("tried", measures=_measures(footprint=45 * GB))
+    assert _verdict(over, _measured("in-use", hard=())) == "worse"
+
+
+def test_a_model_in_use_put_out_makes_a_tried_model_still_in_better() -> None:
+    in_use = _measured("in-use", measures=_measures(pressure=4))
+    assert _verdict(_measured("tried", measures=_measures(usable=100)), in_use) == (
+        "better"
+    )
+
+
+def test_shares_within_the_tie_points_are_no_clear_difference() -> None:
+    # 3 points of 100 is 6 replies of 200, either way, whatever the speed.
+    in_use = _measured("in-use", measures=_measures(usable=190))
+    for usable in (184, 190, 196):
+        tried = _measured("tried", measures=_measures(usable=usable, speed=90_000))
+        assert _verdict(tried, in_use) == "no_clear_difference"
+
+
+def test_a_lead_past_the_tie_points_decides() -> None:
+    in_use = _measured("in-use", measures=_measures(usable=190))
+    assert _verdict(_measured("tried", measures=_measures(usable=197)), in_use) == (
+        "better"
+    )
+    assert _verdict(_measured("tried", measures=_measures(usable=183)), in_use) == (
+        "worse"
+    )
+
+
+def test_hard_requirements_passed_are_counted_once_each() -> None:
+    twice = (*ALL_PASS, ALL_PASS[0], Verdict("made_up", True, "Not a requirement."))
+    assert hard_passed(_body(_measured("one", hard=twice))) == 4
+    failed = (Verdict("pinned", False, "Made up."), *ALL_PASS[:2])
+    assert hard_passed(_body(_measured("one", hard=failed))) == 2

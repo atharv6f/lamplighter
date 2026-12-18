@@ -4,7 +4,7 @@
 /// The set-up area's view lines.
 enum SetUpViews {
     /// Its view lines.
-    @MainActor static let lines: [ViewLine] = []
+    @MainActor static let lines: [ViewLine] = [SetUpPages.line]
     /// The views of its part lines.
     @MainActor static let parts: [PartViewLine] = []
 }

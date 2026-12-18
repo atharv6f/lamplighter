@@ -32,8 +32,8 @@ def routed_copy(record: JsonObject, model: str) -> JsonObject:
     """Give the record with every run sent to `model` alone.
 
     Its routes become one `always` route, with the id of the record's own,
-    that names only `model`. Only that model's table is kept, since a
-    record may hold no model that no route names, and the cap on a call's
+    that names only `model`. Only that model's table is kept, so the
+    copy holds nothing the run cannot ask, and the cap on a call's
     output is lowered to that model's most where it is higher. Everything
     else, the skills and instructions among it, stays as it is.
     """

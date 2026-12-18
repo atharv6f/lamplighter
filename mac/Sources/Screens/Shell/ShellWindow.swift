@@ -1,7 +1,7 @@
 // The window's shell: the side menu at the left, and at the right the bands
-// over the page the router draws, all from one frame of facts. A set-up page
-// is drawn over the whole window, with no side menu or bands. Every address
-// a view inside it asks to open is thrown away.
+// over the page the router draws, all from one frame of facts. A set-up page,
+// and the menu bar's panel, is drawn over the whole window, with no side menu
+// or bands. Every address a view inside it asks to open is thrown away.
 
 import Core
 import Design
@@ -89,17 +89,27 @@ public struct ShellWindow: View {
             partViews: ShellLines.partViews)
     }
 
-    /// The side menu, then the bands over the routed page; or a set-up page
+    /// The side menu, then the bands over the routed page; or a page drawn
     /// alone.
     public var body: some View {
         Group {
-            if frame.navigation.current.isSetUpPage {
+            if drawsPageAlone {
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 shell
             }
         }
         .deadLinks()
+    }
+
+    /// Whether the page fills the window with no side menu or bands: a
+    /// set-up page, or the menu bar's panel, which has no side menu where
+    /// the owner sees it. A window shows the panel's route only from a
+    /// fixture, for a picture or the trial copy, so it is drawn there as the
+    /// panel draws it.
+    private var drawsPageAlone: Bool {
+        let route = frame.navigation.current
+        return route.isSetUpPage || route == .menuBar
     }
 
     /// The side menu, then the bands over the routed page.

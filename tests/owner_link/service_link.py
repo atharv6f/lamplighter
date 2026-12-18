@@ -27,10 +27,12 @@ from lamplighter.app.link import (
 from lamplighter.app.service_status import StatusParts, link_status
 from lamplighter.core import (
     DailyCaps,
+    Held,
     JobSessions,
     OpenQuestions,
     ReadySessions,
     Sender,
+    day_caps,
 )
 from lamplighter.core.jobs_reading import NO_JOBS, JobsReading
 from lamplighter.core.link import LEVELS, Challenges
@@ -45,6 +47,7 @@ from tests.link.settings_kit import settings_parts
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.owner_link.fake import CODE_REVISION
+from tests.owner_link.own_parts import own_parts_on
 
 UP_SINCE = datetime(2026, 11, 26, 7, 0, tzinfo=UTC)
 
@@ -117,7 +120,9 @@ def service_link(world: ServiceWorld) -> LinkService:
         places=channels,
         clock=loop.clock,
         zone=lambda: ZoneInfo("UTC"),
-        caps=DailyCaps(loop.log, loop.clock, 3.0, 100, lambda: ZoneInfo("UTC")),
+        caps=DailyCaps(
+            loop.log, loop.clock, Held(day_caps(3.0, 100)), lambda: ZoneInfo("UTC")
+        ),
         readies=(ReadySessions(), ReadySessions()),
         questions=OpenQuestions(),
         sender=Sender(
@@ -131,9 +136,12 @@ def service_link(world: ServiceWorld) -> LinkService:
         unused_copies=0,
     )
 
+    settings = settings_parts()
+
     async def status() -> Status | Failure:
         now = dataclasses.replace(parts, jobs=world.jobs)
-        return await link_status(now, world.safe, reading=False)
+        keep_here = settings.held.get().keep_here
+        return await link_status(now, world.safe, reading=False, keep_here=keep_here)
 
     facts = HelloFacts(
         role="service",
@@ -152,8 +160,9 @@ def service_link(world: ServiceWorld) -> LinkService:
         outbox=loop.outbox,
         places=channels,
         clock=loop.clock,
-        settings=settings_parts(),
+        settings=settings,
         operations=no_long_work(hub),
+        own=own_parts_on(loop),
     )
     runner = runner_without_acts(context)
     return LinkService(context, facts, built_capabilities(), runner)
