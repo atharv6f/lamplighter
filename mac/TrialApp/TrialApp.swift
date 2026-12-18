@@ -1,12 +1,12 @@
 // The app "Lamplighter Trial": the one that holds made-up data. It plays a
 // fixture on the scripted link when started with `--fixture` and a file, or
 // every fixture of a folder in turn when started with `--fixtures` and a
-// folder, stepped through from its Fixture menu. Otherwise it links to the
-// trial copy on its socket, walking the routes of a walk when started with
-// `--walk` and a file. With `--frame-times` and a file it also writes the
-// intervals between its window's frames there. Its Window Size menu sets the
-// window to the sizes the UI test looks at. It never links to the owner's
-// own service.
+// folder, stepped through and drawn afresh from its Fixture menu. Otherwise
+// it links to the trial copy on its socket, walking the routes of a walk when
+// started with `--walk` and a file. With `--frame-times` and a file it also
+// writes the intervals between its window's frames there. Its Window Size
+// menu sets the window to the sizes the UI test looks at. It never links to
+// the owner's own service.
 
 import AppKit
 import Core
@@ -71,6 +71,10 @@ struct TrialApp: App {
                 .keyboardShortcut("]", modifiers: .command)
             Button("Previous Fixture") { step { $0.previous() } }
                 .keyboardShortcut("[", modifiers: .command)
+            // The same fixture drawn afresh: what a press or a typed word
+            // changed is gone, as at the fixture's first drawing.
+            Button("Reload Fixture") { step { _ in } }
+                .keyboardShortcut("r", modifiers: .command)
             Divider()
             Menu("All Fixtures") {
                 ForEach(stepper.files.indices, id: \.self) { place in

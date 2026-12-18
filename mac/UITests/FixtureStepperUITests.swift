@@ -31,6 +31,10 @@ final class FixtureStepperUITests: XCTestCase {
         // From the first, Previous goes round to the last, in name order.
         app.typeKey("[", modifierFlags: .command)
         XCTAssertTrue(titled(window, "Lamplighter Trial: state_not_known"))
+
+        // Reload draws the same fixture afresh.
+        app.typeKey("r", modifierFlags: .command)
+        XCTAssertTrue(titled(window, "Lamplighter Trial: state_not_known"))
     }
 
     @MainActor func testTheWindowSizeMenuSetsTheSizesOfTheUITest() {
