@@ -10,18 +10,31 @@ import signal
 import threading
 import time
 from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from lamplighter.adapters import CountingIds, SystemClock
+from lamplighter.adapters.file_config_store import FileConfigStore
+from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SocketTerminals
+from lamplighter.app import main as main_module
+from lamplighter.app import reader as reader_module
 from lamplighter.app.config import load_config
-from lamplighter.app.link import listed_capabilities
+from lamplighter.app.link import (
+    LinkContext,
+    LinkService,
+    WireSources,
+    listed_capabilities,
+)
 from lamplighter.app.link.dispatcher import READER_TEXT
-from lamplighter.app.main import main
+from lamplighter.app.link.settings import settings_mark
+from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.main import main, rollout_ledger
+from lamplighter.app.owner import read_owner
 from lamplighter.app.reader import (
     SOCKET_FAILED,
     input_closed,
@@ -29,7 +42,7 @@ from lamplighter.app.reader import (
     service_holds,
 )
 from lamplighter.app.single_instance import lock_store
-from lamplighter.ports import owner_records
+from lamplighter.ports import Failure, owner_records
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import LinkHelloReturns, WatchCaughtUpParams
@@ -354,3 +367,73 @@ def test_the_input_is_closed_once_its_other_end_is_closed() -> None:
         assert asyncio.run(scene()) is False
     finally:
         os.close(read_end)
+
+
+@dataclass(frozen=True)
+class _MadeUpParts:
+    """A capability's own parts, made up for the test."""
+
+    folder: Path
+
+
+def sources_rollout(tmp_path: Path) -> FileRolloutLedger:
+    """Give the rollout ledger of the store the reader reads."""
+    return rollout_ledger(str(tmp_path / "store"))
+
+
+def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_parts(
+    tmp_path: Path,
+    short_tmp: Path,
+    left_store: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = _settings_with(tmp_path, left_store)
+    heard: list[WireSources] = []
+    contexts: list[LinkContext] = []
+
+    def made_up(sources: WireSources) -> _MadeUpParts:
+        heard.append(sources)
+        return _MadeUpParts(sources.folder)
+
+    def needs_the_service(sources: WireSources) -> None:
+        # A capability that cannot serve without the running service.
+        assert sources.service is None
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    monkeypatch.setattr(main_module, "WIRES", (made_up, needs_the_service))
+    monkeypatch.setattr(reader_module, "LinkService", linked)
+
+    marks: list[str] = []
+
+    async def hello_and_watch(socket: Path, store: Path) -> None:
+        link = OwnerSocketClient(socket)
+        try:
+            assert isinstance(await link.hello(HELLO), LinkHelloReturns)
+            watch = await link.watch(None)
+            assert not isinstance(watch, Refusal), watch
+            marks.append(watch.snapshot.revs["settings"])
+            await watch.stream.close()
+        finally:
+            await link.close()
+
+    socket = short_tmp / "reader.sock"
+    assert _read_while(path, socket, hello_and_watch, monkeypatch) == 0
+    # The settings' mark shows the draft and the version in use, as the
+    # service's does.
+    versions = asyncio.run(versions_shown(Path(path), sources_rollout(tmp_path)))
+    owner = read_owner(tmp_path / "store")
+    assert not isinstance(versions, Failure), versions
+    assert not isinstance(owner, Failure), owner
+    assert marks == [settings_mark(owner, versions)]
+    [sources] = heard
+    assert sources.service is None
+    assert sources.settings_file == Path(path)
+    assert sources.folder == tmp_path / "store"
+    assert sources.config == load_config(Path(path))
+    assert isinstance(sources.configs, FileConfigStore)
+    assert isinstance(sources.rollout, FileRolloutLedger)
+    [context] = contexts
+    assert context.own.get(_MadeUpParts) == _MadeUpParts(tmp_path / "store")
