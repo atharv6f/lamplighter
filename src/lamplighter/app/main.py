@@ -1331,7 +1331,7 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    parts = link_wired(parts, config, settings, secrets, clock)
+    parts = link_wired(parts, config, settings, secrets, redaction, clock)
     return serve(config, with_screen_jobs(parts, place, settings, clock))
 
 
@@ -1340,6 +1340,7 @@ def link_wired(
     config: Config,
     settings: Path,
     secrets: SecretStore,
+    redaction: Redaction,
     clock: Clock,
 ) -> ServiceParts:
     """Give the service's parts with what the owner link's capabilities work on.
@@ -1353,7 +1354,7 @@ def link_wired(
     held_key = parts.held.key
     probe = probe_parts(
         lambda each: models_with_held_key(each, held_key, clock),
-        parts.redaction,
+        redaction,
         clock,
     )
     return dataclasses.replace(parts, wiring=wiring, memory_probe=probe)
