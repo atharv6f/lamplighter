@@ -12,7 +12,7 @@ extension QuestionsViews {
     /// A review's start line.
     @MainActor static let chatReviewStart = PartViewLine(
         line: QuestionsRoutes.chatReviewStart
-    ) { context in AnyView(QuestionsReviewStart(context: context)) }
+    ) { context in AnyView(QuestionsChatReviewStart(context: context)) }
 
     /// The note for the copy a chat works in.
     @MainActor static let chatCopyNote = PartViewLine(line: QuestionsRoutes.chatCopyNote) {
@@ -22,7 +22,7 @@ extension QuestionsViews {
 
 /// The review's first message, as a quiet line with the idle dot, in the
 /// service's own words.
-struct QuestionsReviewStart: View {
+struct QuestionsChatReviewStart: View {
     let context: ScreenContext
     @Environment(\.chatItem) private var item
     @Environment(\.ground) private var ground
