@@ -116,14 +116,18 @@ private let tenMinutes = 600.0
 extension Step {
     /// The step's row of the table.
     var row: StepRow {
+        // `--json` asks a command that writes words for a person for the one
+        // line of JSON the app reads instead. The others write JSON always.
         switch self {
         case .serviceState: StepRow(words("service", "status", "--json"), .short(seconds: 5))
-        case .serviceInstall: StepRow(words("service", "install"), .short(seconds: 30))
-        case .serviceUninstall: StepRow(words("service", "uninstall"), .short(seconds: 30))
-        case .serviceStart: StepRow(words("service", "start"), .short(seconds: 30))
-        case .serviceStop: StepRow(words("service", "stop"), .short(seconds: 30))
-        case .serviceRestart: StepRow(words("service", "restart"), .short(seconds: 30))
-        case .serviceUpdate: StepRow(words("service", "update"), .long(seconds: tenMinutes))
+        case .serviceInstall: StepRow(words("service", "install", "--json"), .short(seconds: 30))
+        case .serviceUninstall:
+            StepRow(words("service", "uninstall", "--json"), .short(seconds: 30))
+        case .serviceStart: StepRow(words("service", "start", "--json"), .short(seconds: 30))
+        case .serviceStop: StepRow(words("service", "stop", "--json"), .short(seconds: 30))
+        case .serviceRestart: StepRow(words("service", "restart", "--json"), .short(seconds: 30))
+        case .serviceUpdate:
+            StepRow(words("service", "update", "--json"), .long(seconds: tenMinutes))
         case .setupSettings:
             StepRow(
                 words("setup", "write", "--route") + [.argument(.choice(setupRoutes))]
@@ -135,9 +139,13 @@ extension Step {
         case .secretRemove:
             StepRow(words("secrets", "remove") + [.argument(.name)], .short(seconds: 10))
         case .connectorSignIn:
-            StepRow(words("connectors", "sign-in") + [.argument(.name)], .long(seconds: tenMinutes))
+            StepRow(
+                words("connectors", "sign-in") + [.argument(.name)] + words("--json"),
+                .long(seconds: tenMinutes))
         case .siteSignIn:
-            StepRow(words("browser", "sign-in") + [.argument(.host)], .long(seconds: tenMinutes))
+            StepRow(
+                words("browser", "sign-in") + [.argument(.host)] + words("--json"),
+                .long(seconds: tenMinutes))
         case .modelStart:
             StepRow(
                 words("kickstart") + [.argument(.launchdTarget)], .short(seconds: 30),
@@ -149,11 +157,13 @@ extension Step {
             StepRow(words("reader", "--socket") + [.argument(.appPath)], .long(seconds: nil))
         case .trialStart:
             StepRow(
-                words("--config") + [trialSettings] + words("service", "start"), .short(seconds: 30)
+                words("--config") + [trialSettings] + words("service", "start", "--json"),
+                .short(seconds: 30)
             )
         case .trialStop:
             StepRow(
-                words("--config") + [trialSettings] + words("service", "stop"), .short(seconds: 30))
+                words("--config") + [trialSettings] + words("service", "stop", "--json"),
+                .short(seconds: 30))
         }
     }
 
