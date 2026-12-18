@@ -113,9 +113,14 @@ public enum SkillsWords {
     /// Under a new skill's name.
     public static let nameRule: AppWords = "Small letters, digits and hyphens."
     /// The new name's field while it is empty.
-    public static let namePrompt: AppWords = "for example trip-plans"
+    public static let namePrompt: AppWords = "For example: trip-plans"
     /// The words in the empty description field.
-    public static let descriptionPrompt: AppWords = "for example How to lay out a trip plan."
+    public static let descriptionPrompt: AppWords = "For example: How to lay out a trip plan."
+    /// The words in the empty instructions box.
+    public static let instructionsPrompt: AppWords =
+        "The steps Lamplighter follows when the skill fits, in your own words."
+    /// Why "Save" is off when only the instructions are missing.
+    public static let needsInstructions: AppWords = "A skill needs its instructions."
     /// Under the description.
     public static let descriptionRule: AppWords =
         "One line. Lamplighter reads it at every run to decide whether the skill fits."
