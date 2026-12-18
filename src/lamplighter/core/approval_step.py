@@ -57,7 +57,6 @@ from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
 from lamplighter.core.sub_run_kinds import (
     KINDS,
-    READ_PAGES,
     kind_of_tool,
     sub_run_target,
 )
@@ -476,7 +475,7 @@ async def ask(
         asked = {**asked, "question_hash": server_asked.hash}
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     refused = steered or server_asked is not None
-    answered = _answered_at_once(approval_id, action, decision, refused, spec)
+    answered = _answered_at_once(approval_id, decision, refused, spec)
     if answered is not None:
         batch.append(
             in_run(
@@ -506,18 +505,6 @@ async def _saved_shown(
     return saved_change_text(saved, target, diff, runner_files, room)
 
 
-def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
-    # A session that listed its files is tainted, so a no here would fail
-    # every reading task. The trial's child tools are wired to reach only
-    # the fixture pages, so its brief goes nowhere off this Mac. A steered
-    # start is always asked as tainted_outward, the one rule that asks
-    # first for a call others see in a tainted session. Inside the reader,
-    # once it is tainted, a press others see is still asked, and the bench
-    # still says no to it.
-    kind = kind_of_tool(action.tool, spec.sub_runs)
-    return kind is not None and kind.name == READ_PAGES
-
-
 def answered_payload(approval_id: str, answer: str, by: str) -> JsonObject:
     """Give the payload of an answer that came from no channel of yours.
 
@@ -536,7 +523,6 @@ def answered_payload(approval_id: str, answer: str, by: str) -> JsonObject:
 
 def _answered_at_once(
     approval_id: str,
-    action: Action,
     decision: Decision,
     code_refuses: bool,
     spec: RunSpec,
@@ -553,11 +539,10 @@ def _answered_at_once(
             # whatever rule asked, and one to a job or a skill would leave the
             # trial's choice standing. Such a call is asked by a standing
             # rule, or as steered. A server's question is put to a person
-            # only, since the server takes the yes as yours. The one
-            # exception is the start of a reader, below.
+            # only, since the server takes the yes as yours. A trial runs
+            # under Auto, so with a table that allows reads, a page read, a
+            # reader's start included, is not asked at all.
             refused = code_refuses or decision.rule_id in STANDING_RULES
-            if _starts_reader_on_fixtures(action, spec):
-                refused = False
             answer, by = ("no" if refused else "yes"), "bench"
     return answered_payload(approval_id, answer, by)
 

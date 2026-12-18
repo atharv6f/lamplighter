@@ -28,6 +28,16 @@ public struct SettingsRuleTried: Sendable, Hashable {
 }
 
 extension SettingsRuleTried {
+    /// A new rule's id in the form the service takes: a letter first, then
+    /// only a-z, 0-9 and _, at most 64 in all. A new id from this Mac is a
+    /// UUID, whose hyphens the service refuses, so every rule failed to add.
+    static func ruleId(from newId: String) -> String {
+        let kept = newId.lowercased().map { character in
+            character.isASCII && (character.isLetter || character.isNumber) ? character : "_"
+        }
+        return String(("rule_" + String(kept)).prefix(64))
+    }
+
     /// A rule the service offered, to try as it was offered. Nil for one
     /// that matches by none of the three, which the app cannot draw.
     public init?(offered rule: Rule) {

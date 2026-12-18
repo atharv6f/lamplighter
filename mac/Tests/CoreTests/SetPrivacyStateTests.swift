@@ -66,6 +66,9 @@ private func page(
     let today = privacyLeftParams(.today, kind: nil, now: now, zone: zone)
     #expect(today.from.date == Date(timeIntervalSince1970: 1_796_947_200 - 2 * 86_400))
     #expect(today.to.date == Date(timeIntervalSince1970: 1_796_947_200 - 86_400))
+    // As the service takes them: with milliseconds.
+    #expect(today.from.text == "2026-12-09T00:00:00.000Z")
+    #expect(today.to.text == "2026-12-10T00:00:00.000Z")
     #expect(today.kinds == nil)
     let week = privacyLeftParams(.lastSevenDays, kind: .push, now: now, zone: zone)
     #expect(week.from.date == Date(timeIntervalSince1970: 1_796_947_200 - 8 * 86_400))

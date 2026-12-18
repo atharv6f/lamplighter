@@ -127,7 +127,7 @@ public struct AskedRow: Sendable, Equatable {
 public enum AskedTitle: Sendable, Equatable {
     /// A step, in the app's words for its label, and what it touched.
     case step(StepLine)
-    /// A question's summary.
+    /// A question's title.
     case question(MarkedText)
 }
 
@@ -217,7 +217,7 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
         return [
             .asked(
                 AskedRow(
-                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.summary),
+                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.title),
                     how: .ended(endingWords(ending))))
         ]
     case .undo(let undo):
