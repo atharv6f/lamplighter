@@ -70,6 +70,35 @@ public func timeLeft(until end: Date, now: Date) -> AppWords {
     return "\((seconds + 59) / 60) min"
 }
 
+/// The start of a day the service wrote as "2026-12-09", in UTC. Nil for
+/// text that does not read as a date.
+public func dayStart(_ day: Day) -> Date? {
+    let parts = day.rawValue.split(separator: "-")
+    guard parts.count == 3, parts.allSatisfy({ $0.allSatisfy(\.isASCII) }),
+        let year = Int(parts[0]), let month = Int(parts[1]), let date = Int(parts[2]),
+        (1...12).contains(month), (1...31).contains(date)
+    else { return nil }
+    return utcCalendar.date(from: DateComponents(year: year, month: month, day: date))
+}
+
+/// A day the service wrote, as "9 Dec". A day that does not read as a date
+/// is drawn as the service wrote it.
+public func dayWords(_ day: Day) -> ShownValue {
+    guard let start = dayStart(day) else {
+        return .notKnown(RecordText(day.rawValue, look: .mono))
+    }
+    let parts = utcCalendar.dateComponents([.month, .day], from: start)
+    return .words("\(parts.day ?? 1) \(AppWords(monthNames[(parts.month ?? 1) - 1]))")
+}
+
+/// The calendar a day the service wrote is read in: a day is a date, not a
+/// moment, so it has no zone of its own.
+private let utcCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    return calendar
+}()
+
 private let monthNames: [StaticString] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ]

@@ -11,6 +11,8 @@ from lamplighter.adapters.in_memory import InMemoryInbox
 from lamplighter.adapters.sqlite import SqliteEventLog
 from lamplighter.app.link import LinkContext, SignalHub, Told
 from lamplighter.app.link.notices import notice_list
+from lamplighter.core import harness_texts
+from lamplighter.core.deleted_session import deleted_event
 from lamplighter.core.link import Outside, SessionFold, fold, new_fold
 from lamplighter.ports import (
     Event,
@@ -205,3 +207,17 @@ def test_a_session_s_own_notice_event_is_no_notice() -> None:
     event = _notice_event(session_id="sess-a")
     folded = fold(_started("sess-a"), event)
     assert (folded.placed, folded.changes) == (False, ())
+
+
+def test_a_session_s_delete_is_listed_with_the_notices(bench: Bench) -> None:
+    # The delete saves no `notice_saved`: its own event is the notice.
+    told(bench, "first")
+    held = run(bench.log.read(service_session_id(), 0))
+    assert not isinstance(held, Failure)
+    gone = deleted_event("s" * 64, 3, "/made/up/export", AT)
+    assert not isinstance(
+        run(bench.log.append(service_session_id(), [gone], len(held))), Failure
+    )
+    notices = listed(bench).notices
+    assert [notice.notice_kind for notice in notices] == ["session_deleted", "was_off"]
+    assert notices[0].text.text == harness_texts.session_deleted("/made/up/export")

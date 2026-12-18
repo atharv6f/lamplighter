@@ -214,7 +214,11 @@ def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None
     state = fold(state, log.run(private=True)).fold
     folded = fold(state, said)
     session = _session(folded)
-    assert replace(session, run=None, last_at=at(0)) == waiting.session
+    # A waiting session has no event, so no newest place, until it begins.
+    assert session.newest_pos == said.pos
+    assert waiting.session.newest_pos is None
+    begun = replace(session, run=None, last_at=at(0), newest_pos=None)
+    assert begun == waiting.session
     message = _item(folded, MessageItem)
     assert replace(message, run=None, at=at(0)) == waiting.message
 

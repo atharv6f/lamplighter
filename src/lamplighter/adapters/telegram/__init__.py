@@ -3,6 +3,7 @@
 from lamplighter.adapters.telegram.api import BotInfo, has_token_form
 from lamplighter.adapters.telegram.channel import TelegramChannel
 from lamplighter.adapters.telegram.pairing import Account, NoCode, PairingBot
+from lamplighter.adapters.telegram.updates import conversation_of
 
 __all__ = [
     "Account",
@@ -10,5 +11,6 @@ __all__ = [
     "NoCode",
     "PairingBot",
     "TelegramChannel",
+    "conversation_of",
     "has_token_form",
 ]

@@ -16,7 +16,7 @@ import Testing
         #expect(entry.page.reachedFrom == nil)
     }
     #expect(SettingsPage.modelTest.entry == .models)
-    #expect(SettingsPage.ruleTry.entry == .permissions)
+    #expect(SettingsPage.ruleTry(nil).entry == .permissions)
     #expect(SettingsPage.limits.entry == .privacy)
     #expect(SettingsPage.signedConfirmation.entry == .privacy)
     #expect(SettingsPage.secretAdd(name: "anthropic").entry == .privacy)
@@ -28,7 +28,7 @@ import Testing
     }
     #expect(
         back.map(\.0) == [
-            .modelTest, .ruleTry, .limits, .privacyLeft, .protections, .signedConfirmation,
+            .modelTest, .ruleTry(nil), .limits, .privacyLeft, .protections, .signedConfirmation,
             .secrets, .secretAdd(name: nil),
         ])
     for (page, from, words) in back {
@@ -65,14 +65,32 @@ import Testing
     #expect(Route.settings(.secretAdd(name: "anthropic")).name == .settingsSecretAdd)
 }
 
-@Test func eachSettingsPageOpensOnAServiceThatListsTheSettings() {
+/// The capability each page's reads come from, as the contract's table of
+/// calls names it.
+private func capability(_ page: SettingsPage) -> String {
+    switch page {
+    case .general, .developer, .signedConfirmation: "settings"
+    case .models, .modelTest: "models"
+    case .permissions, .ruleTry: "rules"
+    case .usage: "usage"
+    case .limits, .protections: "protections"
+    case .privacy, .privacyLeft: "privacy"
+    case .secrets, .secretAdd: "secrets"
+    case .phone: "phone"
+    }
+}
+
+@Test func eachSettingsPageOpensOnAServiceThatListsItsOwnCapability() {
     let everyRoute = Set(RouteName.allCases)
     for page in SettingsPage.allCases where page != .signedConfirmation {
+        let own = capability(page)
         #expect(
-            gate(page.routeName, lines: areaLines, offered: ["settings"], built: everyRoute)
+            gate(page.routeName, lines: areaLines, offered: [own], built: everyRoute)
                 == .opens(parts: []), "\(page)")
         #expect(
-            gate(page.routeName, lines: areaLines, offered: ["link"], built: everyRoute)
+            gate(
+                page.routeName, lines: areaLines,
+                offered: Set(["link", "settings"].filter { $0 != own }), built: everyRoute)
                 == .needsNewer, "\(page)")
     }
 }
