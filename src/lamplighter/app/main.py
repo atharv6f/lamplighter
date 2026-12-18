@@ -10,6 +10,7 @@ import importlib.metadata
 import io
 import logging
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -46,6 +47,8 @@ from lamplighter.adapters import (
     KeychainSecrets,
     NotifyingInbox,
     NotifyingLog,
+    ScriptedModel,
+    ScriptedReply,
     StoreKeyFolder,
     SystemClock,
     SystemIds,
@@ -234,6 +237,7 @@ from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.json_line import failed, step_line, worked
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.launch_agents import LaunchAgents
 from lamplighter.app.launchd import (
     AGENT_NAMES,
     Ran,
@@ -251,7 +255,9 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
+from lamplighter.app.link.wire_developer import TraceParts
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
+from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.link_status import ask_status
@@ -273,6 +279,7 @@ from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
+from lamplighter.app.protection_drill import DrillPlayer, Turn
 from lamplighter.app.reader import (
     STORE_IN_USE,
     STORE_IN_USE_TEXT,
@@ -397,6 +404,7 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     ModelClient,
+    ModelProfile,
     OperationStore,
     Screen,
     Secret,
@@ -406,6 +414,7 @@ from lamplighter.ports import (
     StdioServer,
     TestRules,
     TestRunner,
+    ToolCallPart,
     ToolEntry,
     TraceCursor,
     TraceSink,
@@ -1455,7 +1464,16 @@ def _service(
     )
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
-    own = OwnParts([loop, SiteSecrets(secrets), connectors])
+    own = OwnParts(
+        [
+            loop,
+            SiteSecrets(secrets),
+            connectors,
+            _launch_agents(config),
+            DrillPlayer(_drill_model),
+            _self_test_place(),
+        ]
+    )
     wiring = LinkWiring(
         settings,
         WIRES,
@@ -1541,6 +1559,34 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
     if args.json:
         return _service_json(args, config)
     return _service_step(args, config, _mac(config, sys.stdout, sys.stderr))
+
+
+def _self_test_place() -> SelfTestPlace:
+    # The tests are the clone's own, run by the Python this process runs on,
+    # which is the clone's.
+    return SelfTestPlace(REPO_ROOT, Path(sys.executable), Path.home())
+
+
+def _drill_model(profile: ModelProfile, turns: Sequence[Turn]) -> ModelClient:
+    # The drill's model plays its script: one reply a turn, a call's turn
+    # ending as a reply that asks for tools does. The cuts of its text
+    # need no chance, so they are the same each time.
+    replies = [
+        ScriptedReply(
+            turn,
+            "tool_calls"
+            if any(isinstance(part, ToolCallPart) for part in turn)
+            else "end",
+        )
+        for turn in turns
+    ]
+    return ScriptedModel(profile, replies, random.Random(0))
+
+
+def _launch_agents(config: Config) -> LaunchAgents:
+    # How the link asks launchd which of the settings' instance's programs
+    # run, as the service commands ask.
+    return LaunchAgents(Path.home(), os.getuid(), config.service.instance, run_program)
 
 
 def _mac(config: Config, out: TextIO, err: TextIO) -> Mac:
@@ -3598,7 +3644,13 @@ async def _read_until_closed(
     # It reads the connectors as the service does, and lists a server's
     # tools when asked. A sign-in it reads is never logged.
     connectors = connector_sources(config, keychain, lambda secret: None)
-    built = OwnParts([loop, SiteSecrets(keychain), connectors])
+    # It finds a run's trace as the service does: how far spans were sent,
+    # and whether the viewer answers.
+    traces = TraceParts(trace_cursor(config), _phoenix(config))
+    agents = _launch_agents(config)
+    # It lists the connection points as the service does.
+    place = _self_test_place()
+    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces, agents, place])
     sources = WireSources(
         config,
         settings,

@@ -120,6 +120,7 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
             "skills",
             "improvement",
             "configs",
+            "experiments",
             "coding",
             "repos",
             "connectors",
@@ -129,8 +130,12 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
             "models",
             "usage",
             "privacy",
+            "protections",
+            "signed_confirmation",
             "secrets",
             "phone",
+            "developer",
+            "self_tests",
         ),
         limits=owner_records.LinkLimits(
             frame_bytes=1_048_576, page=200, text_chars=16_000
@@ -152,10 +157,10 @@ def test_hello_gives_your_facts_as_they_are_at_each_hello() -> None:
 
 
 def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
-    # Every capability built so far but one has its needs built: the
-    # sessions, the coding the repositories need, and the settings the
-    # rules, the models and usage need. Your keys wait for the page of
-    # protections, which says whether the signed confirmation is on.
+    # Every capability built so far has its needs built: the sessions,
+    # the coding the repositories need, the settings the rules, the models
+    # and usage need, and the page of protections your keys need, which
+    # says whether the signed confirmation is on.
     listed = (
         "link",
         "watch",
@@ -174,6 +179,7 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
         "skills",
         "improvement",
         "configs",
+        "experiments",
         "coding",
         "repos",
         "connectors",
@@ -183,11 +189,14 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
         "models",
         "usage",
         "privacy",
+        "protections",
+        "signed_confirmation",
         "secrets",
         "phone",
+        "developer",
+        "self_tests",
     )
-    built = (*listed[:-2], "signed_confirmation", *listed[-2:])
-    assert built_capabilities() == built
+    assert built_capabilities() == listed
     assert listed_capabilities() == listed
 
 

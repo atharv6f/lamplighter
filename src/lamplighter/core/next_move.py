@@ -211,6 +211,8 @@ class EndRun:
 
 
 # The end of a run you stopped.
+# The detail of a run ended for calling the same tool the same way again.
+REPEATED_CALL = "repeated_call"
 STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 
 
@@ -755,7 +757,7 @@ def _for_open_call(
         return _limit_end(seconds_hit(view, spec))
     if ends_the_run(view, first.index):
         notice = repeated_call_notice(first.call.name)
-        return EndRun("failed", "repeated_call", "notice", notice)
+        return EndRun("failed", REPEATED_CALL, "notice", notice)
     if first.cut:
         return AnswerCall(first, "cut_off")
     if first.call.arguments is None:

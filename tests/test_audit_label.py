@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import CountingIds
+from lamplighter.adapters import CountingIds, FileBlobStore
 from lamplighter.adapters.in_memory import InMemoryLedger
 from lamplighter.app.audit_label import ANOTHER_AUDIT, LabelParts, label_runs
 from lamplighter.app.main import main
@@ -20,10 +20,12 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.core import run_turn
 from lamplighter.ports import (
     AuditRow,
+    BlobHandle,
     Event,
     EventLog,
     Failure,
     LedgerRow,
+    from_stored,
     utc_text,
 )
 from tests.fake_clock import FakeClock
@@ -431,6 +433,17 @@ def test_the_command_with_no_store_says_so(
     )
 
 
+async def _blobs_copied(loop: Loop, events: Sequence[Event], folder: Path) -> None:
+    store = FileBlobStore(folder, FakeClock(), 1 << 24)
+    for event in events:
+        listed = event.payload.get("blobs")
+        for plain in listed if isinstance(listed, list) else []:
+            handle = from_stored(BlobHandle, plain)
+            data = await loop.blobs.get(handle)
+            assert not isinstance(data, Failure), data
+            assert await store.put(data, handle.media_type) == handle
+
+
 def test_deleting_a_session_removes_its_packets_and_keeps_its_labels(
     tmp_path: Path,
     tmp_path_factory: pytest.TempPathFactory,
@@ -438,9 +451,12 @@ def test_deleting_a_session_removes_its_packets_and_keeps_its_labels(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     hour_ago = utc_text(datetime.now(UTC) - timedelta(hours=1))
-    events = asyncio.run(ran_once().log.read(SESSION, 0))
+    loop = ran_once()
+    events = asyncio.run(loop.log.read(SESSION, 0))
     assert not isinstance(events, Failure)
     saved(tmp_path, [replace(event, at=hour_ago) for event in events])
+    # The export reads every blob the session's events name.
+    asyncio.run(_blobs_copied(loop, events, tmp_path / "store" / "blobs"))
     monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
     monkeypatch.setattr("sys.stdin", io.StringIO("r\n"))
     path = settings(tmp_path)

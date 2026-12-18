@@ -11,6 +11,7 @@ import pytest
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryLedger
 from lamplighter.ports import CLAIMS_CHECK_HASH, ExperimentLedger, Failure, LedgerRow
+from tests.contract.owner_part import parts_for
 from tests.ledger_kit import (
     BAKEOFF_RULE,
     CANDIDATE_ID,
@@ -30,10 +31,13 @@ from tests.ledger_kit import (
     whole_experiment,
 )
 
-BOOKS: dict[str, Callable[[Path], ExperimentLedger]] = {
-    "in_memory": lambda _: InMemoryLedger(),
-    "file": lambda folder: FileLedger(folder / "ledger.jsonl"),
-}
+BOOKS: dict[str, Callable[[Path], ExperimentLedger]] = parts_for(
+    "ExperimentLedger",
+    {
+        "in_memory": lambda _: InMemoryLedger(),
+        "file": lambda folder: FileLedger(folder / "ledger.jsonl"),
+    },
+)
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:

@@ -19,13 +19,17 @@ from lamplighter.ports import (
     config_record_id,
 )
 from tests.config_kit import changed, made_up_record, stored_ids, with_skill
+from tests.contract.owner_part import parts_for
 
-STORES: dict[str, Callable[[Path], ConfigStore]] = {
-    "in_memory": lambda _: InMemoryConfigStore(refused_config),
-    "file": lambda folder: FileConfigStore(
-        folder / "loop" / "configs", refused_config, CountingIds("tmp")
-    ),
-}
+STORES: dict[str, Callable[[Path], ConfigStore]] = parts_for(
+    "ConfigStore",
+    {
+        "in_memory": lambda _: InMemoryConfigStore(refused_config),
+        "file": lambda folder: FileConfigStore(
+            folder / "loop" / "configs", refused_config, CountingIds("tmp")
+        ),
+    },
+)
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
