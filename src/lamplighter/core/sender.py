@@ -118,9 +118,16 @@ class Sender:
         It goes straight to the session's channel, by the same checks as a
         round, since the outbox keeps one row for each message. A send that
         fails is logged: the question stays open, and the outbox row is
-        already sent.
+        already sent. A question whose row is not yet sent is left to a
+        round, which shows it in the session's place then, once and not
+        as a repeat.
         """
         if question.out_id in self._sent_here:
+            return None
+        row = await self._parts.outbox.row(question.out_id)
+        if isinstance(row, Failure):
+            return row
+        if row is not None and row.state in ("pending", "sending"):
             return None
         channel = await self._channel_for(question)
         if isinstance(channel, Failure):

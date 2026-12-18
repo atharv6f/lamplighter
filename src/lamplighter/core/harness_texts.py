@@ -778,6 +778,18 @@ def session_deleted(exported_to: str) -> str:
     return f"A session was deleted. Its export is in {exported_to}."
 
 
+def moved_to(place: str) -> str:
+    """Say in a session's timeline that you moved its replies to a place."""
+    where = "your phone" if place == "phone" else "this Mac"
+    return f"Replies and questions now go to {where}."
+
+
+# A session's timeline, when the phone it sent to was unpaired.
+MOVED_WHEN_UNPAIRED = (
+    "Your phone was unpaired, so replies and questions now go to this Mac."
+)
+
+
 # How a session's timeline names each permission mode.
 _MODE_WORDS = {"read_only": "read only", "ask": "ask", "auto": "auto"}
 
