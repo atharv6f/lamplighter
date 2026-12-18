@@ -13,6 +13,7 @@ from typing import TextIO
 from lamplighter.adapters import CountingIds, FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
 from lamplighter.adapters.mcp import ServerLink
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config_record import refused_config
@@ -32,11 +33,21 @@ from lamplighter.app.link.wire_improvement import (
 from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
 from lamplighter.app.link.wire_repos import RepoParts
+from lamplighter.app.link.wire_secrets import SecretsParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.core import Held
 from lamplighter.core.link import FactUses
-from lamplighter.ports import ConfirmRule, Failure, JsonObject, ServerTransport, SignIn
+from lamplighter.ports import (
+    ConfirmRule,
+    Failure,
+    JsonObject,
+    Secret,
+    ServerTransport,
+    SignIn,
+)
+from lamplighter.ports.owner_records import Secret as SecretRecord
 from tests.link.version_kit import (
     bench_on,
     models_on,
@@ -166,6 +177,22 @@ def _memory_test(loop: Loop) -> MemoryTestParts:
     return MemoryTestParts(Path("/var/empty") / RESULT_FILE, None)
 
 
+def _secrets(loop: Loop) -> SecretsParts:
+    # An empty made-up Keychain: no secret is set, so none is held, and a
+    # scan of the store's folder, which has no database here, is refused.
+    del loop
+    held: dict[str, Held[Secret | None]] = {
+        name: Held(None) for name in ("anthropic", "telegram", "heartbeat")
+    }
+    return SecretsParts(
+        keychain=FakeSecrets({}),
+        redaction=Redaction((), lambda _store, _name: None),
+        held=held,
+        found={name: SecretRecord(name=name, set=False) for name in SECRET_NAMES},
+        folder=Path("/var/empty"),
+    )
+
+
 def _kept_nowhere(line: JsonObject) -> None | Failure:
     return None
 
@@ -187,6 +214,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     manage_sessions_parts,
     _memory,
     _memory_test,
+    _secrets,
 )
 
 

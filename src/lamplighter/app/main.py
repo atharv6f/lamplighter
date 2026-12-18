@@ -226,6 +226,7 @@ from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.current_compensator import CurrentCompensator
 from lamplighter.app.daily_sweep import DailySweep
+from lamplighter.app.draft_in_use import VersionStores
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.held_secrets import HeldSecrets
@@ -330,6 +331,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
@@ -412,6 +414,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
+from lamplighter.ports.owner_records import ROUTE_CHOICE_VALUES
 
 BENCH = REPO_ROOT / "bench"
 # A local connector server's own folder, its HOME and TMPDIR: a cache,
@@ -571,7 +574,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("config", "chat", "code", "review", "loop"):
+    if args.command in ("config", "setup", "chat", "code", "review", "loop"):
         return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
@@ -718,6 +721,15 @@ def _parser() -> argparse.ArgumentParser:
     bot_steps = telegram.add_subparsers(dest="action", required=True)
     pairing = bot_steps.add_parser("pair", help="tell the bot which account is yours")
     pairing.add_argument(
+        "--zone", required=True, help="your time zone, such as Europe/Lisbon"
+    )
+    setup = commands.add_parser("setup", help="write the first settings, for the app")
+    setup_steps = setup.add_subparsers(dest="action", required=True)
+    first = setup_steps.add_parser(
+        "write", help="which models work and your zone, before the first start"
+    )
+    first.add_argument("--route", required=True, choices=ROUTE_CHOICE_VALUES)
+    first.add_argument(
         "--zone", required=True, help="your time zone, such as Europe/Lisbon"
     )
     jobs = commands.add_parser("jobs", help="the jobs that run on their own")
@@ -1128,6 +1140,9 @@ def _without_draft(
     if args.command == "config":
         parts = config_parts(args.config, read_place(args.config))
         return asyncio.run(config_command(args, parts))
+    if args.command == "setup":
+        # Set-up reads your draft itself, to change it.
+        return _setup(args, KeychainSecrets() if secrets is None else secrets)
     if args.command == "loop":
         return _loop(args, KeychainSecrets() if secrets is None else secrets)
     active = _active(args.config)
@@ -1345,6 +1360,39 @@ def rollout_ledger(store_dir: str) -> FileRolloutLedger:
     return FileRolloutLedger(Path(store_dir) / "loop" / "rollout.jsonl")
 
 
+def _setup(args: argparse.Namespace, secrets: SecretStore) -> int:
+    try:
+        place = read_place(args.config)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        sys.stdout.write(failed("bad_draft", f"Your settings do not load: {error}"))
+        return 1
+    parts = SetupParts(
+        settings=args.config,
+        store_dir=Path(place.store.dir),
+        # Only whether the key is there is asked; its value goes nowhere.
+        has_key=lambda: not isinstance(secrets.get(KEY_NAME), Failure),
+        versions=lambda: _version_stores(args.config, place),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+    return asyncio.run(write_setup(parts, args.route, args.zone))
+
+
+def _version_stores(settings: Path, place: Place) -> VersionStores:
+    # The same stores `config use` puts your draft in use with.
+    return VersionStores(
+        settings=settings,
+        own_dir=Path(place.own_dir),
+        writes_done=writes_done_file(place.store.dir),
+        configs=config_store(place.store.dir),
+        rollout=rollout_ledger(place.store.dir),
+        ids=SystemIds(),
+        clock=SystemClock(),
+        revision=code_revision(REPO_ROOT),
+    )
+
+
 def config_parts(settings: Path, place: Place) -> ConfigParts:
     """Build the `config` commands on the store's files and this terminal.
 
@@ -1416,8 +1464,12 @@ def _service(
     # The wait is read from the settings file at each use, so switching it
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)
-    # The memory test's runs scrub the secrets the service's own stores do.
-    probe = probe_parts(key, redaction, clock)
+    # The memory test's runs scrub the secrets the service's own stores do,
+    # and ask the models with the key held now, so a new key is used at once.
+    held_key = parts.held.key
+    probe = probe_parts(
+        lambda each: models_with_held_key(each, held_key, clock), redaction, clock
+    )
     parts = dataclasses.replace(
         parts, wiring=wiring, loop_waits=loop_waits, memory_probe=probe
     )
@@ -1841,14 +1893,18 @@ def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
             results=args.out,
             budget_micro_dollars=round(args.budget_dollars * 1_000_000),
         )
-        parts = probe_parts(key, guarded(key), SystemClock())
+        clock = SystemClock()
+        models = functools.partial(build_models, key=key, clock=clock)
+        parts = probe_parts(models, guarded(key), clock)
         return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
 
 
-def probe_parts(key: Secret | None, redaction: Redaction, clock: Clock) -> ProbeParts:
-    """Build what a probe run is built from: new stores, the wall, the models.
+def probe_parts(
+    models: Callable[[Config], ModelSet], redaction: Redaction, clock: Clock
+) -> ProbeParts:
+    """Build what a probe run is built from: new stores, the wall, `models`.
 
     Each attempt's stores are a chat's, with each secret of `redaction`
     scrubbed from every value, and its web access is closed: a fetch
@@ -1868,7 +1924,7 @@ def probe_parts(key: Secret | None, redaction: Redaction, clock: Clock) -> Probe
         tooling=lambda config: builtin_tooling(
             config, clock, closed_web(), SharedWorkFolder(config.tools.work_dir)
         ),
-        models=lambda config: build_models(config, key, clock),
+        models=models,
         memory_at=FileMemoryStore,
         out=sys.stdout,
         errors=sys.stderr,

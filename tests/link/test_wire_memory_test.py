@@ -41,9 +41,12 @@ def _sources(folder: Path, service: RunningService | None) -> WireSources:
 
 
 def _running(probe: object) -> RunningService:
-    # Only the probe's parts and the day's caps are read from the service.
+    # Only the probe's parts, the day's caps and the act store are read
+    # from the service.
     parts = SimpleNamespace(memory_probe=probe)
-    return cast(RunningService, SimpleNamespace(parts=parts, caps="the day's caps"))
+    opened = SimpleNamespace(acts="the act store")
+    running = SimpleNamespace(parts=parts, opened=opened, caps="the day's caps")
+    return cast(RunningService, running)
 
 
 def test_the_service_gives_its_probe_caps_and_the_checkouts_made_up_set(
@@ -56,6 +59,7 @@ def test_the_service_gives_its_probe_caps_and_the_checkouts_made_up_set(
     assert tester is not None
     assert tester.probe is probe
     assert tester.caps == "the day's caps"
+    assert tester.acts == "the act store"
     config = load_config(SETTINGS)
     assert tester.probe_set == load_probe_set(Path(config.checkout) / PROBE_SET)
     assert tester.probe_set.made_up

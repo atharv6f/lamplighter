@@ -22,9 +22,10 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.config_record import read_draft
+from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
-from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED
+from lamplighter.core.event_types import MODE_CHANGED, NOTICE_SAVED, SESSION_MOVED
 from lamplighter.core.policy import MODE_READ_ONLY
 from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
@@ -45,6 +46,7 @@ from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
+from tests.service_kit import ZONE
 from tests.service_table.owed_skill import SKILL_NAME
 from tests.service_table.rollout_play import rollout_wrong, written_wrong
 from tests.service_table.scenarios import (
@@ -86,6 +88,7 @@ from tests.service_table.world import (
     native_id,
     played,
     remove,
+    sessions_by_text,
     undo_line,
 )
 from tests.store_reading import read_exported
@@ -112,6 +115,8 @@ def wrong_in(world: ServiceWorld) -> list[str]:
         apps += world.deleter.wrong
     if world.resumer is not None:
         apps += world.resumer.wrong + taken_back_ran(world.resumer.taken, saved)
+    if world.phone is not None:
+        apps += world.phone.wrong + phone_wrong(world, saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
     play = world.scenario.in_share
@@ -218,6 +223,24 @@ def _ran_after(events: Sequence[Event], at: int, call_id: str) -> bool:
         None,
     )
     return first is not None and first.payload.get("rule_id") != MODE_READ_ONLY
+
+
+def phone_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    """Once unpaired, no phone is in the owner file and no session sends to one.
+
+    Your chat began on the phone, so its newest move is the unpairing's,
+    back to the Mac. Each session the unpairing moved was on the phone.
+    """
+    wrong: list[str] = []
+    owner = read_owner(world.store)
+    if owner != Owner(zone=ZONE):
+        wrong.append(f"phone: the owner file reads {owner} after the unpairing")
+    for session_id in sessions_by_text(saved).values():
+        moves = of(saved.events.get(side_log_id(session_id), []), SESSION_MOVED)
+        last = moves[-1].payload if moves else None
+        if last is None or (last["to"], last["by"]) != ("mac", "unpaired"):
+            wrong.append(f"phone: {session_id} was not moved back, {last}")
+    return wrong
 
 
 def rule_wrong(world: ServiceWorld) -> list[str]:
@@ -721,7 +744,7 @@ NOT_YET: dict[str, str] = {
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
-    "log.append:spend_noted": "nothing the service runs notes spend outside a run yet",
+    "log.append:spend_noted": "no scenario runs a test of your memory",
     "log.append:outward_held": "no scenario keeps all work on this Mac",
     "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",

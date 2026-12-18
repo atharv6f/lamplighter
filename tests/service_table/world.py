@@ -64,6 +64,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
     InMemoryWorkspace,
 )
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import (
     SOCKET_FILE,
     SocketTerminals,
@@ -95,8 +96,10 @@ from lamplighter.app.link.wire_improvement import (
     wire_improvement,
 )
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
+from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
+from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_version import wire_version
 from lamplighter.app.main import (
     act_store_on,
@@ -199,7 +202,7 @@ from tests.port_counter import (
     When,
 )
 from tests.real_folder import RealFolder, new_folder
-from tests.redaction_kit import NO_SECRETS
+from tests.redaction_kit import NO_SECRETS, keychain_with_key
 from tests.service_kit import (
     PID,
     REVISION,
@@ -226,6 +229,7 @@ from tests.service_table.scenarios import (
 from tests.service_table.scripted_delete import ChatDeleter, delete_chat
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
+from tests.service_table.scripted_phone import NEW_PHONE_ID, PhoneChanger, change_phone
 from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_promote import Promoter, promote_in_the_app
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
@@ -298,7 +302,8 @@ class ServiceWorld:
     there, when the scenario has you do so, `placer` you naming your chat
     and moving it there while it asks you, `deleter` you deleting your
     chat there, `resumer` you taking a message back and leaving safe
-    mode there, and `putter` you adding a rule there. `held_press` is your
+    mode there, `putter` you adding a rule there, and `phone` you pairing
+    a second phone there, then unpairing it. `held_press` is your
     answer to a question, held until you have tightened the mode, or named
     and moved the chat. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
@@ -346,6 +351,8 @@ class ServiceWorld:
     deleter: ChatDeleter | None = None
     resumer: Resumer | None = None
     promoter: Promoter | None = None
+    phone: PhoneChanger | None = None
+    redaction: Redaction = NO_SECRETS
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
@@ -384,7 +391,9 @@ class ServiceWorld:
         folder = self.folder
         return Seen(
             given=tuple(
-                ("telegram", native_id(u)) for u in self.api.updates if not is_new(u)
+                ("telegram", native_id(u))
+                for u in self.api.updates
+                if not is_new(u) and not is_code(u)
             ),
             shown=tuple(self.shown),
             starts=(*self.made.started, *(folder.started if folder else ())),
@@ -436,6 +445,12 @@ def is_new(update: Update) -> bool:
     return update.body.get("message", {}).get("text") == NEW
 
 
+def is_code(update: Update) -> bool:
+    """Say whether the update is a pairing's code, which only the pairing takes."""
+    sender = update.body.get("message", {}).get("from", {}).get("id")
+    return sender == NEW_PHONE_ID
+
+
 def sessions_by_text(saved: Saved) -> dict[str, str]:
     """Give each text taken into the inbox, and the session it was routed to."""
     return {
@@ -462,7 +477,7 @@ def is_done(world: ServiceWorld) -> bool:
     saved = world.kept()
     taken = {row.inbound.native_id for row in saved.inbox}
     api = world.api
-    saved_ones = {native_id(u) for u in api.updates if not is_new(u)}
+    saved_ones = {native_id(u) for u in api.updates if not is_new(u) and not is_code(u)}
     acted_on = all(u.update_id < api.confirmed_below for u in api.updates if is_new(u))
     settled = all(row.state in END_STATES for row in saved.occurrences)
     undone = _to_undo(world) is None
@@ -477,6 +492,7 @@ def is_done(world: ServiceWorld) -> bool:
     deleted = deleter is None or deleter.deleted is not None
     resumer = world.resumer
     resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
+    phoned = world.phone is None or world.phone.done
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -495,6 +511,7 @@ def is_done(world: ServiceWorld) -> bool:
         and put
         and moved
         and seen_in_use
+        and phoned
         and nothing_left(saved)
     )
 
@@ -567,6 +584,16 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         world.resumer = Resumer(kept=len(scenario.said), late=late)
     if scenario.puts_rule:
         world.putter = RulePutter()
+    if scenario.changes_phone:
+        world.phone = PhoneChanger()
+        # The key you take is a secret from then on: any store it reaches
+        # is wrong, and the world keeps it.
+        world.redaction = Redaction(
+            (),
+            lambda store, name: world.terminal_wrong.append(
+                f"a secret {name} reached the {store}"
+            ),
+        )
 
 
 def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -812,6 +839,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("manage_sessions",)
     if world.resumer is not None:
         added += ("safe_mode_messages",)
+    if world.phone is not None:
+        added += ("phone",)
     if not added:
         yield
         return
@@ -1105,7 +1134,7 @@ def _parts(
         if isinstance(connection, Failure):
             return connection
         tracked.connections.append(connection)
-        stores = stores_on(connection, at, config, clock, NO_SECRETS)
+        stores = stores_on(connection, at, config, clock, world.redaction)
         counted = dataclasses.replace(
             stores,
             log=CountedLog(stores.log, counter),
@@ -1122,7 +1151,9 @@ def _parts(
             clock,
         )
         jobs = CountedJobs(seen, counter)
-        acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
+        acts = CountedActs(
+            act_store_on(connection, config, clock, world.redaction), counter
+        )
         flag = Wake()
         signals = SignalHub()
         told = dataclasses.replace(
@@ -1131,7 +1162,7 @@ def _parts(
             inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         operations = CountedOperations(
-            operation_store_on(connection, config, NO_SECRETS), counter
+            operation_store_on(connection, config, world.redaction), counter
         )
         return ServiceStores(
             told, conversations, jobs, acts, operations, flag, signals, connection
@@ -1202,8 +1233,8 @@ def _parts(
         ids=world.ids,
         open_stores=open_stores,
         held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
-        secrets=FakeSecrets({}),
-        redaction=NO_SECRETS,
+        secrets=keychain_with_key() if world.phone else FakeSecrets({}),
+        redaction=world.redaction,
         telegram=telegram,
         terminals=terminals,
         ping=None,
@@ -1227,8 +1258,9 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring |
     # The real wires of the capabilities an app of the scenario uses
     # beyond the base's, on the process's own stores. Your draft and the
     # version in use have parts of their own, which only a scenario that
-    # puts a rule wires, on its own settings file. The improvement calls
-    # are given the parts `app/main.py` builds for them.
+    # puts a rule wires, on its own settings file. The phone and the
+    # secrets are wired together, as changing the phone uses both. The
+    # improvement calls are given the parts `app/main.py` builds for them.
     owed = world.owed
     promoter = world.promoter
     wires = (
@@ -1237,6 +1269,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring |
         *(() if world.deleter is None else (_meeting_delete(world),)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
         *(() if promoter is None else (wire_improvement,)),
+        *(() if world.phone is None else (wire_phone, wire_secrets)),
     )
     if not wires:
         return None
@@ -1402,6 +1435,21 @@ def _users(
     resuming: tuple[_Use, ...] = (
         () if resumer is None else (partial(resume, owner_link, clock, resumer),)
     )
+    phone = world.phone
+    phoning: tuple[_Use, ...] = (
+        ()
+        if phone is None
+        else (
+            partial(
+                change_phone,
+                owner_link,
+                clock,
+                phone,
+                lambda: bool(world.shown),
+                lambda code: _code_sent(world, code),
+            ),
+        )
+    )
     putter = world.putter
     putting: tuple[_Use, ...] = (
         () if putter is None else (partial(put_rule, owner_link, putter),)
@@ -1416,7 +1464,13 @@ def _users(
         *resuming,
         *putting,
         *promoting,
+        *phoning,
     )
+
+
+def _code_sent(world: ServiceWorld, code: str) -> None:
+    # The new phone sends the code to the bot from its own private chat.
+    world.api.message(code, world.now(), sender=NEW_PHONE_ID)
 
 
 class _YouAtTheSocket(SocketTerminals):

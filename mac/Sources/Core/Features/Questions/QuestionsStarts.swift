@@ -15,6 +15,8 @@ import Words
 public enum QuestionsLocalNames {
     /// The pull request number typed in "Review a pull request".
     public static let pullTyped = "questions.pull"
+    /// Whether a chat's list of modes is drawn open.
+    public static let modeOpen = "questions.mode_open"
 }
 
 /// The names a home start of this area is chosen by.

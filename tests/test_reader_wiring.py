@@ -5,7 +5,7 @@ import dataclasses
 import io
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -30,6 +30,7 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import LinkWiring
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_improvement import LoopBuilt
@@ -46,7 +47,7 @@ from lamplighter.app.main import (
 )
 from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.run_offers import Offers, offers_of
-from lamplighter.core import SubRunSettings
+from lamplighter.core import Held, SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
@@ -441,6 +442,9 @@ class _MadeUpParts:
 
     wiring: LinkWiring | None
     loop_waits: Callable[[], bool]
+    held: HeldSecrets = field(
+        default_factory=lambda: HeldSecrets(Held(None), Held(None), Held(None))
+    )
     memory_probe: ProbeParts | None = None
 
 
@@ -514,3 +518,19 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     text = settings.read_text()
     settings.write_text(text.replace("wait = false", "wait = true"))
     assert given.loop_waits()
+    # Its models ask with the key held now, not the one read at the start.
+    asyncio.run(_paid_models_with(given.memory_probe, config, given.held))
+
+
+async def _paid_models_with(
+    probe: ProbeParts, config: Config, held: HeldSecrets
+) -> None:
+    paid = {entry.name for entry in config.models if entry.local is None}
+    assert paid
+    without = probe.models(config)
+    await without.close()
+    held.key.put(Secret("anthropic", "made-up-held-key"))
+    holding = probe.models(config)
+    await holding.close()
+    assert not paid & set(without.clients)
+    assert paid <= set(holding.clients)

@@ -98,7 +98,9 @@ class TelegramChannel:
     only once it is saved or dropped, so a kill before that makes Telegram
     give it again. `from_others` counts the messages from anyone else, and
     `taken_since` is set, in the saved time form, while another program
-    reads the bot's messages.
+    reads the bot's messages. `pairing_code` is the code of the pairing
+    open now, or None: a private message that is that code keeps its text,
+    from anyone, so the intake can pair the account that sent it.
     """
 
     def __init__(
@@ -125,6 +127,7 @@ class TelegramChannel:
         self._progress: dict[str, tuple[int, str]] = {}
         self.from_others = 0
         self.taken_since: str | None = None
+        self.pairing_code: str | None = None
 
     @property
     def capabilities(self) -> Capabilities:
@@ -138,6 +141,15 @@ class TelegramChannel:
     async def close(self) -> None:
         """Close the HTTP client."""
         await self._http.aclose()
+
+    def carry_on_from(self, other: "TelegramChannel") -> None:
+        """Read on from where `other` stopped, so no update it moved past comes again.
+
+        A channel that replaces another, for a newly paired account, takes
+        its place in Telegram's queue: else the message with the pairing's
+        code, not yet confirmed to Telegram, would come again as yours.
+        """
+        self._offset = other._offset
 
     async def receive(self) -> AsyncGenerator[Inbound]:
         """Yield each update for the intake, in order, for as long as it runs.
@@ -321,7 +333,8 @@ class TelegramChannel:
         return update_list(found)
 
     async def _read(self, update: Any) -> Inbound | None:
-        found = read_update(update, self._owner, utc_text(self._clock.now()))
+        at = utc_text(self._clock.now())
+        found = read_update(update, self._owner, at, self.pairing_code)
         if isinstance(found, Skipped):
             await self._skip(found)
             return None

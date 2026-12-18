@@ -1,6 +1,7 @@
 // What a part another area plugs into a chat is handed besides the screen's
-// context: the chat it is in, and for a part beside one row, that row's
-// message or item. A part reads these from its environment.
+// context: the chat it is in with the page's keeper of question cards, and
+// for a part beside one row, that row's message or item. A part reads these
+// from its environment.
 
 import Core
 import LinkRecords
@@ -14,6 +15,9 @@ struct ChatPartContext: Sendable {
     let chat: OpenChat
     /// Closes the head's menu, for a part that is an entry of it.
     let closeMenu: @MainActor @Sendable () -> Void
+    /// The page's keeper of the cards of the questions it draws, so a
+    /// question's card lasts while its row scrolls away and back.
+    let asks: QuestionAsks
 }
 
 extension EnvironmentValues {
