@@ -121,6 +121,15 @@ def test_a_change_counts_once_and_names_its_target_as_the_models() -> None:
     assert folded.fold.changed[7] == step
 
 
+def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
+    # A command's target is `.`, its work folder, which names nothing.
+    log = Log()
+    shell = ToolCallPart(id="call-4", name="shell", arguments={"command": "ls"})
+    state, _ = _replied(log, shell)
+    step = _step(fold(state, _intent(log, shell, target=".")))
+    assert (step.tool, step.label, step.target) == ("shell", "ran_command", None)
+
+
 def test_an_intent_saved_again_after_a_restart_counts_its_change_once() -> None:
     # A process killed between the intent and the result finds its row still
     # intended on restart, and saves the intent once more.
