@@ -15,6 +15,8 @@ your own session starts it with `session.start`, and each later one is
 sent with `session.send`. An act whose answer the service's end cut off
 you send again at the next start with the same request id, which the
 service answers as it did the first time, so a line is never typed twice.
+A line refused once saved, as at the day's cap, is typed: the chat shows
+the refusal and goes on.
 
 A service in safe mode you leave alone until it is started out of it, as
 its notice asks: you type nothing there, and the safe mode's own notice
@@ -244,7 +246,10 @@ async def _done(link: OwnerLink, you: YouAtTerminal, typed: Typed) -> bool:
         found = await _answered(link, act)
     if found == connection_ended():
         return False
-    if isinstance(found, Refusal):
+    # A refusal that says it was done saved the act, as a line refused at
+    # the day's cap is saved and its run ends at once: the chat shows the
+    # refusal and goes on, as you do. Any other refusal is a fault.
+    if isinstance(found, Refusal) and found.effect != "done":
         raise AssertionError(f"the service refused {act}: {found}")
     you.to_type.remove(typed)
     you.typed.append(typed)
