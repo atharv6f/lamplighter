@@ -22,6 +22,7 @@ from lamplighter.app.connector_approval import (
 )
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
 from lamplighter.app.connector_review import ReviewParts, review_command, review_lines
+from lamplighter.app.connector_switches import read_switched_off, switches_path
 from lamplighter.ports import (
     ConfirmRule,
     ConnectorServer,
@@ -373,7 +374,9 @@ def test_a_start_that_was_refused_says_why_escaped(tmp_path: Path) -> None:
     review = Review(tmp_path)
     review.refusal = Failure("denied", "none", "Made-up\x1b[2J refusal.", "x")
     assert review.run() == 1
-    assert review.said == ["Made-up\\x1b[2J refusal. Nothing was approved."]
+    assert review.said == [
+        "notes could not be reached: Made-up\\x1b[2J refusal. Nothing was approved."
+    ]
 
 
 class OtherVersion(NotesServer):
@@ -615,3 +618,36 @@ def test_an_older_server_s_confirm_table_is_said_to_do_nothing(
         f"  ! It speaks an older MCP than {MODERN}, where it cannot ask this way,"
         " so the table does nothing.",
     ]
+
+
+ADDED_ROW = (
+    '\n[[tool]]\nname = "list_again"\nserver_tool = "list_notes"\n'
+    'class = "read"\nseen_by_others = false\n'
+)
+
+
+def test_a_row_new_since_the_copy_is_named_and_saved_off(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    assert review.run() == 0
+    assert not switches_path(str(review.store), "notes").exists()
+    review.write(HTTP_FILE + ADDED_ROW)
+    assert review.run() == 0
+    assert (
+        "New since the copy you approved, so saved off until you switch it on"
+        " in the Mac app: notes__list_again."
+    ) in review.said
+    assert read_switched_off(str(review.store), "notes") == {"notes__list_again"}
+
+
+def test_switches_that_do_not_read_leave_the_old_copy(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    assert review.run() == 0
+    before = review.copy().read_bytes()
+    switches_path(str(review.store), "notes").write_bytes(b"cut")
+    review.write(HTTP_FILE + ADDED_ROW)
+    assert review.run() == 1
+    assert review.said[-1] == (
+        "notes: which of its tools are switched off could not be read."
+        " Nothing was approved."
+    )
+    assert review.copy().read_bytes() == before

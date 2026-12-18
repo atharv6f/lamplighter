@@ -71,6 +71,7 @@ from lamplighter.app.link import (
     TellParts,
     Told,
     WireSources,
+    first_shown,
     listed_capabilities,
     wired,
 )
@@ -245,6 +246,10 @@ class ServiceStores:
     connection: sqlite3.Connection
 
 
+async def _no_swap() -> Connectors | None:
+    return None
+
+
 @dataclass(frozen=True)
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
@@ -284,11 +289,17 @@ class ServiceParts:
     agent again on the port in force, or is None for an instance that
     shares another's viewer. `wiring` builds each capability's own parts
     for the owner link (see `app/link/wiring.py`), or is None in a service
-    a test builds, whose link holds no such parts. `has_key` says the key
-    of the paid model was read at the start, which every paid model's
-    client of this process is built with. `memory_probe` builds the memory
-    test's throwaway runs, or is None in a service a test builds, which
-    then offers no memory test.
+    a test builds, whose link holds no such parts. `loop_waits()` says
+    whether the settings switch the rollout's wait on now; a service a test
+    builds with no settings file has it off. `swap_connectors()` builds
+    your connectors again after you changed one, and gives them as the
+    next tools built hold them, or None when no tools hold them yet;
+    `connector_swaps()` counts the swaps. A service a test builds has
+    connectors that never change. `has_key` says the key of the paid
+    model was read at the start, which every paid model's client of this
+    process is built with. `memory_probe` builds the memory test's
+    throwaway runs, or is None in a service a test builds, which then
+    offers no memory test.
     """
 
     models: Callable[[Config], ModelSet]
@@ -320,6 +331,9 @@ class ServiceParts:
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
     wiring: LinkWiring | None = None
+    loop_waits: Callable[[], bool] = lambda: False
+    swap_connectors: Callable[[], Awaitable[Connectors | None]] = _no_swap
+    connector_swaps: Callable[[], int] = lambda: 0
     has_key: bool = False
     memory_probe: ProbeParts | None = None
 
@@ -345,10 +359,12 @@ class RunningService:
     The workers, the coding they were made with and the connectors of the
     config in use are made after the link is built, and made again later,
     so each is given as a function that gives it as it is now: `workers`
-    gives None in safe mode and before they are made. `wake_lanes` wakes
-    the sender and the workers, as a message saved for them does.
-    `end_safe_mode` stops the service in safe mode with `EXIT_LEFT_SAFE_MODE`,
-    once the count of starts is empty, so launchd starts it again.
+    gives None in safe mode and before they are made. `connectors_changed`
+    builds your connectors again after a change to one, for the runs that
+    start from then on. `wake_lanes` wakes the sender and the workers, as
+    a message saved for them does. `end_safe_mode` stops the service in
+    safe mode with `EXIT_LEFT_SAFE_MODE`, once the count of starts is
+    empty, so launchd starts it again.
 
     `act_lock` is the act lock, which the service's notices take too. It
     is held only for the store's and the owner file's writes, never while
@@ -373,6 +389,7 @@ class RunningService:
     workers: Callable[[], WorkerLanes | None]
     coding: Callable[[], CodingBuild | NoCoding]
     connectors: Callable[[], Connectors]
+    connectors_changed: Callable[[], Awaitable[None]]
     wake_lanes: Callable[[], None]
     model_health: Mapping[str, HealthCheck]
     models_down: Callable[[], Mapping[str, datetime]]
@@ -680,9 +697,10 @@ class _Service:
                 ids=parts.ids,
                 code_revision=parts.code_revision,
                 rule=parts.rollout_rule,
-                tell=self._told_taken,
-                zone=self._zone_now,
+                tell=self._teller,
+                first_shown=lambda told: first_shown(stores.log, stores.outbox, told),
                 instance=self._config.service.instance,
+                waits=self._parts.loop_waits,
             )
         )
         self._jobs = JobTicker(self._job_parts())
@@ -767,6 +785,7 @@ class _Service:
                 connection=self._opened.connection,
             ),
             service=self._running_service(safe),
+            built=wiring.built,
             bench_ledger=wiring.bench_ledger,
             compare=wiring.compare,
         )
@@ -799,6 +818,7 @@ class _Service:
             workers=lambda: self._workers,
             coding=lambda: self._coding,
             connectors=self._chat_connectors,
+            connectors_changed=self._connectors_changed,
             wake_lanes=self._woken,
             model_health=self._models.health,
             models_down=self._models_down,
@@ -1296,8 +1316,9 @@ class _Service:
 
             return made
 
-        shown = CopyToolings(with_store(coding.tooling, (jobs, skills)))
-        private = CopyToolings(with_store(coding.private_tooling, (jobs,)))
+        swaps = self._parts.connector_swaps
+        shown = CopyToolings(with_store(coding.tooling, (jobs, skills)), swaps)
+        private = CopyToolings(with_store(coding.private_tooling, (jobs,)), swaps)
         return shown, private
 
     def _copy_parts(
@@ -1600,6 +1621,18 @@ class _Service:
     def _chat_connectors(self) -> Connectors:
         return self._connectors
 
+    async def _connectors_changed(self) -> None:
+        # Your connectors built again: the job ticker checks against them at
+        # once, and each config's tools, a copy's too, are built on them at
+        # its next run. A run under way keeps the tools it was given.
+        swapped = await self._parts.swap_connectors()
+        if swapped is None:
+            return
+        swapped.held_back.send_to(self._held_back)
+        self._connectors = swapped
+        if self._config_parts_of is not None:
+            self._config_parts_of.forget()
+
     def _held_back(self, text: str) -> None:
         # A connector says it from inside a call, which cannot wait for the
         # store, so the notice is saved by a task of its own.
@@ -1614,24 +1647,6 @@ class _Service:
             failed = await self._teller.tell(told)
             if failed is not None:
                 return failed
-
-    async def _told_taken(self, text: str) -> Failure | None:
-        # The rollout's notices, which must know if Telegram took one: the
-        # wait starts only from a notice you were sent.
-        paired = self._phone.paired_channel()
-        if paired is None:
-            return Failure(
-                kind="unavailable",
-                effect="none",
-                message="The service has no Telegram to tell you through.",
-                source="service",
-            )
-        failed = await paired.tell_taken(text)
-        if failed is None:
-            _log.info("A service notice was sent to Telegram: %s", text.split(",")[0])
-        else:
-            _log.warning("A service notice was not sent: %s", failed.message)
-        return failed
 
     def _woken(self) -> None:
         self._sender.wake.wake()

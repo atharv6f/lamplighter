@@ -1,0 +1,305 @@
+"""The connectors' acts: an approval of what was shown, a tool switched, a sign-out."""
+
+import dataclasses
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
+from lamplighter.app.connector_servers import ready_servers
+from lamplighter.app.connector_switches import (
+    read_switched_off,
+    switches_path,
+    write_switched_off,
+)
+from lamplighter.ports import Failure
+from lamplighter.ports.owner_records import (
+    Confirm,
+    ConnectorApproveParams,
+    ConnectorSetToolParams,
+    ConnectorSignOutParams,
+)
+from tests.link.act_kit import asked, present, refused
+from tests.link.test_connectors import Bench, made_bench
+from tests.test_connector_approval import TOOLS
+from tests.test_connector_file import HTTP_FILE
+
+ADDED = (
+    '\n[[tool]]\nname = "list_again"\nserver_tool = "list_notes"\n'
+    'class = "read"\nseen_by_others = false\n'
+)
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Bench:
+    return made_bench(tmp_path)
+
+
+class Acts:
+    """The acts as a client sends them, each with a request id of its own."""
+
+    def __init__(self, bench: Bench) -> None:
+        self.bench = bench
+        self.requests = 0
+
+    def approve(self, tools_hash: str, confirm: Confirm | None = None) -> object:
+        params = ConnectorApproveParams(
+            server="notes",
+            tools_hash=tools_hash,
+            request_id=self._request(),
+            confirm=confirm,
+        )
+        return self.bench.link.act("connector.approve", params)
+
+    def approved(self) -> object:
+        # The yes as the app gives it: read, asked, and confirmed present.
+        tools_hash = self.bench.got().connector.tools_hash
+        params = ConnectorApproveParams(
+            server="notes", tools_hash=tools_hash, request_id=self._request()
+        )
+        confirm, _ = asked(self.bench.link.act("connector.approve", params), "strong")
+        again = ConnectorApproveParams(
+            server="notes",
+            tools_hash=tools_hash,
+            request_id=params.request_id,
+            confirm=present(confirm),
+        )
+        return self.bench.link.act("connector.approve", again)
+
+    def set_tool(self, tool: str, on: bool, server: str = "notes") -> object:
+        params = ConnectorSetToolParams(
+            server=server, tool=tool, on=on, request_id=self._request()
+        )
+        return self.bench.link.act("connector.set_tool", params)
+
+    def sign_out(self, server: str = "notes") -> object:
+        params = ConnectorSignOutParams(server=server, request_id=self._request())
+        return self.bench.link.act("connector.sign_out", params)
+
+    def _request(self) -> str:
+        self.requests += 1
+        return f"req-{self.requests}"
+
+
+def _store(bench: Bench) -> str:
+    return str(bench.review.store)
+
+
+def test_an_approval_asks_strongly_naming_each_new_tool(bench: Bench) -> None:
+    tools_hash = bench.got().connector.tools_hash
+    found = Acts(bench).approve(tools_hash)
+    _, lines = asked(found, "strong")
+    challenge = refused(found, "confirmation_needed").challenge
+    assert challenge is not None and challenge.why == "adds_power"
+    assert lines[0] == ("Approve the tools of notes as you were shown them.", "harness")
+    assert ("notes__list_notes is new.", "harness") in lines
+    assert ("notes__add_note is new.", "harness") in lines
+    assert lines[-1] == (
+        "This is its first approval, so each tool is saved on.",
+        "harness",
+    )
+    # Nothing is written before the yes.
+    assert not copy_path(_store(bench), "notes").exists()
+
+
+def test_a_first_approval_writes_the_copy_with_every_tool_on(bench: Bench) -> None:
+    found = Acts(bench).approved()
+    assert _done(found)
+    copy = read_copy("notes", copy_path(_store(bench), "notes").read_bytes())
+    assert copy is not None
+    assert copy.definitions == {
+        name: TOOLS[name] for name in ("create_note", "delete_note", "list_notes")
+    }
+    assert copy.approved_at == "2026-11-26T07:35:12.345Z"
+    assert not switches_path(_store(bench), "notes").exists()
+    assert [each.state for each in bench.listed()] == ["ready"]
+    # The service builds its connectors again, for the runs from now on.
+    assert bench.rebuilt == ["built again"]
+
+
+def test_a_row_new_since_the_copy_is_saved_off(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    write_switched_off(_store(bench), "notes", ["notes__add_note"])
+    bench.review.write(HTTP_FILE + ADDED)
+    tools_hash = bench.got().connector.tools_hash
+    _, lines = asked(acts.approve(tools_hash), "strong")
+    assert (
+        "notes__list_again is new, and stays off until you switch it on.",
+        "harness",
+    ) in lines
+    # A tool as it was approved is not named.
+    assert not any(text.startswith("notes__list_notes is") for text, _ in lines)
+    acts.approved()
+    assert read_switched_off(_store(bench), "notes") == {
+        "notes__add_note",
+        "notes__list_again",
+    }
+    limits = bench.review.limits
+    [server] = ready_servers(str(bench.review.own), _store(bench), limits).servers
+    assert [row.model_name for row in server.rows] == ["notes__list_notes"]
+
+
+def test_an_approval_of_tools_not_as_shown_is_refused(bench: Bench) -> None:
+    acts = Acts(bench)
+    tools_hash = bench.got().connector.tools_hash
+    # The server changed one tool, and a newer read showed it.
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+    bench.got()
+    refused(acts.approve(tools_hash), "changed_since_shown")
+    assert not copy_path(_store(bench), "notes").exists()
+
+
+def test_an_approval_with_no_read_held_is_refused(bench: Bench) -> None:
+    # As after a restart: nothing the server listed is held.
+    tools_hash = bench.listed()[0].tools_hash
+    refused(Acts(bench).approve(tools_hash), "changed_since_shown")
+
+
+def test_an_approval_of_a_file_edited_since_the_read_is_refused(bench: Bench) -> None:
+    tools_hash = bench.got().connector.tools_hash
+    bench.review.write(HTTP_FILE + "\n")
+    refused(Acts(bench).approve(tools_hash), "changed_since_shown")
+
+
+def test_tools_that_do_not_fit_the_file_are_refused(bench: Bench) -> None:
+    bench.review.server.tools = [TOOLS["list_notes"], TOOLS["create_note"]]
+    tools_hash = bench.got().connector.tools_hash
+    found = refused(Acts(bench).approve(tools_hash), "bad_request")
+    assert "delete_note" in found.message.text
+
+
+def test_switching_a_tool_off_is_done_at_once(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    found = acts.set_tool("notes__add_note", on=False)
+    assert _done(found)
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+    assert bench.rebuilt == ["built again", "built again"]
+
+
+def test_switching_a_tool_on_asks_strongly_with_what_it_allows(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    write_switched_off(_store(bench), "notes", ["notes__add_note"])
+    _, lines = asked(acts.set_tool("notes__add_note", on=True), "strong")
+    assert lines[0] == ("Switch notes__add_note of notes on.", "harness")
+    assert lines[1][0].startswith("With it on, a run may call notes__add_note:")
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}
+
+
+def test_switching_on_a_tool_already_on_is_done(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    found = acts.set_tool("notes__add_note", on=True)
+    assert _done(found)
+    assert read_switched_off(_store(bench), "notes") == frozenset()
+
+
+def test_switching_no_such_tool_or_server_is_refused(bench: Bench) -> None:
+    acts = Acts(bench)
+    refused(acts.set_tool("notes__nothing", on=False), "no_such")
+    refused(acts.set_tool("notes__add_note", on=False, server="mail"), "no_such")
+
+
+def test_switches_that_do_not_read_refuse_a_switch(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    write_switched_off(_store(bench), "notes", [])
+    switches_path(_store(bench), "notes").write_bytes(b"cut")
+    found = refused(acts.set_tool("notes__add_note", on=False), "bad_request")
+    assert found.message.text == (
+        "notes: which of its tools are switched off could not be read"
+    )
+
+
+def test_a_sign_out_is_a_press_that_reads_the_sign_in_again(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    assert bench.listed()[0].state == "ready"
+    found = acts.sign_out()
+    assert _done(found)
+    assert bench.broker.signed_out == ["read notes"]
+    assert bench.listed()[0].state == "sign_in_needed"
+    assert bench.rebuilt == ["built again", "built again"]
+
+
+def test_a_server_whose_file_does_not_read_is_signed_out_too(bench: Bench) -> None:
+    bench.review.write("v = 2\n")
+    found = Acts(bench).sign_out()
+    assert _done(found)
+    assert bench.broker.signed_out == ["unread notes"]
+
+
+def test_a_sign_out_the_keychain_refuses_is_said(bench: Bench) -> None:
+    bench.broker.refusal = Failure(
+        kind="unavailable", effect="none", message="The Keychain is locked.", source="t"
+    )
+    found = refused(Acts(bench).sign_out(), "bad_request")
+    assert found.message.text == "The Keychain is locked."
+    assert bench.rebuilt == []
+    # What is kept is read again all the same.
+    assert bench.broker.reads == 0
+    bench.listed()
+    assert bench.broker.reads == 1
+
+
+def test_the_copy_is_the_one_the_start_reads(bench: Bench) -> None:
+    Acts(bench).approved()
+    found = read_connector(
+        str(bench.review.own), _store(bench), "notes", bench.review.limits
+    )
+    assert not isinstance(found, str), found
+
+
+def _done(found: object) -> bool:
+    # A done act answers with the place it was saved at.
+    return isinstance(found, dict) and list(cast(dict[str, object], found)) == [
+        "at_pos"
+    ]
+
+
+def test_against_a_copy_that_does_not_read_every_row_is_saved_off(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    copy_path(_store(bench), "notes").write_bytes(b"cut")
+    acts.approved()
+    assert read_switched_off(_store(bench), "notes") == {
+        "notes__list_notes",
+        "notes__add_note",
+    }
+
+
+def test_a_yes_to_tools_that_changed_after_the_challenge_is_refused(
+    bench: Bench,
+) -> None:
+    acts = Acts(bench)
+    tools_hash = bench.got().connector.tools_hash
+    confirm, _ = asked(acts.approve(tools_hash), "strong")
+    # The server changes a tool, and a newer read holds that.
+    reworded = dict(TOOLS["list_notes"], description="Lists every note, now.")
+    bench.review.server.tools = [reworded, TOOLS["create_note"], TOOLS["delete_note"]]
+    bench.got()
+    refused(acts.approve(tools_hash, present(confirm)), "changed_since_shown")
+    assert not copy_path(_store(bench), "notes").exists()
+
+
+def test_a_yes_to_a_switch_after_the_file_changed_is_refused(bench: Bench) -> None:
+    acts = Acts(bench)
+    acts.approved()
+    write_switched_off(_store(bench), "notes", ["notes__add_note"])
+    params = ConnectorSetToolParams(
+        server="notes", tool="notes__add_note", on=True, request_id="req-switch"
+    )
+    confirm, _ = asked(bench.link.act("connector.set_tool", params), "strong")
+    bench.review.write(HTTP_FILE + "\n# Edited by hand.\n")
+    again = dataclasses.replace(params, confirm=present(confirm))
+    found = bench.link.act("connector.set_tool", again)
+    # The challenge was made for the tools as they were: the runner refuses
+    # a yes for another state as a challenge gone, and the app asks again.
+    refused(found, "challenge_gone")
+    assert read_switched_off(_store(bench), "notes") == {"notes__add_note"}

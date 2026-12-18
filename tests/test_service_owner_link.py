@@ -12,19 +12,27 @@ from unittest.mock import patch
 
 import pytest
 
+from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryTraceSink
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import SqliteActStore, open_database
 from lamplighter.app import service
 from lamplighter.app.config import Config
-from lamplighter.app.link import LinkContext, LinkService, LinkWiring, WireSources
+from lamplighter.app.link import (
+    LinkContext,
+    LinkService,
+    LinkWiring,
+    OwnParts,
+    WireSources,
+)
 from lamplighter.app.link.folders import FolderParts
 from lamplighter.app.link.manage_sessions import ManageSessionsParts
 from lamplighter.app.link.reply_place import ReplyPlaceParts
 from lamplighter.app.link.search import SearchParts
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_improvement import ImprovementParts, LoopBuilt, OwnFolder
 from lamplighter.app.link.wire_privacy import wire_privacy
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.model_set import ModelSet
@@ -67,6 +75,7 @@ from tests.fake_clock import FakeClock
 from tests.link.signal_samples import hearing
 from tests.link.test_status_record import FACTS
 from tests.owner_link.greeted import HELLO
+from tests.owner_link.own_parts import no_try
 from tests.service_kit import (
     REAL_BOUND_S,
     REVISION,
@@ -622,6 +631,11 @@ class _MadeUpParts:
     service: RunningService
 
 
+@dataclasses.dataclass(frozen=True)
+class _MadeUpBuilt:
+    """Stands in for a part `app/main.py` builds for a wire."""
+
+
 def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     short_tmp: Path,
 ) -> None:
@@ -639,8 +653,14 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
 
     settings_file = made.folder / "made-up-settings.toml"
     # Two wires that give nothing, as a wire that cannot serve here does.
+    built = _MadeUpBuilt()
     bench = InMemoryLedger()
-    wiring = LinkWiring(settings_file, (made_up, serves_nothing, serves_nothing), bench)
+    wiring = LinkWiring(
+        settings_file,
+        (made_up, serves_nothing, serves_nothing),
+        built=OwnParts([built]),
+        bench_ledger=bench,
+    )
     parts = dataclasses.replace(made.parts, wiring=wiring)
 
     def linked(context: LinkContext, *rest: Any) -> LinkService:
@@ -663,6 +683,7 @@ def test_the_service_runs_every_wire_and_its_handlers_find_the_parts(
     assert sources.code_revision == REVISION
     assert sources.configs is parts.configs
     assert sources.rollout is parts.rollout
+    assert sources.built.find(_MadeUpBuilt) is built
     assert sources.bench_ledger is bench
     running = sources.service
     assert isinstance(running, RunningService)
@@ -733,6 +754,40 @@ def test_the_running_service_tells_which_model_on_this_mac_is_down(
     first, later = downs
     assert first == {}
     assert list(later) == ["local"]
+
+
+def test_the_improvement_calls_get_the_loop_main_built(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    contexts: list[LinkContext] = []
+    gone = Failure(
+        kind="invalid_input", effect="none", message="Made up.", source="bench"
+    )
+    built = LoopBuilt(
+        lambda: gone,
+        OwnFolder(made.folder / "own", made.folder / "folder_written"),
+        CountingIds("loop"),
+        no_try,
+    )
+    wiring = LinkWiring(made.folder / "settings.toml", WIRES, OwnParts([built]))
+    parts = dataclasses.replace(made.parts, wiring=wiring)
+
+    def linked(context: LinkContext, *rest: Any) -> LinkService:
+        contexts.append(context)
+        return LinkService(context, *rest)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        client, _ = await _hello(made)
+        await client.close()
+        stop_politely()
+        return await ended(running)
+
+    with patch.object(service, "LinkService", linked):
+        assert asyncio.run(scene()) == 0
+    [context] = contexts
+    found = context.own.get(ImprovementParts)
+    assert (found.read, found.folder) == (built.read, built.folder)
+    assert found.ids is built.ids
 
 
 def test_a_service_with_no_wiring_gives_its_handlers_no_parts(

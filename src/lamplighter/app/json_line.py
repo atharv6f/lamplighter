@@ -9,6 +9,7 @@ when `ok` is true.
 """
 
 import json
+from collections.abc import Sequence
 
 from lamplighter.ports.json_value import JsonObject
 
@@ -21,6 +22,19 @@ def worked(fields: JsonObject) -> str:
 def failed(reason: str, message: str) -> str:
     """Give the line of a command that failed: why, as a fixed reason and in words."""
     return _line({"ok": False, "reason": reason, "message": message})
+
+
+def step_line(ended: int, refusals: Sequence[tuple[str, str]]) -> str:
+    """Give the line of a step by its exit status, and the first refusal it said.
+
+    A step that failed said why before it ended, so its first refusal is
+    the one that stopped it.
+    """
+    if ended == 0:
+        return worked({})
+    assert refusals, "a step that failed said why"
+    reason, message = refusals[0]
+    return failed(reason, message)
 
 
 def _line(value: JsonObject) -> str:

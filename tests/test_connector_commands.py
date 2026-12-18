@@ -413,3 +413,35 @@ def test_the_check_of_a_sign_in_that_ends_within_the_day_needs_you(
     assert commands.said[0].endswith(
         "before it is needed. Sign in again: lamplighter connectors sign-in notes."
     )
+
+
+def _refusals(commands: Commands, server: str = "notes") -> list[str]:
+    parts = commands.parts()
+    assert asyncio.run(sign_in_command(server, False, parts)) == 1
+    # Each failure gives one fixed reason, with the line it said.
+    assert [line for _, line in parts.refusals] == commands.said[-1:]
+    return [reason for reason, _ in parts.refusals]
+
+
+def test_each_failed_sign_in_says_its_reason_for_the_app(tmp_path: Path) -> None:
+    commands = Commands(tmp_path)
+    assert _refusals(commands, "calendar") == ["no_such"]
+    commands.notes.token = "made-up-other-token"
+    assert _refusals(commands) == ["not_signed_in"]
+    commands.service.issuer_metadata["issuer"] = "https://x.invalid/"
+    assert _refusals(commands) == ["not_signed_in"]
+
+
+def test_a_sign_in_the_keychain_does_not_keep_says_so(tmp_path: Path) -> None:
+    commands = Commands(tmp_path, STATIC_FILE)
+    commands.notes.token = TYPED
+    commands.secrets.failing_puts = 1
+    assert _refusals(commands) == ["not_saved"]
+
+
+def test_a_typed_token_that_is_not_one_is_a_bad_request(tmp_path: Path) -> None:
+    commands = Commands(tmp_path, STATIC_FILE)
+    commands.hidden = "made up"
+    assert _refusals(commands) == ["bad_request"]
+    commands.hidden = TYPED
+    assert _refusals(commands) == ["not_signed_in"]

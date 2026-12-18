@@ -1,7 +1,6 @@
 """The rollout's notices: the rule file's numbers, the instance's commands."""
 
 import dataclasses
-from datetime import datetime
 
 from lamplighter.app.rollout_notices import (
     code_changed_notice,
@@ -34,10 +33,20 @@ def test_the_trial_s_notices_name_the_trial_s_commands() -> None:
     assert code_changed_notice(SECOND, "trial").endswith(
         f" {trial} loop try {SHOWN} runs the gate on the new code."
     )
-    at = datetime(2026, 12, 1, 9, 30)
-    assert wait_notice(SECOND, at, "trial") == (
-        f"Candidate {SHOWN} will be promoted at 09:30 on 2026-12-01 unless you"
-        f" type {trial} loop withdraw at the Mac."
+    assert wait_notice(SECOND, 48, "trial") == (
+        f"Candidate {SHOWN} will be promoted 48 hours after you first see this,"
+        f" unless you type {trial} loop withdraw at the Mac."
+    )
+
+
+def test_the_wait_is_said_as_its_length_and_never_as_an_end_time() -> None:
+    # Saved before anyone sees it, the notice cannot know when the wait ends.
+    assert wait_notice(SECOND, 24, "main") == (
+        f"Candidate {SHOWN} will be promoted 24 hours after you first see this,"
+        " unless you type lamplighter loop withdraw at the Mac."
+    )
+    assert wait_notice(SECOND, 1, "main").startswith(
+        f"Candidate {SHOWN} will be promoted 1 hour after you first see this,"
     )
 
 

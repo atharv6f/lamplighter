@@ -40,6 +40,8 @@ FIXED_PROGRAMS = {
 SET_PROGRAMS = {
     "adapters/browser/docker_runner.py": "self._docker",
     "app/sign_in_window.py": "window.node",
+    # The `[code] git`, to look at a folder you may add as a repository.
+    "app/repo_look.py": "git",
 }
 
 # Files that start a connector server's own command, which your mapping

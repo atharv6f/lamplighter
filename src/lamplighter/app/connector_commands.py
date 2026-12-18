@@ -7,7 +7,7 @@ escaped before it is shown, so none can move the cursor.
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 from lamplighter.adapters.broker import (
@@ -52,7 +52,8 @@ class ConnectorParts:
     `link_for` is as for a review. `read_hidden(prompt)` reads a line with
     nothing shown, and `ask(prompt)` one that is shown. `on_new_secret` is
     told of a token you type before it is first sent. `say` prints one
-    line.
+    line. `refusals` gets the fixed reason and the line of each failure of
+    a sign-in, for the app's JSON form.
     """
 
     own_dir: str
@@ -66,6 +67,7 @@ class ConnectorParts:
     on_new_secret: Callable[[Secret], None]
     clock: Clock
     say: Callable[[str], None]
+    refusals: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,8 +107,10 @@ async def sign_in_command(server: str, register: bool, parts: ConnectorParts) ->
     """
     mapping = _read(parts.own_dir, server, parts.limits)
     if isinstance(mapping, str):
-        parts.say(mapping)
-        return 1
+        # A name with no file names nothing; a file that does not read is
+        # one to fix.
+        known = server in server_names(parts.own_dir)
+        return _refused(mapping, "bad_request" if known else "no_such", parts)
     sign_in, transport = mapping.sign_in, mapping.transport
     if isinstance(sign_in, OAuthSignIn):
         # The file's check allows OAuth over HTTP only.
@@ -114,8 +118,7 @@ async def sign_in_command(server: str, register: bool, parts: ConnectorParts) ->
         return await _oauth_sign_in(mapping, (sign_in, transport), register, parts)
     if isinstance(sign_in, StaticSignIn):
         return await _typed_sign_in(mapping, sign_in, parts)
-    parts.say(f"{server} has no sign-in.")
-    return 1
+    return _refused(f"{server} has no sign-in.", "bad_request", parts)
 
 
 async def sign_out_command(server: str, parts: ConnectorParts) -> int:
@@ -186,22 +189,19 @@ async def _oauth_sign_in(
     old = await parts.broker.reusable_item(server)
     item = await oauth_sign_in(server, transport, sign_in, old, register, parts.sign_in)
     if isinstance(item, Failure):
-        parts.say(escaped(item.message))
-        return 1
+        return _refused(escaped(item.message), "not_signed_in", parts)
     written = await parts.broker.save_sign_in(server, item)
     if isinstance(written, Failure):
-        parts.say(f"The sign-in was not saved: {escaped(written.message)}")
-        return 1
+        line = f"The sign-in was not saved: {escaped(written.message)}"
+        return _refused(line, "not_saved", parts)
     if written.note is not None:
         parts.say(escaped(written.note))
     token = await parts.broker.token(server)
     if isinstance(token, Failure):
-        parts.say(escaped(token.message))
-        return 1
+        return _refused(escaped(token.message), "not_saved", parts)
     refused = await _not_listed_with(mapping, token, parts)
     if refused is not None:
-        parts.say(refused)
-        return 1
+        return _refused(refused, "not_signed_in", parts)
     parts.say(f"Signed in to {server}.")
     return 0
 
@@ -219,14 +219,12 @@ async def _typed_sign_in(
         server, (sign_in, mapping.transport), token, expires_on, parts.clock.now()
     )
     if isinstance(item, str):
-        parts.say(item)
-        return 1
+        return _refused(item, "bad_request", parts)
     # A typed token is tried before it is saved, so one the server refuses
     # never replaces the one that works.
     refused = await _not_listed_with(mapping, token, parts)
     if refused is not None:
-        parts.say(f"{refused} Nothing was saved.")
-        return 1
+        return _refused(f"{refused} Nothing was saved.", "not_signed_in", parts)
     if not await _refused_without(mapping, parts):
         parts.say(
             f"{server} lists its tools with no token too, so this one could not"
@@ -234,12 +232,18 @@ async def _typed_sign_in(
         )
     written = await parts.broker.save_sign_in(server, item)
     if isinstance(written, Failure):
-        parts.say(f"The sign-in was not saved: {escaped(written.message)}")
-        return 1
+        line = f"The sign-in was not saved: {escaped(written.message)}"
+        return _refused(line, "not_saved", parts)
     if written.note is not None:
         parts.say(escaped(written.note))
     parts.say(f"Signed in to {server}.")
     return 0
+
+
+def _refused(line: str, reason: str, parts: ConnectorParts) -> int:
+    parts.say(line)
+    parts.refusals.append((reason, line))
+    return 1
 
 
 async def _not_listed_with(

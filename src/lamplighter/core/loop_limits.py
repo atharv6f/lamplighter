@@ -1,4 +1,4 @@
-"""What the loop has spent and used: the month's spend, the held-out uses, the room.
+"""What the loop has used: the month's spend, machine time, held-out uses, the room.
 
 Each is read from the rows of the bench ledger, and the spend from the
 rollout ledger's rows too, so a count can never drift from what was run.
@@ -7,6 +7,7 @@ A month is a UTC month, written `YYYY-MM`, the start of every row's `at`.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import cast
 
 from lamplighter.ports import (
@@ -65,6 +66,25 @@ def month_spend(
         and month_of(row.at) == month
     )
     return bench + proposer
+
+
+def month_machine_seconds(ledger: Sequence[LedgerRow], month: str) -> int:
+    """Give the seconds the loop's experiments ran in the month, whole ones.
+
+    It is the time from start to end of every run set of a `loop-`
+    experiment written in the month, as the job runner gave them. Run
+    sets that ran side by side each count their own time, as each kept
+    the Mac busy.
+    """
+    spans = (
+        datetime.fromisoformat(row.body.ended_at)
+        - datetime.fromisoformat(row.body.started_at)
+        for row in ledger
+        if isinstance(row, RunSetRow)
+        and row.experiment.startswith(LOOP_EXPERIMENT)
+        and month_of(row.at) == month
+    )
+    return int(sum(span.total_seconds() for span in spans))
 
 
 def held_out_counts(

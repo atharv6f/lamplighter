@@ -44,6 +44,13 @@ from lamplighter.app.link.safe_mode_messages import SafeModeParts
 from lamplighter.app.link.search import SearchParts
 from lamplighter.app.link.settings import settings_mark
 from lamplighter.app.link.versions_shown import versions_shown
+from lamplighter.app.link.wire_connectors import ConnectorSources, wire_connectors
+from lamplighter.app.link.wire_improvement import (
+    ImprovementParts,
+    LoopBuilt,
+    wire_improvement,
+)
+from lamplighter.app.link.wire_sites import SiteSecrets, wire_sites
 from lamplighter.app.main import main, rollout_ledger
 from lamplighter.app.owner import Owner, read_owner, write_owner
 from lamplighter.app.reader import (
@@ -481,6 +488,37 @@ def test_the_reader_runs_every_wire_with_no_service_and_its_handlers_find_the_pa
     assert sources.config == load_config(Path(path))
     assert isinstance(sources.configs, FileConfigStore)
     assert isinstance(sources.rollout, FileRolloutLedger)
+    # The reader reads the loop where the service would, so the improvement
+    # calls' reads are served there too.
+    built = sources.built.get(LoopBuilt)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    read = built.read()
+    assert not isinstance(read, Failure), read
+    assert read.settings_file == Path(path)
+    # The made-up home has no bench folder yet, and reading makes none.
+    assert read.ledger is None
+    assert not (tmp_path / "home").exists()
+    assert wire_improvement(sources) == ImprovementParts(
+        built.read, built.folder, built.ids, built.trying, sources.code_revision
+    )
+    # A move would write your folder where the settings put it.
+    assert built.folder.own_dir == Path(sources.config.context.own_dir)
+    # The sites are the settings', and their sign-ins are read from the
+    # Keychain main built.
+    keychain = sources.built.get(SiteSecrets).secrets
+    browser = sources.config.browser
+    sites = wire_sites(sources)
+    assert sites is not None and sites.secrets is keychain
+    assert sites.sites == (() if browser is None else tuple(browser.sites))
+    # The connectors are read from your folder and the store, as the
+    # service reads them.
+    connectors = wire_connectors(sources)
+    assert connectors is not None
+    assert (connectors.own_dir, connectors.store_dir) == (
+        sources.config.context.own_dir,
+        sources.config.store.dir,
+    )
+    assert connectors.sources is sources.built.get(ConnectorSources)
     # The bench's book, where the comparisons of models are kept.
     assert isinstance(sources.bench_ledger, FileLedger)
     [context] = contexts

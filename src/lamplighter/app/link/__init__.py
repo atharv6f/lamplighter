@@ -23,6 +23,7 @@ from lamplighter.app.link.handlers import (
 )
 from lamplighter.app.link.long_work import PROGRESS_EVERY_S, LongWork, Progress, Work
 from lamplighter.app.link.marks import MOVED_BY_EVENTS
+from lamplighter.app.link.notice_shown import first_shown
 from lamplighter.app.link.own_parts import (
     LinkStores,
     LinkWiring,
@@ -82,6 +83,7 @@ __all__ = [
     "Work",
     "Written",
     "built_capabilities",
+    "first_shown",
     "listed_capabilities",
     "notice_change",
     "wired",

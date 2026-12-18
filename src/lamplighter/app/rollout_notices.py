@@ -1,15 +1,30 @@
-"""The service's notices of the rollout's moves, sent to Telegram."""
+"""The service's notices of the rollout's moves, told on the Mac and the phone."""
 
-from datetime import datetime
 from fractions import Fraction
 from typing import Literal
 
 from lamplighter.app.config import Instance, command_of
+from lamplighter.app.link import Told
 from lamplighter.core import RolloutRule
 from lamplighter.ports import ReportStage, ReportWhy
 
 # How many hex characters of a config id a notice shows.
 SHOWN = 8
+
+
+def rollout_told(candidate: str, step: str, text: str, needs_you: bool) -> Told:
+    """Give a notice of the rollout, told once for the candidate's step.
+
+    The episode is the candidate's id joined with the step, such as its
+    stage, so a tick that tells it again saves nothing.
+    """
+    return Told(
+        kind="improvement",
+        text=text,
+        needs_you=needs_you,
+        about={"candidate": candidate},
+        episode=f"{candidate} {step}",
+    )
 
 
 def shadow_notice(candidate: str) -> str:
@@ -49,15 +64,17 @@ def ready_notice(candidate: str, instance: Instance) -> str:
     )
 
 
-def wait_notice(candidate: str, promote_after: datetime, instance: Instance) -> str:
-    """Tell you when the wait will promote a candidate, unless you withdraw it.
+def wait_notice(candidate: str, hours: int, instance: Instance) -> str:
+    """Tell you how long the wait is before it promotes a candidate.
 
-    `promote_after` is in your zone.
+    The notice is saved before anyone has seen it, so it names no end
+    time: the wait counts from when it is first shown.
     """
+    unit = "hour" if hours == 1 else "hours"
     return (
-        f"Candidate {candidate[:SHOWN]} will be promoted at"
-        f" {promote_after:%H:%M} on {promote_after:%Y-%m-%d} unless you type"
-        f" {command_of(instance)} loop withdraw at the Mac."
+        f"Candidate {candidate[:SHOWN]} will be promoted {hours} {unit} after"
+        f" you first see this, unless you type {command_of(instance)} loop"
+        " withdraw at the Mac."
     )
 
 

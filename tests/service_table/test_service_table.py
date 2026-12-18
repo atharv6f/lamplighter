@@ -48,6 +48,7 @@ from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
 from tests.service_kit import ZONE
 from tests.service_table.owed_skill import SKILL_NAME
+from tests.service_table.rollout_play import rollout_wrong, written_wrong
 from tests.service_table.scenarios import (
     CODING,
     DELETED,
@@ -77,6 +78,7 @@ from tests.service_table.scenarios import (
     ServiceScenario,
 )
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
+from tests.service_table.scripted_promote import promote_wrong
 from tests.service_table.scripted_rules import ALLOWED, REQUEST
 from tests.service_table.scripted_work import work_wrong
 from tests.service_table.world import (
@@ -117,6 +119,14 @@ def wrong_in(world: ServiceWorld) -> list[str]:
         apps += world.phone.wrong + phone_wrong(world, saved)
     kept = spun + world.terminal_wrong + apps + world.wake_wrong
     kept += new_kept(world, saved)
+    play = world.scenario.in_share
+    if play is not None:
+        kept += rollout_wrong(world.store, play)
+    if world.promoter is not None:
+        own_dir = Path(world.config.context.own_dir)
+        kept += promote_wrong(world.promoter) + written_wrong(
+            own_dir, world.processes > 1
+        )
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
 
 

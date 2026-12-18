@@ -83,18 +83,30 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import OwnParts, SignalHub
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import LinkWiring, WireSources
+from lamplighter.app.link.wire_improvement import (
+    LoopBuilt,
+    LoopRead,
+    OwnFolder,
+    wire_improvement,
+)
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_secrets import wire_secrets
 from lamplighter.app.link.wire_version import wire_version
-from lamplighter.app.main import act_store_on, operation_store_on, stores_on
+from lamplighter.app.main import (
+    act_store_on,
+    operation_store_on,
+    rollout_ledger,
+    stores_on,
+)
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import (
@@ -123,6 +135,7 @@ from lamplighter.ports import (
     CheckRef,
     CheckVerdict,
     Clock,
+    ConfigStore,
     Failure,
     JobLedger,
     JobResult,
@@ -134,6 +147,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OccurrenceState,
     Outbound,
+    RolloutLedger,
     Secret,
     TestReport,
     WakeAnswer,
@@ -162,6 +176,7 @@ from tests.lying_tools import Lie, LyingTools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
+from tests.owner_link.own_parts import no_try
 from tests.port_counter import (
     CountedActs,
     CountedBlobs,
@@ -188,10 +203,23 @@ from tests.port_counter import (
 )
 from tests.real_folder import RealFolder, new_folder
 from tests.redaction_kit import NO_SECRETS, keychain_with_key
-from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
+from tests.service_kit import (
+    PID,
+    REVISION,
+    SETTINGS,
+    ZONE,
+    in_use,
+    place_of,
+    service_config,
+)
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
 from tests.service_table.owed_skill import SkillOwed, skill_owed
+from tests.service_table.rollout_play import (
+    put_in_share,
+    rollout_done,
+    world_configs,
+)
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     CheckFile,
@@ -203,6 +231,7 @@ from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_phone import NEW_PHONE_ID, PhoneChanger, change_phone
 from tests.service_table.scripted_place import PlaceChanger, change_place
+from tests.service_table.scripted_promote import Promoter, promote_in_the_app
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
 from tests.service_table.scripted_rules import RulePutter, put_rule
 from tests.service_table.scripted_terminal import (
@@ -321,6 +350,7 @@ class ServiceWorld:
     placer: PlaceChanger | None = None
     deleter: ChatDeleter | None = None
     resumer: Resumer | None = None
+    promoter: Promoter | None = None
     phone: PhoneChanger | None = None
     redaction: Redaction = NO_SECRETS
     held_press: Callable[[], object] | None = None
@@ -330,10 +360,10 @@ class ServiceWorld:
     fetched: list[str] = field(default_factory=list[str])
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
-    configs: InMemoryConfigStore = field(
+    configs: ConfigStore = field(
         default_factory=lambda: InMemoryConfigStore(refused_config)
     )
-    rollout: InMemoryRolloutLedger = field(default_factory=InMemoryRolloutLedger)
+    rollout: RolloutLedger = field(default_factory=InMemoryRolloutLedger)
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -442,6 +472,7 @@ def is_done(world: ServiceWorld) -> bool:
     row is in an end state, and an undo you want once one has ended: you
     want one once a reply has shown you its undo line. With an app at the
     owner link, a row on the Mac is done once the app said it showed it.
+    A candidate in share is done once its wait started, or you promoted it.
     """
     saved = world.kept()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -452,6 +483,9 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    play = world.scenario.in_share
+    moved = play is None or rollout_done(world.store, play)
+    seen_in_use = world.promoter is None or world.promoter.promoted
     put = world.putter is None or world.putter.done
     placed = world.placer is None or world.placer.done
     deleter = world.deleter
@@ -475,6 +509,8 @@ def is_done(world: ServiceWorld) -> bool:
         and deleted
         and resumed
         and put
+        and moved
+        and seen_in_use
         and phoned
         and nothing_left(saved)
     )
@@ -495,14 +531,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     world = ServiceWorld(root=root, config=config, scenario=scenario, folder=folder)
     if config.code is not None:
         world.copies = InMemoryWorkspace(root / "copies", REPOS, {"shop": CODE_RULES})
-    world.store.mkdir(mode=0o700, parents=True)
-    assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
-    if scenario.jobs:
-        (world.store / JOBS_FILE).write_text(scenario.jobs)
-    if scenario.safe_mode:
-        _crashed_thrice(world.store, world.clock.now())
-    if scenario.check_file is not None:
-        world.check = _with_check_file(world.store, scenario.check_file)
+    _fill_store(world)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     _with_apps(world, scenario)
     _with_versions(world, scenario)
@@ -515,6 +544,25 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _fill_store(world: ServiceWorld) -> None:
+    # What the store holds before the first process: you, and whatever
+    # the scenario puts there.
+    scenario = world.scenario
+    world.store.mkdir(mode=0o700, parents=True)
+    assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
+    if scenario.jobs:
+        (world.store / JOBS_FILE).write_text(scenario.jobs)
+    if scenario.safe_mode:
+        _crashed_thrice(world.store, world.clock.now())
+    if scenario.check_file is not None:
+        world.check = _with_check_file(world.store, scenario.check_file)
+    play = scenario.in_share
+    if play is not None:
+        made = put_in_share(world.config, play)
+        # With no wait, nothing goes in use until you promote it.
+        world.promoter = None if play.waits else Promoter(made)
 
 
 def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -551,6 +599,15 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
 def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
     # The settings' config is the one in use, but where you put a rule: your
     # draft is a settings file of its own then, and its config is in use.
+    # A candidate in share is read from the store's ledger and configs,
+    # which outlive the process.
+    if scenario.in_share is not None:
+        store_dir = world.config.store.dir
+        world.rollout, world.configs = (
+            rollout_ledger(store_dir),
+            world_configs(store_dir),
+        )
+        return
     if not scenario.puts_rule:
         world.rollout = in_use(world.config)
         return
@@ -772,6 +829,8 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         added += ("checks",)
     if world.changer is not None:
         added += ("modes",)
+    if world.promoter is not None:
+        added += ("improvement",)
     if world.putter is not None:
         added += ("rules",)
     if world.placer is not None:
@@ -1157,6 +1216,7 @@ def _parts(
             close=folder.close,
         )
 
+    play = world.scenario.in_share
     rollout = CountedRollout(world.rollout, counter)
     configs = CountedConfigs(world.configs, counter)
     return ServiceParts(
@@ -1189,28 +1249,52 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
-        wiring=_wiring(world),
+        loop_waits=lambda: play is not None and play.waits,
+        wiring=_wiring(world, clock, counter),
     )
 
 
-def _wiring(world: ServiceWorld) -> LinkWiring | None:
+def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring | None:
     # The real wires of the capabilities an app of the scenario uses
     # beyond the base's, on the process's own stores. Your draft and the
     # version in use have parts of their own, which only a scenario that
     # puts a rule wires, on its own settings file. The phone and the
-    # secrets are wired together, as changing the phone uses both.
+    # secrets are wired together, as changing the phone uses both. The
+    # improvement calls are given the parts `app/main.py` builds for them.
     owed = world.owed
+    promoter = world.promoter
     wires = (
         *(() if owed is None else (wire_version,)),
         *(() if world.placer is None else (wire_reply_place,)),
         *(() if world.deleter is None else (_meeting_delete(world),)),
         *(() if world.resumer is None else (wire_safe_mode_messages,)),
+        *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
     )
     if not wires:
         return None
     settings = world.store / "made-up-settings.toml" if owed is None else owed.settings
-    return LinkWiring(settings, wires)
+    built = OwnParts() if promoter is None else OwnParts([_loop(world, clock, counter)])
+    return LinkWiring(settings, wires, built)
+
+
+def _loop(world: ServiceWorld, clock: Clock, counter: Counter) -> LoopBuilt:
+    # The improvement calls on the store's own ledger and configs, as
+    # `app/main.py` builds them, counting each row a move appends.
+    def read() -> LoopRead:
+        return LoopRead(
+            rollout=CountedRollout(world.rollout, counter),
+            configs=CountedConfigs(world.configs, counter),
+            ledger=None,
+            rule_file=RULE_FILE,
+            settings_file=SETTINGS,
+            clock=clock,
+        )
+
+    store_dir = world.config.store.dir
+    own_dir = Path(world.config.context.own_dir)
+    folder = OwnFolder(own_dir, writes_done_file(store_dir))
+    return LoopBuilt(read, folder, world.ids, no_try)
 
 
 # How long, on the clock, a message from the phone sent in a delete's
@@ -1333,6 +1417,10 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
+    promoter = world.promoter
+    promoting: tuple[_Use, ...] = (
+        () if promoter is None else (partial(promote_in_the_app, owner_link, promoter),)
+    )
     placer = world.placer
     placing: tuple[_Use, ...] = (
         ()
@@ -1375,6 +1463,7 @@ def _users(
         *deleting,
         *resuming,
         *putting,
+        *promoting,
         *phoning,
     )
 

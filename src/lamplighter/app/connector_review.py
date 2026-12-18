@@ -9,13 +9,11 @@ the cursor, hide a line or look like the question.
 """
 
 import asyncio
-import hashlib
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-from lamplighter.adapters import replace_flushed
 from lamplighter.adapters.mcp import LiveTools, ServerLink
 from lamplighter.adapters.mcp_wire import MODERN, SessionFailure
 from lamplighter.app.connector_approval import (
@@ -31,6 +29,7 @@ from lamplighter.app.connector_file import (
     mapping_bytes,
     read_mapping,
 )
+from lamplighter.app.connector_save import rows_new_since, save_approval
 from lamplighter.core import CLASS_WORDS, escaped
 from lamplighter.ports import (
     Clock,
@@ -44,7 +43,6 @@ from lamplighter.ports import (
     ServerTransport,
     SignIn,
     UndoRule,
-    definition_hash,
     saved_json,
     utc_text,
 )
@@ -94,15 +92,33 @@ async def review_command(server: str, parts: ReviewParts) -> int:
         return 1
     mapping, record, live, definitions = checked
     old = _old_copy(parts.store_dir, server)
+    new_rows = rows_new_since(old, mapping, parts.limits)
     for line in review_lines(mapping, record, text, old, live, definitions):
         parts.say(line)
+    if new_rows:
+        parts.say("")
+        parts.say(new_rows_line(new_rows))
     parts.say(f"Type yes to approve {server}, or anything else to leave it.")
     if parts.ask().strip() != YES:
         parts.say(NOTHING)
         return 1
-    _write_copy(server, text, live.revision, definitions, parts)
+    approved_at = utc_text(parts.clock.now())
+    unsaved = save_approval(
+        parts.store_dir, server, text, live.revision, definitions, approved_at, new_rows
+    )
+    if unsaved is not None:
+        parts.say(f"{unsaved}. {NOTHING}")
+        return 1
     parts.say(f"{server} is approved. The service uses it after its next start.")
     return 0
+
+
+def new_rows_line(new_rows: frozenset[str]) -> str:
+    """Give the line that names the rows an approval saves off."""
+    return (
+        "New since the copy you approved, so saved off until you switch it on"
+        f" in the Mac app: {', '.join(sorted(new_rows))}."
+    )
 
 
 type Checked = tuple[MappingFile, ConnectorServer, LiveTools, dict[str, JsonObject]]
@@ -115,7 +131,7 @@ async def _checked(server: str, text: bytes, parts: ReviewParts) -> Checked | st
     live = await _live(mapping, parts)
     if isinstance(live, str):
         return live
-    definitions = _definitions(mapping, live.tools)
+    definitions = used_definitions(mapping, live.tools)
     if isinstance(definitions, str):
         return definitions
     # The fourth check, against the live tools in place of a copy.
@@ -126,16 +142,39 @@ async def _checked(server: str, text: bytes, parts: ReviewParts) -> Checked | st
 
 
 async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
+    live = await live_tools(mapping, parts.broker, parts.link_for)
+    return live.line if isinstance(live, NotListed) else live
+
+
+@dataclass(frozen=True, slots=True)
+class NotListed:
+    """Why a server's live tools were not listed: its line, and whether a sign-in would.
+
+    `sign_in_needed` is true when the server asked for a sign-in, or the
+    sign-in it had was refused and could not be renewed.
+    """
+
+    line: str
+    sign_in_needed: bool
+
+
+async def live_tools(
+    mapping: MappingFile, broker: CredentialBroker, link_for: LinkFor
+) -> LiveTools | NotListed:
+    """List a server's live tools with its sign-in, renewed once if refused.
+
+    A server whose `tools/list` needs no token is listed before its first
+    sign-in, so only a token that is there but unreadable stops it first.
+    """
     server = mapping.server
     token: Secret | None = None
     if mapping.sign_in.kind != "none":
-        got = await parts.broker.token(server)
-        # A server whose `tools/list` needs no token can be reviewed before
-        # its first sign-in, so only a missing one is not yet a refusal.
+        got = await broker.token(server)
         if isinstance(got, Failure) and got.kind != "needs_user":
-            return f"The sign-in of {server} could not be read: {escaped(got.message)}"
+            line = f"The sign-in of {server} could not be read: {escaped(got.message)}"
+            return NotListed(line, sign_in_needed=False)
         token = got if isinstance(got, Secret) else None
-    link = parts.link_for(
+    link = link_for(
         mapping.server, mapping.transport, mapping.sign_in, {}, mapping.confirm
     )
     live = await listed_tools(link, mapping, token)
@@ -146,16 +185,22 @@ async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
     ):
         # As the provider does: a refused token is renewed once, so a token
         # that only ran out does not ask you for a new sign-in.
-        renewed = await parts.broker.renew(server, token)
+        renewed = await broker.renew(server, token)
         if isinstance(renewed, Secret):
             live = await listed_tools(link, mapping, renewed)
         elif renewed.kind != "needs_user":
-            return (
+            line = (
                 f"The sign-in of {server} could not be renewed:"
                 f" {escaped(renewed.message)}"
             )
+            return NotListed(line, sign_in_needed=False)
     if isinstance(live, SessionFailure):
-        return _not_listed(server, live, token is not None)
+        return NotListed(
+            _not_listed(server, live, token is not None),
+            sign_in_needed=live.kind == "sign_in_needed",
+        )
+    if isinstance(live, str):
+        return NotListed(live, sign_in_needed=False)
     return live
 
 
@@ -164,7 +209,8 @@ async def listed_tools(
 ) -> LiveTools | SessionFailure | str:
     """List the live tools within the server's time, or say why they are not listed.
 
-    A start the launcher refused is said in its escaped line.
+    A start the launcher refused, or a server not reached, is said in its
+    escaped line, with the server's name.
     """
     server, seconds = mapping.server, mapping.timeout_seconds
     try:
@@ -173,7 +219,7 @@ async def listed_tools(
     except TimeoutError:
         return f"{server} did not list its tools in time ({seconds} s)."
     if isinstance(live, Failure):
-        return escaped(live.message)
+        return f"{server} could not be reached: {escaped(live.message)}"
     return live
 
 
@@ -187,7 +233,7 @@ def _not_listed(server: str, failure: SessionFailure, had_token: bool) -> str:
     return f"{server} could not list its tools: {escaped(failure.message)}"
 
 
-def _definitions(
+def used_definitions(
     mapping: MappingFile, tools: list[dict[str, Any]]
 ) -> dict[str, JsonObject] | str:
     """Give each tool a row or an undo uses, as the server sent it."""
@@ -408,27 +454,3 @@ def _says_read_only(hints: object) -> bool:
 
 def _json_line(value: object) -> str:
     return escaped(saved_json(cast(Any, value)))
-
-
-def _write_copy(
-    server: str,
-    text: bytes,
-    revision: str,
-    definitions: Mapping[str, JsonObject],
-    parts: ReviewParts,
-) -> None:
-    copy = {
-        "v": 1,
-        "server": server,
-        "file_sha256": hashlib.sha256(text).hexdigest(),
-        "approved_at": utc_text(parts.clock.now()),
-        "revision": revision,
-        "file_text": text.decode("utf-8"),
-        "definitions": dict(definitions),
-        "hashes": {name: definition_hash(tool) for name, tool in definitions.items()},
-    }
-    path = copy_path(parts.store_dir, server)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    # The rename inside is the yes taking effect: a kill before it leaves
-    # the old copy, and after it the new one, read whole or not at all.
-    replace_flushed(path, saved_json(cast(Any, copy)).encode("utf-8"))

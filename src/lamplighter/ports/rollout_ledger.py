@@ -328,7 +328,7 @@ class ReportBody:
 
 @dataclass(frozen=True, slots=True)
 class NoticeBody:
-    """The wait's notice, taken by Telegram, and when the wait ends.
+    """The wait's notice, once you were shown it, and when the wait ends.
 
     `report` is the share report's row id.
     """
