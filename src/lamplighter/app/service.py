@@ -52,7 +52,6 @@ from lamplighter.app.link import (
     ATTENTION,
     MARKS,
     MOVED_BY_EVENTS,
-    PROOFS,
     ActRunner,
     Feed,
     FeedParts,
@@ -90,6 +89,7 @@ from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, link_status, status_of
+from lamplighter.app.signing_keys import KeySources, SigningKeys
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
@@ -102,6 +102,7 @@ from lamplighter.core import (
     CODE_LANE,
     HOLDERS_UNKNOWN,
     NO_CONFIG,
+    NO_KEY,
     PHONE_CHANNEL,
     ChatIntake,
     CodingParts,
@@ -118,6 +119,7 @@ from lamplighter.core import (
     Observers,
     OpenQuestions,
     OutOfUse,
+    ProofsNow,
     ReadySessions,
     ReplyPlaces,
     RolloutRule,
@@ -291,7 +293,9 @@ class ServiceParts:
     model was read at the start, which every paid model's client of this
     process is built with. `memory_probe` builds the memory test's
     throwaway runs, or is None in a service a test builds, which then
-    offers no memory test.
+    offers no memory test. `signing` is where your signing keys are read
+    from, or None in a service a test builds without them, which takes a
+    strong yes as a service with no key does.
     """
 
     models: Callable[[Config], ModelSet]
@@ -328,6 +332,7 @@ class ServiceParts:
     connector_swaps: Callable[[], int] = lambda: 0
     has_key: bool = False
     memory_probe: ProbeParts | None = None
+    signing: KeySources | None = None
 
 
 @dataclass(frozen=True)
@@ -590,6 +595,9 @@ class _Service:
         self._parts = parts
         # The channel to your phone, which a pairing from the app replaces.
         self._phone = phone
+        # Your signing keys, read at each start, which decide what a strong
+        # yes is taken with.
+        self._signing = None if parts.signing is None else SigningKeys(parts.signing)
         # Your settings, which a change through the link replaces while
         # the service runs: each part reads them at each use.
         self._settings = settings
@@ -732,6 +740,7 @@ class _Service:
 
     async def run(self, safe: bool, off_since: datetime | None) -> int:
         self._safe = safe
+        await self._keys_read()
         # Built before the lanes, so a client sees the service start, read
         # the runs a kill left open, then serve, and never a closed socket
         # once the store is open.
@@ -757,6 +766,26 @@ class _Service:
             return await self._serving(socket, owner_link)
         finally:
             await socket.close()
+
+    async def _keys_read(self) -> None:
+        # Read before a client or a lane can take a yes, so the first strong
+        # question already asks for the proof the anchor holds. A key file
+        # that cannot be read leaves no signature taken while the anchor
+        # holds a key: a strong yes then waits until it is fixed.
+        if self._signing is None:
+            return
+        read = await self._signing.read()
+        if isinstance(read, Failure):
+            _log.warning("Your signing keys could not be read: %s", read.message)
+
+    def _proofs(self) -> ProofsNow:
+        return NO_KEY if self._signing is None else self._signing.proofs()
+
+    async def _key_used(self, key_id: str, at: str) -> Failure | None:
+        # Only a service with keys takes a signature, so only it counts one.
+        if self._signing is None:
+            return None
+        return await self._signing.used(key_id, at)
 
     def _own_parts(self, safe: bool, operations: OperationStore) -> OwnParts:
         # Each capability's own parts, from the wires `app/main.py` gives.
@@ -887,6 +916,8 @@ class _Service:
             marks=MARKS,
             attention=ATTENTION,
             own=self._own_parts(safe, operations),
+            proofs=self._proofs,
+            key_used=self._key_used,
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -937,7 +968,7 @@ class _Service:
             safe=safe,
             waiting=waiting,
             carried=frozenset(working_sessions(self._readies)),
-            proofs=PROOFS,
+            proofs=self._proofs().for_questions,
         )
 
     async def _link_status(self, safe: bool) -> Status | Failure:
@@ -1394,6 +1425,7 @@ class _Service:
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
             jobs=self._opened.jobs,
+            proofs=self._proofs,
         )
 
     def _tasks(

@@ -33,6 +33,8 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from lamplighter.adapters import (
+    AdminKeyFolder,
+    EcdsaProofs,
     FakeBroker,
     FileBlobStore,
     FileConfigStore,
@@ -40,9 +42,11 @@ from lamplighter.adapters import (
     FileRolloutLedger,
     FileTraceCursor,
     JobProposals,
+    JsonKeyFile,
     KeychainSecrets,
     NotifyingInbox,
     NotifyingLog,
+    StoreKeyFolder,
     SystemClock,
     SystemIds,
     TerminalChannel,
@@ -333,6 +337,7 @@ from lamplighter.app.setup_write import SetupParts, write_setup
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from lamplighter.app.shut_ports import listening_now, shut_ports
 from lamplighter.app.sign_in_window import Window
+from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.stored_configs import configs_folder
@@ -377,6 +382,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
+    Anchor,
     BlobStore,
     Check,
     ChildStart,
@@ -1734,7 +1740,20 @@ def service_parts(
         swap_connectors=connectors.swap,
         connector_swaps=connectors.swaps,
         has_key=key is not None,
+        signing=_signing_keys(config),
     )
+
+
+def _signing_keys(config: Config) -> KeySources:
+    # Your own service takes keys only from the folder only root can write,
+    # so no program running as you can put one there. A trial instance
+    # takes them from a folder in its store, which its tests write.
+    store = Path(config.store.dir)
+    if config.service.instance == "main":
+        anchor: Anchor = AdminKeyFolder()
+    else:
+        anchor = StoreKeyFolder(store)
+    return KeySources(anchor, JsonKeyFile(store), EcdsaProofs())
 
 
 def _ping(held: Held[Secret | None]) -> HeartbeatPing | None:

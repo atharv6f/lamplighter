@@ -33,7 +33,7 @@ from lamplighter.app.link.own_parts import (
     WireSources,
     wired,
 )
-from lamplighter.app.link.service import PROOFS, HelloFacts, LinkService
+from lamplighter.app.link.service import HelloFacts, LinkService
 from lamplighter.app.link.signals import SignalHub
 from lamplighter.app.link.sweep import LinkSweep, SweepParts
 from lamplighter.app.link.tell import (
@@ -52,7 +52,6 @@ __all__ = [
     "MARKS",
     "MOVED_BY_EVENTS",
     "PROGRESS_EVERY_S",
-    "PROOFS",
     "ActRow",
     "ActRunner",
     "Feed",
