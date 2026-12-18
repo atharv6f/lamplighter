@@ -474,7 +474,7 @@
         "outward": true,
         "rule": "rule_made_up_signed_in",
         "rule_reason": {
-          "text": "a page can act as you",
+          "text": "Asked by a reader working for this chat: a page can act as you",
           "source": "harness",
           "unseen": [],
           "cut": false
