@@ -12,6 +12,8 @@ public enum ChatWords {
 
     /// Beside the title while a run works, with its step.
     static func working(step: Int) -> AppWords { "Working, step \(step)" }
+    /// In place of a chat while it is being read.
+    public static let readingChat: AppWords = "Reading this chat"
     /// Beside the title while the chat waits for a worker.
     static let waiting: AppWords = "Waiting its turn"
     /// Beside the title of a private chat.

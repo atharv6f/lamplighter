@@ -22,24 +22,70 @@ struct ActivityBoardView: View {
     var body: some View {
         switch state {
         case .loading:
-            EmptyView()
+            Phrase(ActivityWords.readingBoard, .note)
         case .failed:
             VStack(alignment: .leading, spacing: 8) {
                 Phrase(ReadWords.couldNotRead, .note)
                 TextLink(ReadWords.tryAgain, action: tryAgain)
             }
         case .columns(let columns):
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(columns, id: \.kind) { column in
-                    ActivityColumnView(
-                        column: column, opened: opened, context: context, open: open)
-                }
-                // A board with fewer columns keeps each one as wide as on
-                // the whole board, the rest of the row left empty.
-                ForEach(columns.count..<ActivityColumnKind.allCases.count, id: \.self) { _ in
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
-                }
+            // The columns share the page's width; when the window is too
+            // narrow for five readable columns, the board scrolls sideways.
+            ViewThatFits(in: .horizontal) {
+                row(columns)
+                ScrollView(.horizontal) { row(columns) }
             }
+        }
+    }
+
+    private func row(_ columns: [ActivityColumn]) -> some View {
+        ActivityColumnsLayout {
+            ForEach(columns, id: \.kind) { column in
+                ActivityColumnView(column: column, opened: opened, context: context, open: open)
+            }
+        }
+    }
+}
+
+/// The board's columns side by side, each a fifth of the width with the gaps
+/// left out, so a board with fewer columns keeps them as wide, and never
+/// narrower than a column may be. Asked its own width, it gives the least
+/// that holds five columns, which is how the board knows to scroll.
+private struct ActivityColumnsLayout: Layout {
+    /// The space between columns.
+    private let gap: CGFloat = 12
+    /// The narrowest a column may be before its words break mid-word, as
+    /// "release-watch" did at the window's least width.
+    private let least: CGFloat = 190
+    private let count = CGFloat(ActivityColumnKind.allCases.count)
+
+    private var leastRow: CGFloat { least * count + gap * (count - 1) }
+
+    private func column(in width: CGFloat?) -> CGFloat {
+        guard let width, width.isFinite else { return least }
+        return max(least, (width - gap * (count - 1)) / count)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = column(in: proposal.width)
+        let height =
+            subviews.map {
+                $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+            }.max() ?? 0
+        guard let offered = proposal.width, offered.isFinite else {
+            return CGSize(width: leastRow, height: height)
+        }
+        return CGSize(width: max(offered, leastRow), height: height)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        let width = column(in: bounds.width)
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX + CGFloat(index) * (width + gap), y: bounds.minY),
+                anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
         }
     }
 }

@@ -93,7 +93,10 @@ struct ChatView: View {
     @ViewBuilder private var content: some View {
         switch around.map({ chat.stretch(around: $0) }) ?? chat.page {
         case .reading:
-            Color.clear
+            // Said at once, so a chat whose read is slow or never answers
+            // is not taken for an empty page.
+            Phrase(ChatWords.readingChat, .lead)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
             ChatNotRead(retry: { Task { await chat.timeline.readAgain() } })
         case .shown(let state):
