@@ -896,4 +896,7 @@ def keep_here_asked(on: bool, held: int) -> str:
 
 
 # The mark in a session's timeline where it first read outside text.
-READ_OUTSIDE = "This session read outside text. From now on every outward action asks."
+READ_OUTSIDE = (
+    "This session read outside text. From now on every outward action asks,"
+    " but for a web page read in Auto."
+)

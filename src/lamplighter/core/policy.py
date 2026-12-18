@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.shell_words import command_matches, shell_words
-from lamplighter.core.sub_run_kinds import READ_PAGES
+from lamplighter.core.sub_run_kinds import KINDS, READ_PAGES
 from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject
 from lamplighter.ports.owner_records import PermissionMode
 
@@ -63,6 +63,12 @@ RESERVED_IDS = (
     MODE_ASK,
 )
 _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
+# The calls that read a web page: a fetch of one address, and a page
+# reader's start. You chose to let them run without asking under the mode
+# `auto`, even after outside text. The cost: a page's planted words could
+# steer such a read to an address that carries what the session holds.
+# The modes `ask` and `read_only` still ask.
+PAGE_READS = ("web_fetch", KINDS[READ_PAGES].tool)
 # The file tools never need to change git's own files, and a line planted
 # there, such as a hook, runs on the next git command.
 _GIT_FOLDER = ".git"
@@ -154,7 +160,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     In a page reader, a read is spared `tainted_outward`: every page it
     reads taints it, and its reads are the pages it was started to read.
     Each of its changes the table allows asks as `reader_change` instead,
-    since a press or a typing on a site may act as you there.
+    since a press or a typing on a site may act as you there. Under the
+    mode `auto`, a read of a web page, one of `PAGE_READS`, is spared
+    `tainted_outward` too. A private session still refuses it.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -180,7 +188,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     if found.decision == "deny":
         return found
     reader = context.sub_run_kind == READ_PAGES
-    spared = reader and action.action_class == "read"
+    page_read = context.mode == "auto" and action.tool in PAGE_READS
+    spared = action.action_class == "read" and (reader or page_read)
     if action.seen_by_others and context.tainted and not spared:
         return Decision(
             "ask",

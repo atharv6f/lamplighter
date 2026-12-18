@@ -29,7 +29,7 @@ from lamplighter.core.policy import (
 )
 from lamplighter.core.shell_words import shell_words
 from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
-from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES
+from lamplighter.ports.owner_records import PERMISSION_MODE_VALUES, PermissionMode
 
 WORK = "/Users/made-up/lamplighter-work"
 CHECKOUT = "/Users/made-up/Documents/Lamplighter"
@@ -129,7 +129,8 @@ def test_protected_comes_before_private() -> None:
 
 
 def test_an_outward_call_the_table_allows_asks_in_a_tainted_session() -> None:
-    found = decide(fetch(), TAINTED, SHIPPED)
+    # Under Ask: Auto spares a page read, as the tests further down show.
+    found = decide(fetch(), dataclasses.replace(TAINTED, mode="ask"), SHIPPED)
     assert found == Decision(
         "ask",
         TAINTED_OUTWARD,
@@ -419,6 +420,52 @@ def test_a_read_outside_a_reader_still_asks_once_tainted() -> None:
     assert found.rule_id == TAINTED_OUTWARD
 
 
+# A web page read: a fetch, or a reader's start.
+
+PAGE_TOOLS = ("web_fetch", "read_pages")
+
+
+def page_read(tool: str, action_class: ActionClass = "read") -> Action:
+    # Others can see a page read: the site reads the address.
+    args: JsonObject = {"url": OPEN_PAGE}
+    return action(tool, action_class, OPEN_PAGE, outward=True, args=args)
+
+
+@pytest.mark.parametrize("tool", PAGE_TOOLS)
+def test_auto_reads_a_page_after_outside_text_without_asking(tool: str) -> None:
+    found = decide(page_read(tool), TAINTED, SHIPPED)
+    assert found == Decision("allow", "reads", "rule reads")
+
+
+@pytest.mark.parametrize("mode", ["ask", "read_only"])
+@pytest.mark.parametrize("tool", PAGE_TOOLS)
+def test_ask_and_read_only_ask_before_a_page_read_after_outside_text(
+    tool: str, mode: PermissionMode
+) -> None:
+    context = dataclasses.replace(TAINTED, mode=mode)
+    assert decide(page_read(tool), context, SHIPPED) == TAINTED_ASK
+
+
+def test_auto_still_asks_before_another_call_others_see_after_outside_text() -> None:
+    other_read = page_read("made_up")
+    assert decide(other_read, TAINTED, SHIPPED) == TAINTED_ASK
+    # Only a read is spared, whatever the tool is named.
+    sent = page_read("web_fetch", "external_message")
+    allow_sends = every_tool_allowed("web_fetch")
+    assert decide(sent, TAINTED, allow_sends) == TAINTED_ASK
+
+
+def test_a_private_session_refuses_a_page_read_under_auto() -> None:
+    private = dataclasses.replace(PRIVATE, tainted=True)
+    assert decide(page_read("web_fetch"), private, SHIPPED).rule_id == PRIVATE_OUTWARD
+
+
+def test_a_page_read_the_table_asks_about_still_asks_under_auto() -> None:
+    rules = (Rule(id="fetches", decision="ask", tool="web_fetch"),)
+    found = decide(page_read("web_fetch"), TAINTED, rules)
+    assert found == Decision("ask", "fetches", "rule fetches")
+
+
 @pytest.mark.parametrize(
     "made",
     [
@@ -639,6 +686,7 @@ TOOLS = (
     "write_file",
     "edit_file",
     "web_fetch",
+    "read_pages",
     "propose_job",
     "made_up",
 )
@@ -725,8 +773,12 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert decide(made, context, rules) == found
     # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
-    # A reader's read is spared asking for taint; nothing else is.
-    spared = context.sub_run_kind == "read_pages" and made.action_class == "read"
+    # A reader's read, and a page read under Auto, are spared asking for
+    # taint; nothing else is.
+    page_read = context.mode == "auto" and made.tool in PAGE_TOOLS
+    spared = made.action_class == "read" and (
+        context.sub_run_kind == "read_pages" or page_read
+    )
     # In a tainted session, a question about a call others see says why.
     if found.decision == "ask" and made.seen_by_others and context.tainted:
         assert found.rule_id == TAINTED_OUTWARD or spared
@@ -752,9 +804,10 @@ def check_mode_laws(
     made: Action, context: PolicyContext, rules: Sequence[Rule], found: Decision
 ) -> None:
     auto = decide(made, dataclasses.replace(context, mode="auto"), rules)
-    # A read is the same in every mode, and no mode loosens a decision.
-    if made.action_class == "read":
-        assert found == auto
+    # A read is the same in every mode, and no mode loosens a decision. The
+    # one difference: only Auto spares a page read the taint question.
+    if made.action_class == "read" and found != auto:
+        assert found.rule_id == TAINTED_OUTWARD and made.tool in PAGE_TOOLS
     assert STRICTNESS[found.decision] >= STRICTNESS[auto.decision], (made, context)
     # Only a read runs without a yes outside `auto`, and nothing but a
     # read runs at all under `read_only`.
