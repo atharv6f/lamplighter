@@ -39,10 +39,11 @@ public enum SignedConfirmationWords {
 
     /// The mark of a key made.
     public static let made: AppWords = "Made"
-    /// The mark of the second step while this copy has no way to write the
-    /// anchor: the app never runs the checkout's own command as an
-    /// administrator, and the anchor's place is not known to it yet.
-    public static let cannotRegisterYet: AppWords = "This copy cannot register a key yet"
+    /// Over the command that puts the new key into the anchor.
+    public static let addHow: AppWords =
+        "Paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press Next."
+    /// The control that copies a command for Terminal.
+    public static let copy: AppWords = "Copy"
     /// The control of the third step.
     public static let next: AppWords = "Next"
     /// The first step's button.
@@ -106,10 +107,10 @@ public enum SignedConfirmationWords {
         "Takes an administrator's password. Lamplighter then goes back to Touch ID without a key, and says so in a notice."
     /// Its control.
     public static let remove: AppWords = "Remove"
-    /// Once "Remove" is pressed, while this copy has no command for the
-    /// anchor to show.
+    /// Over the commands that take the keys out of the anchor, once "Remove"
+    /// is pressed.
     public static let removeHow: AppWords =
-        "Take the key out of the anchor as an administrator, then tell Lamplighter. This copy cannot show the command for it yet."
+        "Paste this into Terminal. It asks for your Mac's password, and your account must be an administrator. Then press I ran it."
     /// The control that tells the service the anchor changed.
     public static let ranIt: AppWords = "I ran it"
     /// The label over the limits once a key is enrolled.

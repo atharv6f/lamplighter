@@ -16,12 +16,15 @@ private let quarterPast = Date(timeIntervalSince1970: 1_796_825_700)
 private let utc = DrawingZone(ownerZone: "UTC")
 
 private let madeUpId = "4f2a91c7" + String(repeating: "e", count: 56)
+/// A made-up public half of the real size: 65 bytes, the uncompressed form.
+private let madeUpHalf: [UInt8] = [4] + Array(repeating: 7, count: 64)
+private let madeUpKey = MadeKey(id: madeUpId, publicKey: madeUpHalf)
 
 /// A signer that makes one key with a made-up id of the real form.
 private actor OneMadeUpKey: KeySigner {
     func heldKeys() -> [String] { [madeUpId] }
     func makeKey() -> KeyMaking {
-        .made(MadeKey(id: madeUpId, publicKey: Array("made-up public half".utf8)))
+        .made(madeUpKey)
     }
     func sign(_ bytes: [UInt8], withKey id: String, reason: String) -> Signing { .cancelled }
     func stopAsking() {}
@@ -72,7 +75,8 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
     }
     #expect(steps.newKey == RecordText("4f2a 91c7"))
     #expect(steps.made == .made)
-    #expect(steps.registered == .cannotRegisterYet)
+    #expect(steps.registered == KeyStepMark.none)
+    #expect(steps.addCommand == anchorAddCommand(keyId: madeUpId, publicKey: madeUpHalf))
     #expect(steps.tried == .next)
     #expect(steps.start == nil)
 }
@@ -86,7 +90,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
         page(rig.link.store, setUp)
             == .steps(
                 KeySteps(
-                    made: .none, registered: .none, tried: .none, newKey: nil,
+                    made: .none, registered: .none, tried: .none, newKey: nil, addCommand: nil,
                     start: .setUp(sending: false), problem: nil)))
 }
 
@@ -166,6 +170,8 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
         return
     }
     #expect(done.removal == KeyRemoval(sending: false))
+    #expect(done.removeCommands == [anchorRemoveCommand(keyId: madeUpId)].compactMap { $0 })
+    #expect(done.removeCommands.count == 1)
 }
 
 @MainActor @Test func aSourceThatIsNotTheOwnersServiceShowsNoKey() {
@@ -183,15 +189,33 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
         KeyListReturns(keys: [], anchors: [], proofs: [.presence], atPos: 3))
     let message = MarkedText(text: "made-up words", source: .harness, unseen: [], cut: false)
     let facts = KeySetUpFacts(
-        step: .offered, newKey: madeUpId, problem: .setUp(.notAnchored(message)))
+        step: .offered, newKey: madeUpKey, problem: .setUp(.notAnchored(message)))
     #expect(
         keyPageState(
             role: .service, store: rig.link.store, setUp: facts, zone: utc, now: quarterPast)
             == .steps(
                 KeySteps(
-                    made: .made, registered: .cannotRegisterYet, tried: .next,
-                    newKey: RecordText("4f2a 91c7"), start: nil,
+                    made: .made, registered: .none, tried: .next,
+                    newKey: RecordText("4f2a 91c7"),
+                    addCommand: anchorAddCommand(keyId: madeUpId, publicKey: madeUpHalf),
+                    start: nil,
                     problem: .setUp(.notAnchored(message)))))
+}
+
+@MainActor @Test func whileTheKeyIsTriedItsCommandStaysOnShow() {
+    let rig = ActRig(capabilities: ["link", "signed_confirmation"])
+    rig.link.store.applyRead(
+        KeyListReturns(keys: [], anchors: [], proofs: [.presence], atPos: 3))
+    let facts = KeySetUpFacts(step: .trying, newKey: madeUpKey)
+    #expect(
+        keyPageState(
+            role: .service, store: rig.link.store, setUp: facts, zone: utc, now: quarterPast)
+            == .steps(
+                KeySteps(
+                    made: .made, registered: .none, tried: .working,
+                    newKey: RecordText("4f2a 91c7"),
+                    addCommand: anchorAddCommand(keyId: madeUpId, publicKey: madeUpHalf),
+                    start: nil, problem: nil)))
 }
 
 @MainActor @Test func aMacThatCannotMakeAKeyHasNoSetUpButton() {
@@ -204,7 +228,7 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
             role: .service, store: rig.link.store, setUp: facts, zone: utc, now: quarterPast)
             == .steps(
                 KeySteps(
-                    made: .none, registered: .none, tried: .none, newKey: nil,
+                    made: .none, registered: .none, tried: .none, newKey: nil, addCommand: nil,
                     start: .cannotMakeKey, problem: nil)))
 }
 
@@ -220,13 +244,14 @@ private func key(_ id: String, uses: Int = 0, lastUsedAt: Date? = nil) -> Signin
     let facts = KeySetUpFacts(pictured: [
         "signed_confirmation.step": .string("offered"),
         "signed_confirmation.new_key": .string(madeUpId),
+        "signed_confirmation.new_key_public": .string(Data(madeUpHalf).base64EncodedString()),
         "signed_confirmation.held": .array([.string(madeUpId)]),
         "signed_confirmation.removal_shown": .bool(true),
     ])
     #expect(
         facts
             == KeySetUpFacts(
-                step: .offered, newKey: madeUpId, held: [madeUpId],
+                step: .offered, newKey: madeUpKey, held: [madeUpId],
                 removal: KeyRemoval(sending: false)))
     #expect(KeySetUpFacts(pictured: [:]) == KeySetUpFacts())
 }

@@ -4,6 +4,7 @@
 // the ways to replace and remove it. A picture draws the set-up its
 // fixture gives in place of a live one.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -92,7 +93,15 @@ private struct KeyStepsView: View {
                 trailing: { StepMark(mark: steps.made, setUp: setUp) })
             ListRow(
                 title: { Phrase(SignedConfirmationWords.registerTitle, .itemTitle) },
-                detail: { Phrase(SignedConfirmationWords.registerDetail, .itemDetail) },
+                detail: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Phrase(SignedConfirmationWords.registerDetail, .itemDetail)
+                        if let command = steps.addCommand {
+                            Phrase(SignedConfirmationWords.addHow, .itemDetail)
+                            AnchorCommand(command: command)
+                        }
+                    }
+                },
                 trailing: { StepMark(mark: steps.registered, setUp: setUp) })
             ListRow(
                 title: { Phrase(SignedConfirmationWords.tryTitle, .itemTitle) },
@@ -139,8 +148,6 @@ private struct StepMark: View {
             Dot(.work)
         case .made:
             Outcome(.pass, SignedConfirmationWords.made)
-        case .cannotRegisterYet:
-            Phrase(SignedConfirmationWords.cannotRegisterYet, .said)
         case .next:
             TextLink(SignedConfirmationWords.next) {
                 Task { await setUp?.tryKey() }
@@ -202,6 +209,9 @@ private struct KeysInUseView: View {
         if let removal = keys.removal {
             VStack(alignment: .leading, spacing: 12) {
                 Phrase(SignedConfirmationWords.removeHow, .note)
+                ForEach(keys.removeCommands, id: \.self) { command in
+                    AnchorCommand(command: command)
+                }
                 ActButton(
                     SignedConfirmationWords.ranIt, kind: .line,
                     state: removal.sending ? .sending : .ready
@@ -340,6 +350,27 @@ private struct KeysNotRead: View {
                     Task { await source.loader.tryAgain(Calls.keyList, KeyListParams()) }
                 }
             }
+        }
+    }
+}
+
+/// A command for Terminal, as it will run, with the control that copies it
+/// to this Mac's clipboard only.
+private struct AnchorCommand: View {
+    let command: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(verbatim: command)
+                .role(.exact)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                copyForThisMacOnly(command, to: NSPasteboard.general)
+            } label: {
+                Text(verbatim: SignedConfirmationWords.copy.text)
+            }
+            .buttonStyle(.canvas(.line, height: .small))
         }
     }
 }

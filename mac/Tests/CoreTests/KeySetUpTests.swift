@@ -350,7 +350,7 @@ private func refuse(_ reason: String, at farEnd: PipeFarEnd) async -> [String: J
     await again
     #expect(requestId(second) == requestId(first))
     #expect(setUp.step == .offered)
-    #expect(setUp.facts.newKey == firstKey)
+    #expect(setUp.facts.newKey?.id == firstKey)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRemovalWithNoAnswerGoesAgainOnTryAgain() async {

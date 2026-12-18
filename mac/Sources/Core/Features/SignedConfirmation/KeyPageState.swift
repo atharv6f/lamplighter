@@ -33,6 +33,9 @@ public struct KeySteps: Sendable, Equatable {
     /// The new key's short name, with the id the port gave when it made the
     /// key, so the owner can tell it from any other. Nil before it is made.
     public let newKey: RecordText?
+    /// While the key is offered or tried: the command that puts it into the
+    /// anchor, for the owner to paste into Terminal.
+    public let addCommand: String?
     /// Under the steps: the "Set up" button, or the words that this Mac
     /// cannot make a key. Nil once the key is made.
     public let start: KeyStart?
@@ -48,8 +51,6 @@ public enum KeyStepMark: Sendable, Equatable {
     case working
     /// The key is made.
     case made
-    /// This copy has no way yet to put the key into the anchor.
-    case cannotRegisterYet
     /// The control that tries the key.
     case next
 }
@@ -74,6 +75,9 @@ public struct KeysInUse: Sendable, Equatable {
     /// Why the last set-up of a new key, or the last removal, did not go
     /// through.
     public let problem: KeyProblem?
+    /// The commands that take the enrolled keys out of the anchor, shown
+    /// once "Remove" is pressed. A key whose id is malformed has none.
+    public let removeCommands: [String]
 }
 
 /// One enrolled key.
@@ -108,31 +112,33 @@ public struct KeyNotice: Sendable, Equatable {
         KeysInUse(
             keys: enrolled.map { keyRow($0, held: setUp.held, zone: zone, now: now) },
             notice: keyNotice(store.notices.values, zone: zone),
-            removal: setUp.removal, problem: setUp.problem))
+            removal: setUp.removal, problem: setUp.problem,
+            removeCommands: enrolled.compactMap { anchorRemoveCommand(keyId: $0.id) }))
 }
 
 /// The steps as the set-up stands.
 private func keySteps(_ setUp: KeySetUpFacts) -> KeySteps {
-    let newKey = setUp.newKey.map(shortName(of:))
+    let newKey = setUp.newKey.map { shortName(of: $0.id) }
+    let command = setUp.newKey.flatMap { anchorAddCommand(keyId: $0.id, publicKey: $0.publicKey) }
     switch setUp.step {
     case .notStarted, .enrolled:
         let cannot = setUp.problem == .setUp(.cannotMakeKey)
         return KeySteps(
-            made: .none, registered: .none, tried: .none, newKey: nil,
+            made: .none, registered: .none, tried: .none, newKey: nil, addCommand: nil,
             start: cannot ? .cannotMakeKey : .setUp(sending: false),
             problem: cannot ? nil : setUp.problem)
     case .making:
         return KeySteps(
-            made: .working, registered: .none, tried: .none, newKey: nil,
+            made: .working, registered: .none, tried: .none, newKey: nil, addCommand: nil,
             start: .setUp(sending: true), problem: nil)
     case .offered:
         return KeySteps(
-            made: .made, registered: .cannotRegisterYet, tried: .next, newKey: newKey, start: nil,
-            problem: setUp.problem)
+            made: .made, registered: .none, tried: .next, newKey: newKey, addCommand: command,
+            start: nil, problem: setUp.problem)
     case .trying:
         return KeySteps(
-            made: .made, registered: .cannotRegisterYet, tried: .working, newKey: newKey,
-            start: nil, problem: nil)
+            made: .made, registered: .none, tried: .working, newKey: newKey,
+            addCommand: command, start: nil, problem: nil)
     }
 }
 
