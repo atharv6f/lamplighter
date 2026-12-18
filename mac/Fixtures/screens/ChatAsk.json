@@ -407,7 +407,7 @@
           "decision": "ask",
           "rule": "rule_made_up_web",
           "rule_reason": {
-            "text": "read from the web",
+            "text": "Asked by your rule: read from the web",
             "source": "harness",
             "unseen": [],
             "cut": false
@@ -450,7 +450,7 @@
           "outward": true,
           "rule": "rule_made_up_web",
           "rule_reason": {
-            "text": "read from the web",
+            "text": "Asked by your rule: read from the web",
             "source": "harness",
             "unseen": [],
             "cut": false
@@ -473,7 +473,65 @@
           "ended_on": null
         }
       ]
-    }
+    },
+    "questions": [
+      {
+        "kind": "question",
+        "id": "qst_made_up_1",
+        "session": "ses_made_up_2",
+        "run": "run_made_up_3",
+        "step": "itm_made_up_22",
+        "at": "2026-12-09T14:11:00Z",
+        "expires_at": "2026-12-09T14:41:00Z",
+        "level": "press",
+        "why_strong": null,
+        "accepts": [],
+        "summary": {
+          "text": "Read this web page?",
+          "source": "harness",
+          "unseen": [],
+          "cut": false
+        },
+        "tool": "web_fetch",
+        "action_class": "read",
+        "arguments": [
+          {
+            "name": "url",
+            "value": {
+              "text": "https://larkspur.example.org/releases",
+              "source": "model",
+              "unseen": [],
+              "cut": false
+            }
+          }
+        ],
+        "can_undo": false,
+        "outward": true,
+        "rule": "rule_made_up_web",
+        "rule_reason": {
+          "text": "Asked by your rule: read from the web",
+          "source": "harness",
+          "unseen": [],
+          "cut": false
+        },
+        "shown": "made-up-hash-web",
+        "sign": null,
+        "code": null,
+        "asked_on": "mac",
+        "answer_waiting": null,
+        "job": null,
+        "parent": null,
+        "proposes_job": null,
+        "proposes_skill": null,
+        "changed_files": null,
+        "change": null,
+        "ending": null,
+        "answered_with": null,
+        "answered_key": null,
+        "ended_at": null,
+        "ended_on": null
+      }
+    ]
   },
   "app": {
     "width": 1440,
