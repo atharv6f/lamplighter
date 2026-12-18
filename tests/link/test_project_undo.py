@@ -12,7 +12,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
 from lamplighter.ports import Event, ToolCallPart, event_id_for
 from lamplighter.ports.json_value import JsonObject, JsonValue
-from lamplighter.ports.owner_records import ItemChange, StepItem, UndoItem
+from lamplighter.ports.owner_records import ItemChange, RunChange, StepItem, UndoItem
 from tests.link.made_events import SESSION, Log, at
 from tests.link.run_record_kit import DONE_RUN
 
@@ -21,15 +21,18 @@ WRITE = ToolCallPart(id="call-2", name="write_file", arguments={"path": "plan.tx
 PLAN: JsonObject = {"plan": {"sha256": "a" * 64}, "plan_hash": "a" * 64}
 
 
-def _changed(log: Log) -> SessionFold:
+def _changed(log: Log, write_class: str = "reversible_write") -> SessionFold:
     # A session whose ended run edited one file and wrote another, each a
     # row in the action ledger: 7 and 8.
     events = [log.started(), log.run(), log.asked_model(), log.replied(EDIT, WRITE)]
-    for call, effect in ((EDIT, 7), (WRITE, 8)):
+    for call, effect, action_class in (
+        (EDIT, 7, "reversible_write"),
+        (WRITE, 8, write_class),
+    ):
         intent: JsonObject = {
             "call_id": call.id,
             "name": call.name,
-            "action_class": "reversible_write",
+            "action_class": action_class,
             "outward": False,
             "seen_by_others": False,
             "decision": "allow",
@@ -153,3 +156,30 @@ def test_an_end_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> N
     planned = _planned(log, planned=2)
     state = fold(_changed(log), planned).fold
     assert not fold(state, _undone(log, planned, **more)).placed
+
+
+def test_a_run_whose_changes_can_be_put_back_can_be_undone_once_it_ends() -> None:
+    state = _changed(Log())
+    assert state.run is not None and state.run.can_undo
+
+
+def test_a_run_whose_only_changes_cannot_be_put_back_cannot_be_undone() -> None:
+    log = Log()
+    state = _changed(log, write_class="irreversible")
+    assert state.run is not None and state.run.can_undo
+    planned = _planned(log, planned=1)
+    folded = fold(fold(state, planned).fold, _undone(log, planned, undone=[7], left=0))
+    # The edit was put back, and the other change can never be.
+    [run] = [change.run for change in folded.changes if isinstance(change, RunChange)]
+    assert not run.can_undo
+    assert folded.fold.run is not None and not folded.fold.run.can_undo
+
+
+def test_a_run_with_a_change_left_can_still_be_undone() -> None:
+    log = Log()
+    planned = _planned(log, planned=2)
+    state = fold(_changed(log), planned).fold
+    folded = fold(state, _undone(log, planned, undone=[8], left=1))
+    # Nothing about the run changed, so it is not sent again.
+    assert [c for c in folded.changes if isinstance(c, RunChange)] == []
+    assert folded.fold.run is not None and folded.fold.run.can_undo

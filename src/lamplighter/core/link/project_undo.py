@@ -10,10 +10,15 @@ is shown on its own step, in the state `undone`.
 from dataclasses import replace
 from typing import TypeGuard
 
+from lamplighter.core.button_answers import CANNOT_UNDO
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.ports import Event, event_id_for
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
+
+# The states of a change that an undo may still put back: one that ran,
+# and one cut off that may have run, which the undo checks before it acts.
+_MAY_PUT_BACK: tuple[records.StepState, ...] = ("done", "unknown")
 
 
 def undo_planned(fold: SessionFold, event: Event) -> Folded | None:
@@ -62,7 +67,26 @@ def effects_undone(fold: SessionFold, event: Event) -> Folded | None:
                 records.ItemChange(session=fold.session_id, item=changed[effect])
             )
     moved = replace(fold, undo=None, changed=changed)
+    run = moved.run
+    if run is not None and run.can_undo != can_undo(moved, run.id):
+        run = replace(run, can_undo=not run.can_undo)
+        moved = replace(moved, run=run)
+        changes.append(records.RunChange(run=run))
     return Folded(moved, tuple(changes), True)
+
+
+def can_undo(fold: SessionFold, run_id: records.RunId) -> bool:
+    """Say whether any change the run made can still be put back.
+
+    Only the steps of changes count, each kept by its row in the action
+    ledger, and only a kind of change an undo can put back.
+    """
+    return any(
+        step.run == run_id
+        and step.action_class not in CANNOT_UNDO
+        and step.state in _MAY_PUT_BACK
+        for step in fold.changed.values()
+    )
 
 
 def _finished(

@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import (
     Folded,
@@ -175,6 +176,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         reason=reason,
         detail=marked(detail, "harness") if detail else None,
         totals=_totals(fold),
+        can_undo=can_undo(fold, run.id),
     )
     ended = replace(fold, run=run)
     changes: list[records.Change] = [records.RunChange(run=run)]
