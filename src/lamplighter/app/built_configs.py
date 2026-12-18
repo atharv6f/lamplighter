@@ -16,7 +16,9 @@ class BuiltConfigs[Parts]:
     - Each config id is built at most once, by `build`, from the record
       the store holds, turned into settings with this Mac's `place`, even
       when two runs ask for it at once. A config cannot change once
-      stored, so what is kept never goes stale.
+      stored, but your connectors, which every config's tools hold, can:
+      `forget` drops every config's parts, and the next run on each
+      builds them again.
     - A failure of the store, or one `build` gives, is given as it is,
       and nothing is kept, so a later run asks again.
     - `keep` puts in parts already built, such as those of the config the
@@ -41,6 +43,10 @@ class BuiltConfigs[Parts]:
     def keep(self, config_id: str, parts: Parts) -> None:
         """Keep `parts` as those of the config stored as `config_id`."""
         self._kept[config_id] = parts
+
+    def forget(self) -> None:
+        """Drop the parts of every config, kept or put in, for later runs to build."""
+        self._kept.clear()
 
     async def __call__(self, config_id: str) -> Parts | Failure:
         """Give the parts of the config stored as `config_id`."""

@@ -249,7 +249,7 @@ def served(
         log = NotifyingLog(stores.log, flag.wake)
         signals = SignalHub()
         hubs.append(signals)
-        told = NotifyingInbox(inbox, signals.waiting_changed)
+        told = NotifyingInbox(inbox, signals.inbox_changed)
         stores = dataclasses.replace(stores, inbox=told, log=log)
         return ServiceStores(
             stores,
@@ -259,6 +259,7 @@ def served(
             operation_store_on(connection, config, redaction),
             flag,
             signals,
+            connection,
         )
 
     def telegram(
@@ -306,6 +307,8 @@ def served(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        # The rollout's tests have the wait switched on; one switches it off.
+        loop_waits=lambda: True,
     )
     return Served(config, folder, clock, api, model, parts, inboxes, hubs)
 

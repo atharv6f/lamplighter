@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"open": "jobs"},
+    {"open": {"jobForm": {}}},
+    {"start_chat": "Every evening at 9, read my made-up notes folder and tell me what I left open"}
+  ]
+}

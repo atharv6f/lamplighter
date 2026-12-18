@@ -20,7 +20,7 @@ from lamplighter.adapters.job_proposal import (
     added_as_written,
 )
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.core import TurnEnd, Waiting, run_turn
+from lamplighter.core import Holding, TurnEnd, Waiting, run_turn
 from lamplighter.core.question import value_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -312,13 +312,15 @@ def job_call(arguments: JsonObject) -> ScriptedReply:
 
 def run_with_job_tool(
     store: Path, spec: RunSpec, arguments: JsonObject
-) -> tuple[TurnEnd | Waiting | Failure | None, tuple[Event, ...]]:
+) -> tuple[TurnEnd | Waiting | Holding | Failure | None, tuple[Event, ...]]:
     clock = JumpingClock()
     tools = JoinedTools(StubTools(clock), tool(store))
     played = in_order(job_call(arguments), DONE, DONE)
     loop = in_memory(ModelByRequest(played), clock, tools)
 
-    async def body() -> tuple[TurnEnd | Waiting | Failure | None, tuple[Event, ...]]:
+    async def body() -> tuple[
+        TurnEnd | Waiting | Holding | Failure | None, tuple[Event, ...]
+    ]:
         accepted = await loop.inbox.accept(inbound("m1", "Remind me at six."))
         assert not isinstance(accepted, Failure), accepted
         ended = await run_turn(SESSION, spec, loop.deps)

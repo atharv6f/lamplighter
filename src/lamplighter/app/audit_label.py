@@ -31,6 +31,7 @@ from lamplighter.core import (
     packet_text,
 )
 from lamplighter.ports import (
+    AUDIT_FOLDER,
     Answer,
     AuditBody,
     AuditRow,
@@ -261,7 +262,7 @@ def _remove_unnamed(store_dir: Path, named: Set[str]) -> Failure | None:
     deleted since. This runs under the audit's lock, so no packet of this
     audit is in the middle of being written.
     """
-    audit = store_dir / "audit"
+    audit = store_dir / AUDIT_FOLDER
     try:
         for file in audit.glob("*/*"):
             if file.relative_to(store_dir).as_posix() not in named:

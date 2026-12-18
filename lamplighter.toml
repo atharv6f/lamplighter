@@ -299,6 +299,12 @@ project = "lamplighter"
 month_dollars = 40
 # Held-out experiments in one UTC month.
 held_out_uses_per_month = 4
+# The most hours the loop's experiments may run in one UTC month. With no
+# line, there is no limit.
+# machine_hours = 10
+# Whether the rollout's wait may put a candidate in use when you say
+# nothing. While it is off, a candidate goes in use only with your yes.
+wait = false
 
 # Coding: copies of your repositories, one per task, where the agent may
 # change files and run the tests. With no [code] table, no session can

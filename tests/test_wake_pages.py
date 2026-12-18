@@ -9,7 +9,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryJobLedger
-from lamplighter.core import TurnEnd, Waiting, WakePages, run_turn
+from lamplighter.core import Holding, TurnEnd, Waiting, WakePages, run_turn
 from lamplighter.core.wake_pages import PageCheck, check_pages
 from lamplighter.ports import (
     MOST_WAKE_EVIDENCE_CHARS,
@@ -117,7 +117,7 @@ def last_good(
     assert asyncio.run(scene.loop.log.append(OLD_SESSION, (checked,), 0)) == 1
 
 
-def turn(scene: Scene) -> TurnEnd | Waiting | Failure | None:
+def turn(scene: Scene) -> TurnEnd | Waiting | Holding | Failure | None:
     deps = dataclasses.replace(scene.loop.deps, jobs=scene.jobs)
     return asyncio.run(run_turn(SESSION, WAKING, deps))
 

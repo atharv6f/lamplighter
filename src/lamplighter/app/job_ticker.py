@@ -31,6 +31,7 @@ from lamplighter.core import (
     Repair,
     RunSpec,
     WakePages,
+    catch_up_ends,
     first_reading,
     job_ask,
     job_inbound,
@@ -592,7 +593,9 @@ def job_spec(
     It is private when the job is, or when the session has become private,
     as when you attach to it with --private. The hashes of the check and
     the wake test are the ones its row kept at the claim, never the files'
-    now, so every run of the occurrence is judged by the same scripts.
+    now, so every run of the occurrence is judged by the same scripts. A
+    call it holds while you keep all work on this Mac is given up once
+    the occurrence's time to catch up ends.
     """
     job = job_of(row)[0]
     private = job.private or session_private
@@ -606,7 +609,8 @@ def job_spec(
     settings = job_settings(config, row)
     check = _check_of(row, job)
     spec = run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
-    return dataclasses.replace(spec, wake=_wake_of(row, job))
+    lapses_at = catch_up_ends(row.due_at, job.catch_up_hours)
+    return dataclasses.replace(spec, wake=_wake_of(row, job), hold_lapses_at=lapses_at)
 
 
 def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | None:

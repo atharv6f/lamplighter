@@ -148,7 +148,7 @@ def test_a_copy_s_tools_are_kept_until_another_copy_s_are_made(
     tmp_path: Path,
 ) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
     first = copies.of(CONFIG_ID, config, one)
@@ -165,7 +165,7 @@ def test_a_copy_s_tools_are_kept_until_another_copy_s_are_made(
 
 def test_a_copy_s_tools_are_each_config_s_own(tmp_path: Path) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     other_config = loaded(tmp_path / "other config")
     assert other_config != config
@@ -181,7 +181,7 @@ def test_a_copy_s_tools_are_each_config_s_own(tmp_path: Path) -> None:
 
 def test_a_copy_s_busy_tools_are_kept_and_closed_once_idle(tmp_path: Path) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
     first = copies.of(CONFIG_ID, config, one)
@@ -200,7 +200,7 @@ def test_every_kept_copy_s_tools_are_closed_at_the_stop_busy_ones_too(
     tmp_path: Path,
 ) -> None:
     builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
+    copies = CopyToolings(builds, lambda: 0)
     config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
     first = copies.of(CONFIG_ID, config, one)
@@ -210,6 +210,27 @@ def test_every_kept_copy_s_tools_are_closed_at_the_stop_busy_ones_too(
     assert builds.closed == [first, other]
     # Nothing is kept, so a later ask makes the copy's tools again.
     assert copies.of(CONFIG_ID, config, one) is not first
+
+
+def test_tools_kept_from_before_a_connector_swap_are_made_again(
+    tmp_path: Path,
+) -> None:
+    builds = Builds(FakeClock())
+    swaps = [0]
+    copies = CopyToolings(builds, lambda: swaps[0])
+    config = loaded(tmp_path / "config")
+    one, _ = handles(tmp_path)
+    first = copies.of(CONFIG_ID, config, one)
+    builds.busy.add(ONE)
+    swaps[0] = 1
+    # Your connectors changed: the copy's next run gets tools on the new
+    # ones, and the old ones, still busy, are closed once idle.
+    after = copies.of(CONFIG_ID, config, one)
+    assert after is not first
+    assert builds.closed == []
+    builds.busy.clear()
+    assert copies.of(CONFIG_ID, config, one) is after
+    assert builds.closed == [first]
 
 
 class AskingInbox:

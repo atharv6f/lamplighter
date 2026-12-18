@@ -33,7 +33,7 @@ from lamplighter.ports import (
     read_jobs_file,
     workspace_notice_out_id,
 )
-from tests.run_history import History
+from tests.run_history import History, call
 from tests.test_request_moves import closed, waiting
 
 LIMITS = JobLimits(
@@ -220,6 +220,36 @@ def test_a_run_whose_question_closed_unanswered_is_expired() -> None:
     closed(history, "approval_expired")
     history.ready("Closed.", "failed", "x")
     history.end("failed", "x")
+    assert settle(row_of(), history.events, ()) == Settled("expired", None)
+
+
+def held_job() -> History:
+    """A job's run whose one call is held while all work is kept on this Mac."""
+    history = History(SESSION).start(trigger="job")
+    reply = history.step_with(call("call_a"))
+    history.add(
+        "outward_held",
+        {
+            "reply_seq": reply.seq,
+            "call_index": 0,
+            "call_id": "call_a",
+            "tool": "wait",
+            "target": "1 seconds",
+        },
+    )
+    return history
+
+
+def test_a_run_holding_a_call_waits_as_one_with_a_question_does() -> None:
+    assert settle(row_of(), held_job().events, ()) == Settled("waiting", None)
+
+
+def test_a_run_whose_held_call_lapsed_is_expired() -> None:
+    history = held_job()
+    history.result(call("call_a"), "Held, then given up.", harness="lapsed")
+    history.request()
+    history.ready("I could not look it up.", "done", "")
+    history.end("done", "")
     assert settle(row_of(), history.events, ()) == Settled("expired", None)
 
 

@@ -18,7 +18,10 @@ lock:
 5. Work out how much a yes takes. Make a challenge, or check the one the
    client confirmed and use it.
 6. Make the change, saved with the request id and its result. An act
-   that starts long work starts its task here, once its row is saved.
+   that starts long work starts its task here, once its row is saved. An
+   act that writes outside the store writes first, then saves the request
+   with any change the write gives; a failure after the write says the
+   act was done, since the write stands.
 7. Outside the lock: the act's own last step, if it has one, then answer.
 
 A refusal before the change saves nothing and is not remembered, so the
@@ -70,15 +73,24 @@ from lamplighter.ports.owner_records import (
 # can be enrolled; the check of a signature comes with that.
 _STRONG_ACCEPTS = ("presence",)
 
-# The checks of `ActStore.save` for things that must hold. A plan that
-# names a clash refuses with it when one of these fails.
+# The checks of `ActStore.save` for things that must hold, its check
+# that a row taken back still waits, and a delete's checks that the
+# session may go and still matches its export. A plan that names a clash
+# refuses with it when one of these fails.
 _HOLD_CHECKS = frozenset(
     {
         "no_event_with_id",
         "no_message_waiting",
+        "inbox_row_waiting",
         "outbox_row_open",
         "job_not_running",
         "log_unchanged",
+        "open_run",
+        "effects",
+        "unsent",
+        "occurrences",
+        "waiting_message",
+        "changed_since_export",
     }
 )
 
@@ -103,7 +115,10 @@ class Written:
 
     `write` makes it and gives the result record, a refusal, or a store's
     failure. The act is noted only after it, so a repeat after a kill runs
-    `write` again, which must find its own end state and give it.
+    `write` again, which must find its own end state and give it. A write
+    whose act also changes the store gives a `Saved`, built from what the
+    store holds once the write is made: the runner saves that change with
+    the request, in one transaction.
     """
 
     write: Callable[[], Awaitable[object]]
@@ -475,6 +490,8 @@ class ActRunner:
                 result = await write()
                 if isinstance(result, Refusal | Failure):
                     return result
+                if isinstance(result, Saved):
+                    return await self._saved_after_write(result, act)
                 self._context.signals.every_collection_changed()
                 saved = _without_pos(result)
                 pos = await acts.note(act.saved({"result": saved}, self._now()))
@@ -493,6 +510,24 @@ class ActRunner:
                     return pos
                 self._changed()
                 return _RefusalSaved(told)
+
+    async def _saved_after_write(
+        self, written: Saved, act: "_Unsaved"
+    ) -> "_Answered | Refusal | Failure":
+        # The write is made, so whatever the save gives, the client must
+        # not read "nothing changed": a clash or a failure is `done`, and
+        # its repeat writes the same end state again, then saves.
+        saved = _without_pos(written.result)
+        now = self._now()
+        pos = await self._parts.acts.save(
+            act.saved({"result": saved}, now), written.change
+        )
+        if isinstance(pos, Failure):
+            self._context.signals.every_collection_changed()
+            told = _clash_or(pos, written.clash)
+            return dataclasses.replace(told, effect="done")
+        self._changed()
+        return _Answered({**saved, "at_pos": pos})
 
     async def _started(
         self, work: Work, change: ActChange, act: "_Unsaved"

@@ -48,9 +48,14 @@ public func hourOfDay(_ date: Date, in zone: DrawingZone) -> Int {
 
 /// The day and the time, as "9 Dec, 14:02".
 public func dayAndTime(_ date: Date, in zone: DrawingZone) -> AppWords {
+    dayAndMonth(date, in: zone) + ", " + clockTime(date, in: zone)
+}
+
+/// The day of the month and the month, as "9 Dec".
+public func dayAndMonth(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = zone.parts(of: date)
     let month = monthNames[(parts.month ?? 1) - 1]
-    return "\(parts.day ?? 1) \(AppWords(month)), " + clockTime(date, in: zone)
+    return "\(parts.day ?? 1) \(AppWords(month))"
 }
 
 /// The owner's day now, for a call that takes a `Day`: "2026-12-09".
@@ -69,6 +74,35 @@ public func timeLeft(until end: Date, now: Date) -> AppWords {
     guard seconds > 60 else { return "\(seconds) s" }
     return "\((seconds + 59) / 60) min"
 }
+
+/// The start of a day the service wrote as "2026-12-09", in UTC. Nil for
+/// text that does not read as a date.
+public func dayStart(_ day: Day) -> Date? {
+    let parts = day.rawValue.split(separator: "-")
+    guard parts.count == 3, parts.allSatisfy({ $0.allSatisfy(\.isASCII) }),
+        let year = Int(parts[0]), let month = Int(parts[1]), let date = Int(parts[2]),
+        (1...12).contains(month), (1...31).contains(date)
+    else { return nil }
+    return utcCalendar.date(from: DateComponents(year: year, month: month, day: date))
+}
+
+/// A day the service wrote, as "9 Dec". A day that does not read as a date
+/// is drawn as the service wrote it.
+public func dayWords(_ day: Day) -> ShownValue {
+    guard let start = dayStart(day) else {
+        return .notKnown(RecordText(day.rawValue, look: .mono))
+    }
+    let parts = utcCalendar.dateComponents([.month, .day], from: start)
+    return .words("\(parts.day ?? 1) \(AppWords(monthNames[(parts.month ?? 1) - 1]))")
+}
+
+/// The calendar a day the service wrote is read in: a day is a date, not a
+/// moment, so it has no zone of its own.
+private let utcCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    return calendar
+}()
 
 private let monthNames: [StaticString] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",

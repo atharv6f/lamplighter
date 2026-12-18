@@ -7,7 +7,7 @@ import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
+from typing import TextIO, cast
 
 import pytest
 
@@ -16,12 +16,20 @@ from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryRolloutLedger
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_parts import NOT_CLEAN
 from lamplighter.app.bench_run import run_experiment
+from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_record
+from lamplighter.app.folder_writes import writes_done_file
+from lamplighter.app.link.wire_improvement import (
+    ImprovementParts,
+    LoopRead,
+    OwnFolder,
+)
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import (
     AT_SERVICE_REVISION,
+    STOPPED,
     experiment_names,
     guard_experiment_name,
     try_candidate,
@@ -237,6 +245,35 @@ class Trying:
         assert asyncio.run(planned) == 0
         assert asyncio.run(run_experiment(parts, name, self.settings)) == 0
 
+    def read(self) -> LoopRead:
+        """Give where the improvement calls read this loop from."""
+        return LoopRead(
+            rollout=self.rollout,
+            configs=config_store(str(self.store)),
+            ledger=self.bench.ledger,
+            rule_file=self.bench.parts().root / ROLLOUT_RULE,
+            settings_file=self.settings,
+            clock=self.bench.clock,
+        )
+
+    def improvement_parts(self) -> ImprovementParts:
+        """Give the improvement calls' parts on this loop, writing its own folder."""
+        place = read_place(self.settings)
+        folder = OwnFolder(
+            own_dir=Path(place.own_dir), done_file=writes_done_file(place.store.dir)
+        )
+        return ImprovementParts(
+            self.read, folder, self.ids, self.trying, self.bench.revision()
+        )
+
+    def trying(self, out: TextIO, stop_asked: Callable[[], bool]) -> LoopParts:
+        """Give what a try runs on, saying each line to `out`."""
+        parts = self.parts()
+        bench = dataclasses.replace(parts.bench, out=out, errors=out)
+        return dataclasses.replace(
+            parts, bench=bench, out=out, errors=out, stop_asked=stop_asked
+        )
+
     def parts(self) -> LoopParts:
         running = self.service_at()
         path = self.store / SERVICE_REVISION_FILE
@@ -397,6 +434,25 @@ def test_the_experiments_are_named_by_the_candidate_and_the_revision() -> None:
         "loop-abababababab-12345678-dev",
         "loop-abababababab-12345678-held",
     )
+
+
+def test_a_try_you_asked_to_stop_stops_before_its_next_experiment(
+    kit: Trying,
+) -> None:
+    dev, held_out = kit.names()
+    jobs = kit.bench.jobs
+    # You ask once the dev set's two run sets have run.
+    start = len(jobs.jobs)
+    parts = dataclasses.replace(
+        kit.parts(), stop_asked=lambda: len(jobs.jobs) >= start + 2
+    )
+    assert asyncio.run(try_candidate(parts, kit.candidate[:8])) == 1
+    assert kit.said() == STOPPED + "\n"
+    assert kit.experiments() == [EARLIER, dev]
+    assert not any(isinstance(r, MoveRow) for r in kit.rows())
+    # Tried again, it carries on from what ran.
+    assert kit.tried() == 0, kit.said()
+    assert kit.experiments() == [EARLIER, dev, kit.guard_name(), held_out]
 
 
 def test_a_try_cut_part_way_carries_on_where_it_stopped(kit: Trying) -> None:
@@ -848,6 +904,26 @@ def test_a_try_that_would_pass_the_months_limit_is_refused(kit: Trying) -> None:
     # A dollar more is room enough.
     kit.set_setting("month_dollars", 2)
     assert kit.tried() == 0, kit.said()
+
+
+def test_a_try_stops_before_an_experiment_once_the_months_machine_time_is_used(
+    kit: Trying,
+) -> None:
+    text = kit.settings.read_text()
+    kit.settings.write_text(text.replace("[loop]\n", "[loop]\nmachine_hours = 1\n", 1))
+    # Each run set's three trials start a second apart, so trials of half an
+    # hour less two seconds make each run set half an hour: the dev
+    # experiment's two run sets use the month's hour exactly.
+    kit.bench.trial_ms = 30 * 60_000 - 2_000
+    assert kit.tried() == 1
+    assert kit.said() == (
+        "The loop's experiments have used this month's machine time, 1 hour"
+        " (loop.machine_hours).\n"
+    )
+    # The guard and held-out experiments that would come next never start.
+    dev, _ = kit.names()
+    started = {row.experiment for row in kit.bench.rows() if row.kind == "start"}
+    assert {name for name in started if name.startswith("loop-")} == {dev}
 
 
 def test_the_estimate_counts_the_guard_on_a_paid_model_only(tmp_path: Path) -> None:

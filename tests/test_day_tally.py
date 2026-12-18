@@ -5,15 +5,17 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.core import Held, day_caps
 from lamplighter.core.day_tally import (
     NONE_REACHED,
     CapsReached,
     DailyCaps,
+    DayCaps,
     DayCount,
     DayTally,
     next_midnight,
 )
-from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE
+from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE, SPEND_NOTED
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
@@ -149,6 +151,55 @@ def test_a_day_with_no_events_yet_has_spent_nothing() -> None:
     assert tally.reached(DAY_AFTER, CAP, RUNS) == NONE_REACHED
 
 
+def spent_outside(day: str, payload: JsonObject) -> Event:
+    return event(SPEND_NOTED, f"{day}T07:00:00.000Z", payload)
+
+
+def test_spend_outside_a_run_counts_its_cost_and_its_runs() -> None:
+    tally = DayTally(UTC_ZONE)
+    noted: JsonObject = {"micro_dollars": 29_999, "runs": 3, "by": "memory_test"}
+    tally.add([spent_outside(DAY, noted)])
+    assert tally.used(DAY) == DayCount(DAY, 29_999, 3, 0, "UTC")
+    reached = tally.reached(DAY, CAP, RUNS)
+    assert (reached.micro_dollars, reached.runs) == (None, RUNS)
+    tally.add([reply(DAY, 1)])
+    assert tally.reached(DAY, CAP, RUNS).micro_dollars == CAP
+
+
+def test_spend_outside_a_run_with_no_price_is_counted_as_unpriced() -> None:
+    tally = DayTally(UTC_ZONE)
+    tally.add([spent_outside(DAY, {"micro_dollars": None, "runs": 1, "by": "x"})])
+    assert tally.used(DAY) == DayCount(DAY, 0, 1, 1, "UTC")
+
+
+def test_spend_outside_a_run_of_another_day_is_not_today_s() -> None:
+    tally = DayTally(UTC_ZONE)
+    tally.add([spent_outside(DAY, {"micro_dollars": 5, "runs": 1, "by": "x"})])
+    assert tally.used(DAY_AFTER) == DayCount(DAY_AFTER, 0, 0, 0, "UTC")
+
+
+def test_the_caps_in_dollars_are_kept_in_millionths() -> None:
+    assert day_caps(0.03, RUNS) == DayCaps(CAP, RUNS)
+    assert day_caps(2.5, 40) == DayCaps(2_500_000, 40)
+    # 2.01 times a million is a hair below 2,010,000 in floating point.
+    assert day_caps(2.01, 1) == DayCaps(2_010_000, 1)
+
+
+def test_a_cap_put_in_the_holder_is_taken_up_at_the_next_call() -> None:
+    async def scene() -> None:
+        clock = FakeClock()
+        log = InMemoryEventLog({}, 200_000)
+        held = Held(day_caps(0.03, RUNS))
+        caps = DailyCaps(log, clock, held, lambda: UTC_ZONE)
+        await save(log, clock, 3, 10_000)
+        assert await caps() == SPENT
+        held.put(DayCaps(60_000, RUNS))
+        assert await caps() == HALF
+        assert caps.caps == (60_000, RUNS)
+
+    asyncio.run(scene())
+
+
 async def save(log: EventLog, clock: FakeClock, count: int, cost: int) -> None:
     """Save `count` model replies of `cost` each, at the clock's time."""
     known = await log.read("sess-a", 0)
@@ -165,7 +216,7 @@ def test_the_caps_count_every_event_saved_since_the_last_call() -> None:
     async def scene() -> None:
         clock = FakeClock()
         log = InMemoryEventLog({}, 200_000)
-        caps = DailyCaps(log, clock, 0.03, RUNS, lambda: UTC_ZONE)
+        caps = DailyCaps(log, clock, Held(day_caps(0.03, RUNS)), lambda: UTC_ZONE)
         assert await caps() == NONE_REACHED
         # More than one page of the log's tail, so the tally reads on.
         await save(log, clock, 2_999, 10)
@@ -192,7 +243,10 @@ class FailingTail(InMemoryEventLog):
 def test_a_failure_of_the_log_is_returned() -> None:
     async def scene() -> None:
         caps = DailyCaps(
-            FailingTail({}, 200_000), FakeClock(), 0.03, RUNS, lambda: UTC_ZONE
+            FailingTail({}, 200_000),
+            FakeClock(),
+            Held(day_caps(0.03, RUNS)),
+            lambda: UTC_ZONE,
         )
         reached = await caps()
         assert isinstance(reached, Failure)
@@ -240,7 +294,7 @@ def test_a_day_that_turns_in_another_zone_is_counted_again_from_the_log() -> Non
         clock = FakeClock()
         log = InMemoryEventLog({}, 200_000)
         zone = [UTC_ZONE]
-        caps = DailyCaps(log, clock, 0.03, RUNS, lambda: zone[0])
+        caps = DailyCaps(log, clock, Held(day_caps(0.03, RUNS)), lambda: zone[0])
         earlier = f"{DAY_BEFORE}T09:00:00.000Z"
         now = utc_text(clock.now())
         batch = [

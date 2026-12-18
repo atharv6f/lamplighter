@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from lamplighter.app.connector_approval import read_connector
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_switches import read_switched_off, switched_on
 from lamplighter.core import escaped
 from lamplighter.ports import ConnectorServer
 
@@ -29,15 +30,26 @@ def ready_servers(own_dir: str, store_dir: str, limits: FileLimits) -> ReadyServ
             left_out.append(f"{escaped(server)}: not a server's name, so never read")
             continue
         try:
-            found = read_connector(own_dir, store_dir, server, limits)
+            found = _read_switched(own_dir, store_dir, server, limits)
         except OSError as error:
-            # Your own file, or its copy, that this process may not read is
-            # said, and the chat starts without its server.
-            found = (
-                f"{server}: its file or its copy could not be read: {error.strerror}"
-            )
+            # Your own file, its copy or its switches that this process may
+            # not read is said, and the chat starts without its server.
+            found = f"{server}: its file, copy or switches not read: {error.strerror}"
         if isinstance(found, str):
             left_out.append(found)
         else:
             servers.append(found)
     return ReadyServers(tuple(servers), tuple(left_out))
+
+
+def _read_switched(
+    own_dir: str, store_dir: str, server: str, limits: FileLimits
+) -> ConnectorServer | str:
+    # The approved server with only the tools you left on.
+    found = read_connector(own_dir, store_dir, server, limits)
+    if isinstance(found, str):
+        return found
+    off = read_switched_off(store_dir, server)
+    if isinstance(off, str):
+        return off
+    return switched_on(found, off)

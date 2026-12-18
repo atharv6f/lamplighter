@@ -1,39 +1,20 @@
 """The settings file's repositories, changed one `[[code.repos]]` entry at a time.
 
 The file is yours, so only the one entry changes and every other byte is
-kept (`adapters/toml_tables.py`). The new text is read as the service reads
-where runs happen before it takes the old file's place, so a repository the
-settings would not take is refused and the file stays as it was.
+kept (`adapters/toml_tables.py`). `settings_write.py` writes the new text.
 """
 
-import os
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from lamplighter.adapters import (
-    TablePath,
-    TomlPlain,
-    flush_folder,
-    with_entry,
-    without_entry,
-    write_flushed,
-)
-from lamplighter.app.config import Place, read_place
+from lamplighter.adapters import TablePath, TomlPlain, with_entry, without_entry
 from lamplighter.ports import Failure
 from lamplighter.ports.owner_records import Repo
 
 REPOS: TablePath = ("code", "repos")
 _SOURCE = "repo_entries"
-
-
-@dataclass(frozen=True, slots=True)
-class NotTaken:
-    """The settings would not take the change: the line that says why."""
-
-    line: str
 
 
 def with_repo(text: str, asked: Repo) -> str | Failure:
@@ -83,33 +64,6 @@ def repo_entries(text: str) -> list[dict[str, Any]] | Failure:
     return cast(list[dict[str, Any]], listed)
 
 
-def write_settings(path: Path, text: str) -> Place | NotTaken | Failure:
-    """Make `text` the settings file at `path`, once it reads as a place, and give it.
-
-    The text is written beside the file and forced to the drive, read as
-    the service reads its place, and only then renamed over the file. So a
-    kill leaves the old file or the new one, and a text the settings would
-    not take is never the file. A drive that refuses is `unavailable`.
-    """
-    fresh = path.with_name(f"{path.name}.new")
-    try:
-        fresh.unlink(missing_ok=True)
-        write_flushed(fresh, text.encode("utf-8"))
-    except OSError as error:
-        return _drive_failed(path, error)
-    try:
-        place = read_place(fresh)
-    except ValueError as error:
-        fresh.unlink(missing_ok=True)
-        return NotTaken(str(error))
-    try:
-        os.replace(fresh, path)
-        flush_folder(path.parent)
-    except OSError as error:
-        return _drive_failed(path, error)
-    return place
-
-
 def _index(entries: list[dict[str, Any]], name: str) -> int | None:
     return next(
         (place for place, entry in enumerate(entries) if entry.get("name") == name),
@@ -156,15 +110,6 @@ _HELD_BY_REPO = frozenset(
 def _folder(written: str) -> Path:
     # As the settings read a folder: `~/` is your home folder.
     return Path(written).expanduser().resolve()
-
-
-def _drive_failed(path: Path, error: OSError) -> Failure:
-    return Failure(
-        kind="unavailable",
-        effect="unknown",
-        message=f"{path} could not be saved: {error.strerror}.",
-        source=_SOURCE,
-    )
 
 
 def _failure(message: str) -> Failure:

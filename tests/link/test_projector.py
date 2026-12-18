@@ -113,6 +113,19 @@ def test_its_own_events_move_the_newest_time_and_the_next_change_carries_it() ->
     assert changed.session.last_at == at(2)
 
 
+def test_its_own_events_move_its_newest_place_and_your_own_acts_do_not() -> None:
+    log = Log()
+    started, snapshot = log.started(), log.own(MEMORY_SNAPSHOT, {})
+    named = log.side(SESSION_NAMED, {"session": SESSION, "name": "Trip plans"})
+    folds = _fold_all([started, snapshot, named])
+    first = folds[0].fold.session
+    assert first is not None and first.newest_pos == started.pos
+    session = folds[-1].fold.session
+    assert session is not None
+    assert snapshot.pos < named.pos
+    assert session.newest_pos == snapshot.pos
+
+
 def test_an_earlier_time_later_in_the_log_does_not_move_the_time_back() -> None:
     log = Log()
     state = _started(log)

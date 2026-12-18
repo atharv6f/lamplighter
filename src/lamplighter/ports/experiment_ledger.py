@@ -16,7 +16,7 @@ type SplitName = Literal["dev", "held_out", "guard"]
 type Side = Literal["baseline", "candidate"]
 # A loose run set has no side.
 type RunSetSide = Literal["baseline", "candidate", ""]
-type BakeoffStage = Literal["rule", "candidate", "soak", "choice"]
+type BakeoffStage = Literal["rule", "candidate", "soak", "choice", "comparison"]
 type Expected = Literal["wrong", "right"]
 type Answer = Literal["right", "wrong"]
 
@@ -120,7 +120,11 @@ class BakeoffBody:
     measures in `criteria`. A `soak` row holds `stays_up` in `criteria`,
     as an object with at least `passed`, true or false. A `choice` row is
     `chosen` with the winner's server, model and weights, or not chosen
-    with those empty, and says `why`.
+    with those empty, and says `why`. A `comparison` row names a model
+    tried against the model in use, both measured under its rule row: it
+    names the tried model as a candidate row does, and holds in `criteria`
+    the model in use's `against` (its `server`, `model` and
+    `weights_sha256`) and the rule's `verdict`.
     """
 
     stage: BakeoffStage

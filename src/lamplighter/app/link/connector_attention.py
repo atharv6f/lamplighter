@@ -1,0 +1,102 @@
+"""The connectors' sources of the attention list: a server held back, a sign-in ending.
+
+Both are read from what a list shows, so they never call a server.
+"""
+
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+from lamplighter.app.connector_approval import copy_path
+from lamplighter.app.connector_file import mapping_path
+from lamplighter.app.connector_switches import switches_path
+from lamplighter.app.link.connectors import connectors_now
+from lamplighter.app.link.context import AttentionSource, LinkContext
+from lamplighter.app.link.wire_connectors import ConnectorParts
+from lamplighter.core.link import marked
+from lamplighter.ports import Failure, utc_text
+from lamplighter.ports.owner_records import AttentionEntry, Connector
+
+# How long before a sign-in ends it needs you: a week, as the spec says.
+ENDING_AHEAD = timedelta(days=7)
+
+
+async def connectors_held_back(
+    context: LinkContext,
+) -> Sequence[AttentionEntry] | Failure:
+    """Give an entry for each server held back until you look at it again."""
+    parts = context.own.find(ConnectorParts)
+    if parts is None:
+        return ()
+    now = context.clock.now()
+    shown = await connectors_now(parts, now)
+    return tuple(
+        _held_back(parts, each, now) for each in shown if each.state == "held_back"
+    )
+
+
+async def sign_ins_ending(context: LinkContext) -> Sequence[AttentionEntry] | Failure:
+    """Give an entry for each sign-in that ends within a week, or has ended."""
+    parts = context.own.find(ConnectorParts)
+    if parts is None:
+        return ()
+    now = context.clock.now()
+    shown = await connectors_now(parts, now)
+    entries: list[AttentionEntry] = []
+    for each in shown:
+        if each.sign_in_ends is None:
+            continue
+        end = datetime.fromisoformat(each.sign_in_ends)
+        if end - ENDING_AHEAD <= now:
+            entries.append(_ending(each.server, end, now))
+    return tuple(entries)
+
+
+def _held_back(
+    parts: ConnectorParts, connector: Connector, now: datetime
+) -> AttentionEntry:
+    server = connector.server
+    line = (
+        f"{server} is held back: your file, its approved copy or its switches"
+        " changed. Look at its tools and approve them again."
+    )
+    return AttentionEntry(
+        id=f"connector_held_back:{server}",
+        kind="connector_held_back",
+        since=utc_text(_last_change(parts, server, now)),
+        line=marked(line, "harness"),
+        connector=server,
+    )
+
+
+def _last_change(parts: ConnectorParts, server: str, now: datetime) -> datetime:
+    # Whether a server is held back is worked out from these three files
+    # alone, so it has been since the newest of them was written. A file
+    # that cannot be looked at says nothing of when.
+    paths = (
+        mapping_path(parts.own_dir, server),
+        copy_path(parts.store_dir, server),
+        switches_path(parts.store_dir, server),
+    )
+    times: list[float] = []
+    for path in paths:
+        try:
+            times.append(path.stat().st_mtime)
+        except OSError:
+            continue
+    # None looked at is a server whose files went since the list read them.
+    return datetime.fromtimestamp(max(times), UTC) if times else now
+
+
+def _ending(server: str, end: datetime, now: datetime) -> AttentionEntry:
+    said = "has ended" if end <= now else f"ends at {utc_text(end)}"
+    line = f"The sign-in of {server} {said}. Sign in again at the Mac."
+    return AttentionEntry(
+        id=f"sign_in_ending:{server}",
+        kind="sign_in_ending",
+        since=utc_text(end - ENDING_AHEAD),
+        line=marked(line, "harness"),
+        connector=server,
+    )
+
+
+ATTENTION: tuple[AttentionSource, ...] = (connectors_held_back, sign_ins_ending)

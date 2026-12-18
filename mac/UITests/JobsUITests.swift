@@ -1,0 +1,65 @@
+// Apple's accessibility audit on a list and on a form: the jobs page and a
+// new job's form, each started in the trial app on its screen's fixture. Each
+// audit judges the page only; the side menu beside it is the shell's, and its
+// audit is the shell's. Contrast is left to the Design tests' contrast check,
+// which reads the colours the blocks draw.
+
+import XCTest
+
+/// The screens' fixtures in the checkout, beside this test's folder.
+private let screens = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()  // UITests
+    .deletingLastPathComponent()
+    .appendingPathComponent("Fixtures/screens")
+
+final class JobsUITests: XCTestCase {
+    /// How long the test waits for the app to draw what it waits for.
+    private let drawn: TimeInterval = 30
+
+    @MainActor func testTheJobsListPassesTheAudit() throws {
+        let app = launched(on: "Jobs")
+        let row = app.showing("bills-reminder")
+        XCTAssertTrue(row.waitForExistence(timeout: drawn))
+        try auditThePage(holding: row, in: app)
+    }
+
+    @MainActor func testANewJobsFormPassesTheAudit() throws {
+        let app = launched(on: "JobForm")
+        let brief = app.textViews["What to do"]
+        XCTAssertTrue(brief.waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Draft its check"].exists)
+        try auditThePage(holding: brief, in: app)
+    }
+
+    @MainActor private func launched(on screen: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--fixture", screens.appendingPathComponent(screen + ".json").path,
+            // macOS keeps no window state from an earlier run of the test.
+            "-ApplePersistenceIgnoreState", "YES",
+        ]
+        app.launch()
+        return app
+    }
+
+    /// Audits the page that holds the element: the scroll view across whose
+    /// width it sits. An issue elsewhere on the window is another part's, and
+    /// so is one on an element wider than the page, such as the window's own
+    /// content, which holds the side menu too.
+    @MainActor private func auditThePage(holding element: XCUIElement, in app: XCUIApplication)
+        throws
+    {
+        let page = try XCTUnwrap(
+            app.scrollViews.allElementsBoundByIndex.first {
+                $0.frame.minX <= element.frame.midX && element.frame.midX <= $0.frame.maxX
+            })
+        let frame = page.frame
+        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
+            guard let element = issue.element else { return false }
+            let acrossThePageOnly =
+                frame.minX <= element.frame.minX && element.frame.maxX <= frame.maxX
+            return !acrossThePageOnly
+                || !frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+        }
+    }
+}
