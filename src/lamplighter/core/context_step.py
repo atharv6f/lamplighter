@@ -81,14 +81,14 @@ async def context_step(
         case Failure():
             return plan
         case Send():
-            blobs = await _saved_blobs(_sent_texts(plan.built), events, deps)
+            blobs = await _sent_blobs(plan.built, events, deps)
             if isinstance(blobs, Failure):
                 return blobs
             return await call_model(session_id, view, plan.built, blobs, spec, deps)
         case Trim():
             return await _trim(session_id, view, events, plan, deps)
         case Compact():
-            blobs = await _saved_blobs(_sent_texts(plan.request), events, deps)
+            blobs = await _sent_blobs(plan.request, events, deps)
             if isinstance(blobs, Failure):
                 return blobs
             return await call_for_summary(session_id, view, plan, blobs, spec, deps)
@@ -96,11 +96,33 @@ async def context_step(
             return await _too_large(session_id, view, named.name, plan, deps)
 
 
-def _sent_texts(built: Built) -> tuple[NamedText, ...]:
-    # A request sent to a model saves the text its history is shown under,
-    # first, so the request can be built again from the log. A trim sends
-    # nothing, so it saves only what its stubs name.
-    return (built.shown, *built.named)
+async def _sent_blobs(
+    built: Built, events: Sequence[Event], deps: Deps
+) -> tuple[BlobHandle, ...] | Failure:
+    # A request sent to a model lists the text it is shown under first, so
+    # the request can be built again from the log, then its named texts. A
+    # trim sends nothing, so it saves only what its stubs name.
+    shown = await _shown_blob(built.shown, events, deps)
+    named = await _saved_blobs(built.named, events, deps)
+    return named if isinstance(named, Failure) else (*shown, *named)
+
+
+async def _shown_blob(
+    shown: NamedText, events: Sequence[Event], deps: Deps
+) -> tuple[BlobHandle, ...]:
+    # No run reads this text back: it is kept so the app can show the
+    # request again. So a store that fails to save it costs only that, and
+    # the request is sent and lists nothing for it, as a tool result whose
+    # full text could not be saved is kept with no handle. Saving the same
+    # bytes again after a kill writes the same blob.
+    if shown.handle.sha256 in _listed(events):
+        return ()
+    saved = await deps.blobs.put(shown.text.encode("utf-8"), shown.handle.media_type)
+    if isinstance(saved, Failure):
+        return ()
+    if saved != shown.handle:
+        raise ValueError("the blob store gave another handle for the same text")
+    return (saved,)
 
 
 def _front(
