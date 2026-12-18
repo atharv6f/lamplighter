@@ -14,8 +14,12 @@ from lamplighter.ports.owner_records import (
     ProtectionDrillReturns,
     ProtectionListParams,
     ProtectionListReturns,
+    RecordCompareParams,
+    RecordCompareReturns,
     RecordEventsParams,
     RecordEventsReturns,
+    RecordFirstFailureParams,
+    RecordFirstFailureReturns,
     RecordSentParams,
     RecordSentReturns,
     RecordTraceParams,
@@ -30,6 +34,7 @@ from lamplighter.ports.owner_records import (
 from lamplighter.ports.owner_wire import read_result
 from tests.owner_link.fake import FakeService
 from tests.owner_link.fake_developer import RUN
+from tests.owner_link.fake_reruns import JOB, PASSED_UNDER
 from tests.owner_link.test_fake_repos import answer
 
 
@@ -116,3 +121,22 @@ def test_the_points_are_the_service_s_and_the_runs_are_done_at_once() -> None:
     assert isinstance(parted, SelftestPartReturns)
     run = read_result(records.TestRun, parted.operation.result)
     assert isinstance(run, records.TestRun) and run.first_failure is not None
+
+
+def test_a_run_compared_with_itself_differs_nowhere_and_a_job_began_failing() -> None:
+    service = FakeService()
+    same = answer(
+        service.handlers["record.compare"], RecordCompareParams(first=RUN, second=RUN)
+    )
+    assert isinstance(same, RecordCompareReturns)
+    assert same.difference.first_step is None
+    missing = RecordCompareParams(first=RUN, second="made-up-other-run")
+    assert isinstance(answer(service.handlers["record.compare"], missing), Refusal)
+    found = answer(
+        service.handlers["record.first_failure"], RecordFirstFailureParams(job=JOB)
+    )
+    assert isinstance(found, RecordFirstFailureReturns)
+    assert found.before == PASSED_UNDER
+    other = RecordFirstFailureParams(job="made-up-other-job")
+    never = answer(service.handlers["record.first_failure"], other)
+    assert isinstance(never, RecordFirstFailureReturns) and never.config is None
