@@ -83,8 +83,8 @@ private struct SetGeneralThisMac: View {
                 detail: {
                     VStack(alignment: .leading, spacing: 4) {
                         Phrase(SetGeneralWords.notifyDetail, .itemDetail)
-                        if let refused = state.notifyRefused {
-                            Phrase(refused, .note)
+                        if let note = state.notifyNote {
+                            Phrase(note, .note)
                         }
                     }
                 },
