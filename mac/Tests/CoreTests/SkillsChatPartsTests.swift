@@ -120,7 +120,8 @@ private func skillQuestion(_ text: MarkedText?) throws -> Question {
         id: question.id, session: question.session, run: question.run, step: question.step,
         at: question.at, expiresAt: question.expiresAt, level: question.level,
         accepts: question.accepts, summary: question.summary, tool: "propose_skill",
-        actionClass: question.actionClass, arguments: [], canUndo: true, outward: false,
+        label: "used_tool", actionClass: question.actionClass, arguments: [], canUndo: true,
+        outward: false,
         rule: question.rule, ruleReason: question.ruleReason, shown: question.shown,
         askedOn: question.askedOn, proposesSkill: text)
 }

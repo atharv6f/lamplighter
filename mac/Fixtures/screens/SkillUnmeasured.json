@@ -441,6 +441,7 @@
             "unseen": []
           },
           "tool": "propose_skill",
+          "label": "used_tool",
           "action_class": "reversible_write",
           "arguments": [],
           "can_undo": true,
@@ -497,6 +498,7 @@
           "unseen": []
         },
         "tool": "propose_skill",
+        "label": "used_tool",
         "action_class": "reversible_write",
         "arguments": [],
         "can_undo": true,
