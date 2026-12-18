@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters.drive import replace_flushed
-from lamplighter.ports import EnrolledKey, Failure, canonical_json
+from lamplighter.ports import EnrolledKey, Failure, canonical_json, key_id_of
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import KEY_ANCHOR_VALUES
 
@@ -96,6 +96,8 @@ def _key(plain: JsonValue) -> EnrolledKey:
         raise _NotKeys("a key names no anchor, or its last use is not a time")
     if not isinstance(uses, int) or isinstance(uses, bool) or uses < 0:
         raise _NotKeys("a key's uses are not a count")
+    if key_id_of(str(texts["public_key"])) != texts["id"]:
+        raise _NotKeys("a key is not under its own id")
     return EnrolledKey(
         id=str(texts["id"]),
         public_key=str(texts["public_key"]),

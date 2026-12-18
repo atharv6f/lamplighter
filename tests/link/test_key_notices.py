@@ -141,6 +141,15 @@ def test_a_start_whose_key_file_fails_takes_no_signature_and_tells_nothing() -> 
     assert (proofs.for_questions, proofs.keys) == (("signature",), {})
 
 
+def test_a_start_whose_anchor_cannot_be_checked_tells_and_drops_nothing() -> None:
+    # The key was told enrolled; the anchor's folder cannot be trusted now.
+    keys = keys_of((), (KEY,))
+    keys.anchor.held = AnchoredKeys((), ("Others can write it.",), checked=False)
+    assert _settled(keys, _log(enrolled_told(enrolled(KEY)))) == []
+    assert keys.key_file.keys == (enrolled(KEY),)
+    assert keys.signing.proofs().for_questions == ("signature",)
+
+
 def test_a_start_whose_notice_fails_drops_nothing() -> None:
     # Told first, dropped after: the next start tells it again.
     keys = keys_of((), (KEY,))

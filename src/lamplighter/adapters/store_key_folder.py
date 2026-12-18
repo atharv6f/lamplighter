@@ -41,23 +41,27 @@ class StoreKeyFolder:
             return AnchoredKeys(())
         except OSError as error:
             line = f"{self._folder} cannot be listed: {error.strerror}."
-            return AnchoredKeys((), (line,))
+            return AnchoredKeys((), (line,), checked=False)
         keys: list[str] = []
         problems: list[str] = []
+        checked = True
         for name in names:
-            key = self._key(name)
+            path = self._folder / name
+            try:
+                key = _key(path) if is_key_name(name) else None
+            except OSError as error:
+                problems.append(f"{path} cannot be read: {error.strerror}.")
+                checked = False
+                continue
             if key is None:
-                problems.append(f"{self._folder / name} is not a key's file.")
+                problems.append(f"{path} is not a key's file.")
             else:
                 keys.append(key)
-        return AnchoredKeys(tuple(keys), tuple(problems))
+        return AnchoredKeys(tuple(keys), tuple(problems), checked)
 
-    def _key(self, name: str) -> str | None:
-        if not is_key_name(name):
-            return None
-        try:
-            with open(self._folder / name, "rb") as opened:
-                data = opened.read(MAX_KEY_FILE_BYTES + 1)
-        except OSError:
-            return None
-        return key_in_file(name, data)
+
+def _key(path: Path) -> str | None:
+    # The key the file holds, if it is one. It may raise OSError.
+    with open(path, "rb") as opened:
+        data = opened.read(MAX_KEY_FILE_BYTES + 1)
+    return key_in_file(path.name, data)

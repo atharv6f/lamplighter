@@ -77,14 +77,15 @@ async def question_answer(
     if waits:
         return refusal("not_open", _ALREADY_SAVED)
     now = utc_text(context.clock.now())
-    if proof is not None and proof.key is not None:
-        counted = await context.key_used(proof.key, now)
-        if counted is not None:
-            return counted
     press = _press(params, question, proof, now)
     problem = unfit(press, context.own.get(ChatParts).max_record_bytes)
     if problem is not None:
         return problem
+    # Counted once nothing is left to refuse the yes, before it is saved.
+    if proof is not None and proof.key is not None:
+        counted = await context.key_used(proof.key, now)
+        if counted is not None:
+            return counted
     saved = _answer_saved(params, question, now)
     change = ActChange(
         accept=(press,), side_logs=(SideLogEvents(question.session, (saved,)),)

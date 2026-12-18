@@ -7,7 +7,12 @@ enrolled key has signed its own try.
 
 A look reads both and changes nothing. The service takes what a look
 found at its start, at each key enrolled, and when you say the anchor
-changed.
+changed. A look that finds a key new to the anchor makes the service
+take a signature alone at once, even before the key enrols.
+
+An anchor that could not be checked fails closed: a signature alone is
+taken, and the keys taken stay as they were, so a moment's failure to
+read it never drops a key or brings the weaker proofs back.
 """
 
 from dataclasses import dataclass, replace
@@ -41,13 +46,15 @@ class KeysRead:
     """One look at the anchor and the key file.
 
     `anchored` holds the public key of each key the anchor holds, and
-    `problems` says what it did not take. `kept` holds the key file's keys,
-    or why it could not be read.
+    `problems` says what it did not take. `checked` is False when what the
+    anchor holds is not known. `kept` holds the key file's keys, or why it
+    could not be read.
     """
 
     anchored: tuple[str, ...]
     kept: tuple[EnrolledKey, ...] | Failure
     problems: tuple[str, ...] = ()
+    checked: bool = True
 
     @property
     def enrolled(self) -> tuple[EnrolledKey, ...]:
@@ -58,8 +65,8 @@ class KeysRead:
 
     @property
     def gone(self) -> tuple[EnrolledKey, ...]:
-        """Give the kept keys no longer in the anchor, which are to be dropped."""
-        if isinstance(self.kept, Failure):
+        """Give the kept keys gone from the anchor, or none when either read failed."""
+        if isinstance(self.kept, Failure) or not self.checked:
             return ()
         return tuple(key for key in self.kept if key.public_key not in self.anchored)
 
@@ -106,23 +113,45 @@ class SigningKeys:
         """Read the anchor and the key file, and change nothing."""
         anchored = await self._sources.anchor.read()
         kept = await self._sources.key_file.read()
-        return KeysRead(anchored.keys, kept, anchored.problems)
+        return KeysRead(anchored.keys, kept, anchored.problems, anchored.checked)
 
     def take(self, read: KeysRead, enrolled: tuple[EnrolledKey, ...]) -> None:
         """Take what `read` found in the anchor, and `enrolled` as the enrolled keys.
 
         Each key in `enrolled` must be in `read`'s anchor. A look whose key
         file failed is taken with no enrolled keys, so while the anchor
-        holds a key no signature is taken at all: it fails closed, never
-        back to the weaker proofs.
+        holds a key no signature is taken at all. A look whose anchor could
+        not be checked changes no key, and takes a signature alone. Either
+        way it fails closed, never back to the weaker proofs.
         """
+        if not read.checked:
+            self._closed()
+            return
         self._anchored = read.anchored
         self._enrolled = enrolled
-        self._now = ProofsNow(
-            anchored=bool(read.anchored),
-            keys={key.id: key.public_key for key in enrolled},
-            check=self._sources.check,
-        )
+        self._now = self._proofs(bool(read.anchored))
+
+    def tighten(self, read: KeysRead) -> None:
+        """Take a signature alone if `read` found a key new to the anchor, or no anchor.
+
+        It only ever takes the stronger proof, so it needs no notice of a
+        key dropped, and any look may call it.
+        """
+        if not read.checked:
+            self._closed()
+            return
+        new = tuple(key for key in read.anchored if key not in self._anchored)
+        if new:
+            self._anchored = (*self._anchored, *new)
+            self._now = self._proofs(True)
+
+    def _closed(self) -> None:
+        # The anchor could not be checked: the keys stay, a signature alone.
+        self._now = self._proofs(True)
+
+    def _proofs(self, anchored: bool) -> ProofsNow:
+        keys = {key.id: key.public_key for key in self._enrolled}
+        return ProofsNow(anchored=anchored, keys=keys, check=self._sources.check)
 
     async def keep(
         self, read: KeysRead, enrolled: tuple[EnrolledKey, ...]

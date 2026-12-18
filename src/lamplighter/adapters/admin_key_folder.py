@@ -71,10 +71,11 @@ class AdminKeyFolder:
             except FileNotFoundError:
                 return AnchoredKeys(())
             except OSError as error:
-                return AnchoredKeys((), (f"{path} cannot be read: {error.strerror}.",))
+                line = f"{path} cannot be read: {error.strerror}."
+                return AnchoredKeys((), (line,), checked=False)
             problem = self._problem(path, found, stat.S_ISDIR)
             if problem is not None:
-                return AnchoredKeys((), (problem,))
+                return AnchoredKeys((), (problem,), checked=False)
         return self._files()
 
     def _files(self) -> AnchoredKeys:
@@ -82,16 +83,18 @@ class AdminKeyFolder:
             names = sorted(os.listdir(self._folder))
         except OSError as error:
             line = f"{self._folder} cannot be listed: {error.strerror}."
-            return AnchoredKeys((), (line,))
+            return AnchoredKeys((), (line,), checked=False)
         keys: list[str] = []
         problems: list[str] = []
+        checked = True
         for name in names:
             key = self._key(name)
             if isinstance(key, _Problem):
                 problems.append(key.line)
+                checked = checked and key.checked
             else:
                 keys.append(key)
-        return AnchoredKeys(tuple(keys), tuple(problems))
+        return AnchoredKeys(tuple(keys), tuple(problems), checked)
 
     def _key(self, name: str) -> "str | _Problem":
         path = self._folder / name
@@ -100,7 +103,7 @@ class AdminKeyFolder:
         try:
             data = self._checked_bytes(path)
         except OSError as error:
-            return _Problem(f"{path} cannot be read: {error.strerror}.")
+            return _Problem(f"{path} cannot be read: {error.strerror}.", False)
         if isinstance(data, _Problem):
             return data
         key = key_in_file(name, data)
@@ -139,8 +142,10 @@ class AdminKeyFolder:
 
 @dataclass(frozen=True)
 class _Problem:
-    # A line saying what was not taken, kept apart from a key's text.
+    # A line saying what was not taken, kept apart from a key's text, and
+    # False for a file that could not be read, which may hold a key.
     line: str
+    checked: bool = True
 
 
 def _folders_down(top: Path, folder: Path) -> list[Path]:

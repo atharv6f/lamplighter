@@ -6,10 +6,14 @@ signature, looks at the anchor, and enrols the key only when the anchor
 holds it and it signed its own try. `key.took` looks at the anchor again
 after you changed it, and drops each key that left it.
 
-Each act that changes the keys taken writes the key file first, then
+Each act that enrols or drops a key writes the key file first, then
 saves its notices with the request, so the stream sends every open
-strong question again with the proofs taken now. `key.list` gives the
-keys as the service takes them, and reads nothing from disk.
+strong question again with the proofs taken now. A key put in the
+anchor and not yet enrolled makes the service take a signature alone
+with no notice, so its open questions are not sent again: the app
+enrols a key right after putting it there, and that enrolment's notice
+sends them. `key.list` gives the keys as the service takes them, and
+reads nothing from disk.
 """
 
 from collections.abc import Mapping
@@ -109,9 +113,14 @@ async def key_enroll(
     if offered is None:
         return refusal("challenge_gone", TRY_GONE)
     read = await parts.signing.look()
+    # A key just put in the anchor is taken at once, even when its
+    # enrolment is refused below.
+    parts.signing.tighten(read)
     if isinstance(read.kept, Failure):
         return read.kept
-    if offered.public_key not in read.anchored:
+    # An anchor read only in part may hide an enrolled key, which a key
+    # file written from it would lose, so it enrols nothing.
+    if not read.checked or offered.public_key not in read.anchored:
         return refusal("not_anchored", " ".join((NOT_ANCHORED, *read.problems)))
     signed = offered.enrolment.sign
     if not parts.signing.check.signed(offered.public_key, params.signature, signed):
@@ -137,7 +146,9 @@ async def key_took(
     """Plan to take the anchor as it is now, each key that left it dropped and told.
 
     When the last key goes, a strong yes takes your presence again: the
-    anchor decides, so going back is possible only through it.
+    anchor decides, so going back is possible only through it. An anchor
+    that could not be checked drops nothing, and a strong yes takes a
+    signature alone until it reads cleanly.
     """
     del params, client
     parts = context.own.get(KeyParts)
@@ -202,7 +213,10 @@ def _dropped(read: KeysRead, parts: KeyParts) -> list[Told]:
     # Each enrolled key no longer in the anchor, and each key that was in
     # the anchor when it was last taken and has left it since. The second
     # kind was never enrolled, but it made the service take only a
-    # signature, so its leaving changes the proofs taken too.
+    # signature, so its leaving changes the proofs taken too. An anchor
+    # that could not be checked drops nothing.
+    if not read.checked:
+        return []
     told = [removed_told(key.id, key.enrolled_at) for key in read.gone]
     gone = {key.public_key for key in read.gone}
     for public_key in parts.signing.anchored:

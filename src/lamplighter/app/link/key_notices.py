@@ -87,14 +87,17 @@ async def keys_settled(
 
     A key file that cannot be read is logged and taken as no key at all:
     while the anchor holds a key no signature is taken, and nothing is
-    told or dropped until it reads again. A failure to save a notice is
+    told or dropped until it reads again. An anchor that cannot be
+    checked takes a signature alone from no key, and tells and drops
+    nothing either. A failure to save a notice is
     the store's, and is given back.
     """
     read = await signing.look()
     for problem in read.problems:
         _log.warning("The key anchor did not take a file: %s", problem)
-    if isinstance(read.kept, Failure):
-        _log.warning("Your signing keys could not be read: %s", read.kept.message)
+    if isinstance(read.kept, Failure) or not read.checked:
+        if isinstance(read.kept, Failure):
+            _log.warning("Your signing keys could not be read: %s", read.kept.message)
         signing.take(read, ())
         return None
     signing.take(read, read.enrolled)

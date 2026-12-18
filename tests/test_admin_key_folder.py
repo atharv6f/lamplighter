@@ -47,12 +47,15 @@ def test_a_folder_its_group_can_write_takes_no_key(tmp_path: Path) -> None:
     found = _read(anchor)
     assert found.keys == ()
     assert found.problems == (f"{folder} can be written by others than root.",)
+    # What such a folder holds is not known, so the read is not checked.
+    assert not found.checked
 
 
 def test_a_folder_above_that_others_can_write_takes_no_key(tmp_path: Path) -> None:
     anchor, folder = _anchor(tmp_path)
     folder.parent.parent.chmod(0o757)
-    assert _read(anchor).keys == ()
+    found = _read(anchor)
+    assert (found.keys, found.checked) == ((), False)
 
 
 def test_the_top_folder_is_checked_too(tmp_path: Path) -> None:
@@ -70,6 +73,7 @@ def test_a_folder_that_is_a_link_takes_no_key(tmp_path: Path) -> None:
     found = _read(anchor)
     assert found.keys == ()
     assert found.problems == (f"{folder} is a symbolic link.",)
+    assert not found.checked
 
 
 def test_a_key_file_its_group_can_write_is_left_out(tmp_path: Path) -> None:
@@ -78,6 +82,8 @@ def test_a_key_file_its_group_can_write_is_left_out(tmp_path: Path) -> None:
     found = _read(anchor)
     assert found.keys == ()
     assert found.problems == (f"{folder / KEY_ID} can be written by others than root.",)
+    # The folder is trusted, so the file is known to be no key of yours.
+    assert found.checked
 
 
 def test_a_key_file_that_is_a_link_is_left_out(tmp_path: Path) -> None:
@@ -88,6 +94,8 @@ def test_a_key_file_that_is_a_link_is_left_out(tmp_path: Path) -> None:
     found = _read(anchor)
     assert found.keys == ()
     assert len(found.problems) == 1
+    # It cannot be opened, so what it is is not known.
+    assert not found.checked
 
 
 def test_a_folder_in_place_of_a_key_file_is_left_out(tmp_path: Path) -> None:
@@ -108,6 +116,7 @@ def test_a_folder_owned_by_someone_else_takes_no_key(tmp_path: Path) -> None:
     found = _read(anchor)
     assert found.keys == ()
     assert found.problems == (f"{tmp_path} does not belong to root.",)
+    assert not found.checked
 
 
 def test_a_missing_folder_above_holds_no_key(tmp_path: Path) -> None:

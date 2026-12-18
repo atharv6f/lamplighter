@@ -117,3 +117,20 @@ def test_each_anchor_names_itself(under_test: AnchorUnderTest) -> None:
         "store" if isinstance(under_test.anchor, StoreKeyFolder) else "admin_file"
     )
     assert under_test.anchor.kind == expected
+
+
+def test_a_key_s_file_the_store_s_anchor_cannot_read_leaves_the_read_unchecked(
+    tmp_path: Path,
+) -> None:
+    # A file that may hold a key and cannot be read must never look like a
+    # key taken out.
+    _putter(tmp_path / STORE_KEY_FOLDER)(key_id(KEY), KEY.encode())
+    (tmp_path / STORE_KEY_FOLDER / key_id(OTHER_KEY)).mkdir()
+    found = read(StoreKeyFolder(tmp_path))
+    assert (found.keys, found.checked, len(found.problems)) == ((KEY,), False, 1)
+
+
+def test_a_store_s_anchor_that_cannot_be_listed_is_unchecked(tmp_path: Path) -> None:
+    (tmp_path / STORE_KEY_FOLDER).write_text("not a folder")
+    found = read(StoreKeyFolder(tmp_path))
+    assert (found.keys, found.checked) == ((), False)

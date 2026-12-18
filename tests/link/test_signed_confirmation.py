@@ -67,6 +67,10 @@ CALL_PARAMS: dict[str, Any] = {
 }
 
 
+# A read of an anchor whose folder could not be trusted.
+UNCHECKED = AnchoredKeys((), ("The folder can be written by others.",), checked=False)
+
+
 def _bench(tmp_path: Path, keys: Keys) -> KeyBench:
     bench = chat_bench(tmp_path)
     read = run(keys.signing.look())
@@ -189,6 +193,38 @@ def test_a_key_not_in_the_anchor_is_not_anchored_and_its_try_stays_open(
     # You put the key in the anchor; the same try enrols it.
     keys.anchor.held = AnchoredKeys((KEY,))
     _enrolled_key(bench.enroll(enrolment))
+
+
+def test_a_key_put_in_the_anchor_is_taken_even_when_its_enrolment_is_refused(
+    tmp_path: Path,
+) -> None:
+    # The anchor took a key while the app's try was signed by another: the
+    # service takes a signature alone from that look on, enrolled or not.
+    keys = keys_of((), ())
+    bench = _bench(tmp_path, keys)
+    enrolment = bench.offer()
+    keys.anchor.held = AnchoredKeys((KEY,))
+    signature = made_up_signature(OTHER_KEY, enrolment.sign)
+    found = bench.act("key.enroll", enrolment=enrolment.id, signature=signature)
+    _refused(found, "proof_refused")
+    assert keys.signing.proofs().for_questions == ("signature",)
+    assert bench.notices() == []
+
+
+def test_an_anchor_that_cannot_be_checked_refuses_an_enrolment_and_drops_nothing(
+    tmp_path: Path,
+) -> None:
+    # OTHER_KEY is enrolled; its file could not be read this time, while
+    # KEY's could. Enrolling KEY from that read would drop OTHER_KEY.
+    keys = keys_of((OTHER_KEY,), (OTHER_KEY,))
+    bench = _bench(tmp_path, keys)
+    unreadable = f"{key_id(OTHER_KEY)} cannot be read."
+    keys.anchor.held = AnchoredKeys((KEY,), (unreadable,), checked=False)
+    refused = _refused(bench.enroll(bench.offer()), "not_anchored")
+    assert unreadable in refused.message.text
+    assert keys.key_file.keys == (enrolled(OTHER_KEY),)
+    assert keys.signing.enrolled == (enrolled(OTHER_KEY),)
+    assert bench.notices() == []
 
 
 def test_a_signature_that_is_not_the_key_s_over_its_try_is_refused(
@@ -317,6 +353,23 @@ def test_an_anchor_that_did_not_change_tells_nothing(tmp_path: Path) -> None:
         ),
     )
     assert took.proofs == ("signature",)
+    assert bench.notices() == []
+
+
+def test_an_anchor_that_cannot_be_checked_drops_nothing_and_takes_a_signature(
+    tmp_path: Path,
+) -> None:
+    # A moment's failure to read the anchor is no key taken out: the
+    # keys stay, and nothing weaker than a signature is taken.
+    keys = keys_of((KEY,), (KEY,))
+    bench = _bench(tmp_path, keys)
+    keys.anchor.held = UNCHECKED
+    took = _took(bench.act("key.took"))
+    assert ([key.id for key in took.keys], took.proofs) == (
+        [key_id(KEY)],
+        ("signature",),
+    )
+    assert keys.key_file.keys == (enrolled(KEY),)
     assert bench.notices() == []
 
 

@@ -9,7 +9,8 @@ from typing import cast
 import pytest
 
 from lamplighter.adapters import FakeProofs, made_up_signature
-from lamplighter.app.link import Feed
+from lamplighter.app.link import Feed, OwnParts
+from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.sessions import ACTS
 from lamplighter.core import ProofsNow
 from lamplighter.core.event_types import ANSWER_SAVED
@@ -268,6 +269,17 @@ def test_a_signed_yes_whose_use_cannot_be_counted_saves_nothing(
     )
     found = _answer(bench, proof=_signature())
     assert found == bench.service.key_file_fails
+    _nothing_saved(bench)
+
+
+def test_a_signed_yes_too_large_to_save_counts_no_use(bench: ChatBench) -> None:
+    _strong(bench)
+    bench.service.proofs = ENROLLED
+    chat = replace(bench.context.own.get(ChatParts), max_record_bytes=1)
+    bench.context = replace(bench.context, own=OwnParts([chat]))
+    found = _answer(bench, proof=_signature())
+    assert isinstance(found, Refusal), found
+    assert bench.service.keys_used == []
     _nothing_saved(bench)
 
 

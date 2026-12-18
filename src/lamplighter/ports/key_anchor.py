@@ -27,10 +27,14 @@ class AnchoredKeys:
     `keys` holds each public key the anchor holds and takes, in base64,
     in the order of their ids. `problems` says, one line each, what it did
     not take and why: a folder others can write, a file in another form.
+    `checked` is False when what the anchor holds is not known: its
+    folder could not be read or trusted, or a key's file could not be
+    read. Then `keys` may be missing a key the anchor holds.
     """
 
     keys: tuple[str, ...]
     problems: tuple[str, ...] = ()
+    checked: bool = True
 
 
 class Anchor(Protocol):
@@ -44,9 +48,11 @@ class Anchor(Protocol):
       `problems`, so a stray file never stands for a key.
     - An anchor that holds no key yet, with no folder at all, gives no
       keys and no problems.
-    - An anchor it cannot trust, or cannot read, gives no keys and says
-      why in `problems`. `read` never raises and never fails: no key is
-      ever taken from a place it could not check.
+    - An anchor it cannot trust, or cannot read, gives no keys, says why
+      in `problems`, and is not `checked`. A key's file that cannot be
+      read leaves the read not `checked` too, as a moment's failure must
+      never look like a key taken out. `read` never raises and never
+      fails: no key is ever taken from a place it could not check.
     - It only reads. Nothing in the service writes an anchor.
     """
 

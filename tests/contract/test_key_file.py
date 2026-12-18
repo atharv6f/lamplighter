@@ -9,16 +9,18 @@ from lamplighter.adapters import JsonKeyFile
 from lamplighter.adapters.in_memory import InMemoryKeyFile
 from lamplighter.adapters.json_key_file import KEY_FILE
 from lamplighter.ports import EnrolledKey, Failure, KeyFile
+from tests.made_up_keys import KEY, OTHER_KEY, key_id
 
+# Made-up keys in the anchor's form, each under its own id.
 FIRST = EnrolledKey(
-    id="a" * 64,
-    public_key="made-up key a",
+    id=key_id(KEY),
+    public_key=KEY,
     anchor="admin_file",
     enrolled_at="2026-12-18T10:00:00.000Z",
 )
 SECOND = EnrolledKey(
-    id="b" * 64,
-    public_key="made-up key b",
+    id=key_id(OTHER_KEY),
+    public_key=OTHER_KEY,
     anchor="store",
     enrolled_at="2026-12-18T11:00:00.000Z",
     last_used_at="2026-12-18T12:00:00.000Z",
@@ -67,6 +69,10 @@ SHAPES = {
     "a key with no anchor": (
         b'{"v": 1, "keys": [{"id": "a", "public_key": "k", "enrolled_at": "t",'
         b' "last_used_at": null, "uses": 0}]}'
+    ),
+    "a key under another key's id": (
+        b'{"v": 1, "keys": [{"id": "a", "public_key": "k", "anchor": "store",'
+        b' "enrolled_at": "t", "last_used_at": null, "uses": 0}]}'
     ),
     "a count that is not a count": (
         b'{"v": 1, "keys": [{"id": "a", "public_key": "k", "anchor": "store",'

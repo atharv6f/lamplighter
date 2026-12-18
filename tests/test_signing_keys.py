@@ -131,3 +131,52 @@ def test_a_key_file_that_fails_is_given_in_the_look() -> None:
     keys = keys_of((KEY,), (KEY,))
     keys.key_file.fail = BROKEN
     assert isinstance(_look(keys).kept, Failure)
+
+
+UNCHECKED = AnchoredKeys((), ("The folder can be written by others.",), checked=False)
+
+
+def test_an_unchecked_anchor_keeps_the_keys_and_takes_a_signature_alone() -> None:
+    # Taken with KEY first; then the folder could not be trusted for a read.
+    keys = keys_of((KEY,), (KEY,))
+    _taken(keys)
+    keys.anchor.held = UNCHECKED
+    read = _taken(keys)
+    # Nothing is enrolled or gone in a read that knows nothing.
+    assert (read.enrolled, read.gone, read.checked) == ((), (), False)
+    assert keys.signing.proofs().for_questions == ("signature",)
+    assert keys.signing.enrolled == (enrolled(KEY),)
+    assert keys.signing.anchored == (KEY,)
+    assert _signs(keys, KEY)
+
+
+def test_a_first_look_at_an_anchor_that_cannot_be_checked_takes_no_weaker_proof() -> (
+    None
+):
+    keys = keys_of((), (KEY,))
+    keys.anchor.held = UNCHECKED
+    _taken(keys)
+    assert keys.signing.proofs().for_questions == ("signature",)
+    assert not _signs(keys, KEY)
+
+
+def test_a_look_that_finds_a_key_new_to_the_anchor_takes_a_signature_at_once() -> None:
+    keys = keys_of((), ())
+    _taken(keys)
+    keys.anchor.held = AnchoredKeys((OTHER_KEY,))
+    keys.signing.tighten(_look(keys))
+    assert keys.signing.proofs().for_questions == ("signature",)
+    assert keys.signing.anchored == (OTHER_KEY,)
+
+
+def test_tightening_drops_no_key_taken() -> None:
+    # KEY left the anchor: only a take, with its notice, drops it.
+    keys = keys_of((KEY,), (KEY,))
+    _taken(keys)
+    keys.anchor.held = AnchoredKeys(())
+    keys.signing.tighten(_look(keys))
+    assert keys.signing.anchored == (KEY,)
+    assert _signs(keys, KEY)
+    keys.anchor.held = UNCHECKED
+    keys.signing.tighten(_look(keys))
+    assert keys.signing.proofs().for_questions == ("signature",)
