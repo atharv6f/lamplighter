@@ -130,7 +130,7 @@ private let capabilities = ["link", "sessions", "connectors", "sites"]
     #expect(step.telling?.notToldYet == false)
     #expect(
         await commands.starts.map(\.command.arguments) == [
-            ["browser", "sign-in", "larkspur.example.org"]
+            ["browser", "sign-in", "larkspur.example.org", "--json"]
         ])
 }
 

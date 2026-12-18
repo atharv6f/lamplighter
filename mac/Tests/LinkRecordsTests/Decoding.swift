@@ -126,8 +126,11 @@ private func written<Value: Encodable>(_ value: Value) throws -> Json {
     #expect(Set([plain, zeros]).count == 1)
 }
 
-@Test func aTimeMadeByTheAppIsWrittenToTheWholeSecond() {
-    #expect(Time(Date(timeIntervalSince1970: 1_796_854_504.9)).text == "2026-12-09T22:15:04Z")
+@Test func aTimeMadeByTheAppIsWrittenToTheWholeSecondInTheServicesForm() {
+    // The service takes a time only with milliseconds and a Z.
+    let made = Time(Date(timeIntervalSince1970: 1_796_854_504.9))
+    #expect(made.text == "2026-12-09T22:15:04.000Z")
+    #expect(Time(text: made.text) == made)
 }
 
 @Test(arguments: [

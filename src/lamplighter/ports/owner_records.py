@@ -1393,7 +1393,8 @@ class Session:
     # has the phone as its reply place.
     private: bool
 
-    # Whether it has read outside text. From then on every outward action asks.
+    # Whether it has read outside text. From then on every outward action asks, but for
+    # a web page read in Auto.
     read_outside: bool
 
     # Its permission mode.

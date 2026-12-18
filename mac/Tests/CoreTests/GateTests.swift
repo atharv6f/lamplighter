@@ -55,6 +55,17 @@ private let everyRoute = Set(RouteName.allCases)
     #expect(gate(.notices, lines: lines, offered: offered, built: everyRoute) == .needsNewer)
 }
 
+@Test func aShutRouteSaysWhetherThisAppOrTheServiceLacksIt() {
+    // The service does not list `jobs`: the page is this app's, and the
+    // service on this Mac does not offer it.
+    #expect(
+        gate(.jobs, lines: lines, offered: ["link", "watch"], built: everyRoute) == .needsNewer)
+    #expect(whyShut(.jobs, lines: lines, built: everyRoute) == .notOfferedHere)
+    // This build draws no jobs page, or no line names the route.
+    #expect(whyShut(.jobs, lines: lines, built: [.home]) == .notInThisApp)
+    #expect(whyShut(.notices, lines: lines, built: everyRoute) == .notInThisApp)
+}
+
 @Test func linesThatCoverTheirScreensHaveNoProblem() {
     let main = RouteLine(route: .home, screens: ["Main"], needs: ["watch", "sessions"])
     let board = PartLine(into: .home, kind: .homeQuiet, screens: [], needs: "jobs")

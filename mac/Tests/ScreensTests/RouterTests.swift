@@ -1,6 +1,6 @@
 // The router: a route opens through its view line with the parts the gate
-// plugged in, and says it needs a newer Lamplighter when the gate refuses it
-// or no view line draws it, even where a picture counts it as built.
+// plugged in, and says why it cannot be shown when the gate refuses it or no
+// view line draws it, even where a picture counts it as built.
 
 import Core
 import SwiftUI
@@ -34,4 +34,10 @@ private let jobsView = ViewLine(route: .jobs) { _, _, _ in AnyView(EmptyView()) 
         Router.drawing(
             .jobs, lines: lines, views: [], offered: ["jobs"], built: Set(RouteName.allCases))
             == nil)
+}
+
+@MainActor @Test func aShutRouteSaysTheServiceLacksItOnlyWhenThisAppDrawsIt() {
+    #expect(Router.why(.jobs, lines: lines, views: [jobsView], built: [.jobs]) == .notOfferedHere)
+    #expect(
+        Router.why(.jobs, lines: lines, views: [], built: Set(RouteName.allCases)) == .notInThisApp)
 }

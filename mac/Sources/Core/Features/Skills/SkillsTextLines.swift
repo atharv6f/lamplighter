@@ -19,17 +19,19 @@ public enum SkillsLineMark: Sendable, Equatable {
     case same, added, removed
 }
 
-/// The text cut into its lines. A line break inside an unseen range is not a
-/// place to cut: the range is spelled out whole on its line.
+/// The text cut into its lines, at each line feed, with the carriage return
+/// of a carriage return and line feed pair dropped too. The service marks
+/// every line end as unseen, as it marks all white space but the plain
+/// space, yet a line end is where a line stops, not a character to spell
+/// out: so a line end inside an unseen range still cuts, and the range
+/// keeps only its part on each line.
 func skillsLines(of text: MarkedText) -> [MarkedText] {
     let scalars = Array(text.text.unicodeScalars)
     var lines: [MarkedText] = []
     var start = 0
     for (place, scalar) in scalars.enumerated() where scalar == "\n" {
-        guard !text.unseen.contains(where: { $0.start <= place && place < $0.end }) else {
-            continue
-        }
-        lines.append(skillsPart(of: text, scalars, from: start, to: place))
+        let end = place > start && scalars[place - 1] == "\r" ? place - 1 : place
+        lines.append(skillsPart(of: text, scalars, from: start, to: end))
         start = place + 1
     }
     lines.append(skillsPart(of: text, scalars, from: start, to: scalars.count))

@@ -132,10 +132,19 @@ private struct SetPermissionsRulesGroups: View {
                     .zIndex(Double(listed.rules.count - index))
                 }
                 if listed.addRule {
-                    SettingsLinkRow(
-                        title: { Phrase(SetPermissionsWords.addRule, .itemTitle) },
-                        detail: { Phrase(SetPermissionsWords.addRuleDetail, .itemDetail) },
-                        action: { adding.toggle() })
+                    // The form opens in place, so the arrow turns down while it is
+                    // open, as a row that opens another page never does.
+                    Button {
+                        adding.toggle()
+                    } label: {
+                        SettingsRow(
+                            title: { Phrase(SetPermissionsWords.addRule, .itemTitle) },
+                            detail: { Phrase(SetPermissionsWords.addRuleDetail, .itemDetail) },
+                            control: { Chevron().rotationEffect(.degrees(adding ? 90 : 0)) }
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     if adding {
                         SetPermissionsRuleFormView(form: $form) {
                             if let tried = presses.tryRule(form) {

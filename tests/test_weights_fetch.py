@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import hashlib
 import io
 import json
@@ -11,12 +12,13 @@ import httpx
 import pytest
 
 from lamplighter.app.config import load_config
+from lamplighter.app.main import main
 from lamplighter.app.model_settings import ModelEntry
 from lamplighter.app.weights_fetch import FetchParts, fetch, plan
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.ports import Failure
 from tests.fake_clock import FakeClock
-from tests.settings_text import with_local
+from tests.settings_text import GOOD, with_local
 
 REPO = "made-up/made-up-GGUF"
 REVISION = "d" * 40
@@ -396,3 +398,33 @@ def test_a_file_that_cannot_be_written_stops_the_fetch(tmp_path: Path) -> None:
     models = entries(tmp_path, folder_hash(tmp_path, FILES))
     assert go(fetch(run.parts, models, "local")) == 1
     assert run.last()["reason"] == "not_written"
+
+
+def test_the_plan_with_no_name_takes_the_one_model_on_this_mac(tmp_path: Path) -> None:
+    run = made(tmp_path, Hub())
+    models = entries(tmp_path, folder_hash(tmp_path, FILES))
+    assert go(plan(run.parts, models, None)) == 0
+    assert run.last()["name"] == "local"
+
+
+def test_with_no_name_and_no_model_on_this_mac_nothing_is_fetched(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text(GOOD)
+    assert main(["models", "fetch", "--plan", "--settings", str(path)]) == 1
+    last = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert last["reason"] == "no_local_model"
+
+
+def test_with_no_name_and_several_models_on_this_mac_one_must_be_named(
+    tmp_path: Path,
+) -> None:
+    hub = Hub()
+    run = made(tmp_path, hub)
+    models = entries(tmp_path, folder_hash(tmp_path, FILES))
+    local = next(e for e in models if e.local is not None)
+    two = (*models, dataclasses.replace(local, name="local-two"))
+    assert go(fetch(run.parts, two, None)) == 1
+    assert run.last()["reason"] == "several_local_models"
+    assert hub.asked == []

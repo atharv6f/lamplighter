@@ -156,7 +156,7 @@ scratch_dir = "~/Library/Caches/Lamplighter-checks"
 # here can loosen them: a change to the settings folder, the checkout or the
 # store is refused; a private session sends nothing off this Mac; and a
 # session that has read text you did not type sends nothing off this Mac
-# without your yes.
+# without your yes, but for a web page read under the mode auto.
 [policy]
 # How long a question for your yes stays open, in minutes, from 1 to 1440.
 approval_minutes = 30

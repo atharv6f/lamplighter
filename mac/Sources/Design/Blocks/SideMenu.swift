@@ -7,6 +7,9 @@
 import SwiftUI
 import Words
 
+/// The least height of the side menu's chats: their heading and three rows.
+let sideMenuChatsLeastHeight: CGFloat = 148
+
 /// The side menu's frame: its five parts, top to bottom.
 public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: View>: View {
     let brand: Brand
@@ -42,6 +45,11 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
                 VStack(alignment: .leading, spacing: 1) { chats }
             }
             .scrollIndicators(.never)
+            // A scroll view gives up all its height first, so in a short
+            // window the chats were squeezed to nothing, heading and all.
+            // This floor keeps them on screen, and the window, which takes
+            // its least size from its content, can be made no shorter.
+            .frame(minHeight: sideMenuChatsLeastHeight)
             .padding(.top, 28)
             VStack(alignment: .leading, spacing: 2) { foot }.padding(.top, 20)
         }
