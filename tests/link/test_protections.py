@@ -9,13 +9,16 @@ from lamplighter.app.link import LinkContext, OwnParts
 from lamplighter.app.link.protections import protection_list
 from lamplighter.app.link.wire_bench import BenchBook
 from lamplighter.app.link.wire_protections import ProtectionParts
+from lamplighter.app.link.wire_signed_confirmation import KeyParts
 from lamplighter.app.protection_list import NETS, NOT_STOPPED, WALLS
 from lamplighter.core import DEFAULT_SCREEN
-from lamplighter.ports import Failure, LedgerRow
+from lamplighter.ports import AnchoredKeys, Failure, LedgerRow
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import Refusal
+from lamplighter.ports.owner_records import KeyAnchor
 from tests.link.test_notices import context_of
 from tests.link.test_session_reads import run
+from tests.made_up_keys import KEY, keys_of
 from tests.test_screen_rows import AT as TESTED_AT
 from tests.test_screen_rows import fitted, screen_test
 
@@ -143,3 +146,36 @@ def test_a_book_that_cannot_be_read_is_a_fault(tmp_path: Path) -> None:
 def test_the_screen_off_reads_no_book(tmp_path: Path) -> None:
     found = _listed(_context(tmp_path, ledger=_UnreadBook()))
     assert "detector" not in [p.id for p in found.protections]
+
+
+def _signing(anchor: KeyAnchor, keys: AnchoredKeys) -> KeyParts:
+    made = keys_of((), ())
+    made.anchor.kind = anchor
+    made.anchor.held = keys
+    signing = made.signing
+    signing.take(run(signing.look()), ())
+    return KeyParts(signing=signing, new_id=lambda: "id-1")
+
+
+def _signed(tmp_path: Path, keys: KeyParts) -> bool:
+    del tmp_path
+    context = context_of(InMemoryEventLog({}, 200_000))
+    own = OwnParts([ProtectionParts(screen=DEFAULT_SCREEN), keys])
+    return _listed(dataclasses.replace(context, own=own)).signed_confirmation
+
+
+def test_a_signature_is_on_once_the_administrator_s_anchor_holds_a_key(
+    tmp_path: Path,
+) -> None:
+    held = AnchoredKeys((KEY,))
+    assert _signed(tmp_path, _signing("admin_file", held))
+    assert not _signed(tmp_path, _signing("admin_file", AnchoredKeys(())))
+    # A store anchor proves nothing: any program could write it.
+    assert not _signed(tmp_path, _signing("store", held))
+
+
+def test_an_anchor_that_cannot_be_checked_keeps_a_signature_on(
+    tmp_path: Path,
+) -> None:
+    unchecked = AnchoredKeys((), checked=False)
+    assert _signed(tmp_path, _signing("admin_file", unchecked))

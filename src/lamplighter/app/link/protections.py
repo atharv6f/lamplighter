@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.experiments import book_rows
 from lamplighter.app.link.wire_protections import ProtectionParts
+from lamplighter.app.link.wire_signed_confirmation import KeyParts
 from lamplighter.app.protection_list import DETECTOR, NETS, NOT_STOPPED, WALLS, Guard
 from lamplighter.core import ScreenSettings
 from lamplighter.core.link import marked
@@ -39,12 +40,19 @@ async def protection_list(
     return records.ProtectionListReturns(
         protections=(*(_shown(wall) for wall in WALLS), *nets),
         not_stopped=tuple(marked(line, "harness") for line in NOT_STOPPED),
-        # TODO: true on the main instance once the administrator's anchor
-        # holds a key. It waits for the signed confirmation's own parts,
-        # which say so, to be on main; until then no key can be enrolled.
-        signed_confirmation=False,
+        signed_confirmation=_signed(context.own.find(KeyParts)),
         at_pos=at_pos,
     )
+
+
+def _signed(keys: KeyParts | None) -> bool:
+    # A signature alone is taken only from the administrator's anchor. A
+    # store anchor, as the trial copy and tests take, proves nothing: any
+    # program could write it. An anchor that could not be checked leaves a
+    # signature alone, so it stays on.
+    if keys is None or keys.signing.anchor != "admin_file":
+        return False
+    return keys.signing.proofs().anchored
 
 
 def _shown(guard: Guard) -> records.Protection:
