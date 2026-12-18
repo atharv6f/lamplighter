@@ -58,17 +58,23 @@ from lamplighter.app.link import (
     HelloFacts,
     LinkContext,
     LinkService,
+    LinkStores,
     LinkSweep,
+    LinkWiring,
     LongWork,
+    OwnParts,
     RunnerParts,
     SignalHub,
     SweepParts,
     Teller,
     TellParts,
     Told,
+    WireSources,
     listed_capabilities,
+    wired,
 )
 from lamplighter.app.link.settings_parts import SettingsParts
+from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, day_zone, read_owner, write_owner, zone_in_use
 from lamplighter.app.policy_settings import check_rules
@@ -170,6 +176,7 @@ from lamplighter.ports import (
     service_session_id,
     utc_text,
 )
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import NewConnection
 from lamplighter.ports.owner_records import OwnerFacts, PermissionMode, Status
 
@@ -262,7 +269,9 @@ class ServiceParts:
     datasets once a day, at a tick out of safe mode, or is None in a
     service built without it. `restart_viewer` starts the trace viewer's
     agent again on the port in force, or is None for an instance that
-    shares another's viewer.
+    shares another's viewer. `wiring` builds each capability's own parts
+    for the owner link (see `app/link/wiring.py`), or is None in a service
+    a test builds, whose link holds no such parts.
     """
 
     models: Callable[[Config], ModelSet]
@@ -293,6 +302,45 @@ class ServiceParts:
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
     restart_viewer: Callable[[], Awaitable[None]] | None = None
+    wiring: LinkWiring | None = None
+
+
+@dataclass(frozen=True)
+class RunningService:
+    """What only the running service holds, for the wires of the link's capabilities.
+
+    `parts` and `opened` are what the service was built from and the
+    stores it opened. `settings` holds your own settings as they are now.
+    `teller` tells you a notice. `safe` says whether the service runs in
+    safe mode, where nothing runs. `caps` is the day's caps and use.
+    `running` marks each session a run holds now, and `questions` each
+    question open now. `sender` pushes what is due to a channel. `jobs`
+    is the ticker of your jobs, and `job_parts` what it runs them with.
+    `readies` is each lane's line of sessions, chats then coding.
+
+    The workers, the coding they were made with and the connectors of the
+    config in use are made after the link is built, and made again later,
+    so each is given as a function that gives it as it is now: `workers`
+    gives None in safe mode and before they are made. `wake_lanes` wakes
+    the sender and the workers, as a message saved for them does.
+    """
+
+    parts: ServiceParts
+    opened: ServiceStores
+    settings: Held[Owner]
+    teller: Teller
+    safe: bool
+    caps: DailyCaps
+    running: RunningSessions
+    questions: OpenQuestions
+    sender: Sender
+    jobs: JobTicker
+    job_parts: JobParts
+    readies: tuple[ReadySessions, ReadySessions]
+    workers: Callable[[], WorkerLanes | None]
+    coding: Callable[[], CodingBuild | NoCoding]
+    connectors: Callable[[], Connectors]
+    wake_lanes: Callable[[], None]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -626,6 +674,59 @@ class _Service:
         finally:
             await terminals.close()
 
+    def _own_parts(self, safe: bool, operations: OperationStore) -> OwnParts:
+        # Each capability's own parts, from the wires `app/main.py` gives.
+        wiring = self._parts.wiring
+        if wiring is None:
+            return OwnParts()
+        stores = self._opened.stores
+        sources = WireSources(
+            config=self._config,
+            settings_file=wiring.settings_file,
+            folder=self._folder,
+            clock=self._parts.clock,
+            code_revision=self._parts.code_revision,
+            configs=self._parts.configs,
+            rollout=self._parts.rollout,
+            stores=LinkStores(
+                log=stores.log,
+                inbox=stores.inbox,
+                outbox=stores.outbox,
+                jobs=self._opened.jobs,
+                operations=operations,
+            ),
+            service=self._running_service(safe),
+        )
+        return wired(wiring.wires, sources)
+
+    def _versions(self) -> Callable[[], Awaitable[JsonValue | Failure]]:
+        # What the settings page shows of your versions. A service a test
+        # builds with no wiring has no settings file to read a draft from.
+        wiring = self._parts.wiring
+        if wiring is None:
+            return _no_versions
+        return partial(versions_shown, wiring.settings_file, self._parts.rollout)
+
+    def _running_service(self, safe: bool) -> RunningService:
+        return RunningService(
+            parts=self._parts,
+            opened=self._opened,
+            settings=self._settings,
+            teller=self._teller,
+            safe=safe,
+            caps=self._caps,
+            running=self._running,
+            questions=self._questions,
+            sender=self._sender,
+            jobs=self._jobs,
+            job_parts=self._job_parts(),
+            readies=self._readies,
+            workers=lambda: self._workers,
+            coding=lambda: self._coding,
+            connectors=self._chat_connectors,
+            wake_lanes=self._woken,
+        )
+
     async def _owner_link_service(self, safe: bool) -> LinkService | Failure:
         # The feed starts at the newest place before any client can connect,
         # so a watch never asks for a place the feed has not passed.
@@ -671,11 +772,13 @@ class _Service:
                 trace_setting=self._config.traces.phoenix_url,
                 viewer_up=self._viewer_up,
                 restart_viewer=self._parts.restart_viewer,
+                versions=self._versions(),
             ),
             operations=LongWork(operations, clock, self._opened.signals),
             default_mode=self._default_mode,
             marks=MARKS,
             attention=ATTENTION,
+            own=self._own_parts(safe, operations),
         )
         runner_parts = RunnerParts(
             acts=self._opened.acts,
@@ -1529,6 +1632,10 @@ def _owner_link_failed(owner_link: LinkService) -> asyncio.Task[Failure | None]:
     # A fault in the owner link ends the service, as a failed store does in
     # any other task. A client's mistake never reaches this.
     return asyncio.ensure_future(_failure_of(owner_link.until_failed))
+
+
+async def _no_versions() -> JsonValue | Failure:
+    return None
 
 
 async def _failure_of(work: Callable[[], Awaitable[Failure]]) -> Failure | None:
