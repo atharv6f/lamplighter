@@ -127,7 +127,7 @@ def review_stopped(rows: Sequence[InboxEntry]) -> bool:
 def kept_handle(handle: WorkspaceHandle) -> JsonObject:
     """Give what a run's events keep of its copy's handle.
 
-    The frozen set is left out: it may hold `MOST_FROZEN` paths, each up
+    The frozen set is left out: it may hold `MOST_LOCKED` paths, each up
     to `MOST_PATH_BYTES` long, which would make every run's first event
     too large to save. The run's config id holds it, hashed.
     """
