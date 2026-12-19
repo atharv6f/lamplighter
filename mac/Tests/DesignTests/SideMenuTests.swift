@@ -54,14 +54,15 @@ import Testing
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 280, height: 400), styleMask: [.titled],
         backing: .buffered, defer: false)
-    window.contentView = NSHostingView(rootView: menu.frame(width: 280, height: 400))
+    let host = NSHostingView(rootView: menu.frame(width: 280, height: 400))
+    window.contentView = host
     // The scroll comes once the rows are laid out in the window.
     var scrolled: CGFloat = 0
     var looks = 0
     while scrolled == 0 && looks < 100 {
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(50))
-        scrolled = try #require(chatsScrolled(in: try #require(window.contentView)))
+        scrolled = try #require(chatsScrolled(in: host))
         looks += 1
     }
     #expect(scrolled != 0)
