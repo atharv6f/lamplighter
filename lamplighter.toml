@@ -2,10 +2,13 @@
 
 # Every model the routes may use, one [[models]] table each. A run picks
 # its model from the routes below; nothing else in this file names one.
+# A model's `label` is the name the app shows for it. It changes nothing a
+# run does, so a stored config leaves it out.
 
 # The frontier model, on Anthropic's API.
 [[models]]
 name = "frontier"
+label = "Claude Opus 5.5"
 adapter = "anthropic"
 model = "claude-opus-5-5"
 # The largest prompt plus output, and the most output of one call, from
@@ -42,6 +45,7 @@ output = 20_000_000
 # the Mac's memory pressure stayed normal.
 [[models]]
 name = "local"
+label = "Qwen4 35B"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9931"

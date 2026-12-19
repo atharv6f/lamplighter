@@ -48,7 +48,7 @@ public struct ActivityUncheckedFacts: Sendable, Equatable {
     /// The acts offered, in the order they are drawn.
     public let acts: [ActivityUncheckedAct]
     /// Whether the owner may still say whether it was right. A label is
-    /// given once.
+    /// given once, and only where the service keeps the audit.
     public let labels: Bool
 }
 
@@ -66,7 +66,8 @@ public enum ActivityUncheckedAct: Sendable, Equatable {
         switch read {
         case .notAsked, .loading: .loading
         case .failed: .failed
-        case .loaded(let answer): .read(uncheckedFacts(answer.run))
+        case .loaded(let answer):
+            .read(uncheckedFacts(answer.run, audit: store.facts?.offers("audit") == true))
         }
     return ActivityUncheckedState(
         title: ActivityNames(store: store).title(of: entry, question: nil),
@@ -74,12 +75,15 @@ public enum ActivityUncheckedAct: Sendable, Equatable {
         opens: uncheckedOpens(entry))
 }
 
-private func uncheckedFacts(_ run: Run) -> ActivityUncheckedFacts {
+/// A label is the audit's, so it is offered only while the service keeps
+/// the audit.
+private func uncheckedFacts(_ run: Run, audit: Bool) -> ActivityUncheckedFacts {
     let (mark, check) = activityCheck(run)
     // Seen once is enough; running it again is always open.
     let acts: [ActivityUncheckedAct] = run.seen ? [.runAgain] : [.markSeen, .runAgain]
     return ActivityUncheckedFacts(
-        mark: mark, check: check, detail: run.detail, acts: acts, labels: run.label == nil)
+        mark: mark, check: check, detail: run.detail, acts: acts,
+        labels: audit && run.label == nil)
 }
 
 private func uncheckedOpens(_ entry: AttentionEntry) -> ActivityLink? {

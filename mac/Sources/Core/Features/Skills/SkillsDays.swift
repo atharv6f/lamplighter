@@ -9,14 +9,14 @@ import Words
 public func skillsDate(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = skillsCalendar(zone).dateComponents([.month, .day], from: date)
     let month = AppWords(skillsMonths[(parts.month ?? 1) - 1])
-    return "\(parts.day ?? 1) " + month + zone.utcMark
+    return "\(parts.day ?? 1) " + month
 }
 
 /// A day as a short date, for a column of times: "5 Dec".
 public func skillsShortDate(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = skillsCalendar(zone).dateComponents([.month, .day], from: date)
     let month = AppWords(skillsShortMonths[(parts.month ?? 1) - 1])
-    return "\(parts.day ?? 1) " + month + zone.utcMark
+    return "\(parts.day ?? 1) " + month
 }
 
 /// A day of the last week as its name, and an older one as a date: "today",
@@ -29,10 +29,10 @@ public func skillsDay(_ date: Date, now: Date, in zone: DrawingZone) -> AppWords
             [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
         ).day ?? 0
     switch days {
-    case 0: return "today" + zone.utcMark
+    case 0: return "today"
     case 1...6:
         let weekday = calendar.component(.weekday, from: date)
-        return AppWords(skillsWeekdays[weekday - 1]) + zone.utcMark
+        return AppWords(skillsWeekdays[weekday - 1])
     default: return skillsDate(date, in: zone)
     }
 }
@@ -51,12 +51,6 @@ private func skillsCalendar(_ zone: DrawingZone) -> Calendar {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone.zone
     return calendar
-}
-
-extension DrawingZone {
-    /// " UTC" when the owner's zone fell back, so a day says which zone it
-    /// is counted in, as a time does.
-    fileprivate var utcMark: AppWords { saysUTC ? " UTC" : "" }
 }
 
 /// The weekdays, Sunday first, as the calendar numbers them.

@@ -107,6 +107,6 @@ private struct JobsRowView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }

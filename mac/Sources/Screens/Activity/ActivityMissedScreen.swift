@@ -102,7 +102,7 @@ struct ActivityJobLink: View {
             } label: {
                 name
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.link))
             .accessibilityAddTraits(.isLink)
         } else {
             name
