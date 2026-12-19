@@ -137,6 +137,16 @@ private let spaced = MarkedText(
     #expect(view.size(within: 300) == atFrame)
 }
 
+@MainActor @Test func aNewTextIsMeasuredAfresh() {
+    let view = textView(showing: spaced)
+    let oneLine = view.size(within: 300)
+    let long = MarkedText(
+        text: String(repeating: "made up words ", count: 40), source: .model, unseen: [],
+        cut: false)
+    view.textStorage?.setAttributedString(ShownText(pieces(of: long), role: .itemDetail).drawn)
+    #expect(view.size(within: 300).height > oneLine.height * 3)
+}
+
 @MainActor @Test func aCopySaysWhetherTheClipboardTookIt() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
