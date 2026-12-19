@@ -111,7 +111,7 @@ public struct BuiltWith: Sendable, Equatable {
             if case .notSetUp = watcher.state { return true }
             return false
         },
-        thisMacsZone: { [ports] in ports.clock.zone() },
+        clock: ports.clock,
         setUpDone: { [watcher] in watcher.setUpDone() })
     /// The main source's keep-here switch, one for the run, so the panel
     /// and the pages share its act and its card.

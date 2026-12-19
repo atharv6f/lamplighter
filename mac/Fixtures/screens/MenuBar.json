@@ -275,7 +275,7 @@
         "since": "2026-12-09T13:00:00Z",
         "line": {
           "source": "harness",
-          "text": "Larkspur release asks to push to main",
+          "text": "Wants to push to main",
           "cut": false,
           "unseen": []
         },
@@ -288,7 +288,7 @@
         "since": "2026-12-09T13:00:00Z",
         "line": {
           "source": "harness",
-          "text": "Fix the failing date test asks to run the tests",
+          "text": "Wants to run the tests",
           "cut": false,
           "unseen": []
         },
@@ -301,7 +301,7 @@
         "since": "2026-12-09T13:00:00Z",
         "line": {
           "source": "harness",
-          "text": "morning-notes asks to send to your phone",
+          "text": "Wants to send to your phone",
           "cut": false,
           "unseen": []
         },
