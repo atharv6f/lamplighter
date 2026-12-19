@@ -19,7 +19,7 @@ public enum Palette {
     /// The page and most cards.
     public static let bg = rgb(0xFFFFFF)
     /// The side menu.
-    public static let side = rgb(0xF9F8F6)
+    public static let side = rgb(sideValue)
     /// A soft area inside a page: a code box, a quiet band.
     public static let fill = rgb(0xF4F2EE)
     /// A row under the pointer, and the row that is open.
@@ -55,7 +55,7 @@ public enum Palette {
     /// The dark ground of a shown secret or of a private chat.
     public static let night = rgb(0x1B1917)
     /// A raised part on the dark ground.
-    public static let night2 = rgb(0x272420)
+    public static let night2 = rgb(night2Value)
     /// A border on the dark ground.
     public static let nline = rgb(Deepen.nline)
     /// Text on the dark ground.
@@ -112,6 +112,23 @@ public enum Palette {
     public static let ncodeNumber = rgb(0xEFA772)
     /// A line a change removes, in a private chat.
     public static let ncodeRemoved = rgb(0xF09A80)
+
+    // The ground of a code block, written for a web page: the page a
+    // diagram is drawn in takes the ground of the block it is shown in.
+
+    /// A code block's ground, the side's colour, for a web page.
+    public static let pageSide = css(sideValue)
+    /// A code block's ground in a private chat, for a web page.
+    public static let pageNight2 = css(night2Value)
+
+    private static let sideValue: UInt32 = 0xF9F8F6
+    private static let night2Value: UInt32 = 0x272420
+
+    /// A colour written as a web page writes it: `#` and six hex digits.
+    static func css(_ hex: UInt32) -> String {
+        let digits = String(hex, radix: 16, uppercase: true)
+        return "#" + String(repeating: "0", count: 6 - digits.count) + digits
+    }
 
     // A colour the Mac gives, not the canvas.
 

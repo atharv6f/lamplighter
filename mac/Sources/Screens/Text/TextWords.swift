@@ -32,6 +32,16 @@ enum TextWords {
     /// What a code block's Copy copies, for VoiceOver.
     static let copyTheCode: AppWords = "Copy the code"
 
+    /// The control of a diagram block that shows the diagram's code.
+    static let showCode: AppWords = "Code"
+    /// The same control while the code shows, which shows the diagram again.
+    static let showDiagram: AppWords = "Diagram"
+    /// What VoiceOver says of a drawn diagram, which it cannot read: the
+    /// code shows the same thing as words.
+    static let drawnDiagram: AppWords = "A diagram drawn from its code. Choose Code to read it."
+    /// The line over a diagram's code when the diagram could not be drawn.
+    static let diagramNotDrawn: AppWords = "This diagram could not be drawn, so its code shows."
+
     /// The control under a folded code block that shows all its lines.
     static func showAllLines(_ count: Int) -> AppWords {
         "Show all \(count) lines"

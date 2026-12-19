@@ -25,6 +25,12 @@ public struct CodeBlock: Sendable, Equatable {
         lines.count > 24 ? 16 : nil
     }
 
+    /// Whether the block is a diagram's code, which the app draws as the
+    /// diagram.
+    public var isDiagram: Bool {
+        language == "Mermaid"
+    }
+
     /// The block as text, for its Copy: its lines one under another, and an
     /// unseen character spelled out as its name in brackets.
     public var text: String {
@@ -62,6 +68,7 @@ private let languageNames: [String: String] = [
     "csharp": "C#", "css": "CSS", "diff": "Diff", "go": "Go", "golang": "Go", "html": "HTML",
     "java": "Java", "javascript": "JavaScript", "js": "JavaScript", "json": "JSON",
     "kotlin": "Kotlin", "kt": "Kotlin", "markdown": "Markdown", "md": "Markdown",
+    "mermaid": "Mermaid",
     "patch": "Diff", "plaintext": "Text", "py": "Python", "python": "Python", "rb": "Ruby",
     "rs": "Rust", "ruby": "Ruby", "rust": "Rust", "sh": "Shell", "shell": "Shell",
     "sql": "SQL", "swift": "Swift", "text": "Text", "toml": "TOML", "ts": "TypeScript",

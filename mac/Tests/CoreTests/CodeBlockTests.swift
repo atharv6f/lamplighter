@@ -43,3 +43,9 @@ private func code(_ text: String, unseen: [Unseen] = []) throws -> CodeBlock {
         "```\na\u{200B}b\n  c\n```", unseen: [Unseen(start: 5, end: 6, name: "ZERO WIDTH SPACE")])
     #expect(block.text == "a[ZERO WIDTH SPACE]b\n  c")
 }
+
+@Test func aMermaidFenceIsADiagram() throws {
+    #expect(try code("```mermaid\nflowchart LR\n```").isDiagram)
+    #expect(try !code("```python\nx\n```").isDiagram)
+    #expect(try !code("```\nflowchart LR\n```").isDiagram)
+}
