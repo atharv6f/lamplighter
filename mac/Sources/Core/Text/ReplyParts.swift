@@ -98,9 +98,16 @@ public func plainMarker(_ marker: ListMarker) -> String {
     }
 }
 
-/// A line's words without their marks.
+/// A line's words without their marks, each link's address in brackets
+/// after its words.
 func plainText(of line: InlineText) -> String {
-    plainText(ofPieces: line.map(\.piece))
+    var text = ""
+    for (index, span) in line.enumerated() {
+        text += plainText(ofPieces: [span.piece])
+        let next = line.indices.contains(index + 1) ? line[index + 1].link : nil
+        if let link = span.link, next != link { text += " (\(link))" }
+    }
+    return text
 }
 
 /// Pieces as plain text, each unseen character spelled out as its name in

@@ -3,6 +3,7 @@
 // else.
 
 import Ports
+import TestKit
 import Testing
 
 @testable import Core
@@ -50,4 +51,13 @@ import Testing
 @Test func aLongAddressFails() {
     let path = String(repeating: "a", count: 2_000)
     #expect(checkedWebAddress("https://example.invalid/" + path) == nil)
+}
+
+@Test func theOpenerIsGivenOnlyAnAddressThatPassesAtThePress() async {
+    let list = OpenList(settingsFile: "/made-up/lamplighter.toml")
+    let pages = WebPageOpener(list)
+    #expect(await pages.open("https://example.invalid/guide"))
+    #expect(await !pages.open("javascript:made-up"))
+    #expect(await !pages.open("https://example.invalid@other.invalid/"))
+    #expect(await list.opened == ["https://example.invalid/guide"])
 }

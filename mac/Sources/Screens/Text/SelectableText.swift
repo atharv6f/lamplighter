@@ -119,6 +119,10 @@ struct SelectableText: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SelectableTextView, context: Context) {
+        let ground = context.environment.ground
+        view.webPageOpener = context.environment.webPageOpener
+        view.inPrivateChat = ground == .night
+        view.linkTextAttributes = LinkLook.appKitAttributes(on: ground)
         let drawn = shown.drawn.atTextScale(context.environment.textScale)
         // Setting the same text again would drop the owner's selection.
         guard let storage = view.textStorage, !ShownText.sameText(storage, drawn) else { return }
@@ -156,6 +160,11 @@ extension NSPasteboard: CopyBoard {}
 final class SelectableTextView: NSTextView {
     /// Where "Copy" writes. Only a test sets another.
     var board: any CopyBoard = NSPasteboard.general
+
+    /// What opens a reply's link, or nil where nothing may.
+    var webPageOpener: WebPageOpener?
+    /// Whether the text is in a private chat, whose links open nothing.
+    var inPrivateChat = false
 
     /// VoiceOver's list of the headings in the text.
     private lazy var headingRotor = HeadingRotor(view: self)
@@ -244,8 +253,11 @@ final class SelectableTextView: NSTextView {
     /// A force click, or a tap with three fingers, looks up nothing.
     override func quickLook(with event: NSEvent) {}
 
-    /// The text holds no link, and a press on one would open nothing anyway.
-    override func clicked(onLink link: Any, at charIndex: Int) {}
+    /// A reply's link shows its card; nothing else in a text is a link.
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        guard let link = link as? ReplyLink else { return }
+        showCard(of: link, at: charIndex)
+    }
 
     /// One message's text is selected at a time: leaving this one lets go of
     /// its selection.

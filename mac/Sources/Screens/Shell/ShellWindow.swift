@@ -100,6 +100,7 @@ public struct ShellWindow: View {
             }
         }
         .deadLinks()
+        .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
     }
 
     /// Whether the page fills the window with no side menu or bands: a

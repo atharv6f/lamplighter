@@ -1,7 +1,10 @@
 // A reply's body in the forms the core's parser read: paragraphs, headings,
 // code, lists, quotes, rules and tables. Its running text is drawn by one
 // selectable text per run, piece by piece, so an unseen character keeps its
-// mark and nothing in a reply can be pressed: a link's address is words.
+// mark. The only thing in a reply that can be pressed is a link whose
+// address passed the web address check: a press opens a card that shows
+// the address in full before anything opens. Any other link's address is
+// words.
 // Code and tables are boxes of their own between the runs, with their own
 // controls. The marked text view draws this, and only for the body of a
 // reply.
@@ -166,7 +169,8 @@ extension ShownText {
     /// Lines of runs, one under another within one paragraph, each run in
     /// its look: bold sets it heavier, italic sets it in the italic face,
     /// struck words get a line through them, inline code is set in the mono
-    /// on a tint, and an address in the mono.
+    /// on a tint, and an address in the mono. Link words carry their
+    /// address, which shows when the pointer rests on them.
     init(lines: [InlineText], role: TextRole, ground: Ground) {
         let drawn = NSMutableAttributedString()
         for (number, line) in lines.enumerated() {
@@ -197,6 +201,11 @@ extension ShownText {
             // An unseen character keeps its mark whatever the look around it.
             run = NSMutableAttributedString(
                 attributedString: ShownText([span.piece], role: look).drawn)
+        }
+        if let address = span.link {
+            let whole = NSRange(location: 0, length: run.length)
+            run.addAttribute(.link, value: ReplyLink(address), range: whole)
+            run.addAttribute(.toolTip, value: address, range: whole)
         }
         if span.style.contains(.struck) {
             run.addAttribute(

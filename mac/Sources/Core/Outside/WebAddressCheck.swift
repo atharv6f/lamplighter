@@ -67,3 +67,22 @@ private func isASCIIDigit(_ scalar: Unicode.Scalar) -> Bool {
 private func isAllowedInAddress(_ scalar: Unicode.Scalar) -> Bool {
     ("!"..."~").contains(scalar) && scalar != "\\"
 }
+
+/// Opens a reply's web address in the owner's browser, the address checked
+/// again at the press, so only an address that passes ever reaches the
+/// opener.
+public struct WebPageOpener: Sendable {
+    private let opener: any Opener
+
+    /// Opens through the app's opener.
+    public init(_ opener: any Opener) {
+        self.opener = opener
+    }
+
+    /// Hands the address to the opener when it passes the check. Says
+    /// whether the browser was given it.
+    public func open(_ address: String) async -> Bool {
+        guard let checked = checkedWebAddress(address) else { return false }
+        return await opener.openWebPage(checked) == .opened
+    }
+}

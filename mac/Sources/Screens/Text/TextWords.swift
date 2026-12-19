@@ -17,6 +17,14 @@ enum TextWords {
     /// The same control once the lines wrap, which sets them back on one
     /// line each.
     static let unwrap: AppWords = "Unwrap"
+    /// A link card's control that copies the link's address.
+    static let copyAddress: AppWords = "Copy address"
+    /// A link card's control that opens the address in the owner's browser.
+    static let openInBrowser: AppWords = "Open in browser"
+    /// A link card's line in a private chat, in place of opening.
+    static let privateOpensNothing: AppWords =
+        "A private chat opens nothing outside this Mac. Copy the address to open it yourself."
+
     /// The control under a table that copies it as tab-separated text.
     static let copyTable: AppWords = "Copy table"
     /// What a table's Copy copies, for VoiceOver.

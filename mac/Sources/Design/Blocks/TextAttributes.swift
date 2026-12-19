@@ -139,3 +139,18 @@ extension NSMutableAttributedString {
         }
     }
 }
+
+/// How a reply's link words look: in their own colour, with a quiet line
+/// under them, and the pointing hand over them.
+public enum LinkLook {
+    /// The look as AppKit's attributes for the links of a text view, on a
+    /// ground.
+    public static func appKitAttributes(on ground: Ground) -> [NSAttributedString.Key: Any] {
+        let line = ground == .night ? Palette.ntext2 : Palette.teal.opacity(0.45)
+        return [
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .underlineColor: Palette.forAppKit(line),
+            .cursor: NSCursor.pointingHand,
+        ]
+    }
+}
