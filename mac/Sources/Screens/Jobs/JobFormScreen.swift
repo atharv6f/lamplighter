@@ -161,7 +161,7 @@ struct JobFormDraftButton: View {
         ActButton(words, kind: .ink, state: flow.isDrafting ? .sending : .ready) {
             Task { await flow.draftItsCheck() }
         }
-        .disabled(!flow.values.canDraft || flow.drafting == nil)
+        .off(flow.whyDraftIsOff)
     }
 }
 

@@ -83,7 +83,7 @@ struct JobFormReviewView: View {
                 ) {
                     Task { await flow.setUp() }
                 }
-                .disabled(flow.saving == nil || draft.checkText == nil || !flow.reviewIsWhole)
+                .off(flow.whySetUpIsOff)
             }
         }
     }
