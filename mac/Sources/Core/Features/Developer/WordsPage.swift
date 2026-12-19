@@ -44,7 +44,7 @@ extension DeveloperWords {
             + " beside the word."
         /// The line under the list.
         public static let foot: AppWords =
-            "Every other word is the brief's own: job, run, step, check, question, private, undo,"
-            + " memory, skill, connector, work folder."
+            "Every other word means the same here and in the code: job, run, step, check,"
+            + " question, private, undo, memory, skill, connector, work folder."
     }
 }

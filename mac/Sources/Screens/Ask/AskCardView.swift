@@ -137,6 +137,13 @@ struct AskCardView: View {
                 if card.answerNotTaken {
                     Phrase(QuestionWords.answerNotTaken, .note)
                 }
+                // Why an answer cannot be pressed is read before the
+                // answers, not found under them after a press did nothing.
+                if let why = QuestionWords.why(
+                    controls.yes == controls.no ? controls.no : controls.yes)
+                {
+                    Phrase(why, .note)
+                }
                 FlowRow(spacing: 10) {
                     if words.yesFirst {
                         yesButton(words.yes, control: controls.yes)
@@ -145,11 +152,6 @@ struct AskCardView: View {
                         noButton(words.no, control: controls.no)
                         yesButton(words.yes, control: controls.yes)
                     }
-                }
-                if let why = QuestionWords.why(
-                    controls.yes == controls.no ? controls.no : controls.yes)
-                {
-                    Phrase(why, .note)
                 }
             }
             if let answer = card.answer,

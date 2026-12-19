@@ -75,8 +75,14 @@ private struct CopyChangeView: View {
                 }
             }
         }
-        CodeBox {
-            MarkedTextView(change.text, role: .exact, outsideLabel: ConnectionsWords.theChangeLabel)
+        // Drawn in the colours of a push's card. A change from outside sits
+        // in the box for outside text, as any text from outside does.
+        if MarkedTextView.isOwnersOrAgents(change.text.source) {
+            CodeBox { ChangeLinesView(change: change.text) }
+        } else {
+            OutsideBox(from: ConnectionsWords.theChangeLabel) {
+                ChangeLinesView(change: change.text)
+            }
         }
         CopyDiscardForm(change: change, discard: discard, context: context)
     }

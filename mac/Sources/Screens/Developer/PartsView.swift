@@ -16,7 +16,7 @@ struct PartsPage: View {
     var body: some View {
         let loader = context.source.loader
         PlacePage(
-            PartsWords.title, width: .wide,
+            PartsWords.title,
             back: { DeveloperBack(navigation: context.navigation) },
             lead: { Phrase(PartsWords.lead, .lead) }
         ) {
