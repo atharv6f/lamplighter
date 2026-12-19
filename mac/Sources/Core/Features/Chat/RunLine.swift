@@ -109,6 +109,10 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
     var facts: [RunFact] = []
     let failed = changing.filter { $0.state == .failed }.count
     let refused = changing.filter { $0.state == .refused }.count
+    // A read-only run's verdict, and a review's, already say that nothing
+    // changed, so the line does not say it twice.
+    let verdictSaysNothingChanged =
+        look == .idle || (session.sessionKind == .review && run.changes == 0)
     if failed > 0 {
         facts.append(
             RunFact(
@@ -118,7 +122,7 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
         facts.append(RunFact(words: StepWords.refused(refused, labels: labels), standsOut: false))
     } else if run.differs {
         facts.append(RunFact(words: ChatWords.recordDiffers, standsOut: true))
-    } else if !(look == .idle) {
+    } else if !verdictSaysNothingChanged {
         facts.append(
             RunFact(words: StepWords.changed(run.changes, labels: labels), standsOut: false))
     }

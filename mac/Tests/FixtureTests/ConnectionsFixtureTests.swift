@@ -42,6 +42,29 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
         ])
 }
 
+@MainActor @Test func aServiceWithNoConnectorShowsAnEmptyListAndNothingWithinReach() throws {
+    let frame = try frame("Connections.none")
+    let loader = frame.source.loader
+    let state = connectionsState(
+        ConnectionsReads(
+            connectors: loader.state(Calls.connectorList, ConnectorListParams()),
+            sites: loader.state(Calls.siteList, SiteListParams()),
+            repos: loader.state(Calls.repoList, RepoListParams()),
+            copies: loader.state(Calls.copyList, CopyListParams())),
+        zone: frame.zone)
+    guard case .rows(let rows) = state.connectors else {
+        Issue.record("the connectors are not read")
+        return
+    }
+    #expect(rows.isEmpty)
+    #expect(
+        state.reach.map(\.line) == [
+            "0 sites the browser may read.",
+            "0 repositories Lamplighter may code in and review",
+            "0 copies of your repositories, where coding happens",
+        ])
+}
+
 @MainActor @Test func theConnectorPagesShowGmailsToolsAndNotionsReview() throws {
     let gmail = try frame("Connector")
     #expect(gmail.navigation.current == .connector(server: "Gmail"))
