@@ -95,7 +95,7 @@ import Testing
     } note: {
         Text(verbatim: "9 files edited")
     } controls: {
-        IconButton(.dots, "More about this chat") {}
+        IconButton(.more, "More about this chat") {}
     } talk: {
         OwnerMessage { Text(verbatim: "Add up the invoices for March, please.") }
         Reply { Text(verbatim: "The March invoices come to 121.00 across four files.") }

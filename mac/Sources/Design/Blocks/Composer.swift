@@ -117,7 +117,7 @@ public struct SendButton: View {
     @ViewBuilder private var mark: some View {
         switch kind {
         case .send:
-            IconView(.up, size: .size16)
+            IconView(.send, size: .size16)
                 .foregroundStyle(ground == .night ? Palette.night : Palette.white)
         case .stop:
             RoundedRectangle(cornerRadius: Radius.mark)

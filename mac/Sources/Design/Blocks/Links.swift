@@ -41,7 +41,7 @@ public struct OutLink: View {
         Button(action: action) {
             HStack(spacing: Space.related) {
                 Phrase(words, .link)
-                IconView(.out, size: .size13)
+                IconView(.openOutside, size: .size13)
             }
             // The words keep their role's colour; the mark is a step quieter.
             .foregroundStyle(Palette.ink3)

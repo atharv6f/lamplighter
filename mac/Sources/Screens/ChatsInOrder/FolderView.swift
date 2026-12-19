@@ -93,7 +93,7 @@ struct FolderView: View {
     @ViewBuilder private func actions(_ page: FolderState) -> some View {
         if edits.rename != nil {
             HStack(spacing: Space.related) {
-                IconButton(.dots, ChatsInOrderWords.moreAboutFolder) { menuOpen.toggle() }
+                IconButton(.more, ChatsInOrderWords.moreAboutFolder) { menuOpen.toggle() }
                     .anchorPreference(key: FolderMenuPlace.self, value: .bounds) { $0 }
                 Button {
                     // The home page's next chat is filed here once it starts.

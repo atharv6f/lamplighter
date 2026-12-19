@@ -1,11 +1,11 @@
-// Draws one of the canvas's icons. The canvas draws each on a 16-point square
-// with a line 1.5 points wide, round at its ends and corners, in the colour of
-// the text around it. A smaller or larger icon is that square scaled, line
-// and all.
+// Draws one of the app's icons, an SF Symbol, in the colour of the text
+// around it. Its size is the square it sits in, as the canvas gave its own
+// icons; the symbol is drawn at the type size that fills that square the way
+// the canvas's drawings did, and centred in it, so rows keep their line.
 
 import SwiftUI
 
-/// An icon's size, in points. The canvas draws its icons at these six.
+/// An icon's size, in points: the square it sits in.
 public enum IconSize: CGFloat, Sendable, CaseIterable {
     case size12 = 12
     case size13 = 13
@@ -15,7 +15,7 @@ public enum IconSize: CGFloat, Sendable, CaseIterable {
     case size17 = 17
 }
 
-/// One of the canvas's icons, in the current foreground style. It is a mark
+/// One of the app's icons, in the current foreground style. It is a mark
 /// beside words, so the accessibility tree leaves it out.
 public struct IconView: View {
     let icon: Icon
@@ -27,18 +27,16 @@ public struct IconView: View {
         self.size = size
     }
 
-    /// The icon, scaled from its square.
+    /// The symbol, in its square.
     public var body: some View {
-        let scale = size.rawValue / 16
-        let toSize = CGAffineTransform(scaleX: scale, y: scale)
-        ZStack {
-            icon.fills.applying(toSize).fill(.foreground)
-            icon.lines.applying(toSize)
-                .stroke(
-                    .foreground,
-                    style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .round, lineJoin: .round))
-        }
-        .frame(width: size.rawValue, height: size.rawValue)
-        .accessibilityHidden(true)
+        Image(systemName: icon.symbol)
+            .font(.system(size: size.rawValue * Self.symbolToSquare))
+            .frame(width: size.rawValue, height: size.rawValue)
+            .accessibilityHidden(true)
     }
+
+    /// The type size of a symbol for each point of its square. The canvas
+    /// drew its icons across 12 of a square's 16 points; a symbol at 13
+    /// points spans about as much.
+    static let symbolToSquare: CGFloat = 13 / 16
 }

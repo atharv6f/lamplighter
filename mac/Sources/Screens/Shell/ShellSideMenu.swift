@@ -29,7 +29,7 @@ struct ShellSideMenu: View {
             ) { navigation.openTop(.status) }
             .disabled(state.closed.contains(.brand))
         } top: {
-            fixedRow(ShellWords.newChat, icon: .plus, row: .newChat, to: .home)
+            fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
             fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
         } places: {
             ForEach(state.places, id: \.self) { place in
@@ -49,7 +49,7 @@ struct ShellSideMenu: View {
                 PartsHost(kind: .sideChats, plugged: parts, context: context)
             }
         } foot: {
-            fixedRow(ShellWords.settings, icon: .sliders, row: .settings, to: .settings(.general))
+            fixedRow(ShellWords.settings, icon: .settings, row: .settings, to: .settings(.general))
         }
     }
 
@@ -168,7 +168,7 @@ extension LampTone {
 }
 
 extension SidePlace {
-    /// The place's icon, as the canvas draws it.
+    /// The place's icon.
     fileprivate var icon: Icon {
         switch self {
         case .activity: .activity

@@ -129,7 +129,7 @@ struct ChatView: View {
             }
             PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
         } controls: {
-            IconButton(.dots, ChatWords.more) { menuOpen.toggle() }
+            IconButton(.more, ChatWords.more) { menuOpen.toggle() }
                 .overlay(alignment: .topTrailing) {
                     if menuOpen {
                         PageMenu(close: { menuOpen = false }) {
