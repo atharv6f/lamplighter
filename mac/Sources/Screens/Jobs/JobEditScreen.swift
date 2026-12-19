@@ -144,8 +144,8 @@ private struct JobEditView: View {
                 }
             }
             JobFormDraftingView(flow: flow)
-            VStack(alignment: .leading, spacing: 14) {
-                FlowRow(spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                FlowRow(spacing: Space.blocks) {
                     JobFormDraftButton(flow: flow, words: JobEditWords.save)
                     if context.opens(.jobRehearse(job.id)) {
                         Button(JobEditWords.rehearse.text) {
@@ -155,10 +155,14 @@ private struct JobEditView: View {
                     }
                     Spacer()
                     if let removing = removal.removing {
-                        Button(JobEditWords.remove.text) { Task { await removal.remove() } }
-                            .buttonStyle(.press(.link))
-                            .foregroundStyle(Palette.fail)
-                            .disabled(!removing.state.isAtAnEnd)
+                        Button {
+                            Task { await removal.remove() }
+                        } label: {
+                            IconWords(icon: .delete, words: JobEditWords.remove)
+                        }
+                        .buttonStyle(.press(.link))
+                        .foregroundStyle(Palette.fail)
+                        .disabled(!removing.state.isAtAnEnd)
                     }
                 }
                 if let removing = removal.removing,

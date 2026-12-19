@@ -50,9 +50,9 @@ struct MemoryReadFailed: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain, action: tryAgain)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
         }
     }
 }

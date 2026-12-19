@@ -27,9 +27,9 @@ struct SkillsReadFailed: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain, action: tryAgain)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
         }
     }
 }
@@ -52,18 +52,36 @@ struct SkillsBack: View {
     }
 }
 
-/// What a change is to, then what it changes: "A skill: release-notes". The
-/// target is the record's own text.
+/// What a change is to, then what it changes: "A skill: release-notes".
 struct SkillsTargetTitle: View {
     let kind: ShownValue
-    let target: RecordText
+    let target: PlainName
     let role: TextRole
 
     var body: some View {
         HStack(spacing: 0) {
             ShownValueView(kind, role: role)
             Phrase(": ", role)
-            RecordTextView(target, role: role)
+            SkillsTargetName(target, role: role)
+        }
+    }
+}
+
+/// What a change is to: the app's words for a tool of its own, or else the
+/// record's own text.
+struct SkillsTargetName: View {
+    let target: PlainName
+    let role: TextRole
+
+    init(_ target: PlainName, role: TextRole) {
+        self.target = target
+        self.role = role
+    }
+
+    var body: some View {
+        switch target {
+        case .words(let words): Phrase(words, role)
+        case .named(let name): RecordTextView(name, role: role)
         }
     }
 }
@@ -91,7 +109,7 @@ struct SkillsOutcome: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             Dot(dot)
             ShownValueView(value, role: .result)
         }

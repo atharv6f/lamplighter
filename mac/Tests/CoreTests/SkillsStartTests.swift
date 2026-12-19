@@ -35,7 +35,7 @@ import Testing
 
 @Test func theStartIsTheHomePagesCentreAndNeedsChats() {
     #expect(
-        SkillsRoutes.parts == [
-            PartLine(into: .home, kind: .homeCentre, screens: [], needs: "sessions")
-        ])
+        SkillsRoutes.newSkillStart
+            == PartLine(into: .home, kind: .homeCentre, screens: [], needs: "sessions"))
+    #expect(SkillsRoutes.parts.contains(SkillsRoutes.newSkillStart))
 }

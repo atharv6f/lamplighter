@@ -93,7 +93,9 @@ struct ChatView: View {
     @ViewBuilder private var content: some View {
         switch around.map({ chat.stretch(around: $0) }) ?? chat.page {
         case .reading:
-            Color.clear
+            // Words at once, so a read that is slow to answer never leaves a
+            // blank page; it fails with "Try again" once its time runs out.
+            ChatReading()
         case .failed:
             ChatNotRead(retry: { Task { await chat.timeline.readAgain() } })
         case .shown(let state):
@@ -108,6 +110,13 @@ struct ChatView: View {
                 .onChange(of: state.stretch?.found, initial: true) { _, found in
                     if let found { proxy.scrollTo(found, anchor: .center) }
                 }
+                // A question that waits shows from its title, when it is
+                // there as the chat opens and when it comes while it is open.
+                .onChange(of: state.openQuestion, initial: true) { _, question in
+                    if let question, state.stretch == nil {
+                        proxy.scrollTo(question, anchor: .top)
+                    }
+                }
         }
     }
 
@@ -120,7 +129,7 @@ struct ChatView: View {
             }
             PartsHost(kind: .chatHeadNote, plugged: parts, context: context)
         } controls: {
-            IconButton(.dots, ChatWords.more) { menuOpen.toggle() }
+            IconButton(.more, ChatWords.more) { menuOpen.toggle() }
                 .overlay(alignment: .topTrailing) {
                     if menuOpen {
                         PageMenu(close: { menuOpen = false }) {
@@ -221,13 +230,22 @@ private struct ChatTitle: View {
 
 /// In place of a chat that could not be read, and the press that reads it
 /// again.
-private struct ChatNotRead: View {
+/// In place of the chat while its first read is on its way.
+struct ChatReading: View {
+    var body: some View {
+        Phrase(ChatWords.reading, .lead)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// In place of the chat when its first read failed, with "Try again".
+struct ChatNotRead: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Space.blocks) {
             Phrase(ReadWords.couldNotRead, .lead)
-            TextLink(ReadWords.tryAgain, action: retry)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: retry)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -287,12 +305,12 @@ private struct ChatComposerView<Plugged: View>: View {
             controls: { plugged },
             send: {
                 if let run = composer.stops, !chat.hasDraft {
-                    SendButton(.stop, ChatWords.stop) {
+                    SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }
                     .disabled(chat.stop?.state.isAtAnEnd == false)
                 } else {
-                    SendButton(.send, ChatWords.send, action: send)
+                    SendButton(.send, ChatWords.send, tip: ActWords.sendTip, action: send)
                         .disabled(!chat.hasDraft)
                 }
             }

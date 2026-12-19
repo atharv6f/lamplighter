@@ -13,9 +13,9 @@ struct SettingsNotRead: View {
     let tryAgain: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain) { tryAgain() }
+            TextLink(ReadWords.tryAgain, icon: .tryAgain) { tryAgain() }
         }
     }
 }
@@ -145,13 +145,15 @@ struct SettingsStepWords {
 /// card, and only the card's own control runs the step.
 struct SettingsStepButton: View {
     let words: AppWords
+    /// `.remove` for a step that takes away what cannot be had back.
+    let kind: ButtonKind
     let stage: SettingsStepStage
     /// The first press: the card asks for the second.
     let ask: @MainActor () -> Void
 
     var body: some View {
         Button(words.text) { ask() }
-            .buttonStyle(.canvas(.line, height: .small))
+            .buttonStyle(.canvas(kind, height: .small))
             .disabled(stage == .asking || stage == .running)
     }
 }
@@ -170,17 +172,21 @@ struct SettingsStepAfter: View {
         switch stage {
         case .atRest: EmptyView()
         case .asking:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(words.card, .note)
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     Button(words.confirm.text) { Task { await confirm() } }
                         .buttonStyle(.canvas(.ink, height: .small))
                     TextLink(SettingsWords.cancel) { cancel() }
                 }
             }
-            .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+            .padding(
+                EdgeInsets(
+                    top: Space.inCard, leading: Space.inCard, bottom: Space.inCard,
+                    trailing: Space.inCard)
+            )
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.r12).fill(Palette.fill))
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.fill))
         case .running:
             Phrase(words.running, .note)
         case .ended(let outcome):
@@ -188,7 +194,7 @@ struct SettingsStepAfter: View {
             case nil: Outcome(.pass, words.done)
             case .words(let said)?: Outcome(.fail, said)
             case .message(let message)?:
-                HStack(spacing: 6) {
+                HStack(spacing: Space.related) {
                     Dot(.fail, size: .size8)
                     RecordTextView(message, role: .note)
                 }

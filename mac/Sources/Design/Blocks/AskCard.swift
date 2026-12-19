@@ -31,8 +31,8 @@ public struct AskCard<Title: View, Exact: View, Why: View, Actions: View, Foot: 
 
     /// The card.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            HStack(spacing: Space.blocks) {
                 Dot(.needs, size: .size9)
                 title.role(.askTitle)
             }
@@ -41,15 +41,15 @@ public struct AskCard<Title: View, Exact: View, Why: View, Actions: View, Foot: 
             actions
             if Foot.self != EmptyView.self {
                 foot
-                    .padding(.top, 14)
+                    .padding(.top, Space.inCard)
                     .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
             }
         }
-        .padding(.vertical, 22)
-        .padding(.horizontal, 24)
+        .padding(.vertical, Space.cards)
+        .padding(.horizontal, Space.cards)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.r18).fill(Palette.bg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.r18).strokeBorder(Palette.line))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
         .dropShadow(.card)
     }
 }
@@ -73,11 +73,11 @@ public struct AskFoot<Rule: View>: View {
 
     /// The rule, then the underlined control.
     public var body: some View {
-        FlowRow(spacing: 16) {
+        FlowRow(spacing: Space.inCard) {
             rule.role(.askRule)
             Button(action: notExpected) {
                 Text(verbatim: control.text)
-                    .textStyle(.ui(.size13, line: .line20))
+                    .textStyle(.small)
                     .underline()
                     .foregroundStyle(Palette.ink3)
                     .fixedSize()
@@ -102,15 +102,15 @@ public struct AskedLine<Title: View, How: View>: View {
     /// A quiet dot beside the action, then how it ended. A long action
     /// wraps beside the dot, which stays on its first line.
     public var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Space.blocks) {
             // The dot's frame is one line high, so it sits on the first line.
-            Dot(.idle, size: .size7).frame(height: LineHeight.line22.rawValue)
-            FlowRow(spacing: 10) {
+            Dot(.idle, size: .size7).frame(height: TextStyle.body.lineHeight)
+            FlowRow(spacing: Space.blocks) {
                 title
-                    .textStyle(.ui(.size14, .medium, line: .line22))
+                    .textStyle(.body.semibold)
                     .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink2)
                 how
-                    .textStyle(.ui(.size14, line: .line22))
+                    .textStyle(.body)
                     .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
             }
         }

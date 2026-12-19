@@ -79,10 +79,6 @@ private struct JobCheckPage: View {
         .holdingRead(Calls.checkGet, read, in: loader)
     }
 
-    private func checkText(_ text: MarkedText) -> MarkedTextView {
-        MarkedTextView(code: text, role: .exact, outsideLabel: JobsWords.fromOutside)
-    }
-
     private func page(_ check: Check) -> some View {
         let facts = jobCheckFacts(check, job: job)
         return PlacePage(
@@ -95,13 +91,7 @@ private struct JobCheckPage: View {
             lead: { Phrase(facts.lead, .lead) }
         ) {
             LabelledPart(JobCheckWords.whatItTests) {
-                // Code is set on the code box, as everywhere else; a text from
-                // outside has the outside box instead, never both.
-                if MarkedTextView.isOwnersOrAgents(facts.text.source) {
-                    CodeBox { checkText(facts.text) }
-                } else {
-                    checkText(facts.text)
-                }
+                WholeCode(text: facts.text, outsideLabel: JobsWords.fromOutside)
             }
             if !facts.wrong.isEmpty {
                 RowGroup(JobCheckWords.plantedWrong, note: facts.wrongNote) {
@@ -124,7 +114,7 @@ private struct JobCheckCases: View {
 
     var body: some View {
         ForEach(Array(cases.enumerated()), id: \.offset) { _, planted in
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: Space.inCard) {
                 RecordTextView(planted.name, role: .itemTitle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 JobsOutcomeView(planted.outcome)
@@ -139,17 +129,17 @@ private struct JobCheckTryView: View {
     let check: Check
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             switch attempt.stage {
             case .trying(let work):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Outcome(.work, JobCheckWords.trying)
                     if let line = work.line {
                         MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
                     }
                 }
             case .failed(let failure):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Outcome(.fail, JobCheckWords.tryFailed)
                     if let failure {
                         MarkedTextView(

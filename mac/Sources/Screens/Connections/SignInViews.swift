@@ -13,12 +13,12 @@ struct SignInStageView<Params: Codable & Sendable, Returns: Codable & Sendable>:
     let step: SignInStep<Params, Returns>
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             switch step.stage {
             case .idle, .ended(.done):
                 EmptyView()
             case .waiting:
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Phrase(ConnectionsWords.windowOpen, .note)
                     TextLink(ConnectionsWords.stopWaiting) {
                         Task { await step.stopWaiting() }
@@ -30,7 +30,7 @@ struct SignInStageView<Params: Codable & Sendable, Returns: Codable & Sendable>:
                 }
             }
             if let telling = step.telling, telling.notToldYet {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Phrase(ConnectionsWords.notToldYet, .note)
                     ActButton(
                         ConnectionsWords.tellItNow, kind: .line,

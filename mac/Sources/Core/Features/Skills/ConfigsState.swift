@@ -69,8 +69,8 @@ public struct ConfigsCompare: Sendable, Equatable {
 public struct ConfigsPart: Sendable, Equatable {
     /// What kind of thing it is.
     public let surface: ShownValue
-    /// Which: a skill's name, a setting's key.
-    public let target: RecordText
+    /// Which: a skill's name, a tool's plain name, a settings file's path.
+    public let target: PlainName
     /// Its lines that differ: taken out of the first, put in by the second.
     public let lines: [SkillsLine]
     /// Whether the second allows something the first did not.
@@ -159,6 +159,7 @@ private func configsPart(_ part: ConfigPart) -> ConfigsPart {
         case (nil, nil): []
         }
     return ConfigsPart(
-        surface: SkillsWords.surface.shown(part.surface), target: RecordText(part.target),
+        surface: SkillsWords.surface.shown(part.surface),
+        target: skillsPartTarget(part.target, surface: part.surface),
         lines: lines, loosens: part.loosens)
 }

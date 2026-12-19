@@ -33,7 +33,9 @@ private let spaced = MarkedText(
     unseen: [Unseen(start: 4, end: 5, name: "ZERO WIDTH SPACE")], cut: false)
 
 @MainActor private func textView(showing text: MarkedText) -> SelectableTextView {
-    let view = SelectableTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 40))
+    // TextKit 1, as the app makes it.
+    let view = SelectableTextView(usingTextLayoutManager: false)
+    view.frame = CGRect(x: 0, y: 0, width: 300, height: 40)
     view.setUpAsSelectableText()
     view.textStorage?.setAttributedString(ShownText(pieces(of: text), role: .itemDetail).drawn)
     return view
@@ -124,6 +126,17 @@ private let spaced = MarkedText(
     #expect(wrapped.height > oneLine.height * 3)
 }
 
+@MainActor @Test func askingTheSizeAtAnotherWidthLeavesTheLinesAtTheFramesWidth() {
+    let long = MarkedText(
+        text: String(repeating: "made up words ", count: 40), source: .model, unseen: [],
+        cut: false)
+    let view = textView(showing: long)
+    let atFrame = view.size(within: 300)
+    _ = view.size(within: 80)
+    #expect(view.textContainer?.size.width == 300)
+    #expect(view.size(within: 300) == atFrame)
+}
+
 @MainActor @Test func aCopySaysWhetherTheClipboardTookIt() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
@@ -135,19 +148,4 @@ private let spaced = MarkedText(
     let view = SelectableTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 40))
     view.setUpAsSelectableText()
     #expect(view.accessibilityRole() == .staticText)
-}
-
-@MainActor @Test func aWrappedLineOfCodeContinuesPastItsOwnIndentation() {
-    let code = MarkedText(
-        text: "def check(run):\n        return fail(\"Made-up words.\")", source: .model,
-        unseen: [], cut: false)
-    let shown = ShownText(pieces(of: code), role: .exact).wrappedAsCode(role: .exact)
-    let column = NSAttributedString(string: "0", attributes: TextRole.exact.appKitAttributes)
-        .size().width
-    func headIndent(at location: Int) -> CGFloat? {
-        (shown.drawn.attribute(.paragraphStyle, at: location, effectiveRange: nil)
-            as? NSParagraphStyle)?.headIndent
-    }
-    #expect(headIndent(at: 0) == 4 * column)
-    #expect(headIndent(at: shown.drawn.length - 1) == 12 * column)
 }

@@ -44,3 +44,13 @@ private func size(_ width: CGFloat, _ height: CGFloat = 20) -> CGSize {
 @Test func noPartsMakeNoLines() {
     #expect(row.lines(of: [], within: 100).isEmpty)
 }
+
+@Test func aRowPackedToTheTrailingEdgeEndsEachLineThere() {
+    let trailing = FlowRow(spacing: 10, packedTo: .trailing)
+    let lines = trailing.lines(of: [size(40), size(40)], within: 200)
+    #expect(trailing.start(of: lines[0], from: 0, to: 200) == 110)
+    #expect(row.start(of: lines[0], from: 0, to: 200) == 0)
+    // A line wider than the row still starts at its leading edge.
+    let wide = trailing.lines(of: [size(300)], within: 200)
+    #expect(trailing.start(of: wide[0], from: 0, to: 200) == 0)
+}

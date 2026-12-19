@@ -7,4 +7,6 @@ import Words
 public enum DeveloperWords {
     /// The Developer page's title, which every developer's page links back to.
     public static let title: AppWords = "Developer"
+    /// Said in place of a read's answer while it is on its way.
+    public static let loading: AppWords = "Loading"
 }

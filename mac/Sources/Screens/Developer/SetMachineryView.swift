@@ -19,7 +19,7 @@ struct SetMachineryPage: View {
         PlacePage(
             SetMachineryWords.title, back: { DeveloperBack(navigation: context.navigation) },
             lead: {
-                HStack(spacing: 16) {
+                HStack(spacing: Space.inCard) {
                     Phrase(SetMachineryWords.lead, .lead)
                     Spacer(minLength: 16)
                     periodPicker

@@ -1,8 +1,9 @@
 // The view that draws a marked text: words the service sent with who wrote
 // them and where its unseen characters are. It is one of the two views that
 // may take a text's characters out, and it draws them character for
-// character, never formatted, but for the body of a reply, which it draws in
-// the forms the core's parser read once they are in. Text from outside is always drawn in the box
+// character, never formatted, but for a text the model wrote that a page
+// asks for in its forms, such as a reply, which it draws in the forms the
+// core's parser read once they are in. Text from outside is always drawn in the box
 // for outside text, and so is a text whose source this app does not know, so
 // no screen can forget to set it apart.
 
@@ -21,14 +22,11 @@ struct MarkedTextView: View {
     private let look: Look
     /// A reply's body in its forms, once the parser has read them.
     private var formatted: FormattedForms?
-    /// Whether the text is code, whose wrapped rows start past each line's
-    /// own indentation.
-    private var isCode = false
 
-    /// How the text is set: as its source says, on a row's line, or always
-    /// in the box for outside text.
+    /// How the text is set: as its source says, on a row's line, always
+    /// in the box for outside text, or bare inside a box the page drew.
     private enum Look {
-        case bySource, inRow, boxed
+        case bySource, inRow, boxed, inBox
     }
 
     /// The text, selectable, in a role. `outsideLabel` names where it came
@@ -60,11 +58,14 @@ struct MarkedTextView: View {
         look = .inRow
     }
 
-    /// The text, selectable, as code: a wrapped line's later rows start past
-    /// its own indentation, so a long line keeps its level.
-    init(code text: MarkedText, role: TextRole, outsideLabel: AppWords) {
-        self.init(text, role: role, outsideLabel: outsideLabel)
-        isCode = true
+    /// The text, selectable, inside the box for outside text that the page
+    /// drew itself around it and its notes, under its own line of where it
+    /// came from, so it is not boxed twice.
+    init(inBox text: MarkedText, role: TextRole) {
+        self.text = text
+        self.role = role
+        outsideLabel = ""
+        look = .inBox
     }
 
     /// The body of a reply: in the forms the parser read, once they are
@@ -79,7 +80,7 @@ struct MarkedTextView: View {
             Text(Self.rowLine(text, outsideLabel: outsideLabel)).role(role)
         } else if let formatted, text.source == .model {
             FormattedReply(blocks: formatted.blocks, roles: formatted.roles)
-        } else if look == .bySource, Self.isOwnersOrAgents(text.source) {
+        } else if look == .inBox || (look == .bySource && Self.isOwnersOrAgents(text.source)) {
             selectable
         } else {
             OutsideBox(from: outsideLabel) { selectable }
@@ -87,8 +88,7 @@ struct MarkedTextView: View {
     }
 
     private var selectable: SelectableText {
-        let shown = ShownText(pieces(of: text), role: role)
-        return SelectableText(shown: isCode ? shown.wrappedAsCode(role: role) : shown)
+        SelectableText(shown: ShownText(pieces(of: text), role: role))
     }
 
     /// Whether the text is drawn as the owner's, the agent's or the app's
@@ -119,6 +119,14 @@ struct MarkedTextView: View {
     {
         guard !isOwnersOrAgents(source) else { return drawn }
         return AttributedString(outsideLabel.text + ": ") + drawn
+    }
+
+    /// A line over a box of outside text: the label always, then the text
+    /// when there is one, whoever wrote it, since the box's own text says
+    /// nothing of where it came from.
+    static func ledLine(_ text: MarkedText?, label: AppWords) -> AttributedString {
+        guard let text, !text.text.isEmpty else { return AttributedString(label.text) }
+        return AttributedString(label.text + ": ") + RecordTextView.drawn(pieces(of: text))
     }
 }
 

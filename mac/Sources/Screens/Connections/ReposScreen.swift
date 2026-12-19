@@ -75,13 +75,13 @@ private struct RepoRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             SettingsRow {
                 RecordTextView(RecordText(row.name, look: .mono), role: .itemTitle)
             } detail: {
                 MemoryLineText(row.line, role: .itemDetail)
             } control: {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     MemoryActButton(
                         ConnectionsWords.remove, height: .small,
                         maySend: context.memoryMaySend(Calls.repoRemove),

@@ -67,7 +67,8 @@ import Words
     /// their colours.
     private static func image(of light: LampLight) -> NSImage? {
         // Room around the dot for the lit lamp's halo.
-        let renderer = ImageRenderer(content: Dot(light.dot, size: .size10).padding(4))
+        let renderer = ImageRenderer(
+            content: Dot(light.dot, size: .size10).padding(Space.inControl))
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         let image = renderer.nsImage
         image?.isTemplate = light == .ring

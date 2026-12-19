@@ -883,8 +883,23 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     spec = run_spec(config, tooling, REVISION, private=False)
     assert spec.wall == {"adapter": "fake"}
     assert config.browser is not None
+    # The repo's settings label each model and say where the local one's
+    # weights come from. Neither changes what a run does, so neither is in
+    # the id.
+    assert all(entry.label is not None for entry in config.models)
+    assert any(e.local is not None and e.local.weights for e in config.models)
+    as_run_uses = tuple(
+        dataclasses.replace(
+            entry,
+            label=None,
+            local=None
+            if entry.local is None
+            else dataclasses.replace(entry.local, weights=None),
+        )
+        for entry in config.models
+    )
     assert spec.config_id == config_id(
-        config.models,
+        as_run_uses,
         config.routes,
         config.run,
         tooling.tools.list_tools(),

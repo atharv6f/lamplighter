@@ -26,7 +26,7 @@ struct SafetyRecordPage: View {
                         list, store: context.source.store, now: context.now(), zone: context.zone)
                 }
             }) { state in
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: Space.parts) {
                     filters(rules: state.loadedRules)
                     DeveloperReadView(state) {
                         Task { await loader.tryAgain(Calls.recordDecisions, params) }
@@ -43,7 +43,7 @@ struct SafetyRecordPage: View {
 
     /// The period, the rule, and the link to where the rules come from.
     private func filters(rules: [SafetyRecordRule]) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.blocks) {
             DeveloperPicker {
                 Text(verbatim: period.words.text)
             } entries: { close in
@@ -104,7 +104,7 @@ private struct SafetyRecordList: View {
     let readMore: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             if record.rows.isEmpty {
                 Phrase(SafetyRecordWords.none, .note)
             } else {
@@ -143,10 +143,10 @@ private struct SafetyRecordRowView: View {
     }
 
     private var line: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             When(row.at, width: 60)
-            Dot(dot, size: .size7).padding(.top, 8)
-            VStack(alignment: .leading, spacing: 4) {
+            Dot(dot, size: .size7).padding(.top, Space.related)
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 SafetyRecordWhatView(what: row.what)
                 RecordTextView(row.why, role: .note)
                 if row.flagged {
@@ -154,7 +154,7 @@ private struct SafetyRecordRowView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
+            HStack(spacing: Space.inControl) {
                 Phrase(row.outcome.said, .said)
                 if let ending = row.outcome.ending {
                     DeveloperShownValueView(value: ending, role: .said)

@@ -36,7 +36,9 @@
     "owner": {
       "phone_paired": false
     },
-    "proofs": [],
+    "proofs": [
+      "signature"
+    ],
     "code_revision": "made-up"
   },
   "records": {
