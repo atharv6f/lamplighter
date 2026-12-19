@@ -127,8 +127,14 @@ extension NSMutableAttributedString {
     /// Sets every digit at one width, so the figures of a column stand
     /// under each other.
     public func useEvenFigures() {
-        let even: [[NSFontDescriptor.FeatureKey: Int]] = [
-            [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
+        // Asked for both ways a font names it: by the Mac's feature type, and
+        // by the OpenType feature "tnum", which some faces answer to alone.
+        let even: [[NSFontDescriptor.FeatureKey: Any]] = [
+            [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector],
+            [
+                NSFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureTag as String): "tnum",
+                NSFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureValue as String): 1,
+            ],
         ]
         enumerateAttribute(.font, in: NSRange(location: 0, length: length)) { value, range, _ in
             guard let font = value as? NSFont else { return }
