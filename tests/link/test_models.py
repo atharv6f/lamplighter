@@ -35,7 +35,7 @@ from tests.link.version_kit import (
     version_stores,
 )
 from tests.run_history import History
-from tests.settings_text import GOOD, LOCAL, with_local
+from tests.settings_text import GOOD, LOCAL, labelled, with_local
 
 DOWN_AT = START - timedelta(minutes=3)
 
@@ -133,6 +133,39 @@ def test_a_model_on_this_mac_that_is_down_says_since_when(tmp_path: Path) -> Non
     (_, local) = listed(link_on(tmp_path, with_local(), parts)).models
     assert local.up is False
     assert local.down_since == "2026-11-26T07:32:12.345Z"
+
+
+def test_each_model_shows_the_label_your_settings_file_gives_it(
+    tmp_path: Path,
+) -> None:
+    text = labelled(with_local(), "local", "Made-up Local")
+    # The local model's label stays beside its live reading.
+    parts = ModelsParts(health={"local": Answers(None)}, down=lambda: {}, has_key=True)
+    frontier, local = listed(link_on(tmp_path, text, parts)).models
+    assert (frontier.name, frontier.label) == ("frontier", None)
+    assert (local.name, local.label, local.up) == ("local", "Made-up Local", True)
+
+
+def test_a_label_written_later_shows_at_once_and_moves_the_mark(
+    tmp_path: Path,
+) -> None:
+    link = link_on(tmp_path, with_local())
+    before = listed(link)
+    rows = len(rows_of(link.stores))
+    settings = link.stores.settings
+    settings.write_text(labelled(settings.read_text(), "local", "Made-up Local"))
+    after = listed(link)
+    # A label changes nothing a run does, so no new config is put in use.
+    assert [model.label for model in after.models] == [None, "Made-up Local"]
+    assert after.rev != before.rev
+    assert len(rows_of(link.stores)) == rows
+
+
+def test_a_draft_that_does_not_load_shows_no_labels(tmp_path: Path) -> None:
+    link = link_on(tmp_path, labelled(GOOD, "frontier", "Made-up Paid Model"))
+    link.stores.settings.write_text("not = [settings")
+    (frontier,) = listed(link).models
+    assert frontier.label is None
 
 
 def test_nothing_in_use_lists_no_models(tmp_path: Path) -> None:
