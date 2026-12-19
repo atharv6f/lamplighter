@@ -262,7 +262,7 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
             answers: [try stepAnswer(invoiceSteps[0])]))
     #expect(first?.title == "Step 1 of 4")
     #expect(first?.what == .words("Searched files"))
-    #expect(first?.when == "At 22:15 UTC. It took under a second.")
+    #expect(first?.when == "At 14:15. It took under a second.")
     #expect(first?.asked == .words("No."))
     #expect(first?.arguments.map(\.name) == [RecordText("path", look: .mono)])
     #expect(first?.modelWordsAre == "its own words, not checked")

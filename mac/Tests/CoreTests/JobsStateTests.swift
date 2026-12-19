@@ -9,7 +9,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// Wednesday 9 December 2026, 14:16 in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 

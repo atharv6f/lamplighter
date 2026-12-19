@@ -9,7 +9,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let now = Time(text: "2026-12-09T14:16:30Z")!.date
 private let job = JobsMadeUp.job(
     "inbox-digest", ["limits": .object(["steps": .int(10), "seconds": .int(300), "cost": .int(0)])])
