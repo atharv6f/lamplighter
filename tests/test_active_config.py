@@ -25,10 +25,15 @@ from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import changed, made_up_record, settings_file
 from tests.fake_clock import FakeClock
 from tests.rollout_kit import override
-from tests.settings_text import GOOD, with_browser, with_local
+from tests.settings_text import GOOD, labelled, with_browser, with_local
 from tests.stub_tools import StubTools
 from tests.test_own_files import write_skill, write_tool_description
 from tests.tooling_kit import tooling_for
+
+# Where the made-up local model's weights come from and are kept.
+WEIGHTS = f"""weights_dir = "~/lamplighter-models/weights/made-up"
+weights_from = {{ repo = "made-up/local", revision = "{"a" * 40}", files = ["m.gguf"] }}
+"""
 
 
 def from_its_record(config: Config, settings: Path) -> Config:
@@ -153,6 +158,35 @@ def test_a_stored_config_runs_under_its_stored_id(tmp_path: Path) -> None:
     config = config_from_record(record, read_place(settings_file(tmp_path)))
     assert config_record_id(config_record(config)) != config_record_id(record)
     assert config.stored_as == config_record_id(record)
+
+
+def run_config_id(settings: Path) -> str:
+    """Give the config id an ordinary run of these settings saves."""
+    config = load_config(settings)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(1_000))
+    return run_spec(config, tooling, "", private=False).config_id
+
+
+def test_a_label_and_where_the_weights_come_from_keep_a_runs_config_id(
+    tmp_path: Path,
+) -> None:
+    # Neither changes what a run does, so a run saved before they were
+    # written still matches the settings.
+    plain = with_local()
+    settings = settings_file(tmp_path, plain)
+    before = run_config_id(settings)
+    named = 'name = "local"\n'
+    shown = labelled(plain, "local", "Made-up 35B").replace(named, named + WEIGHTS)
+    settings_file(tmp_path, shown)
+    local = next(e for e in load_config(settings).models if e.name == "local")
+    assert local.label == "Made-up 35B"
+    assert local.local is not None and local.local.weights is not None
+    assert run_config_id(settings) == before
+    # A field that changes a run still gives a new id.
+    settings_file(
+        tmp_path, shown.replace("concurrent_requests = 2", "concurrent_requests = 1")
+    )
+    assert run_config_id(settings) != before
 
 
 def test_a_stored_config_runs_with_the_facts_after_your_own_texts(
