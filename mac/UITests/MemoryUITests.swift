@@ -43,6 +43,7 @@ final class MemoryUITests: XCTestCase {
         let search = app.textFields["Search what Lamplighter remembers"]
         XCTAssertTrue(search.waitForExistence(timeout: drawn))
         search.click()
+        keepWhatHasTheKeyboard(in: app)
         search.typeText("flights")
         keepAPicture(of: app, named: "memory_search_typed")
         XCTAssertEqual(search.value as? String, "flights")
@@ -70,6 +71,7 @@ final class MemoryUITests: XCTestCase {
         let name = app.textFields.firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: drawn))
         name.click()
+        keepWhatHasTheKeyboard(in: app)
         name.typeText("plan-trips")
         keepAPicture(of: app, named: "skill_name_typed")
         XCTAssertEqual(name.value as? String, "plan-trips")
@@ -84,6 +86,19 @@ final class MemoryUITests: XCTestCase {
         ]
         app.launch()
         return app
+    }
+
+    /// Keeps a note of the elements that hold the keyboard, so a failure to
+    /// type says where the keyboard went instead.
+    @MainActor private func keepWhatHasTheKeyboard(in app: XCUIApplication) {
+        let holders = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+        let note = XCTAttachment(
+            string: holders.allElementsBoundByIndex.map(\.debugDescription)
+                .joined(separator: "\n\n"))
+        note.name = "keyboard_holders"
+        note.lifetime = .keepAlways
+        add(note)
     }
 
     /// Keeps a picture of the window, so a failure shows what was drawn.
