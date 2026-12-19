@@ -19,8 +19,10 @@ from lamplighter.ports import (
     approval_code,
     inbound_event_id,
 )
+from lamplighter.ports.owner_records import PermissionMode
 from tests.fake_clock import FakeClock
 from tests.loop_kit import Loop
+from tests.no_pairing import no_pairing
 from tests.run_history import AT, SESSION, inbound, stop
 from tests.sub_run_kit import (
     POSTING_CHILD_TURNS,
@@ -56,6 +58,10 @@ async def _to(loop: Loop, typed: Inbound) -> str:
     steered = await to_open_child(typed, SessionRoots(loop.log), loop.log)
     assert not isinstance(steered, Failure)
     return steered.conversation
+
+
+def _ask_mode() -> PermissionMode:
+    return "ask"
 
 
 def _on_telegram(made: Inbound) -> Inbound:
@@ -156,7 +162,12 @@ def test_a_yes_with_no_child_asking_stays_your_sessions() -> None:
         outside = dataclasses.replace(inbound("m1", "Forwarded."), outside=True)
         assert not isinstance(await loop.inbox.accept(outside), Failure)
         # The parent's own question is open, and its answer is the parent's.
-        assert isinstance(await turn(deps_with(loop, _children(loop))), Waiting)
+        # Under Ask, since under Auto a reader's start is a page read and is
+        # not asked.
+        deps = dataclasses.replace(
+            deps_with(loop, _children(loop)), default_mode=_ask_mode
+        )
+        assert isinstance(await turn(deps), Waiting)
         assert await _to(loop, inbound("b", "yes")) == SESSION
 
     asyncio.run(scenario())
@@ -244,6 +255,7 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
         workspaces=status,
         roots=SessionRoots(loop.log),
         default_branches={},
+        pairing=no_pairing,
     )
 
 

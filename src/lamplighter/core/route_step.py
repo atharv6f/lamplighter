@@ -16,10 +16,11 @@ from lamplighter.core.model_choice import (
     choose_repair,
     route_for,
 )
+from lamplighter.core.route_table import Route
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import RunView
+from lamplighter.core.run_view import RouteFact, RunView
 from lamplighter.ports import Failure, HealthCheck, JsonObject, ModelProfile, utc_text
 
 # The loop's own bound on all the health checks of one step. Each check
@@ -34,8 +35,29 @@ _LATE = Failure(
 
 
 def is_private(view: RunView, spec: RunSpec) -> bool:
-    """Say whether the run's calls must stay on this Mac."""
-    return spec.private or view.session_private
+    """Say whether the run's calls must stay on this Mac.
+
+    They must in a private session, and in a run asked to use only the
+    model on this Mac.
+    """
+    return spec.private or view.session_private or view.on_this_mac
+
+
+def _still_fits(
+    chosen: RouteFact | None,
+    route: Route,
+    known: Mapping[str, ModelProfile],
+    private: bool,
+) -> RouteFact | None:
+    # The run's choice, while it still fits. Keeping all work on this Mac,
+    # switched on while a run works, moves the run to the route and the
+    # models a private run has. Switched off, it moves the run back to the
+    # route of a run that is not private.
+    if chosen is None or chosen.route_id != route.id:
+        return None
+    if private and not known[chosen.model].stays_on_mac:
+        return None
+    return chosen
 
 
 def profiles(spec: RunSpec) -> Mapping[str, ModelProfile]:
@@ -61,17 +83,24 @@ async def route_step(
 
     A repair's first choice moves one up from the attempt it repairs, and
     is saved even when it names the same model, so the log says why.
+
+    While you keep all work on this Mac, the run is routed as a private
+    one is. A choice made before you switched it on or off that no longer
+    fits, on another route or on a model whose calls leave this Mac, is
+    made again from the start of the new route at the next model call.
     """
     signal = given or view.signal
-    if view.route is not None and signal is None:
-        # A run carried on by a process that built no client for its model,
-        # such as one started with no key, cannot call it.
-        if view.route.model not in deps.models:
-            return NoModel(view.route.route_id, (view.route.model,))
-        return Keep()
-    private = is_private(view, spec)
+    # Read once, so the route and the veto below agree.
+    private = is_private(view, spec) or deps.keep_here()
     route = route_for(spec.routes, private)
     known = profiles(spec)
+    kept = _still_fits(view.route, route, known, private)
+    if kept is not None and signal is None:
+        # A run carried on by a process that built no client for its model,
+        # such as one started with no key, cannot call it.
+        if kept.model not in deps.models:
+            return NoModel(kept.route_id, (kept.model,))
+        return Keep()
     names = [name for _, name in allowed(route, known, private)]
     asked = [name for name in names if name in deps.health]
     answers = {
@@ -94,7 +123,8 @@ async def route_step(
         # the attempt chose names a place on the same ladder.
         answer = choose_repair(spec.routes, known, call, view.repaired_choice, up)
     else:
-        position = None if view.route is None else view.route.position
+        # A run whose choice no longer fits starts again on its new route.
+        position = None if kept is None else kept.position
         answer = choose(spec.routes, known, call, RouteState(position, signal, up))
     if not isinstance(answer, Choice):
         return answer

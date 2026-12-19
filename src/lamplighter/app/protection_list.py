@@ -1,0 +1,126 @@
+"""What protects you, as a fixed list: the walls, the nets, and what none of them stops.
+
+A wall holds whatever the model does. A net catches some and misses some.
+The lines say in short what `docs/threat_model.md` says in full, and
+`NOT_STOPPED` is that page's list "What this does not stop", entry by
+entry: a test checks the two are the same.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Guard:
+    """One wall or net: its id, which it is, and what it does in plain words."""
+
+    id: str
+    wall: bool
+    line: str
+
+
+SANDBOX = Guard(
+    "sandbox",
+    True,
+    "A command can write only in the work folder and the scratch folder, can"
+    " read nothing else in your home folder, and has no network.",
+)
+PROTECTED_PATHS = Guard(
+    "protected_paths",
+    True,
+    "No change may touch the settings, the code, the store, the screen's"
+    " folder, your own folder or the bench's folder, and no command may read"
+    " them.",
+)
+SECRETS = Guard(
+    "secrets",
+    True,
+    "No tool and no model sees the API key. It goes only on each request's header.",
+)
+PRIVATE = Guard(
+    "private",
+    True,
+    "A private chat's model calls stay on this Mac, and every outward action"
+    " in it is refused.",
+)
+TAINTED_OUTWARD = Guard(
+    "tainted_outward",
+    True,
+    "Once a chat has read text you did not type, anything that sends data off"
+    " this Mac waits for your yes, with the whole address shown. In Auto, a"
+    " web page read does not wait.",
+)
+YOUR_YES = Guard(
+    "your_yes",
+    True,
+    "A yes counts only for the one open question, typed after it was asked and"
+    " before it closed.",
+)
+HELD_MEMORY = Guard(
+    "held_memory",
+    True,
+    "A fact proposed after the chat read text you did not type is held until"
+    " you approve it.",
+)
+DETECTOR = Guard(
+    "detector",
+    False,
+    "The screen reads each result that taints a chat and flags one that looks"
+    " like instructions.",
+)
+SCAN = Guard(
+    "scan",
+    False,
+    "Every store and log line is scanned for the key's forms, which are"
+    " replaced. It can miss a form it does not know.",
+)
+RULES = Guard(
+    "rules",
+    False,
+    "Your rule table refuses or asks about the commands it names. A rule does"
+    " not match another spelling of the same command.",
+)
+
+WALLS = (
+    SANDBOX,
+    PROTECTED_PATHS,
+    SECRETS,
+    PRIVATE,
+    TAINTED_OUTWARD,
+    YOUR_YES,
+    HELD_MEMORY,
+)
+# The detector is listed only while the screen is on, so it stands apart.
+NETS = (SCAN, RULES)
+
+NOT_STOPPED = (
+    "A wrong action that is allowed. The model can still write a wrong file in"
+    " the work folder, which an undo can put back.",
+    "A yes you give without reading. The question shows the exact action."
+    " Nothing can read it for you.",
+    "Data that leaves by an outward action you approve. The question shows the"
+    " full address, so check it.",
+    "A page that changes what the model tells you. Taint stops actions, not"
+    " words. A reply can be wrong because a page lied.",
+    "A program on the Mac running as you, which can read the key from the Keychain.",
+    "A bug in the sandbox. Apple does not document the profile language, and"
+    " the sandbox's tests run on a Mac to check what it does.",
+    "A hard link in the work folder that was made before the run. The sandbox"
+    " checks the path a command opens, not the file behind it, so such a link"
+    " reads and writes a protected file. A command inside cannot make a new one"
+    " to a closed file. `git clone` of a local repo makes hard links, so clone"
+    " into the work folder with `--no-hardlinks`.",
+    "Text you paste. It does not taint, so an injection in a pasted email can"
+    " choose the address of the first fetch.",
+    "A private session's files in the shared work folder. A later ordinary"
+    " session reads them with no question, and its model is not local. Closing"
+    " it needs a record of which session wrote each file.",
+    "A process that starts its own session. It outlives the call, though it"
+    " stays inside the wall.",
+    "A false fact you say yourself, or a held one you approve without reading."
+    " A quote shows the words are yours, not that the fact follows from them.",
+    "A rule's other spellings. A deny rule for `rm` does not match `/bin/rm` or"
+    " `find . -delete`. The wall holds a command in, not the rule.",
+    "The key in a form the scan does not know, such as base64 wrapped into"
+    " lines, or split across two events. The scan is a net. The wall is that no"
+    " tool and no model sees the key.",
+)

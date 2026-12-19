@@ -25,7 +25,7 @@ MOST_BYTES = 4096
 # pasted the value where the name goes would see it printed and logged.
 _BAD_NAME = f"That name is not one of the secrets: {', '.join(SECRET_NAMES)}."
 # The form each secret must have, where the product checks one before use.
-_FORMS: dict[str, Callable[[Secret], bool]] = {
+SECRET_FORMS: dict[str, Callable[[Secret], bool]] = {
     TOKEN_NAME: has_token_form,
     PING_NAME: has_ping_form,
 }
@@ -92,7 +92,7 @@ def _value(name: str, given: bytes) -> Secret | str:
     if not text or any(character.isspace() for character in text):
         return f"The value for {name} is empty or holds a space or a line break."
     value = Secret(name, text)
-    form = _FORMS.get(name)
+    form = SECRET_FORMS.get(name)
     if form is not None and not form(value):
         return f"The value for {name} is not in the form that secret has."
     return value

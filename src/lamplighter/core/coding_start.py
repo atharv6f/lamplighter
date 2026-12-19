@@ -21,6 +21,7 @@ from lamplighter.core.coding_spec import (
     job_coding_spec,
     review_spec,
 )
+from lamplighter.core.hold_step import Holding
 from lamplighter.core.next_move import STOPPED, EndRun, is_stop
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.review_start import (
@@ -300,17 +301,20 @@ class CodingStarts:
                 "Processes left in workspace %s: %s", turn.workspace_id, ended.message
             )
 
-    def after_turn(self, session_id: str, turned: TurnEnd | Waiting | None) -> None:
+    def after_turn(
+        self, session_id: str, turned: TurnEnd | Waiting | Holding | None
+    ) -> None:
         """Free the copy of a run that ended, and what waited on it.
 
         A run holds its copy from the start of its turn in it. One that
-        waits for your answer is still open and keeps holding it. One that
+        waits for your answer, or holds a call while you keep all work on
+        this Mac, is still open and keeps holding it. One that
         ended holds nothing, nor does a turn that found nothing to run, as
         when a job's wake test found nothing new, and each session that
         waited for it is no longer held back: its pending row makes it
         ready at the next pick.
         """
-        if not isinstance(turned, Waiting):
+        if not isinstance(turned, (Waiting, Holding)):
             self._holders = {
                 held: holder
                 for held, holder in self._holders.items()

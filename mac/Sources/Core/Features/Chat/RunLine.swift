@@ -19,6 +19,8 @@ public enum VerdictLook: Sendable, Equatable {
     case unknown
     /// Nothing to judge: a read-only run that changed nothing.
     case idle
+    /// Not judged yet: the run has not ended.
+    case atWork
 }
 
 /// One fact on a run's line, perhaps set apart from the rest.
@@ -107,6 +109,10 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
     var facts: [RunFact] = []
     let failed = changing.filter { $0.state == .failed }.count
     let refused = changing.filter { $0.state == .refused }.count
+    // A read-only run's verdict, and a review's, already say that nothing
+    // changed, so the line does not say it twice.
+    let verdictSaysNothingChanged =
+        look == .idle || (session.sessionKind == .review && run.changes == 0)
     if failed > 0 {
         facts.append(
             RunFact(
@@ -116,7 +122,7 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
         facts.append(RunFact(words: StepWords.refused(refused, labels: labels), standsOut: false))
     } else if run.differs {
         facts.append(RunFact(words: ChatWords.recordDiffers, standsOut: true))
-    } else if !(look == .idle) {
+    } else if !verdictSaysNothingChanged {
         facts.append(
             RunFact(words: StepWords.changed(run.changes, labels: labels), standsOut: false))
     }
@@ -131,6 +137,10 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
 /// The verdict in a dot and words, from how the run ended and what its
 /// check said.
 func verdictWords(_ run: Run, kind: SessionKind) -> (VerdictLook, AppWords) {
+    // A run still at work has no verdict yet. Its details open from the
+    // board while it works, where "Not checked" would read as a result.
+    if run.state == .working { return (.atWork, "Working, not checked yet") }
+    if run.state == .asking { return (.atWork, "Waiting for an answer, not checked yet") }
     let outcome = run.verdict?.outcome ?? .unknown
     if outcome == .fail { return (.fail, "Failed") }
     switch run.reason {

@@ -30,7 +30,9 @@ private let allowedImports: [String: Set<String>] = [
 /// that adapter may import beyond `Ports` and Foundation. A file with no row
 /// fails, so a new adapter is added here with its frameworks.
 private let adapters: [String: (name: String, frameworks: Set<String>)] = [
-    "DefaultsSettings.swift": ("DefaultsSettings", []),
+    // The owner's text size is kept through SwiftUI's own reader of the
+    // defaults, so a change from the View menu redraws the window at once.
+    "DefaultsSettings.swift": ("DefaultsSettings", ["SwiftUI"]),
     // The system's own calls read a path without following a link, and its
     // access list; Foundation has no call for either.
     "DiskFacts.swift": ("DiskFacts", ["Darwin"]),
@@ -52,7 +54,8 @@ private let adapters: [String: (name: String, frameworks: Set<String>)] = [
     // LocalAuthentication shows the Mac's own prompt, and Security makes the
     // access control that says which proof may answer it.
     "TouchPresence.swift": ("TouchPresence", ["LocalAuthentication", "Security"]),
-    "UserNotifier.swift": ("UserNotifier", []),
+    // The Mac's notification centre is the UserNotifications framework's.
+    "UserNotifier.swift": ("UserNotifier", ["UserNotifications"]),
     // The workspace, which opens an address in the browser and shows a file
     // in Finder, is AppKit's.
     "WorkspaceOpener.swift": ("WorkspaceOpener", ["AppKit"]),

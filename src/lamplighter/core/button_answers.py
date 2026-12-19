@@ -29,11 +29,15 @@ TYPED_NOTICE = "Use the buttons. The question is still open."
 _NOTHING = "This press changed nothing."
 NOT_OPEN_NOTICE = f"That question is not open. {_NOTHING}"
 NOT_OPEN_ANSWER = "That question is not open. Your answer changed nothing."
+NO_PROOF_NOTICE = (
+    "That yes came without a proof this service takes now, so it changed"
+    " nothing. The question is still open."
+)
 # The kinds of change no undo puts back.
 CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
 
 # Why a message was used up without being taken as an answer.
-type NotTaken = Literal["closed", "typed", "needs_code", "late"]
+type NotTaken = Literal["closed", "typed", "needs_code", "late", "no_proof"]
 
 
 def code_reason_of(
@@ -107,6 +111,8 @@ def not_taken_text(
             return pressed_text(pressed, events)
         case "late":
             return NOT_OPEN_ANSWER
+        case "no_proof":
+            return NO_PROOF_NOTICE
 
 
 def late_answer_text(inbound: Inbound, events: Sequence[Event]) -> str:

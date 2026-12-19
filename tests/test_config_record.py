@@ -22,7 +22,7 @@ from tests.config_kit import (
     settings_file,
     with_skill,
 )
-from tests.settings_text import GOOD, with_browser, with_local
+from tests.settings_text import GOOD, labelled, with_browser, with_local
 from tests.test_own_files import write_skill, write_tool_description
 
 
@@ -105,6 +105,15 @@ def test_where_a_run_happens_is_not_in_the_id(tmp_path: Path) -> None:
     assert local["name"] == "local"
     assert "base_url" not in local and "server_dir" not in local
     assert local["weights_sha256"] == "0" * 64
+
+
+def test_how_the_app_shows_a_model_is_not_in_the_id(tmp_path: Path) -> None:
+    plain = made_up_record(tmp_path / "plain", with_local())
+    text = labelled(labelled(with_local(), "local", "Made-up Local"), "frontier", "P")
+    shown = made_up_record(tmp_path / "shown", text)
+    assert config_record_id(shown) == config_record_id(plain)
+    models = cast(dict[str, Any], shown["settings"])["models"]
+    assert all("label" not in model for model in models)
 
 
 def test_a_thinking_cap_is_in_the_record_only_when_it_is_set(tmp_path: Path) -> None:
@@ -202,6 +211,13 @@ def test_a_local_entry_that_says_where_its_server_is_is_refused(
     models = [frontier, {**local, "base_url": "http://127.0.0.1:9931"}]
     record = changed(record, "settings", "models", to=models)
     assert "models[1].base_url says where a server is" in refusal(record)
+
+
+def test_an_entry_with_a_label_is_refused(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path)
+    (frontier,) = cast(dict[str, Any], record["settings"])["models"]
+    record = changed(record, "settings", "models", to=[{**frontier, "label": "P"}])
+    assert "models[0].label says how the app shows a model" in refusal(record)
 
 
 def test_a_hosted_model_named_by_a_moving_alias_is_refused(tmp_path: Path) -> None:
@@ -502,3 +518,20 @@ def test_sub_runs_its_reader_refuses_are_refused(
 ) -> None:
     record = changed(made_up_record(tmp_path), "settings", "sub_runs", to=table)
     assert reason in refusal(record)
+
+
+def test_where_the_weights_come_from_is_not_in_the_id(tmp_path: Path) -> None:
+    here = made_up_record(tmp_path / "here", with_local())
+    folder = 'server_dir = "~/lamplighter-models/llama"\n'
+    weights = (
+        'weights_dir = "~/lamplighter-models/weights/made-up"\n'
+        'weights_from = { repo = "made-up/made-up-GGUF", revision = "'
+        + "c" * 40
+        + '", files = ["m.gguf"] }\n'
+    )
+    there = made_up_record(
+        tmp_path / "there", with_local().replace(folder, folder + weights, 1)
+    )
+    assert config_record_id(there) == config_record_id(here)
+    local = cast(dict[str, Any], there["settings"])["models"][1]
+    assert "weights_dir" not in local and "weights_from" not in local

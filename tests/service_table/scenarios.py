@@ -9,11 +9,13 @@ job's repair after its check failed, and one that meets the day's cap, a
 coding job in its own copy, judged by its tests, a
 job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
-refused and its notice read at a terminal, a run undone at the terminal,
+refused and its notice kept on the Mac, a run undone at the terminal,
 a yes typed to a question with buttons, a run past the day's cap or
-its own limit, and a notice with a copy for the phone, while serving and
-in safe mode. In the app, a job is paused and resumed, a job's time is
-skipped and a run by hand sent twice, and a job is saved from its draft.
+its own limit, a notice with a copy for the phone, while serving and
+in safe mode, a rule put from the app, and a key set up in the app that
+then says yes to a strong question. In the app, a job is paused and
+resumed, a job's time is skipped and a run by hand sent twice, and a
+job is saved from its draft.
 """
 
 import dataclasses
@@ -54,6 +56,7 @@ from tests.service_table.jobs_by_link import (
     SKIPPED_JOB,
     AppJobs,
 )
+from tests.service_table.rollout_play import InShare
 from tests.summary_log import log_lines, texts_from
 
 type Asked = Callable[[ModelRequest], bool]
@@ -144,20 +147,43 @@ class ServiceScenario:
     in the store before the first process, or empty for none, and
     `settings` changes the settings the service is given, and the service
     starts in safe mode, after three starts close together, when
-    `safe_mode` is set. You are at a
-    terminal chat on the service's socket too when `at_terminal` is set,
-    and an app on the Mac at the owner link for each of `link_clients`.
+    `safe_mode` is set. You are an app on the Mac at the owner link
+    for each of `link_clients`.
     With `asks_long_work` an app starts two tries of long work and cancels
     one, through a made-up act the service is given for it. With
     `tightens_mode` you tighten your chat's mode in the app: to `ask` once
     it has a helper at work, then to `read_only` once it asks you, and
-    you answer the question only after that.
+    you answer the question only after that. With `puts_rule` you add a
+    rule from the app that allows a tool, while a promotion still owes
+    your own folder a skill.
+    With `moves_chat` you name
+    your chat in the app once it asks you, move it to the Mac and back to
+    the phone, and answer only then. With `deletes_chat` you
+    delete your chat in the app once it is idle, and later messages start
+    a new one; `said_in_delete`, if given, you send from the phone in the
+    moment between the delete's export and its save, the first time.
+    With `resumes` you take the oldest kept message back in the app once
+    safe mode keeps them all, then leave safe mode; with `takes_back_at`
+    you leave safe mode first, and take the message back at that read of
+    the inbox in the next process, or the first read after it that the
+    service is ready for.
+    With `changes_phone` you pair a second phone from the app once your
+    chat has its reply, unpair it, and say the made-up key is in the
+    Keychain.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
     at the terminal, when `undoes` is set. `check_file` is the file of the
     check or the wake test the jobs file names, if any, and `pages` the made-up pages
-    `web_fetch` gives, by address, beside the other tools. `app_jobs` are
-    your jobs changed in the app, at the owner link, if any.
+    `web_fetch` gives, by address, beside the other tools. `in_share` puts
+    a candidate in share in the store before the first process, its report
+    within limits; when it has no wait, you promote it in the app, with
+    your presence.
+    With `signs` your key is in the store's anchor before the first
+    process; you set it up in the app, and say yes in the app to each
+    strong question, signed with it, instead of on the phone.
+    With `asks_again` you ask the model again, in the app, at the first
+    step of your chat's run once it has ended.
+    `app_jobs` are your jobs changed in the app, at the owner link, if any.
     """
 
     name: str
@@ -177,22 +203,38 @@ class ServiceScenario:
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
     safe_mode: bool = False
-    at_terminal: bool = False
     link_clients: tuple[str, ...] = ()
     asks_long_work: bool = False
     tightens_mode: bool = False
+    puts_rule: bool = False
+    moves_chat: bool = False
+    deletes_chat: bool = False
+    said_in_delete: str | None = None
+    resumes: bool = False
+    takes_back_at: int | None = None
+    changes_phone: bool = False
     in_a_folder: bool = False
     undoes: bool = False
     check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     app_jobs: AppJobs | None = None
+    in_share: InShare | None = None
+    signs: bool = False
+    asks_again: bool = False
 
     @property
     def stops(self) -> int:
-        """Give how many polite stops a run with no kill has before its last."""
-        return 0 if self.stopped is _never else 1
+        """Give how many ends a run with no kill has before its last.
+
+        A polite stop is one, and so is the end of safe mode a resume asks for.
+        """
+        return (0 if self.stopped is _never else 1) + self.resumes
 
 
+# The inbox reads of the process after a resume, just after which a
+# scenario takes a kept message back: the lane's read as it picks a
+# session, and its first read as it takes that session's messages.
+TAKE_BACK_READS = (1, 2)
 # Past the time a question stays open, as the policy below sets it.
 APPROVAL_MINUTES = 30
 LATER_S = APPROVAL_MINUTES * 60 + 1
@@ -370,18 +412,17 @@ JOB_ON_TIME = ServiceScenario(
     reaches=frozenset({"jobs.record_tick", "jobs.move", "log.append:check_verdict"}),
 )
 
-# A private job goes only to a terminal, and runs only on a model of this
-# Mac: the table's model set has no health check for one, so none answers
-# and the job is refused.
+# A private job stays on the Mac, and runs only on a model of this Mac:
+# the table's model set has no health check for one, so none answers and
+# the job is refused.
 PRIVATE_JOB = ONE_JOB + 'private = true\nchannel = "terminal"\n'
 
 PRIVATE_JOB_REFUSED = ServiceScenario(
-    name="a private job with no local model, refused, its notice read at a terminal",
+    name="a private job with no local model, refused, its notice kept on the Mac",
     action_class=None,
     said=(BARRIER,),
     choose=_job_or_hi,
     jobs=PRIVATE_JOB,
-    at_terminal=True,
 )
 
 # Twice, and you write once after both times, so the run is quiet only
@@ -523,7 +564,6 @@ UNDONE_AT_THE_TERMINAL = ServiceScenario(
     said=(Said(COOL),),
     choose=answers({COOL: (calls(write("c1", "pot.txt", "cold\n")), text("Done."))}),
     rules=(Rule("allow_write_file", "allow", tool="write_file"),),
-    at_terminal=True,
     in_a_folder=True,
     undoes=True,
     reaches=frozenset(
@@ -719,6 +759,132 @@ SAVED_FROM_A_DRAFT = ServiceScenario(
     reaches=frozenset({"acts.note"}),
 )
 
+# A candidate in share whose wait may promote it: the service tells you,
+# and starts the wait from when the app first shows you the notice.
+WAIT_SEEN = ServiceScenario(
+    name="a candidate's wait, started when the app first shows its notice",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    link_clients=("app",),
+    in_share=InShare(waits=True),
+    reaches=frozenset({"rollout.append"}),
+)
+
+# A candidate in share whose trial is done: you promote it in the app,
+# with your presence.
+PROMOTED_IN_THE_APP = ServiceScenario(
+    name="a candidate promoted in the app, with your presence",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    in_share=InShare(waits=False),
+    reaches=frozenset({"rollout.append"}),
+)
+
+# You add a rule from the app, which puts your whole draft in use at once.
+# Before the first start, a promotion was put in use and killed before it
+# wrote its skill into your folder.
+RULE_PUT = ServiceScenario(
+    name="a rule put from the app, with a skill still owed to your folder",
+    action_class=None,
+    said=(),
+    choose=answers({}),
+    puts_rule=True,
+    reaches=frozenset({"acts.note", "config.put", "rollout.append"}),
+)
+
+# A chat that asks you, which you name and move to the Mac and back to the
+# phone in the app before you say yes, so each act's event lands in the
+# side log while the run waits between its steps.
+MOVED = dataclasses.replace(
+    of_class(next(s for s in CLASS_SCENARIOS if s.name == "note, asked, yes")),
+    name="a chat named and moved while its question is open",
+    moves_chat=True,
+    reaches=frozenset({"acts.save"}),
+)
+
+# A chat deleted in the app once its first reply is shown, a message from
+# the phone between the delete's export and its save, which the save must
+# not lose, and a message long after, which starts a new chat on the phone.
+DELETED = ServiceScenario(
+    name="a chat deleted in the app, then a message that starts a new one",
+    action_class=None,
+    said=(Said("Hi."), Said("Hi again.", after_s=LATER_S)),
+    choose=answers(
+        {
+            "Hi.": (text("Hello."),),
+            "One more thing.": (text("Go on."),),
+            "Hi again.": (text("Hello again."),),
+        }
+    ),
+    deletes_chat=True,
+    said_in_delete="One more thing.",
+    reaches=frozenset({"acts.save"}),
+)
+
+# Two messages kept in safe mode: you take the first back in the app, then
+# leave safe mode, and only the second runs. A kill may end safe mode on
+# its own before the take back, and then both run.
+RESUMED = ServiceScenario(
+    name="a message kept in safe mode taken back, then the resume",
+    action_class=None,
+    said=(Said("Drop this."), Said("Run this.", after_s=1)),
+    choose=answers({"Drop this.": (text("Dropped."),), "Run this.": (text("Done."),)}),
+    safe_mode=True,
+    resumes=True,
+    reaches=frozenset({"acts.save"}),
+)
+
+# The same two messages, but you take the first back only after the
+# resume, just after a lane has read the inbox, before it acts on what it
+# read. The take back or the lane wins, never both.
+RACED = tuple(
+    dataclasses.replace(
+        RESUMED,
+        name=f"a kept message taken back at the lane's read {read} after the resume",
+        takes_back_at=read,
+    )
+    for read in TAKE_BACK_READS
+)
+
+PLANS = "Plan my made-up week."
+
+# Your chat on the phone has its reply. You then pair a second phone from
+# the app, unpair it, which moves your chat back to the Mac, and say the
+# made-up key is in the Keychain.
+PHONE_CHANGED = ServiceScenario(
+    name="a phone paired and unpaired from the app, and a secret taken",
+    action_class=None,
+    said=(Said(PLANS),),
+    choose=answers({PLANS: (text("Monday: rest."),)}),
+    changes_phone=True,
+    reaches=frozenset({"acts.note", "acts.save"}),
+)
+
+# Your key is in the anchor, so from the first start a strong yes takes a
+# signature alone. You set the key up in the app, and say yes there to
+# the question an irreversible call asks, signed with it.
+SIGNED = dataclasses.replace(
+    of_class(next(s for s in CLASS_SCENARIOS if s.name == "launch, asked, yes")),
+    name="a key set up in the app, then a strong yes signed with it",
+    answer=None,
+    signs=True,
+    reaches=frozenset({"acts.save", "keys.write"}),
+)
+
+# Your chat's run has ended, and you ask its model again at its first
+# step, from the app. The model is paid, so you confirm with your
+# presence, and what the call spent is noted for the day's caps.
+ASKED_AGAIN = ServiceScenario(
+    name="a run's first step asked again from the app",
+    action_class=None,
+    said=(Said("Hi."),),
+    choose=answers({"Hi.": (text("Hello."),)}),
+    asks_again=True,
+    reaches=frozenset({"acts.save", "operations.end"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -743,4 +909,14 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     PAUSED_IN_THE_APP,
     SKIPPED_IN_THE_APP,
     SAVED_FROM_A_DRAFT,
+    WAIT_SEEN,
+    PROMOTED_IN_THE_APP,
+    RULE_PUT,
+    MOVED,
+    DELETED,
+    RESUMED,
+    *RACED,
+    PHONE_CHANGED,
+    SIGNED,
+    ASKED_AGAIN,
 )

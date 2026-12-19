@@ -90,7 +90,7 @@ NEXT_XCODE = (
 LINK = (
     "tests/owner_link/",
     "tests/fake_clock.py",
-    "src/lamplighter/adapters/socket_terminal.py",
+    "src/lamplighter/adapters/owner_socket_server.py",
     "src/lamplighter/core/link/",
     "src/lamplighter/ports/owner_",
     "contract/",

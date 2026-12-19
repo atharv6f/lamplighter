@@ -8,6 +8,7 @@ restart forgets every challenge, and the client asks again from the start.
 from dataclasses import dataclass
 from datetime import timedelta
 
+from lamplighter.core.signed_texts import act_text
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.owner_link import Refusal, refusal
@@ -70,7 +71,7 @@ class Challenges:
         # The text a signature signs. The service writes it, so no client
         # builds it: the id, the act, its arguments' hash and the expiry.
         sign = (
-            "\n".join((challenge_id, call, args_hash, expires_at))
+            act_text(challenge_id, call, args_hash, expires_at)
             if "signature" in ask.accepts
             else None
         )

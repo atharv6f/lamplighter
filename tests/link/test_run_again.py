@@ -1,0 +1,316 @@
+"""`run.again`: a chat's run done again, as its last message sent again."""
+
+import dataclasses
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.in_memory import InMemoryRolloutLedger
+from lamplighter.adapters.sqlite import SqliteJobLedger
+from lamplighter.app.link.feed import Feed
+from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.app.link.own_parts import OwnParts
+from lamplighter.app.link.run_again import (
+    CAP_REACHED,
+    LOCAL_MODEL_DOWN,
+    NO_MESSAGE,
+    NO_RUN,
+    NOT_YOURS,
+    REHEARSAL,
+)
+from lamplighter.app.link.sessions import ACTS
+from lamplighter.core import JobsReading
+from lamplighter.core.link import Outside
+from lamplighter.ports import (
+    RUN_END,
+    USER_MESSAGE,
+    Event,
+    Failure,
+    Inbound,
+    OccurrenceRow,
+    ScheduledJob,
+    inbound_event_id,
+)
+from lamplighter.ports import owner_records as records
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal
+from tests.link.chat_kit import CLIENT, ChatBench, chat_bench, run
+from tests.link.feeds import save_made
+from tests.link.made_events import Log
+from tests.schedule_kit import RUN_LIMITS, job, jobs_file
+
+DONE: JsonObject = {"reason": "done", "detail": "", "second_look": []}
+
+
+def _said(log: Log, text: str, run_id: str, outside: bool = False) -> Event:
+    payload: JsonObject = {
+        "text": text,
+        "outside": outside,
+        "sent_at": "2026-11-26T09:00:00Z",
+        "received_at": "2026-11-26T09:00:00Z",
+        "job_id": None,
+        "repair": None,
+        "channel": "mac",
+        "skill": "made-up-skill",
+    }
+    return log.in_run(USER_MESSAGE, payload, run_id)
+
+
+def _bench(
+    tmp_path: Path, *, open_run: bool = False, private: bool = False
+) -> ChatBench:
+    # Two runs of one chat. The first has two messages; the second asked
+    # for the made-up skill and ends unless the test keeps it open.
+    made = chat_bench(tmp_path)
+    log = Log()
+    events = [
+        log.started("mac"),
+        log.run("run-1", private=private),
+        _said(log, "Plan the week.", "run-1"),
+        _said(log, "And the weekend.", "run-1", outside=True),
+        log.in_run(RUN_END, DONE, "run-1"),
+        log.run("run-2", private=private),
+        _said(log, "Hello.", "run-2"),
+    ]
+    if not open_run:
+        events.append(log.in_run(RUN_END, DONE, "run-2"))
+    run(save_made(made.log, *events))
+    return made
+
+
+def _again(
+    bench: ChatBench,
+    run_id: str = "run-1",
+    on_this_mac: bool | None = None,
+    request_id: str = "req-1",
+) -> object:
+    params = records.RunAgainParams(
+        run=run_id, on_this_mac=on_this_mac, request_id=request_id
+    )
+    return run(bench.runner(ACTS).run("run.again", params, CLIENT))
+
+
+def _waiting(bench: ChatBench) -> list[Inbound]:
+    pending = run(bench.inbox.pending())
+    assert not isinstance(pending, Failure), pending
+    return [entry.inbound for entry in pending]
+
+
+def _refused(found: object, reason: str, text: str) -> None:
+    assert isinstance(found, Refusal), found
+    assert (found.reason, found.message.text) == (reason, text)
+    assert found.effect == "none"
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> ChatBench:
+    return _bench(tmp_path)
+
+
+def test_the_run_s_newest_message_is_sent_again_in_its_session(
+    bench: ChatBench,
+) -> None:
+    answer = _again(bench)
+    assert isinstance(answer, dict), answer
+    assert answer["session"] == Log().session
+    (row,) = _waiting(bench)
+    assert (row.channel, row.native_id, row.conversation) == (
+        "mac",
+        "req-1",
+        Log().session,
+    )
+    assert (row.text, row.outside, row.skill) == (
+        "And the weekend.",
+        True,
+        "made-up-skill",
+    )
+    assert not row.on_this_mac and not row.private
+    assert bench.hub.waiting_told == 1
+
+
+def test_a_repeat_saves_one_row(bench: ChatBench) -> None:
+    first = _again(bench)
+    assert _again(bench) == first
+    assert len(_waiting(bench)) == 1
+    assert inbound_event_id("mac", "req-1") in {
+        inbound_event_id(row.channel, row.native_id) for row in _waiting(bench)
+    }
+
+
+def test_asked_to_stay_on_this_mac_the_row_says_so(bench: ChatBench) -> None:
+    _again(bench, on_this_mac=True)
+    assert [row.on_this_mac for row in _waiting(bench)] == [True]
+
+
+def test_a_run_never_saved_or_with_no_message_is_no_such(
+    tmp_path: Path, bench: ChatBench
+) -> None:
+    _refused(_again(bench, "run-none"), "no_such", NO_RUN)
+    made = chat_bench(tmp_path / "bare")
+    log = Log()
+    bare = (log.started("mac"), log.run("run-1"), log.in_run(RUN_END, DONE, "run-1"))
+    run(save_made(made.log, *bare))
+    _refused(_again(made), "no_such", NO_MESSAGE)
+    assert _waiting(bench) == [] and _waiting(made) == []
+
+
+def test_while_the_chat_has_a_run_open_it_is_refused(tmp_path: Path) -> None:
+    made = _bench(tmp_path, open_run=True)
+    found = _again(made)
+    assert isinstance(found, Refusal), found
+    assert found.reason == "work_going_on"
+    assert _waiting(made) == []
+
+
+def test_a_helper_s_run_is_not_yours_to_run_again(tmp_path: Path) -> None:
+    made = chat_bench(tmp_path)
+    log = Log()
+    parent: JsonObject = {
+        "session_id": "sess-parent",
+        "run_id": "run-0",
+        "intent_seq": 2,
+        "kind": "explorer",
+        "depth": 1,
+    }
+    started = log.started("sub_run", parent=parent)
+    run(save_made(made.log, started, log.run("run-1"), _said(log, "Look.", "run-1")))
+    _refused(_again(made), "bad_request", NOT_YOURS)
+
+
+def test_at_the_dollars_cap_nothing_is_saved_unless_kept_on_this_mac(
+    bench: ChatBench,
+) -> None:
+    bench.day.micro_dollars = 5_000_000
+    _refused(_again(bench), "cap_reached", CAP_REACHED)
+    assert _waiting(bench) == [] and bench.requests() == 0
+    assert isinstance(_again(bench, on_this_mac=True, request_id="req-2"), dict)
+    assert [row.on_this_mac for row in _waiting(bench)] == [True]
+
+
+def test_at_the_runs_cap_even_a_run_kept_on_this_mac_is_refused(
+    bench: ChatBench,
+) -> None:
+    bench.day.runs = 10
+    _refused(_again(bench, on_this_mac=True), "cap_reached", CAP_REACHED)
+    assert _waiting(bench) == []
+
+
+def test_kept_on_this_mac_with_its_model_down_it_is_refused(bench: ChatBench) -> None:
+    bench.service.local_model_up = False
+    _refused(_again(bench, on_this_mac=True), "local_model_down", LOCAL_MODEL_DOWN)
+    assert isinstance(_again(bench, request_id="req-2"), dict)
+
+
+def test_a_private_chat_s_run_needs_its_model_and_stays_private(
+    tmp_path: Path,
+) -> None:
+    made = _bench(tmp_path, private=True)
+    made.service.local_model_up = False
+    _refused(_again(made), "local_model_down", LOCAL_MODEL_DOWN)
+    made.service.local_model_up = True
+    _again(made, request_id="req-2")
+    assert [row.private for row in _waiting(made)] == [True]
+
+
+def test_a_message_over_the_inbox_bound_now_is_too_large(bench: ChatBench) -> None:
+    # The bound may have been lowered since the message was first saved.
+    parts = dataclasses.replace(bench.parts, max_record_bytes=50)
+    context = dataclasses.replace(bench.context, own=OwnParts([parts]))
+    found = _again(dataclasses.replace(bench, context=context))
+    assert isinstance(found, Refusal) and found.reason == "too_large", found
+    assert _waiting(bench) == []
+
+
+# A job's run: a run by hand of the job in force now.
+
+NOTES = job("notes", every_minutes=60)
+PRIVATE_NOTES = dataclasses.replace(NOTES, private=True)
+
+
+def _job_bench(tmp_path: Path, *in_force: ScheduledJob) -> ChatBench:
+    # A job's session with one ended run, its job found by the ledger's
+    # lookup, and the jobs in force read from a made-up file.
+    made = chat_bench(tmp_path)
+    log = Log()
+    events = (log.started("jobs"), log.run("run-1"), log.in_run(RUN_END, DONE, "run-1"))
+    run(save_made(made.log, *events))
+    digest = records.JobName(job="notes", private=False, rehearsal=False)
+
+    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
+        del session_id, own
+        return Outside(job=digest)
+
+    jobs = JobsParts(
+        SqliteJobLedger(made.connection),
+        lambda: JobsReading(jobs_file(*in_force), None, None),
+        tmp_path,
+        RUN_LIMITS,
+        InMemoryRolloutLedger(),
+    )
+    parts = dataclasses.replace(made.context.feed.parts, outside=outside)
+    context = dataclasses.replace(
+        made.context,
+        feed=Feed(parts, 0),
+        own=OwnParts([made.parts, jobs]),
+    )
+    return dataclasses.replace(made, context=context)
+
+
+def _rows(bench: ChatBench) -> tuple[OccurrenceRow, ...]:
+    found = run(SqliteJobLedger(bench.connection).unsettled())
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def test_a_job_s_run_is_run_again_by_hand_in_a_session_of_its_own(
+    tmp_path: Path,
+) -> None:
+    bench = _job_bench(tmp_path, NOTES)
+    answer = _again(bench)
+    assert isinstance(answer, dict), answer
+    (row,) = _rows(bench)
+    assert (row.job_id, row.mode, row.state) == ("notes", "by_hand", "running")
+    assert answer["session"] == row.session_id != Log().session
+    assert not row.on_this_mac
+    # A second one in the same second takes the next second: no clash.
+    assert isinstance(_again(bench, request_id="req-2"), dict)
+    assert len({one.key for one in _rows(bench)}) == 2
+    assert _waiting(bench) == []
+
+
+def test_a_job_s_run_kept_on_this_mac_says_so_in_its_row(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path, NOTES)
+    bench.day.micro_dollars = 5_000_000
+    _refused(_again(bench), "cap_reached", CAP_REACHED)
+    assert _rows(bench) == ()
+    assert isinstance(_again(bench, on_this_mac=True, request_id="req-2"), dict)
+    assert [row.on_this_mac for row in _rows(bench)] == [True]
+
+
+def test_a_job_no_longer_in_force_is_no_such(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path)
+    found = _again(bench)
+    assert isinstance(found, Refusal) and found.reason == "no_such", found
+    assert _rows(bench) == ()
+
+
+def test_a_private_job_needs_the_model_on_this_mac(tmp_path: Path) -> None:
+    bench = _job_bench(tmp_path, PRIVATE_NOTES)
+    bench.service.local_model_up = False
+    _refused(_again(bench), "local_model_down", LOCAL_MODEL_DOWN)
+    assert _rows(bench) == ()
+
+
+def test_a_rehearsal_s_run_is_not_run_again(bench: ChatBench) -> None:
+    digest = records.JobName(job="notes", private=False, rehearsal=True)
+
+    async def outside(session_id: str, own: Sequence[Event]) -> Outside:
+        del session_id, own
+        return Outside(job=digest)
+
+    parts = dataclasses.replace(bench.context.feed.parts, outside=outside)
+    context = dataclasses.replace(bench.context, feed=Feed(parts, 0))
+    _refused(
+        _again(dataclasses.replace(bench, context=context)), "bad_request", REHEARSAL
+    )

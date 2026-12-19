@@ -1,235 +1,394 @@
-"""You at the terminal through a stretch: you type your lines at their times and answer.
+"""You at the terminal through a stretch, on the owner link: you type and answer.
 
-You open a chat on a session of your own at each start of the service,
-every ten minutes after, and at each time a line of yours is due, as you
-would with `lamplighter chat`. In it you type each line that is due, in
-order, and wait for its ack, then read what is shown until a minute
-passes with nothing new, and leave, reading what is shown until the
-service ends the chat. A line whose ack you did not get,
-because the service stopped or was killed first, you type again at your
-next chat with the same id, which the inbox's key makes a no-op when the
-first was saved. Then, for each job's session that the `attached` frame
-says has a result waiting, and each session you have a line due in, you
-attach to it, do the same, and leave, as with `lamplighter chat --session`.
+The terminal is a client of the service's owner link, as `lamplighter
+chat` is. At each start of the service you connect, say hello, and open
+your watch from the place you had reached, so the service sends every
+change since then. You keep that place, the replies you have drawn and
+the receipts still owed across the service's kills, as the terminal keeps
+them on its screen.
 
-Each question shown is handed to `asked`, which gives the lines you type
-for it: at once, later, or none.
+Each reply with an out id in a session on the Mac you draw once, hand to
+`shown`, and say so with `delivery.shown`. Each question asked on the Mac
+is handed to `asked` once, which gives what you do for it: at once,
+later, or nothing. Each line of yours you type at its time: the first in
+your own session starts it with `session.start`, and each later one is
+sent with `session.send`. An act whose answer the service's end cut off
+you send again at the next start with the same request id, which the
+service answers as it did the first time, so a line is never typed twice.
+A line refused once saved, as at the day's cap, is typed: the chat shows
+the refusal and goes on.
 
-When the service dies, your chat reads what it wrote before it died, as
-`lamplighter chat` reads a socket to its end: `read_left` does so, since
-a death stops the loop your terminal runs in too.
+A service in safe mode you leave alone until it is started out of it, as
+its notice asks: you type nothing there, and the safe mode's own notice
+is seen as the Mac app shows it.
 """
 
 import asyncio
-import json
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import cast
+from typing import Any, Literal
 
-from lamplighter.app.safe_mode import SAFE_NOTICE
-from lamplighter.app.socket_client import write_frame
-from lamplighter.ports import Clock
-from tests.service_table.scripted_terminal import (
-    OPEN_EVERY_S,
-    Connect,
-    Frame,
-    leave,
-    next_frame,
-    say_hello,
-    waiting_sessions,
+from lamplighter.core import MAC_CHANNEL
+from lamplighter.ports import Clock, owner_wire, session_id_for
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import (
+    NewConnection,
+    OwnerLink,
+    Refusal,
+    StreamMessage,
+    connection_ended,
 )
-from tests.sim.memory_terminal import unread_lines
+from lamplighter.ports.owner_records import (
+    ClientInfo,
+    CodeProof,
+    ItemChange,
+    LinkHelloParams,
+    Question,
+    QuestionAnswerParams,
+    ReplyItem,
+    Session,
+    SessionChange,
+    SessionGetParams,
+    SessionGetReturns,
+    SessionSendParams,
+    SessionStartParams,
+    SessionStopParams,
+    WatchCaughtUpParams,
+    WatchChangesParams,
+    WatchOpenReturns,
+)
+
+# How long you wait before trying again when the service does not take
+# your connection.
+OPEN_EVERY_S = 600.0
+
+type _NextMessage = Callable[[], Coroutine[Any, Any, StreamMessage | None]]
+
+
+@dataclass(frozen=True, slots=True)
+class Line:
+    """A line you type, with the request id that sends it."""
+
+    text: str
+    request_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class Stop:
+    """Ctrl-C: the session's open run stopped, if one is open."""
+
+    request_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """Your answer to one question. A yes to a strong one takes its code."""
+
+    question: Question
+    answer: Literal["yes", "no"]
+    request_id: str
+
+
+type Act = Line | Stop | Answer
 
 
 @dataclass(frozen=True, slots=True)
 class Typed:
-    """One thing you type: from when, in which session, and its frame.
+    """One thing you do at the terminal: from when, in which session, and what.
 
-    `session` is None for your own session. The frame is a `line`, with
-    its id, or a `stop`.
+    `session` is None for your own session.
     """
 
     at: datetime
     session: str | None
-    frame: Frame
+    act: Act
 
 
 @dataclass
 class YouAtTerminal:
     """You at the terminal through every process of a stretch.
 
-    `to_type` holds what you have yet to type, or to type again, oldest
-    first. `shown` is told of each `show` frame and the session it came
-    in. `asked` is given each question shown, with its session, and gives
-    what you type for it. `session_id` is your own session, once the
-    service has given it. `open_chat` is the reader of the chat you have
-    open now, with its session.
+    `to_type` holds what you have yet to do, or to do again, oldest first.
+    `shown` is told of each reply you draw and the session it came in.
+    `asked` is given each question asked on the Mac, and gives what you
+    do for it. `session_id` is your own session, once you have started it.
+    `after_pos` is the newest place your watch applied, `drawn` each
+    reply's out id you drew, and `owed` each receipt the service has not
+    answered yet. `places` is each session's reply place, as its newest
+    change said.
     """
 
     to_type: list[Typed]
-    shown: Callable[[str, Frame], None]
-    asked: Callable[[str, Frame], list[Typed]]
+    shown: Callable[[str, ReplyItem], None]
+    asked: Callable[[Question], list[Typed]]
     session_id: str | None = None
-    open_chat: tuple[asyncio.StreamReader, str] | None = None
-    lines: int = 0
+    after_pos: int = 0
+    drawn: set[str] = field(default_factory=set[str])
+    owed: list[str] = field(default_factory=list[str])
+    asks_seen: set[str] = field(default_factory=set[str])
+    sessions: dict[str, Session] = field(default_factory=dict[str, Session])
+    acts: int = 0
     typed: list[Typed] = field(default_factory=list[Typed])
 
     def line(self, at: datetime, session: str | None, text: str) -> Typed:
-        """Give a new line of yours, with an id of its own."""
-        self.lines += 1
-        return Typed(
-            at, session, {"type": "line", "id": f"line-{self.lines}", "text": text}
-        )
+        """Give a new line of yours, with a request id of its own."""
+        return Typed(at, session, Line(text, self._request_id("line")))
+
+    def stop(self, at: datetime, session: str | None) -> Typed:
+        """Give a new Ctrl-C of yours, with a request id of its own."""
+        return Typed(at, session, Stop(self._request_id("stop")))
+
+    def answer(
+        self, at: datetime, question: Question, answer: Literal["yes", "no"]
+    ) -> Typed:
+        """Give your answer to `question`, with a request id of its own."""
+        made = Answer(question, answer, self._request_id("answer"))
+        return Typed(at, question.session, made)
 
     def add(self, typed: list[Typed]) -> None:
-        """Keep more to type, in the order of their times."""
+        """Keep more to do, in the order of their times."""
         self.to_type = sorted([*self.to_type, *typed], key=lambda each: each.at)
 
-
-async def use_terminal(connect: Connect, clock: Clock, you: YouAtTerminal) -> None:
-    """Open a chat at once, every ten minutes after and when a line is due."""
-    # A chat of a process that ended is gone, with whatever it held.
-    you.open_chat = None
-    while True:
-        await _open_chats(connect, clock, you)
-        await clock.sleep(_until_next(clock, you))
+    def _request_id(self, kind: str) -> str:
+        self.acts += 1
+        return f"{kind}-{self.acts}"
 
 
-def _until_next(clock: Clock, you: YouAtTerminal) -> float:
-    # The seconds until your next chat: ten minutes, or less when a line
-    # falls due before then. A line already due that a chat could not type,
-    # as when the service is down, waits for the next chat.
-    now = clock.now()
-    later = [(each.at - now).total_seconds() for each in you.to_type if each.at > now]
-    return min([OPEN_EVERY_S, *later])
-
-
-async def _open_chats(connect: Connect, clock: Clock, you: YouAtTerminal) -> None:
-    attached = await _attached(connect, you.session_id)
-    if attached is None:
-        return
-    reader, writer, first = attached
-    you.session_id = str(first["session"])
-    you.open_chat = (reader, you.session_id)
-    await _talk(reader, writer, clock, you, None)
-    for frame in await leave(reader, writer, clock):
-        _read(frame, you, str(you.session_id))
-    you.open_chat = None
-    others = waiting_sessions(first)
-    others += [
-        str(each.session)
-        for each in _due(you, clock.now())
-        if each.session is not None and each.session not in others
-    ]
-    for session_id in others:
-        await _in_session(connect, clock, you, session_id)
-
-
-async def _in_session(
-    connect: Connect, clock: Clock, you: YouAtTerminal, session_id: str
+async def use_terminal(
+    connect: NewConnection, clock: Clock, you: YouAtTerminal
 ) -> None:
-    attached = await _attached(connect, session_id)
-    if attached is None:
-        return
-    reader, writer, _ = attached
-    you.open_chat = (reader, session_id)
-    await _talk(reader, writer, clock, you, session_id)
-    for frame in await leave(reader, writer, clock):
-        _read(frame, you, session_id)
-    you.open_chat = None
+    """Use the terminal until the process ends, trying again while it is not taken."""
+    while not await _used(connect(), clock, you):
+        await clock.sleep(OPEN_EVERY_S)
 
 
-def read_left(you: YouAtTerminal) -> None:
-    """Read what the service wrote to your open chat before it died, if one is open.
-
-    Only what it showed is read: a line whose ack is left unread you type
-    again at your next chat, as you would not know it was taken.
-    """
-    if you.open_chat is None:
-        return
-    reader, session_id = you.open_chat
-    you.open_chat = None
-    for line in unread_lines(reader):
-        frame = json.loads(line)
-        if isinstance(frame, dict):
-            # JSON gives only text keys and JSON values.
-            _read(cast(Frame, frame), you, session_id)
-
-
-async def _attached(
-    connect: Connect, session_id: str | None
-) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Frame] | None:
-    # A service in safe mode refuses every chat with its notice, and you
-    # try again at your next chat, once you have resumed it. Any other
-    # refusal is the service going wrong.
-    reached = await say_hello(connect, session_id)
-    if reached is None:
-        return None
-    reader, writer, first = reached
-    if first == {"type": "refused", "text": SAFE_NOTICE}:
-        writer.close()
-        return None
-    assert first.get("type") == "attached", f"the service refused you: {first}"
-    return reader, writer, first
-
-
-def _due(you: YouAtTerminal, now: datetime) -> list[Typed]:
-    return [each for each in you.to_type if each.at <= now]
+async def _used(link: OwnerLink, clock: Clock, you: YouAtTerminal) -> bool:
+    # True once the connection was used until the process's end, or left
+    # alone in safe mode; False when the service did not take it.
+    hello = await link.hello(
+        LinkHelloParams(protocols=(1,), client=ClientInfo(name="terminal", version="1"))
+    )
+    if isinstance(hello, Refusal):
+        return False
+    watch = await link.watch(you.after_pos)
+    if isinstance(watch, Refusal):
+        return False
+    snapshot = watch.snapshot
+    assert isinstance(snapshot, WatchOpenReturns)
+    assert not snapshot.start_over, "the service lost the place you had reached"
+    if snapshot.status.safe_mode is not None:
+        return True
+    for question in snapshot.questions:
+        _seen_asked(you, question)
+    if not await _receipts_owed(link, you):
+        return True
+    await _talk(link, watch.stream.next, clock, you)
+    return True
 
 
 async def _talk(
-    reader: asyncio.StreamReader,
-    writer: asyncio.StreamWriter,
-    clock: Clock,
-    you: YouAtTerminal,
-    session: str | None,
+    link: OwnerLink, next_message: _NextMessage, clock: Clock, you: YouAtTerminal
 ) -> None:
-    # Type what is due in this session, and read what is shown, until a
-    # minute passes with nothing new. An answer to a question shown is due
-    # at once, so it is typed in the same chat, unless the question is
-    # read as you leave: then at your next chat. The session is None for
-    # your own.
-    shown_in = session or str(you.session_id)
-    while True:
-        due = [each for each in _due(you, clock.now()) if each.session == session]
-        if due:
-            if not await _typed(reader, writer, clock, you, due[0], shown_in):
+    # Do each thing as it falls due, and apply each message of the stream
+    # as it comes, until the stream ends with the process. The read of the
+    # next message is kept while a thing of yours is done, so none is lost.
+    reading = asyncio.ensure_future(next_message())
+    try:
+        while True:
+            due = _due(you, clock.now())
+            if due is not None:
+                if not await _done(link, you, due):
+                    return
+                continue
+            if not await _waited(reading, clock, you):
+                continue
+            message = reading.result()
+            if message is None:
                 return
-            continue
-        frame = await next_frame(reader, clock)
-        if frame is None:
-            return
-        _read(frame, you, shown_in)
+            if not await _applied(link, you, message):
+                return
+            reading = asyncio.ensure_future(next_message())
+    finally:
+        reading.cancel()
 
 
-async def _typed(
-    reader: asyncio.StreamReader,
-    writer: asyncio.StreamWriter,
-    clock: Clock,
-    you: YouAtTerminal,
-    typed: Typed,
-    shown_in: str,
+async def _waited(
+    reading: asyncio.Future[StreamMessage | None], clock: Clock, you: YouAtTerminal
 ) -> bool:
-    # Type one thing and, for a line, wait for its ack. Say whether it was
-    # taken. A stop has no ack: once written, it is typed.
-    if not await write_frame(writer, typed.frame):
+    # Wait for the stream's next message, or the time the next thing of
+    # yours falls due, whichever comes first. True when the message came.
+    later = [(each.at - clock.now()).total_seconds() for each in you.to_type]
+    if not later:
+        await asyncio.wait({reading})
+        return True
+    timer = asyncio.ensure_future(clock.sleep(max(0.0, min(later))))
+    try:
+        await asyncio.wait({reading, timer}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        timer.cancel()
+    return reading.done()
+
+
+def _due(you: YouAtTerminal, now: datetime) -> Typed | None:
+    return next((each for each in you.to_type if each.at <= now), None)
+
+
+async def _done(link: OwnerLink, you: YouAtTerminal, typed: Typed) -> bool:
+    # Do one thing. False once the connection has ended, with it left to
+    # do again at the next start.
+    act = typed.act
+    if isinstance(act, Line):
+        found = await _typed_line(link, you, typed.session, act)
+    elif isinstance(act, Stop):
+        found = await _stopped(link, you, typed.session, act)
+    else:
+        found = await _answered(link, act)
+    if found == connection_ended():
         return False
-    if typed.frame["type"] == "line":
-        while (frame := await next_frame(reader, clock)) is not None:
-            if frame == {"type": "ack", "id": typed.frame["id"]}:
-                break
-            _read(frame, you, shown_in)
-        else:
-            return False
+    # A refusal that says it was done saved the act, as a line refused at
+    # the day's cap is saved and its run ends at once: the chat shows the
+    # refusal and goes on, as you do. Any other refusal is a fault.
+    if isinstance(found, Refusal) and found.effect != "done":
+        raise AssertionError(f"the service refused {act}: {found}")
     you.to_type.remove(typed)
     you.typed.append(typed)
     return True
 
 
-def _read(frame: Frame, you: YouAtTerminal, session_id: str) -> None:
-    if frame.get("type") != "show":
+async def _typed_line(
+    link: OwnerLink, you: YouAtTerminal, session: str | None, line: Line
+) -> JsonObject | Refusal:
+    if session is None and you.session_id is None:
+        # The request's id names the session it starts, so a start sent
+        # again after a kill names the same one.
+        you.session_id = session_id_for(MAC_CHANNEL, line.request_id)
+        params = SessionStartParams(
+            text=line.text, private=False, request_id=line.request_id
+        )
+        return await link.act("session.start", owner_wire.to_wire(params))
+    to = session or you.session_id
+    assert to is not None
+    sent = SessionSendParams(session=to, text=line.text, request_id=line.request_id)
+    return await link.act("session.send", owner_wire.to_wire(sent))
+
+
+async def _stopped(
+    link: OwnerLink, you: YouAtTerminal, session: str | None, stop: Stop
+) -> JsonObject | Refusal:
+    # As the chat's Ctrl-C does, only a run that is open is stopped.
+    held = you.sessions.get(session or you.session_id or "")
+    if held is None or held.run is None or held.state == "idle":
+        return {}
+    params = SessionStopParams(
+        session=held.id, run=held.run, request_id=stop.request_id
+    )
+    return await link.act("session.stop", owner_wire.to_wire(params))
+
+
+async def _answered(link: OwnerLink, answer: Answer) -> JsonObject | Refusal:
+    question = answer.question
+    proof = None
+    if answer.answer == "yes" and question.level == "strong":
+        # The terminal is on the Mac, which is shown the question's code.
+        assert question.code is not None, f"{question.id} shows no code on the Mac"
+        proof = CodeProof(code=question.code)
+    params = QuestionAnswerParams(
+        question=question.id,
+        answer=answer.answer,
+        shown=question.shown,
+        proof=proof,
+        request_id=answer.request_id,
+    )
+    found = await link.act("question.answer", owner_wire.to_wire(params))
+    # A late answer, to a question that closed, changes nothing and says so.
+    if isinstance(found, Refusal) and found.reason == "not_open":
+        return {}
+    return found
+
+
+async def _applied(link: OwnerLink, you: YouAtTerminal, message: StreamMessage) -> bool:
+    # Apply one message of the stream. False once the connection has ended.
+    if isinstance(message, WatchCaughtUpParams):
+        you.after_pos = max(you.after_pos, message.pos)
+        return True
+    if not isinstance(message, WatchChangesParams):
+        return True
+    for change in message.changes:
+        if isinstance(change, SessionChange):
+            you.sessions[change.session.id] = change.session
+        elif isinstance(change, ItemChange) and not await _item_seen(
+            link, you, change.session, change
+        ):
+            return False
+    # Only once all of it is applied, so a kill part way through has the
+    # service send it again.
+    you.after_pos = max(you.after_pos, message.pos)
+    return True
+
+
+async def _item_seen(
+    link: OwnerLink, you: YouAtTerminal, session_id: str, change: ItemChange
+) -> bool:
+    item = change.item
+    if isinstance(item, Question):
+        _seen_asked(you, item)
+        return True
+    if not isinstance(item, ReplyItem) or item.out_id is None or item.held:
+        return True
+    if item.out_id in you.drawn:
+        return True
+    place = await _place_of(link, you, session_id)
+    if place is None:
+        return False
+    if place != "mac":
+        return True
+    you.drawn.add(item.out_id)
+    you.shown(session_id, item)
+    you.owed.append(item.out_id)
+    return await _receipts_owed(link, you)
+
+
+async def _place_of(link: OwnerLink, you: YouAtTerminal, session_id: str) -> str | None:
+    # The session's reply place, as its newest change said, or read now
+    # for one whose change came before your first watch. None once the
+    # connection has ended.
+    held = you.sessions.get(session_id)
+    if held is not None:
+        return held.reply_place
+    found = await link.read(
+        "session.get", owner_wire.to_wire(SessionGetParams(session=session_id))
+    )
+    if found == connection_ended():
+        return None
+    assert not isinstance(found, Refusal), f"{session_id} was not given: {found}"
+    read = owner_wire.read_result(SessionGetReturns, found)
+    assert isinstance(read, SessionGetReturns), read
+    you.sessions[session_id] = read.session
+    return read.session.reply_place
+
+
+async def _receipts_owed(link: OwnerLink, you: YouAtTerminal) -> bool:
+    # Each receipt not answered yet, in the order drawn, each with the
+    # same request id at every send. False once the connection has ended.
+    while you.owed:
+        out_id = you.owed[0]
+        found = await link.act(
+            "delivery.shown", {"out_id": out_id, "request_id": f"shown-{out_id}"}
+        )
+        if found == connection_ended():
+            return False
+        assert not isinstance(found, Refusal), f"{out_id}'s receipt: {found}"
+        you.owed.pop(0)
+    return True
+
+
+def _seen_asked(you: YouAtTerminal, question: Question) -> None:
+    # Only a question open on the Mac is yours to answer here, and only
+    # once, however often it comes.
+    if question.ending is not None or question.asked_on != "mac":
         return
-    you.shown(session_id, frame)
-    if frame.get("kind") == "approval_request":
-        you.add(you.asked(session_id, frame))
+    if question.id in you.asks_seen:
+        return
+    you.asks_seen.add(question.id)
+    you.add(you.asked(question))

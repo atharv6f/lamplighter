@@ -56,9 +56,11 @@ class Home:
         """Give the parts on the settings file, holding what it says now."""
         return RepoParts(self.settings, Held(self.code()))
 
-    def code(self) -> CodeSettings | None:
+    def code(self) -> CodeSettings:
         """Read the `[code]` table as the service reads it."""
-        return read_place(self.settings).code
+        code = read_place(self.settings).code
+        assert code is not None
+        return code
 
     def _program(self, name: str) -> str:
         program = self.path / "bin" / name
@@ -90,3 +92,9 @@ def git_repository(folder: Path, branch: str = "trunk") -> Path:
 def run_git(folder: Path, *args: str) -> None:
     """Run git in `folder`, as a test sets a repository up."""
     subprocess.run([GIT, "-C", str(folder), *args], check=True, capture_output=True)
+
+
+def held_code(parts: RepoParts) -> CodeSettings:
+    """Give the `[code]` the parts hold now."""
+    assert parts.held is not None
+    return parts.held.get()

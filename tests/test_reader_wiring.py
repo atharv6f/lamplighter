@@ -5,7 +5,7 @@ import dataclasses
 import io
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -22,6 +22,7 @@ from lamplighter.adapters.browser import (
     browser_opener,
 )
 from lamplighter.adapters.fake_secrets import FakeSecrets
+from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
@@ -29,10 +30,14 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.link import LinkWiring
+from lamplighter.app.link.wire_connectors import ConnectorSources
+from lamplighter.app.link.wire_improvement import LoopBuilt
 from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import (
     config_readers,
+    connector_limits,
     main,
     reader_place,
     reader_tools,
@@ -40,8 +45,9 @@ from lamplighter.app.main import (
     sweep_leftovers,
     trial_parts,
 )
+from lamplighter.app.memory_probe import ProbeParts
 from lamplighter.app.run_offers import Offers, offers_of
-from lamplighter.core import SubRunSettings
+from lamplighter.core import Held, SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
@@ -432,9 +438,14 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
 
 @dataclass(frozen=True)
 class _MadeUpParts:
-    """Stands in for the service's parts, with only the field the start sets."""
+    """Stands in for the service's parts, with only the fields the start sets."""
 
     wiring: LinkWiring | None
+    loop_waits: Callable[[], bool]
+    held: HeldSecrets = field(
+        default_factory=lambda: HeldSecrets(Held(None), Held(None), Held(None))
+    )
+    memory_probe: ProbeParts | None = None
 
 
 @pytest.mark.parametrize(
@@ -457,7 +468,7 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
         readers.append(
             cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
         )
-        return _MadeUpParts(wiring=None)
+        return _MadeUpParts(wiring=None, loop_waits=lambda: False)
 
     def no_serve(config: Config, parts: _MadeUpParts) -> int:
         made.append("serve")
@@ -488,7 +499,38 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     assert made == moves
     [(config, reader)] = readers
     assert (reader(config) is not None) == bool(browser)
-    # The service runs every capability's wire, with the settings it read.
+    # The service runs every capability's wire, with the settings it read
+    # and the bench's book, and is given what the memory test runs its
+    # probes with.
     [given] = served
     assert given.wiring is not None
     assert (given.wiring.settings_file, given.wiring.wires) == (settings, WIRES)
+    assert isinstance(given.wiring.bench_ledger, FileLedger)
+    assert isinstance(given.memory_probe, ProbeParts)
+    # And the parts it builds for the improvement calls.
+    assert given.wiring.built.find(LoopBuilt) is not None
+    # And the connectors', read through the Keychain the service holds.
+    connectors = given.wiring.built.get(ConnectorSources)
+    assert connectors.limits == connector_limits(load_config(settings))
+    # The rollout's wait is read from the same file at each use: switching
+    # it on needs no restart.
+    assert not given.loop_waits()
+    text = settings.read_text()
+    settings.write_text(text.replace("wait = false", "wait = true"))
+    assert given.loop_waits()
+    # Its models ask with the key held now, not the one read at the start.
+    asyncio.run(_paid_models_with(given.memory_probe, config, given.held))
+
+
+async def _paid_models_with(
+    probe: ProbeParts, config: Config, held: HeldSecrets
+) -> None:
+    paid = {entry.name for entry in config.models if entry.local is None}
+    assert paid
+    without = probe.models(config)
+    await without.close()
+    held.key.put(Secret("anthropic", "made-up-held-key"))
+    holding = probe.models(config)
+    await holding.close()
+    assert not paid & set(without.clients)
+    assert paid <= set(holding.clients)

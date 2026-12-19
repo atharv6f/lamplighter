@@ -24,7 +24,8 @@ that left out. The nineteenth was made after all of them, at layout
 version 6, and reads up as this code would write it. The twentieth was made
 at layout version 7, once sessions, messages, answers and run ends saved
 what the owner link needs, and is compared with what this code writes
-today.
+today. No store saved a request's output allowance or cache marks, so
+those are left out of what this code writes before comparing.
 """
 
 import dataclasses
@@ -50,6 +51,7 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
 )
 from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
+from lamplighter.core.context_build import SHOWN_UNDER
 from lamplighter.core.event_types import (
     CHECK_VERDICT,
     READ_VERSION,
@@ -422,12 +424,93 @@ def before_modes_saved(expected: Sequence[object]) -> list[object]:
 
     The first four parts are the sessions' events and the tail. A first
     event of that time names no mode, which reads as `auto`, the mode
-    these chats start in today.
+    these chats start in today. A message of that time names no channel,
+    which the fold reads as the channel its session began on.
+    """
+    events = [
+        tuple(_before_the_link(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
+def _before_the_link(event: Event) -> Event:
+    # The fields a session's first event and a message gained with the
+    # owner link, as code before it wrote them.
+    if event.type == "session_started":
+        return dataclasses.replace(event, payload={**event.payload, "mode": None})
+    if event.type == "user_message":
+        return dataclasses.replace(event, payload={**event.payload, "channel": None})
+    return event
+
+
+def before_shown_saved(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a request saved its shown text.
+
+    The first four parts are the sessions' events and the tail. A request
+    of that time listed only its named texts, and not the text it is shown
+    under, which this code saves as a blob of its own media type.
+    """
+    events = [
+        tuple(_before_shown(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
+def _before_shown(event: Event) -> Event:
+    blobs = event.payload.get("blobs")
+    if event.type not in ("model_request", "compaction_request") or not isinstance(
+        blobs, list
+    ):
+        return event
+    named = [
+        blob
+        for blob in blobs
+        if not (isinstance(blob, dict) and blob.get("media_type") == SHOWN_UNDER)
+    ]
+    return dataclasses.replace(event, payload={**event.payload, "blobs": named})
+
+
+def before_whole_requests(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a request saved all of itself.
+
+    The first four parts are the sessions' events and the tail. No frozen
+    store's request saved its output allowance or its cache marks, which
+    this code saves so the request can be sent again exactly.
+    """
+    events = [
+        tuple(_before_whole(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
+def _before_whole(event: Event) -> Event:
+    if event.type not in ("model_request", "compaction_request"):
+        return event
+    kept = {
+        key: value
+        for key, value in event.payload.items()
+        if key not in ("max_output", "cache_hints")
+    }
+    return dataclasses.replace(event, payload=kept)
+
+
+def before_read_targets(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a read's intent named its target.
+
+    The first four parts are the sessions' events and the tail. A read's
+    intent is the one with no `effect_id`; one of that time has no
+    `target`, and the account of what left the Mac names its tool instead.
     """
     events = [
         tuple(
-            dataclasses.replace(event, payload={**event.payload, "mode": None})
-            if event.type == "session_started"
+            dataclasses.replace(
+                event,
+                payload={k: v for k, v in event.payload.items() if k != "target"},
+            )
+            if event.type == "tool_intent" and "effect_id" not in event.payload
             else event
             for event in cast(tuple[Event, ...], part)
         )
@@ -571,7 +654,11 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     connection = frozen(tmp_path, WITH_ALL)
     written, actions = fakes()
     # Its intents were saved before they said who sees a call.
-    expected = before_seen_by_others(before_modes_saved(written))
+    expected = before_whole_requests(
+        before_shown_saved(
+            before_read_targets(before_seen_by_others(before_modes_saved(written)))
+        )
+    )
     assert list(read_through_this_code(connection, actions)) == expected
     saved = [
         json.loads(action)
@@ -585,7 +672,9 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_writ
 ) -> None:
     connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
     written, actions = fakes()
-    expected = before_modes_saved(written)
+    expected = before_whole_requests(
+        before_shown_saved(before_read_targets(before_modes_saved(written)))
+    )
     assert list(read_through_this_code(connection, actions)) == expected
 
 
@@ -594,7 +683,9 @@ def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
 ) -> None:
     connection = frozen(tmp_path, WITH_OWNER_LINK)
     written, actions = fakes()
-    expected = before_modes_saved(written)
+    expected = before_whole_requests(
+        before_shown_saved(before_read_targets(before_modes_saved(written)))
+    )
     assert list(read_through_this_code(connection, actions)) == expected
     # Every event was saved at the version read today, so no upcaster runs.
     for session in SESSIONS:

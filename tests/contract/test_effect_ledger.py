@@ -302,6 +302,24 @@ def test_a_session_with_no_effect_has_none(ledger: EffectLedger) -> None:
     assert of_session(ledger, "sess-a") == ()
 
 
+def test_effect_gives_one_row_by_its_id_as_it_now_stands(
+    ledger: EffectLedger,
+) -> None:
+    first = begun(run(ledger.begin(action(call_index=0), None, None))).effect
+    second = begun(run(ledger.begin(action(call_index=1), None, None))).effect
+    run(ledger.finish(second.effect_id, DONE_WITH_UNDO))
+    assert run(ledger.effect(first.effect_id)) == first
+    found = run(ledger.effect(second.effect_id))
+    assert found == of_session(ledger, "sess-a")[1]
+    assert isinstance(found, Effect) and found.state == "done"
+
+
+def test_effect_gives_none_for_an_id_never_given_out(ledger: EffectLedger) -> None:
+    made = begun(run(ledger.begin(action(), None, None))).effect
+    assert run(ledger.effect(made.effect_id + 1)) is None
+    assert run(ledger.effect(made.effect_id - 1)) is None
+
+
 BROKEN_ACTIONS = {
     "a session id that breaks the rule": dataclasses.replace(
         action(), session_id="-sess"

@@ -17,7 +17,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.core import Reply, RunSpec, TurnEnd, prompt_limit, run_turn
-from lamplighter.core.context_build import built_under
+from lamplighter.core.context_build import shown_under
 from lamplighter.core.prompt_front import Front
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
@@ -32,6 +32,7 @@ from lamplighter.ports import (
     Outbound,
     Outbox,
     OutboxRow,
+    SentRow,
     SessionInfo,
     SessionState,
     Stamp,
@@ -84,7 +85,7 @@ SAID = {
     "received_at": FIRST_AT,
     "job_id": None,
     "repair": None,
-    "channel": None,
+    "channel": "terminal",
     "skill": None,
 }
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
@@ -141,7 +142,7 @@ UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wai
 
 # What the plain run's history is shown under: the stub tools, the
 # made-up system texts, the settings and the one model's limit.
-PLAIN_UNDER = built_under(
+PLAIN_SHOWN = shown_under(
     Front(
         tuple(entry.spec for entry in StubTools(JumpingClock()).list_tools()),
         SPEC.system_texts,
@@ -153,10 +154,17 @@ PLAIN_UNDER = built_under(
         SPEC.context.max_prompt_tokens,
     ),
 )
+PLAIN_UNDER = PLAIN_SHOWN.handle.sha256
 
 
-def asked(size_bytes: int, estimate: int) -> dict[str, object]:
-    """A request as the model step saves it, with its hash, size and estimate."""
+def asked(
+    size_bytes: int, estimate: int, blobs: list[object] | None = None
+) -> dict[str, object]:
+    """A request as the model step saves it, with its hash, size and estimate.
+
+    The made-up model asks for no cache hint, and the run's output cap is
+    below its own most.
+    """
     return {
         "deadline_ms": 600_000,
         "model_name": MODEL_NAME,
@@ -165,7 +173,9 @@ def asked(size_bytes: int, estimate: int) -> dict[str, object]:
         "built_under": PLAIN_UNDER,
         "size_bytes": size_bytes,
         "estimate": estimate,
-        "blobs": [],
+        "max_output": 1_000,
+        "cache_hints": [],
+        "blobs": blobs or [],
     }
 
 
@@ -174,7 +184,10 @@ def asked(size_bytes: int, estimate: int) -> dict[str, object]:
 # input tokens, so the second is 100 for the first 389 bytes and its 96 new
 # bytes at the fixed rate, 48, which is more than at the session's. The
 # third is 100 and 102 new bytes past 485, 51.
-ASKED_1, ASKED_2, ASKED_3 = asked(389, 195), asked(485, 148), asked(587, 151)
+# The first lists the blob of the text it is shown under; the others name it
+# by its hash alone.
+ASKED_1 = asked(389, 195, [to_plain(PLAIN_SHOWN.handle)])
+ASKED_2, ASKED_3 = asked(485, 148), asked(587, 151)
 # The one model of the settings, chosen at the start, with no health to ask.
 CHOSEN = {
     "route_id": "default",
@@ -202,14 +215,14 @@ EXPECTED: list[tuple[object, ...]] = [
      RUN, 1, eid(5), 0, FIRST_AT),
     (7, "tool_intent",
      {"call_id": "call_1", "name": "current_time", "action_class": "read",
-      "outward": False, "seen_by_others": False, "decision": "allow",
+      "target": ".", "outward": False, "seen_by_others": False, "decision": "allow",
       "rule_id": "allow_read"},
      RUN, 1, eid(6), None, FIRST_AT),
     (8, "tool_result", {"call_id": "call_1", "text": FIRST_AT, "is_error": False},
      RUN, 1, eid(7), 0, FIRST_AT),
     (9, "tool_intent",
      {"call_id": "call_2", "name": "wait", "action_class": "read",
-      "outward": False, "seen_by_others": False, "decision": "allow",
+      "target": ".", "outward": False, "seen_by_others": False, "decision": "allow",
       "rule_id": "allow_read"},
      RUN, 1, eid(6), None, FIRST_AT),
     (10, "tool_result",
@@ -629,6 +642,9 @@ class FailingOutbox:
 
     async def row(self, out_id: str) -> OutboxRow | None | Failure:
         return await self.inner.row(out_id)
+
+    async def sent_between(self, start: str, end: str) -> tuple[SentRow, ...] | Failure:
+        return await self.inner.sent_between(start, end)
 
 
 def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:

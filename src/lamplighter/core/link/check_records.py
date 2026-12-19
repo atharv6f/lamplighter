@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from lamplighter.core.link.marked_text import marked_cut
+from lamplighter.core.link.marked_text import marked_up_to_limit
 from lamplighter.core.planted_answer import right_answer
 from lamplighter.ports import PlantedCase, ScheduledJob
 from lamplighter.ports import owner_records as records
@@ -27,7 +27,7 @@ def check_record(
     return records.Check(
         id=name,
         check_hash=script_hash,
-        text=marked_cut(script, "outside"),
+        text=marked_up_to_limit(script, "outside", None),
         strength=strength,
         measured=measured,
         planted=tuple(

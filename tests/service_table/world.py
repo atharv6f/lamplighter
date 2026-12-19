@@ -10,8 +10,8 @@ close it, and the store's lock must then be free, as it is after a kill.
 You are part of the world: your messages wait on Telegram before the
 first process, each from its own time, and you press your answer to a
 question, or type its code or a stop, when the scenario says you do, and
-open a terminal chat on the service's socket when the scenario has you
-at one. The scenario may also have the service stopped politely, as
+ask at the terminal for a run's undo when the scenario has you undo one.
+The scenario may also have the service stopped politely, as
 launchd stops it, once in a run.
 """
 
@@ -26,7 +26,6 @@ import signal
 import sqlite3
 from collections.abc import (
     AsyncGenerator,
-    Awaitable,
     Callable,
     Coroutine,
     Generator,
@@ -46,12 +45,15 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import (
     FakeCheck,
     FakeExecutor,
+    FakeProofs,
     FileLedger,
     HeldCheck,
     JobProposals,
+    JsonKeyFile,
     MadeUpWorld,
     NotifyingInbox,
     NotifyingLog,
+    StoreKeyFolder,
     WorldTools,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
@@ -60,15 +62,13 @@ from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryRepoRemote,
+    InMemoryRolloutLedger,
     InMemoryTestRunner,
     InMemoryTraceSink,
     InMemoryWorkspace,
 )
-from lamplighter.adapters.socket_terminal import (
-    SOCKET_FILE,
-    SocketTerminals,
-    TerminalConnection,
-)
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -82,17 +82,51 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
+from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import OwnParts, SignalHub
 from lamplighter.app.link.bench_book import BenchBook
-from lamplighter.app.link.own_parts import LinkWiring, OwnParts
+from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
+from lamplighter.app.link.own_parts import LinkWiring, WireSources
 from lamplighter.app.link.wire_checks import wire_checks
+from lamplighter.app.link.wire_coding import wire_coding
+from lamplighter.app.link.wire_folders import wire_folders
+from lamplighter.app.link.wire_improvement import (
+    LoopBuilt,
+    LoopRead,
+    OwnFolder,
+    wire_improvement,
+)
 from lamplighter.app.link.wire_jobs import wire_jobs
-from lamplighter.app.main import act_store_on, operation_store_on, stores_on
+from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
+from lamplighter.app.link.wire_phone import wire_phone
+from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
+from lamplighter.app.link.wire_reply_place import wire_reply_place
+from lamplighter.app.link.wire_repos import wire_repos
+from lamplighter.app.link.wire_reruns import wire_reruns
+from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_record
+from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
+from lamplighter.app.link.wire_secrets import wire_secrets
+from lamplighter.app.link.wire_sessions import wire_session_shelf, wire_sessions
+from lamplighter.app.link.wire_signed_confirmation import wire_signed_confirmation
+from lamplighter.app.link.wire_undo import wire_undo
+from lamplighter.app.link.wire_version import wire_version
+from lamplighter.app.main import (
+    act_store_on,
+    operation_store_on,
+    rollout_ledger,
+    stores_on,
+)
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
-from lamplighter.app.service import ServiceParts, ServiceStores, run_service
+from lamplighter.app.service import (
+    EXIT_LEFT_SAFE_MODE,
+    ServiceParts,
+    ServiceStores,
+    run_service,
+)
+from lamplighter.app.signing_keys import KeySources
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import (
@@ -113,6 +147,7 @@ from lamplighter.ports import (
     CheckRef,
     CheckVerdict,
     Clock,
+    ConfigStore,
     Failure,
     JobLedger,
     JobResult,
@@ -124,6 +159,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     OccurrenceState,
     Outbound,
+    RolloutLedger,
     RowsQuery,
     Secret,
     TestReport,
@@ -134,7 +170,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
-from lamplighter.ports.owner_link import NewConnection
+from lamplighter.ports.owner_link import NewConnection, Refusal
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
@@ -150,23 +186,30 @@ from tests.invariants import (
 )
 from tests.kill_kit import Killed
 from tests.lying_tools import Lie, LyingTools
+from tests.made_up_keys import KEY
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.no_reader import no_reader
+from tests.owner_link.own_parts import no_try
 from tests.port_counter import (
     CountedActs,
+    CountedAnchor,
     CountedBlobs,
     CountedCheck,
+    CountedConfigs,
     CountedConversations,
     CountedCursor,
     CountedExecutor,
     CountedInbox,
     CountedJobs,
+    CountedKeyFile,
     CountedLedger,
     CountedLog,
     CountedModel,
     CountedOperations,
     CountedOutbox,
+    CountedProofs,
+    CountedRollout,
     CountedSink,
     CountedTestRunner,
     CountedTools,
@@ -176,26 +219,43 @@ from tests.port_counter import (
     When,
 )
 from tests.real_folder import RealFolder, new_folder
-from tests.redaction_kit import NO_SECRETS
-from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
+from tests.redaction_kit import NO_SECRETS, keychain_with_key
+from tests.service_kit import (
+    PID,
+    REVISION,
+    SETTINGS,
+    ZONE,
+    in_use,
+    place_of,
+    service_config,
+)
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
 from tests.service_table.jobs_by_link import put_draft
+from tests.service_table.owed_skill import SkillOwed, skill_owed
+from tests.service_table.rollout_play import (
+    put_in_share,
+    rollout_done,
+    world_configs,
+)
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     CheckFile,
     ServiceScenario,
     your_texts,
 )
+from tests.service_table.scripted_delete import ChatDeleter, delete_chat
 from tests.service_table.scripted_jobs import JobsInApp, change_jobs
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
-from tests.service_table.scripted_terminal import (
-    Frame,
-    TerminalYou,
-    at_socket,
-    use_terminal,
-)
+from tests.service_table.scripted_phone import NEW_PHONE_ID, PhoneChanger, change_phone
+from tests.service_table.scripted_place import PlaceChanger, change_place
+from tests.service_table.scripted_promote import Promoter, promote_in_the_app
+from tests.service_table.scripted_rerun import Rerunner, ask_again
+from tests.service_table.scripted_resume import Resumer, resume, take_back_late
+from tests.service_table.scripted_rules import RulePutter, put_rule
+from tests.service_table.scripted_signer import Signer, anchor_your_key, sign_in_the_app
+from tests.service_table.scripted_terminal import TerminalYou, undo_at_terminal
 from tests.service_table.scripted_work import (
     TRY,
     WorkAsker,
@@ -205,7 +265,12 @@ from tests.service_table.scripted_work import (
 )
 from tests.short_folder import short_folder
 from tests.sim_bot_api import SimBotApi, Update
-from tests.store_reading import read_saved, read_unsettled
+from tests.store_reading import (
+    read_exported,
+    read_saved,
+    read_unsettled,
+    with_exported,
+)
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
 from tests.waiting_clock import JumpingClock
@@ -245,13 +310,20 @@ class ServiceWorld:
     `stop_typed` that you have typed your stop, and `stopped` that the
     service was stopped politely. `ticks` is each job tick that returned,
     and `quiet_at` the time the world was last seen with all done.
-    `terminal` is you at the terminal, when the scenario has you there,
-    `shown_at_terminal` each message shown there, and `terminal_wrong`
-    each way your terminal's task, or an app's, failed. `apps` are you at
+    `terminal` is you at the terminal, when the scenario has you undo a
+    run there, and `terminal_wrong` each way your terminal's task, or an
+    app's, failed. `apps` are you at
     the owner link, in each app the scenario names, `asker` you asking
     for long work there, and `changer` you tightening your chat's mode
-    there, when the scenario has you do so. `held_press` is your answer
-    to a question, held until you have tightened the mode. `folder` is the
+    there, when the scenario has you do so, `placer` you naming your chat
+    and moving it there while it asks you, `deleter` you deleting your
+    chat there, `resumer` you taking a message back and leaving safe
+    mode there, `putter` you adding a rule there, and `phone` you pairing
+    a second phone there, then unpairing it, `signer` you setting up
+    your key there and saying yes with it, and `rerunner` you asking the
+    model again at your chat's first step there. `held_press` is your
+    answer to a question, held until you have tightened the mode, or named
+    and moved the chat. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
     `check` answers the scenario's check or wake test, when it has one, and
     `wake_wrong` holds each time the test ran again for a message after its
@@ -260,8 +332,17 @@ class ServiceWorld:
     `spun` says the last process was ended for making port calls with no
     time passing, without end. `copies` are the copies of your made-up
     repository, which outlive every process as the disk would, when the
-    scenario's settings have a `[code]` table. `jobs_app` is you changing
-    your jobs in the app, when the scenario has you do so.
+    scenario's settings have a `[code]` table. `exits` holds the exit
+    code of each process that ended by itself, in order. `link` is the
+    running process's owner link, `reads` counts its reads of the inbox,
+    `racing` says a late take back is being sent from inside one, and
+    `resumed_before` says the process started after your resume. `said_in_delete`
+    says your message from the phone in the delete's moment was sent.
+    `configs` and `rollout` are the stored configs and the rollout's rows,
+    which outlive every process as the disk would, and `owed` your draft
+    and what the rollout's rows left owed, when the scenario puts a rule.
+    `jobs_app` is you changing your jobs in the app, when the scenario
+    has you do so.
     """
 
     root: Path
@@ -279,11 +360,20 @@ class ServiceWorld:
     ticks: list[SeenTick] = field(default_factory=list[SeenTick])
     quiet_at: str | None = None
     terminal: TerminalYou | None = None
-    shown_at_terminal: list[Outbound] = field(default_factory=list[Outbound])
     terminal_wrong: list[str] = field(default_factory=list[str])
     apps: tuple[LinkClient, ...] = ()
     asker: WorkAsker | None = None
     changer: ModeChanger | None = None
+    putter: RulePutter | None = None
+    owed: SkillOwed | None = None
+    placer: PlaceChanger | None = None
+    deleter: ChatDeleter | None = None
+    resumer: Resumer | None = None
+    promoter: Promoter | None = None
+    phone: PhoneChanger | None = None
+    signer: Signer | None = None
+    rerunner: Rerunner | None = None
+    redaction: Redaction = NO_SECRETS
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
     check: FakeCheck | None = None
@@ -292,10 +382,20 @@ class ServiceWorld:
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
     jobs_app: JobsInApp | None = None
+    configs: ConfigStore = field(
+        default_factory=lambda: InMemoryConfigStore(refused_config)
+    )
+    rollout: RolloutLedger = field(default_factory=InMemoryRolloutLedger)
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
     processes: int = 0
+    exits: list[int] = field(default_factory=list[int])
+    link: NewConnection | None = None
+    reads: int = 0
+    racing: bool = False
+    resumed_before: bool = False
+    said_in_delete: bool = False
 
     @property
     def store(self) -> Path:
@@ -314,11 +414,13 @@ class ServiceWorld:
     def seen(self) -> Seen:
         """Give what the outside saw, but a `/new`, which the service never saves."""
         stays = PROFILE.stays_on_mac
-        session_of = sessions_by_text(self.saved())
+        session_of = sessions_by_text(self.kept())
         folder = self.folder
         return Seen(
             given=tuple(
-                ("telegram", native_id(u)) for u in self.api.updates if not is_new(u)
+                ("telegram", native_id(u))
+                for u in self.api.updates
+                if not is_new(u) and not is_code(u)
             ),
             shown=tuple(self.shown),
             starts=(*self.made.started, *(folder.started if folder else ())),
@@ -344,6 +446,18 @@ class ServiceWorld:
         """Give what the store holds."""
         return read_saved(self.store)
 
+    def kept(self) -> Saved:
+        """Give what the store holds, with each deleted chat's export added back.
+
+        A chat you deleted lives on only in its export, so the rules about
+        messages and replies read it there.
+        """
+        saved = self.saved()
+        deleter = self.deleter
+        if deleter is None or deleter.deleted is None:
+            return saved
+        return with_exported(saved, read_exported(Path(deleter.deleted.path)))
+
 
 def native_id(update: Update) -> str:
     """Give the id the service gives an update, as Telegram's adapter makes it."""
@@ -358,10 +472,34 @@ def is_new(update: Update) -> bool:
     return update.body.get("message", {}).get("text") == NEW
 
 
+def is_code(update: Update) -> bool:
+    """Say whether the update is a pairing's code, which only the pairing takes."""
+    sender = update.body.get("message", {}).get("from", {}).get("id")
+    return sender == NEW_PHONE_ID
+
+
 def sessions_by_text(saved: Saved) -> dict[str, str]:
-    """Give each text taken into the inbox, and the session it was routed to."""
+    """Give each text taken into the inbox, and the session that took it.
+
+    A text more than one session took names the session it began. A
+    request's first text you wrote begins its session or its run, and a
+    later message may say what another session began with, as the code
+    of a strong question typed again does.
+    """
+    takers: dict[str, set[str]] = {}
+    began: dict[str, tuple[int, str]] = {}
+    for row in saved.inbox:
+        if row.routed is None:
+            continue
+        session_id, seq = row.routed
+        takers.setdefault(row.inbound.text, set()).add(session_id)
+        if session_id not in began or seq < began[session_id][0]:
+            began[session_id] = (seq, row.inbound.text)
+    firsts = {text: session_id for session_id, (_, text) in began.items()}
     return {
-        row.inbound.text: row.routed[0] for row in saved.inbox if row.routed is not None
+        text: next(iter(sessions)) if len(sessions) == 1 else firsts[text]
+        for text, sessions in takers.items()
+        if len(sessions) == 1 or text in firsts
     }
 
 
@@ -378,13 +516,14 @@ def is_done(world: ServiceWorld) -> bool:
     confirms it only after it has acted on it. A job's run is done once its
     row is in an end state, and an undo you want once one has ended: you
     want one once a reply has shown you its undo line. With an app at the
-    owner link, a row on the Mac is done once the app said it showed it,
-    and your jobs are changed once the service answered each act.
+    owner link, a row on the Mac is done once the app said it showed it.
+    A candidate in share is done once its wait started, or you promoted it.
+    Your jobs are changed once the service answered each act.
     """
-    saved = world.saved()
+    saved = world.kept()
     taken = {row.inbound.native_id for row in saved.inbox}
     api = world.api
-    saved_ones = {native_id(u) for u in api.updates if not is_new(u)}
+    saved_ones = {native_id(u) for u in api.updates if not is_new(u) and not is_code(u)}
     acted_on = all(u.update_id < api.confirmed_below for u in api.updates if is_new(u))
     settled = all(row.state in END_STATES for row in saved.occurrences)
     undone = _to_undo(world) is None
@@ -392,6 +531,18 @@ def is_done(world: ServiceWorld) -> bool:
     worked = asker is None or all_ended(asker, world.store)
     jobs_app = world.jobs_app
     changed = jobs_app is None or jobs_app.finished
+    play = world.scenario.in_share
+    moved = play is None or rollout_done(world.store, play)
+    seen_in_use = world.promoter is None or world.promoter.promoted
+    put = world.putter is None or world.putter.done
+    placed = world.placer is None or world.placer.done
+    deleter = world.deleter
+    deleted = deleter is None or deleter.deleted is not None
+    resumer = world.resumer
+    resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
+    phoned = world.phone is None or world.phone.done
+    signed = world.signer is None or world.signer.enrolled
+    asked_again = world.rerunner is None or world.rerunner.done
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -405,6 +556,15 @@ def is_done(world: ServiceWorld) -> bool:
         and shown
         and worked
         and changed
+        and placed
+        and deleted
+        and resumed
+        and put
+        and moved
+        and seen_in_use
+        and phoned
+        and signed
+        and asked_again
         and nothing_left(saved)
     )
 
@@ -424,6 +584,24 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     world = ServiceWorld(root=root, config=config, scenario=scenario, folder=folder)
     if config.code is not None:
         world.copies = InMemoryWorkspace(root / "copies", REPOS, {"shop": CODE_RULES})
+    _fill_store(world)
+    world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
+    _with_apps(world, scenario)
+    _with_jobs_app(world, scenario)
+    _with_versions(world, scenario)
+    if scenario.undoes:
+        world.terminal = TerminalYou(lambda: _to_undo(world))
+    start = world.now()
+    for said in scenario.said:
+        at = start + timedelta(seconds=said.after_s)
+        world.api.message(said.text, at, said.twice)
+    return world
+
+
+def _fill_store(world: ServiceWorld) -> None:
+    # What the store holds before the first process: you, and whatever
+    # the scenario puts there.
+    scenario = world.scenario
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
@@ -432,32 +610,81 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         _crashed_thrice(world.store, world.clock.now())
     if scenario.check_file is not None:
         world.check = _with_check_file(world.store, scenario.check_file)
-    world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
-    _in_the_app(world, scenario)
-    if scenario.at_terminal:
-        world.terminal = TerminalYou(
-            lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
-        )
-    start = world.now()
-    for said in scenario.said:
-        at = start + timedelta(seconds=said.after_s)
-        world.api.message(said.text, at, said.twice)
-    return world
+    play = scenario.in_share
+    if play is not None:
+        made = put_in_share(world.config, play)
+        # With no wait, nothing goes in use until you promote it.
+        world.promoter = None if play.waits else Promoter(made)
+    if scenario.signs:
+        anchor_your_key(world.store)
 
 
-def _in_the_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
-    # You at the owner link, in each app and act the scenario has, and the
-    # draft you save there waiting in the store.
+def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # You at the owner link, in each app the scenario names and as each
+    # scripted you it has.
     world.apps = tuple(LinkClient(name) for name in scenario.link_clients)
     if scenario.asks_long_work:
         world.asker = WorkAsker()
     if scenario.tightens_mode:
         world.changer = ModeChanger()
+    if scenario.moves_chat:
+        world.placer = PlaceChanger()
+    if scenario.deletes_chat:
+        exports = world.root / "exports"
+        exports.mkdir(mode=0o700)
+        world.deleter = ChatDeleter(exports)
+    if scenario.resumes:
+        late = scenario.takes_back_at is not None
+        world.resumer = Resumer(kept=len(scenario.said), late=late)
+    if scenario.puts_rule:
+        world.putter = RulePutter()
+    if scenario.signs:
+        world.signer = Signer()
+    if scenario.asks_again:
+        world.rerunner = Rerunner()
+    if scenario.changes_phone:
+        world.phone = PhoneChanger()
+        # The key you take is a secret from then on: any store it reaches
+        # is wrong, and the world keeps it.
+        world.redaction = Redaction(
+            (),
+            lambda store, name: world.terminal_wrong.append(
+                f"a secret {name} reached the {store}"
+            ),
+        )
+
+
+def _with_jobs_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # You changing your jobs in the app, and the draft you save there
+    # waiting in the store.
     app_jobs = scenario.app_jobs
-    if app_jobs is not None:
-        world.jobs_app = app_jobs.you()
-        if app_jobs.draft_waiting:
-            put_draft(world.store, world.book, run_limits(world.config))
+    if app_jobs is None:
+        return
+    world.jobs_app = app_jobs.you()
+    if app_jobs.draft_waiting:
+        put_draft(world.store, world.book, run_limits(world.config))
+
+
+def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # The settings' config is the one in use, but where you put a rule: your
+    # draft is a settings file of its own then, and its config is in use.
+    # A candidate in share is read from the store's ledger and configs,
+    # which outlive the process.
+    if scenario.in_share is not None:
+        store_dir = world.config.store.dir
+        world.rollout, world.configs = (
+            rollout_ledger(store_dir),
+            world_configs(store_dir),
+        )
+        return
+    if not scenario.puts_rule:
+        world.rollout = in_use(world.config)
+        return
+    owed = skill_owed(world.root, world.config.context.own_dir)
+    # The rows and configs are kept in memory, where the service keeps them
+    # in the store's loop folder, beside the mark of the folder's writes.
+    (world.store / "loop").mkdir(mode=0o700)
+    world.owed, world.configs, world.rollout = owed, owed.configs, owed.rollout
 
 
 def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
@@ -494,7 +721,7 @@ def _to_undo(world: ServiceWorld) -> tuple[str, int] | None:
     # Once you have been shown a reply with an undo line, you want the run
     # it names undone, until an undo has ended.
     terminal = world.terminal
-    if not world.scenario.undoes or terminal is None or terminal.undo_ended:
+    if terminal is None or terminal.undo_ended:
         return None
     return undo_line(world)
 
@@ -505,23 +732,6 @@ def _taken(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     if row is not None:
         world.shown.append(row)
     _answer(world, body, message_id)
-
-
-def _shown(world: ServiceWorld, session_id: str, frame: Frame) -> None:
-    # The terminal shows only a message's text, so its row is found by that
-    # text in the session it came in, and kept as shown. No scenario has
-    # two rows of one kind and text in a session, which the assert says.
-    rows = [
-        row.out
-        for row in world.saved().outbox
-        if row.out.session_id == session_id
-        and (row.out.kind, row.out.text) == (frame.get("kind"), frame.get("text"))
-    ]
-    assert len(rows) == 1, f"{frame} is not one row of {session_id}'s outbox"
-    again = frame.get("maybe_duplicate") is True
-    shown = dataclasses.replace(rows[0], maybe_duplicate=again)
-    world.shown.append(shown)
-    world.shown_at_terminal.append(shown)
 
 
 def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
@@ -546,8 +756,7 @@ def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     }
     if scenario.answer in buttons:
         press = partial(world.api.press, buttons[scenario.answer], message_id, at)
-        changer = world.changer
-        if changer is None or changer.read_only:
+        if _nothing_owed(world):
             press()
         else:
             world.held_press = press
@@ -558,8 +767,16 @@ def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     world.api.message(approval_code(approval_id), at)
 
 
+def _nothing_owed(world: ServiceWorld) -> bool:
+    # Whether you have done in the app all you do before you answer: the
+    # mode tightened, and the chat named and moved.
+    changer, placer = world.changer, world.placer
+    return (changer is None or changer.read_only) and (placer is None or placer.done)
+
+
 def _pressed(world: ServiceWorld) -> None:
-    # You have tightened the mode: you now press the answer you held.
+    # You have done in the app what came first: you now press the answer
+    # you held.
     press, world.held_press = world.held_press, None
     if press is not None:
         press()
@@ -613,6 +830,8 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     clock.seconds = world.clock.seconds + (RESTART_S if world.processes else 0)
     world.clock = clock
     world.processes += 1
+    world.link, world.reads, world.racing = None, 0, False
+    world.resumed_before = world.resumer is not None and world.resumer.done
     loop = asyncio.new_event_loop()
     loop.set_default_executor(_ThreadsInPlace())
     hook = FaultHook(
@@ -625,7 +844,11 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     try:
         with _given_capabilities(world):
             ended = loop.run_until_complete(_process(world, clock, parts))
-        assert ended == 0, f"the service ended with exit code {ended}"
+        # A resume ends safe mode by ending the service, which launchd
+        # starts again.
+        ends = (0, EXIT_LEFT_SAFE_MODE) if world.resumer else (0,)
+        assert ended in ends, f"the service ended with exit code {ended}"
+        world.exits.append(ended)
         end_what_is_left(loop)
     except (RuntimeError, Killed):
         # A kill stops the loop before the service's task ends, or ends that
@@ -651,15 +874,10 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
     # builds no act that starts long work yet. So a scenario whose app
     # uses one has the service list it, and gives it a made-up act for
     # long work, for the length of the process.
-    added: tuple[str, ...] = ()
     acts = dict(service.ACTS)
     if world.asker is not None:
         acts[TRY] = made_up_try(lambda: world.clock)
-        added += ("checks",)
-    if world.changer is not None:
-        added += ("modes",)
-    if world.jobs_app is not None:
-        added += ("jobs", "job_edit")
+    added = _capabilities_used(world)
     if not added:
         yield
         return
@@ -669,6 +887,24 @@ def _given_capabilities(world: ServiceWorld) -> Generator[None]:
         patch.object(service, "listed_capabilities", lambda: (*listed(), *added)),
     ):
         yield
+
+
+def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
+    # The capabilities each scripted you in an app uses, beyond the chat's.
+    used: tuple[tuple[object, tuple[str, ...]], ...] = (
+        (world.asker, ("checks",)),
+        (world.changer, ("modes",)),
+        (world.promoter, ("improvement",)),
+        (world.putter, ("rules",)),
+        (world.placer, ("reply_place", "manage_sessions")),
+        (world.deleter, ("manage_sessions",)),
+        (world.resumer, ("safe_mode_messages",)),
+        (world.phone, ("phone",)),
+        (world.signer, ("signed_confirmation",)),
+        (world.rerunner, ("reruns",)),
+        (world.jobs_app, ("jobs", "job_edit")),
+    )
+    return tuple(name for you, names in used if you is not None for name in names)
 
 
 class _TimeMoves:
@@ -694,7 +930,29 @@ class _TimeMoves:
                 f" with no time passing, up to {call}"
             )
             self._hook.dead = True
+        await _race(self._world, when, call)
         await self._hook(number, when, call)
+
+
+async def _race(world: ServiceWorld, when: When, call: str) -> None:
+    # Your late take back, sent from inside a lane's read of the inbox, at
+    # the read the scenario names or the first after it the service is
+    # ready for, so it lands between the lane's reads and its writes. The
+    # take back's own reads do not count.
+    you, at = world.resumer, world.scenario.takes_back_at
+    if you is None or at is None or world.racing or you.raced:
+        return
+    if when != "after" or call != "inbox.pending" or not world.resumed_before:
+        return
+    world.reads += 1
+    link = world.link
+    if world.reads < at or link is None:
+        return
+    world.racing = True
+    try:
+        await take_back_late(link, you)
+    finally:
+        world.racing = False
 
 
 def frozen(loop: asyncio.AbstractEventLoop) -> Callable[[], Coroutine[Any, Any, None]]:
@@ -931,7 +1189,7 @@ def _parts(
         if isinstance(connection, Failure):
             return connection
         tracked.connections.append(connection)
-        stores = stores_on(connection, at, config, clock, NO_SECRETS)
+        stores = stores_on(connection, at, config, clock, world.redaction)
         counted = dataclasses.replace(
             stores,
             log=CountedLog(stores.log, counter),
@@ -948,18 +1206,22 @@ def _parts(
             clock,
         )
         jobs = CountedJobs(seen, counter)
-        acts = CountedActs(act_store_on(connection, config, clock, NO_SECRETS), counter)
+        acts = CountedActs(
+            act_store_on(connection, config, clock, world.redaction), counter
+        )
         flag = Wake()
         signals = SignalHub()
         told = dataclasses.replace(
             counted,
             log=NotifyingLog(counted.log, flag.wake),
-            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+            inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         operations = CountedOperations(
-            operation_store_on(connection, config, NO_SECRETS), counter
+            operation_store_on(connection, config, world.redaction), counter
         )
-        return ServiceStores(told, conversations, jobs, acts, operations, flag, signals)
+        return ServiceStores(
+            told, conversations, jobs, acts, operations, flag, signals, connection
+        )
 
     def telegram(
         secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
@@ -967,16 +1229,13 @@ def _parts(
         transport = world.api.transport(clock, alive)
         return CountedTelegram(secret, user_id, zone, clock, transport, counter)
 
-    def terminals(at: Path, owner_link: NewConnection) -> SocketTerminals:
+    def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
+        world.link = owner_link
         path = at / SOCKET_FILE
-        users = _users(world, path, clock, owner_link)
+        users = _users(world, clock, owner_link)
         if not users:
-            return SocketTerminals(
-                path, clock, world.ids, os.getuid(), owner_link=owner_link
-            )
-        return _YouAtTheSocket(
-            path, clock, world.ids, users, _failure_kept(world), owner_link
-        )
+            return OwnerSocketServer(path, clock, os.getuid(), owner_link)
+        return _YouAtTheSocket(path, clock, users, _failure_kept(world), owner_link)
 
     model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
     counted_model = CountedModel(_Asked(model, world), counter)
@@ -1008,10 +1267,9 @@ def _parts(
             close=folder.close,
         )
 
-    # The settings' config is the one in use, and no scenario stores
-    # another, so every run takes the same models and tools.
-    rollout = in_use(config)
-    configs = InMemoryConfigStore(refused_config)
+    play = world.scenario.in_share
+    rollout = CountedRollout(world.rollout, counter)
+    configs = CountedConfigs(world.configs, counter)
     return ServiceParts(
         models=lambda each: model_set(each, counted_model),
         tooling=lambda _, blobs: tooling(blobs),
@@ -1026,10 +1284,10 @@ def _parts(
         ids=world.ids,
         open_stores=open_stores,
         held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
-        secrets=FakeSecrets({}),
-        redaction=NO_SECRETS,
+        secrets=keychain_with_key() if world.phone else FakeSecrets({}),
+        redaction=world.redaction,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=None,
         phoenix=None,
         sink=lambda _: CountedSink(world.sink, counter),
@@ -1042,18 +1300,140 @@ def _parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
-        wiring=_jobs_wiring(world),
+        loop_waits=lambda: play is not None and play.waits,
+        wiring=_wiring(world, clock, counter),
+        signing=_signing(world, counter),
     )
 
 
-def _jobs_wiring(world: ServiceWorld) -> LinkWiring | None:
-    # The jobs' and the checks' parts, when you change your jobs in the app.
-    # Other scenarios keep the service with no wiring, as they use no part.
-    if world.jobs_app is None:
+def _signing(world: ServiceWorld, counter: Counter) -> KeySources | None:
+    # Your keys as the trial copy takes them: its anchor is a folder in the
+    # store. Only a scenario where you set up a key has them, so no other
+    # counts their reads.
+    if world.signer is None:
         return None
-    book = BenchBook(FileLedger(world.book))
-    settings = world.root / "settings.toml"
-    return LinkWiring(settings, (wire_jobs, wire_checks), built=OwnParts((book,)))
+    return KeySources(
+        CountedAnchor(StoreKeyFolder(world.store), counter),
+        CountedKeyFile(JsonKeyFile(world.store), counter),
+        CountedProofs(FakeProofs(KEY), counter),
+    )
+
+
+# The wires of the chats, their runs, their undo, coding and the jobs a
+# run again reads, which a client of any scenario may use. No settings
+# file is written for them, as with none on the Mac.
+_CHAT_WIRES = (
+    wire_sessions,
+    wire_session_shelf,
+    wire_folders,
+    wire_run_record,
+    wire_idle_folds,
+    wire_quiet_lanes,
+    wire_undo,
+    wire_coding,
+    wire_repos,
+    wire_jobs,
+)
+
+
+def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
+    # The chat's own wires, as `main` wires them, and the real wires of
+    # the capabilities an app of the scenario uses beyond those, on the
+    # process's own stores. Your draft and the version in use have parts
+    # of their own, which only a scenario that puts a rule wires, on its
+    # own settings file. The phone and the
+    # secrets are wired together, as changing the phone uses both. The
+    # improvement calls are given the parts `app/main.py` builds for them.
+    # Changing your jobs in the app wires the checks too, with the bench's
+    # book the checks read.
+    owed = world.owed
+    promoter = world.promoter
+    wires = (
+        *_CHAT_WIRES,
+        *(() if owed is None else (wire_version,)),
+        *(() if world.placer is None else (wire_reply_place,)),
+        *(() if world.deleter is None else (_meeting_delete(world),)),
+        *(() if world.resumer is None else (wire_safe_mode_messages,)),
+        *(() if promoter is None else (wire_improvement,)),
+        *(() if world.phone is None else (wire_phone, wire_secrets)),
+        *(() if world.signer is None else (wire_signed_confirmation,)),
+        *(() if world.rerunner is None else (wire_reruns,)),
+        *(() if world.jobs_app is None else (wire_checks,)),
+    )
+    settings = world.store / "made-up-settings.toml" if owed is None else owed.settings
+    built = OwnParts(
+        [
+            *(() if promoter is None else (_loop(world, clock, counter),)),
+            # The audit's book, which saving a job's draft reads checks from.
+            *(() if world.jobs_app is None else (BenchBook(FileLedger(world.book)),)),
+        ]
+    )
+    return LinkWiring(settings, wires, built)
+
+
+def _loop(world: ServiceWorld, clock: Clock, counter: Counter) -> LoopBuilt:
+    # The improvement calls on the store's own ledger and configs, as
+    # `app/main.py` builds them, counting each row a move appends.
+    def read() -> LoopRead:
+        return LoopRead(
+            rollout=CountedRollout(world.rollout, counter),
+            configs=CountedConfigs(world.configs, counter),
+            ledger=None,
+            rule_file=RULE_FILE,
+            settings_file=SETTINGS,
+            clock=clock,
+        )
+
+    store_dir = world.config.store.dir
+    own_dir = Path(world.config.context.own_dir)
+    folder = OwnFolder(own_dir, writes_done_file(store_dir))
+    return LoopBuilt(read, folder, world.ids, no_try)
+
+
+# How long, on the clock, a message from the phone sent in a delete's
+# moment may take to be saved before the world says it never was.
+_TAKEN_WITHIN_S = 60
+
+
+def _meeting_delete(
+    world: ServiceWorld,
+) -> Callable[[WireSources], ManageSessionsParts | None]:
+    # The real parts of the acts on whole sessions, but the first export
+    # that reaches its end waits there until a message you send from the
+    # phone is saved, so it lands between the export and the delete's save.
+    text = world.scenario.said_in_delete
+
+    def wire(sources: WireSources) -> ManageSessionsParts | None:
+        parts = wire_manage_sessions(sources)
+        if parts is None or text is None:
+            return parts
+        export, said = parts.export, text
+
+        async def meeting(
+            session_id: str, folder: Path
+        ) -> Exported | Refusal | Failure:
+            exported = await export(session_id, folder)
+            if not world.said_in_delete:
+                world.said_in_delete = True
+                world.api.message(said, world.now())
+                await _until_taken(world, said)
+            return exported
+
+        return dataclasses.replace(parts, export=meeting)
+
+    return wire
+
+
+async def _until_taken(world: ServiceWorld, text: str) -> None:
+    # Waits on the clock until the store holds your message, so the service
+    # does the work of other tasks meanwhile, as a real phone's message
+    # would arrive while the delete still had its save to come.
+    for _ in range(_TAKEN_WITHIN_S):
+        if any(row.inbound.text == text for row in world.saved().inbox):
+            return
+        await world.clock.sleep(1)
+    assert world.deleter is not None
+    world.deleter.wrong.append(f"{text!r} was not saved while the delete waited")
 
 
 # What every tests run in a copy gives.
@@ -1092,6 +1472,7 @@ def _coding(
         review=ReviewStartParts(InMemoryRepoRemote(REPOS, {}), runner, {}),
         default_branches={"shop": "main"},
         tests=runner,
+        code=Held(code),
     )
 
 
@@ -1111,13 +1492,13 @@ type _Use = Callable[[], Coroutine[Any, Any, None]]
 
 
 def _users(
-    world: ServiceWorld, path: Path, clock: Clock, owner_link: NewConnection
+    world: ServiceWorld, clock: Clock, owner_link: NewConnection
 ) -> tuple[_Use, ...]:
-    # You at the terminal, when the scenario has you there, then you in
-    # each app at the owner link.
+    # You at the terminal, when the scenario has you undo a run, then you
+    # in each app at the owner link.
     you = world.terminal
     at_terminal: tuple[_Use, ...] = (
-        () if you is None else (lambda: use_terminal(at_socket(path), clock, you),)
+        () if you is None else (partial(undo_at_terminal, owner_link, clock, you),)
     )
     apps = tuple(partial(use_link, owner_link, app) for app in world.apps)
     asker = world.asker
@@ -1130,14 +1511,88 @@ def _users(
         if changer is None
         else (partial(change_modes, owner_link, changer, lambda: _pressed(world)),)
     )
+    promoter = world.promoter
+    promoting: tuple[_Use, ...] = (
+        () if promoter is None else (partial(promote_in_the_app, owner_link, promoter),)
+    )
+    placer = world.placer
+    placing: tuple[_Use, ...] = (
+        ()
+        if placer is None
+        else (partial(change_place, owner_link, placer, lambda: _pressed(world)),)
+    )
+    deleter = world.deleter
+    deleting: tuple[_Use, ...] = (
+        () if deleter is None else (partial(delete_chat, owner_link, clock, deleter),)
+    )
+    resumer = world.resumer
+    resuming: tuple[_Use, ...] = (
+        () if resumer is None else (partial(resume, owner_link, clock, resumer),)
+    )
+    phone = world.phone
+    phoning: tuple[_Use, ...] = (
+        ()
+        if phone is None
+        else (
+            partial(
+                change_phone,
+                owner_link,
+                clock,
+                phone,
+                lambda: bool(world.shown),
+                lambda code: _code_sent(world, code),
+            ),
+        )
+    )
+    putter = world.putter
+    putting: tuple[_Use, ...] = (
+        () if putter is None else (partial(put_rule, owner_link, putter),)
+    )
+    signer = world.signer
+    signing: tuple[_Use, ...] = (
+        () if signer is None else (partial(sign_in_the_app, owner_link, signer),)
+    )
+    rerunner = world.rerunner
+    rerunning: tuple[_Use, ...] = (
+        ()
+        if rerunner is None
+        else (
+            partial(ask_again, owner_link, clock, rerunner, lambda: _ended_run(world)),
+        )
+    )
     jobs_app = world.jobs_app
     jobs: tuple[_Use, ...] = (
         () if jobs_app is None else (partial(change_jobs, owner_link, jobs_app),)
     )
-    return (*at_terminal, *apps, *asking, *changing, *jobs)
+    return (
+        *at_terminal,
+        *apps,
+        *asking,
+        *changing,
+        *placing,
+        *deleting,
+        *resuming,
+        *putting,
+        *promoting,
+        *phoning,
+        *signing,
+        *rerunning,
+        *jobs,
+    )
 
 
-class _YouAtTheSocket(SocketTerminals):
+def _ended_run(world: ServiceWorld) -> str | None:
+    # Your chat's run, once it has ended, as the app sees it in the chat.
+    ended = (e for e in world.saved().every_event() if e.type == "run_end")
+    return next((e.run_id for e in ended if e.run_id is not None), None)
+
+
+def _code_sent(world: ServiceWorld, code: str) -> None:
+    # The new phone sends the code to the bot from its own private chat.
+    world.api.message(code, world.now(), sender=NEW_PHONE_ID)
+
+
+class _YouAtTheSocket(OwnerSocketServer):
     # The service's socket, where you start to use the terminal and the
     # apps once it takes connections, so you never reach a socket a killed
     # process left.
@@ -1146,20 +1601,17 @@ class _YouAtTheSocket(SocketTerminals):
         self,
         path: Path,
         clock: Clock,
-        ids: HexIds,
         users: tuple[_Use, ...],
         ended: Callable[[asyncio.Task[None]], None],
         owner_link: NewConnection,
     ) -> None:
-        super().__init__(path, clock, ids, os.getuid(), owner_link=owner_link)
+        super().__init__(path, clock, os.getuid(), owner_link)
         self._users, self._ended = users, ended
         # Kept, since the loop holds only a weak reference to a task.
         self._using: list[asyncio.Task[None]] = []
 
-    async def open(
-        self, handle: Callable[[TerminalConnection], Awaitable[None]]
-    ) -> Failure | None:
-        opened = await super().open(handle)
+    async def open(self) -> Failure | None:
+        opened = await super().open()
         if opened is None:
             for use in self._users:
                 task = asyncio.ensure_future(use())

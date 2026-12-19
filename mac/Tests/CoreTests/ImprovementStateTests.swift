@@ -15,7 +15,7 @@ private let limits = LoopLimits(
 private let promotedAt = skillsAt("2026-11-23T09:00:00Z")
 
 private func loop(
-    moves: [Move] = [],
+    moves: [Move] = [], limits: LoopLimits = limits,
     wait: WaitRule = WaitRule(on: false, afterPromotions: 10, hours: 48, streak: 3)
 )
     -> ImprovementGetReturns
@@ -84,6 +84,30 @@ private func page(
     #expect(shown.limits[0].control == .changeInSettings)
     #expect(shown.limits[1].control == .said("1 of 4"))
     #expect(shown.limitsNote == nil)
+}
+
+@Test func heldBackTasksUsedUpSayNoTrialStartsAndNeverOneCountPastTheOther() throws {
+    func heldBack(used: Int) throws -> ImprovementLimit {
+        let limits = LoopLimits(
+            monthCost: 20_000_000, monthSpent: 0, heldOutUses: 4, heldOutUsed: used,
+            machineHours: nil, machineHoursUsed: nil, onlyIdleOnPower: false)
+        return try page([], loop: loop(limits: limits)).limits[1]
+    }
+    let three = try heldBack(used: 3)
+    #expect(three.control == .said("3 of 4"))
+    let four = try heldBack(used: 4)
+    #expect(four.control == .said("Used up"))
+    #expect(
+        four.detail
+            == "Used 4 times this month, and 4 are allowed, so no trial starts until next month. Kept few, so they stay a fair test."
+    )
+    let six = try heldBack(used: 6)
+    #expect(six.control == .said("Used up"))
+    #expect(
+        six.detail
+            == "Used 6 times this month, and 4 are allowed, so no trial starts until next month. Bench runs started outside the loop count too, so this month's count is past the limit. Kept few, so they stay a fair test."
+    )
+    #expect(!six.detail.text.contains("6 of 4"))
 }
 
 @Test func withOnlyTheModelOnThisMacTimeTakesTheirPlaceOfMoney() throws {

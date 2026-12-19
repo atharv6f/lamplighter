@@ -22,7 +22,6 @@ from lamplighter.app.link import (
     ATTENTION,
     MARKS,
     MOVED_BY_EVENTS,
-    PROOFS,
     Feed,
     FeedParts,
     HelloFacts,
@@ -33,7 +32,7 @@ from lamplighter.app.link import (
     SignalHub,
 )
 from lamplighter.app.link import stream as stream_module
-from lamplighter.core import NO_JOBS, Wake
+from lamplighter.core import NO_JOBS, PROOFS_WITHOUT_A_KEY, Wake
 from lamplighter.core.link import Outside, ServiceNow, status_record
 from lamplighter.core.occurrence_facts import facts_of
 from lamplighter.ports import (
@@ -172,7 +171,7 @@ async def _service_now() -> ServiceNow:
         safe=False,
         waiting=frozenset({SESSION}),
         carried=frozenset(),
-        proofs=PROOFS,
+        proofs=PROOFS_WITHOUT_A_KEY,
     )
 
 
@@ -255,11 +254,22 @@ async def test_the_snapshot_holds_what_is_true_now(bench: Bench) -> None:
     # Only the collections whose capability is built have a mark.
     assert set(snapshot.revs) == {
         "attention",
+        "connectors",
+        "copies",
+        "experiments",
+        "folders",
+        "improvement",
         "job_runs",
         "jobs",
+        "memory",
+        "models",
         "operations",
+        "phone",
         "repos",
+        "secrets",
         "settings",
+        "sites",
+        "skills",
     }
     # A typed answer is not a waiting message.
     [waiting] = snapshot.waiting
@@ -324,7 +334,7 @@ async def test_an_open_question_is_in_the_snapshot_with_the_proofs_it_takes(
     watch = opened(await (await bench.connected()).watch(None))
     [question] = watch.snapshot.questions
     assert (question.level, question.ending) == ("strong", None)
-    assert question.accepts == PROOFS
+    assert question.accepts == PROOFS_WITHOUT_A_KEY
 
 
 @benched

@@ -1,9 +1,15 @@
 """The jobs' parts: on the service's jobs in force, or in the reader, on the file."""
 
+import sqlite3
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryRolloutLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryJobLedger,
+    InMemoryRolloutLedger,
+)
+from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, JobTicker
 from lamplighter.app.link import JobsParts, LinkStores, OwnParts
 from lamplighter.app.link.own_parts import WireSources, wired
@@ -12,7 +18,6 @@ from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.service import RunningService
 from lamplighter.core import JobsReading
 from lamplighter.ports import (
-    ConfigStore,
     EventLog,
     Inbox,
     OperationStore,
@@ -37,6 +42,7 @@ def sources_on(
         outbox=cast(Outbox, None),
         jobs=jobs,
         operations=cast(OperationStore, None),
+        connection=cast(sqlite3.Connection, None),
     )
     return WireSources(
         config=service_config(folder),
@@ -45,7 +51,7 @@ def sources_on(
         clock=FakeClock(),
         code_revision="made-up",
         stores=stores,
-        configs=cast(ConfigStore, None),
+        configs=InMemoryConfigStore(refused_config),
         rollout=ROLLOUT,
         service=service,
         built=OwnParts(),
@@ -53,12 +59,15 @@ def sources_on(
 
 
 def reader_parts(folder: Path) -> JobsParts:
-    return wired(WIRES, sources_on(folder, InMemoryJobLedger(), None)).get(JobsParts)
+    return wire_jobs(sources_on(folder, InMemoryJobLedger(), None))
 
 
 def test_the_reader_s_jobs_are_wired_on_the_run_ledger(tmp_path: Path) -> None:
+    # The jobs' wire is one `main` runs, and the only one these stores
+    # stand for: the others' stores are not opened here.
+    assert wire_jobs in WIRES
     jobs = InMemoryJobLedger()
-    found = wired(WIRES, sources_on(tmp_path, jobs, None)).get(JobsParts)
+    found = wired((wire_jobs,), sources_on(tmp_path, jobs, None)).get(JobsParts)
     assert found.ledger is jobs
     assert found.folder == tmp_path
     assert found.rollout is ROLLOUT

@@ -25,10 +25,6 @@ class OtherFileInSimulation(Exception):
     """A part of the simulated service asked the loop to watch a real file."""
 
 
-class ThreadInSimulation(Exception):
-    """A part of the simulated service tried to start a thread."""
-
-
 class ProcessInSimulation(Exception):
     """A part of the simulated service tried to start a child process."""
 
@@ -158,12 +154,24 @@ class VirtualLoop(asyncio.SelectorEventLoop):
 
     def run_in_executor(
         self, executor: object, func: Callable[..., object], *args: object
-    ) -> NoReturn:
-        """Refuse, because a thread's work takes real time the loop cannot see.
+    ) -> "asyncio.Future[object]":
+        """Run a thread's work in place, at once, as the service table does.
 
-        `asyncio.to_thread` comes here too, so it is refused the same way.
+        `asyncio.to_thread` comes here too. A real thread would end at a
+        moment the loop cannot fix, so the tasks that run meanwhile would
+        take their turns in another order on each run. Run in place, no time
+        passes while the work runs, as on a Mac, where the service's thread
+        work, such as reading the settings file, takes too little time for
+        any limit to pass.
         """
-        self._jumping.refuse(ThreadInSimulation(f"a thread was asked to run {func!r}"))
+        done: asyncio.Future[object] = self.create_future()
+        try:
+            done.set_result(func(*args))
+        except Exception as error:
+            # The work's own error, which the awaiting task meets, as it
+            # would from a thread.
+            done.set_exception(error)
+        return done
 
     async def subprocess_exec(self, *args: object, **kwargs: object) -> NoReturn:
         """Refuse before the process starts. `create_subprocess_exec` comes here."""

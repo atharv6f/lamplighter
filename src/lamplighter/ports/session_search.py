@@ -1,0 +1,67 @@
+"""The port that finds words in the saved sessions: their names and their messages."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from lamplighter.ports.failure import Failure
+
+# Who wrote a text a search found: you, a text from outside you passed on,
+# the model's reply, or a line of the harness's own.
+type FoundSource = Literal["you", "outside", "model", "harness"]
+
+
+@dataclass(frozen=True, slots=True)
+class FoundName:
+    """A session whose name holds every word, and when that name was given."""
+
+    session_id: str
+    name: str
+    at: str
+    private: bool
+
+
+@dataclass(frozen=True, slots=True)
+class FoundText:
+    """A message or a reply that holds every word.
+
+    `event_id` is the id of the event that saved it, which is its item's id.
+    """
+
+    session_id: str
+    event_id: str
+    at: str
+    text: str
+    source: FoundSource
+    private: bool
+
+
+class SessionSearch(Protocol):
+    """Finds words in what the sessions saved. It saves nothing.
+
+    Callers can rely on this:
+    - `words` are already folded to one case, as `str.casefold` folds them,
+      and none is empty. A text holds a word when its folded form holds it,
+      so a word matches whatever its case, in any script.
+    - A hit holds every word. Each list is newest first, by its place in
+      the log, and holds at most `limit` hits.
+    - `names` reads each session's name now: the newest `session_named` in
+      its side log that names it. A name taken away is no name.
+    - `texts` reads your messages and the replies, as their events saved
+      them.
+    - A session is private when any of its runs was private.
+    - A deleted session's rows are gone, so it is never found.
+    - An expected failure is returned, never raised.
+    """
+
+    async def names(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundName, ...] | Failure:
+        """Give the sessions whose name holds every word, newest name first."""
+        ...
+
+    async def texts(
+        self, words: Sequence[str], limit: int
+    ) -> tuple[FoundText, ...] | Failure:
+        """Give the messages and replies that hold every word, newest first."""
+        ...

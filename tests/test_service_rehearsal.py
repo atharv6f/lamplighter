@@ -12,6 +12,7 @@ from lamplighter.ports import (
     Failure,
     MoveRow,
     ShadowMove,
+    service_session_id,
     shadow_session_id,
 )
 from tests.rollout_kit import candidate, gate_passed
@@ -60,7 +61,15 @@ def test_a_job_is_rehearsed_on_the_candidate_and_only_the_real_run_is_sent(
     assert not isinstance(rows, Failure), rows
     moves = [row.body for row in rows if isinstance(row, MoveRow)]
     assert isinstance(moves[-1], ShadowMove)
-    assert sent_starting(made.api, shadow_notice(variant)) == [shadow_notice(variant)]
+    # It needs nothing of you, so it is saved for the Mac and not pushed
+    # to the phone.
+    notices = [
+        event.payload["text"]
+        for event in session_events(made.folder, service_session_id())
+        if event.type == "notice_saved"
+    ]
+    assert notices == [shadow_notice(variant)]
+    assert sent_starting(made.api, shadow_notice(variant)) == []
     (row,) = ledger_rows(made.folder)
     real = session_events(made.folder, row.session_id or "")
     rehearsal = session_events(made.folder, shadow_session_id(variant, row.key))

@@ -8,6 +8,7 @@ import pytest
 from lamplighter.app.loop_settings import (
     LoopSettings,
     read_loop_settings,
+    wait_is_on,
     with_loop_settings,
 )
 from lamplighter.ports import Failure
@@ -37,17 +38,15 @@ def test_a_table_with_only_the_limits_has_the_rest_off(tmp_path: Path) -> None:
         held_out_uses_per_month=4,
         machine_hours=None,
         wait=False,
-        only_idle_on_power=False,
     )
 
 
 def test_each_new_key_is_read(tmp_path: Path) -> None:
     text = TEXT.replace(
         "held_out_uses_per_month = 4\n",
-        "held_out_uses_per_month = 4\nmachine_hours = 12\nwait = true\n"
-        "only_idle_on_power = true\n",
+        "held_out_uses_per_month = 4\nmachine_hours = 12\nwait = true\n",
     )
-    assert read(tmp_path, text) == LoopSettings(40, 4, 12, True, True)
+    assert read(tmp_path, text) == LoopSettings(40, 4, 12, True)
 
 
 @pytest.mark.parametrize(
@@ -73,7 +72,7 @@ def test_a_needed_limit_left_out_is_said(tmp_path: Path) -> None:
 
 
 def test_a_change_sets_only_the_loop_table(tmp_path: Path) -> None:
-    changed = with_loop_settings(TEXT, LoopSettings(30, 4, 10, True, False))
+    changed = with_loop_settings(TEXT, LoopSettings(30, 4, 10, True))
     assert isinstance(changed, str)
     assert changed.startswith(TEXT[: TEXT.index("month_dollars")])
     assert changed.endswith('[code]\ngit = "/usr/bin/git"\n')
@@ -83,13 +82,13 @@ def test_a_change_sets_only_the_loop_table(tmp_path: Path) -> None:
         "machine_hours": 10,
         "wait": True,
     }
-    assert read(tmp_path, changed) == LoopSettings(30, 4, 10, True, False)
+    assert read(tmp_path, changed) == LoopSettings(30, 4, 10, True)
 
 
 def test_a_switch_turned_off_keeps_its_line_and_no_limit_takes_the_key_out() -> None:
-    on = with_loop_settings(TEXT, LoopSettings(40, 4, 10, True, False))
+    on = with_loop_settings(TEXT, LoopSettings(40, 4, 10, True))
     assert isinstance(on, str)
-    off = with_loop_settings(on, LoopSettings(40, 4, None, False, False))
+    off = with_loop_settings(on, LoopSettings(40, 4, None, False))
     assert isinstance(off, str)
     assert tomllib.loads(off)["loop"] == {
         "month_dollars": 40,
@@ -105,3 +104,16 @@ def test_settings_that_change_nothing_write_the_same_text() -> None:
 def test_a_file_that_does_not_read_is_refused() -> None:
     refused = with_loop_settings("[loop\n", LoopSettings(40, 4))
     assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+
+
+def test_the_wait_is_on_only_when_the_table_reads_and_says_so(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    table = "[loop]\nmonth_dollars = 40\nheld_out_uses_per_month = 4\n"
+    path.write_text(table + "wait = true\n")
+    assert wait_is_on(path)
+    path.write_text(table)
+    assert not wait_is_on(path)
+    path.write_text(table + "wait = true\nmade_up = 1\n")
+    assert not wait_is_on(path)
+    assert not wait_is_on(tmp_path / "gone.toml")
+    assert not wait_is_on(None)

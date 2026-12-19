@@ -5,6 +5,7 @@ from typing import Literal
 
 import pytest
 
+from lamplighter.adapters import FakeProofs
 from lamplighter.core.button_answers import (
     NOT_OPEN_NOTICE,
     TYPED_NOTICE,
@@ -13,6 +14,7 @@ from lamplighter.core.button_answers import (
     not_taken_text,
     pressed_text,
 )
+from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.next_move import (
     DropPress,
     SaveAnswer,
@@ -20,10 +22,12 @@ from lamplighter.core.next_move import (
     StartRun,
     TakeMessages,
     UseUp,
+    next_move,
 )
+from lamplighter.core.proofs_taken import ProofsNow
 from lamplighter.core.upcasters import UPCASTERS
-from lamplighter.ports import InboxEntry, Sender, approval_code
-from tests.run_history import AT, History, call, inbound, row
+from lamplighter.ports import InboxEntry, SavedProof, Sender, approval_code
+from tests.run_history import AT, SPEC, TOOLS, History, call, inbound, row
 from tests.test_request_moves import (
     JUST_AFTER,
     asked,
@@ -34,6 +38,9 @@ from tests.test_request_moves import (
 )
 
 CODE = approval_code("ap-1")
+# A made-up key, anchored and enrolled.
+KEY_ID = "1" * 64
+PUBLIC_KEY = "made-up-public-key"
 
 
 def on_phone(native_id: str, text: str, at: str = JUST_AFTER) -> InboxEntry:
@@ -69,9 +76,14 @@ def needing_code() -> History:
     return history
 
 
-def save(history: History, found: InboxEntry, answer: str) -> SaveAnswer:
+def save(
+    history: History,
+    found: InboxEntry,
+    answer: str,
+    proof: SavedProof | None = None,
+) -> SaveAnswer:
     open_call = view(history).open_calls[0]
-    return SaveAnswer(found, open_call, "yes" if answer == "yes" else "no")
+    return SaveAnswer(found, open_call, "yes" if answer == "yes" else "no", proof)
 
 
 def set_aside(history: History) -> SetAside:
@@ -121,7 +133,8 @@ def test_a_press_of_yes_where_the_code_is_needed_is_used_up() -> None:
 def test_the_code_typed_says_yes_and_no_other_digits_do() -> None:
     history = needing_code()
     code = on_phone("m2", f" {CODE}\t")
-    assert move(history, code) == save(history, code, "yes")
+    # The yes is saved with its proof: the code.
+    assert move(history, code) == save(history, code, "yes", SavedProof(kind="code"))
     # Full-width digits read as the same number to int(), and are not it.
     wide = on_phone("m3", "".join(chr(ord(d) + 0xFEE0) for d in CODE))
     assert move(history, wide) == set_aside(history)
@@ -133,6 +146,28 @@ def test_the_code_typed_says_yes_and_no_other_digits_do() -> None:
     # Where no code is needed, the digits are any other message.
     plain = waiting()
     assert move(plain, code) == set_aside(plain)
+
+
+def test_with_a_key_enrolled_the_code_typed_on_the_phone_still_says_yes() -> None:
+    # A key takes the place of presence and the code over the link only:
+    # the phone has no key, so its own typed code is still its yes.
+    history = needing_code()
+    code = on_phone("m2", CODE)
+    enrolled = ProofsNow(
+        anchored=True, keys={KEY_ID: PUBLIC_KEY}, check=FakeProofs(PUBLIC_KEY)
+    )
+    moved = next_move(
+        view(history),
+        (code,),
+        SPEC,
+        TOOLS,
+        JUST_AFTER,
+        NONE_REACHED,
+        frozenset(),
+        proofs=enrolled,
+    )
+    assert enrolled.for_questions == ("signature",)
+    assert moved == save(history, code, "yes", SavedProof(kind="code"))
 
 
 def test_a_typed_yes_or_no_on_a_buttons_channel_is_used_up() -> None:

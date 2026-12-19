@@ -1,14 +1,14 @@
 """The checker's rules a run on the Mac is held to: the store, and what the script saw.
 
-On the Mac the script sees only its own chat lines and the frames the
-socket shows it. It never sees the model's requests, the tools' world, the
-scheduler's ticks or Telegram, so the rules that read those are left out,
-or run in their part that reads only the store: a call answered once, and
-each change's ledger row against the log. Every rule that reads only the
-store runs as in the simulation. The messages rule runs on the lines the
-socket took. A frame holds no outbox row's id, so frames are matched to
-rows by their session, kind and text, with a child's rows in its root's
-chat, as the sender shows them.
+On the Mac the script sees only its own chat lines and the replies and
+notices the owner link brought it. It never sees the model's requests,
+the tools' world, the scheduler's ticks or Telegram, so the rules that
+read those are left out, or run in their part that reads only the store:
+a call answered once, and each change's ledger row against the log.
+Every rule that reads only the store runs as in the simulation. The
+messages rule runs on the lines the link took. Each reply the link brings
+names its outbox row, so what the script noted is matched to rows by
+their ids, with a child's rows in its root's chat.
 """
 
 from collections import Counter
@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 
 from lamplighter.core.session_roots import parent_of
 from lamplighter.ports import Outbound, out_id_for
-from scripts.trial.socket_client import Talk
+from scripts.trial.link_client import CHANNEL, Talk
 from tests.invariants import (
     Saved,
     Seen,
@@ -35,20 +35,21 @@ from tests.invariants import (
 )
 from tests.kill_kit import UNDO_TOOL, calls_wrong, ledger_wrong
 
-# A message as a chat shows it: the chat's session, its kind and its text.
-type _Shown = tuple[str, str, str]
+# The rows a client on the Mac draws and marks: a question is shown by the
+# watch's open questions instead, and its row is marked sent at once.
+_DRAWN = ("reply", "notice")
 
 
 def mac_problems(saved: Saved, talks: Sequence[Talk]) -> list[str]:
     """Give every rule the run broke, one line each, led by the rule's name.
 
     `talks` is what the script saw in each of its sessions: the lines the
-    socket took and the messages its frames showed.
+    link took and the replies and notices it brought.
     """
     given = [native_id for talk in talks for native_id in talk.taken]
-    frames = [out for talk in talks for out in talk.shown]
+    noted = [out for talk in talks for out in talk.shown]
     sessions = sorted({talk.session_id for talk in talks if talk.session_id})
-    seen = Seen(given=tuple(("terminal", native_id) for native_id in given))
+    seen = Seen(given=tuple((CHANNEL, native_id) for native_id in given))
     rows = {row.effect_id: row for row in saved.effects if row.action.tool != UNDO_TOOL}
     rules: list[tuple[str, Callable[[], list[str]]]] = [
         ("actions_logged", lambda: ledger_wrong(saved.every_event(), rows)),
@@ -61,9 +62,9 @@ def mac_problems(saved: Saved, talks: Sequence[Talk]) -> list[str]:
         ("saves_once", lambda: saves_once(saved)),
         ("outward_asked", lambda: outward_asked(saved)),
         ("config_named", lambda: config_named(saved)),
-        ("shown", lambda: frames_shown(saved, sessions, frames)),
+        ("shown", lambda: noted_shown(saved, sessions, noted)),
         ("questions_close", lambda: questions_close(saved)),
-        ("held", lambda: held(saved, Seen(shown=tuple(frames)))),
+        ("held", lambda: held(saved, Seen(shown=tuple(noted)))),
         ("chains_whole", lambda: chains_whole(saved)),
         ("undos_end", lambda: undos_end(saved)),
         ("wakes_once", lambda: wakes_once(saved)),
@@ -71,39 +72,40 @@ def mac_problems(saved: Saved, talks: Sequence[Talk]) -> list[str]:
     return [f"{name}: {line}" for name, rule in rules for line in rule()]
 
 
-def frames_shown(
-    saved: Saved, sessions: Sequence[str], frames: Sequence[Outbound]
+def noted_shown(
+    saved: Saved, sessions: Sequence[str], noted: Sequence[Outbound]
 ) -> list[str]:
-    """The frames match the outbox, and each reply in the script's sessions was shown.
+    """What the script noted matches the outbox, and each reply in its sessions was.
 
-    Each frame is of a row shown in its chat, and frames not marked as a
-    second showing come at most once for each such row. Each reply not
-    held, in a session whose root is one of `sessions`, has a row that was
-    sent, and frames showed each text in each of those chats at least as
-    often as rows of that text were sent there.
+    Each noted reply or notice is an outbox row, and one not marked as a
+    second showing is noted at most once. Each reply not held, in a session
+    whose root is one of `sessions`, has a row that was sent, and each
+    reply or notice row of those chats that was sent was noted.
     """
     roots = _roots(saved)
-    every = Counter(_key(roots, row.out) for row in saved.outbox)
-    sent = Counter(_key(roots, row.out) for row in saved.outbox if row.state == "sent")
-    times = Counter(_key(roots, out) for out in frames)
-    firsts = Counter(_key(roots, out) for out in frames if not out.maybe_duplicate)
+    rows = {row.out.out_id: row for row in saved.outbox}
+    firsts = Counter(out.out_id for out in noted if not out.maybe_duplicate)
     wrong = [
-        f"{key[0]}: a {key[1]} was shown that is in no outbox row"
-        for key in sorted(times)
-        if key not in every
+        f"{out.session_id}: a {out.kind} was noted that is in no outbox row"
+        for out in noted
+        if out.out_id not in rows
     ]
     wrong += [
-        f"{key[0]}: a {key[1]} was shown {count} times unmarked, for {every[key]} rows"
-        for key, count in sorted(firsts.items())
-        if key in every and count > every[key]
+        f"{rows[out_id].out.session_id}: {out_id} was noted {count} times unmarked"
+        for out_id, count in sorted(firsts.items())
+        if out_id in rows and count > 1
     ]
     for session_id in sorted(s for s in saved.events if roots[s] in sessions):
         wrong += _replies_wrong(saved, session_id)
+    seen = {out.out_id for out in noted}
     wrong += [
-        f"{key[0]}: {count - times[key]} of {count} sent rows of a {key[1]}"
-        " were never shown"
-        for key, count in sorted(sent.items())
-        if key[0] in sessions and times[key] < count
+        f"{row.out.session_id}: the sent {row.out.kind} {row.out.out_id}"
+        " was never noted"
+        for row in saved.outbox
+        if row.out.kind in _DRAWN
+        and row.state == "sent"
+        and roots.get(row.out.session_id, row.out.session_id) in sessions
+        and row.out.out_id not in seen
     ]
     return wrong
 
@@ -121,11 +123,6 @@ def _replies_wrong(saved: Saved, session_id: str) -> list[str]:
         elif row.state != "sent":
             wrong.append(f"{session_id}: the reply at {ready.seq} is {row.state}")
     return wrong
-
-
-def _key(roots: dict[str, str], out: Outbound) -> _Shown:
-    # A session the log does not hold yet is its own root.
-    return (roots.get(out.session_id, out.session_id), out.kind, out.text)
 
 
 def _roots(saved: Saved) -> dict[str, str]:

@@ -56,6 +56,7 @@ def test_a_job_s_session_with_no_events_sends_where_its_job_says() -> None:
     row = dataclasses.replace(job_row(), deliver_to="terminal")
     assert run(ledger.record_tick((row,), {}, ())) is None
     channels = ReplyPlaces(InMemoryEventLog(UPCASTERS, 4_194_304), JobSessions(ledger))
-    assert run(channels.channel_of(SESSION)) == "terminal"
+    # A private job's results stay on the Mac, which shows a terminal's chats.
+    assert run(channels.channel_of(SESSION)) == "mac"
     # Any other session with no events has no channel yet.
     assert run(channels.channel_of("sess-plain")) is None

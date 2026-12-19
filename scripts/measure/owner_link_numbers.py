@@ -37,7 +37,7 @@ from pathlib import Path
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.owner_socket_client import OwnerSocketClient
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
@@ -274,6 +274,7 @@ async def mark_times(settings: Path, store: Path) -> list[float]:
         outbox=SqliteOutbox(connection, clock, limit),
         jobs=SqliteJobLedger(connection),
         operations=SqliteOperationStore(connection, limit),
+        connection=connection,
     )
     owner = read_owner(store)
     # The settings' mark reads the ledger, as the reader's does.

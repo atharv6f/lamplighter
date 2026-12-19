@@ -20,6 +20,11 @@ import SwiftUI
         super.init()
     }
 
+    /// Before the window first opens, the app takes the light appearance.
+    public func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.takeTheLightAppearance()
+    }
+
     /// Never: the app stays in the menu bar, or in the Dock, with its window
     /// closed.
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -31,6 +31,7 @@ FIXED_PROGRAMS = {
     "app/screen_env.py": {"uv"},
     "app/screen_python.py": {"/usr/bin/env"},
     "app/screen_server.py": {"/bin/sh"},
+    "app/tried_server.py": {"/bin/sh"},
     "app/trace_viewer.py": {"/bin/sh"},
 }
 # Files that start only the program a setting names, such as `[browser]
@@ -41,6 +42,9 @@ SET_PROGRAMS = {
     "app/sign_in_window.py": "window.node",
     # The `[code] git`, to look at a folder you may add as a repository.
     "app/repo_look.py": "git",
+    # Not a setting: the Python the service itself runs under, which runs
+    # this clone's own tests.
+    "app/self_test_runs.py": "line.python",
 }
 
 # Files that start a connector server's own command, which your mapping

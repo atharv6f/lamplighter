@@ -6,7 +6,6 @@ import logging
 from collections.abc import Coroutine
 from datetime import UTC, datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -17,6 +16,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryRolloutLedger,
 )
 from lamplighter.app.config import Instance
+from lamplighter.app.link import Told
 from lamplighter.app.rollout_notices import (
     code_changed_notice,
     shadow_notice,
@@ -49,6 +49,7 @@ from lamplighter.ports import (
     shadow_session_id,
 )
 from tests.fake_clock import FakeClock
+from tests.fake_telling import FakeTelling
 from tests.rollout_kit import (
     FIRST,
     OTHER_REVISION,
@@ -68,8 +69,6 @@ from tests.test_rehearsals import ended
 from tests.test_rollout_rule import plain
 
 MOST = 4_194_304
-# Yours, for the times a notice names: an hour ahead of UTC in winter.
-ZONE = ZoneInfo("Europe/Paris")
 GONE = Failure(kind="unavailable", effect="none", message="Gone.", source="test")
 
 
@@ -146,7 +145,11 @@ class Rollout:
         self.jobs = InMemoryJobLedger()
         self.inbox = InMemoryInbox(MOST)
         self.logs = Logs()
-        self.told: list[str] = []
+        self.telling = FakeTelling()
+        # When you were first shown each episode's notice, once you were.
+        self.shown: dict[str, str] = {}
+        # Whether the settings switch the wait on: on, unless a test says.
+        self.wait_on = True
         clock = FakeClock()
         # The evening after the kit's shadow move, when its rows are due.
         clock.wall = datetime(2026, 11, 29, 20, 0, tzinfo=UTC)
@@ -161,20 +164,25 @@ class Rollout:
                 ids=_Ids(),
                 code_revision=revision,
                 rule=the_rule() if rule is None else rule,
-                tell=self.tell,
-                zone=lambda: ZONE,
+                tell=self.telling,
+                first_shown=self.first_shown,
                 instance=instance,
+                waits=lambda: self.wait_on,
             )
         )
-        # The failure of the next sends to Telegram, one each, which are
-        # then not told.
-        self.tell_failures: list[Failure] = []
+        # The failure of the next look for when a notice was shown.
+        self.shown_failure: Failure | None = None
 
-    async def tell(self, text: str) -> Failure | None:
-        if self.tell_failures:
-            return self.tell_failures.pop(0)
-        self.told.append(text)
-        return None
+    @property
+    def told(self) -> list[str]:
+        """Give the text of each notice the rollout asked to tell, in order."""
+        return [told.text for _, told in self.telling.asked]
+
+    async def first_shown(self, told: Told) -> str | None | Failure:
+        if self.shown_failure is not None:
+            return self.shown_failure
+        assert told.episode is not None
+        return self.shown.get(told.episode)
 
     def rows(self) -> list[RolloutRow]:
         found = run(self.ledger.rows())
@@ -223,6 +231,31 @@ def test_a_candidate_past_the_gate_moves_into_shadow_and_you_are_told() -> None:
     assert run(rollout.ticker.tick()) is None
     assert len(rollout.rows()) == 4
     assert len(rollout.told) == 1
+
+
+def test_a_move_s_notice_is_told_once_for_its_stage_and_needs_nothing_of_you() -> None:
+    rollout = Rollout(*past_the_gate())
+    assert run(rollout.ticker.tick()) is None
+    assert rollout.telling.asked == [
+        (
+            "tell",
+            Told(
+                kind="improvement",
+                text=shadow_notice(SECOND),
+                needs_you=False,
+                about={"candidate": SECOND},
+                episode=f"{SECOND} shadow",
+            ),
+        )
+    ]
+
+
+def test_a_notice_whose_save_failed_is_the_tick_s_failure_and_the_move_stands() -> None:
+    rollout = Rollout(*past_the_gate())
+    rollout.telling.failure = GONE
+    assert run(rollout.ticker.tick()) == GONE
+    last = rollout.rows()[-1]
+    assert isinstance(last, MoveRow) and isinstance(last.body, ShadowMove)
 
 
 def test_a_candidate_whose_gate_ran_on_other_code_is_taken_off_and_you_are_told() -> (

@@ -159,6 +159,12 @@ class RunSpec:
     change wakes it. It is None for a run with none. It is not in the
     config id: it decides whether a run starts, and nothing of how a run
     behaves once it has.
+
+    `hold_lapses_at` is when a job's occurrence may no longer catch up:
+    its due time and its hours to catch up. A step held there, while you
+    keep all work on this Mac, is given up then. It is None for a run that
+    is not a job's, whose held step waits until you let it go. It is not
+    in the config id, as it says nothing of how a run behaves.
     """
 
     config_id: str
@@ -204,6 +210,7 @@ class RunSpec:
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None
+    hold_lapses_at: str | None = None
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

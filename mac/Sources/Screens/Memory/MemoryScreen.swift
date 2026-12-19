@@ -49,11 +49,12 @@ struct MemoryScreen: View {
                 if state.searches {
                     TextField(
                         text: $page.searchWords,
-                        prompt: Text(verbatim: MemoryWords.searchPrompt.text)
+                        prompt: Text(verbatim: "")
                     ) {
                         Text(verbatim: MemoryWords.searchPrompt.text)
                     }
                     .fieldLook()
+                    .emptyWords(MemoryWords.searchPrompt, isEmpty: page.searchWords.isEmpty)
                     .onSubmit { Task { await page.searchForWords() } }
                 }
                 if let found = state.found {
@@ -215,7 +216,7 @@ private struct MemoryRowView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 
@@ -247,7 +248,7 @@ private struct MemoryFoundView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press(.row))
                 }
             }
         }

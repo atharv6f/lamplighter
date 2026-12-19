@@ -136,9 +136,12 @@ def service_link(world: ServiceWorld) -> LinkService:
         unused_copies=0,
     )
 
+    settings = settings_parts()
+
     async def status() -> Status | Failure:
         now = dataclasses.replace(parts, jobs=world.jobs)
-        return await link_status(now, world.safe, reading=False)
+        keep_here = settings.held.get().keep_here
+        return await link_status(now, world.safe, reading=False, keep_here=keep_here)
 
     facts = HelloFacts(
         role="service",
@@ -157,7 +160,7 @@ def service_link(world: ServiceWorld) -> LinkService:
         outbox=loop.outbox,
         places=channels,
         clock=loop.clock,
-        settings=settings_parts(),
+        settings=settings,
         operations=no_long_work(hub),
         own=own_parts_on(loop),
     )

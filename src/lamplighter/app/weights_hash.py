@@ -21,7 +21,7 @@ def weights_hash(path: Path) -> str | Failure:
     what it points at could change without the folder changing.
     """
     if path.is_file():
-        return _file_hash(path)
+        return file_hash(path)
     if not path.is_dir():
         return _refused(f"There is no file or folder at {path}.")
     listed = _files_under(path)
@@ -29,7 +29,7 @@ def weights_hash(path: Path) -> str | Failure:
         return listed
     lines = hashlib.sha256()
     for relative in sorted(listed, key=os.fsencode):
-        one = _file_hash(path / relative)
+        one = file_hash(path / relative)
         if isinstance(one, Failure):
             return one
         lines.update(os.fsencode(f"{one}  {relative}\n"))
@@ -57,7 +57,8 @@ def _files_under(folder: Path) -> list[str] | Failure:
     return found
 
 
-def _file_hash(path: Path) -> str | Failure:
+def file_hash(path: Path) -> str | Failure:
+    """Give the SHA-256 of one file, as 64 hex characters."""
     digest = hashlib.sha256()
     try:
         with path.open("rb") as file:

@@ -12,6 +12,7 @@
 # The frontier model, on Anthropic's API.
 [[models]]
 name = "frontier"
+label = "Claude Opus 5.5"
 adapter = "anthropic"
 model = "claude-opus-5-5"
 # The largest prompt plus output, and the most output of one call, from
@@ -48,6 +49,7 @@ output = 20_000_000
 # the Mac's memory pressure stayed normal.
 [[models]]
 name = "local"
+label = "Qwen4 35B"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9931"
@@ -159,7 +161,7 @@ scratch_dir = "~/Library/Caches/Lamplighter-checks"
 # here can loosen them: a change to the settings folder, the checkout or the
 # store is refused; a private session sends nothing off this Mac; and a
 # session that has read text you did not type sends nothing off this Mac
-# without your yes.
+# without your yes, but for a web page read under the mode auto.
 [policy]
 # How long a question for your yes stays open, in minutes, from 1 to 1440.
 approval_minutes = 30

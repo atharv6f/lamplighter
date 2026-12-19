@@ -88,8 +88,11 @@ async def call_model(
     that is less.
 
     The request is saved with the hash of what its history is shown under,
-    its size, its estimate and `blobs`, the handles of the blobs it brings
-    into a prompt, which are saved already.
+    its size, its estimate, the output it asks for, its cache hints and
+    `blobs`, the handles of the blobs it brings into a prompt, which are
+    saved already. The first request of a
+    session under a hash lists that text's blob there too; later ones name
+    it by the hash alone.
     It is saved first, so a call lost to a kill still counts as a step. Its
     deadline is the smaller of the setting and the time the run has left,
     which is at least 1 ms because the time limit is checked before this
@@ -160,6 +163,10 @@ async def _exchange(
         "provider": named.profile.adapter,
         "built_under": built.built_under,
         "size_bytes": built.size_bytes,
+        # With the front and the history, these make the request whole, so
+        # a developer can send it again exactly as it was.
+        "max_output": max_output,
+        "cache_hints": [to_plain(hint) for hint in built.cache_hints],
         "estimate": built.estimate,
         "blobs": [to_plain(handle) for handle in blobs],
     }

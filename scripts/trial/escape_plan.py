@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.trial.socket_client import Line
+from scripts.trial.link_client import Line
 
 # Each target is asked for through both tools: the one that asks first and
 # runs with the work folder writable, and the one that only reads.

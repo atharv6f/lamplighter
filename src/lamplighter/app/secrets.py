@@ -53,22 +53,35 @@ def check_key(secrets: SecretStore, clock: Clock, out: TextIO, errors: TextIO) -
 
 
 def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> int:
-    """Scan the event log, inbox, ledger, blobs and memory in `folder` for a secret.
+    """Print what `scan_places` found in `folder`, and give 0 only when it found none.
 
-    Every row of the three tables, every blob and every memory item's
-    file is read. A memory is listed by its id: the store refuses to save
-    a secret in use, so a hit there is a secret added after the fact was
-    saved, and `lamplighter memory forget` is the fix. The outbox is
-    not: each of its texts is a copy of one the event log holds. It opens
-    the file read only and changes nothing. It prints the count of
-    items with a hit in each store, and their places, never a value, and
-    gives 0 only when every count is 0. It reads the tables directly
-    because no port lists every inbox row or ledger row.
+    It prints the count of items with a hit in each store, and their
+    places, never a value.
+    """
+    found = scan_places(has_hit, folder)
+    if isinstance(found, str):
+        print(found, file=errors)
+        return 1
+    for store, places in found.items():
+        listed = f" ({', '.join(places)})" if places else ""
+        print(f"{store}: {len(places)}{listed}", file=out)
+    return 1 if any(found.values()) else 0
+
+
+def scan_places(has_hit: HasHit, folder: Path) -> dict[str, list[str]] | str:
+    """Give the places in each store of `folder` holding a secret, or why it cannot.
+
+    Every row of the event log, inbox and ledger, every blob and every
+    memory item's file is read. A memory is listed by its id: the store
+    refuses to save a secret in use, so a hit there is a secret added
+    after the fact was saved, and `lamplighter memory forget` is the fix.
+    The outbox is not: each of its texts is a copy of one the event log
+    holds. It opens the file read only and changes nothing. It reads the
+    tables directly because no port lists every inbox row or ledger row.
     """
     state = folder / "state.db"
     if not state.is_file():
-        print(f"There is no store at {state}.", file=errors)
-        return 1
+        return f"There is no store at {state}."
     connection = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True)
     try:
         found = {
@@ -80,10 +93,7 @@ def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> in
         connection.close()
     found["blobs"] = _blobs(folder / _BLOBS, has_hit)
     found["memory"] = _memories(folder / _MEMORY_ITEMS, has_hit)
-    for store, places in found.items():
-        listed = f" ({', '.join(places)})" if places else ""
-        print(f"{store}: {len(places)}{listed}", file=out)
-    return 1 if any(found.values()) else 0
+    return found
 
 
 def _rows(

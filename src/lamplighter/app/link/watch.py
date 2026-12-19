@@ -45,7 +45,7 @@ async def open_watch(
     questions = await _open_questions(context, head)
     if isinstance(questions, Failure):
         return questions
-    waiting = await _waiting(context, head)
+    waiting = await waiting_at(context, head)
     if isinstance(waiting, Failure):
         return waiting
     attention = await attention_now(context)
@@ -105,16 +105,18 @@ async def waiting_now(
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
-    return await _waiting(context, head)
+    return await waiting_at(context, head)
 
 
-async def _waiting(
+async def waiting_at(
     context: LinkContext, head: int
 ) -> tuple[records.WaitingMessage, ...] | Failure:
-    # Each message in the inbox that no run has taken, with its session: the
-    # session as of `head`, as the questions are, or one made from the
-    # message when the message starts it. The feed's own folds may be
-    # behind `head`, and the stream sends nothing at or before it.
+    """Give every message that waits for a worker, each with its session as of `head`.
+
+    A message that starts its session comes with a session made from it.
+    The feed's own folds may be behind `head`, and the stream sends
+    nothing at or before it, so each session is folded here.
+    """
     pending = await context.inbox.pending()
     if isinstance(pending, Failure):
         return pending

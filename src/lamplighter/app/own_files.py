@@ -44,6 +44,7 @@ _LINK_REASON = "is a symbolic link, which is never followed"
 # The characters a reference's name may hold. A name is put in the model's
 # text and on the terminal as it is, so it holds no quote, tag or control.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9._-]+")
+_LEFT_OUT = " is left out: "
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +155,19 @@ def refused_line(folder: str, reason: str) -> str:
     "_" is shown as Python writes it, so no character of it reaches the
     terminal as itself.
     """
-    return f"The skill in {SKILLS}/{_shown(folder)} is left out: {reason}."
+    return f"The skill in {SKILLS}/{_shown(folder)}{_LEFT_OUT}{reason}."
+
+
+def left_out_skill(line: str) -> tuple[str, str] | None:
+    """Give the folder and the reason of a line from `refused_line`, or None.
+
+    The folder is as the line shows it.
+    """
+    head = f"The skill in {SKILLS}/"
+    if not line.startswith(head) or not line.endswith("."):
+        return None
+    folder, said, reason = line[len(head) : -1].partition(_LEFT_OUT)
+    return (folder, reason) if said else None
 
 
 def tool_refused_line(file: str, reason: str) -> str:

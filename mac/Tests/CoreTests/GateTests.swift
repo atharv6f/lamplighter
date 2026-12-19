@@ -33,10 +33,37 @@ private let everyRoute = Set(RouteName.allCases)
             == .opens(parts: [foldersPart, quietPart]))
 }
 
+@Test func aPanelOfAChatGetsTheChatsPartsAndItsOwn() {
+    let chatLine = RouteLine(route: .chat, screens: ["Chat"], needs: ["watch"])
+    let detailsLine = RouteLine(route: .runDetails, screens: ["ChatDetails"], needs: ["watch"])
+    let chipPart = PartLine(into: .chat, kind: .chatComposer, screens: [], needs: "modes")
+    let detailsPart = PartLine(into: .runDetails, kind: .chatPanel, screens: [], needs: "modes")
+    let chatLines = RouteLines(
+        routes: [chatLine, detailsLine], parts: [chipPart, detailsPart])
+    let offered: Set<String> = ["link", "watch", "modes"]
+    #expect(
+        gate(.runDetails, lines: chatLines, offered: offered, built: everyRoute)
+            == .opens(parts: [chipPart, detailsPart]))
+    #expect(
+        gate(.chat, lines: chatLines, offered: offered, built: everyRoute)
+            == .opens(parts: [chipPart]))
+}
+
 @Test func aRouteWithNoViewOrNoLineNeedsANewerLamplighter() {
     let offered: Set<String> = ["link", "watch", "jobs"]
     #expect(gate(.jobs, lines: lines, offered: offered, built: [.home]) == .needsNewer)
     #expect(gate(.notices, lines: lines, offered: offered, built: everyRoute) == .needsNewer)
+}
+
+@Test func aShutRouteSaysWhetherThisAppOrTheServiceLacksIt() {
+    // The service does not list `jobs`: the page is this app's, and the
+    // service on this Mac does not offer it.
+    #expect(
+        gate(.jobs, lines: lines, offered: ["link", "watch"], built: everyRoute) == .needsNewer)
+    #expect(whyShut(.jobs, lines: lines, built: everyRoute) == .notOfferedHere)
+    // This build draws no jobs page, or no line names the route.
+    #expect(whyShut(.jobs, lines: lines, built: [.home]) == .notInThisApp)
+    #expect(whyShut(.notices, lines: lines, built: everyRoute) == .notInThisApp)
 }
 
 @Test func linesThatCoverTheirScreensHaveNoProblem() {

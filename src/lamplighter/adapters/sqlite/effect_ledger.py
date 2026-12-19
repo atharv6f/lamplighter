@@ -189,8 +189,15 @@ class SqliteEffectLedger:
         """Give every effect of the session, in effect id order."""
         return self._select("WHERE session_id = ? ORDER BY effect_id", (session_id,))
 
+    async def effect(self, effect_id: int) -> Effect | None | Failure:
+        """Give the effect with this id, or None when there is none."""
+        found = self._select("WHERE effect_id = ?", (effect_id,))
+        if isinstance(found, Failure):
+            return found
+        return found[0] if found else None
+
     def _select(
-        self, where: str, values: tuple[str, ...]
+        self, where: str, values: tuple[str | int, ...]
     ) -> tuple[Effect, ...] | Failure:
         rows = read(
             self._connection,

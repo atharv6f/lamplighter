@@ -39,6 +39,7 @@ from lamplighter.ports import (
     read_jobs_file,
     utc_text,
 )
+from lamplighter.ports.owner_records import Question, ReplyItem
 from tests.crash_table.world import nothing_left
 from tests.fake_bot_api import OWNER_ID
 from tests.faults.hook import Passed
@@ -50,7 +51,6 @@ from tests.model_by_request import Choose
 from tests.service_kit import service_config
 from tests.service_table.counted_telegram import sending
 from tests.service_table.scenarios import your_texts
-from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import is_new, native_id, sessions_by_text
 from tests.sim.call_faults import CallFaults
 from tests.sim.clock import START, SimClock, TrueClock
@@ -66,7 +66,7 @@ from tests.sim.stretch import (
 )
 from tests.sim.stretch_model import choose_for
 from tests.sim.time_faults import TimeFaults
-from tests.sim.you_at_terminal import Typed, YouAtTerminal
+from tests.sim.you_at_terminal import Line, Typed, YouAtTerminal
 from tests.sim_bot_api import Asleep, Offline, Refusal, SimBotApi, Update
 from tests.store_reading import read_saved
 
@@ -80,7 +80,6 @@ LATE_S = 10 * 60.0
 # question's close before the run is called stuck.
 WORK_S = 6 * 3600.0
 type Ending = Literal["killed", "stopped", "exited", "resumed", "quiet", "deadline"]
-_CLOSING = ("approval_answered", "approval_expired", "approval_superseded")
 # Telegram's error codes, by the plan's name for each.
 _CODES: dict[str, Literal[409, 429, 500]] = {"409": 409, "429": 429, "500": 500}
 
@@ -202,12 +201,10 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
         choose=choose_for(stretch),
         check_hashes=hashes,
         occurrence=lambda result: _occurrence_of(store, result),
-        you=YouAtTerminal([], lambda session, frame: None, lambda s, f: []),
+        you=YouAtTerminal([], lambda session, reply: None, lambda question: []),
     )
-    outside.you.shown = lambda session, frame: _shown(outside, session, frame)
-    outside.you.asked = lambda session, frame: _asked_at_terminal(
-        outside, session, frame
-    )
+    outside.you.shown = lambda session, reply: _shown(outside, reply)
+    outside.you.asked = lambda question: _asked_at_terminal(outside, question)
     outside.api.on_sent = lambda body, message_id: _kept_wrong(
         outside, lambda: _taken(outside, body, message_id)
     )
@@ -271,7 +268,7 @@ def barrier_from(outside: Outside, at_s: float) -> None:
         else:
             outside.you.to_type = [
                 dataclasses.replace(t, at=max(t.at, at))
-                if t.frame.get("text") == message.text
+                if isinstance(t.act, Line) and t.act.text == message.text
                 else t
                 for t in outside.you.to_type
             ]
@@ -337,7 +334,7 @@ def _send_all(outside: Outside, messages: Sequence[Message]) -> None:
 
 def _terminal_typed(you: YouAtTerminal, at: datetime, message: Message) -> Typed:
     if message.kind == "stop":
-        return Typed(at, None, {"type": "stop"})
+        return you.stop(at, None)
     return you.line(at, None, message.text)
 
 
@@ -423,40 +420,32 @@ def _wrong_code(approval_id: str) -> str:
     return f"{(right + 1) % 10_000:04d}"
 
 
-def _asked_at_terminal(outside: Outside, session_id: str, frame: Frame) -> list[Typed]:
-    # A question shown at the terminal is the session's one open question.
-    # You type your answer in its session: your own, or a job's.
-    saved = outside.saved()
-    open_ones = _open_questions(saved, session_id)
-    assert len(open_ones) <= 1, f"{session_id} has {len(open_ones)} open questions"
-    if not open_ones or open_ones[0].approval_id in outside.answered:
+def _asked_at_terminal(outside: Outside, question: Question) -> list[Typed]:
+    # A question asked on the Mac you answer at the terminal, as drawn for
+    # its call. Four wrong digits you type as a line in the session that
+    # shows the question: its own, or for a helper's, the one that started
+    # the helper. A yes to a question that needs its code takes it there.
+    if question.id in outside.answered:
         return []
-    ask = open_ones[0]
-    outside.answered.add(ask.approval_id)
-    answer = _answer_of(saved, outside.stretch, ask.approval_id)
+    outside.answered.add(question.id)
+    saved = outside.saved()
+    asked = [
+        event
+        for event in of(saved.every_event(), "approval_asked")
+        if event.payload["approval_id"] == question.id
+    ]
+    assert len(asked) == 1, f"{question.id} is asked {len(asked)} times"
+    ask = _ask_of(asked[0].payload)
+    answer = _answer_of(saved, outside.stretch, question.id)
     at = _when(answer, ask, outside.true_clock.now())
     if at is None:
         return []
-    session = None if session_id == outside.you.session_id else session_id
-    # The terminal is on the Mac, so a yes typed there answers a question
-    # that would need its code on Telegram.
-    text = {
-        "yes": "yes",
-        "late": "yes",
-        "no": "no",
-        "wrong": _wrong_code(ask.approval_id),
-    }[answer]
-    return [outside.you.line(at, session, text)]
-
-
-def _open_questions(saved: Saved, session_id: str) -> list[ApprovalAsk]:
-    events = saved.events.get(session_id, ())
-    closed = {str(e.payload["approval_id"]) for e in of(events, *_CLOSING)}
-    return [
-        _ask_of(e.payload)
-        for e in of(events, "approval_asked")
-        if str(e.payload["approval_id"]) not in closed
-    ]
+    you = outside.you
+    if answer == "wrong":
+        shown_in = question.parent or question.session
+        session = None if shown_in == you.session_id else shown_in
+        return [you.line(at, session, _wrong_code(question.id))]
+    return [you.answer(at, question, "no" if answer == "no" else "yes")]
 
 
 def _ask_of(payload: JsonObject) -> ApprovalAsk:
@@ -511,22 +500,12 @@ def _calls(stretch: Stretch) -> dict[str, Call]:
     }
 
 
-def _shown(outside: Outside, session_id: str, frame: Frame) -> None:
-    # The terminal shows only a message's text, so its row is found by
-    # that text in the session it came in: the first such row not shown
-    # yet, or for one shown again, the last one shown.
-    rows = [
-        row.out
-        for row in outside.saved().outbox
-        if row.out.session_id == session_id
-        and (row.out.kind, row.out.text) == (frame.get("kind"), frame.get("text"))
-    ]
-    assert rows, f"{frame} is no row of {session_id}'s outbox"
-    ids = {out.out_id for out in outside.shown}
-    fresh = [row for row in rows if row.out_id not in ids]
-    row = fresh[0] if fresh else rows[-1]
-    again = frame.get("maybe_duplicate") is True
-    outside.shown.append(dataclasses.replace(row, maybe_duplicate=again))
+def _shown(outside: Outside, reply: ReplyItem) -> None:
+    # A reply the terminal drew names its outbox row by its out id.
+    rows = [row.out for row in outside.saved().outbox if row.out.out_id == reply.out_id]
+    assert len(rows) == 1, f"{reply.out_id} is not one outbox row"
+    again = reply.maybe_repeat
+    outside.shown.append(dataclasses.replace(rows[0], maybe_duplicate=again))
 
 
 def is_quiet(outside: Outside) -> bool:

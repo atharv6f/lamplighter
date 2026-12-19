@@ -27,7 +27,10 @@ def test_the_reader_reads_labels_from_the_book_and_gives_none() -> None:
     sources = dataclasses.replace(
         sources_on(folder, InMemoryJobLedger(), None), built=OwnParts((book,))
     )
-    own = wired(WIRES, sources)
+    # The wires `main` runs, but only these: the others need stores these
+    # made-up sources leave unopened.
+    assert set((wire_audit, wire_label_giving)) <= set(WIRES)
+    own = wired((wire_audit, wire_label_giving), sources)
     parts = own.get(AuditParts)
     assert (parts.ledger, parts.log, parts.store_dir) == (
         book.ledger,

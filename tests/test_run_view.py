@@ -373,6 +373,16 @@ def test_a_session_is_private_once_any_of_its_runs_was() -> None:
     assert view(history).session_private
 
 
+def test_a_run_kept_on_this_mac_says_so_and_only_while_it_is_open() -> None:
+    history = History().start(on_this_mac=True)
+    assert view(history).on_this_mac
+    assert not view(history).session_private
+    history.answered()
+    assert not view(history).on_this_mac
+    history.start(native_id="m2", run_id="run-2")
+    assert not view(history).on_this_mac
+
+
 def test_a_session_with_only_ordinary_runs_is_not_private() -> None:
     history = History().start()
     history.answered()
