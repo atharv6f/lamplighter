@@ -214,9 +214,12 @@ def _first_cost(saved: Event | None) -> str:
             "This asks a paid model. What this call cost when it was first sent"
             " is not known."
         )
+    # Sent again soon, the request's front is often still in the
+    # provider's cache, which bills it at a fraction of the first price.
     return (
         "This asks a paid model. When it was first sent this call cost"
-        f" ${cost / 1_000_000:.4f}; asking again costs about the same."
+        f" ${cost / 1_000_000:.4f}. Asking again costs about that, or less"
+        " while the provider still holds the prompt in its cache."
     )
 
 
