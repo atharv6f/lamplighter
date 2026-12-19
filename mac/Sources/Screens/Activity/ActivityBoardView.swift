@@ -25,7 +25,7 @@ struct ActivityBoardView: View {
         case .failed:
             VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
-                TextLink(ReadWords.tryAgain, action: tryAgain)
+                TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
             }
         case .columns(let columns):
             HStack(alignment: .top, spacing: Space.blocks) {

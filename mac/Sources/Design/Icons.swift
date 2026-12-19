@@ -29,6 +29,11 @@ public enum Icon: CaseIterable, Sendable {
     case passed
     case failed
     case warning
+    case undo
+    case stop
+    case tryAgain
+    case delete
+    case edit
 }
 
 extension Icon {
@@ -59,6 +64,11 @@ extension Icon {
         case .passed: "checkmark.circle"
         case .failed: "xmark.circle"
         case .warning: "exclamationmark.triangle"
+        case .undo: "arrow.uturn.backward"
+        case .stop: "stop.fill"
+        case .tryAgain: "arrow.clockwise"
+        case .delete: "trash"
+        case .edit: "pencil"
         }
     }
 }

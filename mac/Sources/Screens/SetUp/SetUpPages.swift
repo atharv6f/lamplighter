@@ -432,7 +432,7 @@ private struct SetUpReadFailed<Answer: Sendable>: View {
         if case .failed = state {
             VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
-                TextLink(ReadWords.tryAgain) { Task { await tryAgain() } }
+                TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await tryAgain() } }
             }
         }
     }

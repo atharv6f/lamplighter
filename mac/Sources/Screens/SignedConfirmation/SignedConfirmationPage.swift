@@ -221,7 +221,9 @@ private struct KeysInUseView: View {
                 detail: { Phrase(SignedConfirmationWords.removeDetail, .itemDetail) },
                 trailing: {
                     if keys.removal == nil {
-                        TextLink(SignedConfirmationWords.remove) { setUp?.showRemoval() }
+                        TextLink(SignedConfirmationWords.remove, icon: .delete) {
+                            setUp?.showRemoval()
+                        }
                     }
                 })
         }
@@ -334,7 +336,7 @@ private struct SetUpProblemLines: View {
                 ServiceWords(message: message)
             case .proofRefused(let message):
                 ServiceWords(message: message)
-                TextLink(SignedConfirmationWords.tryAgain) {
+                TextLink(SignedConfirmationWords.tryAgain, icon: .tryAgain) {
                     Task { await setUp?.pressAgain(.enroll) }
                 }
             case .tryGone(let message):
@@ -365,7 +367,7 @@ private struct KeysNotRead: View {
         if case .failed = read {
             VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
-                TextLink(ReadWords.tryAgain) {
+                TextLink(ReadWords.tryAgain, icon: .tryAgain) {
                     Task { await source.loader.tryAgain(Calls.keyList, KeyListParams()) }
                 }
             }

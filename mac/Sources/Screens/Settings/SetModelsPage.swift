@@ -377,7 +377,7 @@ private struct ModelTestRun: View {
                 Phrase(ModelTestWords.running, .note)
                 ProgressBar(part ?? 0) {
                     if state.stop.drawn {
-                        TextLink(SettingsWords.stop) { Task { await presses.stop() } }
+                        TextLink(SettingsWords.stop, icon: .stop) { Task { await presses.stop() } }
                             .disabled(!state.stop.sends)
                     }
                 }

@@ -147,6 +147,6 @@ private struct ChatUndoNotRead: View {
         } else {
             Phrase(ReadWords.couldNotRead, .chatDetailText)
         }
-        TextLink(ReadWords.tryAgain, action: retry)
+        TextLink(ReadWords.tryAgain, icon: .tryAgain, action: retry)
     }
 }

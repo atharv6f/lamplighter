@@ -92,9 +92,11 @@ struct SkillPage: View {
             action: {
                 // The reader's page draws its controls too, turned off.
                 if case .shown(let skill) = state.skill {
-                    Button(action: { editing = true }) { Text(verbatim: SkillsWords.edit.text) }
-                        .buttonStyle(.canvas(.line))
-                        .disabled(context.acts == nil || !skill.mayEdit)
+                    Button(action: { editing = true }) {
+                        IconWords(icon: .edit, words: SkillsWords.edit)
+                    }
+                    .buttonStyle(.canvas(.line))
+                    .disabled(context.acts == nil || !skill.mayEdit)
                 }
             },
             lead: {

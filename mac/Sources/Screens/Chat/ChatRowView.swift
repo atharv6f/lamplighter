@@ -203,8 +203,10 @@ private struct NoticeRowView: View {
                     .buttonStyle(.canvas(.ink, height: .small))
                     .disabled(chat.sends == nil)
                 if let undo, context.opens(.undoPlan(session, run)) {
-                    Button(ChatWords.undoThe(undo).text) {
+                    Button {
                         context.navigation.open(.undoPlan(session, run))
+                    } label: {
+                        IconWords(icon: .undo, words: ChatWords.undoThe(undo))
                     }
                     .buttonStyle(.canvas(.line, height: .small))
                 }

@@ -61,7 +61,7 @@ struct KeepHerePage: View {
             case .failed:
                 VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(ReadWords.couldNotRead, .note)
-                    TextLink(ReadWords.tryAgain) {
+                    TextLink(ReadWords.tryAgain, icon: .tryAgain) {
                         Task {
                             await context.source.loader.tryAgain(
                                 Calls.privacyKeepHere, PrivacyKeepHereParams())

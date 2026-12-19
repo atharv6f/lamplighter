@@ -58,7 +58,7 @@ struct ShellSideMenu: View {
         let chats = state.showsChats ? state.chats : []
         if state.chatsRead == .failed {
             SideNote(ReadWords.couldNotRead)
-            TextLink(ReadWords.tryAgain, action: readChatsAgain)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: readChatsAgain)
                 .padding(.horizontal, Space.blocks)
         } else if folders.isEmpty && chats.isEmpty && state.chatsRead == .held {
             SideNote(ShellWords.noChatsYet)

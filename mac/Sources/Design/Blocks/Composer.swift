@@ -120,9 +120,7 @@ public struct SendButton: View {
             IconView(.send, size: .size16)
                 .foregroundStyle(ground == .night ? Palette.night : Palette.white)
         case .stop:
-            RoundedRectangle(cornerRadius: Radius.mark)
-                .fill(Palette.white)
-                .frame(width: 11, height: 11)
+            IconView(.stop, size: .size14).foregroundStyle(Palette.white)
         }
     }
 

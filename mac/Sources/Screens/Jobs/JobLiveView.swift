@@ -60,10 +60,7 @@ struct JobLiveView: View {
                         }
                     } label: {
                         HStack(spacing: Space.blocks) {
-                            RoundedRectangle(cornerRadius: Radius.mark)
-                                .fill(Palette.ink)
-                                .frame(width: 9, height: 9)
-                                .accessibilityHidden(true)
+                            IconView(.stop, size: .size13)
                             Text(JobsWords.stop.text)
                         }
                     }

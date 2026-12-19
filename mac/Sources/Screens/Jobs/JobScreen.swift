@@ -135,8 +135,12 @@ struct JobScreen: View {
             .toggleStyle(.canvasSwitch)
             .disabled(controls.pausing == nil)
             if context.opens(.jobEdit(job)) {
-                Button(JobsWords.edit.text) { context.navigation.open(.jobEdit(job)) }
-                    .buttonStyle(.canvas(.line))
+                Button {
+                    context.navigation.open(.jobEdit(job))
+                } label: {
+                    IconWords(icon: .edit, words: JobsWords.edit)
+                }
+                .buttonStyle(.canvas(.line))
             }
         }
     }

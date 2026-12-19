@@ -254,7 +254,7 @@ private struct StatusNotHeld: View {
             if case .failed = read {
                 VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(ReadWords.couldNotRead, .note)
-                    TextLink(ReadWords.tryAgain, action: tryAgain)
+                    TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
                 }
             }
         }

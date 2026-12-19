@@ -245,7 +245,7 @@ struct ChatNotRead: View {
     var body: some View {
         VStack(spacing: Space.blocks) {
             Phrase(ReadWords.couldNotRead, .lead)
-            TextLink(ReadWords.tryAgain, action: retry)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: retry)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

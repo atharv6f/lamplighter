@@ -30,8 +30,10 @@ struct CannotTalkView: View {
                     }
                 }
             }
-            Button(action: tryAgain) { Text(verbatim: CannotTalkWords.tryAgain.text) }
-                .buttonStyle(.canvas(.ink))
+            Button(action: tryAgain) {
+                IconWords(icon: .tryAgain, words: CannotTalkWords.tryAgain)
+            }
+            .buttonStyle(.canvas(.ink))
         }
     }
 }

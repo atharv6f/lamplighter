@@ -28,7 +28,7 @@ struct ChatPanelView: View {
         case .failed:
             SidePanel(title, closeWords: ChatWords.closePanel, close: close) {
                 Phrase(ReadWords.couldNotRead, .chatDetailText)
-                TextLink(ReadWords.tryAgain) { Task { await tryAgain() } }
+                TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await tryAgain() } }
             }
         case .details(let details):
             ChatDetailsPanel(
@@ -153,7 +153,7 @@ private struct ChatDetailsPanel: View {
                     }
                 }
                 if context.opens(.undoPlan(session, details.run)) {
-                    TextLink(ChatWords.undo) {
+                    TextLink(ChatWords.undo, icon: .undo) {
                         context.navigation.openChatPanel(.undoPlan(session, details.run))
                     }
                 }

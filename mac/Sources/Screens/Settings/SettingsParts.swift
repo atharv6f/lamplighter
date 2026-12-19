@@ -15,7 +15,7 @@ struct SettingsNotRead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain) { tryAgain() }
+            TextLink(ReadWords.tryAgain, icon: .tryAgain) { tryAgain() }
         }
     }
 }

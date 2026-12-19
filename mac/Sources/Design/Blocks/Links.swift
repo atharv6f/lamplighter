@@ -8,6 +8,9 @@ import Words
 /// pressed.
 public struct TextLink: View {
     let words: AppWords
+    /// The icon before the words, for an act the icon board names, such as
+    /// Try again.
+    var icon: Icon?
     let action: () -> Void
 
     /// The link.
@@ -16,9 +19,15 @@ public struct TextLink: View {
         self.action = action
     }
 
+    /// The link, its words after an icon.
+    public init(_ words: AppWords, icon: Icon, action: @escaping () -> Void) {
+        self.init(words, action: action)
+        self.icon = icon
+    }
+
     /// The link, as a plain button.
     public var body: some View {
-        Button(action: action) { Phrase(words, .link) }
+        Button(action: action) { Phrase(words, .link, icon: icon) }
             .buttonStyle(.press(.link))
             .accessibilityAddTraits(.isLink)
     }

@@ -226,7 +226,7 @@ private struct SetPermissionsRuleRow: View {
                                     picked, for: rule.ref, stillAsShown: stillAsShown)
                             }
                         }
-                        TextLink(SetPermissionsWords.removeRule) {
+                        TextLink(SetPermissionsWords.removeRule, icon: .delete) {
                             Task { await presses.removeRule(rule.ref, stillAsShown: stillAsShown) }
                         }
                     } else {
@@ -400,9 +400,11 @@ private struct SetPermissionsInstructionsGroup: View {
                 }
                 .disabled(!instructions.edit.sends)
             } else {
-                Button(SetPermissionsWords.edit.text) {
+                Button {
                     typed = written
                     editing = true
+                } label: {
+                    IconWords(icon: .edit, words: SetPermissionsWords.edit)
                 }
                 .buttonStyle(.canvas(.line, height: .small))
                 .disabled(!instructions.edit.sends)

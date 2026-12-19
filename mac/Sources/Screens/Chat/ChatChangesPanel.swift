@@ -26,7 +26,7 @@ struct ChatChangesPanel: View {
                 EmptyView()
             case .failed:
                 Phrase(ReadWords.couldNotRead, .chatDetailText)
-                TextLink(ReadWords.tryAgain) {
+                TextLink(ReadWords.tryAgain, icon: .tryAgain) {
                     Task {
                         await context.source.loader.tryAgain(
                             Calls.runChanges, RunChangesParams(run: run))
@@ -46,7 +46,7 @@ struct ChatChangesPanel: View {
             }
             HStack(spacing: Space.inCard) {
                 if context.opens(.undoPlan(session, run)) {
-                    TextLink(ChatWords.undo) {
+                    TextLink(ChatWords.undo, icon: .undo) {
                         context.navigation.openChatPanel(.undoPlan(session, run))
                     }
                 }

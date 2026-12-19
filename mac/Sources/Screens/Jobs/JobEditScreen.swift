@@ -155,10 +155,14 @@ private struct JobEditView: View {
                     }
                     Spacer()
                     if let removing = removal.removing {
-                        Button(JobEditWords.remove.text) { Task { await removal.remove() } }
-                            .buttonStyle(.press(.link))
-                            .foregroundStyle(Palette.fail)
-                            .disabled(!removing.state.isAtAnEnd)
+                        Button {
+                            Task { await removal.remove() }
+                        } label: {
+                            IconWords(icon: .delete, words: JobEditWords.remove)
+                        }
+                        .buttonStyle(.press(.link))
+                        .foregroundStyle(Palette.fail)
+                        .disabled(!removing.state.isAtAnEnd)
                     }
                 }
                 if let removing = removal.removing,

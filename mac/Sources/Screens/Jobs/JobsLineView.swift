@@ -78,7 +78,7 @@ struct JobsReadFailedView: View {
             if case .refused(let error) = failure {
                 MarkedTextView(error.message, role: .note, outsideLabel: JobsWords.fromTheService)
             }
-            TextLink(ReadWords.tryAgain, action: tryAgain)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
         }
     }
 }
