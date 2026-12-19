@@ -10,6 +10,7 @@
 import Foundation
 import LinkRecords
 import Observation
+import Words
 
 /// Where a job's form stands.
 public enum JobsFormStage: Sendable, Equatable {
@@ -92,6 +93,15 @@ public enum JobsReviewCard {
         }
     }
 
+    /// Whether the form is on its way to its review: sent and not yet
+    /// answered, or being drafted. The page says so the whole time, so a
+    /// slow answer never looks like nothing happening.
+    public var isDrafting: Bool {
+        if drafting?.state == .sending { return true }
+        if case .drafting = stage { return true }
+        return false
+    }
+
     /// The card the review draws: the draft's own lines before the press,
     /// and the challenge's once the service asked for its confirmation.
     public func reviewCard(zone: DrawingZone) -> JobsReviewCard? {
@@ -111,6 +121,24 @@ public enum JobsReviewCard {
     /// waits until the owner has read them to their end.
     public var reviewIsWhole: Bool {
         JobsCardText.allCases.allSatisfy { reviewText($0)?.cut != true }
+    }
+
+    /// Why "Draft its check" takes no press, or nil when it does.
+    public var whyDraftIsOff: AppWords? {
+        if drafting == nil { return ActWords.notRunning }
+        if !values.brief.contains(where: { !$0.isWhitespace }) {
+            return JobsWords.writeWhatToDoFirst
+        }
+        return values.timesExist ? nil : JobsWords.aTimeIsNotOnAClock
+    }
+
+    /// Why "Set up" takes no press, or nil when it does. Nil too when no
+    /// draft is under review, as then the button is not drawn.
+    public var whySetUpIsOff: AppWords? {
+        guard case .review(let draft) = stage else { return nil }
+        if saving == nil { return ActWords.notRunning }
+        if draft.checkText == nil { return JobsWords.noCheckToRead }
+        return reviewIsWhole ? nil : JobsWords.readItAllFirst
     }
 
     /// Whether the rest of a text under review could not be read.

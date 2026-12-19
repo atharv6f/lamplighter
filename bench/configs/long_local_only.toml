@@ -21,6 +21,7 @@
 # the Mac's memory pressure stayed normal.
 [[models]]
 name = "local"
+label = "Qwen4 35B"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9931"
@@ -33,6 +34,8 @@ concurrent_requests = 2
 weights_sha256 = "c47832eade4e83b63834d24aa9766c03b94f511621a4df471bb5d60e1bfb38d4"
 server = "llama.cpp b12977"
 server_dir = "~/lamplighter-models/llama.cpp-b12977"
+weights_dir = "~/lamplighter-models/weights/Qwen4-35B-A3B-UD-Q4_K_M"
+weights_from = { repo = "unsloth/Qwen4-35B-A3B-GGUF", revision = "d49b0dd682459a960efb39c685a03179c0d7d146", files = ["UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf", "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"] }
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
 # Thinking stops at 8,192 tokens a reply, and the model answers from what

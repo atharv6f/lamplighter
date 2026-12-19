@@ -65,7 +65,7 @@ private struct NoticesList: View {
     @State private var onScreen: [ItemId: SavedNoticeRow] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             if rows.isEmpty {
                 if case .loaded = read { Phrase(StatusWords.noNoticesYet, .note) }
             } else {
@@ -102,9 +102,9 @@ private struct NoticesPageRow: View {
     let context: ScreenContext
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             NoticeWhen(row.when)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 MarkedTextView(row.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 if row.toPhone { Phrase(StatusWords.alsoToPhone, .itemDetail) }
             }
@@ -125,9 +125,9 @@ private struct ReadFailed: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain, action: tryAgain)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
         }
     }
 }

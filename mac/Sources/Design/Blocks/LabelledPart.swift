@@ -17,7 +17,7 @@ public struct LabelledPart<Content: View>: View {
 
     /// The label, then the part.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(label, .label)
             content
         }

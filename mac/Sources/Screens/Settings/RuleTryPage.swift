@@ -59,13 +59,13 @@ private struct RuleTryContent: View {
                 trial: loader.state(Calls.ruleTry, tried.trialParams), rules: rules,
                 facts: context.source.store.facts),
             presses: presses)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(RuleTryWords.theRule, .label)
             SettingsRuleLine(shown: state.shown, decision: state.decision)
-                .padding(.vertical, 12)
-                .padding(.horizontal, 14)
+                .padding(.vertical, Space.blocks)
+                .padding(.horizontal, Space.inCard)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.fill))
+                .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.fill))
         }
         switch state.trial {
         case .loading: EmptyView()
@@ -126,12 +126,12 @@ private struct RuleTryControls: View {
 
     var body: some View {
         if let refused {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(RuleTryWords.cannotAdd, .itemTitle)
                 MarkedTextView(refused, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
             }
         }
-        HStack(spacing: 10) {
+        HStack(spacing: Space.blocks) {
             if state.add.drawn {
                 ActButton(RuleTryWords.add, kind: .ink, state: state.act.button) {
                     Task { await add() }
@@ -182,7 +182,7 @@ struct SettingsRuleLine: View {
     let decision: ShownValue
 
     var body: some View {
-        FlowRow(spacing: 4) {
+        FlowRow(spacing: Space.inControl) {
             // The colon sits against the decision, as in "Allow: ...".
             HStack(spacing: 0) {
                 SettingsShown(decision, role: .pairValue)

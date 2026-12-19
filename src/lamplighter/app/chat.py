@@ -27,6 +27,7 @@ from lamplighter.app.link_chat import (
     chat_over_link,
 )
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import ModelEntry
 from lamplighter.app.owner import Owner, day_zone, read_owner
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
@@ -857,7 +858,7 @@ def run_spec(
     )
     return RunSpec(
         config_id=config_id(
-            config.models,
+            tuple(_as_run_uses(entry) for entry in config.models),
             config.routes,
             run,
             tools,
@@ -918,6 +919,17 @@ def run_spec(
         max_repairs=max_repairs,
         wake=None,
     )
+
+
+def _as_run_uses(entry: ModelEntry) -> ModelEntry:
+    # A model's label is only how the app shows it, and where its weights
+    # were fetched from and are kept changes nothing a run does: the
+    # weights' hash already names them. So both are left out of a run's
+    # config id, and adding them to the settings ends no open run and
+    # keeps the bench's capture finding the chats saved before.
+    local = entry.local
+    kept = None if local is None else dataclasses.replace(local, weights=None)
+    return dataclasses.replace(entry, label=None, local=kept)
 
 
 def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str, ...]]:

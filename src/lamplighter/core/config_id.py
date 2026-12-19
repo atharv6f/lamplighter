@@ -40,9 +40,9 @@ def config_id(
 ) -> str:
     """Give the SHA-256 of the saved JSON of the parts, as 64 hex characters.
 
-    `models` are the settings' model entries, each a record with all its
-    fields and its prices, and `routes` the rule table, both in the order of
-    the file. So a new weights hash, server version, window, ladder or
+    `models` are the settings' model entries, each a record with its prices
+    and every field that changes a run, and `routes` the rule table, both in
+    the order of the file. So a new weights hash, server version, window, ladder or
     route id each give a new id. `tools` are the entries, each with its
     spec, class, cap and every flag, so a tool that now saves the copy
     first gives a new id. `tool_settings` is the settings file's

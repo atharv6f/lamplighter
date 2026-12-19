@@ -53,7 +53,7 @@ private struct ChatMenuPlaces: View {
                 await move.move(
                     to: session.replyPlace == .mac ? .phone : .mac, from: session.replyPlace)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Space.blocks)
         }
         MenuRule()
     }
@@ -112,7 +112,7 @@ private struct ChatMenuRenameEntry: View {
             }
             if let control = rename.control {
                 ChatsInOrderActAfter(control: control, zone: context.zone) { await save() }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Space.blocks)
             }
         } else {
             MenuEntry(ChatsInOrderWords.rename) { rename.begin(from: session.name) }
@@ -185,7 +185,7 @@ private struct ChatMenuFolders: View {
         }
         if let control = move.control {
             ChatsInOrderActAfter(control: control, zone: context.zone) {}
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Space.blocks)
         }
         MenuRule()
         if naming {
@@ -204,7 +204,7 @@ private struct ChatMenuFolders: View {
                 })
             if let control = move.naming.control {
                 ChatsInOrderActAfter(control: control, zone: context.zone) {}
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Space.blocks)
             }
         } else {
             MenuEntry(ChatsInOrderWords.newFolder, icon: .folderPlus) { naming = true }
@@ -228,7 +228,7 @@ private struct ChatMenuFolder: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 IconView(.folder, size: .size16).foregroundStyle(Palette.ink3)
                 RecordTextView(folder.name, role: .menuEntry)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,11 +236,11 @@ private struct ChatMenuFolder: View {
                     IconView(.check, size: .size14).foregroundStyle(Palette.ink)
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.blocks)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(folder.holdsTheChat ? .isSelected : [])
     }
 }
@@ -282,17 +282,17 @@ struct ChatsInOrderNameField: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             TextField(text: $name) { Text(verbatim: label.text) }
                 .textFieldStyle(.plain)
                 .labelsHidden()
-                .textStyle(.ui(.size14, line: .line20))
+                .textStyle(.body)
                 .foregroundStyle(Palette.ink)
-                .padding(.vertical, 4)
-                .padding(.horizontal, 8)
-                .background(RoundedRectangle(cornerRadius: Radius.r8).fill(Palette.bg))
+                .padding(.vertical, Space.inControl)
+                .padding(.horizontal, Space.related)
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(Palette.bg))
                 .overlay(
-                    RoundedRectangle(cornerRadius: Radius.r8)
+                    RoundedRectangle(cornerRadius: Radius.small)
                         .strokeBorder(Palette.ink, lineWidth: 1.5)
                 )
                 .focused($typing)
@@ -300,17 +300,17 @@ struct ChatsInOrderNameField: View {
                 .onSubmit(save)
                 .onExitCommand(perform: cancel)
             Phrase(ChatsInOrderWords.namingHint, .menuHint)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Space.related)
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 4)
+        .padding(.vertical, Space.inControl)
+        .padding(.horizontal, Space.inControl)
         .onAppear { typing = true }
     }
 }
 
 extension TextRole {
     /// A folder's name as a menu's entry draws its words.
-    static let menuEntry = TextRole(.ui(.size14, line: .line22), Palette.ink)
+    static let menuEntry = TextRole(.body, Palette.ink)
     /// The quiet line under a field in a menu.
-    static let menuHint = TextRole(.ui(.size12, line: .line18), Palette.ink3)
+    static let menuHint = TextRole(.small, Palette.ink3)
 }

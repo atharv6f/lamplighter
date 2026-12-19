@@ -59,13 +59,13 @@ extension ReadLoader {
 extension ReadLoader {
     /// The zone every time is drawn in: the owner's, from the settings the
     /// base read holds. Until it is in, or when it is null or a name this
-    /// Mac does not know, times are drawn in UTC and say so. The Mac's own
-    /// zone is never used.
+    /// Mac does not know, times are drawn in this Mac's zone.
     public var ownerZone: DrawingZone {
-        guard case .loaded(let answer) = state(Calls.settingsGet, SettingsGetParams()) else {
-            return DrawingZone(ownerZone: nil)
+        var owners: String?
+        if case .loaded(let answer) = state(Calls.settingsGet, SettingsGetParams()) {
+            owners = answer.settings.zone
         }
-        return DrawingZone(ownerZone: answer.settings.zone)
+        return DrawingZone(ownerZone: owners, orThisMacs: clock.zone())
     }
 }
 

@@ -16,6 +16,9 @@ enum SkillsViews {
     @MainActor static let parts: [PartViewLine] = [
         PartViewLine(line: SkillsRoutes.newSkillStart) { context in
             AnyView(SkillsStartPart(context: context))
-        }
+        },
+        pickList, picked, byTheCard,
     ]
+    /// The bodies it plugs into the ask card.
+    @MainActor static let cardBodies: [CardBodyLine] = [cardBody]
 }

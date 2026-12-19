@@ -96,10 +96,11 @@ private struct RepoFormFields: View {
                 if let editing = form.editing {
                     RecordTextView(RecordText(editing, look: .mono), role: .itemDetail)
                 } else {
-                    TextField(text: $form.name) {
+                    TextField(text: $form.name, prompt: Text(verbatim: "")) {
                         Text(verbatim: ConnectionsWords.nameLabel.text)
                     }
                     .monoFieldLook()
+                    .emptyWords(ConnectionsWords.nameExample, isEmpty: form.name.isEmpty)
                     .frame(width: 320)
                 }
             }
@@ -117,9 +118,12 @@ private struct RepoFormFields: View {
             } detail: {
                 Phrase(ConnectionsWords.remoteLine, .itemDetail)
             } control: {
-                TextField(text: $form.remote) { Text(verbatim: ConnectionsWords.remoteLabel.text) }
-                    .monoFieldLook()
-                    .frame(width: 320)
+                TextField(text: $form.remote, prompt: Text(verbatim: "")) {
+                    Text(verbatim: ConnectionsWords.remoteLabel.text)
+                }
+                .monoFieldLook()
+                .emptyWords(ConnectionsWords.remoteExample, isEmpty: form.remote.isEmpty)
+                .frame(width: 320)
             }
             SettingsRow {
                 Phrase(ConnectionsWords.pushTokenShort, .itemTitle)
@@ -133,10 +137,11 @@ private struct RepoFormFields: View {
             } detail: {
                 Phrase(ConnectionsWords.commandLine, .itemDetail)
             } control: {
-                TextField(text: $form.testCommand) {
+                TextField(text: $form.testCommand, prompt: Text(verbatim: "")) {
                     Text(verbatim: ConnectionsWords.commandLabel.text)
                 }
                 .monoFieldLook()
+                .emptyWords(ConnectionsWords.commandExample, isEmpty: form.testCommand.isEmpty)
                 .frame(width: 320)
             }
             SettingsRow {
@@ -154,7 +159,7 @@ private struct MinutesChoice: View {
     @Binding var minutes: Int
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.related) {
             ForEach(Array(Set(RepoForm.minuteChoices + [minutes])).sorted(), id: \.self) { choice in
                 Button {
                     minutes = choice
@@ -176,8 +181,8 @@ private struct RepoFormFoot: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 if case .failed = list {
                     MemoryReadFailed {
                         Task {
@@ -198,6 +203,9 @@ private struct RepoFormFoot: View {
                     Text(verbatim: MemoryWords.cancel.text)
                 }
                 .buttonStyle(.canvas(.line))
+                if case .loaded = list, let why = form.notReadyBecause {
+                    Phrase(why, .note)
+                }
             }
             MemoryAfter(control: form.save)
         }

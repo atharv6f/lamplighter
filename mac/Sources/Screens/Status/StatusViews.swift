@@ -18,8 +18,9 @@ enum StatusViews {
 
 /// A notice's time, in a column wide enough for a date with its time. The
 /// message beside it is selectable text, which gives SwiftUI no baseline, so
-/// the time is moved down by the 3 points, measured on the pictures, that
-/// put it on the message's first line.
+/// the time is moved down one more small space: measured on the pictures,
+/// the message's first baseline sits 5 points below the time's, and this
+/// brings it within a point.
 struct NoticeWhen: View {
     let words: AppWords
 
@@ -28,6 +29,6 @@ struct NoticeWhen: View {
     }
 
     var body: some View {
-        When(words, width: 128).padding(.top, 3)
+        When(words, width: 128).padding(.top, Space.inControl)
     }
 }

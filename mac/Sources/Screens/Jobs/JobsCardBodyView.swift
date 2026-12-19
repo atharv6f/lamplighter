@@ -63,8 +63,8 @@ struct JobsCardBodyDrawn: View {
     let showAll: (JobsCardText) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 JobsCardLineRows(lines: lines)
                 if lines.contains(where: \.isCutBrief) {
                     JobsCutFoot(text: .brief, foot: foot, showAll: showAll)
@@ -72,13 +72,14 @@ struct JobsCardBodyDrawn: View {
             }
             if let check {
                 LabelledPart(JobsWords.itsCheck) {
-                    MarkedTextView(check, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    WholeCode(text: check, outsideLabel: JobsWords.fromOutside, wrapsAtFirst: true)
                     if check.cut { JobsCutFoot(text: .check, foot: foot, showAll: showAll) }
                 }
             }
             if let firstLook {
                 LabelledPart(JobsWords.itsFirstLook) {
-                    MarkedTextView(firstLook, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    WholeCode(
+                        text: firstLook, outsideLabel: JobsWords.fromOutside, wrapsAtFirst: true)
                     if firstLook.cut { JobsCutFoot(text: .firstLook, foot: foot, showAll: showAll) }
                 }
             }
@@ -94,7 +95,7 @@ struct JobsCutFoot: View {
     let showAll: (JobsCardText) -> Void
 
     var body: some View {
-        FlowRow(spacing: 16) {
+        FlowRow(spacing: Space.inCard) {
             Phrase(QuestionWords.restNotShown, .note)
             switch foot {
             case .notRead: Phrase(JobsWords.restNotRead, .note)
@@ -104,7 +105,7 @@ struct JobsCutFoot: View {
             case .showAll: TextLink(QuestionWords.showAll) { showAll(text) }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, Space.inControl)
     }
 }
 

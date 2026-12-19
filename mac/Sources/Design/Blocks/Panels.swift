@@ -10,40 +10,43 @@ import Words
 public struct SidePanel<Content: View>: View {
     let title: AppWords
     let closeWords: AppWords
+    let closeTip: AppWords
     let close: () -> Void
     let content: Content
 
     /// The panel: its title, the words VoiceOver says for its close control,
-    /// what closing does, and its parts.
+    /// its tooltip, what closing does, and its parts.
     public init(
-        _ title: AppWords, closeWords: AppWords, close: @escaping () -> Void,
+        _ title: AppWords, closeWords: AppWords, closeTip: AppWords,
+        close: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.closeWords = closeWords
+        self.closeTip = closeTip
         self.close = close
         self.content = content()
     }
 
     /// The title row, then the parts, which scroll when they are long.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: Space.cards) {
             HStack(spacing: 0) {
                 Text(verbatim: title.text)
-                    .textStyle(.ui(.size16, .semibold, line: .line24))
+                    .textStyle(.title)
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(.close, closeWords, action: close)
+                IconButton(.close, closeWords, tip: closeTip, action: close)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) { content }
+                VStack(alignment: .leading, spacing: Space.cards) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.top, 20)
-        .padding(.horizontal, 26)
-        .padding(.bottom, 26)
+        .padding(.top, Space.inCard)
+        .padding(.horizontal, Space.cards)
+        .padding(.bottom, Space.cards)
         .frame(width: 400)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Palette.bg)
@@ -59,19 +62,21 @@ public struct SidePanel<Content: View>: View {
 public struct Drawer<Title: View, Content: View>: View {
     let title: Title
     let closeWords: AppWords
+    let closeTip: AppWords
     let close: () -> Void
     let content: Content
     @FocusState private var focused: Bool
 
     /// The drawer: its title, the words VoiceOver says for its close
-    /// control, what closing does, and its parts.
+    /// control, its tooltip, what closing does, and its parts.
     public init(
-        closeWords: AppWords, close: @escaping () -> Void,
+        closeWords: AppWords, closeTip: AppWords, close: @escaping () -> Void,
         @ViewBuilder title: () -> Title,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title()
         self.closeWords = closeWords
+        self.closeTip = closeTip
         self.close = close
         self.content = content()
     }
@@ -79,23 +84,23 @@ public struct Drawer<Title: View, Content: View>: View {
     /// The title row, then the parts, on a card whose shadow falls left over
     /// the page. It takes the keyboard when it opens, so Escape closes it.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Space.cards) {
             HStack(spacing: 0) {
                 title
-                    .textStyle(.drawerTitle)
+                    .textStyle(.title)
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(.close, closeWords, action: close)
+                IconButton(.close, closeWords, tip: closeTip, action: close)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) { content }
+                VStack(alignment: .leading, spacing: Space.cards) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.top, 22)
-        .padding(.horizontal, 26)
-        .padding(.bottom, 26)
+        .padding(.top, Space.cards)
+        .padding(.horizontal, Space.cards)
+        .padding(.bottom, Space.cards)
         .frame(width: 420)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Palette.bg.dropShadow(.drawer))

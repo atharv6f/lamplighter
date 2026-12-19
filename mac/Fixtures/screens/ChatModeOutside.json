@@ -410,6 +410,13 @@
             "cut": false
           },
           "tool": "web_fetch",
+          "label": "read_web_page",
+          "target": {
+            "text": "tern.example.org/releases",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
           "action_class": "read",
           "arguments": [
             {

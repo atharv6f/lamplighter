@@ -72,7 +72,7 @@ struct SearchView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 
     private func open(_ opening: SearchOpening) {
@@ -87,21 +87,21 @@ private struct SearchField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.blocks) {
             IconView(.search, size: .size17).foregroundStyle(Palette.ink3)
             TextField(text: $text, prompt: Text(verbatim: ChatsInOrderWords.searchPrompt.text)) {
                 Text(verbatim: ChatsInOrderWords.searchField.text)
             }
             .textFieldStyle(.plain)
-            .textStyle(.ui(.size16, line: .line26))
+            .textStyle(.reading)
             .foregroundStyle(Palette.ink)
             .focused($focused)
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 18)
+        .padding(.vertical, Space.blocks)
+        .padding(.horizontal, Space.inCard)
         .frame(minHeight: 52)
-        .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.bg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.r16).strokeBorder(Palette.line))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
         .dropShadow(.card)
         .onAppear { focused = true }
     }
@@ -121,9 +121,9 @@ private struct SearchFoundView: View {
         case .nothingAsked: EmptyView()
         case .searching: Phrase(ChatsInOrderWords.searching, .note)
         case .failed:
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
-                TextLink(ReadWords.tryAgain, action: tryAgain)
+                TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
             }
         case .groups(let groups):
             if groups.isEmpty, !anyPage {
@@ -158,7 +158,7 @@ private struct SearchHitView: View {
                         .role(.itemDetail)
                 }
             } trailing: {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.related) {
                     if hit.isPrivate {
                         IconView(.lock, size: .size13)
                             .foregroundStyle(Palette.ink3)
@@ -170,7 +170,7 @@ private struct SearchHitView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 
     /// Whether the hit is a chat's, whose words are a message's own.

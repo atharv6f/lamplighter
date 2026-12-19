@@ -9,7 +9,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// 14:16:04 on Wednesday 9 December 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
@@ -24,7 +24,8 @@ private func asked(
          "step": "made-up", "at": "\#(time)", "expires_at": "2026-12-09T21:00:00Z",
          "level": "press", "accepts": [],
          "summary": {"source": "harness", "text": "made-up \#(id)?", "cut": false, "unseen": []},
-         "tool": "made-up", "action_class": "read", "arguments": [], "can_undo": false,
+         "tool": "made-up", "label": "used_tool", "action_class": "read", "arguments": [],
+         "can_undo": false,
          "outward": false, "rule": "made-up", "rule_reason": \#(ActivityMadeUp.harnessText),
          "shown": "made-up", "asked_on": "mac", "job": \#(named), "ending": \#(ended)}
         """#
@@ -73,9 +74,13 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
         ], store: store)
     let rows = shown.thisWeek + shown.earlier
     #expect(
-        rows.map(\.title.text) == [
-            "made-up a?", "made-up b?", "made-up c?", "made-up d?", "made-up e?",
-        ])
+        rows.map(\.title)
+            == [
+                "made-up a?", "made-up b?", "made-up c?", "made-up d?", "made-up e?",
+            ].map {
+                QuestionHeading.harness(
+                    MarkedText(text: $0, source: .harness, unseen: [], cut: false))
+            })
     #expect(
         rows.map(\.name) == [
             .record(RecordText("morning-notes")), .record(RecordText("Tax papers")),
@@ -109,5 +114,7 @@ private func page(_ questions: [String]) -> QuestionHistoryReturns {
         .replacingOccurrences(
             of: #""arguments": []"#,
             with: #""arguments": [{"name": "path", "value": \#(ActivityMadeUp.harnessText)}]"#)
-    #expect(state([[withArgument]]).thisWeek.map(\.title.text) == ["made-up a?"])
+    #expect(
+        state([[withArgument]]).thisWeek.map(\.title)
+            == [.harness(MarkedText(text: "made-up a?", source: .harness, unseen: [], cut: false))])
 }

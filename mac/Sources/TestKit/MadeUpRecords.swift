@@ -27,13 +27,15 @@ public enum MadeUp {
 
     /// The answer to `link.hello` of a service of the role given, listing
     /// the capabilities given.
-    public static func hello(_ capabilities: [String], role: String = "service")
+    public static func hello(
+        _ capabilities: [String], role: String = "service", proofs: [ProofKind] = []
+    )
         -> LinkHelloReturns
     {
         LinkHelloReturns(
             protocol: 1, minor: 0, role: LinkRole(rawValue: role), capabilities: capabilities,
             limits: LinkLimits(frameBytes: 1_048_576, page: 200, textChars: 16_000),
-            owner: OwnerFacts(phonePaired: false), proofs: [], codeRevision: "made-up")
+            owner: OwnerFacts(phonePaired: false), proofs: proofs, codeRevision: "made-up")
     }
 
     /// A folder of the side menu.
@@ -152,7 +154,8 @@ private let questionBase = """
     {"kind": "question", "run": "made-up-run", "step": "made-up-step",
      "at": "2026-12-09T22:15:04Z", "expires_at": "2026-12-09T22:15:04Z", "level": "press",
      "accepts": ["presence"], "summary": \(markedText), "tool": "made-up tool",
-     "action_class": "read", "arguments": [], "can_undo": false, "outward": false,
+     "label": "used_tool", "action_class": "read", "arguments": [], "can_undo": false,
+     "outward": false,
      "rule": "made-up rule", "rule_reason": \(markedText), "shown": "made-up-hash",
      "asked_on": "mac"}
     """

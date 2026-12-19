@@ -32,21 +32,21 @@ struct SetUpFrame<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 34) {
+            VStack(alignment: .leading, spacing: Space.parts) {
                 if let flow, flow.canLeave {
                     BackLink(SetUpWords.backToSettings) { flow.leave() }
                         .keyboardShortcut(.cancelAction)
                 }
                 SetUpTrailView(at: SetUpTrail.at(page))
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Space.inCard) {
                     Phrase(heading, .setUpHeading)
                     if let lead { Phrase(lead, .lead) }
                 }
                 content
             }
             .frame(maxWidth: 640, alignment: .leading)
-            .padding(.vertical, 60)
-            .padding(.horizontal, 28)
+            .padding(.vertical, Space.page)
+            .padding(.horizontal, Space.parts)
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -60,9 +60,9 @@ private struct SetUpTrailView: View {
     let at: Int
 
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: Space.inCard) {
             ForEach(SetUpTrail.words.indices, id: \.self) { index in
-                HStack(spacing: 7) {
+                HStack(spacing: Space.related) {
                     TrailMark(done: index < at, here: index == at)
                     Phrase(SetUpTrail.words[index], index == at ? .trailHere : .trailOther)
                 }
@@ -104,7 +104,7 @@ struct SetUpChoice: View {
     var body: some View {
         if let choose {
             Button(action: choose) { card }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.card(radius: Radius.card)))
                 .accessibilityAddTraits(chosen ? .isSelected : [])
         } else {
             card.accessibilityElement(children: .combine)
@@ -112,21 +112,21 @@ struct SetUpChoice: View {
     }
 
     private var card: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             mark
                 .frame(width: 18, height: 18)
-                .padding(.top, 3)
+                .padding(.top, Space.inControl)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(title, choose == nil ? .choiceShutTitle : .itemTitle)
                 Phrase(detail, .choiceDetail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 18)
+        .padding(.vertical, Space.inCard)
+        .padding(.horizontal, Space.inCard)
         .overlay(
-            RoundedRectangle(cornerRadius: Radius.r14)
+            RoundedRectangle(cornerRadius: Radius.card)
                 .strokeBorder(chosen ? Palette.ink : Palette.line, lineWidth: chosen ? 1.5 : 1)
         )
         .contentShape(Rectangle())
@@ -147,11 +147,11 @@ extension TextRole {
     /// size.
     static let setUpHeading = TextRole(.greeting, Palette.ink, heading: true)
     /// The trail's word for the screen the owner is at.
-    static let trailHere = TextRole(.ui(.size12Half, .medium, line: .line18), Palette.ink)
+    static let trailHere = TextRole(.small.semibold, Palette.ink)
     /// The trail's other words.
-    static let trailOther = TextRole(.ui(.size12Half, line: .line18), Palette.ink3)
+    static let trailOther = TextRole(.small, Palette.ink3)
     /// The title of a choice that cannot be made.
-    static let choiceShutTitle = TextRole(.ui(.size15, .medium, line: .line23), Palette.ink3)
+    static let choiceShutTitle = TextRole(.body.semibold, Palette.ink3)
     /// The line under a choice's title.
-    static let choiceDetail = TextRole(.ui(.size14, line: .line22), Palette.ink3)
+    static let choiceDetail = TextRole(.small, Palette.ink3)
 }

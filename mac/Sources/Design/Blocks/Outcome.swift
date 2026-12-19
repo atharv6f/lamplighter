@@ -1,5 +1,7 @@
-// An outcome in a dot and a word: "Passed", "Not checked". The word says what
-// the dot shows.
+// An outcome in a mark and a word: "Passed", "Not checked". The word says
+// what the mark shows. A pass and a failure take a tick or a cross in a
+// circle, so they differ by shape as well as colour; any other outcome keeps
+// its dot.
 
 import SwiftUI
 import Words
@@ -17,9 +19,17 @@ public struct Outcome: View {
 
     /// The dot, then the word.
     public var body: some View {
-        HStack(spacing: 8) {
-            Dot(kind)
+        HStack(spacing: Space.related) {
+            mark
             Phrase(words, .result)
+        }
+    }
+
+    @ViewBuilder private var mark: some View {
+        switch kind {
+        case .pass: IconView(.passed, size: .size14).foregroundStyle(Palette.teal)
+        case .fail: IconView(.failed, size: .size14).foregroundStyle(Palette.fail)
+        default: Dot(kind)
         }
     }
 }

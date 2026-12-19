@@ -10,7 +10,7 @@ import Testing
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 
 private func params(_ line: [String: Json]) -> [String: Json] {
     guard case .object(let params) = line["params"] else { return [:] }
@@ -122,6 +122,68 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     #expect(flow.drafting?.state == .ready)
 }
 
+@Test func aTimeNoClockShowsIsRefusedAtTheForm() {
+    var values = JobsFormValues()
+    values.brief = "Made-up words of a job."
+    for time in ["00:00", "07:30", "23:59"] {
+        values.schedule = .atTimes([time], days: nil)
+        #expect(values.timesExist && values.canDraft, "\(time)")
+    }
+    for time in ["25:99", "24:00", "12:60", "7:30", "07:30:00", "", "ab:cd", "\u{0661}2:00"] {
+        values.schedule = .atTimes([time], days: nil)
+        #expect(!values.timesExist && !values.canDraft, "\(time)")
+    }
+    values.schedule = .every(minutes: 120)
+    #expect(values.canDraft)
+}
+
+@MainActor @Test func aFormWithATimeNoClockShowsDraftsNothing() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.brief = "Made-up words of a job."
+    flow.values.schedule = .atTimes(["25:99"], days: nil)
+    await flow.draftItsCheck()
+    #expect(flow.drafting?.state == .ready)
+    #expect(!flow.isDrafting)
+}
+
+@MainActor @Test func draftSaysWhyItIsOff() {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.brief = "  \n"
+    #expect(flow.whyDraftIsOff == JobsWords.writeWhatToDoFirst)
+    flow.values.brief = "Made-up words of a job."
+    flow.values.schedule = .atTimes(["25:99"], days: nil)
+    #expect(flow.whyDraftIsOff == JobsWords.aTimeIsNotOnAClock)
+    flow.values.schedule = .atTimes(["07:30"], days: nil)
+    #expect(flow.whyDraftIsOff == nil)
+    // No review yet, so "Set up" is not drawn and has nothing to say.
+    #expect(flow.whySetUpIsOff == nil)
+    let reader = JobsFormFlow(store: rig.link.store, acts: nil, navigation: Navigation())
+    reader.values = flow.values
+    #expect(reader.whyDraftIsOff == ActWords.notRunning)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1)))
+func theFormSaysItIsDraftingFromThePressToTheReview() async {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let farEnd = await rig.link.connect()
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.brief = "Made-up words of a job."
+    #expect(!flow.isDrafting)
+    async let sent: Void = flow.draftItsCheck()
+    let line = await sentCall(farEnd)
+    // Sent and not yet answered: the long work has not even started.
+    #expect(flow.stage == .filling)
+    #expect(flow.isDrafting)
+    await farEnd.write(
+        resultLine(callNumber(line), JobDraftReturns(operation: work("running"), atPos: 2)))
+    await sent
+    #expect(flow.isDrafting)
+    rig.link.store.operations[OperationId(rawValue: "op_draft")] = work("done", result: drafted)
+    #expect(!flow.isDrafting)
+}
+
 @Test func theFormSendsOnlyTheScheduleItHas() {
     var values = JobsFormValues()
     values.brief = "Made-up words of a job."
@@ -195,6 +257,7 @@ func setUpWaitsUntilACutCheckIsReadWhole() async throws {
         JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
     flow.reopen(cut)
     #expect(!flow.reviewIsWhole)
+    #expect(flow.whySetUpIsOff == JobsWords.readItAllFirst)
     // "Set up" sends nothing while the check is shown cut: the next line
     // the far end reads is the read of the check's rest.
     await flow.setUp()
@@ -207,6 +270,7 @@ func setUpWaitsUntilACutCheckIsReadWhole() async throws {
     await shown
     #expect(flow.reviewText(.check) == whole)
     #expect(flow.reviewIsWhole)
+    #expect(flow.whySetUpIsOff == nil)
     async let pressed: Void = flow.setUp()
     let save = await sentCall(farEnd)
     #expect(save["method"] == .string("job.save"))

@@ -40,10 +40,15 @@ private func blocks(_ text: String) -> [TextBlock]? {
     #expect(
         blocks("Run:\n```swift\n# not a heading\n  - not a list\n```\nAfter") == [
             .paragraph([plain("Run:")]),
-            .code([[.shown("# not a heading")], [.shown("  - not a list")]]),
+            .code(
+                CodeBlock(
+                    language: "Swift",
+                    lines: [[.shown("# not a heading")], [.shown("  - not a list")]])),
             .paragraph([plain("After")]),
         ])
-    #expect(blocks("~~~\nopen to the end") == [.code([[.shown("open to the end")]])])
+    #expect(
+        blocks("~~~\nopen to the end")
+            == [.code(CodeBlock(language: nil, lines: [[.shown("open to the end")]]))])
 }
 
 @Test func listsAreReadToThreeLevels() {

@@ -62,7 +62,7 @@ private struct FirstService: View {
     var body: some View {
         SetUpFrame(.service, flow: flow, heading: SetUpWords.service, lead: SetUpWords.serviceLead)
         {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 ActButton(
                     SetUpWords.letItRun, kind: .ink,
                     state: flow?.working == true ? .sending : .ready
@@ -101,7 +101,7 @@ private struct FirstModel: View {
                 ModelRow(title: SetUpWords.downloadRow, name: nil) {
                     if let plan {
                         Phrase(SetUpWords.downloadSize(bytes: plan.sizeBytes), .choiceDetail)
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.inControl) {
                             Phrase(SetUpWords.from, .choiceDetail)
                             RecordTextView(RecordText(plan.source), role: .choiceDetail)
                         }
@@ -117,7 +117,7 @@ private struct FirstModel: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 if let model = flow?.model, let part = model.part {
                     ProgressBar(part) {
                         Button(action: { Task { await model.stop() } }) {
@@ -126,7 +126,7 @@ private struct FirstModel: View {
                         .buttonStyle(.canvas(.line, height: .small))
                     }
                 } else {
-                    HStack(spacing: 10) {
+                    HStack(spacing: Space.blocks) {
                         Button(action: { Task { await flow?.downloadModel() } }) {
                             Text(verbatim: SetUpWords.downloadIt.text)
                         }
@@ -156,7 +156,7 @@ private struct PlanNotRead: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(SetUpWords.planNotRead, .choiceDetail)
             if case .failed(let failed) = failure, let message = failed.message {
                 RecordTextView(RecordText(message), role: .choiceDetail)
@@ -180,7 +180,7 @@ private struct ModelRow<Lines: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             if let title {
                 Phrase(title, .firstRunTitle)
             } else if let name {
@@ -200,7 +200,7 @@ private struct FirstUpdates: View {
     var body: some View {
         SetUpFrame(.updates, flow: flow, heading: SetUpWords.updates, lead: SetUpWords.updatesLead)
         {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 SetUpChoice(
                     title: SetUpWords.updatesNo, detail: SetUpWords.updatesNoDetail, chosen: true,
                     choose: {})
@@ -278,7 +278,7 @@ private struct FirstRun: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 ActButton(
                     SetUpWords.startFirstChat, kind: .ink,
                     state: sending ? .sending : .ready
@@ -336,7 +336,7 @@ private struct FirstRunRow<Press: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             ZStack {
                 if done {
                     Circle().fill(Palette.ink)
@@ -344,13 +344,13 @@ private struct FirstRunRow<Press: View>: View {
                 } else {
                     Circle().strokeBorder(Palette.soft, lineWidth: 1)
                     Text(verbatim: "\(number)")
-                        .textStyle(.ui(.size13, .medium, line: .line20))
+                        .textStyle(.body.semibold)
                         .foregroundStyle(Palette.ink3)
                 }
             }
             .frame(width: 26, height: 26)
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(title, .firstRunTitle)
                 Phrase(detail, .choiceDetail)
             }
@@ -386,7 +386,7 @@ private struct FirstModels: View {
 
     private var page: some View {
         SetUpFrame(.models, flow: flow, heading: SetUpWords.models, lead: SetUpWords.modelsLead) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 ForEach(SetUpWords.routes.indices, id: \.self) { index in
                     let choice = SetUpWords.routes[index]
                     SetUpChoice(
@@ -396,7 +396,7 @@ private struct FirstModels: View {
                 }
                 Phrase(SetUpWords.modelsNote, .note)
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 ActButton(
                     SetUpWords.continuePress, kind: .ink,
                     state: flow?.choose.state.isAtAnEnd == false ? .sending : .ready
@@ -458,9 +458,9 @@ private struct SetUpReadFailed<Answer: Sendable>: View {
 
     var body: some View {
         if case .failed = state {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
-                TextLink(ReadWords.tryAgain) { Task { await tryAgain() } }
+                TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await tryAgain() } }
             }
         }
     }
@@ -473,7 +473,7 @@ private struct FailedStepLines: View {
 
     var body: some View {
         if let failure {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(SetUpWords.stepFailed, .note)
                 if case .failed(let failed) = failure, let message = failed.message {
                     RecordTextView(RecordText(message), role: .note)
@@ -485,5 +485,5 @@ private struct FailedStepLines: View {
 
 extension TextRole {
     /// A first run row's title.
-    static let firstRunTitle = TextRole(.ui(.size15Half, .medium, line: .line24), Palette.ink)
+    static let firstRunTitle = TextRole(.heading, Palette.ink)
 }

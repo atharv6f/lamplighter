@@ -114,8 +114,8 @@ private struct ServicePressRow: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(spacing: Space.related) {
                 ForEach([ServicePress.restart, .stop], id: \.self) { press in
                     Button(action: {
                         Task {
@@ -183,7 +183,7 @@ private struct LatestNotices: View {
     @State private var onScreen: [ItemId: SavedNoticeRow] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             RowGroup(StatusWords.latestNotices) {
                 if notices.isEmpty {
                     Phrase(StatusWords.noNoticesYet, .note)
@@ -235,7 +235,7 @@ private struct StatusNoticeRow: View {
     let notice: SavedNoticeRow
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             NoticeWhen(notice.when)
             MarkedTextView(notice.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -252,9 +252,9 @@ private struct StatusNotHeld: View {
     var body: some View {
         PlainPage {
             if case .failed = read {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(ReadWords.couldNotRead, .note)
-                    TextLink(ReadWords.tryAgain, action: tryAgain)
+                    TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
                 }
             }
         }

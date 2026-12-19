@@ -1,8 +1,9 @@
-// The typefaces the app carries: each file loads, loading twice is no
-// failure, and each text style draws its own typeface at its own weight and
-// optical size rather than the system's. A page's title from a record is
-// set in the same style as one in the app's words.
+// The app's type: Newsreader loads, and loading twice is no failure; words
+// are set in SF Pro and code in SF Mono; the eight styles hold six sizes and
+// two weights; Newsreader's optical size follows its size. A page's title
+// from a record is set in the same style as one in the app's words.
 
+import AppKit
 import CoreText
 import Foundation
 import Testing
@@ -15,50 +16,63 @@ private func axis(_ tag: UInt32, of font: CTFont) -> Double? {
     return values?[NSNumber(value: tag)]?.doubleValue
 }
 
-private let wght: UInt32 = 0x7767_6874
 private let opsz: UInt32 = 0x6F70_737A
 
-@Test func everyCarriedTypefaceLoadsAndLoadingAgainIsNoFailure() {
+@Test func newsreaderLoadsAndLoadingAgainIsNoFailure() {
     #expect(Typefaces.load() == [])
     #expect(Typefaces.load() == [])
 }
 
-@Test func eachTextStyleDrawsTheCarriedTypefaceAtItsWeight() throws {
-    _ = Typefaces.load()
-    let styles: [(TextStyle, family: String, weight: Double?)] = [
-        (.ui(.size14, line: .line22), "Figtree", 400),
-        (.ui(.size14, .medium, line: .line22), "Figtree", 500),
-        (.ui(.size14, .semibold, line: .line22), "Figtree", 600),
-        (.brand, "Newsreader", 500),
-        (.drawerTitle, "Newsreader", 500),
-        (.mono(.size13, line: .line20), "IBM Plex Mono", nil),
-        (.mono(.size15, .medium, line: .line23), "IBM Plex Mono", nil),
-    ]
-    for (style, family, weight) in styles {
-        let font = try #require(style.carriedFont(), "\(family) did not load")
-        // A variable typeface's family name may carry its first face's name,
-        // as "Figtree Light" does. The system's typefaces start with none of these.
-        #expect((CTFontCopyFamilyName(font) as String).hasPrefix(family))
-        #expect(axis(wght, of: font) == weight, "\(family)")
-        #expect(CTFontGetSize(font) == style.size.rawValue)
+@Test func wordsAreSetInTheMacsTypefaceAndCodeInItsMono() {
+    let system = NSFont.systemFont(ofSize: 13).familyName
+    let mono = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular).familyName
+    for style in [TextStyle.title, .heading, .reading, .body, .small, .body.semibold] {
+        #expect(style.appKitFont().familyName == system, "\(style)")
     }
+    #expect(TextStyle.code.appKitFont().familyName == mono)
+    #expect(TextStyle.body.inMono.appKitFont().familyName == mono)
 }
 
-@Test func theMonoTypefacesTwoWeightsAreItsTwoFiles() throws {
+@Test func theTitlesAreSetInNewsreader() throws {
     _ = Typefaces.load()
-    let regular = try #require(TextStyle.mono(.size13, line: .line20).carriedFont())
-    let medium = try #require(TextStyle.mono(.size13, .medium, line: .line20).carriedFont())
-    #expect(CTFontCopyPostScriptName(regular) as String == "IBMPlexMono-Regular")
-    #expect(CTFontCopyPostScriptName(medium) as String == "IBMPlexMono-Medium")
+    for style in [TextStyle.greeting, .pageTitle, .brand] {
+        let font = try #require(style.carriedFont(), "Newsreader did not load")
+        #expect((CTFontCopyFamilyName(font) as String).hasPrefix("Newsreader"))
+        #expect(style.appKitFont().familyName?.hasPrefix("Newsreader") == true)
+    }
+    // Only a title's style is set in it.
+    #expect(TextStyle.reading.carriedFont() == nil)
 }
 
-@Test func aHeadingsOpticalSizeIsItsTextSize() throws {
+@Test func theStylesHoldSixSizesAndTwoWeights() {
+    #expect(Set(TextStyle.all.map(\.size)) == [34, 26, 17, 15, 13, 12])
+    #expect(Set(TextStyle.all.map(\.weight)) == [.regular, .semibold])
+    // A semibold style keeps its size and its line.
+    #expect(TextStyle.body.semibold.size == TextStyle.body.size)
+    #expect(TextStyle.body.semibold.lineHeight == TextStyle.body.lineHeight)
+    #expect(TextStyle.body.semibold.weight == .semibold)
+}
+
+@Test func codeInsideWordsIsAStepSmallerAndNeverUnderTheSmallest() {
+    #expect(TextStyle.reading.inMono.size == 14)
+    #expect(TextStyle.reading.inMono.lineHeight == TextStyle.reading.lineHeight)
+    #expect(TextStyle.body.inMono.size == 12)
+    #expect(TextStyle.small.inMono.size == 12)
+}
+
+@Test func aTitlesOpticalSizeIsItsTextSize() throws {
     _ = Typefaces.load()
     // Newsreader's own optical size is 18, so these two show the axis was set.
-    let panel = try #require(TextStyle.drawerTitle.carriedFont())
+    let page = try #require(TextStyle.pageTitle.carriedFont())
     let greeting = try #require(TextStyle.greeting.carriedFont())
-    #expect(axis(opsz, of: panel) == 21)
-    #expect(axis(opsz, of: greeting) == 38)
+    #expect(axis(opsz, of: page) == 26)
+    #expect(axis(opsz, of: greeting) == 34)
+}
+
+@Test func aStyleWithNoTrackingLeavesTheTypefacesKerningOn() {
+    // AppKit reads a kern of 0 as kerning switched off.
+    #expect(TextStyle.reading.appKitAttributes(colour: Palette.ink)[.kern] == nil)
+    #expect(TextStyle.pageTitle.appKitAttributes(colour: Palette.ink)[.kern] != nil)
 }
 
 @Test func aTitleFromARecordIsSetAsAPageTitleInTheAppsWords() {

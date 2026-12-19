@@ -1,6 +1,7 @@
 // The app's way out to other programs: the only place that opens anything
-// outside the app. It hands a checked trace address to the owner's browser,
-// and shows the one settings file it was made with in Finder.
+// outside the app. It hands a checked trace address, or a reply's checked
+// web address, to the owner's browser, and shows the one settings file it
+// was made with in Finder.
 
 import AppKit
 import Foundation
@@ -27,6 +28,11 @@ public struct WorkspaceOpener: Opener {
 
     /// Hands the address, as its text, to the owner's browser.
     public func open(_ address: TraceAddress) async -> Opening {
+        await handOn(.browser(address.text)) ? .opened : .notOpened
+    }
+
+    /// Hands the web address, as its text, to the owner's browser.
+    public func openWebPage(_ address: WebAddress) async -> Opening {
         await handOn(.browser(address.text)) ? .opened : .notOpened
     }
 

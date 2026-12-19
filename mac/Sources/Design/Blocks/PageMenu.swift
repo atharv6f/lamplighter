@@ -2,8 +2,10 @@
 // permission modes. It is a block, not the Mac's own menu, because a view
 // with no window cannot draw a native menu, so a native one could not be in
 // the gallery. The screen places it over the page and says what closing it
-// does; Escape closes it.
+// does. Escape closes it, and so does a click anywhere outside it, as a Mac
+// menu closes; the arrow keys move between its entries.
 
+import AppKit
 import SwiftUI
 import Words
 
@@ -34,11 +36,11 @@ public struct PageMenu<Entries: View>: View {
     }
 
     /// The card, raised above the page by the menu's shadow. It takes the
-    /// keyboard when it opens, so Escape reaches it.
+    /// keyboard when it opens, so Escape and the arrow keys reach it.
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: width == .regular ? Radius.r14 : Radius.r16)
-        return VStack(alignment: .leading, spacing: 2) { entries }
-            .padding(8)
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
+        return VStack(alignment: .leading, spacing: Space.inControl) { entries }
+            .padding(Space.related)
             .frame(width: width == .regular ? 264 : 400, alignment: .leading)
             .background(shape.fill(Palette.bg).dropShadow(.menu))
             .overlay(shape.strokeBorder(Palette.line))
@@ -47,6 +49,80 @@ public struct PageMenu<Entries: View>: View {
             .focused($focused)
             .onAppear { focused = true }
             .onExitCommand(perform: close)
+            .onMoveCommand(perform: moveBetweenEntries)
+            .background(OutsideClick(close: close))
+    }
+
+    /// Up and down move the keyboard's focus to the entry before or after,
+    /// as Shift-Tab and Tab do.
+    private func moveBetweenEntries(_ direction: MoveCommandDirection) {
+        let window = NSApp.keyWindow
+        switch direction {
+        case .down: window?.selectNextKeyView(nil)
+        case .up: window?.selectPreviousKeyView(nil)
+        default: break
+        }
+    }
+}
+
+/// Closes a menu when a click lands in its window outside it. As with a Mac
+/// menu, that click only closes it: it does not also press what it landed
+/// on, so a click on the control that opened the menu does not open it
+/// again.
+private struct OutsideClick: NSViewRepresentable {
+    let close: () -> Void
+
+    func makeNSView(context: Context) -> OutsideClickView {
+        let view = OutsideClickView()
+        view.close = close
+        return view
+    }
+
+    func updateNSView(_ view: OutsideClickView, context: Context) {
+        view.close = close
+    }
+
+    static func dismantleNSView(_ view: OutsideClickView, coordinator: ()) {
+        view.stopWatching()
+    }
+}
+
+/// The view behind a menu that watches the window's clicks while the menu
+/// is in it.
+final class OutsideClickView: NSView {
+    var close: () -> Void = {}
+    private var watcher: Any?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopWatching()
+        guard window != nil else { return }
+        watcher = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak self] event in
+            let place = event.locationInWindow
+            let windowNumber = event.windowNumber
+            // AppKit calls a local watcher on the main thread.
+            let closes = MainActor.assumeIsolated { () -> Bool in
+                guard let self, self.isOutside(place, inWindow: windowNumber) else {
+                    return false
+                }
+                self.close()
+                return true
+            }
+            return closes ? nil : event
+        }
+    }
+
+    /// Whether a click at this place of the window numbered so is in this
+    /// view's window and outside the menu.
+    func isOutside(_ place: NSPoint, inWindow windowNumber: Int) -> Bool {
+        guard let window, window.windowNumber == windowNumber else { return false }
+        return !bounds.contains(convert(place, from: nil))
+    }
+
+    func stopWatching() {
+        if let watcher { NSEvent.removeMonitor(watcher) }
+        watcher = nil
     }
 }
 
@@ -62,9 +138,9 @@ public struct MenuHeading: View {
     /// The heading, set in as far as the entries' words.
     public var body: some View {
         Phrase(words, .sideHeading)
-            .padding(.top, 6)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 2)
+            .padding(.top, Space.related)
+            .padding(.horizontal, Space.blocks)
+            .padding(.bottom, Space.inControl)
     }
 }
 
@@ -100,12 +176,12 @@ public struct MenuEntry: View {
     /// The entry, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: icon == nil ? 10 : 12) {
+            HStack(spacing: icon == nil ? Space.related : Space.blocks) {
                 if let icon {
                     IconView(icon, size: .size16).foregroundStyle(Palette.ink3)
                 }
                 Text(verbatim: words.text)
-                    .textStyle(.ui(.size14, line: .line22))
+                    .textStyle(.body)
                     .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 switch mark {
@@ -114,11 +190,11 @@ public struct MenuEntry: View {
                 case .opens: IconView(.chev, size: .size13).foregroundStyle(Palette.ink3)
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.blocks)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(mark == .chosen ? .isSelected : [])
     }
 }
@@ -137,18 +213,18 @@ public struct MenuBack: View {
     /// A back mark and the words, quiet and small.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 IconView(.back, size: .size13)
-                Text(verbatim: words.text).textStyle(.ui(.size12, .medium, line: .line18))
+                Text(verbatim: words.text).textStyle(.small.semibold)
             }
             .foregroundStyle(Palette.ink3)
-            .padding(.top, 6)
-            .padding(.leading, 8)
-            .padding(.trailing, 12)
-            .padding(.bottom, 4)
+            .padding(.top, Space.related)
+            .padding(.leading, Space.related)
+            .padding(.trailing, Space.blocks)
+            .padding(.bottom, Space.inControl)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.link))
     }
 }
 
@@ -162,8 +238,8 @@ public struct MenuRule: View {
         Rectangle()
             .fill(Palette.line)
             .frame(height: 1)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 4)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.inControl)
             .accessibilityHidden(true)
     }
 }

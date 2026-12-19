@@ -35,7 +35,7 @@ struct RerunPage: View {
         let loader = context.source.loader
         let runParams = RunGetParams(run: run)
         PlacePage(
-            RerunWords.title, width: .wide,
+            RerunWords.title,
             back: { DeveloperBack(navigation: context.navigation) }
         ) {
             Held({
@@ -84,7 +84,7 @@ struct RerunPage: View {
 
     /// The run, and the model call picked.
     private func head(_ state: RerunState) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.blocks) {
             if let name = state.run {
                 Phrase(RerunWords.theRun, .note)
                 DeveloperRunNameView(name: name, role: .pairValue)
@@ -130,14 +130,14 @@ private struct RerunCard<Content: View>: View {
 
     var body: some View {
         SettingsCard {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     Phrase(title, .itemTitle)
                     Phrase(detail, .itemDetail)
                 }
                 content
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, Space.related)
         }
     }
 }
@@ -147,15 +147,17 @@ private struct RerunAskedView: View {
     let asked: RerunAskedAgain
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             LabelledPart(RerunWords.reply) {
-                MarkedTextView(asked.reply, role: .pairValue, outsideLabel: ShellWords.fromOutside)
+                WrittenText(
+                    asked.reply, roles: .written(body: .pairValue),
+                    outsideLabel: ShellWords.fromOutside)
             }
             LabelledPart(RerunWords.calls) {
                 if asked.calls.isEmpty {
                     Phrase(RerunWords.noCalls, .note)
                 }
-                FlowRow(spacing: 12) {
+                FlowRow(spacing: Space.blocks) {
                     ForEach(Array(asked.calls.enumerated()), id: \.offset) { _, call in
                         RecordTextView(call, role: .note)
                     }
@@ -174,7 +176,7 @@ private struct RerunRehearsedView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(rehearsed.refused, .note)
             if rehearsed.sawNothing {
                 Phrase(RerunWords.sawNothing, .note)

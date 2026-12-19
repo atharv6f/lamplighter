@@ -1,6 +1,7 @@
 // The composer's field sends what was typed: every automatic change the Mac
 // would make is off, the writing tools are off, a drop is refused, a paste
-// takes plain text only, and Return sends instead of starting a new line.
+// takes plain text only, and Return sends while Shift-Return starts a new
+// line.
 
 import AppKit
 import Testing
@@ -38,12 +39,27 @@ import Testing
 
 @Test @MainActor func returnSendsAndAddsNoLine() {
     let view = composerField()
+    view.heldKeys = { [] }
     var sent = 0
     view.onReturn = { sent += 1 }
     view.string = "made-up draft"
     view.insertNewline(nil)
     #expect(sent == 1)
     #expect(view.string == "made-up draft")
+}
+
+@Test @MainActor func shiftReturnAddsALineAndSendsNothing() {
+    let view = composerField()
+    var sent = 0
+    view.onReturn = { sent += 1 }
+    view.heldKeys = { .shift }
+    view.string = "made-up draft"
+    view.setSelectedRange(NSRange(location: 13, length: 0))
+    view.insertNewline(nil)
+    #expect(sent == 0)
+    #expect(view.string == "made-up draft\n")
+    #expect(PlainTextView.returnMakesALine(.option))
+    #expect(!PlainTextView.returnMakesALine(.command))
 }
 
 @Test @MainActor func theFieldGrowsByWholeLines() {
