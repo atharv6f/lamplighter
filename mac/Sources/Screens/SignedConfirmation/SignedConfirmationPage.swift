@@ -384,7 +384,7 @@ private struct AnchorCommand: View {
                 .role(.exact)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            CopyButton(text: { command }) { words in Text(verbatim: words.text) }
+            CopyButton(text: { command }) { icon, words in IconWords(icon: icon, words: words) }
                 .buttonStyle(.canvas(.line, height: .small))
         }
     }

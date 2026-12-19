@@ -288,14 +288,16 @@ private struct ReplyCopy: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        CopyButton(text: { plain }) { words in Phrase(words, TextRole.link.on(ground)) }
-            .buttonStyle(.press(.link))
-            .contextMenu {
-                Button(TextWords.copyAsMarkdown.text) {
-                    copyForThisMacOnly(
-                        MarkedTextView.copy(of: reply.text), to: NSPasteboard.general)
-                }
+        CopyButton(text: { plain }) { icon, words in
+            Phrase(words, TextRole.link.on(ground), icon: icon)
+        }
+        .buttonStyle(.press(.link))
+        .contextMenu {
+            Button(TextWords.copyAsMarkdown.text) {
+                copyForThisMacOnly(
+                    MarkedTextView.copy(of: reply.text), to: NSPasteboard.general)
             }
+        }
     }
 
     /// The reply as plain text: from its blocks once the parser read them,

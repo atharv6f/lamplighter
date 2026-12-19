@@ -56,8 +56,8 @@ struct LinkCard: View {
             RecordTextView(RecordText(address, look: .mono), role: .itemDetail)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.related) {
-                CopyButton(text: { address }, words: TextWords.copyAddress) { words in
-                    Text(verbatim: words.text)
+                CopyButton(text: { address }, words: TextWords.copyAddress) { icon, words in
+                    IconWords(icon: icon, words: words)
                 }
                 .buttonStyle(.canvas(.line, height: .small))
                 if let opener, !isPrivate {

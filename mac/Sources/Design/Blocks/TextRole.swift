@@ -116,6 +116,8 @@ extension View {
 public struct Phrase: View {
     let words: AppWords
     let textRole: TextRole
+    /// The icon before the words, for an act such as Copy.
+    var icon: Icon?
 
     /// The words in a role.
     public init(_ words: AppWords, _ role: TextRole) {
@@ -123,8 +125,23 @@ public struct Phrase: View {
         self.textRole = role
     }
 
-    /// The words, as a text view in the role.
+    /// The words in a role after an icon, when there is one, in the same
+    /// colour.
+    public init(_ words: AppWords, _ role: TextRole, icon: Icon?) {
+        self.init(words, role)
+        self.icon = icon
+    }
+
+    /// The words, as a text view in the role, after the icon.
     public var body: some View {
-        Text(verbatim: words.text).role(textRole)
+        if let icon {
+            HStack(spacing: Space.inControl) {
+                IconView(icon, size: .size13)
+                Text(verbatim: words.text)
+            }
+            .role(textRole)
+        } else {
+            Text(verbatim: words.text).role(textRole)
+        }
     }
 }

@@ -40,10 +40,20 @@ public struct Band<Actions: View>: View {
         }
     }
 
+    /// A band that needs the owner leads with a warning sign, one about a
+    /// failure with a cross, and a calm one with its dot.
+    @ViewBuilder private var mark: some View {
+        switch kind {
+        case .safe: IconView(.warning, size: .size14).foregroundStyle(look.words)
+        case .down: IconView(.failed, size: .size14).foregroundStyle(look.words)
+        case .calm: Dot(look.dot, size: .size9)
+        }
+    }
+
     /// The band.
     public var body: some View {
         HStack(spacing: Space.inCard) {
-            Dot(look.dot, size: .size9)
+            mark
             Text(verbatim: words.text)
                 .textStyle(.body)
                 .foregroundStyle(look.words)

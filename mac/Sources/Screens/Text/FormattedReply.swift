@@ -75,8 +75,8 @@ private struct ReplyTable: View {
                 boxed.fixedSize()
                 ScrollView(.horizontal) { boxed }
             }
-            CopyButton(text: { tableText(rows) }, words: TextWords.copyTable) { words in
-                Phrase(words, TextRole.tableControl.on(ground))
+            CopyButton(text: { tableText(rows) }, words: TextWords.copyTable) { icon, words in
+                Phrase(words, TextRole.tableControl.on(ground), icon: icon)
                     .padding(.horizontal, Space.related)
                     .padding(.vertical, Space.inControl)
             }

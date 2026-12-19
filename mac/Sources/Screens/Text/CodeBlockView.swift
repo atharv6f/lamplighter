@@ -158,7 +158,7 @@ struct CodeBlockView: View {
                 }
                 .buttonStyle(.press(.mark(radius: Radius.small)))
             }
-            CopyButton(text: { block.text }) { words in headerControl(words) }
+            CopyButton(text: { block.text }) { icon, words in headerControl(words, icon: icon) }
                 .buttonStyle(.press(.mark(radius: Radius.small)))
                 .accessibilityLabel(Text(verbatim: TextWords.copyTheCode.text))
         }
@@ -167,8 +167,8 @@ struct CodeBlockView: View {
         .padding(.vertical, Space.inControl)
     }
 
-    private func headerControl(_ words: AppWords) -> some View {
-        Phrase(words, control)
+    private func headerControl(_ words: AppWords, icon: Icon? = nil) -> some View {
+        Phrase(words, control, icon: icon)
             .padding(.horizontal, Space.related)
             .padding(.vertical, Space.inControl)
     }
