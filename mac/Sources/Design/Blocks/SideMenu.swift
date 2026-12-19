@@ -10,6 +10,9 @@ import Words
 /// The least height of the side menu's chats: their heading and three rows.
 let sideMenuChatsLeastHeight: CGFloat = 148
 
+/// How tall the fade at the foot of the side menu's chats is.
+let sideMenuChatsFade: CGFloat = 18
+
 /// The side menu's frame: its five parts, top to bottom.
 public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: View>: View {
     let brand: Brand
@@ -42,9 +45,20 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
             VStack(alignment: .leading, spacing: 2) { top }.padding(.top, 14)
             VStack(alignment: .leading, spacing: 2) { places }.padding(.top, 20)
             ScrollView {
+                // Room under the last row, so it can scroll clear of the fade.
                 VStack(alignment: .leading, spacing: 1) { chats }
+                    .padding(.bottom, sideMenuChatsFade)
             }
             .scrollIndicators(.never)
+            // A list cut by the foot fades out, so the cut reads as the
+            // list's edge rather than a row drawn wrong.
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: sideMenuChatsFade)
+                }
+            }
             // A scroll view gives up all its height first, so in a short
             // window the chats were squeezed to nothing, heading and all.
             // This floor keeps them on screen, and the window, which takes
@@ -161,7 +175,7 @@ public struct SideBrand: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.r10)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(name.text). \(line.text)"))
         .accessibilityAddTraits(.isButton)
@@ -262,7 +276,7 @@ public struct SideItem<Label: View>: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.r10)))
     }
 }
 
@@ -292,6 +306,7 @@ extension TextRole {
 /// The mark at a side row's right.
 private struct SideMarkView: View {
     let mark: SideMark
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColour
 
     var body: some View {
         switch mark {
@@ -312,13 +327,22 @@ private struct SideMarkView: View {
             .background(RoundedRectangle(cornerRadius: Radius.r10).fill(ground))
     }
 
+    /// The dot of a place where something asks. With the Mac's
+    /// Differentiate Without Color on, it is a diamond, so it is not told
+    /// apart by its colour alone.
     private func askingDot(_ said: AppWords, colour: Color) -> some View {
-        Circle()
-            .fill(colour)
-            .frame(width: 6, height: 6)
-            .padding(.trailing, 7)
-            .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: said.text))
+        Group {
+            if withoutColour {
+                RoundedRectangle(cornerRadius: 1).fill(colour)
+                    .rotationEffect(.degrees(45)).scaleEffect(0.85)
+            } else {
+                Circle().fill(colour)
+            }
+        }
+        .frame(width: 6, height: 6)
+        .padding(.trailing, 7)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: said.text))
     }
 }
 

@@ -11,7 +11,7 @@ import Testing
 @testable import Core
 
 private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "secrets"]))
-private let zone = DrawingZone(ownerZone: "Europe/Lisbon")
+private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 
 private func listed(_ secrets: [Secret]) -> ReadState<SecretListReturns> {
     .loaded(SecretListReturns(secrets: secrets, rev: Rev(rawValue: "made-up-rev"), atPos: 2))
