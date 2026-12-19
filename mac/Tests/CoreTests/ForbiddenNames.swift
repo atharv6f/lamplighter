@@ -31,6 +31,8 @@ private let opener = "Sources/MacAdapters/WorkspaceOpener.swift"
 private let fileWriters: Set<String> = [
     "Sources/MacAdapters/DiskFacts.swift", "Sources/MacAdapters/EnclaveKey.swift",
     "TrialApp/Walker.swift", "TrialApp/FrameTimesProbe.swift",
+    // The trial app's recording of the trial copy's lines, with --record.
+    "Sources/TestKit/RecordingTransport.swift",
 ]
 
 private let onlyIn: [Forbidden] =

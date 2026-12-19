@@ -9,7 +9,7 @@ from dataclasses import replace
 from lamplighter.core.button_answers import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
-from lamplighter.core.link.project_step import step_asked
+from lamplighter.core.link.project_step import step_asked, step_label, step_target
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.ports import Event, ToolCallPart, saved_json
@@ -177,6 +177,10 @@ def _question(
         accepts=(),
         summary=marked(summary, "harness"),
         tool=call.name,
+        label=step_label(call.name),
+        # Saved with the question since it was first shown by its parts: a
+        # question saved before has none, and its client shows its summary.
+        target=step_target(payload.get("target")),
         action_class=action_class,
         arguments=_arguments(call),
         can_undo=action_class not in CANNOT_UNDO,

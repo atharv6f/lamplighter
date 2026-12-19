@@ -33,6 +33,15 @@ import Testing
         } how: {
             Text(verbatim: "Sent at 14:02")
         }
+        // An action longer than the column wraps beside its dot.
+        AskedLine {
+            Text(
+                verbatim:
+                    "Send the email to sam@example.com, ann@example.com and lee@example.com"
+                    + " with the invoices for March, April and May, and the totals of each")
+        } how: {
+            Text(verbatim: "Sent at 14:05")
+        }
     }
     expectPicture(of: view, named: "Question card", in: "blocks")
 }

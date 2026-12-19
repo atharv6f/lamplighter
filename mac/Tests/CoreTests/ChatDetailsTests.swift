@@ -262,7 +262,7 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
             answers: [try stepAnswer(invoiceSteps[0])]))
     #expect(first?.title == "Step 1 of 4")
     #expect(first?.what == .words("Searched files"))
-    #expect(first?.when == "At 22:15 UTC. It took under a second.")
+    #expect(first?.when == "At 14:15. It took under a second.")
     #expect(first?.asked == .words("No."))
     #expect(first?.arguments.map(\.name) == [RecordText("path", look: .mono)])
     #expect(first?.modelWordsAre == "its own words, not checked")
@@ -310,4 +310,13 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
     navigation.openChatPanel(.runDetails(chat, run))
     navigation.closeChatPanel(of: chat)
     #expect(navigation.trail == [.activity, .chat(chat)])
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRunAtWorkIsNotYetJudged() async throws {
+    let working = runJSON(
+        fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
+    let shown = details(try await panel(.details(run), items: invoiceSteps, runs: [working]))
+    #expect(shown?.look == .atWork)
+    #expect(shown?.verdict == "Working, not checked yet")
+    #expect(shown?.worth == [])
 }
