@@ -149,11 +149,19 @@ def test_a_thinking_cap_reaches_llama_server_with_its_note(tmp_path: Path) -> No
     ]
 
 
+def test_llama_server_is_given_the_one_file_of_a_folder(tmp_path: Path) -> None:
+    args, _ = args_and_env(started_from_folder(tmp_path, "Qwen3-4B-Q4_K_M.gguf"))
+    folder = tmp_path / "Qwen4-35B-A3B-UD-Q4_K_M"
+    assert f"-m {folder}/Qwen3-4B-Q4_K_M.gguf --alias local" in args
+
+
 @pytest.mark.parametrize(
     "parts",
     [
         ("made-up-00002-of-00002.gguf",),
         ("made-up-00001-of-00002.gguf", "other-00001-of-00002.gguf"),
+        ("made-up.gguf", "other.gguf"),
+        ("made-up.safetensors",),
     ],
 )
 def test_a_folder_of_weights_without_one_first_part_is_refused(
@@ -183,6 +191,7 @@ def test_each_model_s_kv_size_and_sampling_reach_mlx_lm(tmp_path: Path) -> None:
         ("Qwen4-35B-A3B-4bit", 25_600, "1.0"),
         ("Qwen3.6-35B-A3B-4bit", 20_480, "0.6"),
         ("Qwen3.8-27B-4bit", 65_536, "1.0"),
+        ("Qwen3-4B-4bit", 147_456, "0.6"),
     ):
         args, env = args_and_env(
             started(tmp_path, weights, server="mlx-lm 0.32.2", model="default_model")
