@@ -258,19 +258,22 @@ final class SelectableTextView: NSTextView {
     }
 
     /// The size the text takes at a width: as tall as its lines, and no wider
-    /// than its longest line.
+    /// than its longest line. It is measured on a copy of the text, so the
+    /// view's own lines stay set at the width of its frame: SwiftUI asks for
+    /// sizes at widths it then does not give, and a view left wrapped at one
+    /// of those drew its lines narrower and taller than its frame, over the
+    /// parts under it.
     func size(within width: CGFloat) -> CGSize {
-        textContainer?.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let used: CGRect
-        if let layout = textLayoutManager {
-            layout.ensureLayout(for: layout.documentRange)
-            used = layout.usageBoundsForTextContainer
-        } else if let layout = layoutManager, let container = textContainer {
-            layout.ensureLayout(for: container)
-            used = layout.usedRect(for: container)
-        } else {
-            used = .zero
-        }
+        guard let storage = textStorage else { return .zero }
+        let container = NSTextContainer(
+            size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = textContainer?.lineFragmentPadding ?? 0
+        let layout = NSLayoutManager()
+        layout.addTextContainer(container)
+        let measured = NSTextStorage(attributedString: storage)
+        measured.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        let used = layout.usedRect(for: container)
         return CGSize(width: min(width, ceil(used.width)), height: ceil(used.height))
     }
 }
