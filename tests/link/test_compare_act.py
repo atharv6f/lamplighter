@@ -60,6 +60,10 @@ call_markers = ["<tool_call>", "<function="]
 weights_dir = "~/lamplighter-models/weights/tried"
 weights_from = {{ repo = "made-up/tried", revision = "{"a" * 40}", files = ["t.gguf"] }}
 """
+# Where the model in use's weights are kept, as `Comparing` makes them.
+IN_USE_WEIGHTS = f"""weights_dir = "~/lamplighter-models/weights/in-use"
+weights_from = {{ repo = "made-up/use", revision = "{"b" * 40}", files = ["u.gguf"] }}
+"""
 
 
 class Gated:
@@ -81,7 +85,8 @@ class Link:
     """The version in use, long work that runs, and the act runner over both."""
 
     def __init__(self, tmp_path: Path, parts: CompareParts | None) -> None:
-        settings = with_local()
+        local = 'name = "local"\n'
+        settings = with_local().replace(local, local + IN_USE_WEIGHTS, 1)
         at = settings.index("[[routes]]")
         text = settings[:at] + TRIED_ENTRY.lstrip() + "\n" + settings[at:]
         base = version_link(tmp_path)
