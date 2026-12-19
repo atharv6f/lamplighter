@@ -17,12 +17,31 @@ public struct StepLine: Sendable, Equatable {
 }
 
 /// The steps of a run at work: those done, one line for each model call,
-/// and the call at work now.
+/// the call at work now, and the line that says the run is at work.
 public struct StepsAtWork: Sendable, Equatable {
     /// The model calls done, oldest first.
     public let done: [StepLine]
     /// The call at work, if one is.
     public let now: StepLine?
+    /// The line under them while the run works. Nil while it waits on a
+    /// question, which the ask card shows.
+    public var working: WorkingNow? = nil
+}
+
+/// The line under a run at work: the reply as the model writes it, then an
+/// emoji line picked for the kind of work, and how long the run has worked.
+public struct WorkingNow: Sendable, Equatable {
+    /// The run.
+    public let run: RunId
+    /// Its session, whose live text the line shows.
+    public let session: SessionId
+    /// When the run started, which the time beside the line counts from.
+    public let since: Time
+    /// The kind of work, which chooses the words.
+    public let theme: WorkingTheme
+    /// Whether the session's live text is the reply of this run's newest
+    /// call, so it is drawn above the line.
+    public let showsText: Bool
 }
 
 /// The step items of one model call, in the order they were saved.
@@ -42,6 +61,37 @@ func modelCalls(of steps: [StepItem]) -> [ModelCall] {
         }
     }
     return groups
+}
+
+/// The line under a run at work, or nil while it waits on a question.
+///
+/// The live text is this run's only while no step item of its call, or of a
+/// later one, is saved, and no reply: those take its place.
+func workingNow(
+    _ run: Run, session: Session, steps: [StepItem], replied: Bool, writing: WritingCall?
+) -> WorkingNow? {
+    guard run.state == .working else { return nil }
+    let showsText =
+        writing.map { call in
+            call.run == run.id && !replied && !steps.contains { $0.step >= call.step }
+        } ?? false
+    return WorkingNow(
+        run: run.id, session: session.id, since: run.startedAt,
+        theme: workingTheme(steps, kind: session.sessionKind), showsText: showsText)
+}
+
+/// The kind of work: that of the step at work or the newest step, when the
+/// app knows its label, or else that of the session.
+func workingTheme(_ steps: [StepItem], kind: SessionKind) -> WorkingTheme {
+    let newest = steps.last { $0.state == .running } ?? steps.last
+    if let label = newest?.label, let theme = WorkingTheme(label: label) {
+        return theme
+    }
+    switch kind {
+    case .coding: return .coding
+    case .review: return .reviewing
+    default: return .thinking
+    }
 }
 
 /// The steps of a run at work, as the chat shows them while it works.

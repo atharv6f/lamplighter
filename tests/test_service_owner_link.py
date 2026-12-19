@@ -72,6 +72,7 @@ from lamplighter.ports.owner_records import (
     StatusSignal,
     WaitingSignal,
     WatchSignalParams,
+    WritingSignal,
 )
 from tests.fake_bot_api import OWNER_ID
 from tests.fake_clock import FakeClock
@@ -635,6 +636,38 @@ def test_a_phone_message_and_the_turn_it_starts_are_signalled_to_the_link(
             made.clock,
             "send the second answer",
         )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+
+
+def test_a_reply_is_signalled_to_the_link_as_the_model_writes_it(
+    short_tmp: Path,
+) -> None:
+    # The model is held, so the turn waits between its start and its text.
+    made = served(short_tmp, held=True)
+    heard: list[Signal] = []
+
+    def written() -> list[tuple[int, str]]:
+        return [
+            (signal.step, signal.text.text)
+            for signal in heard
+            if isinstance(signal, WritingSignal)
+        ]
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(made.signals), "open its stores")
+        hub = made.signals[-1]
+        status = status_record(FACTS, reading=False, results_waiting=0, keep_here=False)
+        hub.join(hearing(heard), status, (), {})
+        made.api.message("Hello.")
+        await until(lambda: (1, "") in written(), "signal the model thinks")
+        made.model.release()
+        await until(lambda: (1, "Answer 1.") in written(), "signal its whole text")
+        sources = {s.text.source for s in heard if isinstance(s, WritingSignal)}
+        assert sources == {"model"}
         stop_politely()
         return await ended(running)
 

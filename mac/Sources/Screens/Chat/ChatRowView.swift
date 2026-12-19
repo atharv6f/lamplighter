@@ -32,7 +32,7 @@ struct ChatRowView: View {
         case .runLine(let line):
             RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
         case .stepsAtWork(_, let steps):
-            StepsAtWorkView(steps: steps)
+            StepsAtWorkView(steps: steps, context: context)
         case .divider(_, let words):
             ChatDivider {
                 MarkedTextView(
@@ -318,6 +318,7 @@ private struct ReplyCopy: View {
 /// work with its halo.
 private struct StepsAtWorkView: View {
     let steps: StepsAtWork
+    let context: ScreenContext
     @Environment(\.ground) private var ground
 
     var body: some View {
@@ -337,6 +338,9 @@ private struct StepsAtWorkView: View {
                         .accessibilityHidden(true)
                     StepLineView(line: now, role: TextRole.chatStepNow.on(ground))
                 }
+            }
+            if let working = steps.working {
+                WorkingView(working: working, context: context)
             }
         }
     }

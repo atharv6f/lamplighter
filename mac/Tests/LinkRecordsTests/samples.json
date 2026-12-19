@@ -9524,5 +9524,27 @@
   "session": "made-up SessionId",
   "since": "2026-12-09T22:15:04Z",
   "step": 7
+ },
+ "WritingSignal": {
+  "kind": "writing",
+  "run": "made-up RunId",
+  "session": "made-up SessionId",
+  "step": 7,
+  "text": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  }
 }

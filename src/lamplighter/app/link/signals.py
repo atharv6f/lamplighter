@@ -1,12 +1,13 @@
 """The signal hub: tells every watch of a change of state that no saved event carries.
 
 The status, each waiting session's place in line, the set of waiting
-messages, each collection's mark and each piece of long work change with
-no event in the log that says so. The parts of the service that change
-them call the hub's method for that kind, which only notes it and raises
-a flag, since a caller may be a lane in the middle of a turn. The hub's
-own task then gathers that kind as it now is and gives each listener
-what differs from what it last sent.
+messages, each collection's mark, each piece of long work and the text
+the model is writing change with no event in the log that says so. The
+parts of the service that change them call the hub's method for that
+kind, which only notes it and raises a flag, since a caller may be a
+lane in the middle of a turn. The hub's own task then gathers that kind
+as it now is and gives each listener what differs from what it last
+sent.
 
 Every change calls its method after it happened, so a gathering begun
 after the call sees it. A gathering that raced a change is followed by
@@ -17,6 +18,7 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 
+from lamplighter.app.link.live_replies import LiveReply
 from lamplighter.core.chat_session import Wake
 from lamplighter.ports import Failure
 from lamplighter.ports import owner_records as records
@@ -37,7 +39,8 @@ class SignalParts:
     every collection that has a mark, and `marks` gives the marks of the
     ones it is asked for, as they are now. `running` gives the id of each
     piece of long work running now, and `operation` gives one as it is
-    now, or None once its row is gone.
+    now, or None once its row is gone. `writing` gives, for each session
+    whose model is writing a reply now, what it has written so far.
     """
 
     status: Callable[[], Awaitable[records.Status | Failure]]
@@ -50,6 +53,7 @@ class SignalParts:
     ]
     running: Callable[[], Collection[str]]
     operation: Callable[[str], Awaitable[records.Operation | None | Failure]]
+    writing: Callable[[], Mapping[str, LiveReply]] = dict[str, LiveReply]
 
 
 @dataclass
@@ -63,6 +67,9 @@ class _Held:
     operations: dict[str, records.Operation] = field(
         default_factory=dict[str, records.Operation]
     )
+    # Only sessions whose model is writing now: a client hides a reply's
+    # live text by itself once the run's saved items arrive.
+    writing: dict[str, LiveReply] = field(default_factory=dict[str, LiveReply])
 
 
 class SignalHub:
@@ -82,6 +89,7 @@ class SignalHub:
         # is to be gathered.
         self._operations: set[str] = set()
         self._every_operation = False
+        self._writing_changed = False
 
     @property
     def listeners(self) -> int:
@@ -117,6 +125,7 @@ class SignalHub:
         self.waiting_changed()
         self.every_collection_changed()
         self._every_operation = True
+        self.writing_changed()
 
     def leave(self, listener: SignalListener) -> None:
         """Stop giving `listener` signals. Leaving twice does nothing."""
@@ -161,6 +170,11 @@ class SignalHub:
         self._operations.add(operation_id)
         self._flag.wake()
 
+    def writing_changed(self) -> None:
+        """Note that the text a model is writing may have changed."""
+        self._writing_changed = True
+        self._flag.wake()
+
     async def run(self, parts: SignalParts) -> Failure:
         """Tell listeners of each change until a store fails, and give its failure."""
         while True:
@@ -178,10 +192,13 @@ class SignalHub:
         if not self._held:
             self._queue_changed = self._status_changed = False
             self._waiting_changed = self._every_collection = False
-            self._every_operation = False
+            self._every_operation = self._writing_changed = False
             self._collections.clear()
             self._operations.clear()
             return None
+        if self._writing_changed:
+            self._writing_changed = False
+            self._tell_writing(parts.writing())
         if self._queue_changed:
             self._queue_changed = False
             self._tell_ahead(parts.ahead())
@@ -277,6 +294,28 @@ class SignalHub:
                 continue
             if _given(listener, records.StatusSignal(status=status)):
                 held.status = status
+
+    def _tell_writing(self, writing: Mapping[str, LiveReply]) -> None:
+        # A session whose model stopped writing is not told: its saved
+        # steps or reply take the text's place at the client.
+        for listener, held in tuple(self._held.items()):
+            kept = {
+                session_id: reply
+                for session_id, reply in held.writing.items()
+                if session_id in writing
+            }
+            for session_id, reply in sorted(writing.items()):
+                if kept.get(session_id) == reply:
+                    continue
+                signal = records.WritingSignal(
+                    session=session_id,
+                    run=reply.run,
+                    step=reply.step,
+                    text=reply.text,
+                )
+                if _given(listener, signal):
+                    kept[session_id] = reply
+            held.writing = kept
 
     def _tell_waiting(self, waiting: tuple[records.WaitingMessage, ...]) -> None:
         for listener, held in tuple(self._held.items()):

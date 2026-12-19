@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from lamplighter.app.link.feed import Feed
+from lamplighter.app.link.live_replies import LiveReply
 from lamplighter.app.link.long_work import LongWork
 from lamplighter.app.link.own_parts import OwnParts
 from lamplighter.app.link.settings_parts import SettingsParts
@@ -52,6 +53,9 @@ class LinkContext:
     gives what a strong yes is taken with now, and checks a signature.
     `key_used(key_id, at)` counts one confirmation a key signed, under the
     act lock; a link where no key can be anchored leaves both out.
+    `writing` gives, for each session whose model is writing a reply now,
+    what it has written so far; a link where no run is made, such as the
+    reader's, leaves it out.
     """
 
     log: EventLog
@@ -73,6 +77,7 @@ class LinkContext:
     own: OwnParts = field(default_factory=OwnParts)
     proofs: Callable[[], ProofsNow] = no_key
     key_used: Callable[[str, str], Awaitable[Failure | None]] = _nothing_counted
+    writing: Callable[[], Mapping[str, LiveReply]] = dict[str, LiveReply]
 
 
 # A collection's mark: a hash of what its reads show, worked out as it is

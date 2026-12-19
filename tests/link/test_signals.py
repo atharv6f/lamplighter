@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from lamplighter.app.link import SignalHub
+from lamplighter.app.link.live_replies import LiveReply
 from lamplighter.app.link.signals import SignalParts
-from lamplighter.core.link import status_record
+from lamplighter.core.link import marked, status_record
 from lamplighter.ports import Failure
 from lamplighter.ports import owner_records as records
 from tests.link.signal_samples import hearing, made_waiting
@@ -45,6 +46,8 @@ class World:
         default_factory=dict[str, records.Operation]
     )
     operations_failing: bool = False
+    # What each session's model has written so far, by session.
+    writing: dict[str, LiveReply] = field(default_factory=dict[str, LiveReply])
 
     def parts(self) -> SignalParts:
         return SignalParts(
@@ -56,6 +59,7 @@ class World:
             marks=self._marks,
             running=self._running,
             operation=self._operation,
+            writing=lambda: dict(self.writing),
         )
 
     def set_marks(self, revs: dict[records.CollectionName, str]) -> None:
@@ -543,3 +547,76 @@ def test_the_hub_ends_on_a_failed_read_of_work() -> None:
         return await asyncio.wait_for(running, WAIT_S)
 
     assert asyncio.run(scene()) == MADE_UP_FAILURE
+
+
+def writing_signal(session_id: str, reply: LiveReply) -> records.WritingSignal:
+    return records.WritingSignal(
+        session=session_id, run=reply.run, step=reply.step, text=reply.text
+    )
+
+
+def live(run: str, step: int, text: str) -> LiveReply:
+    return LiveReply(run=run, step=step, text=marked(text, "model"))
+
+
+@hubbed
+async def test_a_reply_being_written_comes_whole_each_time_it_grows(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    hub.join(hearing(found), STATUS, (), {})
+    told: list[LiveReply] = []
+    for text in ("", "Made", "Made up", "Made up"):
+        reply = live("run-a", 2, text)
+        world.writing = {"sess-a": reply}
+        hub.writing_changed()
+        await settled()
+        told.append(reply)
+    # The same text again is no change.
+    assert found == [writing_signal("sess-a", reply) for reply in told[:3]]
+
+
+@hubbed
+async def test_a_session_that_stopped_writing_is_forgotten_and_told_again_later(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    reply = live("run-a", 1, "Made up.")
+    world.writing = {"sess-a": reply, "sess-b": reply}
+    hub.join(hearing(found), STATUS, (), {})
+    await settled()
+    assert found == [writing_signal("sess-a", reply), writing_signal("sess-b", reply)]
+    found.clear()
+    # The client hides the text itself once the run's items are saved, so
+    # nothing is sent when a session stops writing.
+    world.writing = {"sess-b": reply}
+    hub.writing_changed()
+    await settled()
+    assert found == []
+    world.writing = {"sess-a": reply, "sess-b": reply}
+    hub.writing_changed()
+    await settled()
+    assert found == [writing_signal("sess-a", reply)]
+
+
+@hubbed
+async def test_a_writing_signal_a_listener_dropped_is_given_at_the_next_gathering(
+    hub: SignalHub, world: World
+) -> None:
+    found: list[records.Signal] = []
+    taking = [False]
+
+    def listener(message: records.WatchSignalParams) -> bool:
+        if taking[0]:
+            found.append(message.signal)
+        return taking[0]
+
+    hub.join(listener, STATUS, (), {})
+    reply = live("run-a", 1, "Made up.")
+    world.writing = {"sess-a": reply}
+    hub.writing_changed()
+    await settled()
+    taking[0] = True
+    hub.writing_changed()
+    await settled()
+    assert found == [writing_signal("sess-a", reply)]

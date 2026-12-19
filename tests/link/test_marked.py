@@ -2,7 +2,7 @@
 
 import pytest
 
-from lamplighter.core.link import marked_up_to_limit
+from lamplighter.core.link import marked_longer, marked_up_to_limit
 from lamplighter.core.link.marked_text import marked
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import TEXT_CHARS
@@ -59,3 +59,25 @@ def test_a_longer_text_is_cut_and_names_where_all_of_it_is() -> None:
     assert (found.text, found.source) == (text[:TEXT_CHARS], "outside")
     assert (found.cut, found.whole) == (True, _WHOLE)
     assert [mark.start for mark in found.unseen] == [TEXT_CHARS - 1]
+
+
+def test_a_growing_text_marked_piece_by_piece_is_marked_as_if_whole() -> None:
+    # Unseen characters on both sides of each cut, and past the limit.
+    whole = ("Made\tup\u200b line\n" * 1_300)[: TEXT_CHARS + 40]
+    assert len(whole) == TEXT_CHARS + 40
+    # Small pieces over the start, big ones over the whole and past the cut.
+    for text, size in (
+        (whole[:300], 1),
+        (whole[:300], 7),
+        (whole, 997),
+        (whole, 4_000),
+    ):
+        held = marked_up_to_limit("", "model", None)
+        for end in range(0, len(text) + size, size):
+            held = marked_longer(held, text[:end])
+            assert held == marked_up_to_limit(text[:end], "model", None), (size, end)
+
+
+def test_a_text_that_does_not_begin_with_the_last_is_marked_afresh() -> None:
+    held = marked_longer(marked("Made up\tfirst.", "model"), "Other\ttext.")
+    assert held == marked("Other\ttext.", "model")

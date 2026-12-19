@@ -48,11 +48,7 @@ def marked(text: str, source: records.TextSource) -> records.MarkedText:
     Each unseen character is a run of its own, named by Unicode, so every
     client spells it out the same way.
     """
-    unseen = tuple(
-        records.Unseen(start=place, end=place + 1, name=_name(character))
-        for place, character in enumerate(text)
-        if _is_unseen(character)
-    )
+    unseen = _unseen_in(text, 0)
     return records.MarkedText(text=text, source=source, unseen=unseen, cut=False)
 
 
@@ -67,6 +63,36 @@ def marked_up_to_limit(
         return marked(text, source)
     start = marked(text[:TEXT_CHARS], source)
     return replace(start, cut=True, whole=whole)
+
+
+def marked_longer(start: records.MarkedText, text: str) -> records.MarkedText:
+    """Give `text` marked and cut as `marked_up_to_limit` gives it, with no blob.
+
+    `start` is that same marking of an earlier, shorter text, such as what
+    a model had written a moment ago. When `text` begins with it, only the
+    part added is looked through, so marking a text that grows piece by
+    piece costs about as much as marking it once.
+    """
+    if not text.startswith(start.text):
+        return marked_up_to_limit(text, start.source, None)
+    # A start already cut gains nothing: what is sent stops at the limit.
+    place = len(start.text)
+    added = text[place:TEXT_CHARS]
+    return replace(
+        start,
+        text=start.text + added,
+        unseen=start.unseen + _unseen_in(added, place),
+        cut=len(text) > TEXT_CHARS,
+    )
+
+
+def _unseen_in(text: str, offset: int) -> tuple[records.Unseen, ...]:
+    # The unseen characters of `text`, placed as if it began at `offset`.
+    return tuple(
+        records.Unseen(start=offset + at, end=offset + at + 1, name=_name(character))
+        for at, character in enumerate(text)
+        if _is_unseen(character)
+    )
 
 
 def _is_unseen(character: str) -> bool:

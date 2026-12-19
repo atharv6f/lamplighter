@@ -5,6 +5,7 @@ in the event types they save, the output they ask for and whether the
 model may reason first.
 """
 
+from collections.abc import Callable
 from contextlib import aclosing
 from dataclasses import dataclass, replace
 from typing import Any, cast
@@ -21,7 +22,13 @@ from lamplighter.core.event_types import (
 from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
-from lamplighter.core.observers import ModelCallEnded, ModelCallStarted, notify
+from lamplighter.core.observers import (
+    ModelCallEnded,
+    ModelCallStarted,
+    ModelWriting,
+    notify,
+    tell_writing,
+)
 from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.run_deps import Deps
@@ -61,17 +68,20 @@ _OUT_OF_TIME = ErrorEvent(
 
 @dataclass(frozen=True, slots=True)
 class _Kinds:
-    # The event types a call saves before it and after it, and whether its
-    # model may reason first. A summary's is not asked to: a model that
-    # reasons on a summary request tends to carry on the task in its head
-    # instead of writing the summary.
+    # The event types a call saves before it and after it, whether its
+    # model may reason first, and whether its text is told to the writing
+    # observers as it comes. A summary's is not asked to reason: a model
+    # that reasons on a summary request tends to carry on the task in its
+    # head instead of writing the summary. Nor is its text told, since it
+    # is no reply to the owner.
     asked: str
     answered: str
     reasoning_allowed: bool
+    told_as_written: bool
 
 
-_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True)
-_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False)
+_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True, True)
+_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False, False)
 
 
 async def call_model(
@@ -181,10 +191,17 @@ async def _exchange(
     run_id, step = open_run_id(view), view.step + 1
     started = ModelCallStarted(session_id, run_id, step, request)
     await notify(deps.observers.before_model, started, deps.clock)
+
+    def written(text: str) -> None:
+        if kinds.told_as_written:
+            record = ModelWriting(session_id, run_id, step, text)
+            tell_writing(deps.observers.writing, record)
+
+    written("")
     start = deps.clock.monotonic()
     first_text: list[float] = []
     reply = await _ask(
-        session_id, deps.models[named.name], request, first_text, spec, deps
+        session_id, deps.models[named.name], request, first_text, written, spec, deps
     )
     duration_ms = elapsed_ms(start, deps.clock.monotonic())
     if reply is None:
@@ -215,13 +232,14 @@ async def _ask(
     model: ModelClient,
     request: ModelRequest,
     first_text: list[float],
+    written: Callable[[str], None],
     spec: RunSpec,
     deps: Deps,
 ) -> Reply | None:
     # None when a stop kept the call from starting or cut it short.
     got: list[ModelEvent] = []
     raced = await interruptible(
-        _read_stream(model, request, got, first_text, deps.clock),
+        _read_stream(model, request, got, first_text, written, deps.clock),
         deps.running.signal_for(session_id),
         deps.clock,
         # The adapter keeps the deadline itself. This is the backstop behind
@@ -243,17 +261,39 @@ async def _read_stream(
     request: ModelRequest,
     got: list[ModelEvent],
     first_text: list[float],
+    written: Callable[[str], None],
     clock: Clock,
 ) -> None:
     # The events are kept outside the task, so the part of a reply that
     # arrived before a cut is not lost. Closing the stream, which a cancel
     # does here, ends the call. The time of the first piece of text is kept
     # the same way, so the time to a first reply can be read from the log.
+    text = _TextSoFar()
     async with aclosing(model.stream(request)) as stream:
         async for event in stream:
-            if isinstance(event, TextEvent) and not first_text:
-                first_text.append(clock.monotonic())
+            if isinstance(event, TextEvent):
+                if not first_text:
+                    first_text.append(clock.monotonic())
+                written(text.add(event))
             got.append(event)
+
+
+class _TextSoFar:
+    # The text of a reply as it streams in, with its text parts joined by a
+    # blank line, as the reply's final text joins them. A piece of a new
+    # part starts that part. Pieces arrive in order, so a part never
+    # resumes after the next one starts.
+
+    def __init__(self) -> None:
+        self._text = ""
+        self._part: int | None = None
+
+    def add(self, piece: TextEvent) -> str:
+        if self._part is not None and piece.index != self._part and self._text:
+            self._text += "\n\n"
+        self._part = piece.index
+        self._text += piece.text
+        return self._text
 
 
 def _reply_payload(reply: Reply, prices: Prices | None) -> JsonObject:

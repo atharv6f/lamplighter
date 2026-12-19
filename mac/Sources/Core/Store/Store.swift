@@ -37,6 +37,10 @@ import Observation
     public internal(set) var notices: [ItemId: Notice] = [:]
     /// The operations read or told so far.
     public internal(set) var operations: [OperationId: LinkOperation] = [:]
+    /// The replies the model is writing now. It tracks its own reads, so a
+    /// page that reads only which call is writing is not made again for
+    /// every piece of text.
+    public let writing = LiveWriting()
     /// The keys the service takes a signature from. Nil until read. Only the
     /// main source reads them.
     public internal(set) var enrolledKeys: [SigningKey]?
@@ -94,6 +98,7 @@ import Observation
         placesInLine = [:]
         notices = [:]
         operations = [:]
+        writing.dropEverything()
         enrolledKeys = nil
         keyProofs = nil
         toldMarks = [:]

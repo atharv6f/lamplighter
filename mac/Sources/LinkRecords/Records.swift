@@ -989,6 +989,61 @@ public struct WaitingSignal: Codable, Sendable, Equatable {
     }
 }
 
+/// The model is writing a reply in a session's run, as it writes it. Nothing of it is saved: once
+/// the run's steps or its reply item are saved, they take its place. A client that does not know it
+/// shows the reply when it is saved.
+public struct WritingSignal: Codable, Sendable, Equatable {
+    /// The session.
+    public let session: SessionId
+
+    /// The run.
+    public let run: RunId
+
+    /// The model call, counted as a step item's `step` is. A client shows the text only while the
+    /// run has no step item of this call or a later one, and no reply item.
+    public let step: Int
+
+    /// All the model has written in this call so far, cut like any long text. Empty while it has
+    /// written nothing, as while it thinks. Each signal carries the whole text, so a client
+    /// replaces what it holds.
+    public let text: MarkedText
+
+    /// Makes the record from its fields.
+    public init(session: SessionId, run: RunId, step: Int, text: MarkedText) {
+        self.session = session
+        self.run = run
+        self.step = step
+        self.text = text
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case session
+        case run
+        case step
+        case text
+    }
+
+    /// Reads the record. The tagged record that holds it read its tag.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.session = try container.decode(SessionId.self, forKey: .session)
+        self.run = try container.decode(RunId.self, forKey: .run)
+        self.step = try container.decode(Int.self, forKey: .step)
+        self.text = try container.decode(MarkedText.self, forKey: .text)
+    }
+
+    /// Writes the record with its fixed tag.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("writing", forKey: .kind)
+        try container.encode(session, forKey: .session)
+        try container.encode(run, forKey: .run)
+        try container.encode(step, forKey: .step)
+        try container.encode(text, forKey: .text)
+    }
+}
+
 /// A long piece of work moved on or ended.
 public struct OperationSignal: Codable, Sendable, Equatable {
     /// The operation as it now is.

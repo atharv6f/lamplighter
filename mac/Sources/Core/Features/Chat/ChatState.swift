@@ -103,7 +103,8 @@ public struct ChatInputs: Sendable, Equatable {
             items: timeline.items,
             waiting: store.waiting.filter { $0.session.id == session.id }.map(\.message),
             sends: inputs.sends, runs: store.runs, session: session, ahead: ahead,
-            leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil))
+            leftAlone: inputs.leftAlone, holdsStart: timeline.earlier == nil,
+            writing: store.writing.calls[session.id]))
     return .shown(
         ChatState(
             session: session.id, title: chatName(session),

@@ -1,0 +1,141 @@
+// The line under a run at work: the live text as the model writes it, the
+// emoji words for the kind of work, and the time worked.
+
+import Core
+import LinkRecords
+import TestKit
+import Testing
+import Words
+
+private func modelText(_ text: String) -> MarkedText {
+    MarkedText(text: text, source: TextSource(rawValue: "model"), unseen: [], cut: false)
+}
+
+private func written(_ text: String, step: Int = 2, run: String = "r1") -> Signal {
+    .writing(
+        WritingSignal(
+            session: SessionId(rawValue: "s1"), run: RunId(rawValue: run), step: step,
+            text: modelText(text)))
+}
+
+private let working = runJSON(
+    fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
+
+/// The line under the run at work, as the chat's rows hold it.
+@MainActor private func workingLine(_ store: Store) -> WorkingNow? {
+    guard case .stepsAtWork(_, let steps) = shownRows(store).last else { return nil }
+    return steps.working
+}
+
+@MainActor @Test func eachWritingSignalReplacesTheSessionsTextAndCall() throws {
+    let store = Store()
+    store.applySnapshot(MadeUp.snapshot(head: 5))
+    store.applySignal(written("", step: 1))
+    let live = try #require(store.writing.text(of: SessionId(rawValue: "s1")))
+    store.applySignal(written("Made", step: 2))
+    store.applySignal(written("Made up", step: 2))
+    // The view holds one text object, which takes each new text in place.
+    #expect(store.writing.text(of: SessionId(rawValue: "s1")) === live)
+    #expect(live.text == modelText("Made up"))
+    let call = try #require(store.writing.calls[SessionId(rawValue: "s1")])
+    #expect(call.run == RunId(rawValue: "r1") && call.step == 2)
+    #expect(store.writing.calls.count == 1)
+}
+
+@MainActor @Test func aStartOverForgetsWhatWasBeingWritten() {
+    let store = Store()
+    store.applySnapshot(MadeUp.snapshot(head: 5))
+    store.applySignal(written("Made up"))
+    store.applySnapshot(MadeUp.snapshot(head: 6, startOver: true))
+    #expect(store.writing.calls.isEmpty)
+    #expect(store.writing.text(of: SessionId(rawValue: "s1")) == nil)
+}
+
+@MainActor @Test func aRunAtWorkShowsItsLiveTextUntilAStepOfThatCallIsSaved() throws {
+    let message = messageJSON("m1", "Tidy the made-up notes")
+    let first = stepJSON("t1", step: 1, label: "read_file")
+    let store = try chatStore(
+        session: sessionJSON(state: "working"), items: [message, first], runs: [working])
+    // No signal yet: the line shows, with no text above it.
+    var line = try #require(workingLine(store))
+    #expect(!line.showsText)
+    #expect(line.since.text == "2026-12-09T22:15:04Z")
+    // The theme follows the newest step.
+    #expect(line.theme == .reading)
+    store.applySignal(written("Made up", step: 2))
+    line = try #require(workingLine(store))
+    #expect(line.showsText)
+    // A step of call 2 is saved: the text gives way to it.
+    let second = try chatStore(
+        session: sessionJSON(state: "working"),
+        items: [message, first, stepJSON("t2", step: 2, label: "edited_file", state: "running")],
+        runs: [working])
+    second.applySignal(written("Made up", step: 2))
+    line = try #require(workingLine(second))
+    #expect(!line.showsText)
+    #expect(line.theme == .editing)
+}
+
+@MainActor @Test func theLiveTextOfAnotherRunOrARunThatRepliedIsNotShown() throws {
+    let message = messageJSON("m1", "Tidy the made-up notes")
+    let store = try chatStore(
+        session: sessionJSON(state: "working"), items: [message], runs: [working])
+    store.applySignal(written("Made up", run: "r0"))
+    #expect(try #require(workingLine(store)).showsText == false)
+    let replied = try chatStore(
+        session: sessionJSON(state: "working"), items: [message, replyJSON("a1")],
+        runs: [working])
+    replied.applySignal(written("Made up"))
+    #expect(try #require(workingLine(replied)).showsText == false)
+}
+
+@MainActor @Test func aRunThatAsksOrEndedHasNoWorkingLine() throws {
+    let message = messageJSON("m1", "Tidy the made-up notes")
+    let asking = try chatStore(
+        session: sessionJSON(state: "asking"), items: [message],
+        runs: [
+            runJSON(
+                fields: #""state": "asking", "differs": false, "changes": 0, "can_undo": false"#)
+        ])
+    asking.applySignal(written("Made up"))
+    guard case .stepsAtWork(_, let steps) = shownRows(asking).last else {
+        Issue.record("no steps at work")
+        return
+    }
+    #expect(steps.working == nil)
+    let ended = try chatStore(
+        session: sessionJSON(), items: [message, replyJSON("a1")],
+        runs: [runJSON(fields: endedDone)])
+    #expect(!shownRows(ended).contains { if case .stepsAtWork = $0 { true } else { false } })
+}
+
+@Test func theThemeIsTheStepsWhenKnownElseTheSessions() {
+    #expect(WorkingTheme(label: "searched_files") == .searching)
+    #expect(WorkingTheme(label: "wrote_file") == .editing)
+    #expect(WorkingTheme(label: "made_up_label") == nil)
+}
+
+@Test func theSameMomentGivesTheSameLineAndTheNextSlotADifferentOne() {
+    for theme in WorkingTheme.allCases {
+        let lines = WorkingWords.lines(theme)
+        #expect(lines.count >= 12, "\(theme) has too few lines")
+        #expect(Set(lines).count == lines.count, "\(theme) repeats a line")
+        var shown: [AppWords] = []
+        for second in stride(from: 0, to: 400, by: WorkingWords.secondsPerLine) {
+            let line = WorkingWords.line(theme, run: "made-up-run", second: second)
+            #expect(line == WorkingWords.line(theme, run: "made-up-run", second: second + 1))
+            #expect(lines.contains(line))
+            shown.append(line)
+        }
+        #expect(zip(shown, shown.dropFirst()).allSatisfy { $0 != $1 })
+        // A hundred slots go through most of the list: the pick moves about.
+        #expect(Set(shown).count >= lines.count / 2)
+    }
+}
+
+@Test func theTimeWorkedIsInSecondsThenMinutesThenHours() {
+    #expect(WorkingWords.elapsed(seconds: -3) == "0s")
+    #expect(WorkingWords.elapsed(seconds: 8) == "8s")
+    #expect(WorkingWords.elapsed(seconds: 125) == "2m 05s")
+    #expect(WorkingWords.elapsed(seconds: 3_780) == "1h 03m")
+}

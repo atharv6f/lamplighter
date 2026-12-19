@@ -1242,6 +1242,31 @@ class WaitingSignal:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class WritingSignal:
+    """The model is writing a reply in a session's run, as it writes it. Nothing of
+    it is saved: once the run's steps or its reply item are saved, they take its
+    place. A client that does not know it shows the reply when it is saved."""
+
+    # `writing`.
+    kind: Literal["writing"] = "writing"
+
+    # The session.
+    session: SessionId
+
+    # The run.
+    run: RunId
+
+    # The model call, counted as a step item's `step` is. A client shows the text only
+    # while the run has no step item of this call or a later one, and no reply item.
+    step: int
+
+    # All the model has written in this call so far, cut like any long text. Empty while
+    # it has written nothing, as while it thinks. Each signal carries the whole text, so
+    # a client replaces what it holds.
+    text: MarkedText
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OperationSignal:
     """A long piece of work moved on or ended."""
 
@@ -3821,6 +3846,7 @@ type Signal = (
     | CollectionSignal
     | QueueSignal
     | WaitingSignal
+    | WritingSignal
     | OperationSignal
     | DroppedSignal
 )
@@ -3861,6 +3887,7 @@ UNIONS = {
             "collection": CollectionSignal,
             "queue": QueueSignal,
             "waiting": WaitingSignal,
+            "writing": WritingSignal,
             "operation": OperationSignal,
             "dropped": DroppedSignal,
         },
