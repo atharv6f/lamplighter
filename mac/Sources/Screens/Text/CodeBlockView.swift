@@ -3,7 +3,8 @@
 // Under it the lines are set in the mono: a long line scrolls sideways until
 // Wrap wraps it, each wrapped part indented under the line's start, and a
 // block past 24 lines folds to its first 16 until "Show all" is pressed.
-// Copy always copies the whole block.
+// Copy always copies the whole block. The lines are coloured by what each
+// part is when the app carries the grammar of the block's language.
 
 import AppKit
 import Core
@@ -77,7 +78,9 @@ struct CodeBlockView: View {
     /// The lines, wrapped or on a sideways scroll.
     @ViewBuilder private var lines: some View {
         let shown = SelectableText(
-            shown: ShownText(code: Array(block.lines.prefix(shownCount)), role: role.on(ground)))
+            shown: ShownText(
+                code: Array(block.lines.prefix(shownCount)), role: role.on(ground),
+                grammar: block.language.flatMap(codeGrammar(of:)), ground: ground))
         if wraps {
             shown.padding(.horizontal, Space.inCard).padding(.vertical, Space.blocks)
         } else {
@@ -113,8 +116,9 @@ extension TextRole {
 
 extension ShownText {
     /// Lines of code, each a paragraph of its own in the role, so a line
-    /// that wraps sets its later parts indented under its start.
-    init(code lines: [[TextPiece]], role: TextRole) {
+    /// that wraps sets its later parts indented under its start, coloured
+    /// by the grammar of its language when the app carries one.
+    @MainActor init(code lines: [[TextPiece]], role: TextRole, grammar: String?, ground: Ground) {
         let drawn = NSMutableAttributedString()
         for (number, line) in lines.enumerated() {
             if number > 0 {
@@ -129,6 +133,7 @@ extension ShownText {
             indented.headIndent = Space.inCard
             drawn.addAttribute(.paragraphStyle, value: indented, range: whole)
         }
+        if let grammar { drawn.colourCode(grammar: grammar, ground: ground) }
         self.drawn = drawn
     }
 }

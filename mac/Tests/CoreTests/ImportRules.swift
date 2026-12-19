@@ -21,8 +21,11 @@ private let allowedImports: [String: Set<String>] = [
     // CoreText registers the typefaces the app carries: AppKit has no call
     // that loads a typeface from a file.
     "Design": ["Words", "SwiftUI", "AppKit", "CoreText", "Foundation"],
+    // JavaScriptCore runs the code highlighter the app carries, on the code
+    // of a reply only, with nothing to reach.
     "Screens": [
         "Core", "Design", "LinkRecords", "Words", "SwiftUI", "AppKit", "Observation", "Foundation",
+        "JavaScriptCore",
     ],
 ]
 

@@ -62,9 +62,13 @@ var targets: [Target] = [
             resources: [.copy("Resources/Fonts")],
             swiftSettings: strict
         ),
+        // highlight.js 11.11.1, its common languages, from its own release
+        // (`@highlightjs/cdn-assets`), with its licence beside it. It colours
+        // a reply's code in the Mac's own JavaScript engine, offline.
         .target(
             name: "Screens",
             dependencies: ["Core", "Design", "LinkRecords", "Words"],
+            resources: [.copy("Resources/Highlight")],
             swiftSettings: strict
         ),
         .testTarget(name: "DesignTests", dependencies: ["Design"], swiftSettings: strict),

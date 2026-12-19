@@ -96,3 +96,23 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
         }
     }
 }
+
+@Test func codeColoursCanBeReadOnACodeBlock() throws {
+    // A code block's ground is the side's colour, and night2 in a private
+    // chat. A comment is drawn in the quietest grey of each, already checked
+    // above.
+    let day = [
+        Palette.codeKeyword, Palette.codeTitle, Palette.codeType, Palette.codeString,
+        Palette.codeNumber, Palette.codeRemoved,
+    ]
+    for (number, colour) in day.enumerated() {
+        #expect(try contrast(colour, on: Palette.side) >= 4.5, "day colour \(number)")
+    }
+    let night = [
+        Palette.ncodeKeyword, Palette.ncodeTitle, Palette.ncodeType, Palette.ncodeString,
+        Palette.ncodeNumber, Palette.ncodeRemoved,
+    ]
+    for (number, colour) in night.enumerated() {
+        #expect(try contrast(colour, on: Palette.night2) >= 4.5, "night colour \(number)")
+    }
+}

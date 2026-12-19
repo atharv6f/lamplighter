@@ -79,6 +79,35 @@ public enum Palette {
     /// The halo round the lamp while the service itself needs the owner.
     public static let lampNeedsHalo = rgb(0xF5B544, opacity: 0.22)
 
+    // The colours of code, by what each part is. Each reads at 4.5 to 1 or
+    // more on a code block's ground: the first ones on the side's colour,
+    // the night ones on night2.
+
+    /// Words the language keeps for itself, such as `def` or `return`.
+    public static let codeKeyword = rgb(0x8A3B8F)
+    /// The name a function or a type is given where it is made.
+    public static let codeTitle = rgb(0x1F5C99)
+    /// A type or a name the language gives, such as `int`.
+    public static let codeType = rgb(0x7A4E00)
+    /// A string, and a line a change adds.
+    public static let codeString = rgb(0x2F6B2F)
+    /// A number.
+    public static let codeNumber = rgb(0x9A4A00)
+    /// A line a change removes.
+    public static let codeRemoved = rgb(0xAD4827)
+    /// Words the language keeps for itself, in a private chat.
+    public static let ncodeKeyword = rgb(0xD7A1DA)
+    /// A name where it is made, in a private chat.
+    public static let ncodeTitle = rgb(0x93BDEB)
+    /// A type, in a private chat.
+    public static let ncodeType = rgb(0xDDB868)
+    /// A string, and a line a change adds, in a private chat.
+    public static let ncodeString = rgb(0x9FCC92)
+    /// A number, in a private chat.
+    public static let ncodeNumber = rgb(0xEFA772)
+    /// A line a change removes, in a private chat.
+    public static let ncodeRemoved = rgb(0xF09A80)
+
     // A colour the Mac gives, not the canvas.
 
     /// The ring round the field the keyboard is in: the Mac's own focus

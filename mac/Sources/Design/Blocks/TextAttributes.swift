@@ -114,3 +114,10 @@ extension Palette {
         forAppKit(colour).setFill()
     }
 }
+
+extension NSMutableAttributedString {
+    /// Draws a part of the text in a canvas colour, as coloured code is.
+    public func setColour(_ colour: Color, in range: NSRange) {
+        addAttribute(.foregroundColor, value: Palette.forAppKit(colour), range: range)
+    }
+}
