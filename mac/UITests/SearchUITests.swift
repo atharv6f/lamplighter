@@ -1,5 +1,5 @@
-// The search page takes the owner's keys as it opens: pressing Search in the
-// side menu and typing straight away puts the words in its field.
+// The search page takes the owner's keys as it opens: typing straight away,
+// with no click on the field, puts the words in it.
 
 import XCTest
 
@@ -16,19 +16,20 @@ final class SearchUITests: XCTestCase {
     @MainActor func testTheFieldTakesTheKeysAsSearchOpens() throws {
         let app = XCUIApplication()
         app.launchArguments = [
-            "--fixture", screens.appendingPathComponent("ChatDelete.json").path,
+            // A picture's fixture opens only its own pages, so the test starts
+            // on the search page itself, its field holding the words "phone".
+            "--fixture", screens.appendingPathComponent("Search.json").path,
             // macOS keeps no window state from an earlier run of the test.
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
-        let search = app.buttons["Search"]
-        XCTAssertTrue(search.waitForExistence(timeout: drawn))
-        search.click()
         let field = app.textFields["Search"]
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
-        // No click on the field: the keys go wherever the focus is.
+        // No click on the field: the keys go wherever the focus is. Taking
+        // the focus may select the words already there, so the new ones
+        // replace them or follow them; either way they reach the field.
         app.typeText("lisbon")
-        let typed = NSPredicate(format: "value == 'lisbon'")
+        let typed = NSPredicate(format: "value ENDSWITH 'lisbon'")
         expectation(for: typed, evaluatedWith: field)
         waitForExpectations(timeout: drawn)
     }

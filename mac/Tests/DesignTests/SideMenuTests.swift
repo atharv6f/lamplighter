@@ -35,16 +35,17 @@ import Testing
     return nil
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func theOpenChatsRowIsScrolledIntoSight() async throws {
-    let menu = SideMenu(shown: AnyHashable(35)) {
+/// How far a menu of forty chat rows, in a window that shows about ten,
+/// scrolls its chats with the row given as shown, looked at until it moves
+/// or for five seconds.
+@MainActor private func scrolled(showing shown: Int?) async throws -> CGFloat {
+    let menu = SideMenu(shown: shown.map { AnyHashable($0) }) {
         EmptyView()
     } top: {
         EmptyView()
     } places: {
         EmptyView()
     } chats: {
-        // Forty rows, far more than the window shows; the open one is near
-        // the end.
         ForEach(0..<40, id: \.self) { row in
             Text(verbatim: "Chat \(row)").frame(height: 30).id(AnyHashable(row))
         }
@@ -65,5 +66,13 @@ import Testing
         scrolled = try #require(chatsScrolled(in: host))
         looks += 1
     }
-    #expect(scrolled != 0)
+    return scrolled
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theOpenChatsRowIsScrolledIntoSight() async throws {
+    #expect(try await scrolled(showing: 35) != 0)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func withNoOpenChatTheChatsStayAtTheirTop() async throws {
+    #expect(try await scrolled(showing: nil) == 0)
 }
