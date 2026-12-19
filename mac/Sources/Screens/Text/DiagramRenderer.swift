@@ -36,6 +36,7 @@ import WebKit
 
     /// The diagram of the code as a PDF, on a private chat's ground when
     /// night is true, or nil when it could not be drawn.
+    ///
     /// A draw no longer wanted when its turn comes, such as one for code a
     /// reply has since written more of, gives nil without drawing.
     func picture(of code: String, night: Bool) async -> Data? {
