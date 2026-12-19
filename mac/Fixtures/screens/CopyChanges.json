@@ -550,7 +550,7 @@
           "removed": 4,
           "text": {
             "source": "model",
-            "text": "--- a/src/dates.py\n+++ b/src/dates.py\n@@ -10,6 +10,10 @@\n def parse_date(text):\n-    day, month = text.split(\"/\")\n+    first, second = text.split(\"/\")\n+    if settings.DATE_ORDER == \"month_first\":\n+        month, day = first, second\n+    else:\n+        day, month = first, second\n     return date(THIS_YEAR, int(month), int(day))\n",
+            "text": "diff --git a/src/dates.py b/src/dates.py\nindex 3f1c2a4..8d0e9b1 100644\n--- a/src/dates.py\n+++ b/src/dates.py\n@@ -10,6 +10,10 @@\n def parse_date(text):\n-    day, month = text.split(\"/\")\n+    first, second = text.split(\"/\")\n+    if settings.DATE_ORDER == \"month_first\":\n+        month, day = first, second\n+    else:\n+        day, month = first, second\n     return date(THIS_YEAR, int(month), int(day))\n",
             "cut": false,
             "unseen": []
           },

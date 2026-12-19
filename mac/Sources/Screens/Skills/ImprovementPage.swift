@@ -103,7 +103,7 @@ private struct ImprovementParts: View {
             }
         }
         if !page.changes.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 RowGroup(SkillsWords.changesSoFar) {
                     ForEach(Array(page.changes.enumerated()), id: \.offset) { _, row in
                         ImprovementRowView(row: row, acts: acts, context: context)
@@ -151,8 +151,8 @@ private struct ImprovementRowView: View {
             title: { SkillsTargetTitle(kind: row.title, target: row.target, role: .itemTitle) },
             detail: { Phrase(row.detail, .itemDetail) },
             trailing: {
-                VStack(alignment: .trailing, spacing: 4) {
-                    HStack(spacing: 14) {
+                VStack(alignment: .trailing, spacing: Space.inControl) {
+                    HStack(spacing: Space.inCard) {
                         SkillsOutcome(
                             row.outcome, verdict: row.verdict, waitsForYou: row.waitsForYou)
                         if context.opens(.candidate(row.id)) {
@@ -169,7 +169,7 @@ private struct ImprovementRowView: View {
                         ) {
                             Task { await acts.goBack?.press(ImprovementGoBackParams(to: to)) }
                         }
-                        .disabled(acts.goBack == nil)
+                        .off(acts.goBack == nil ? ActWords.notRunning : nil)
                     }
                 }
             })
@@ -210,7 +210,7 @@ private struct ImprovementLimits: View {
         case .changeHours:
             if !changingHours {
                 TextLink(SkillsWords.change) { changingHours = true }
-                    .disabled(set == nil)
+                    .off(set == nil ? ActWords.notRunning : nil)
             }
         }
     }
@@ -228,8 +228,8 @@ private struct ImprovementHoursForm: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 TextField(text: $hours) { Text(verbatim: SkillsWords.hoursAMonth.text) }
                     .fieldLook()
                     .frame(width: 140)
@@ -263,7 +263,7 @@ private struct ImprovementWaitGroup: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             waitGroup
             if let set {
                 SkillsActAfter(control: set, zone: zone) {

@@ -34,7 +34,7 @@ struct ExperimentsPage: View {
             lead: { Phrase(SkillsWords.experimentsLead, .lead) }
         ) {
             SkillsShown(read: state.book, tryAgain: tryAgain) { rows in
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Space.inCard) {
                     RowList {
                         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                             ExperimentsRowView(
@@ -77,9 +77,9 @@ private struct ExperimentsRowView: View {
     let press: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Button(action: press) {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: Space.inCard) {
                     Phrase(row.when, .said).frame(width: 64, alignment: .leading)
                     ListRow(
                         title: {
@@ -96,10 +96,10 @@ private struct ExperimentsRowView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
             if isOpen {
                 ExperimentTasks(id: row.id, loader: loader)
-                    .padding(.leading, 80)
+                    .padding(.leading, Space.page + Space.parts)
             }
         }
     }
@@ -119,9 +119,9 @@ private struct ExperimentTasks: View {
             if tasks.isEmpty {
                 Phrase(SkillsWords.noTaskChanged, .note)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     ForEach(Array(tasks.enumerated()), id: \.offset) { _, task in
-                        HStack(spacing: 8) {
+                        HStack(spacing: Space.related) {
                             RecordTextView(task.task, role: .detailValue)
                             Phrase(SkillsWords.before, .detailName)
                             RecordTextView(task.before, role: .detailValue)

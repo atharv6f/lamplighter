@@ -16,7 +16,7 @@ struct PartsPage: View {
     var body: some View {
         let loader = context.source.loader
         PlacePage(
-            PartsWords.title, width: .wide,
+            PartsWords.title,
             back: { DeveloperBack(navigation: context.navigation) },
             lead: { Phrase(PartsWords.lead, .lead) }
         ) {
@@ -71,10 +71,7 @@ private struct PartsPoints: View {
             ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                 if case .done(let run) = point.run, let failure = run.firstFailure {
                     LabelledPart(PartsWords.firstFailure) {
-                        CodeBox {
-                            MarkedTextView(
-                                failure, role: .exact, outsideLabel: ShellWords.fromOutside)
-                        }
+                        WholeCode(text: failure, outsideLabel: ShellWords.fromOutside)
                     }
                 }
             }
@@ -105,11 +102,11 @@ private struct PartsPointRow: View {
     let run: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             ListRow {
                 RecordTextView(point.name, role: .itemTitle)
             } detail: {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     MarkedTextView(point.line, role: .itemDetail, outsideLabel: PartsWords.service)
                     HStack(spacing: 0) {
                         Phrase(PartsWords.builtIn, .itemDetail)

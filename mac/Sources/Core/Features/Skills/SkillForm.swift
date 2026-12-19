@@ -59,6 +59,26 @@ import Words
         skillDescriptionProblem(description)
     }
 
+    /// What stands under the name: its rule, or what is wrong with it once
+    /// something is typed.
+    public var nameNote: SkillFieldNote {
+        skillFieldNote(name.isEmpty ? nil : nameProblem, rule: SkillsWords.nameRule)
+    }
+
+    /// What stands under the one line: its rule, or what is wrong with it
+    /// once something is typed.
+    public var descriptionNote: SkillFieldNote {
+        skillFieldNote(
+            description.isEmpty ? nil : descriptionProblem, rule: SkillsWords.descriptionRule)
+    }
+
+    /// Why "Save" takes no press: the first field, from the top, that is
+    /// empty or breaks its rule. Nil when it may be saved.
+    public var saveIsOffBecause: AppWords? {
+        if let problem = nameProblem ?? descriptionProblem { return problem }
+        return maySave ? nil : SkillsWords.needsInstructions
+    }
+
     /// How many characters the owner cannot see are in the one line and the
     /// instructions together, by the app's own table.
     public var unseenCount: Int {
@@ -70,6 +90,17 @@ import Words
     public var maySave: Bool {
         nameProblem == nil && descriptionProblem == nil
             && instructions.contains { !$0.isWhitespace }
+    }
+
+    /// Why "Save" takes no press, said in its tooltip, or nil when it
+    /// does: Lamplighter is not running, or the first field that stops it.
+    public var whySaveIsOff: AppWords? {
+        save == nil ? ActWords.notRunning : saveIsOffBecause
+    }
+
+    /// Why "Remove" takes no press, or nil when it does.
+    public var whyRemoveIsOff: AppWords? {
+        remove == nil ? ActWords.notRunning : nil
     }
 
     /// Takes every character the owner cannot see out of both texts.
@@ -93,13 +124,32 @@ import Words
     }
 }
 
+/// What stands under a field of the form.
+public struct SkillFieldNote: Sendable, Equatable {
+    /// The words.
+    public let words: AppWords
+    /// Whether they say what is wrong, so the field is marked.
+    public let isWrong: Bool
+}
+
+/// The field's problem when it has one, else its rule.
+private func skillFieldNote(_ problem: AppWords?, rule: AppWords) -> SkillFieldNote {
+    if let problem {
+        SkillFieldNote(words: problem, isWrong: true)
+    } else {
+        SkillFieldNote(words: rule, isWrong: false)
+    }
+}
+
 /// What is wrong with a skill's name: 1 to 64 small letters, digits and
 /// hyphens, as the contract's skill name is.
 func skillNameProblem(_ name: String) -> AppWords? {
     let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-")
     if name.isEmpty { return "A skill needs a name." }
     if name.count > 64 { return "A name is at most 64 characters." }
-    if !name.allSatisfy(allowed.contains) { return "Small letters, digits and hyphens only." }
+    if !name.allSatisfy(allowed.contains) {
+        return "Use only small letters, digits and hyphens, such as trip-plans-2026."
+    }
     return nil
 }
 

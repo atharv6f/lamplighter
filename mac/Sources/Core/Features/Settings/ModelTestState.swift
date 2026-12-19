@@ -25,17 +25,12 @@ public struct ModelTestState: Sendable, Equatable {
     public let stop: MaySend
 }
 
-/// A model the owner can pick: its name as the settings write it, drawn as
-/// the record's text, and kept for the presses.
+/// A model the owner can pick: drawn by its plain name when its settings
+/// give one, and kept by its name in the settings for the presses.
 public struct ModelTestChoice: Sendable, Equatable {
     /// The name, drawn.
     public let shown: RecordText
     let name: String
-
-    init(_ name: String) {
-        self.name = name
-        shown = RecordText(name)
-    }
 }
 
 /// The last comparison of the model picked, as the read has it.
@@ -125,7 +120,9 @@ public struct ModelTestInputs: Sendable {
         stop = inputs.state.maySend(Calls.operationCancel.row, offered: inputs.facts)
     }
     return ModelTestState(
-        choices: names.map(ModelTestChoice.init),
+        choices: names.map {
+            ModelTestChoice(shown: modelShown(named: $0, in: inputs.models), name: $0)
+        },
         picked: picked.flatMap { names.firstIndex(of: $0) },
         comparison: comparison(of: picked, inputs),
         run: picked == nil
@@ -163,7 +160,7 @@ private func comparison(of picked: String?, _ inputs: ModelTestInputs) -> ModelT
         }
         return .shown(
             ModelTestShown(
-                against: RecordText(last.against),
+                against: modelShown(named: last.against, in: inputs.models),
                 when: dayAndTime(last.ranAt.date, in: inputs.zone),
                 rows: last.rows.map(row),
                 requirements: "\(last.requirementsMet) of \(last.requirements)",

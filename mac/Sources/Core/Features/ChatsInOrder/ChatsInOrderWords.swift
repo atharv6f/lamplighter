@@ -85,6 +85,8 @@ public enum ChatsInOrderWords {
     /// What VoiceOver calls the mark beside the side menu's "Chats" that
     /// makes a folder.
     public static let newFolder: AppWords = "New folder"
+    /// The tooltip of the side menu's new folder mark.
+    public static let newFolderTip: AppWords = "Make a folder to group chats in"
     /// What VoiceOver calls the field a new folder is named in.
     public static let newFolderName: AppWords = "Name of the new folder"
     /// Under the field a new folder is named in.
@@ -111,6 +113,8 @@ public enum ChatsInOrderWords {
     public static let takeItBack: AppWords = "Take it back"
     /// What VoiceOver calls the control that closes a chat's side panel.
     public static let closePanel: AppWords = "Close"
+    /// The tooltip of that close control.
+    public static let closePanelTip: AppWords = "Close this panel"
 
     /// The heading of the chat's side panel that deletes it, and the entry
     /// of the chat's menu that opens it.

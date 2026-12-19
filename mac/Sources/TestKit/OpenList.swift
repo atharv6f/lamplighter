@@ -20,6 +20,12 @@ public actor OpenList: Opener {
         return .opened
     }
 
+    /// Puts the web address on the list.
+    public func openWebPage(_ address: WebAddress) -> Opening {
+        opened.append(address.text)
+        return .opened
+    }
+
     /// Puts the settings file on the list.
     public func showSettingsFile() -> Opening {
         opened.append(settingsFile)

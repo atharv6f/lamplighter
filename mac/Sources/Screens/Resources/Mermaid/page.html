@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!-- The hidden page a reply's diagram is drawn in. It can load nothing: the
+     policy below allows only its own script, which carries its nonce, and
+     styles and pictures written inside the page. The app adds the drawing
+     script itself, as a script of the page, not through the page's text.
+     The diagram's code reaches it as a value of draw(), never written into
+     the page. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-lamplighter'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<style>html, body { margin: 0; padding: 0; background: transparent; }</style>
+</head>
+<body>
+<script nonce="lamplighter">
+let drawn = 0;
+// Draws the code as a diagram in the page, in the dark theme for a private
+// chat, and gives its width and height. Strict security escapes every label
+// and turns off every press in the diagram. The page takes the ground of the
+// code block it is shown in, as the picture of it is taken with its ground.
+async function draw(code, dark, ground) {
+  document.body.style.background = ground;
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "strict",
+    theme: dark ? "dark" : "neutral",
+    flowchart: { htmlLabels: false },
+    fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif",
+  });
+  drawn += 1;
+  const { svg } = await mermaid.render("diagram" + drawn, code);
+  document.body.innerHTML = svg;
+  const box = document.body.firstElementChild.getBoundingClientRect();
+  // One more point each way keeps the right and bottom edges of the boxes.
+  return [Math.ceil(box.width) + 1, Math.ceil(box.height) + 1];
+}
+</script>
+</body>
+</html>

@@ -9,7 +9,8 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The five columns, or the board's loading and failed states.
+/// The five columns, or Needs you alone while the service offers no jobs,
+/// or the board's loading and failed states.
 struct ActivityBoardView: View {
     let state: ActivityBoardState
     /// The drawer open over the board, whose card is drawn picked.
@@ -21,19 +22,70 @@ struct ActivityBoardView: View {
     var body: some View {
         switch state {
         case .loading:
-            EmptyView()
+            Phrase(ActivityWords.readingBoard, .note)
         case .failed:
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
-                TextLink(ReadWords.tryAgain, action: tryAgain)
+                TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
             }
         case .columns(let columns):
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(columns, id: \.kind) { column in
-                    ActivityColumnView(
-                        column: column, opened: opened, context: context, open: open)
-                }
+            // The columns share the page's width; when the window is too
+            // narrow for five readable columns, the board scrolls sideways.
+            ViewThatFits(in: .horizontal) {
+                row(columns)
+                ScrollView(.horizontal) { row(columns) }
             }
+        }
+    }
+
+    private func row(_ columns: [ActivityColumn]) -> some View {
+        ActivityColumnsLayout {
+            ForEach(columns, id: \.kind) { column in
+                ActivityColumnView(column: column, opened: opened, context: context, open: open)
+            }
+        }
+    }
+}
+
+/// The board's columns side by side, each a fifth of the width with the gaps
+/// left out, so a board with fewer columns keeps them as wide, and never
+/// narrower than a column may be. Asked its own width, it gives the least
+/// that holds five columns, which is how the board knows to scroll.
+private struct ActivityColumnsLayout: Layout {
+    /// The space between columns.
+    private let gap: CGFloat = 12
+    /// The narrowest a column may be before its words break mid-word, as
+    /// "release-watch" did at the window's least width.
+    private let least: CGFloat = 190
+    private let count = CGFloat(ActivityColumnKind.allCases.count)
+
+    private var leastRow: CGFloat { least * count + gap * (count - 1) }
+
+    private func column(in width: CGFloat?) -> CGFloat {
+        guard let width, width.isFinite else { return least }
+        return max(least, (width - gap * (count - 1)) / count)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = column(in: proposal.width)
+        let height =
+            subviews.map {
+                $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+            }.max() ?? 0
+        guard let offered = proposal.width, offered.isFinite else {
+            return CGSize(width: leastRow, height: height)
+        }
+        return CGSize(width: max(offered, leastRow), height: height)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        let width = column(in: bounds.width)
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX + CGFloat(index) * (width + gap), y: bounds.minY),
+                anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
         }
     }
 }
@@ -46,7 +98,7 @@ private struct ActivityColumnView: View {
     let open: @MainActor (ActivityBoardCard) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             head
             ForEach(column.cards) { card in
                 ActivityCardView(
@@ -58,20 +110,20 @@ private struct ActivityColumnView: View {
                     context.navigation.open(foot.route)
                 } label: {
                     Text(verbatim: foot.words.text)
-                        .textStyle(.ui(.size12Half, .medium, line: .line20))
+                        .textStyle(.small)
                         .foregroundStyle(Palette.ink3)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.link))
                 .accessibilityAddTraits(.isLink)
-                .padding(.top, 4)
-                .padding(.horizontal, 6)
+                .padding(.top, Space.inControl)
+                .padding(.horizontal, Space.related)
             }
         }
-        .padding(.top, 10)
-        .padding(.horizontal, 8)
-        .padding(.bottom, 12)
+        .padding(.top, Space.blocks)
+        .padding(.horizontal, Space.related)
+        .padding(.bottom, Space.blocks)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.r14).fill(Palette.side))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: name.text))
     }
@@ -83,21 +135,21 @@ private struct ActivityColumnView: View {
     /// The name and the count, with the amber dot on the column that waits
     /// for the owner.
     private var head: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             if column.kind == .needsYou {
                 Dot(.needs, size: .size8).accessibilityHidden(true)
             }
             Text(verbatim: name.text)
-                .textStyle(.ui(.size13, .semibold, line: .line20))
+                .textStyle(.body.semibold)
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: countWords(column.cards.count).text)
-                .textStyle(.ui(.size13, line: .line20))
+                .textStyle(.body)
                 .foregroundStyle(Palette.ink3)
         }
-        .padding(.top, 2)
-        .padding(.horizontal, 6)
-        .padding(.bottom, 4)
+        .padding(.top, Space.inControl)
+        .padding(.horizontal, Space.related)
+        .padding(.bottom, Space.inControl)
     }
 
     /// The page behind the column, opened from its foot.
@@ -116,9 +168,8 @@ private struct ActivityColumnView: View {
     private func opens(_ card: ActivityBoardCard) -> Bool {
         switch card.opens {
         case .route(let route): context.opens(route)
-        case .dueTime, .unchecked: true
-        // The question's page comes with its own screen.
-        case .question, .nothing: false
+        case .dueTime, .unchecked, .running, .question: true
+        case .nothing: false
         }
     }
 }
@@ -133,29 +184,29 @@ private struct ActivityCardView: View {
     let open: (() -> Void)?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.r12)
-        let face = VStack(alignment: .leading, spacing: 6) {
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
+        let face = VStack(alignment: .leading, spacing: Space.related) {
             ActivityNameView(name: card.title, role: .boardCardTitle)
             line
             if let flag = card.flag {
                 Text(verbatim: flag.text)
-                    .textStyle(.ui(.size12, .medium, line: .line18))
+                    .textStyle(.small.semibold)
                     .foregroundStyle(Palette.amberInk)
-                    .padding(.vertical, 1)
-                    .padding(.horizontal, 8)
+                    .padding(.vertical, Space.inControl)
+                    .padding(.horizontal, Space.related)
                     .background(Capsule().fill(Palette.amberBg))
             }
             if let stops = card.stops, let acts = context.acts {
                 ActivityStopFoot(foot: card.foot, stops: stops, acts: acts)
-                    .padding(.top, 2)
+                    .padding(.top, Space.inControl)
             } else {
                 ActivityFootView(foot: card.foot)
-                    .padding(.top, 2)
+                    .padding(.top, Space.inControl)
             }
         }
-        .padding(.top, 12)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 11)
+        .padding(.top, Space.blocks)
+        .padding(.horizontal, Space.inCard)
+        .padding(.bottom, Space.blocks)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { ActivityCardGround(shape: shape, picked: picked) }
         .overlay(shape.strokeBorder(picked ? Palette.ink3 : Palette.line))
@@ -163,7 +214,7 @@ private struct ActivityCardView: View {
 
         if let open {
             Button(action: open) { face }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.card(radius: Radius.card)))
                 .accessibilityAddTraits(picked ? .isSelected : [])
         } else {
             face
@@ -173,10 +224,10 @@ private struct ActivityCardView: View {
     /// The line, after its dot when it has one. The dot sits on the line's
     /// first row.
     private var line: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: Space.related) {
             if let mark = card.mark {
                 Dot(activityDot(mark), size: .size7)
-                    .padding(.top, 7)
+                    .padding(.top, Space.related)
                     .accessibilityHidden(true)
             }
             ActivityLineView(line: card.line, role: .boardCardLine)
@@ -243,8 +294,8 @@ private struct ActivityStopFoot: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(spacing: Space.related) {
                 ActivityFootView(foot: foot)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 stopButton
@@ -270,7 +321,7 @@ private struct ActivityStopFoot: View {
 
     private var stopButton: some View {
         Button(action: stop) {
-            RoundedRectangle(cornerRadius: Radius.r2)
+            RoundedRectangle(cornerRadius: Radius.mark)
                 .fill(Palette.ink)
                 .frame(width: 8, height: 8)
                 .frame(width: 26, height: 26)
@@ -278,7 +329,7 @@ private struct ActivityStopFoot: View {
                 .overlay(Circle().strokeBorder(Palette.line))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.mark(radius: 14)))
         .disabled(!control.state.isAtAnEnd)
         .accessibilityLabel(Text(verbatim: ActivityWords.stop.text))
         .help(Text(verbatim: ActivityWords.stop.text))
@@ -322,7 +373,7 @@ struct ActivityLineView: View {
             } else {
                 // A value in mono cannot sit inside one text in a role, so
                 // the line is laid word by word and wraps between words.
-                FlowRow(spacing: 4, lineSpacing: 0) {
+                FlowRow(spacing: Space.inControl, lineSpacing: 0) {
                     ForEach(Array(activityLineParts(pieces).enumerated()), id: \.offset) {
                         _, part in
                         switch part {

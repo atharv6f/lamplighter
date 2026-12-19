@@ -594,7 +594,7 @@
               "reply_kind": "reply",
               "text": {
                 "source": "model",
-                "text": "Reminder: the invoice from Hartwell Plumbing for $420.00 is due on Friday.",
+                "text": "Reminder: the invoice from Hartwell Plumbing for **$420.00** is due on *Friday*.",
                 "cut": false,
                 "unseen": []
               },

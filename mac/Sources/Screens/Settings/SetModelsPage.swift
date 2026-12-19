@@ -106,11 +106,14 @@ private struct SetModelsGroups: View {
                             .itemDetail)
                     },
                     control: {
+                        // The same button as the Secrets page's own for this
+                        // key, so one action looks one way.
                         if listed.replaceKey {
-                            TextLink(keySet ? SetModelsWords.replace : SetModelsWords.add) {
+                            Button((keySet ? SetModelsWords.replace : SetModelsWords.add).text) {
                                 context.navigation.open(
                                     .settings(.secretAdd(name: SettingsSecret.anthropic.rawValue)))
                             }
+                            .buttonStyle(.canvas(.line, height: .small))
                         }
                     })
             }
@@ -247,7 +250,8 @@ struct ModelTestPage: View {
     }
 }
 
-/// The model picked, and "Add a model", which the app cannot do yet.
+/// The model picked. No call adds a model, so the page offers none to add:
+/// a control that only said it could not be pressed was a dead end.
 private struct ModelTestPicker: View {
     let state: ModelTestState
     let presses: ModelTestPresses
@@ -258,12 +262,6 @@ private struct ModelTestPicker: View {
                 ModelTestMenu(state: state, picked: picked, presses: presses)
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                Button(ModelTestWords.addModel.text) {}
-                    .buttonStyle(.canvas(.line, height: .small))
-                    .disabled(true)
-                Phrase(ModelTestWords.addModelNotYet, .note)
-            }
         }
     }
 }
@@ -285,24 +283,24 @@ private struct ModelTestMenu: View {
         .buttonStyle(.chip)
         .overlay(alignment: .topLeading) {
             if open {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     ForEach(state.choices.indices, id: \.self) { index in
                         Button {
                             open = false
                             presses.pick(state.choices[index])
                         } label: {
                             RecordTextView(state.choices[index].shown, role: .pairValue)
-                                .padding(.vertical, 8)
-                                .padding(.horizontal, 12)
+                                .padding(.vertical, Space.related)
+                                .padding(.horizontal, Space.blocks)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press(.row))
                     }
                 }
-                .padding(8)
+                .padding(Space.related)
                 .frame(width: 264, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Radius.r14).fill(Palette.bg))
-                .overlay(RoundedRectangle(cornerRadius: Radius.r14).strokeBorder(Palette.line))
+                .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
+                .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
                 .offset(y: 40)
             }
         }
@@ -327,7 +325,7 @@ private struct ModelTestComparisonView: View {
                     ListRow(
                         title: { SettingsShown(row.measure, role: .itemTitle) },
                         detail: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: Space.inControl) {
                                 Phrase(ModelTestWords.inUse, .itemDetail)
                                 figure(row.inUse, role: .itemDetail)
                             }
@@ -347,7 +345,7 @@ private struct ModelTestComparisonView: View {
     /// A figure and its unit, or "Not run yet" with none.
     @ViewBuilder private func figure(_ figure: ModelTestFigure, role: TextRole) -> some View {
         if let number = figure.number {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.inControl) {
                 Phrase(number, role)
                 RecordTextView(figure.unit, role: role)
             }
@@ -365,7 +363,7 @@ private struct ModelTestRun: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if state.run.drawn, let picked = state.picked {
                 ActButton(
                     ModelTestWords.run, kind: .ink, state: state.act.button
@@ -377,7 +375,7 @@ private struct ModelTestRun: View {
                 Phrase(ModelTestWords.running, .note)
                 ProgressBar(part ?? 0) {
                     if state.stop.drawn {
-                        TextLink(SettingsWords.stop) { Task { await presses.stop() } }
+                        TextLink(SettingsWords.stop, icon: .stop) { Task { await presses.stop() } }
                             .disabled(!state.stop.sends)
                     }
                 }

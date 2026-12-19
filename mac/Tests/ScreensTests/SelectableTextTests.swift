@@ -33,7 +33,9 @@ private let spaced = MarkedText(
     unseen: [Unseen(start: 4, end: 5, name: "ZERO WIDTH SPACE")], cut: false)
 
 @MainActor private func textView(showing text: MarkedText) -> SelectableTextView {
-    let view = SelectableTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 40))
+    // TextKit 1, as the app makes it.
+    let view = SelectableTextView(usingTextLayoutManager: false)
+    view.frame = CGRect(x: 0, y: 0, width: 300, height: 40)
     view.setUpAsSelectableText()
     view.textStorage?.setAttributedString(ShownText(pieces(of: text), role: .itemDetail).drawn)
     return view
@@ -124,9 +126,26 @@ private let spaced = MarkedText(
     #expect(wrapped.height > oneLine.height * 3)
 }
 
+@MainActor @Test func askingTheSizeAtAnotherWidthLeavesTheLinesAtTheFramesWidth() {
+    let long = MarkedText(
+        text: String(repeating: "made up words ", count: 40), source: .model, unseen: [],
+        cut: false)
+    let view = textView(showing: long)
+    let atFrame = view.size(within: 300)
+    _ = view.size(within: 80)
+    #expect(view.textContainer?.size.width == 300)
+    #expect(view.size(within: 300) == atFrame)
+}
+
 @MainActor @Test func aCopySaysWhetherTheClipboardTookIt() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
     #expect(copyForThisMacOnly("made-up command", to: board))
     #expect(board.string(forType: .string) == "made-up command")
+}
+
+@MainActor @Test func voiceOverReadsTheWordsAsTextThatCannotBeChanged() {
+    let view = SelectableTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 40))
+    view.setUpAsSelectableText()
+    #expect(view.accessibilityRole() == .staticText)
 }
