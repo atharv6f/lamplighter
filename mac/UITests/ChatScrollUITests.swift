@@ -150,7 +150,7 @@ final class ChatScrollUITests: XCTestCase {
     /// the service's holds 100 runs, a message and its reply each, so the
     /// first message of the oldest page drawn tells how many came. Found by
     /// halving, since each look walks every row drawn.
-    private func pagesDrawn(in app: XCUIApplication, messages: Int) -> Int {
+    @MainActor private func pagesDrawn(in app: XCUIApplication, messages: Int) -> Int {
         let runsPerPage = pageItems / 2
         let pages = messages / runsPerPage
         // The first message of the page that many pages back from the newest.
