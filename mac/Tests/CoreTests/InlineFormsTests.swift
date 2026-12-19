@@ -62,6 +62,7 @@ private func run(_ words: String, _ style: SpanStyle = []) -> Span {
         words("[](https://example.invalid/notes)") == [
             run(" "), run("https://example.invalid/notes", .address),
         ])
+    #expect(words("[ ](https://example.invalid/notes)").allSatisfy { $0.link == nil })
     // An unseen character in the address: never pressable.
     let hidden = words(
         "[notes](https://example.invalid/\u{200B})",
