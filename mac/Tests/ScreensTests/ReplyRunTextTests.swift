@@ -61,6 +61,11 @@ private let made =
     #expect(once != other)
 }
 
+@MainActor @Test func aRunWithARuleTakesTheWholeWidth() throws {
+    #expect(runView(try blocks("Short.\n\n---\n\nOk.")).size(within: 400).width == 400)
+    #expect(runView(try blocks("Short.\n\nOk.")).size(within: 400).width < 400)
+}
+
 @MainActor @Test func voiceOverFindsTheRunsHeadings() throws {
     let view = runView(try blocks("# One\nWords.\n\n## Two\nMore."))
     #expect(view.headingRanges.count == 2)
