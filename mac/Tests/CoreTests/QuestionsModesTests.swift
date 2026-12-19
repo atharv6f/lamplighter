@@ -35,3 +35,12 @@ import Words
     // Treated as the strictest, so the line on outside text shows.
     #expect(menu.outsideText != nil)
 }
+
+@Test func eachModeIsSaidInOneShortLine() {
+    // The list is 400 points wide; at its 13-point text about 50 characters
+    // fill one line beside the tick, so the three modes are read at a glance.
+    for mode in [PermissionMode.readOnly, .ask, .auto] {
+        let line = QuestionsModeWords.line(mode).text
+        #expect(line.count <= 50, "\(line)")
+    }
+}

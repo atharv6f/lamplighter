@@ -4,7 +4,8 @@
 // its whole shape and the pointing hand; a link takes a line under its words
 // and the pointing hand; a mark, such as an icon button, takes the shade
 // only, as a button keeps the arrow. A control that cannot be pressed shows
-// none of it.
+// none of it, and its label is drawn at half strength, as the Mac's plain
+// button draws one.
 
 import SwiftUI
 
@@ -30,6 +31,12 @@ enum PressShade {
     /// The shade at a moment: held wins over hover.
     static func opacity(hovering: Bool, held: Bool) -> Double {
         held ? Self.held : hovering ? hover : 0
+    }
+
+    /// How strongly the label is drawn: at half strength when the control
+    /// cannot be pressed, as the Mac's plain button draws it.
+    static func labelOpacity(enabled: Bool) -> Double {
+        enabled ? 1 : 0.5
     }
 }
 
@@ -70,6 +77,11 @@ private struct PressAnswer<Label: View>: View {
     }
 
     var body: some View {
+        answer.opacity(PressShade.labelOpacity(enabled: isEnabled))
+    }
+
+    /// The label answering the pointer in the way of its look.
+    @ViewBuilder private var answer: some View {
         let over = isEnabled && hovering
         let down = isEnabled && held
         switch look {

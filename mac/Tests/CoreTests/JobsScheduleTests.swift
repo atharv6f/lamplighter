@@ -8,7 +8,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// Wednesday 9 December 2026, 14:16 in London.
 private let now = Time(text: "2026-12-09T14:16:00Z")!.date
 
@@ -89,7 +89,8 @@ private func plain(_ piece: TextPiece) -> String {
     #expect(marked(jobsSchedule(job, ownerZone: london)) == "Every day at [14:15] ([Asia/Tokyo])")
     // The same job in the owner's zone says no zone.
     #expect(
-        marked(jobsSchedule(job, ownerZone: DrawingZone(ownerZone: "Asia/Tokyo")))
+        marked(
+            jobsSchedule(job, ownerZone: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")))
             == "Every day at [14:15]")
 }
 
@@ -100,6 +101,6 @@ private func plain(_ piece: TextPiece) -> String {
     #expect(jobsWhen(at("2026-12-16T09:00:00Z"), now: now, zone: london) == "next Wednesday 09:00")
     #expect(jobsWhen(at("2026-12-17T09:00:00Z"), now: now, zone: london) == "17 Dec, 09:00")
     // 23:30 in London is the next day in Tokyo.
-    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo")
+    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
     #expect(jobsWhen(at("2026-12-09T15:30:00Z"), now: now, zone: tokyo) == "tomorrow 00:30")
 }

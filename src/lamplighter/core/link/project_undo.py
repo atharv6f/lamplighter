@@ -72,7 +72,20 @@ def effects_undone(fold: SessionFold, event: Event) -> Folded | None:
         run = replace(run, can_undo=not run.can_undo)
         moved = replace(moved, run=run)
         changes.append(records.RunChange(run=run))
-    return Folded(moved, tuple(changes), True)
+    return _older_put_back(moved, changes)
+
+
+def _older_put_back(fold: SessionFold, changes: list[records.Change]) -> Folded:
+    # An undo can reach back past the newest run. Each older run it left
+    # with nothing to put back is sent again, so no client offers an undo
+    # that has nothing to do, and the fold stops keeping it.
+    kept: dict[records.RunId, records.Run] = {}
+    for run_id, run in fold.older_undoable.items():
+        if can_undo(fold, run_id):
+            kept[run_id] = run
+        else:
+            changes.append(records.RunChange(run=replace(run, can_undo=False)))
+    return Folded(replace(fold, older_undoable=kept), tuple(changes), True)
 
 
 def can_undo(fold: SessionFold, run_id: records.RunId) -> bool:
