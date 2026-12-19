@@ -80,5 +80,6 @@ public enum LimitsWords {
     public static let title: AppWords = "What this does not stop"
     /// Under the title.
     public static let intro: AppWords =
-        "Every limit the threat model lists, in plain words. None of these is stopped today."
+        "Each thing the protections are known not to stop, in plain words. None of these is"
+        + " stopped today."
 }

@@ -128,6 +128,8 @@ public enum ConnectionsWords {
     public static let nameLabel: AppWords = "Name"
     /// Its line.
     public static let nameLine: AppWords = "What you pick when you start a coding chat"
+    /// In the empty name field: an example of one.
+    public static let nameExample: AppWords = "site-tools"
     /// The branch's row.
     public static let defaultBranch: AppWords = "Default branch"
     /// Over the remote.
@@ -136,17 +138,25 @@ public enum ConnectionsWords {
     public static let remoteLabel: AppWords = "Remote"
     /// Its line.
     public static let remoteLine: AppWords = "For a push, and to review a pull request"
+    /// In the empty remote field: an example of one.
+    public static let remoteExample: AppWords = "git@github.com:you/site-tools.git"
     /// Over the tests.
     public static let tests: AppWords = "Tests"
     /// The command's row.
     public static let commandLabel: AppWords = "Command"
     /// Its line.
     public static let commandLine: AppWords = "Run in the copy, to judge a change"
+    /// In the empty command field: an example of one.
+    public static let commandExample: AppWords = "make test"
     /// Under the tests: how the command is read.
     public static let commandSplitAtSpaces: AppWords =
         "The command is split at each space, so no part of it can hold a space."
     /// The time limit's row.
     public static let stopThemAfter: AppWords = "Stop them after"
+    /// Beside the greyed save while no folder is chosen.
+    public static let chooseTheFolderFirst: AppWords = "Choose the repository's folder first."
+    /// Beside the greyed save while the name is empty.
+    public static let giveItAName: AppWords = "Give it a name to add it."
 
     /// A time limit, in minutes.
     public static func minutes(_ count: Int) -> AppWords {
