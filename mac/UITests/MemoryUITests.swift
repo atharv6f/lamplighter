@@ -61,6 +61,20 @@ final class MemoryUITests: XCTestCase {
         XCTAssertTrue((fact.value as? String ?? "").hasSuffix(" Every day."))
     }
 
+    /// A control on another page: the skill form's name field, which takes
+    /// typing on the Mac by hand. If it fails here too, the trial app under
+    /// the UI test gives no plain field the keyboard, and the memory page's
+    /// failures above say nothing of their own.
+    @MainActor func testWordsTypedInASkillsNameGoThere() throws {
+        let app = launched(on: "SkillWrite")
+        let name = app.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: drawn))
+        name.click()
+        name.typeText("plan-trips")
+        keepAPicture(of: app, named: "skill_name_typed")
+        XCTAssertEqual(name.value as? String, "plan-trips")
+    }
+
     @MainActor private func launched(on screen: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
