@@ -156,7 +156,7 @@ private struct JobEditView: View {
                     Spacer()
                     if let removing = removal.removing {
                         Button(JobEditWords.remove.text) { Task { await removal.remove() } }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press(.link))
                             .foregroundStyle(Palette.fail)
                             .disabled(!removing.state.isAtAnEnd)
                     }

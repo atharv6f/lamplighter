@@ -9,7 +9,7 @@ from lamplighter.app.config import load_config
 from lamplighter.app.model_settings import PLACE, LocalServer, read_model_behaviour
 from lamplighter.app.weights_source import WeightsSource
 from lamplighter.core import Prices, Route
-from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, with_local
+from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, labelled, with_local
 
 BOTH = with_local()
 ZEROS = "0" * 64
@@ -138,6 +138,30 @@ def test_a_field_of_an_anthropic_model_that_breaks_its_rule_is_refused(
 ) -> None:
     assert good in BOTH
     refused(tmp_path, BOTH.replace(good, wrong, 1), message)
+
+
+def test_a_label_says_how_the_app_shows_a_model(tmp_path: Path) -> None:
+    text = labelled(BOTH, "frontier", "Made-up Paid Model")
+    frontier, local = load_config(write(tmp_path, text)).models
+    assert frontier.label == "Made-up Paid Model"
+    assert local.label is None
+
+
+@pytest.mark.parametrize(
+    ("label", "message"),
+    [
+        ('""', "1 to 60 printable"),
+        ('"   "', "not only spaces"),
+        (f'"{"x" * 61}"', "1 to 60 printable"),
+        ('"two\\nlines"', "1 to 60 printable"),
+        ("7", "must be a text"),
+    ],
+)
+def test_a_label_that_breaks_its_rule_is_refused(
+    tmp_path: Path, label: str, message: str
+) -> None:
+    text = BOTH.replace('name = "local"\n', f'name = "local"\nlabel = {label}\n', 1)
+    refused(tmp_path, text, rf"models\[1\]\.label .*{message}")
 
 
 def test_a_field_of_one_adapter_is_refused_on_the_other(tmp_path: Path) -> None:

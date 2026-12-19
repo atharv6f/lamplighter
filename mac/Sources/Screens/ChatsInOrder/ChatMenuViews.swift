@@ -240,7 +240,7 @@ private struct ChatMenuFolder: View {
             .padding(.horizontal, 12)
             .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(folder.holdsTheChat ? .isSelected : [])
     }
 }

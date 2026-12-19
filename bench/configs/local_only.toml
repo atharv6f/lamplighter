@@ -17,6 +17,7 @@
 # the Mac's memory pressure stayed normal.
 [[models]]
 name = "local"
+label = "Qwen4 35B"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9931"
