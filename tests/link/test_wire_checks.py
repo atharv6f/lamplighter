@@ -31,7 +31,10 @@ def test_the_reader_reads_checks_from_the_store_s_folder_and_tries_none() -> Non
     sources = dataclasses.replace(
         sources_on(STORE, InMemoryJobLedger(), None), built=OwnParts((book, RUNNING))
     )
-    own = wired(WIRES, sources)
+    # The wires `main` runs, but only these: the others need stores these
+    # made-up sources leave unopened.
+    assert set((wire_checks, wire_check_trying)) <= set(WIRES)
+    own = wired((wire_checks, wire_check_trying), sources)
     assert own.get(ChecksParts) == ChecksParts(STORE / "checks", book.ledger)
     assert own.find(CheckTrying) is None
 
