@@ -79,6 +79,11 @@ public enum Palette {
     /// The halo round the lamp while the service itself needs the owner.
     public static let lampNeedsHalo = rgb(0xF5B544, opacity: 0.22)
 
+    /// Every second row of a table in a reply.
+    public static let rowTint = rgb(0xFBFAF8)
+    /// Every second row of a table in a private chat.
+    public static let nrowTint = rgb(0x221F1C)
+
     // The colours of code, by what each part is. Each reads at 4.5 to 1 or
     // more on a code block's ground: the first ones on the side's colour,
     // the night ones on night2.

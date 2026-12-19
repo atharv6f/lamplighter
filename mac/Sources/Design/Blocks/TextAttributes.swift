@@ -6,6 +6,7 @@
 // host's characters outside plain ASCII.
 
 import AppKit
+import CoreText
 import SwiftUI
 
 extension TextRole {
@@ -119,5 +120,22 @@ extension NSMutableAttributedString {
     /// Draws a part of the text in a canvas colour, as coloured code is.
     public func setColour(_ colour: Color, in range: NSRange) {
         addAttribute(.foregroundColor, value: Palette.forAppKit(colour), range: range)
+    }
+}
+
+extension NSMutableAttributedString {
+    /// Sets every digit at one width, so the figures of a column stand
+    /// under each other.
+    public func useEvenFigures() {
+        let even: [[NSFontDescriptor.FeatureKey: Int]] = [
+            [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
+        ]
+        enumerateAttribute(.font, in: NSRange(location: 0, length: length)) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            let descriptor = font.fontDescriptor.addingAttributes([.featureSettings: even])
+            addAttribute(
+                .font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font,
+                range: range)
+        }
     }
 }

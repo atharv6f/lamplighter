@@ -11,6 +11,8 @@ import Words
 /// the press, so it is the text shown then.
 struct CopyButton<Look: View>: View {
     let text: () -> String
+    /// What the control says before a press.
+    var words: AppWords = TextWords.copy
     /// The control's words, in the look of the place it stands.
     let look: (AppWords) -> Look
     /// Whether the control says "Copied".
@@ -21,7 +23,7 @@ struct CopyButton<Look: View>: View {
             copied = copyForThisMacOnly(text(), to: NSPasteboard.general)
             if copied { announce(TextWords.copied) }
         } label: {
-            look(copied ? TextWords.copied : TextWords.copy)
+            look(copied ? TextWords.copied : words)
         }
         .task(id: copied) {
             guard copied else { return }

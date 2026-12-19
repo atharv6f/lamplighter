@@ -17,6 +17,10 @@ enum TextWords {
     /// The same control once the lines wrap, which sets them back on one
     /// line each.
     static let unwrap: AppWords = "Unwrap"
+    /// The control under a table that copies it as tab-separated text.
+    static let copyTable: AppWords = "Copy table"
+    /// What a table's Copy copies, for VoiceOver.
+    static let copyTheTable: AppWords = "Copy the table"
     /// What a code block's Copy copies, for VoiceOver.
     static let copyTheCode: AppWords = "Copy the code"
 

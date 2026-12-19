@@ -83,6 +83,7 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     let grounds: [(String, Color)] = [
         ("bg", Palette.bg), ("side", Palette.side), ("fill", Palette.fill),
         ("hover", Palette.hover), ("amberBg", Palette.amberBg), ("failBg", Palette.failBg),
+        ("rowTint", Palette.rowTint),
     ]
     for (textName, text) in texts {
         for (groundName, ground) in grounds {
@@ -91,7 +92,9 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     }
     // The dark ground of a private chat or a shown secret.
     for (textName, text) in [("ntext", Palette.ntext), ("ntext2", Palette.ntext2)] {
-        for (groundName, ground) in [("night", Palette.night), ("night2", Palette.night2)] {
+        for (groundName, ground) in [
+            ("night", Palette.night), ("night2", Palette.night2), ("nrowTint", Palette.nrowTint),
+        ] {
             #expect(try contrast(text, on: ground) >= 4.5, "\(textName) on \(groundName)")
         }
     }

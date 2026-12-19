@@ -2,8 +2,9 @@
 // code, lists, quotes, rules and tables. Its running text is drawn by one
 // selectable text per run, piece by piece, so an unseen character keeps its
 // mark and nothing in a reply can be pressed: a link's address is words.
-// Code and tables are boxes of their own between the runs. The marked text
-// view draws this, and only for the body of a reply.
+// Code and tables are boxes of their own between the runs, with their own
+// controls. The marked text view draws this, and only for the body of a
+// reply.
 
 import AppKit
 import Core
@@ -56,25 +57,109 @@ struct FormattedReply: View {
     }
 }
 
-/// A plain grid, its header row in the heavier weight.
+/// A table in a box: a line under each row, the header in the heavier
+/// weight on the fill, every second row tinted, and a column of figures set
+/// to the right in even figures. A table wider than the reply scrolls
+/// sideways. "Copy table" under it gives it as tab-separated text.
 private struct ReplyTable: View {
     let rows: [[InlineText]]
     let role: TextRole
     let ground: Ground
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: Space.inCard, verticalSpacing: Space.related) {
+        VStack(alignment: .trailing, spacing: Space.inControl) {
+            ViewThatFits(in: .horizontal) {
+                boxed.fixedSize()
+                ScrollView(.horizontal) { boxed }
+            }
+            CopyButton(text: { tableText(rows) }, words: TextWords.copyTable) { words in
+                Phrase(words, TextRole.tableControl.on(ground))
+                    .padding(.horizontal, Space.related)
+                    .padding(.vertical, Space.inControl)
+            }
+            .buttonStyle(.press(.mark(radius: Radius.small)))
+            .accessibilityLabel(Text(verbatim: TextWords.copyTheTable.text))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The grid in its box.
+    private var boxed: some View {
+        grid
+            .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(edge))
+    }
+
+    private var grid: some View {
+        let figures = figureColumns(rows)
+        let columns = rows.first?.count ?? 0
+        return Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { number, cells in
+                if number > 0 {
+                    Rectangle().fill(edge).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                }
                 GridRow {
-                    ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
-                        let runs =
-                            number == 0 ? cell.map { Span($0.piece, $0.style.union(.bold)) } : cell
-                        SelectableText(shown: ShownText(lines: [runs], role: role, ground: ground))
+                    ForEach(0..<columns, id: \.self) { column in
+                        cell(cells, column, row: number, toTheRight: figures.contains(column))
                     }
                 }
             }
         }
     }
+
+    /// One cell, as tall as its row and as wide as its column, on its row's
+    /// ground. A row with fewer cells than the header ends in empty ones.
+    private func cell(_ cells: [InlineText], _ column: Int, row: Int, toTheRight: Bool)
+        -> some View
+    {
+        let alignment: Alignment = toTheRight ? .trailing : .leading
+        return Group {
+            if cells.indices.contains(column) {
+                SelectableText(
+                    shown: ShownText(
+                        cell: cells[column], header: row == 0, evenFigures: toTheRight,
+                        role: role, ground: ground))
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
+        .padding(.horizontal, Space.blocks)
+        .padding(.vertical, Space.related)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+        .background(fill(ofRow: row))
+        .gridColumnAlignment(toTheRight ? .trailing : .leading)
+    }
+
+    /// The header on the fill, and every second row under it tinted.
+    private func fill(ofRow row: Int) -> Color {
+        let night = ground == .night
+        if row == 0 { return night ? Palette.night2 : Palette.fill }
+        guard row.isMultiple(of: 2) else { return .clear }
+        return night ? Palette.nrowTint : Palette.rowTint
+    }
+
+    private var edge: Color {
+        ground == .night ? Palette.nline : Palette.line
+    }
+}
+
+extension ShownText {
+    /// A table's cell: a header's words in the heavier weight, and a
+    /// column of figures in even figures.
+    fileprivate init(
+        cell: InlineText, header: Bool, evenFigures: Bool, role: TextRole, ground: Ground
+    ) {
+        let runs = header ? cell.map { Span($0.piece, $0.style.union(.bold)) } : cell
+        let drawn = NSMutableAttributedString(
+            attributedString: ShownText(lines: [runs], role: role, ground: ground).drawn)
+        if evenFigures { drawn.useEvenFigures() }
+        self.drawn = drawn
+    }
+}
+
+extension TextRole {
+    /// The words of a table's control, quieter than the table.
+    fileprivate static let tableControl = TextRole(.small, Palette.ink2, night: Palette.ntext2)
 }
 
 extension ShownText {

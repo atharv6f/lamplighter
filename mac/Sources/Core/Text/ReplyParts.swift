@@ -75,7 +75,7 @@ private func plainText(of block: TextBlock) -> String {
     case .rule:
         "---"
     case .table(let rows):
-        rows.map { $0.map(plainText(of:)).joined(separator: "\t") }.joined(separator: "\n")
+        tableText(rows)
     }
 }
 
@@ -88,7 +88,8 @@ public func listMarker(_ marker: ListMarker) -> String {
     }
 }
 
-private func plainText(of line: InlineText) -> String {
+/// A line's words without their marks.
+func plainText(of line: InlineText) -> String {
     plainText(ofPieces: line.map(\.piece))
 }
 
