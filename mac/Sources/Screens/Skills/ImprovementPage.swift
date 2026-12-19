@@ -169,7 +169,7 @@ private struct ImprovementRowView: View {
                         ) {
                             Task { await acts.goBack?.press(ImprovementGoBackParams(to: to)) }
                         }
-                        .disabled(acts.goBack == nil)
+                        .off(acts.goBack == nil ? ActWords.notRunning : nil)
                     }
                 }
             })
@@ -210,7 +210,7 @@ private struct ImprovementLimits: View {
         case .changeHours:
             if !changingHours {
                 TextLink(SkillsWords.change) { changingHours = true }
-                    .disabled(set == nil)
+                    .off(set == nil ? ActWords.notRunning : nil)
             }
         }
     }

@@ -184,7 +184,7 @@ private struct CandidateWaitBand: View {
             ActButton(SkillsWords.withdraw, kind: .line, state: skillsButtonState(withdraw)) {
                 press()
             }
-            .disabled(withdraw == nil)
+            .off(withdraw == nil ? ActWords.notRunning : nil)
         }
         .padding(.vertical, Space.inCard)
         .padding(.horizontal, Space.cards)
@@ -228,7 +228,7 @@ private struct CandidatePressRow: View {
                     ActButton(
                         SkillsWords.withdraw, kind: .line, state: skillsButtonState(acts.withdraw)
                     ) { acts.pressWithdraw(page) }
-                    .disabled(acts.withdraw == nil)
+                    .off(acts.withdraw == nil ? ActWords.notRunning : nil)
                 }
                 if let foot = page.foot { Phrase(foot, .note) }
                 if let tryIt = acts.tryIt {
@@ -251,14 +251,14 @@ private struct CandidatePressRow: View {
             ActButton(SkillsWords.tryIt, kind: .ink, state: skillsButtonState(acts.tryIt)) {
                 acts.pressTry(page)
             }
-            .disabled(acts.tryIt == nil)
+            .off(acts.tryIt == nil ? ActWords.notRunning : nil)
         case .promoteOrWithdraw, .promoteNowOrWithdraw:
             ActButton(
                 page.presses == .promoteNowOrWithdraw
                     ? SkillsWords.promoteNow : SkillsWords.promote,
                 kind: .ink, state: skillsButtonState(acts.promote)
             ) { acts.pressPromote(page) }
-            .disabled(acts.promote == nil)
+            .off(acts.promote == nil ? ActWords.notRunning : nil)
         case .none: EmptyView()
         }
     }

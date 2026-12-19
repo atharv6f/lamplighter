@@ -166,7 +166,7 @@ private struct ConfigsRowView: View {
             ) {
                 Task { await goBack?.press(ImprovementGoBackParams(to: row.id)) }
             }
-            .disabled(goBack == nil)
+            .off(goBack == nil ? ActWords.notRunning : nil)
         case .none: EmptyView()
         }
     }
@@ -201,7 +201,7 @@ private struct ConfigsDraftGroup: View {
                                     await useDraft?.press(ConfigUseDraftParams(draftHash: hash))
                                 }
                             }
-                            .disabled(useDraft == nil)
+                            .off(useDraft == nil ? ActWords.notRunning : nil)
                         }
                     })
             }
