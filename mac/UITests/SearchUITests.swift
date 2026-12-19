@@ -17,13 +17,14 @@ final class SearchUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             // A picture's fixture opens only its own pages, so the test starts
-            // on the search page itself, its field holding the words "phone".
+            // on the search page itself.
             "--fixture", screens.appendingPathComponent("Search.json").path,
             // macOS keeps no window state from an earlier run of the test.
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
-        let field = app.textFields["Search"]
+        // The page's only field; its name for VoiceOver is its prompt.
+        let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: drawn))
         // No click on the field: the keys go wherever the focus is. Taking
         // the focus may select the words already there, so the new ones
