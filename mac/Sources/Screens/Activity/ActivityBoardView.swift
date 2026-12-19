@@ -9,7 +9,8 @@ import LinkRecords
 import SwiftUI
 import Words
 
-/// The five columns, or the board's loading and failed states.
+/// The five columns, or Needs you alone while the service offers no jobs,
+/// or the board's loading and failed states.
 struct ActivityBoardView: View {
     let state: ActivityBoardState
     /// The drawer open over the board, whose card is drawn picked.
@@ -32,6 +33,11 @@ struct ActivityBoardView: View {
                 ForEach(columns, id: \.kind) { column in
                     ActivityColumnView(
                         column: column, opened: opened, context: context, open: open)
+                }
+                // A board with fewer columns keeps each one as wide as on
+                // the whole board, the rest of the row left empty.
+                ForEach(columns.count..<ActivityColumnKind.allCases.count, id: \.self) { _ in
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
                 }
             }
         }
@@ -116,9 +122,8 @@ private struct ActivityColumnView: View {
     private func opens(_ card: ActivityBoardCard) -> Bool {
         switch card.opens {
         case .route(let route): context.opens(route)
-        case .dueTime, .unchecked: true
-        // The question's page comes with its own screen.
-        case .question, .nothing: false
+        case .dueTime, .unchecked, .running, .question: true
+        case .nothing: false
         }
     }
 }
