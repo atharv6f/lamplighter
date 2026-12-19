@@ -104,7 +104,7 @@ struct JobFormFields<Safeguards: View>: View {
 
     var body: some View {
         LabelledPart(JobFormWords.whatToDo) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 TextEditor(text: $flow.values.brief)
                     .textAreaLook(lines: 3)
                     .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
