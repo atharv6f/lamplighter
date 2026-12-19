@@ -91,7 +91,8 @@ private func isRule(_ body: ArraySlice<TextUnit>) -> Bool {
 }
 
 /// An item of a list: `-`, `*` or `+`, or one to nine digits with `.` or
-/// `)`, then a space. Each two columns of indent go one level deeper.
+/// `)`, then a space. Each two columns of indent go one level deeper. A
+/// bullet's item that starts with `[ ]` or `[x]` and a space is a task.
 private func itemOfAList(_ body: ArraySlice<TextUnit>, columns: Int) -> LineShape? {
     let level = columns / 2 + 1
     let marker: ListMarker
@@ -109,7 +110,24 @@ private func itemOfAList(_ body: ArraySlice<TextUnit>, columns: Int) -> LineShap
     }
     guard rest.first == .scalar(" ") else { return nil }
     rest = rest.dropFirst()
+    if marker == .bullet, let done = taskBox(rest) {
+        return level > Limits.formattedLevels
+            ? .tooDeep : .listItem(level: level, marker: .task(done: done), rest.dropFirst(4))
+    }
     return level > Limits.formattedLevels ? .tooDeep : .listItem(level: level, marker: marker, rest)
+}
+
+/// Whether a task's box, `[ ]` or `[x]` and a space, is ticked, or nil when
+/// the words start with none.
+private func taskBox(_ words: ArraySlice<TextUnit>) -> Bool? {
+    let box = Array(words.prefix(4))
+    guard box.count == 4, box[0] == .scalar("["), box[2] == .scalar("]"), box[3] == .scalar(" ")
+    else { return nil }
+    switch box[1] {
+    case .scalar(" "): return false
+    case .scalar("x"), .scalar("X"): return true
+    default: return nil
+    }
 }
 
 private func isDigit(_ unit: TextUnit) -> Bool {

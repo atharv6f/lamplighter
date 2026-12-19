@@ -70,7 +70,7 @@ private func plainText(of block: TextBlock) -> String {
     case .code(let block):
         block.text
     case .listItem(let level, let marker, let line):
-        String(repeating: "    ", count: level - 1) + listMarker(marker) + " "
+        String(repeating: "    ", count: level - 1) + plainMarker(marker) + " "
             + plainText(of: line)
     case .rule:
         "---"
@@ -79,12 +79,22 @@ private func plainText(of block: TextBlock) -> String {
     }
 }
 
-/// What starts a list's item: a bullet, or its number as the text wrote its
-/// digits.
+/// What starts a list's item as drawn: a bullet, its number as the text
+/// wrote its digits, or a task's box, ticked when it is done.
 public func listMarker(_ marker: ListMarker) -> String {
     switch marker {
     case .bullet: "\u{2022}"
     case .number(let digits): digits + "."
+    case .task(let done): done ? "\u{2611}" : "\u{2610}"
+    }
+}
+
+/// What starts a list's item in plain text: as drawn, but a task's box as
+/// the text wrote it, which reads the same in any note.
+public func plainMarker(_ marker: ListMarker) -> String {
+    switch marker {
+    case .task(let done): done ? "[x]" : "[ ]"
+    case .bullet, .number: listMarker(marker)
     }
 }
 

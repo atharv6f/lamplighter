@@ -32,6 +32,8 @@ public enum ListMarker: Sendable, Equatable {
     case bullet
     /// A number, as the text wrote its digits.
     case number(String)
+    /// A task's box, ticked when it is done.
+    case task(done: Bool)
 }
 
 /// The words of one line of a block, in runs of one look.

@@ -1,6 +1,6 @@
 // A picture of a chat's reply in each form the parser reads: headings, a
 // paragraph with bold, italic, inline code and a link's address, a list to
-// three levels, a block of code, a quote, a rule and a table. Every word is
+// three levels, tasks with a struck word, a block of code, a quote, a rule and a table. Every word is
 // made up.
 
 import Core
@@ -31,6 +31,10 @@ private let madeUpReply: [TextBlock] = [
     .listItem(level: 3, marker: .bullet, [words("its copy")]),
     .listItem(level: 1, marker: .number("1"), [words("Read each file")]),
     .listItem(level: 1, marker: .number("2"), [words("Wrote the line")]),
+    .listItem(level: 1, marker: .task(done: true), [words("Filed the January ones")]),
+    .listItem(
+        level: 1, marker: .task(done: false),
+        [words("Check the "), words("March", .struck), words(" April totals")]),
     .code(
         CodeBlock(
             language: "Text", lines: [[.shown("Total: 1,240.00")], [.shown("Due: 31 December")]])),

@@ -103,7 +103,7 @@ private enum ReplyRunLook {
             // is drawn as an indent.
             var lead = roles.body.appKitAttributes
             lead[.copiedAs] = CopiedAs(
-                String(repeating: "    ", count: level - 1) + listMarker(marker))
+                String(repeating: "    ", count: level - 1) + plainMarker(marker))
             words.insert(NSAttributedString(string: listMarker(marker), attributes: lead), at: 0)
             return words
         case .quote(let lines):

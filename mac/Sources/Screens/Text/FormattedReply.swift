@@ -165,7 +165,8 @@ extension TextRole {
 extension ShownText {
     /// Lines of runs, one under another within one paragraph, each run in
     /// its look: bold sets it heavier, italic sets it in the italic face,
-    /// inline code is set in the mono on a tint, and an address in the mono.
+    /// struck words get a line through them, inline code is set in the mono
+    /// on a tint, and an address in the mono.
     init(lines: [InlineText], role: TextRole, ground: Ground) {
         let drawn = NSMutableAttributedString()
         for (number, line) in lines.enumerated() {
@@ -196,6 +197,11 @@ extension ShownText {
             // An unseen character keeps its mark whatever the look around it.
             run = NSMutableAttributedString(
                 attributedString: ShownText([span.piece], role: look).drawn)
+        }
+        if span.style.contains(.struck) {
+            run.addAttribute(
+                .strikethroughStyle, value: NSUnderlineStyle.single.rawValue,
+                range: NSRange(location: 0, length: run.length))
         }
         if span.style.contains(.code) {
             let tint = ground == .night ? Palette.night2 : Palette.fill
