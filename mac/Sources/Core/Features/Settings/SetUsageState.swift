@@ -74,7 +74,8 @@ public struct SetUsageDay: Sendable, Equatable {
 
 /// One model's part of today's money.
 public struct SetUsageModelCost: Sendable, Equatable {
-    /// The model's name in the settings.
+    /// The model's plain name, or its name in the settings when they give
+    /// none.
     public let model: RecordText
     /// What its priced calls cost today.
     public let cost: AppWords
@@ -146,17 +147,17 @@ public struct SetUsageInputs: Sendable {
             change: inputs.state.maySend(Calls.usageSetCaps.row, offered: inputs.facts),
             act: presses.caps?.state ?? .ready)
         return SetUsageState(
-            local: local, shown: .read(read(answer, local: local, limits, inputs.zone)))
+            local: local, shown: .read(read(answer, local: local, limits, inputs)))
     }
 }
 
 private func read(
-    _ answer: UsageGetReturns, local: Bool, _ limits: SetUsageLimits, _ zone: DrawingZone
+    _ answer: UsageGetReturns, local: Bool, _ limits: SetUsageLimits, _ inputs: SetUsageInputs
 ) -> SetUsageRead {
     let today = answer.today
     let resets = SetUsageWords.resets(
         // The service gives the next midnight of the zone it counts in.
-        clockTimeOrMidnight(today.resetsAt.date, in: zone))
+        clockTimeOrMidnight(today.resetsAt.date, in: inputs.zone))
     let moved = answer.moveUps.values.reduce(0, +)
     return SetUsageRead(
         spend: local
@@ -171,7 +172,7 @@ private func read(
             ? SetUsageWords.unpriced(today.unpricedCalls) : nil,
         week: local ? [] : week(answer.days, today: today.day),
         weekTotal: moneyWords(answer.days.reduce(0) { $0 + $1.cost }),
-        byModel: local ? [] : byModel(answer.days.first { $0.day == today.day }),
+        byModel: local ? [] : byModel(answer.days.first { $0.day == today.day }, inputs.models),
         movedUp: !local && moved > 0 ? SetUsageWords.movedUp(moved) : nil,
         limits: limits)
 }
@@ -193,10 +194,13 @@ private func week(_ days: [DayCost], today: Day) -> [SetUsageDay] {
     }
 }
 
-private func byModel(_ today: DayCost?) -> [SetUsageModelCost] {
+private func byModel(_ today: DayCost?, _ models: ReadState<ModelListReturns>)
+    -> [SetUsageModelCost]
+{
     guard let today else { return [] }
     return today.byModel.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map {
-        SetUsageModelCost(model: RecordText($0.key, look: .mono), cost: moneyWords($0.value))
+        SetUsageModelCost(
+            model: modelShown(named: $0.key, in: models), cost: moneyWords($0.value))
     }
 }
 
