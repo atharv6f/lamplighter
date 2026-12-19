@@ -28,7 +28,7 @@ final class MemoryUITests: XCTestCase {
         XCTAssertTrue(found)
         XCTAssertFalse(app.buttons["Add"].isEnabled)
 
-        fact.click()
+        clickForTheKeyboard(fact, in: app)
         fact.typeText("My sister's birthday is on 4 March.")
         keepAPicture(of: app, named: "memory_fact_typed")
         XCTAssertEqual(fact.value as? String, "My sister's birthday is on 4 March.")
@@ -42,8 +42,7 @@ final class MemoryUITests: XCTestCase {
         let app = launched(on: "Memory")
         let search = app.textFields["Search what Lamplighter remembers"]
         XCTAssertTrue(search.waitForExistence(timeout: drawn))
-        search.click()
-        keepWhatHasTheKeyboard(in: app)
+        clickForTheKeyboard(search, in: app)
         search.typeText("flights")
         keepAPicture(of: app, named: "memory_search_typed")
         XCTAssertEqual(search.value as? String, "flights")
@@ -56,7 +55,7 @@ final class MemoryUITests: XCTestCase {
         correctIt.click()
         let fact = app.textFields["The fact as it should be"]
         XCTAssertTrue(fact.waitForExistence(timeout: drawn))
-        fact.click()
+        clickForTheKeyboard(fact, in: app)
         fact.typeText(" Every day.")
         keepAPicture(of: app, named: "memory_correction_typed")
         XCTAssertTrue((fact.value as? String ?? "").hasSuffix(" Every day."))
@@ -70,8 +69,7 @@ final class MemoryUITests: XCTestCase {
         let app = launched(on: "SkillWrite")
         let name = app.textFields.firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: drawn))
-        name.click()
-        keepWhatHasTheKeyboard(in: app)
+        clickForTheKeyboard(name, in: app)
         name.typeText("plan-trips")
         keepAPicture(of: app, named: "skill_name_typed")
         XCTAssertEqual(name.value as? String, "plan-trips")
@@ -86,6 +84,21 @@ final class MemoryUITests: XCTestCase {
         ]
         app.launch()
         return app
+    }
+
+    /// Clicks the field, then waits until the keyboard is in it: the Mac
+    /// moves the keyboard to a field a moment after the click, so typing at
+    /// once can find no field to type in. A field the click never reaches
+    /// fails here, with a note of where the keyboard is instead.
+    @MainActor private func clickForTheKeyboard(
+        _ field: XCUIElement, in app: XCUIApplication
+    ) {
+        field.click()
+        let inTheField = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        let waited = XCTWaiter().wait(for: [inTheField], timeout: 5)
+        if waited != .completed { keepWhatHasTheKeyboard(in: app) }
+        XCTAssertEqual(waited, .completed, "The click did not put the keyboard in the field")
     }
 
     /// Keeps a note of the elements that hold the keyboard, so a failure to
