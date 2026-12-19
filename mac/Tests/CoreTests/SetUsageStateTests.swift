@@ -13,7 +13,7 @@ import Words
 @testable import Core
 
 private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "usage", "models"]))
-private let zone = DrawingZone(ownerZone: "America/Los_Angeles")
+private let zone = DrawingZone(ownerZone: "America/Los_Angeles", orThisMacs: "UTC")
 /// Midnight UTC, which is 16:00 the day before in the owner's zone.
 private let resets = Time(Date(timeIntervalSince1970: 1_796_947_200))
 

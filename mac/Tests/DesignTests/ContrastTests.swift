@@ -37,3 +37,36 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
         #expect(try contrast(colours.words, on: colours.ground) >= 4.5, "the \(kind) control")
     }
 }
+
+/// The colour as drawn in an appearance.
+@MainActor private func drawn(_ color: Color, in name: NSAppearance.Name) throws -> Color {
+    let appearance = try #require(NSAppearance(named: name))
+    var resolved: NSColor?
+    appearance.performAsCurrentDrawingAppearance {
+        resolved = NSColor(color).usingColorSpace(.sRGB)
+    }
+    return Color(nsColor: try #require(resolved))
+}
+
+@Test @MainActor func increaseContrastDeepensQuietTextAndBorders() throws {
+    // A colour as AppKit draws it in the light appearance's higher-contrast
+    // form, which only the Mac's own setting gives: an app cannot ask for it.
+    func deeper(_ colour: Deepened) -> Color {
+        Palette.rgb(colour.value(in: .accessibilityHighContrastAqua))
+    }
+    // Quiet text reaches 7 to 1, and a border or a rule 3 to 1, as WCAG 2.2
+    // asks of enhanced text contrast and of the parts of a control.
+    for text in [Deepen.ink2, Deepen.ink3] {
+        #expect(try contrast(deeper(text), on: Palette.bg) >= 7)
+    }
+    for border in [Deepen.line, Deepen.line2, Deepen.soft, Deepen.failLine] {
+        #expect(try contrast(deeper(border), on: Palette.bg) >= 3)
+    }
+    // On the dark ground of a private chat, the same.
+    #expect(try contrast(deeper(Deepen.ntext2), on: Palette.night) >= 7)
+    #expect(try contrast(deeper(Deepen.nline), on: Palette.night) >= 3)
+    // In the plain light appearance, or none matched, the canvas's own stay.
+    #expect(Deepen.line.value(in: .aqua) == Deepen.line.canvas)
+    #expect(Deepen.line.value(in: nil) == Deepen.line.canvas)
+    #expect(try contrast(try drawn(Palette.line, in: .aqua), on: Palette.bg) < 1.5)
+}

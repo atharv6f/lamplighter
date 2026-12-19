@@ -10,7 +10,7 @@ import Words
 
 @testable import Core
 
-private let zone = DrawingZone(ownerZone: "Europe/Lisbon")
+private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 private let at = Time(Date(timeIntervalSince1970: 1_796_854_504))
 
 private func left(_ sums: [String: Int], entries: [OutwardEntry] = [])
