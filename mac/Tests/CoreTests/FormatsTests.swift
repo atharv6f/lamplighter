@@ -1,4 +1,4 @@
-// Times in the owner's zone or in UTC that says so, money with "no price"
+// Times in the owner's zone or else this Mac's, money with "no price"
 // never shown as zero, and counts and sizes written one way.
 
 import Core
@@ -11,28 +11,31 @@ import Words
 private let moment = Date(timeIntervalSince1970: 1_796_854_504)
 
 @Test func aTimeIsDrawnInTheOwnersZone() {
-    let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
+    let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
     #expect(clockTime(moment, in: kolkata) == "03:45")
     #expect(dayAndTime(moment, in: kolkata) == "10 Dec, 03:45")
-    let newYork = DrawingZone(ownerZone: "America/New_York")
+    let newYork = DrawingZone(ownerZone: "America/New_York", orThisMacs: "UTC")
     #expect(clockTime(moment, in: newYork) == "17:15")
     // In July New York is four hours behind, not five.
     #expect(clockTime(moment.addingTimeInterval(-150 * 86_400), in: newYork) == "18:15")
 }
 
-@Test func withNoZoneOrAnUnknownOneATimeIsInUTCAndSaysSo() {
+@Test func withNoZoneOrAnUnknownOneATimeIsInThisMacsZoneAndNamesNoZone() {
     for zone in [nil, "Mars/Olympus_Mons", ""] {
-        let drawing = DrawingZone(ownerZone: zone)
-        #expect(drawing.saysUTC)
-        #expect(clockTime(moment, in: drawing) == "22:15 UTC", "\(zone ?? "nil")")
-        #expect(dayAndTime(moment, in: drawing) == "9 Dec, 22:15 UTC")
+        let drawing = DrawingZone(ownerZone: zone, orThisMacs: "Asia/Tokyo")
+        #expect(drawing.zone.identifier == "Asia/Tokyo")
+        #expect(clockTime(moment, in: drawing) == "07:15", "\(zone ?? "nil")")
+        #expect(dayAndTime(moment, in: drawing) == "10 Dec, 07:15")
     }
 }
 
 @Test func theOwnersDayIsTakenInTheirZone() {
     #expect(
-        ownerDay(moment, in: DrawingZone(ownerZone: "Asia/Kolkata")) == Day(rawValue: "2026-12-10"))
-    #expect(ownerDay(moment, in: DrawingZone(ownerZone: nil)) == Day(rawValue: "2026-12-09"))
+        ownerDay(moment, in: DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC"))
+            == Day(rawValue: "2026-12-10"))
+    #expect(
+        ownerDay(moment, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC"))
+            == Day(rawValue: "2026-12-09"))
 }
 
 @Test func timeLeftIsInMinutesThenSecondsInTheLastMinute() {

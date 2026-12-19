@@ -8,7 +8,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// Wednesday 9 December 2026, 14:15 in London.
 private let wednesday = Date(timeIntervalSince1970: 1_796_825_700)
 
@@ -43,7 +43,7 @@ private func at(_ text: String) -> Date {
 
 @Test func theDayFollowsTheOwnersZoneNotUTC() {
     // 23:30 UTC on Tuesday is already Wednesday in Tokyo.
-    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo")
+    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
     #expect(
         ChatsInOrderWords.day(of: at("2026-12-08T23:30:00Z"), now: wednesday, in: tokyo) == "Today")
     #expect(

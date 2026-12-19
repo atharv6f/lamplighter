@@ -11,7 +11,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// 14:16 in London, in December.
 private let afternoon = Date(timeIntervalSince1970: 1_796_825_760)
 
@@ -28,7 +28,7 @@ private func entries(_ kinds: [String]) -> [AttentionEntry] {
     #expect(greeting(at: 23) == "Good evening")
     #expect(hourOfDay(afternoon, in: london) == 14)
     // The same moment is 23:16 in Tokyo.
-    #expect(hourOfDay(afternoon, in: DrawingZone(ownerZone: "Asia/Tokyo")) == 23)
+    #expect(hourOfDay(afternoon, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")) == 23)
 }
 
 @Test func theLineSaysWhatTheCanvasSaysForEightThings() {
