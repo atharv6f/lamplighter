@@ -89,8 +89,9 @@ public func listMarker(_ marker: ListMarker) -> String {
     }
 }
 
-/// What starts a list's item in plain text: as drawn, but a task's box as
-/// the text wrote it, which reads the same in any note.
+/// What starts a list's item in plain text: as drawn, but a task's box in
+/// brackets, `[x]` or `[ ]`, which any note can show. A copy as Markdown
+/// keeps the reply's own `- [x]`.
 public func plainMarker(_ marker: ListMarker) -> String {
     switch marker {
     case .task(let done): done ? "[x]" : "[ ]"
