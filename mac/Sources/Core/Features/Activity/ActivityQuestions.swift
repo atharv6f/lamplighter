@@ -24,8 +24,9 @@ public struct ActivityQuestionRow: Sendable, Equatable, Identifiable {
     public let id: QuestionId
     /// The dot: one the owner did not expect stands out.
     public let mark: ActivityMark
-    /// The question as the harness wrote it.
-    public let summary: MarkedText
+    /// The question's title: the harness's summary, without the lines that
+    /// list its arguments.
+    public let title: MarkedText
     /// Whose it was: the job's name, or the chat's.
     public let name: ActivityName
     /// When it was asked, after the name: "today", "Monday".
@@ -53,7 +54,7 @@ public struct ActivityQuestionRow: Sendable, Equatable, Identifiable {
 ) -> ActivityQuestionRow {
     ActivityQuestionRow(
         id: question.id, mark: question.ending == .unexpected ? .needs : .idle,
-        summary: question.summary,
+        title: question.title,
         name: names.title(job: question.job?.job, session: question.session),
         when: activityDayInSentence(question.at.date, now: now, in: zone),
         ending: question.ending.map { QuestionWords.ending.shown($0) }

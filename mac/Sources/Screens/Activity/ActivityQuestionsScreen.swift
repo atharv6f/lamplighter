@@ -66,7 +66,7 @@ private struct ActivityQuestionsGroup: View {
             ForEach(rows) { row in
                 ListRow {
                     MarkedTextView(
-                        row.summary, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
+                        row.title, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
                 } detail: {
                     HStack(spacing: 0) {
                         ActivityNameView(name: row.name, role: .itemDetail)

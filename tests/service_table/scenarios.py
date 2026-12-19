@@ -171,6 +171,8 @@ class ServiceScenario:
     With `signs` your key is in the store's anchor before the first
     process; you set it up in the app, and say yes in the app to each
     strong question, signed with it, instead of on the phone.
+    With `asks_again` you ask the model again, in the app, at the first
+    step of your chat's run once it has ended.
     """
 
     name: str
@@ -206,6 +208,7 @@ class ServiceScenario:
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     in_share: InShare | None = None
     signs: bool = False
+    asks_again: bool = False
 
     @property
     def stops(self) -> int:
@@ -822,6 +825,18 @@ SIGNED = dataclasses.replace(
     reaches=frozenset({"acts.save", "keys.write"}),
 )
 
+# Your chat's run has ended, and you ask its model again at its first
+# step, from the app. The model is paid, so you confirm with your
+# presence, and what the call spent is noted for the day's caps.
+ASKED_AGAIN = ServiceScenario(
+    name="a run's first step asked again from the app",
+    action_class=None,
+    said=(Said("Hi."),),
+    choose=answers({"Hi.": (text("Hello."),)}),
+    asks_again=True,
+    reaches=frozenset({"acts.save", "operations.end"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -852,4 +867,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     *RACED,
     PHONE_CHANGED,
     SIGNED,
+    ASKED_AGAIN,
 )

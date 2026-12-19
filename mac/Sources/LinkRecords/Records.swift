@@ -1239,7 +1239,8 @@ public struct Session: Codable, Sendable, Equatable {
     /// phone as its reply place.
     public let `private`: Bool
 
-    /// Whether it has read outside text. From then on every outward action asks.
+    /// Whether it has read outside text. From then on every outward action asks, but for a web page
+    /// read in Auto.
     public let readOutside: Bool
 
     /// Its permission mode.
@@ -2042,8 +2043,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// The agent's reply, or the harness's notice.
     public let replyKind: ReplyKind
 
-    /// The text. A reply has the source `model`; a notice has `harness`.
+    /// The text. A reply has the source `model`; a notice has `harness`. It never holds the footer.
     public let text: MarkedText
+
+    /// The harness's lines under a reply, as the terminal and the phone show them: its check, what
+    /// it changed, and how to undo it. Its source is `harness`. A client that draws these from the
+    /// run record leaves it out.
+    public let footer: MarkedText?
 
     /// True when the reply was held back and not sent on, for example because it is private and its
     /// place leaves the Mac.
@@ -2056,12 +2062,13 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     public let maybeRepeat: Bool
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
+    public init(id: ItemId, run: RunId? = nil, at: Time, replyKind: ReplyKind, text: MarkedText, footer: MarkedText? = nil, held: Bool, outId: OutId? = nil, maybeRepeat: Bool) {
         self.id = id
         self.run = run
         self.at = at
         self.replyKind = replyKind
         self.text = text
+        self.footer = footer
         self.held = held
         self.outId = outId
         self.maybeRepeat = maybeRepeat
@@ -2074,6 +2081,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         case at
         case replyKind = "reply_kind"
         case text
+        case footer
         case held
         case outId = "out_id"
         case maybeRepeat = "maybe_repeat"
@@ -2087,6 +2095,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         self.at = try container.decode(Time.self, forKey: .at)
         self.replyKind = try container.decode(ReplyKind.self, forKey: .replyKind)
         self.text = try container.decode(MarkedText.self, forKey: .text)
+        self.footer = try container.decodeIfPresent(MarkedText.self, forKey: .footer)
         self.held = try container.decode(Bool.self, forKey: .held)
         self.outId = try container.decodeIfPresent(OutId.self, forKey: .outId)
         self.maybeRepeat = try container.decode(Bool.self, forKey: .maybeRepeat)
@@ -2101,6 +2110,7 @@ public struct ReplyItem: Codable, Sendable, Equatable {
         try container.encode(at, forKey: .at)
         try container.encode(replyKind, forKey: .replyKind)
         try container.encode(text, forKey: .text)
+        try container.encodeIfPresent(footer, forKey: .footer)
         try container.encode(held, forKey: .held)
         try container.encodeIfPresent(outId, forKey: .outId)
         try container.encode(maybeRepeat, forKey: .maybeRepeat)
@@ -2137,11 +2147,22 @@ public struct Question: Codable, Sendable, Equatable {
     /// The proofs the service takes for a yes, when it is strong.
     public let accepts: [ProofKind]
 
-    /// The question as the harness wrote it.
+    /// The question as the harness wrote it, for a chat that has only text: its first line, then
+    /// each argument on a line of its own. A client that draws the arguments itself titles the
+    /// question from `label` and `target`.
     public let summary: MarkedText
 
     /// The tool.
     public let tool: String
+
+    /// A fixed name for what the call would do, the same names a step has. Example: `wrote_file`,
+    /// `ran_command`. A client that does not know it shows `tool`.
+    public let label: String
+
+    /// What the call would touch, as the rules read it: a path, a command, an address. Its source
+    /// is `model`. Null when the call names nothing in particular, and for a question asked before
+    /// the service saved it.
+    public let target: MarkedText?
 
     /// What kind of change it is.
     public let actionClass: ActionClass
@@ -2218,7 +2239,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -2230,6 +2251,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.accepts = accepts
         self.summary = summary
         self.tool = tool
+        self.label = label
+        self.target = target
         self.actionClass = actionClass
         self.arguments = arguments
         self.canUndo = canUndo
@@ -2267,6 +2290,8 @@ public struct Question: Codable, Sendable, Equatable {
         case accepts
         case summary
         case tool
+        case label
+        case target
         case actionClass = "action_class"
         case arguments
         case canUndo = "can_undo"
@@ -2305,6 +2330,8 @@ public struct Question: Codable, Sendable, Equatable {
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
+        self.label = try container.decode(String.self, forKey: .label)
+        self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
         self.canUndo = try container.decode(Bool.self, forKey: .canUndo)
@@ -2344,6 +2371,8 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
+        try container.encode(label, forKey: .label)
+        try container.encodeIfPresent(target, forKey: .target)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
         try container.encode(canUndo, forKey: .canUndo)

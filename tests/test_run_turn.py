@@ -160,7 +160,11 @@ PLAIN_UNDER = PLAIN_SHOWN.handle.sha256
 def asked(
     size_bytes: int, estimate: int, blobs: list[object] | None = None
 ) -> dict[str, object]:
-    """A request as the model step saves it, with its hash, size and estimate."""
+    """A request as the model step saves it, with its hash, size and estimate.
+
+    The made-up model asks for no cache hint, and the run's output cap is
+    below its own most.
+    """
     return {
         "deadline_ms": 600_000,
         "model_name": MODEL_NAME,
@@ -169,6 +173,8 @@ def asked(
         "built_under": PLAIN_UNDER,
         "size_bytes": size_bytes,
         "estimate": estimate,
+        "max_output": 1_000,
+        "cache_hints": [],
         "blobs": blobs or [],
     }
 

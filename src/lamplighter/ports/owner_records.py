@@ -1393,7 +1393,8 @@ class Session:
     # has the phone as its reply place.
     private: bool
 
-    # Whether it has read outside text. From then on every outward action asks.
+    # Whether it has read outside text. From then on every outward action asks, but for
+    # a web page read in Auto.
     read_outside: bool
 
     # Its permission mode.
@@ -1831,8 +1832,14 @@ class ReplyItem:
     # The agent's reply, or the harness's notice.
     reply_kind: ReplyKind
 
-    # The text. A reply has the source `model`; a notice has `harness`.
+    # The text. A reply has the source `model`; a notice has `harness`. It never holds
+    # the footer.
     text: MarkedText
+
+    # The harness's lines under a reply, as the terminal and the phone show them: its
+    # check, what it changed, and how to undo it. Its source is `harness`. A client that
+    # draws these from the run record leaves it out.
+    footer: MarkedText | None = None
 
     # True when the reply was held back and not sent on, for example because it is
     # private and its place leaves the Mac.
@@ -1881,11 +1888,22 @@ class Question:
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
-    # The question as the harness wrote it.
+    # The question as the harness wrote it, for a chat that has only text: its first
+    # line, then each argument on a line of its own. A client that draws the arguments
+    # itself titles the question from `label` and `target`.
     summary: MarkedText
 
     # The tool.
     tool: str
+
+    # A fixed name for what the call would do, the same names a step has. Example:
+    # `wrote_file`, `ran_command`. A client that does not know it shows `tool`.
+    label: str
+
+    # What the call would touch, as the rules read it: a path, a command, an address.
+    # Its source is `model`. Null when the call names nothing in particular, and for a
+    # question asked before the service saved it.
+    target: MarkedText | None = None
 
     # What kind of change it is.
     action_class: ActionClass

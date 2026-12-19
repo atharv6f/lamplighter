@@ -87,7 +87,7 @@ FIXED_RULES = (
         id=TAINTED_OUTWARD,
         line=marked(
             "After a chat reads text from outside, anything it sends that"
-            " others can see asks you first.",
+            " others can see asks you first, but for a web page read in Auto.",
             "harness",
         ),
     ),
