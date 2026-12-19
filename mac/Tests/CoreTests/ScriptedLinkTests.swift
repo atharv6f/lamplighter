@@ -173,3 +173,62 @@ private func madeUpFixture(status: Bool = true) throws -> Fixture {
     #expect(await connecting != .linked)
     #expect(rig.store.caughtUp == false)
 }
+
+/// A fixture whose one chat holds 450 messages, each of a run of its own.
+private func longChatFixture() throws -> Fixture {
+    let items = (0..<450).map { number in
+        #"{"run": "r\#(number)", "#
+            + json(MadeUp.messageItem("m\(number)", second: number))
+            .dropFirst()
+    }
+    let runs = (0..<450).map { json(MadeUp.run("r\($0)", session: "s1")) }
+    let text = """
+        {"screen": "Chat", "route": "home", "now": "2026-12-09T14:15:04Z", "source": "trial",
+         "watcher": "serving", "hello": \(json(hello)),
+         "records": {"status": \(json(MadeUp.status("serving"))),
+           "sessions": [\(json(MadeUp.session("s1")))],
+           "runs": [\(runs.joined(separator: ", "))],
+           "timelines": {"s1": [\(items.joined(separator: ", "))]}},
+         "app": {"width": 1440, "height": 1012}}
+        """
+    return try JSONDecoder().decode(Fixture.self, from: Data(text.utf8))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aLongTimelineComesInPagesAsTheServiceCutsThem()
+    async throws
+{
+    let rig = ScriptedRig(try longChatFixture())
+    _ = await rig.client.connect(path: "/made-up/trial.sock")
+    let session = SessionId(rawValue: "s1")
+    var pages: [[String]] = []
+    var cursor: Cursor?
+    repeat {
+        let answer = await rig.client.read(
+            Calls.sessionTimeline, SessionTimelineParams(session: session, before: cursor)
+        ) { _ in }
+        guard case .answered(let page) = answer else {
+            Issue.record("A page was not read: \(answer)")
+            return
+        }
+        pages.append(page.items.compactMap(\.idText))
+        // Only the runs of the page's own items come with it.
+        #expect(page.runs.map(\.id.rawValue) == page.items.compactMap(\.run?.rawValue))
+        cursor = page.earlier
+    } while cursor != nil && pages.count < 5
+    #expect(pages.map(\.count) == [200, 200, 50])
+    #expect(pages.first?.last == "m449")
+    #expect(pages.last?.first == "m0")
+
+    let around = await rig.client.read(
+        Calls.sessionTimeline,
+        SessionTimelineParams(session: session, around: ItemId(rawValue: "m10"))
+    ) { _ in }
+    guard case .answered(let stretch) = around else {
+        Issue.record("The stretch was not read: \(around)")
+        return
+    }
+    // Near the start the page is moved in, so it is still full.
+    #expect(stretch.items.compactMap(\.idText).first == "m0")
+    #expect(stretch.items.count == 200)
+    #expect(stretch.earlier == nil)
+}
