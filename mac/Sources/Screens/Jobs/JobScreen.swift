@@ -90,7 +90,9 @@ struct JobScreen: View {
             action: { head(facts) }
         ) {
             VStack(alignment: .leading, spacing: Space.blocks) {
-                MarkedTextView(facts.brief, role: .jobsBrief, outsideLabel: JobsWords.fromOutside)
+                WrittenText(
+                    facts.brief, roles: .written(body: .jobsBrief),
+                    outsideLabel: JobsWords.fromOutside)
                 FlowRow(spacing: Space.inCard) {
                     JobsLineView(facts.when, role: .itemDetail)
                     JobsLineView(facts.mode, role: .itemDetail)
@@ -239,7 +241,9 @@ private struct JobRunRowView: View {
             Group {
                 switch row.text {
                 case .run(let line):
-                    MarkedTextView(line, role: .jobsRunLine, outsideLabel: JobsWords.fromOutside)
+                    WrittenText(
+                        line, roles: .written(body: .jobsRunLine),
+                        outsideLabel: JobsWords.fromOutside)
                 case .words(let words):
                     Phrase(words, .itemDetail)
                 }

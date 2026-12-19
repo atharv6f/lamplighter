@@ -71,7 +71,9 @@ struct JobFailedView: View {
             VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(JobsWords.replyMarkedFailed, .label)
                 OutsideBox(from: JobsWords.checkDidNotAccept) {
-                    MarkedTextView(reply, role: .jobsReply, outsideLabel: JobsWords.fromOutside)
+                    WrittenText(
+                        reply, roles: .written(body: .jobsReply),
+                        outsideLabel: JobsWords.fromOutside)
                 }
             }
         }

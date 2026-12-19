@@ -149,7 +149,9 @@ private struct RerunAskedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             LabelledPart(RerunWords.reply) {
-                MarkedTextView(asked.reply, role: .pairValue, outsideLabel: ShellWords.fromOutside)
+                WrittenText(
+                    asked.reply, roles: .written(body: .pairValue),
+                    outsideLabel: ShellWords.fromOutside)
             }
             LabelledPart(RerunWords.calls) {
                 if asked.calls.isEmpty {

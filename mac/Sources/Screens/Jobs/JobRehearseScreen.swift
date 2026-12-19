@@ -137,7 +137,9 @@ private struct JobRehearsalView: View {
         }
         if let line = facts.line {
             LabelledPart(JobRehearseWords.wouldHaveSaid) {
-                MarkedTextView(line, role: .jobsRunLine, outsideLabel: JobsWords.fromOutside)
+                WrittenText(
+                    line, roles: .written(body: .jobsRunLine),
+                    outsideLabel: JobsWords.fromOutside)
             }
         }
         RowGroup(JobRehearseWords.and) {

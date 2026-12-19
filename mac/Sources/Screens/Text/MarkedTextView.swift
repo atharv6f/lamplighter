@@ -1,8 +1,9 @@
 // The view that draws a marked text: words the service sent with who wrote
 // them and where its unseen characters are. It is one of the two views that
 // may take a text's characters out, and it draws them character for
-// character, never formatted, but for the body of a reply, which it draws in
-// the forms the core's parser read once they are in. Text from outside is always drawn in the box
+// character, never formatted, but for a text the model wrote that a page
+// asks for in its forms, such as a reply, which it draws in the forms the
+// core's parser read once they are in. Text from outside is always drawn in the box
 // for outside text, and so is a text whose source this app does not know, so
 // no screen can forget to set it apart.
 

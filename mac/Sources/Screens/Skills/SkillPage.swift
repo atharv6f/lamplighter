@@ -1,8 +1,8 @@
 // The page of one skill: its name, its one line, its text as the version in
-// use holds it, who wrote it and since when, and the box whose message starts
-// a chat with the skill named. "Edit" turns the page into the skill's form;
-// once saved, the page says so, marks what changed and offers the earlier
-// text back. Which of these the page shows is the view's own, so a picture
+// use holds it (formatted, when Lamplighter wrote it), who wrote it and since
+// when, and the box whose message starts a chat with the skill named. "Edit"
+// turns the page into the skill's form; once saved, the page says so, marks
+// what changed and offers the earlier text back. Which of these the page shows is the view's own, so a picture
 // takes it from its fixture's `skills.editing`, `skills.saved_at` and
 // `skills.saved_rev`.
 
@@ -111,15 +111,28 @@ struct SkillPage: View {
                         zone: context.zone)
                 }
                 VStack(alignment: .leading, spacing: Space.blocks) {
-                    CodeBox {
-                        ForEach(Array(skill.lines.enumerated()), id: \.offset) { _, line in
-                            SkillsChangeLine(line: line)
-                        }
+                    if skill.lines.allSatisfy({ $0.mark == .same }) {
+                        WrittenText(
+                            skill.text, roles: .written(body: .skillText),
+                            outsideLabel: ShellWords.fromOutside
+                        ) { lines(skill) }
+                    } else {
+                        lines(skill)
                     }
                     Phrase(skill.note, .note)
                 }
                 SkillChatBox(start: start, zone: context.zone)
                     .disabled(context.acts == nil)
+            }
+        }
+    }
+
+    /// The skill's text line by line in a code box, each line marked as it
+    /// changed: after a save, and for a text not formatted.
+    private func lines(_ skill: SkillShown) -> some View {
+        CodeBox {
+            ForEach(Array(skill.lines.enumerated()), id: \.offset) { _, line in
+                SkillsChangeLine(line: line)
             }
         }
     }
@@ -225,4 +238,9 @@ private struct SkillChatBox: View {
     private func send() {
         Task { await start.send() }
     }
+}
+
+extension TextRole {
+    /// A skill's text Lamplighter wrote, formatted on its page.
+    fileprivate static let skillText = TextRole(.reading, Palette.ink)
 }

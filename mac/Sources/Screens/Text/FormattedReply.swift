@@ -6,8 +6,8 @@
 // the address in full before anything opens. Any other link's address is
 // words.
 // Code and tables are boxes of their own between the runs, with their own
-// controls. The marked text view draws this, and only for the body of a
-// reply.
+// controls. The marked text view draws this, and only for a text the model
+// wrote: a chat's reply, or another page's text Lamplighter wrote.
 
 import AppKit
 import Core
