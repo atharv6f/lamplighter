@@ -23,8 +23,8 @@ struct QuestionsChatHelpers: View {
     var body: some View {
         if let chat {
             ForEach(helpers(of: chat.session), id: \.session) { helper in
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: Space.blocks) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
                         Dot(.work, size: .size7)
                         Phrase(helper.words, .note)
                     }

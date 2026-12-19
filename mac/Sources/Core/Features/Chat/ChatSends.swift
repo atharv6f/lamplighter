@@ -90,7 +90,7 @@ import Observation
     private func settle(_ send: ChatSend) async {
         guard case .refused(let refused) = send.control.state else {
             if send.control.state == .ended(.notSent) {
-                givenBack = GivenBack(text: send.text, refusal: nil)
+                givenBack = GivenBack(text: send.text, skill: send.skill, refusal: nil)
             }
             return
         }
@@ -104,7 +104,8 @@ import Observation
             send.unknown = true
             await readAgain()
         default:
-            givenBack = GivenBack(text: send.text, refusal: refused.refusal?.message)
+            givenBack = GivenBack(
+                text: send.text, skill: send.skill, refusal: refused.refusal?.message)
         }
     }
 }
@@ -142,6 +143,8 @@ import Observation
 public struct GivenBack: Sendable, Equatable {
     /// The text the owner typed.
     public let text: String
+    /// The skill the owner had picked for it.
+    public let skill: SkillName?
     /// Why it was not saved, in the service's words.
     public let refusal: MarkedText?
 }

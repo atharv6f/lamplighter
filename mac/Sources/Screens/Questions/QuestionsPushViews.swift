@@ -43,7 +43,7 @@ struct QuestionsPushDrawn: View {
     let seeAll: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             ForEach(files.indices, id: \.self) { index in
                 QuestionsChangedFileRow(file: files[index])
             }
@@ -58,16 +58,11 @@ struct QuestionsPushDrawn: View {
         Rectangle()
             .fill(Palette.line2)
             .frame(height: 1)
-            .padding(.top, 6)
-            .padding(.bottom, 4)
-        ForEach(Array(questionsChangeLines(change).enumerated()), id: \.offset) { _, line in
-            ChangeLine(changeKind(line.kind)) {
-                Text(RecordTextView.drawn(line.pieces))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+            .padding(.top, Space.related)
+            .padding(.bottom, Space.inControl)
+        DiffLinesView(change: change)
         if change.cut {
-            foot(questionsChangeLineCount(change))
+            foot(diffLineCount(of: change))
         }
     }
 
@@ -75,7 +70,7 @@ struct QuestionsPushDrawn: View {
     /// reads the rest, or why it cannot be read.
     @ViewBuilder
     private func foot(_ lines: Int) -> some View {
-        FlowRow(spacing: 14) {
+        FlowRow(spacing: Space.inCard) {
             Phrase(QuestionsPushWords.startShown(lines: lines), .groupNote)
             if cannotReadWhole {
                 Phrase(QuestionsPushWords.cannotRead, .groupNote)
@@ -85,16 +80,7 @@ struct QuestionsPushDrawn: View {
                 TextLink(QuestionsPushWords.seeAll, action: seeAll)
             }
         }
-        .padding(.top, 4)
-    }
-
-    private func changeKind(_ kind: QuestionsChangeLineKind) -> ChangeKind {
-        switch kind {
-        case .added: .added
-        case .removed: .removed
-        case .kept: .kept
-        case .head: .hunk
-        }
+        .padding(.top, Space.inControl)
     }
 }
 
@@ -107,13 +93,13 @@ private struct QuestionsChangedFileRow: View {
     // under the path, so a long path is never broken at a slash.
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.inCard) {
                 path.frame(maxWidth: .infinity, alignment: .leading)
                 marks
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 path
-                HStack(alignment: .firstTextBaseline, spacing: 14) { marks }
+                HStack(alignment: .firstTextBaseline, spacing: Space.inCard) { marks }
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -134,7 +120,7 @@ private struct QuestionsChangedFileRow: View {
             QuestionsShownValue(value: status)
         }
         Text(verbatim: counts.text)
-            .textStyle(.mono(.size13, line: .line20))
+            .textStyle(.code)
             .foregroundStyle(Palette.ink3)
             .fixedSize()
     }
@@ -153,10 +139,10 @@ private struct QuestionsFileMark: View {
 
     var body: some View {
         Text(verbatim: words.text)
-            .textStyle(.ui(.size12Half, .medium, line: .line18))
+            .textStyle(.small.semibold)
             .foregroundStyle(Palette.amberInk)
-            .padding(.vertical, 1)
-            .padding(.horizontal, 8)
+            .padding(.vertical, Space.inControl)
+            .padding(.horizontal, Space.related)
             .background(Capsule().fill(Palette.amberBg))
             .fixedSize()
     }

@@ -25,7 +25,7 @@ struct ActAfterLines: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             if let lead = after.lead {
                 Phrase(lead, .note)
             }
@@ -36,7 +36,7 @@ struct ActAfterLines: View {
                 Phrase(ActWords.fault, .note)
             }
             if !offers.isEmpty {
-                FlowRow(spacing: 16) {
+                FlowRow(spacing: Space.inCard) {
                     ForEach(offers, id: \.self) { offer in
                         TextLink(ActWords.offer(offer)) { press(offer) }
                     }

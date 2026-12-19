@@ -1897,8 +1897,9 @@ class Question:
     tool: str
 
     # A fixed name for what the call would do, the same names a step has. Example:
-    # `wrote_file`, `ran_command`. A client that does not know it shows `tool`.
-    label: str
+    # `wrote_file`, `ran_command`. A client that does not know it, or gets null from a
+    # service older than this field, shows `tool`.
+    label: str | None = None
 
     # What the call would touch, as the rules read it: a path, a command, an address.
     # Its source is `model`. Null when the call names nothing in particular, and for a

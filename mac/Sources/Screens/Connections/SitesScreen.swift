@@ -63,7 +63,7 @@ private struct SiteRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             SettingsRow {
                 RecordTextView(RecordText(row.host), role: .itemTitle)
             } detail: {

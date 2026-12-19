@@ -81,7 +81,7 @@ private struct JobFormView: View {
                 }
             }
             JobFormDraftingView(flow: flow)
-            FlowRow(spacing: 10) {
+            FlowRow(spacing: Space.blocks) {
                 JobFormDraftButton(flow: flow, words: JobFormWords.draftItsCheck)
                 Button(JobFormWords.cancel.text) { Task { await flow.cancel() } }
                     .buttonStyle(.canvas(.line))
@@ -168,7 +168,7 @@ struct JobFormDraftButton: View {
         ActButton(words, kind: .ink, state: flow.isDrafting ? .sending : .ready) {
             Task { await flow.draftItsCheck() }
         }
-        .disabled(!flow.values.canDraft || flow.drafting == nil)
+        .off(flow.whyDraftIsOff)
     }
 }
 
@@ -180,7 +180,7 @@ struct JobFormDraftingView: View {
 
     var body: some View {
         if flow.isDrafting {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.work, JobFormWords.drafting)
                 if case .drafting(let work) = flow.stage, let line = work.line {
                     MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
@@ -206,7 +206,7 @@ struct JobFormDraftingView: View {
     @ViewBuilder private var failure: some View {
         switch flow.stage {
         case .draftFailed(let failure):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.fail, JobFormWords.draftFailed)
                 if let failure {
                     MarkedTextView(
@@ -225,7 +225,7 @@ private struct JobFormScheduleControl: View {
     @Binding var schedule: JobsFormSchedule
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             picks
             if timeDoesNotExist {
                 Phrase(JobFormWords.timeDoesNotExist, .note)
@@ -234,7 +234,7 @@ private struct JobFormScheduleControl: View {
     }
 
     private var picks: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.blocks) {
             JobFormPickButton(label: Text(JobsLineView.drawn(jobsFormWhen(scheduleShown)))) {
                 close in
                 ForEach(Array(jobsDayChoices.enumerated()), id: \.offset) { _, choice in

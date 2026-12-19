@@ -29,7 +29,7 @@ enum ShellLines {
     /// The body of each field of a question this build draws on its card.
     /// An area that draws one adds its lines here.
     @MainActor static let cardBodies: [CardBodyLine] =
-        QuestionsViews.cardBodies + JobsViews.cardBodies
+        QuestionsViews.cardBodies + JobsViews.cardBodies + SkillsViews.cardBodies
 }
 
 /// The main window's shell.
@@ -100,6 +100,7 @@ public struct ShellWindow: View {
             }
         }
         .deadLinks()
+        .environment(\.webPageOpener, frame.services.opener.map(WebPageOpener.init))
     }
 
     /// Whether the page fills the window with no side menu or bands: a

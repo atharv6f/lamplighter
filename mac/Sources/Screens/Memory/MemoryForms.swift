@@ -15,17 +15,16 @@ struct MemoryAddForm: View {
     @Bindable var adding: MemoryAdding
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
-                SettingsRow {
-                    MemoryFactField(words: MemoryWords.factField, text: $adding.text)
-                } control: {
-                    EmptyView()
-                }
+                // The field is the card's row itself. Set as a settings row's
+                // title, a click on it did not give it the keyboard on the
+                // Mac, so what the owner typed went to the field used before.
+                MemoryFactField(words: MemoryWords.factField, text: $adding.text)
                 SettingsRow {
                     Phrase(MemoryWords.kindLabel, .itemTitle)
                 } control: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.related) {
                         ForEach(MemoryType.known, id: \.self) { kind in
                             MemoryKindChoice(kind: kind, chosen: $adding.kind)
                         }
@@ -57,7 +56,7 @@ struct MemoryCorrectionForm: View {
         // The form is a constant of the page's presses; its text is what
         // the field binds.
         @Bindable var correcting = acts.correcting
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             MemoryFactField(words: MemoryWords.correctionField, text: $correcting.text)
             MemoryFormButtons(
                 adding: acts.correcting, saveWords: MemoryWords.save,
@@ -76,6 +75,9 @@ private struct MemoryFactField: View {
         TextField(text: $text, prompt: Text(verbatim: "")) {
             Text(verbatim: words.text)
         }
+        // A plain field on the Mac does not take its name from the label
+        // view; VoiceOver and the UI test find it by this one.
+        .accessibilityLabel(Text(verbatim: words.text))
         .fieldLook()
         .emptyWords(MemoryWords.factPrompt, isEmpty: text.isEmpty)
     }
@@ -109,8 +111,8 @@ private struct MemoryFormButtons: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 ActButton(
                     saveWords, kind: .ink,
                     state: (adding.control?.state.isAtAnEnd ?? true) ? .ready : .sending,

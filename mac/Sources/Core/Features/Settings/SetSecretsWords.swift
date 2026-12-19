@@ -100,6 +100,10 @@ public enum SecretAddWords {
     public static let missingMark: AppWords = "Missing"
     /// The scan's row.
     public static let savedData: AppWords = "Saved data"
+    /// Under it, before a look.
+    public static let savedDataDetail: AppWords =
+        "Looks for any form of a secret written into what Lamplighter saved. It can miss a "
+        + "form it does not know."
     /// The scan's control before a look.
     public static let look: AppWords = "Look"
     /// The scan's control after a look.

@@ -19,7 +19,8 @@ public enum SetDeveloperWords {
     public static let phoenix: AppWords = "Phoenix"
     /// Under it.
     public static let phoenixDetail: AppWords =
-        "A trace holds names, counts, cost and time, and no message text."
+        "Shows what each run did, step by step. A trace holds names, counts, cost and time, "
+        + "and no message text."
     /// The viewer answers now.
     public static let answering: AppWords = "Answering"
     /// The viewer does not answer now.
@@ -29,7 +30,7 @@ public enum SetDeveloperWords {
     /// The control that opens the viewer in the browser.
     public static let openPhoenix: AppWords = "Open Phoenix"
     /// The port's row.
-    public static let address: AppWords = "Its address"
+    public static let address: AppWords = "Phoenix's address"
     /// Under it.
     public static let addressDetail: AppWords =
         "Always on this Mac. Only the port can change, for when another program took 6006."

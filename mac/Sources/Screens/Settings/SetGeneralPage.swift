@@ -97,7 +97,7 @@ private struct SetGeneralThisMac: View {
             SettingsRow(
                 title: { Phrase(SetGeneralWords.notify, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
                         Phrase(SetGeneralWords.notifyDetail, .itemDetail)
                         if let note = state.notifyNote {
                             Phrase(note, .note)
@@ -133,12 +133,12 @@ private struct SetGeneralThisMac: View {
         switch state.zone.shown {
         case .sameAsThisMac: Phrase(SetGeneralWords.sameAsThisMac, .said)
         case .named(let name):
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 RecordTextView(name, role: .said)
                 pickControl
             }
         case .notSet:
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 Phrase(SetGeneralWords.zoneNotSet, .said)
                 pickControl
             }
@@ -193,7 +193,7 @@ private struct SetGeneralLamplighter: View {
                 control: {
                     if case .drawn(let stage) = state.update {
                         SettingsStepButton(
-                            words: SetGeneralWords.checkNow, stage: stage,
+                            words: SetGeneralWords.checkNow, kind: .line, stage: stage,
                             ask: { presses.update.ask() })
                     }
                 })
@@ -222,7 +222,7 @@ private struct SetGeneralLamplighter: View {
                 control: {
                     if case .drawn(let stage) = state.uninstall {
                         SettingsStepButton(
-                            words: SetGeneralWords.uninstall, stage: stage,
+                            words: SetGeneralWords.uninstall, kind: .remove, stage: stage,
                             ask: { presses.uninstall.ask() })
                     }
                 })

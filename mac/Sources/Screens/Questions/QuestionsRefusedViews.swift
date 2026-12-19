@@ -30,15 +30,15 @@ struct QuestionsReadOnlyBox: View {
     var body: some View {
         let shown = showsAll ? steps : Array(steps.prefix(questionsReadOnlyShownFirst))
         let others = steps.count - shown.count
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Notice(QuestionsRefusedWords.readOnly(steps.count))
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 ForEach(shown, id: \.id) { QuestionsRefusedTarget(step: $0) }
                 if others > 0 {
                     TextLink(QuestionsRefusedWords.showOthers(others)) { showsAll = true }
                 }
             }
-            .padding(.leading, 18)
+            .padding(.leading, Space.inCard)
         }
     }
 }
@@ -49,8 +49,8 @@ struct QuestionsRefusedLine: View {
     let step: StepItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
                 Phrase(QuestionsRefusedWords.refused, .stepAside)
                 QuestionsRefusedTarget(step: step)
             }
@@ -69,7 +69,7 @@ struct QuestionsRefusedTarget: View {
             MarkedTextView(
                 inRow: target, role: .step, outsideLabel: ShellWords.fromOutside)
         } else {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.related) {
                 Phrase(QuestionsRefusedWords.tool, .stepAside)
                 RecordTextView(RecordText(step.tool, look: .mono), role: .exact)
             }

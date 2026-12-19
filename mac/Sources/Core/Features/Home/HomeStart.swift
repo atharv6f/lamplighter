@@ -6,6 +6,7 @@
 
 import LinkRecords
 import Observation
+import Words
 
 /// The home page's composer: its draft, its private switch, and the act that
 /// starts the chat.
@@ -93,5 +94,32 @@ import Observation
         afterStart = nil
         await work?(session)
         navigation.open(.chat(session))
+    }
+}
+
+/// The words under a composer that starts a chat, while its first message
+/// is on its way and when no answer came.
+public enum StartWords {
+    /// At once after the press, so the owner sees the message is going.
+    public static let sending: AppWords = "Sending your message…"
+    /// No answer came, after the one repeat. It may still have been saved,
+    /// so the words say so, and "See what was saved" finds out.
+    public static let notConfirmed: AppWords =
+        "Lamplighter did not answer, so your message may not have been sent."
+}
+
+/// What a composer that starts a chat shows under itself for its act's
+/// state: words while the message is on its way, and words that name the
+/// message when no answer came. Every other state is as any act shows it.
+public func startAfter(_ state: ActState, canTryAgain: Bool, proofNotPossible: Bool) -> ActAfter? {
+    switch state {
+    case .sending:
+        return ActAfter(lead: StartWords.sending)
+    case .notConfirmed:
+        return ActAfter(
+            lead: StartWords.notConfirmed,
+            offers: canTryAgain ? [.tryAgain, .seeWhatWasSaved] : [.seeWhatWasSaved])
+    default:
+        return actAfter(state, canTryAgain: canTryAgain, proofNotPossible: proofNotPossible)
     }
 }

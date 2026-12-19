@@ -1,5 +1,6 @@
-// Two port values could do harm if any code could fill them in: a `Command`
-// starts a program, and a `TraceAddress` opens the browser. Each may be built
+// Three port values could do harm if any code could fill them in: a
+// `Command` starts a program, and a `TraceAddress` or a `WebAddress` opens
+// the browser. Each may be built
 // in one file only, and this test reads the source to hold that.
 
 import Testing
@@ -20,6 +21,11 @@ private let closedTypes: [(name: String, builds: [String], allowed: Set<String>)
         // app.
         ["Core/Outside/TraceAddressCheck.swift", "PortChecks/OpenerChecks.swift"]
     ),
+    (
+        "WebAddress",
+        [#"\bWebAddress(\.init)?\("#, #"\.init\(text:.*host:"#, #"\bextension WebAddress\b"#],
+        ["Core/Outside/WebAddressCheck.swift", "PortChecks/OpenerChecks.swift"]
+    ),
 ]
 
 /// The files under `Sources` that build the type, other than its own port's.
@@ -38,7 +44,10 @@ private func filesBuilding(_ builds: [String], portFile: String) throws -> Set<S
 }
 
 @Test func eachClosedTypeIsBuiltOnlyWhereItMayBe() throws {
-    let portFiles = ["Command": "Ports/CommandRunner.swift", "TraceAddress": "Ports/Opener.swift"]
+    let portFiles = [
+        "Command": "Ports/CommandRunner.swift", "TraceAddress": "Ports/Opener.swift",
+        "WebAddress": "Ports/Opener.swift",
+    ]
     for closed in closedTypes {
         let portFile = try #require(portFiles[closed.name])
         #expect(
