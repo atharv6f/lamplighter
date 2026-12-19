@@ -63,6 +63,10 @@ class SessionFold:
 
     `undo` is the undo item of a saved plan whose undo has not ended.
 
+    `older_undoable` holds each run before the newest that can still be
+    undone, by its id, so an undo that puts its changes back can send it
+    again as one that cannot.
+
     `waiting_press` is the event id the lane gives the press of an answer
     that is saved and waits, while the open question waits on it.
     """
@@ -87,6 +91,9 @@ class SessionFold:
         default_factory=dict[int, records.StepItem]
     )
     undo: records.UndoItem | None = None
+    older_undoable: Mapping[records.RunId, records.Run] = field(
+        default_factory=dict[records.RunId, records.Run]
+    )
     waiting_press: str | None = None
 
 

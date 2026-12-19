@@ -44,6 +44,7 @@ from lamplighter.app.link.wire_memory import MemoryParts
 from lamplighter.app.link.wire_memory_test import RESULT_FILE, MemoryTestParts
 from lamplighter.app.link.wire_protections import ProtectionParts
 from lamplighter.app.link.wire_repos import RepoParts
+from lamplighter.app.link.wire_reruns import RerunParts
 from lamplighter.app.link.wire_secrets import SecretsParts
 from lamplighter.app.link.wire_self_tests import SelfTestParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
@@ -269,6 +270,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     lambda loop: ProtectionParts(screen=DEFAULT_SCREEN),
     # No clone to count the tests in, and no runs.
     lambda loop: SelfTestParts(),
+    lambda loop: RerunParts(),
 )
 
 

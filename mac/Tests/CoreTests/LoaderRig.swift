@@ -43,8 +43,9 @@ func callNumber(_ line: [String: Json]) -> Int {
     let transport = PipeTransport(listeningOn: [loaderSocket])
     let linkClock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
     /// The loader's own clock, so its waits are counted apart from the
-    /// client's.
-    let loaderClock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    /// client's, on a Mac whose zone is not UTC.
+    let loaderClock = HandClock(
+        startingAt: Date(timeIntervalSince1970: 1_796_854_504), zone: "America/Los_Angeles")
     let client: LinkClient
     let loader: ReadLoader
 
