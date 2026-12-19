@@ -14,6 +14,11 @@ public enum ConnectionsWords {
         "The accounts Lamplighter can reach, and what it may do in each."
     /// An empty list.
     public static let noConnectors: AppWords = "Lamplighter has no connector yet."
+    /// Under an empty list: how a connector is added. The app cannot add
+    /// one, since a connector is a file in the owner's own folder, which
+    /// only the owner changes.
+    public static let addingAConnector: AppWords =
+        "A connector is a file in your connectors folder, ~/.config/lamplighter/connectors. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in examples/connectors. Copy one there, and it shows here for you to review."
     /// The control of a connector whose tools wait for the owner's look.
     public static let review: AppWords = "Review"
     /// The control of a connector that is not signed in.
@@ -75,10 +80,9 @@ public enum ConnectionsWords {
     /// The line under the title.
     public static let sitesLead: AppWords =
         "The web sites the browser may read. On a site that keeps a sign-in, Lamplighter reads as you."
-    /// The control drawn off.
-    public static let addSite: AppWords = "Add a web site"
-    /// Why it is off.
-    public static let notFromTheAppYet: AppWords = "This cannot be done from the app yet"
+    /// Under the list: where a site is added, since the app cannot add one.
+    public static let addingASite: AppWords =
+        "A web site is added in Lamplighter's settings file, not here. Once it is there, it shows in this list."
     /// An empty list.
     public static let noSites: AppWords = "The browser may read no web site yet."
 
@@ -124,6 +128,8 @@ public enum ConnectionsWords {
     public static let nameLabel: AppWords = "Name"
     /// Its line.
     public static let nameLine: AppWords = "What you pick when you start a coding chat"
+    /// In the empty name field: an example of one.
+    public static let nameExample: AppWords = "site-tools"
     /// The branch's row.
     public static let defaultBranch: AppWords = "Default branch"
     /// Over the remote.
@@ -132,17 +138,25 @@ public enum ConnectionsWords {
     public static let remoteLabel: AppWords = "Remote"
     /// Its line.
     public static let remoteLine: AppWords = "For a push, and to review a pull request"
+    /// In the empty remote field: an example of one.
+    public static let remoteExample: AppWords = "git@github.com:you/site-tools.git"
     /// Over the tests.
     public static let tests: AppWords = "Tests"
     /// The command's row.
     public static let commandLabel: AppWords = "Command"
     /// Its line.
     public static let commandLine: AppWords = "Run in the copy, to judge a change"
+    /// In the empty command field: an example of one.
+    public static let commandExample: AppWords = "make test"
     /// Under the tests: how the command is read.
     public static let commandSplitAtSpaces: AppWords =
         "The command is split at each space, so no part of it can hold a space."
     /// The time limit's row.
     public static let stopThemAfter: AppWords = "Stop them after"
+    /// Beside the greyed save while no folder is chosen.
+    public static let chooseTheFolderFirst: AppWords = "Choose the repository's folder first."
+    /// Beside the greyed save while the name is empty.
+    public static let giveItAName: AppWords = "Give it a name to add it."
 
     /// A time limit, in minutes.
     public static func minutes(_ count: Int) -> AppWords {

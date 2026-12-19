@@ -6,21 +6,6 @@ import Words
 
 /// The shell's words.
 enum ShellWords {
-    /// In place of a route this build has no page for.
-    static let needsNewerApp: AppWords = "This needs a newer Lamplighter app"
-    /// In place of a route the service on this Mac does not offer. The
-    /// interface's phrase for this state, "This needs a newer Lamplighter",
-    /// says a newer one exists, and there may be none yet.
-    static let notOfferedHere: AppWords = "Lamplighter on this Mac does not offer this yet"
-
-    /// The words of a page the gate shut.
-    static func shut(_ why: RouteShut) -> AppWords {
-        switch why {
-        case .notInThisApp: needsNewerApp
-        case .notOfferedHere: notOfferedHere
-        }
-    }
-
     /// The app's name, at the top of the side menu.
     static let appName: AppWords = "Lamplighter"
     static let newChat: AppWords = "New chat"
@@ -30,6 +15,8 @@ enum ShellWords {
     static let chats: AppWords = "Chats"
     /// In place of the chats when there are none yet.
     static let noChatsYet: AppWords = "No chats yet"
+    /// In place of the chats while the first of them are read.
+    static let loadingChats: AppWords = "Loading chats"
     /// What VoiceOver says for a private chat's lock.
     static let privateChat: AppWords = "Private"
     /// What VoiceOver says for the dot of a chat or a place asking the owner.

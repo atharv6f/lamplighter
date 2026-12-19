@@ -11,14 +11,16 @@ import Testing
 @testable import Core
 
 private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "models", "operations"]))
-private let zone = DrawingZone(ownerZone: "Europe/Lisbon")
+private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 private let downSince = Time(Date(timeIntervalSince1970: 1_796_854_504))
 
 private func models(_ choice: RouteChoice?, keySet: Bool = true) -> ReadState<ModelListReturns> {
     .loaded(
         ModelListReturns(
             models: [
-                Model(name: "made-up-local", onThisMac: true, priced: false, up: true),
+                Model(
+                    name: "made-up-local", label: "Made-Up Local 9B", onThisMac: true,
+                    priced: false, up: true),
                 Model(
                     name: "made-up-second", onThisMac: true, priced: false, up: false,
                     downSince: downSince),
@@ -52,7 +54,7 @@ private func listed(_ state: SetModelsState) -> SetModelsListed? {
     let local = listed(page(models(.thisMacFirst)))?.onThisMac
     #expect(
         local == [
-            SetModelsLocal(name: RecordText("made-up-local"), answer: .answering),
+            SetModelsLocal(name: RecordText("Made-Up Local 9B"), answer: .answering),
             SetModelsLocal(
                 name: RecordText("made-up-second"),
                 answer: .notAnswering(since: clockTime(downSince.date, in: zone))),
@@ -112,10 +114,26 @@ private let comparison = ModelComparison(
         presses: presses)
 }
 
+@MainActor @Test func aModelIsShownByThePlainNameItsSettingsGiveIt() {
+    let gone = ModelComparison(
+        model: "made-up-gone", against: "made-up-local", ranAt: downSince, rows: [],
+        requirementsMet: 0, requirements: 0, verdict: "worse")
+    let shown = testPage(compared([gone]))
+    // A model the settings no longer list has no plain name to give.
+    #expect(shown.choices.last?.shown == RecordText("made-up-gone"))
+    guard case .shown(let last) = shown.comparison else {
+        Issue.record("no comparison")
+        return
+    }
+    #expect(last.against == RecordText("Made-Up Local 9B"))
+}
+
 @MainActor @Test func theNewestComparisonIsPickedAndReadMeasureByMeasure() {
     let shown = testPage(compared([comparison]))
     #expect(
-        shown.choices.map(\.shown) == [RecordText("made-up-local"), RecordText("made-up-second")])
+        shown.choices.map(\.shown) == [
+            RecordText("Made-Up Local 9B"), RecordText("made-up-second"),
+        ])
     #expect(shown.picked == 1)
     guard case .shown(let last) = shown.comparison else {
         Issue.record("no comparison")

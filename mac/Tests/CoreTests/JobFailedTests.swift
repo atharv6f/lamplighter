@@ -8,7 +8,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let morning = Time(text: "2026-12-09T10:00:00Z")!.date
 
 private let failed = JobsMadeUp.occurrence(

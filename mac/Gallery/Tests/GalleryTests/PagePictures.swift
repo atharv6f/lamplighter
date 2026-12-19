@@ -50,7 +50,7 @@ import Testing
 @Test @MainActor func thePlainPage() {
     let view = PlainPage {
         Phrase("A plain page holds only its parts.", .lead)
-        Phrase("Each part stands 44 points under the one before.", .note)
+        Phrase("Each part stands 48 points under the one before.", .note)
     }
     .frame(height: 360)
     expectPicture(of: view, width: 900, named: "Plain page", in: "blocks")
@@ -78,7 +78,7 @@ import Testing
         ) {
             Button("Auto") {}.buttonStyle(.modeControl)
         } send: {
-            SendButton(.send, "Send") {}
+            SendButton(.send, "Send", tip: "Send the message") {}
         }
         HStack(spacing: 10) {
             Button("Set up a job") {}.buttonStyle(.pill)
@@ -95,7 +95,7 @@ import Testing
     } note: {
         Text(verbatim: "9 files edited")
     } controls: {
-        IconButton(.dots, "More about this chat") {}
+        IconButton(.more, "More about this chat") {}
     } talk: {
         OwnerMessage { Text(verbatim: "Add up the invoices for March, please.") }
         Reply { Text(verbatim: "The March invoices come to 121.00 across four files.") }
@@ -103,7 +103,7 @@ import Testing
         Composer("Message", prompt: "Reply to Lamplighter", text: .constant(""), onReturn: {}) {
             Button("Auto") {}.buttonStyle(.modeControl)
         } send: {
-            SendButton(.send, "Send") {}
+            SendButton(.send, "Send", tip: "Send the message") {}
         }
     }
 }

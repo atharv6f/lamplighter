@@ -1181,6 +1181,15 @@
               "seen": true,
               "ended_at": "2026-12-02T09:12:20Z",
               "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "necessary_only",
+                "measured": "clean",
+                "check": "claims",
+                "check_hash": "made-up-hash",
+                "read_outside": false,
+                "evidence": []
+              },
               "totals": {
                 "steps": 2,
                 "tool_calls": 3,
@@ -1213,6 +1222,15 @@
               "seen": true,
               "ended_at": "2026-12-02T09:14:31Z",
               "reason": "done",
+              "verdict": {
+                "outcome": "pass",
+                "strength": "necessary_only",
+                "measured": "clean",
+                "check": "claims",
+                "check_hash": "made-up-hash",
+                "read_outside": false,
+                "evidence": []
+              },
               "totals": {
                 "steps": 2,
                 "tool_calls": 3,

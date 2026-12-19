@@ -48,14 +48,14 @@ struct JobRehearseScreen: View {
             case .idle:
                 EmptyView()
             case .rehearsing(let work):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Outcome(.work, JobRehearseWords.rehearsing)
                     if let line = work.line {
                         MarkedTextView(line, role: .note, outsideLabel: JobsWords.fromTheService)
                     }
                 }
             case .failed(let failure):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Outcome(.fail, JobRehearseWords.didNotFinish)
                     if let failure {
                         MarkedTextView(
@@ -77,8 +77,8 @@ struct JobRehearseScreen: View {
     }
 
     @ViewBuilder private var actions: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            FlowRow(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            FlowRow(spacing: Space.blocks) {
                 if let control = rehearsing.rehearsing {
                     ActButton(
                         isRehearsed ? JobRehearseWords.again : JobRehearseWords.rehearse,
@@ -137,7 +137,9 @@ private struct JobRehearsalView: View {
         }
         if let line = facts.line {
             LabelledPart(JobRehearseWords.wouldHaveSaid) {
-                MarkedTextView(line, role: .jobsRunLine, outsideLabel: JobsWords.fromOutside)
+                WrittenText(
+                    line, roles: .written(body: .jobsRunLine),
+                    outsideLabel: JobsWords.fromOutside)
             }
         }
         RowGroup(JobRehearseWords.and) {

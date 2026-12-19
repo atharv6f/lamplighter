@@ -39,7 +39,7 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
     #expect(page.held.first?.shown == Rev(rawValue: "rev-held"))
     #expect(
         page.held.first?.line
-            == "You did not say this. It came after outside text Lamplighter read on Tuesday. It is not used until you decide."
+            == "You did not say this. It came after outside text Lamplighter read on Tuesday. Keep it only if you know it is true. It is not used until you decide."
     )
     #expect(rows(page.list).map(\.id) == [MemoryId(rawValue: "m-flights")])
 }
@@ -190,6 +190,10 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
 @Test func theDaysAreTheOwnersNotUTC() {
     // 23:30 UTC on the 11th is already the 12th in Tokyo.
     let lateUTC = Date(timeIntervalSince1970: 1_797_031_800)
-    #expect(MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo")) == "12 December")
-    #expect(MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil)) == "11 December")
+    #expect(
+        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC"))
+            == "12 December")
+    #expect(
+        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) == "11 December"
+    )
 }

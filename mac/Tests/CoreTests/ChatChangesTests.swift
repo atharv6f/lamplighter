@@ -85,10 +85,39 @@ private let fileAfter = #"{"path_kind": "file", "hash": "b", "body": {"id": "b2"
     }
     #expect(changes.map(\.what) == ["Changed", "New file", "Removed"])
     #expect(
-        changes.map(\.path) == ["work/a.txt", "work/new.txt", "work/old"].map { RecordText($0) })
+        changes.map(\.path)
+            == ["work/a.txt", "work/new.txt", "work/old"].map { Optional(RecordText($0)) })
     #expect(changes.map(\.before?.id) == ["b1", nil, nil])
     #expect(changes.map(\.after?.id) == ["b2", "b2", nil])
     #expect(whyNot == nil)
+}
+
+@MainActor @Test func aFileTheActionsTargetNamesIsNotNamedAgain() throws {
+    func onePath(_ path: String) -> String {
+        #"""
+        {"paths": [{"path": "\#(path)", "before": \#(fileBefore), "after": \#(fileAfter)}],
+         "why_not": null, "at_pos": 1}
+        """#
+    }
+    let ledger = [action(1), action(2), action(3), action(4, command: "mv a b")]
+    let answers = [
+        1: onePath("work/f1.txt"), 2: onePath("f2.txt"), 3: onePath("work/of3.txt"),
+        4: onePath("b"),
+    ]
+    guard case .shown(let rows) = try page(ledger: ledger, paths: answers) else {
+        Issue.record("no changes")
+        return
+    }
+    let names = rows.map { row -> RecordText?? in
+        guard case .shown(let changes, _) = row.paths else { return .none }
+        return .some(changes.first?.path ?? nil)
+    }
+    // The same file, from a folder further up or not: said only as "Changed".
+    #expect(names[0] == .some(nil))
+    #expect(names[1] == .some(nil))
+    // Another file whose name merely ends the same way, and a command's file.
+    #expect(names[2] == .some(RecordText("work/of3.txt")))
+    #expect(names[3] == .some(RecordText("b")))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aFilesContentsAreReadWholeWithTheirSource()

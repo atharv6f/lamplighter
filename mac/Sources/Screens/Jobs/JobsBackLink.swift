@@ -18,12 +18,12 @@ struct JobsBackLink: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.related) {
                 IconView(.back, size: .size14)
                 Text(JobsLineView.drawn(line)).role(.back)
             }
             .foregroundStyle(Palette.ink3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.link))
     }
 }

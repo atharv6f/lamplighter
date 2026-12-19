@@ -40,7 +40,7 @@ private struct MenuBarPanelView: View {
     var body: some View {
         let state = panelState(
             context.source.store, state: context.state, now: context.now(), zone: context.zone)
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             PanelAsk(start: start, zone: context.zone)
             if state.needsYouCount > 0 {
                 PanelNeeds(state: state, context: context)
@@ -56,7 +56,7 @@ private struct MenuBarPanelView: View {
             Spacer(minLength: 0)
             PanelFootView(foot: state.foot, context: context)
         }
-        .padding(16)
+        .padding(Space.inCard)
         // As tall as what it holds: the panel's host sets the most it takes.
         .frame(width: 360, alignment: .topLeading)
         .background(Palette.bg)
@@ -70,19 +70,19 @@ private struct PanelAsk: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             TextField(
                 text: $start.draft, prompt: Text(verbatim: MenuBarWords.ask.text)
             ) {
                 Text(verbatim: MenuBarWords.ask.text)
             }
             .textFieldStyle(.plain)
-            .textStyle(.ui(.size14Half, line: .line22))
+            .textStyle(.body)
             .foregroundStyle(Palette.ink)
             .autocorrectionDisabled()
             .accessibilityLabel(Text(verbatim: MenuBarWords.ask.text))
             .onSubmit { send() }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Space.inCard)
             .frame(minHeight: 44)
             .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
             .disabled(start.control == nil || start.control?.state == .sending)
@@ -114,8 +114,8 @@ private struct PanelNeeds: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.related) {
                 Dot(.needs, size: .size8).accessibilityHidden(true)
                 Phrase(MenuBarWords.needsYou, .panelHeading)
                 Spacer(minLength: 0)
@@ -129,7 +129,7 @@ private struct PanelNeeds: View {
                 Button(action: { context.navigation.openTop(.home) }) {
                     Text(verbatim: more.text).role(.panelMore)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.link))
             }
         }
     }
@@ -143,7 +143,7 @@ private struct PanelNeedRow: View {
 
     var body: some View {
         Button(action: { context.navigation.openTop(need.opens) }) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 MarkedTextView(
                     inRow: need.line, role: .panelTitle, outsideLabel: ShellWords.fromOutside)
                 HStack(spacing: 0) {
@@ -158,7 +158,7 @@ private struct PanelNeedRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .disabled(!context.opens(need.opens))
     }
 }
@@ -169,7 +169,7 @@ private struct PanelWorkList: View {
     let acts: ActRunner?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Phrase(MenuBarWords.working, .panelHeading)
             ForEach(working, id: \.session) { row in
                 PanelWorkRow(working: row, acts: acts)
@@ -190,8 +190,8 @@ private struct PanelWorkRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 switch working.name {
                 case .chat(let name): PanelChatName(name: name, role: .panelTitle)
                 case .job(let job): RecordTextView(job, role: .panelTitle)
@@ -201,13 +201,13 @@ private struct PanelWorkRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let stop = working.stop, let control {
                 Button(action: { Task { await control.press(stop) } }) {
-                    RoundedRectangle(cornerRadius: Radius.r2)
+                    RoundedRectangle(cornerRadius: Radius.mark)
                         .fill(Palette.white)
                         .frame(width: 9, height: 9)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(Palette.ink))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.mark(radius: 14)))
                 .accessibilityLabel(Text(verbatim: MenuBarWords.stop.text))
                 .disabled(!control.state.isAtAnEnd)
             }
@@ -224,8 +224,8 @@ private struct PanelKeepHere: View {
     let context: ScreenContext
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: Space.blocks) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(KeepHereWords.title, .panelTitle)
                 Phrase(on ? MenuBarWords.on : MenuBarWords.off, .panelDetail)
             }
@@ -257,7 +257,7 @@ private struct PanelFootView: View {
     let context: ScreenContext
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             Dot(foot.light.dot, size: .size7).accessibilityHidden(true)
             HStack(spacing: 0) {
                 Phrase(foot.word, .panelDetail)
@@ -272,7 +272,7 @@ private struct PanelFootView: View {
             Button(action: { context.navigation.openTop(.home) }) {
                 Text(verbatim: MenuBarWords.open.text).role(.panelOpen)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.link))
         }
     }
 }
@@ -295,13 +295,13 @@ private struct PanelChatName: View {
 
 extension TextRole {
     /// The panel's section headings and the count.
-    static let panelHeading = TextRole(.ui(.size13, .medium, line: .line20), Palette.ink3)
+    static let panelHeading = TextRole(.small.semibold, Palette.ink3)
     /// A row's first line.
-    static let panelTitle = TextRole(.ui(.size14, .medium, line: .line21), Palette.ink)
+    static let panelTitle = TextRole(.body.semibold, Palette.ink)
     /// A row's second line, and the foot's words.
-    static let panelDetail = TextRole(.ui(.size13, line: .line20), Palette.ink3)
+    static let panelDetail = TextRole(.small, Palette.ink3)
     /// "and 6 more".
-    static let panelMore = TextRole(.ui(.size13, .medium, line: .line20), Palette.ink2)
+    static let panelMore = TextRole(.small, Palette.ink2)
     /// "Open".
-    static let panelOpen = TextRole(.ui(.size13Half, .medium, line: .line22), Palette.ink)
+    static let panelOpen = TextRole(.body, Palette.ink)
 }

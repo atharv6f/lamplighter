@@ -98,7 +98,7 @@ func chatDetails(_ run: Run, kind: SessionKind, input: ChatDetailsInput) -> Chat
     }
     return ChatDetails(
         run: run.id, look: look, verdict: verdict, evidence: run.verdict?.evidence.first?.text,
-        worth: verdictWorth(run.verdict),
+        worth: run.state == .ended ? verdictWorth(run.verdict) : [],
         changes: run.changes > 0 ? input.ledger.map(changesPart) : nil,
         steps: stepsPart(run, steps: steps, items: input.items),
         facts: runFacts(run, steps: steps, models: input.models))

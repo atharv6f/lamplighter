@@ -20,7 +20,7 @@ public struct NameValue<Value: View>: View {
 
     /// The pair.
     public var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             Phrase(name, .pairName).frame(width: nameWidth, alignment: .leading)
             value.role(.pairValue).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -40,7 +40,7 @@ public struct DetailPair<Value: View>: View {
 
     /// The pair.
     public var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.blocks) {
             Phrase(name, .detailName).frame(width: 96, alignment: .leading)
             value.role(.detailValue).frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -36,26 +36,26 @@ public struct Composer<Controls: View, Send: View>: View {
 
     /// The field, then the row of controls with the round button at its end.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             field
-            HStack(spacing: 14) {
-                FlowRow(spacing: 14) { controls }
+            HStack(spacing: Space.inCard) {
+                FlowRow(spacing: Space.inCard) { controls }
                 Spacer(minLength: 0)
                 send
             }
             .frame(minHeight: 34)
         }
-        .padding(.top, 14)
-        .padding(.trailing, 12)
-        .padding(.bottom, 10)
-        .padding(.leading, 16)
+        .padding(.top, Space.inCard)
+        .padding(.trailing, Space.blocks)
+        .padding(.bottom, Space.blocks)
+        .padding(.leading, Space.inCard)
         .background(
-            RoundedRectangle(cornerRadius: Radius.r24)
+            RoundedRectangle(cornerRadius: Radius.large)
                 .fill(ground == .night ? Palette.night2 : Palette.bg)
                 .dropShadow(.card)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: Radius.r24)
+            RoundedRectangle(cornerRadius: Radius.large)
                 .strokeBorder(ground == .night ? Palette.nline : Palette.line)
         )
     }
@@ -75,8 +75,8 @@ public struct Composer<Controls: View, Send: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 2)
-        .padding(.horizontal, 4)
+        .padding(.vertical, Space.inControl)
+        .padding(.horizontal, Space.inControl)
     }
 }
 
@@ -89,40 +89,44 @@ public enum SendKind: Sendable {
 }
 
 /// The round button at the end of the composer. Its words are for VoiceOver
-/// only, as the canvas draws a mark in their place.
+/// only, as the canvas draws a mark in their place; its tip says what a
+/// press does, for a pointer that rests on it.
 public struct SendButton: View {
     let kind: SendKind
     let words: AppWords
+    let tip: AppWords
     let action: () -> Void
     @Environment(\.ground) private var ground
     @Environment(\.isEnabled) private var isEnabled
 
-    /// The button of a kind, named by `words`.
-    public init(_ kind: SendKind, _ words: AppWords, action: @escaping () -> Void) {
+    /// The button of a kind, named by `words`, with its tooltip.
+    public init(
+        _ kind: SendKind, _ words: AppWords, tip: AppWords, action: @escaping () -> Void
+    ) {
         self.kind = kind
         self.words = words
+        self.tip = tip
         self.action = action
     }
 
     /// The round button.
     public var body: some View {
         Button(action: action) { mark }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.mark(radius: 17)))
             .frame(width: 34, height: 34)
             .background(Circle().fill(roundColour))
             .contentShape(Circle())
             .accessibilityLabel(Text(verbatim: words.text))
+            .help(Text(verbatim: tip.text))
     }
 
     @ViewBuilder private var mark: some View {
         switch kind {
         case .send:
-            IconView(.up, size: .size16)
+            IconView(.send, size: .size16)
                 .foregroundStyle(ground == .night ? Palette.night : Palette.white)
         case .stop:
-            RoundedRectangle(cornerRadius: Radius.r2)
-                .fill(Palette.white)
-                .frame(width: 11, height: 11)
+            IconView(.stop, size: .size14).foregroundStyle(Palette.white)
         }
     }
 
@@ -147,19 +151,19 @@ public struct ModeControlStyle: ButtonStyle {
     /// The control.
     public func makeBody(configuration: Configuration) -> some View {
         let colour = ground == .night ? Palette.ntext2 : Palette.ink2
-        return HStack(spacing: 6) {
+        return HStack(spacing: Space.related) {
             configuration.label
             IconView(.down, size: .size13)
         }
-        .textStyle(.ui(.size13Half, .medium, line: .line20))
+        .textStyle(.small)
         .lineLimit(1)
         .fixedSize()
         .foregroundStyle(colour)
-        .padding(.vertical, 4)
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
+        .padding(.vertical, Space.inControl)
+        .padding(.leading, Space.related)
+        .padding(.trailing, Space.related)
         .frame(minHeight: 30)
-        .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.small))
     }
 }
 

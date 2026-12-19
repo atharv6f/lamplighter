@@ -1,7 +1,9 @@
-// The canvas's buttons. A button is drawn in one of four kinds, at the full
+// The canvas's buttons. A button is drawn in one of five kinds, at the full
 // height or the small one. A button that cannot be pressed is drawn in the
 // canvas's "off" look, whatever its kind, so the look and the state cannot
-// disagree.
+// disagree. A button that can be pressed takes a shade while the pointer is
+// over it and a deeper one while it is held down, as Mac buttons do, and
+// keeps the arrow pointer.
 
 import SwiftUI
 
@@ -15,6 +17,9 @@ public enum ButtonKind: Sendable {
     case night
     /// The one thing to do on the dark ground.
     case nightInk
+    /// Something that removes or ends what cannot be had back: fail-coloured
+    /// words in a thin border.
+    case remove
 }
 
 /// The canvas's two heights of button.
@@ -42,20 +47,28 @@ public struct CanvasButtonStyle: ButtonStyle {
         let colours =
             isEnabled
             ? kindColours : (words: Palette.ink3, ground: Palette.fill, border: Palette.fill)
-        return HStack(spacing: 8) { configuration.label }
-            .textStyle(.ui(.size14, .medium, line: .line20))
+        return CanvasButtonFace(shade: shade, held: configuration.isPressed) {
+            face(configuration, colours)
+        }
+    }
+
+    private func face(
+        _ configuration: Configuration, _ colours: (words: Color, ground: Color, border: Color)
+    ) -> some View {
+        HStack(spacing: Space.related) { configuration.label }
+            .textStyle(.body)
             .fixedSize()
             .foregroundStyle(colours.words)
-            .padding(.vertical, height == .regular ? 8 : 6)
-            .padding(.horizontal, height == .regular ? 16 : 14)
+            .padding(.vertical, height == .regular ? Space.related : Space.inControl)
+            .padding(.horizontal, height == .regular ? Space.inCard : Space.blocks)
             .frame(minHeight: height == .regular ? 38 : 34)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(colours.ground)
+                RoundedRectangle(cornerRadius: Radius.control).fill(colours.ground)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(colours.border)
+                RoundedRectangle(cornerRadius: Radius.control).strokeBorder(colours.border)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 
     /// The words', the ground's and the border's colours of each kind. Not
@@ -66,7 +79,46 @@ public struct CanvasButtonStyle: ButtonStyle {
         case .line: (Palette.ink, Palette.bg, Palette.line)
         case .night: (Palette.ntext, Palette.night2, Palette.nline)
         case .nightInk: (Palette.night, Palette.ntext, Palette.ntext)
+        case .remove: (Palette.fail, Palette.bg, Palette.failLine)
         }
+    }
+
+    /// The colour of the shade over the button: ink over a light ground,
+    /// white over a dark one, so the shade shows on both.
+    var shade: Color {
+        switch kind {
+        case .line, .nightInk, .remove: Palette.ink
+        case .ink, .night: Palette.white
+        }
+    }
+}
+
+/// A canvas button's face under its shade, which follows the pointer.
+private struct CanvasButtonFace<Face: View>: View {
+    let shade: Color
+    let held: Bool
+    let face: Face
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    init(shade: Color, held: Bool, @ViewBuilder face: () -> Face) {
+        self.shade = shade
+        self.held = held
+        self.face = face()
+    }
+
+    var body: some View {
+        face
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.control)
+                    .fill(
+                        shade.opacity(
+                            isEnabled
+                                ? PressShade.opacity(hovering: hovering, held: held) * 2 : 0)
+                    )
+                    .allowsHitTesting(false)
+            )
+            .onHover { hovering = $0 }
     }
 }
 

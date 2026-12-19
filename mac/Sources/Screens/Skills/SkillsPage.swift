@@ -32,7 +32,7 @@ struct SkillsPage: View {
                     Text(verbatim: SkillsWords.newSkill.text)
                 }
                 .buttonStyle(.canvas(.line))
-                .disabled(context.acts == nil)
+                .off(context.acts == nil ? ActWords.notRunning : nil)
             },
             lead: { Phrase(SkillsWords.skillsLead, .lead) }
         ) {
@@ -79,7 +79,7 @@ private struct SkillsRowView: View {
             Button(action: { context.navigation.open(row.opens) }) {
                 words(chevron: true).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
         } else {
             words(chevron: false)
         }
@@ -99,7 +99,7 @@ private struct SkillsRowView: View {
                 }
             },
             trailing: {
-                HStack(spacing: 14) {
+                HStack(spacing: Space.inCard) {
                     switch row.tag {
                     case .waitsForYou: Outcome(.needs, SkillsWords.waitsForYou)
                     case .said(let value): ShownValueView(value, role: .said)

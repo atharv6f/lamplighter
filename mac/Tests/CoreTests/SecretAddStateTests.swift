@@ -103,3 +103,18 @@ private let madeUpSecret = "sk-made-up-0000"
     #expect(!secretAddOpenedFromFirstRun([.setUp(.models), form]))
     #expect(!secretAddOpenedFromFirstRun([form]))
 }
+
+@Test func theScanSaysWhatItLooksForUntilThePageHasLooked() {
+    func shown(_ progress: SettingsWork<ScanResult>?) -> SecretAddState {
+        SecretAddState(
+            picked: .anthropic, save: .leftOut, found: nil, notTold: nil,
+            scan: SetSecretsScan(may: .yes, act: .ready, progress: progress))
+    }
+    let before = shown(nil)
+    #expect(before.scanControl == "Look")
+    #expect(before.scanDetail == SecretAddWords.savedDataDetail)
+    let after = shown(.done(ScanResult(lookedIn: ["log"], hits: 0, lines: [])))
+    #expect(after.scanControl == "Look again")
+    #expect(after.scanDetail == nil)
+    #expect(shown(.running(part: nil, line: nil)).scanDetail == nil)
+}

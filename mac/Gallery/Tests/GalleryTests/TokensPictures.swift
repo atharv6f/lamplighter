@@ -1,5 +1,5 @@
-// Pictures of the design's tokens: every colour, every text style the canvas
-// uses most, every icon at two sizes, and the four shadows. A change to a
+// Pictures of the design's tokens: every colour, every text style and its
+// semibold, every icon at two sizes, and the four shadows. A change to a
 // token shows here first, in one picture, before it shows in every screen.
 
 import Design
@@ -22,22 +22,17 @@ private let colours: [(String, Color)] = [
 private let styles: [(String, TextStyle)] = [
     ("greeting", .greeting),
     ("pageTitle", .pageTitle),
-    ("cardTitle", .cardTitle),
-    ("drawerTitle", .drawerTitle),
     ("brand", .brand),
-    ("ui 26 semibold 32 tight", .ui(.size26, .semibold, line: .line32, tracking: .tight)),
-    ("ui 16 semibold 24", .ui(.size16, .semibold, line: .line24)),
-    ("ui 15.5 regular 26", .ui(.size15Half, line: .line26)),
-    ("ui 15 medium 23", .ui(.size15, .medium, line: .line23)),
-    ("ui 14.5 medium 22", .ui(.size14Half, .medium, line: .line22)),
-    ("ui 14 regular 22", .ui(.size14, line: .line22)),
-    ("ui 13.5 regular 21", .ui(.size13Half, line: .line21)),
-    ("ui 13 regular 20", .ui(.size13, line: .line20)),
-    ("ui 12.5 regular 18", .ui(.size12Half, line: .line18)),
-    ("ui 12 medium 18", .ui(.size12, .medium, line: .line18)),
-    ("mono 15 medium 23", .mono(.size15, .medium, line: .line23)),
-    ("mono 13.5 regular 21", .mono(.size13Half, line: .line21)),
-    ("mono 13 regular 20", .mono(.size13, line: .line20)),
+    ("title", .title),
+    ("heading", .heading),
+    ("reading", .reading),
+    ("reading semibold", .reading.semibold),
+    ("body", .body),
+    ("body semibold", .body.semibold),
+    ("small", .small),
+    ("small semibold", .small.semibold),
+    ("code", .code),
+    ("body in mono", .body.inMono),
 ]
 
 private let shadows: [(String, Shadow)] = [
@@ -46,7 +41,7 @@ private let shadows: [(String, Shadow)] = [
 
 /// The label under or beside a sample.
 @MainActor private func label(_ text: String) -> some View {
-    Text(text).textStyle(.mono(.size12, line: .line18)).foregroundStyle(Palette.ink3)
+    Text(text).textStyle(.small.inMono).foregroundStyle(Palette.ink3)
 }
 
 /// Samples in rows of four, each in a column 160 points wide.
@@ -69,9 +64,9 @@ private let shadows: [(String, Shadow)] = [
         fourAcross(colours.count) { index in
             let (name, colour) = colours[index]
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: Radius.r8)
+                RoundedRectangle(cornerRadius: Radius.small)
                     .fill(colour)
-                    .overlay(RoundedRectangle(cornerRadius: Radius.r8).stroke(Palette.line))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.small).stroke(Palette.line))
                     .frame(width: 40, height: 40)
                 label(name)
             }
@@ -115,9 +110,9 @@ private let shadows: [(String, Shadow)] = [
             ForEach(shadows.indices, id: \.self) { index in
                 let (name, shadow) = shadows[index]
                 VStack(spacing: 12) {
-                    RoundedRectangle(cornerRadius: Radius.r18)
+                    RoundedRectangle(cornerRadius: Radius.card)
                         .fill(Palette.bg)
-                        .overlay(RoundedRectangle(cornerRadius: Radius.r18).stroke(Palette.line))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(Palette.line))
                         .frame(width: 120, height: 80)
                         .dropShadow(shadow)
                     label(name)

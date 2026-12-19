@@ -3,7 +3,8 @@
 // dropped file. What is sent must be what was typed: no curled quotes, no
 // dashes, no corrected spelling, no text from a dropped file, and a paste
 // reduced to its plain text. The writing tools are off too, since they could
-// hand a chat's words to a system service at one gesture. Return sends.
+// hand a chat's words to a system service at one gesture. Return sends;
+// Shift-Return makes a new line.
 
 import AppKit
 import SwiftUI
@@ -60,11 +61,11 @@ struct ComposerField: NSViewRepresentable {
             let view = scroll.documentView as? PlainTextView
         else { return nil }
         let lines = min(max(view.lineCount(within: width), 1), 8)
-        return CGSize(width: width, height: CGFloat(lines) * Self.style.lineHeight.rawValue)
+        return CGSize(width: width, height: CGFloat(lines) * Self.style.lineHeight)
     }
 
     /// The canvas sets the composer's words at 15.5 points on 26.
-    static let style = TextStyle.ui(.size15Half, line: .line26)
+    static let style = TextStyle.reading
 
     /// Carries what the owner types back to the composer's draft.
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
@@ -84,6 +85,10 @@ struct ComposerField: NSViewRepresentable {
 /// AppKit's text view, taking plain text only and sending on Return.
 final class PlainTextView: NSTextView {
     var onReturn: () -> Void = {}
+    /// The keys held with the key just pressed. A test sets its own.
+    var heldKeys: @MainActor () -> NSEvent.ModifierFlags = {
+        NSApp.currentEvent?.modifierFlags ?? []
+    }
 
     /// No file, picture or text is taken by dropping it here.
     override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
@@ -91,9 +96,19 @@ final class PlainTextView: NSTextView {
     /// A paste takes only the plain text of what was copied.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
-    /// Return sends. The composer takes one paragraph, as the canvas's does.
+    /// Return sends. Shift-Return makes a new line, as in most chat apps on
+    /// the Mac; Option-Return already does, by its own command.
     override func insertNewline(_ sender: Any?) {
-        onReturn()
+        if Self.returnMakesALine(heldKeys()) {
+            insertNewlineIgnoringFieldEditor(sender)
+        } else {
+            onReturn()
+        }
+    }
+
+    /// Whether Return with these keys held makes a new line, not a send.
+    static func returnMakesALine(_ keys: NSEvent.ModifierFlags) -> Bool {
+        keys.contains(.shift) || keys.contains(.option)
     }
 
     /// Turns off every change the Mac would make to what is typed, and sets
@@ -121,10 +136,10 @@ final class PlainTextView: NSTextView {
         autoresizingMask = [.width]
         minSize = .zero
         maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        let font = style.appKitFont
+        let font = style.appKitFont()
         let lines = NSMutableParagraphStyle()
-        lines.minimumLineHeight = style.lineHeight.rawValue
-        lines.maximumLineHeight = style.lineHeight.rawValue
+        lines.minimumLineHeight = style.lineHeight
+        lines.maximumLineHeight = style.lineHeight
         self.font = font
         defaultParagraphStyle = lines
         typingAttributes = [.font: font, .paragraphStyle: lines]
@@ -139,6 +154,18 @@ final class PlainTextView: NSTextView {
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading]
         ).height
-        return Int((height / ComposerField.style.lineHeight.rawValue).rounded(.up))
+        return Int((height / ComposerField.style.lineHeight).rounded(.up))
+    }
+
+    /// Tab leaves the composer for the next control, as it leaves any
+    /// field. Option-Tab, which AppKit sends as its own command, still types
+    /// a tab.
+    override func insertTab(_ sender: Any?) {
+        window?.selectNextKeyView(self)
+    }
+
+    /// Shift-Tab leaves the composer for the control before it.
+    override func insertBacktab(_ sender: Any?) {
+        window?.selectPreviousKeyView(self)
     }
 }

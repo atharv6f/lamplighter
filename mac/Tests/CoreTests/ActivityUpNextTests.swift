@@ -7,7 +7,7 @@ import LinkRecords
 import Testing
 import Words
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 // 14:16:04 on Wednesday 9 December 2026, in London as in UTC.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 

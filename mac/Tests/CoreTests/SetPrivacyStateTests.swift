@@ -10,7 +10,7 @@ import Words
 
 @testable import Core
 
-private let zone = DrawingZone(ownerZone: "Europe/Lisbon")
+private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 private let at = Time(Date(timeIntervalSince1970: 1_796_854_504))
 
 private func left(_ sums: [String: Int], entries: [OutwardEntry] = [])
@@ -33,8 +33,8 @@ private func page(
 
 @Test func todaysSumIsOneSentenceFromTheRecordsCounts() {
     let sum: AppWords =
-        "41 calls to a paid model, 15 web pages, 1 message to your phone, and the "
-        + "heartbeat's pings."
+        "41 calls to a paid model, 15 web pages, 1 message to your phone, and check-ins "
+        + "to your heartbeat service."
     #expect(
         page(left(["model_call": 41, "page_read": 15, "heartbeat": 288, "phone_message": 1]))
             .today == .summed(sum))

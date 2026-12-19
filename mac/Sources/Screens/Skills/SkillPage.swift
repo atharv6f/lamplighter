@@ -1,8 +1,8 @@
 // The page of one skill: its name, its one line, its text as the version in
-// use holds it, who wrote it and since when, and the box whose message starts
-// a chat with the skill named. "Edit" turns the page into the skill's form;
-// once saved, the page says so, marks what changed and offers the earlier
-// text back. Which of these the page shows is the view's own, so a picture
+// use holds it (formatted, when Lamplighter wrote it), who wrote it and since
+// when, and the box whose message starts a chat with the skill named. "Edit"
+// turns the page into the skill's form; once saved, the page says so, marks
+// what changed and offers the earlier text back. Which of these the page shows is the view's own, so a picture
 // takes it from its fixture's `skills.editing`, `skills.saved_at` and
 // `skills.saved_rev`.
 
@@ -92,9 +92,11 @@ struct SkillPage: View {
             action: {
                 // The reader's page draws its controls too, turned off.
                 if case .shown(let skill) = state.skill {
-                    Button(action: { editing = true }) { Text(verbatim: SkillsWords.edit.text) }
-                        .buttonStyle(.canvas(.line))
-                        .disabled(context.acts == nil || !skill.mayEdit)
+                    Button(action: { editing = true }) {
+                        IconWords(icon: .edit, words: SkillsWords.edit)
+                    }
+                    .buttonStyle(.canvas(.line))
+                    .off(whyEditIsOff(skill))
                 }
             },
             lead: {
@@ -110,16 +112,36 @@ struct SkillPage: View {
                         words: saved, name: name, to: skill.goBackTo, goBack: goBack,
                         zone: context.zone)
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    CodeBox {
-                        ForEach(Array(skill.lines.enumerated()), id: \.offset) { _, line in
-                            SkillsChangeLine(line: line)
-                        }
+                VStack(alignment: .leading, spacing: Space.blocks) {
+                    if skill.lines.allSatisfy({ $0.mark == .same }) {
+                        WrittenText(
+                            skill.text, roles: .written(body: .skillText),
+                            outsideLabel: ShellWords.fromOutside
+                        ) { lines(skill) }
+                    } else {
+                        lines(skill)
                     }
                     Phrase(skill.note, .note)
                 }
                 SkillChatBox(start: start, zone: context.zone)
-                    .disabled(context.acts == nil)
+                    .off(context.acts == nil ? ActWords.notRunning : nil)
+            }
+        }
+    }
+
+    /// Why "Edit" takes no press, or nil when it does: an edit starts from
+    /// the whole text, so not when only its start came.
+    private func whyEditIsOff(_ skill: SkillShown) -> AppWords? {
+        if context.acts == nil { return ActWords.notRunning }
+        return skill.mayEdit ? nil : SkillsWords.onlyItsStartCame
+    }
+
+    /// The skill's text line by line in a code box, each line marked as it
+    /// changed: after a save, and for a text not formatted.
+    private func lines(_ skill: SkillShown) -> some View {
+        CodeBox {
+            ForEach(Array(skill.lines.enumerated()), id: \.offset) { _, line in
+                SkillsChangeLine(line: line)
             }
         }
     }
@@ -169,7 +191,7 @@ private struct SkillSavedNotice: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Notice(words) {
                 if let to {
                     ActButton(
@@ -199,18 +221,18 @@ private struct SkillChatBox: View {
     let zone: DrawingZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             Composer(
                 SkillsWords.message, prompt: SkillsWords.usePrompt, text: $start.draft,
                 onReturn: send,
                 controls: {
                     RecordTextView(RecordText(start.skill.rawValue), role: .said)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, Space.blocks)
+                        .padding(.vertical, Space.inControl)
                         .overlay(Capsule().strokeBorder(Palette.line))
                 },
                 send: {
-                    SendButton(.send, SkillsWords.send, action: send)
+                    SendButton(.send, SkillsWords.send, tip: ActWords.sendTip, action: send)
                         .disabled(!start.hasMessage || skillsButtonState(start.control) == .sending)
                 })
             if let control = start.control {
@@ -225,4 +247,9 @@ private struct SkillChatBox: View {
     private func send() {
         Task { await start.send() }
     }
+}
+
+extension TextRole {
+    /// A skill's text Lamplighter wrote, formatted on its page.
+    fileprivate static let skillText = TextRole(.reading, Palette.ink)
 }

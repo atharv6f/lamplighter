@@ -1,6 +1,6 @@
 // The box for a step that read outside text: what it read, the detector's
-// flag, and the count of characters a reader cannot see, from the step's
-// own result once it is read.
+// flag, and the start of the text and the count of characters a reader
+// cannot see, from the step's own result once it is read.
 
 import LinkRecords
 import TestKit
@@ -34,6 +34,52 @@ private func step(flagged: Bool, readOutside: Bool = true, state: StepState = .d
     #expect(note.target?.text == "made-up.example/releases")
     #expect(note.unseen == 3)
     #expect(questionsOutsideNote(step(flagged: false), result: nil).unseen == nil)
+}
+
+private func outside(_ text: String, unseen: [Unseen] = [], cut: Bool = false) -> MarkedText {
+    MarkedText(text: text, source: .outside, unseen: unseen, cut: cut)
+}
+
+@Test func theBoxShowsAShortOutputWholeOnceTheResultIsRead() {
+    // A command's output as the service marks it: each line feed unseen.
+    let feeds = [
+        Unseen(start: 16, end: 17, name: "LINE FEED"),
+        Unseen(start: 25, end: 26, name: "LINE FEED"),
+    ]
+    let output = outside("made-up line one\nline two\n", unseen: feeds)
+    let note = questionsOutsideNote(step(flagged: false), result: output)
+    // The last line's end is left off, with its range.
+    #expect(note.opening?.text == outside("made-up line one\nline two", unseen: [feeds[0]]))
+    #expect(note.opening?.more == false)
+    #expect(note.unseen == 0)
+    #expect(questionsOutsideNote(step(flagged: false), result: nil).opening == nil)
+    #expect(questionsOutsideNote(step(flagged: false), result: outside("\n")).opening == nil)
+    #expect(questionsOutsideNote(step(flagged: false), result: outside("")).opening == nil)
+}
+
+@Test func theBoxShowsTheFirstLinesOfALongTextAndSaysItGoesOn() {
+    let lines = (1...9).map { "made-up line \($0)" }.joined(separator: "\n")
+    let opening = QuestionsOutsideOpening(of: outside(lines))
+    #expect(opening?.text.text == (1...6).map { "made-up line \($0)" }.joined(separator: "\n"))
+    #expect(opening?.more == true)
+}
+
+@Test func theBoxCutsOneLongLineAndTheRangesInIt() {
+    let long = outside(
+        String(repeating: "a", count: 470) + String(repeating: "\u{200B}", count: 20) + "b",
+        unseen: [Unseen(start: 470, end: 490, name: "ZERO WIDTH SPACE")])
+    let opening = QuestionsOutsideOpening(of: long)
+    #expect(opening?.text.text.unicodeScalars.count == QuestionsOutsideOpening.mostCharacters)
+    #expect(opening?.text.unseen == [Unseen(start: 470, end: 480, name: "ZERO WIDTH SPACE")])
+    #expect(opening?.text.source == .outside)
+    #expect(opening?.more == true)
+}
+
+@Test func theBoxSaysATextTheServiceCutGoesOn() {
+    let opening = QuestionsOutsideOpening(of: outside("made-up start", cut: true))
+    #expect(opening?.text == outside("made-up start"))
+    #expect(opening?.more == true)
+    #expect(QuestionsOutsideOpening(of: outside("made-up start\n\n"))?.more == false)
 }
 
 @Test func questionsOutsideWordsSayTheCountOnlyWhenThereIsOne() {

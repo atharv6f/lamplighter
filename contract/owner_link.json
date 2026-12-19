@@ -2277,8 +2277,8 @@
     ],
     [
      "label",
-     "string",
-     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it shows `tool`."
+     "string?",
+     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it, or gets null from a service older than this field, shows `tool`."
     ],
     [
      "target",
@@ -4349,6 +4349,11 @@
      "name",
      "string",
      "Its name in the settings."
+    ],
+    [
+     "label",
+     "string?",
+     "The plain name the settings file gives it to show, such as Qwen4 35B, if any."
     ],
     [
      "on_this_mac",

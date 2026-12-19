@@ -49,7 +49,7 @@ public struct SetModelsListed: Sendable, Equatable {
 
 /// One model on this Mac.
 public struct SetModelsLocal: Sendable, Equatable {
-    /// Its name in the settings.
+    /// Its plain name, or its name in the settings when they give none.
     public let name: RecordText
     /// Whether its server answers now, and since when it has not.
     public let answer: SetModelsAnswer
@@ -124,5 +124,5 @@ private func local(_ model: Model, _ zone: DrawingZone) -> SetModelsLocal {
     case false?: answer = .notAnswering(since: model.downSince.map { clockTime($0.date, in: zone) })
     case nil: answer = .notKnown
     }
-    return SetModelsLocal(name: RecordText(model.name), answer: answer)
+    return SetModelsLocal(name: modelShown(model), answer: answer)
 }

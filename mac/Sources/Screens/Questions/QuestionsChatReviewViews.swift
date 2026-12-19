@@ -21,7 +21,7 @@ extension QuestionsViews {
 }
 
 /// The review's first message, as a quiet line with the idle dot, in the
-/// service's own words.
+/// service's own words without the brackets it writes around them.
 struct QuestionsChatReviewStart: View {
     let context: ScreenContext
     @Environment(\.chatItem) private var item
@@ -31,10 +31,10 @@ struct QuestionsChatReviewStart: View {
         if case .message(let message) = item {
             // Marked text has no baseline for the dot to meet, and the
             // service writes this message as one line, so the two centre.
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: Space.blocks) {
                 Dot(.idle, size: .size7)
                 MarkedTextView(
-                    message.text, role: TextRole.chatLine.on(ground),
+                    questionsReviewStart(message.text), role: TextRole.chatLine.on(ground),
                     outsideLabel: ShellWords.fromOutside)
             }
         }
@@ -53,7 +53,7 @@ struct QuestionsCopyNoteView: View {
         {
             Group {
                 if let note = note(for: session) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.inControl) {
                         Phrase(note.words, TextRole.note.on(ground))
                         RecordTextView(RecordText(note.repo), role: TextRole.note.on(ground))
                     }

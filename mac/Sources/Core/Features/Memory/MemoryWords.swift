@@ -68,7 +68,7 @@ public enum MemoryWords {
     // One fact.
     /// Under a held fact's title.
     public static let heldLead: AppWords =
-        "You did not say this, so Lamplighter does not use it until you decide."
+        "You did not say this, so Lamplighter does not use it until you decide. Outside text can be written to mislead, as a notice of a changed bank account often is: keep it only if you know it is true."
     /// Over the outside text a held fact came from.
     public static let textItCameFrom: AppWords = "The text it came from"
     /// When the service kept no outside text for a held fact.
