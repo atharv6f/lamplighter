@@ -16,12 +16,11 @@ from lamplighter.app.check_hashes import check_hashes, file_bytes
 from lamplighter.app.jobs_file_lock import JOBS_FILE
 from lamplighter.app.link import JobsParts
 from lamplighter.app.link.job_rehearse import (
-    CAP_REACHED,
     JOB_GONE,
     LOCAL_MODEL_DOWN,
     NO_SUCH_JOB,
 )
-from lamplighter.app.link.job_rehearsing import JobRehearsing
+from lamplighter.app.link.job_rehearsing import CAP_REACHED, JobRehearsing
 from lamplighter.core import (
     CapsReached,
     JobsReading,

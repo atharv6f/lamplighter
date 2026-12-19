@@ -15,6 +15,8 @@ from lamplighter.core.coding_start import (
     HeldBack,
     NoCoding,
 )
+from lamplighter.core.from_step import is_from_step_key
+from lamplighter.core.from_step_turn import NotStarted, from_step_parts
 from lamplighter.core.hold_step import Holding
 from lamplighter.core.job_runs import (
     NO_CONFIG_REASON,
@@ -395,7 +397,7 @@ class Worker:
         # rehearses. Its pending row makes it ready again at the next pick.
         for session_id in rows:
             key = self._rehearsing.get(session_id)
-            if key is None or is_rehearsal_key(key):
+            if key is None or is_rehearsal_key(key) or is_from_step_key(key):
                 continue
             events = await self._parts.deps.log.read(job_session_id(key), 0)
             if isinstance(events, Failure):
@@ -580,6 +582,8 @@ class Worker:
         # its row, which the tick wrote before it put the rehearsal's brief.
         # A rehearsal you asked for has no real session, and its row is
         # built again from the jobs in force.
+        if is_from_step_key(key):
+            return await self._rerun(session_id, events, key)
         parts = self._parts
         yours = is_rehearsal_key(key)
         job = parts.rehearsal_row(key) if yours else await self._real_row(key)
@@ -597,6 +601,23 @@ class Worker:
         if isinstance(name, Failure):
             return name
         turned = await self._turn_shown(session_id, turn.spec, turn.deps, name, None)
+        return await self._after(session_id, turned)
+
+    async def _rerun(
+        self, session_id: str, events: Sequence[Event], key: str
+    ) -> Failure | None:
+        # A re-run from a step: a rehearsal that carries a stored run on
+        # from one of its model calls. Its brief came from the app.
+        parts = self._parts
+        turn = await from_step_parts(
+            session_id, events, key, parts.deps, parts.run_parts
+        )
+        if isinstance(turn, Failure):
+            return turn
+        if isinstance(turn, NotStarted):
+            used = await use_up_unstarted(session_id, parts.deps)
+            return await self._after(session_id, used)
+        turned = await self._turn_shown(session_id, turn.spec, turn.deps, None, None)
         return await self._after(session_id, turned)
 
     async def _real_row(self, key: str) -> OccurrenceRow | Failure:

@@ -95,7 +95,9 @@ def test_a_known_call_whose_capability_is_not_listed_is_not_offered(
             for name, row in owner_records.CALLS.items()
             if row.kind in ("read", "act") and row.capability not in hello.capabilities
         ]
-        assert unlisted
+        # A service that lists every capability has no such call.
+        every = set(owner_records.CAPABILITIES)
+        assert unlisted or set(hello.capabilities) == every
         for name in unlisted:
             refused_as(
                 await call(connection, name, fitting_params(name)), "not_offered"

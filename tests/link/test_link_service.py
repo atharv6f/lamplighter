@@ -64,7 +64,9 @@ async def _status() -> Status | Failure:
     return STATUS
 
 
-def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEventLog]:
+def _service(
+    status: StatusSource = _status, left_out: tuple[str, ...] = ()
+) -> tuple[LinkService, InMemoryEventLog]:
     log = InMemoryEventLog({}, 200_000)
     hub = SignalHub()
     context = LinkContext(
@@ -79,7 +81,8 @@ def _service(status: StatusSource = _status) -> tuple[LinkService, InMemoryEvent
         operations=no_long_work(hub),
     )
     runner = runner_without_acts(context)
-    return LinkService(context, FACTS_AT_START, listed_capabilities(), runner), log
+    listed = tuple(name for name in listed_capabilities() if name not in left_out)
+    return LinkService(context, FACTS_AT_START, listed, runner), log
 
 
 async def _greeted(service: LinkService) -> tuple[OwnerLink, LinkHelloReturns]:
@@ -140,6 +143,7 @@ def test_hello_says_what_this_service_is_and_lists_what_it_offers() -> None:
             "secrets",
             "phone",
             "developer",
+            "reruns",
             "self_tests",
         ),
         limits=owner_records.LinkLimits(
@@ -204,6 +208,7 @@ def test_each_built_capability_whose_needs_are_built_is_listed() -> None:
         "secrets",
         "phone",
         "developer",
+        "reruns",
         "self_tests",
     )
     assert built_capabilities() == listed
@@ -258,7 +263,8 @@ def test_the_status_carries_the_log_s_place_from_before_it_was_read() -> None:
         # A read sent as an act, and an act sent as a read.
         ("act", "status.get", {"request_id": "q1"}, "not_offered"),
         ("read", "session.send", {}, "not_offered"),
-        # Known, but its capability is not listed.
+        # Known, but its capability is not listed: this service leaves the
+        # reruns out.
         ("read", "record.compare", {}, "not_offered"),
         ("act", "rerun.ask_again", {"request_id": "q1"}, "not_offered"),
         # Listed, with params that do not fit.
@@ -268,7 +274,7 @@ def test_the_status_carries_the_log_s_place_from_before_it_was_read() -> None:
 def test_each_gate_refuses_and_the_connection_goes_on(
     kind: str, call: str, params: JsonObject, reason: str
 ) -> None:
-    service, _ = _service()
+    service, _ = _service(left_out=("reruns",))
 
     async def scene() -> tuple[object, object, bool]:
         connection, _ = await _greeted(service)
