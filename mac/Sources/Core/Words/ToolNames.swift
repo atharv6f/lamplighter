@@ -4,6 +4,7 @@
 // marks read as spaces, as "search_mail" is "Search mail". Developer pages
 // may show the code's name beside these words.
 
+import LinkRecords
 import Words
 
 /// A name as an owner page shows it.
@@ -67,8 +68,22 @@ public enum ToolNames {
     ]
 }
 
-/// The plain name of a model in the settings: the name the owner gave it,
-/// read as words, as "local" is "Local".
-public func modelName(_ name: String) -> RecordText {
-    RecordText(ToolNames.readable(name))
+/// The plain name of a model: the label the settings file gives it to show,
+/// such as "Qwen4 35B", or else its name in the settings read as words, as
+/// "local" is "Local".
+public func modelName(_ model: Model) -> RecordText {
+    if let label = model.label, !label.isEmpty {
+        return RecordText(label)
+    }
+    return RecordText(ToolNames.readable(model.name))
+}
+
+/// The plain name of a model that a record names by its name in the
+/// settings: the label of the listed model of that name, or the name read as
+/// words when no listed model has it.
+public func modelName(_ name: String, among models: [Model]) -> RecordText {
+    if let model = models.first(where: { $0.name == name }) {
+        return modelName(model)
+    }
+    return RecordText(ToolNames.readable(name))
 }
