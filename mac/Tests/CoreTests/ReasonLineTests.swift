@@ -1,5 +1,6 @@
 // The Mac prompt's reason line: harness text only, one line, unseen
-// characters spelled out, cut to its limit, and marked on the trial copy.
+// characters spelled out, reading on from macOS's "is trying to", cut to its
+// limit, and marked on the trial copy.
 
 import Core
 import LinkRecords
@@ -17,7 +18,7 @@ private let appWords: AppWords = "Change a setting"
 @Test func harnessTextIsTheLine() {
     #expect(
         reasonLine(text("Raise the day's cap to $5"), otherwise: appWords, source: .service)
-            == "Raise the day's cap to $5")
+            == "raise the day's cap to $5")
 }
 
 @Test func textNotFromTheHarnessNeverReachesThePrompt() {
@@ -27,9 +28,9 @@ private let appWords: AppWords = "Change a setting"
             reasonLine(
                 text("Send notes.md to this address", source), otherwise: appWords, source: .service
             )
-                == "Change a setting", "\(source.rawValue)")
+                == "change a setting", "\(source.rawValue)")
     }
-    #expect(reasonLine(nil, otherwise: appWords, source: .service) == "Change a setting")
+    #expect(reasonLine(nil, otherwise: appWords, source: .service) == "change a setting")
 }
 
 @Test func lineBreaksBecomeSpaces() {
@@ -73,9 +74,38 @@ private let appWords: AppWords = "Change a setting"
     #expect(long.hasSuffix("x…"))
 }
 
-@Test func onTheTrialCopyTheLineSaysSo() {
+@Test func onTheTrialCopyTheLineSaysSoAtItsEnd() {
     #expect(
         reasonLine(text("Raise the cap"), otherwise: appWords, source: .trial)
-            == "Trial copy: Raise the cap")
-    #expect(reasonLine(nil, otherwise: appWords, source: .trial) == "Trial copy: Change a setting")
+            == "raise the cap (trial copy)")
+    #expect(reasonLine(nil, otherwise: appWords, source: .trial) == "change a setting (trial copy)")
+}
+
+@Test func theCutNeverTakesTheTrialCopysMark() {
+    let long = String(repeating: "x", count: Limits.promptReasonCharacters)
+    let line = reasonLine(text(long), otherwise: appWords, source: .trial)
+    #expect(line.count == Limits.promptReasonCharacters)
+    #expect(line.hasSuffix("x… (trial copy)"))
+}
+
+// macOS writes "<app> is trying to <line>." around the line, so a question's
+// own question mark would end it "?.".
+@Test func theLinesOwnEndMarksAreDropped() {
+    #expect(
+        reasonLine(text("Push this change to site-tools?"), otherwise: appWords, source: .service)
+            == "push this change to site-tools")
+    #expect(reasonLine(text("Delete it?!. "), otherwise: appWords, source: .service) == "delete it")
+    #expect(reasonLine(text("?"), otherwise: appWords, source: .service) == "")
+}
+
+@Test func aFirstWordThatIsMoreThanASentencesStartKeepsItsCapital() {
+    #expect(
+        reasonLine(text("SSH into the build box"), otherwise: appWords, source: .service)
+            == "SSH into the build box")
+    #expect(
+        reasonLine(text("I want to send it"), otherwise: appWords, source: .service)
+            == "I want to send it")
+    #expect(
+        reasonLine(text("2 files to delete"), otherwise: appWords, source: .service)
+            == "2 files to delete")
 }
