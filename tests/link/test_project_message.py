@@ -32,6 +32,7 @@ from lamplighter.ports.owner_records import (
     Session,
     SessionChange,
 )
+from tests.footer_kit import PASSED_NOTHING, passed
 from tests.link.made_events import SESSION, Log, at
 
 
@@ -159,6 +160,27 @@ def test_a_notice_is_the_harnesss_words() -> None:
     folded = fold(_started(log), _ready(log, kind="notice"))
     reply = _item(folded, ReplyItem)
     assert (reply.reply_kind, reply.text.source) == ("notice", "harness")
+
+
+def test_a_replys_footer_is_its_own_field_and_the_harnesss_words() -> None:
+    log = Log()
+    event = _ready(log)
+    footed = replace(
+        event, payload={**event.payload, "text": passed("Made-up answer.")}
+    )
+    reply = _item(fold(_started(log), footed), ReplyItem)
+    assert (reply.text.text, reply.text.source) == ("Made-up answer.", "model")
+    assert reply.footer is not None
+    assert (reply.footer.text, reply.footer.source) == (
+        PASSED_NOTHING.removeprefix("\n\n"),
+        "harness",
+    )
+
+
+def test_a_reply_with_no_footer_has_none() -> None:
+    log = Log()
+    reply = _item(fold(_started(log), _ready(log)), ReplyItem)
+    assert reply.footer is None
 
 
 @pytest.mark.parametrize("more", [{"kind": "made_up"}, {"held": None}, {"text": 3}])

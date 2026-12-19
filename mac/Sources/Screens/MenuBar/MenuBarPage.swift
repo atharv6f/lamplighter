@@ -57,7 +57,8 @@ private struct MenuBarPanelView: View {
             PanelFootView(foot: state.foot, context: context)
         }
         .padding(16)
-        .frame(width: 360, height: 540, alignment: .topLeading)
+        // As tall as what it holds: the panel's host sets the most it takes.
+        .frame(width: 360, alignment: .topLeading)
         .background(Palette.bg)
     }
 }
@@ -128,7 +129,7 @@ private struct PanelNeeds: View {
                 Button(action: { context.navigation.openTop(.home) }) {
                     Text(verbatim: more.text).role(.panelMore)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.link))
             }
         }
     }
@@ -157,7 +158,7 @@ private struct PanelNeedRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .disabled(!context.opens(need.opens))
     }
 }
@@ -206,7 +207,7 @@ private struct PanelWorkRow: View {
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(Palette.ink))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.mark(radius: 14)))
                 .accessibilityLabel(Text(verbatim: MenuBarWords.stop.text))
                 .disabled(!control.state.isAtAnEnd)
             }
@@ -271,7 +272,7 @@ private struct PanelFootView: View {
             Button(action: { context.navigation.openTop(.home) }) {
                 Text(verbatim: MenuBarWords.open.text).role(.panelOpen)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.link))
         }
     }
 }

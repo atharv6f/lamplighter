@@ -72,7 +72,7 @@ struct SearchView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 
     private func open(_ opening: SearchOpening) {
@@ -154,10 +154,8 @@ private struct SearchHitView: View {
                 title
             } detail: {
                 if hit.before != nil || hit.line != nil {
-                    HStack(spacing: 4) {
-                        if let before = hit.before { Phrase(before, .itemDetail) }
-                        if let line = hit.line { found(line) }
-                    }
+                    Text(searchHitDetail(before: hit.before, found: hit.line, quoted: isChat))
+                        .role(.itemDetail)
                 }
             } trailing: {
                 HStack(spacing: 8) {
@@ -172,24 +170,13 @@ private struct SearchHitView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 
-    /// The words found. In a chat they are a message's own, so they stand in
-    /// quotation marks, as the canvas draws them; a job's or a skill's line
-    /// is its description.
-    @ViewBuilder private func found(_ line: MarkedText) -> some View {
-        let words = MarkedTextView(
-            inRow: line, role: .itemDetail, outsideLabel: ShellWords.fromOutside)
-        if case .chat = hit.title {
-            HStack(spacing: 0) {
-                Phrase(ChatsInOrderWords.quoteOpens, .itemDetail)
-                words
-                Phrase(ChatsInOrderWords.quoteCloses, .itemDetail)
-            }
-        } else {
-            words
-        }
+    /// Whether the hit is a chat's, whose words are a message's own.
+    private var isChat: Bool {
+        if case .chat = hit.title { return true }
+        return false
     }
 
     @ViewBuilder private var title: some View {
@@ -200,4 +187,27 @@ private struct SearchHitView: View {
             MarkedTextView(inRow: words, role: .itemTitle, outsideLabel: ShellWords.fromOutside)
         }
     }
+}
+
+/// What a hit says before the words found, then the words, as one text that
+/// wraps as a whole; pieces set side by side would each wrap in a narrow
+/// column of their own. The words run on one line, and `quoted` sets them
+/// in quotation marks, as a chat's are, being a message's own; a job's or a
+/// skill's line is its description.
+@MainActor func searchHitDetail(before: AppWords?, found: MarkedText?, quoted: Bool)
+    -> AttributedString
+{
+    var detail = AttributedString()
+    if let before { detail += AttributedString(before.text) }
+    guard let found else { return detail }
+    if !detail.characters.isEmpty { detail += AttributedString(" ") }
+    var words = RecordTextView.drawn(searchFoundLine(found))
+    if quoted {
+        words =
+            AttributedString(ChatsInOrderWords.quoteOpens.text) + words
+            + AttributedString(ChatsInOrderWords.quoteCloses.text)
+    }
+    return detail
+        + MarkedTextView.leadingOutside(
+            words, source: found.source, outsideLabel: ShellWords.fromOutside)
 }

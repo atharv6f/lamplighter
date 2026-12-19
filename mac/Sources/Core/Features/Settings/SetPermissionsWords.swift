@@ -24,8 +24,8 @@ public enum SetPermissionsWords {
     /// Under the mode's group.
     public static let modeNote: AppWords =
         "Change the mode of one chat in the box you type in. A job carries its own. A mode "
-        + "only adds questions or refusals to your rules, never removes one, and no mode "
-        + "never asks."
+        + "only adds questions or refusals to your rules, never removes one, and there is "
+        + "no mode that never asks."
     /// The rules' group.
     public static let yourRules: AppWords = "Your rules"
     /// The row that opens the form.
@@ -61,9 +61,13 @@ public enum SetPermissionsWords {
         "Taking power away: pausing or removing a job, lowering a limit, making something "
         + "private, withdrawing a change."
     /// Under the group.
-    public static let strongerNote: AppWords =
-        "It holds in every mode. On the phone it is a four-digit code typed for that one "
-        + "question."
+    public static let strongerNote: AppWords = "It holds in every mode."
+    /// After it, while the service takes the phone's code.
+    public static let strongerByCode: AppWords =
+        "On the phone it is a four-digit code typed for that one question."
+    /// After it, once the service takes only this Mac's signature.
+    public static let strongerOnThisMacOnly: AppWords =
+        "It cannot be given on the phone, only on this Mac."
     /// The instructions' group.
     public static let instructions: AppWords = "Instructions"
     /// Its row.

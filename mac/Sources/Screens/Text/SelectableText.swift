@@ -90,9 +90,10 @@ struct SelectableText: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SelectableTextView, context: Context) {
+        let drawn = shown.drawn.atTextScale(context.environment.textScale)
         // Setting the same text again would drop the owner's selection.
-        guard let storage = view.textStorage, !storage.isEqual(to: shown.drawn) else { return }
-        storage.setAttributedString(shown.drawn)
+        guard let storage = view.textStorage, !storage.isEqual(to: drawn) else { return }
+        storage.setAttributedString(drawn)
     }
 
     func sizeThatFits(
@@ -115,10 +116,11 @@ struct SelectableText: NSViewRepresentable {
 extension NSPasteboard: CopyBoard {}
 
 /// Writes a copy to the clipboard for this Mac only, so it does not travel to
-/// the owner's other devices.
-@MainActor func copyForThisMacOnly(_ text: String, to board: any CopyBoard) {
+/// the owner's other devices. Says whether the clipboard took it.
+@discardableResult
+@MainActor func copyForThisMacOnly(_ text: String, to board: any CopyBoard) -> Bool {
     board.prepareForNewContents(with: .currentHostOnly)
-    board.setString(text, forType: .string)
+    return board.setString(text, forType: .string)
 }
 
 /// AppKit's text view, read-only, with selecting led only to "Copy".
@@ -142,6 +144,12 @@ final class SelectableTextView: NSTextView {
         textContainer?.widthTracksTextView = true
         isHorizontallyResizable = false
         isVerticallyResizable = false
+    }
+
+    /// VoiceOver reads the words as text, not as a box to type in: they
+    /// cannot be changed.
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .staticText
     }
 
     /// The menu of a secondary click: "Copy", and nothing else.

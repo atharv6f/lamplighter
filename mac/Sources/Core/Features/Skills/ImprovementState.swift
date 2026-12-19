@@ -201,13 +201,31 @@ private func improvementLimitsOnThisMac(_ limits: LoopLimits) -> [ImprovementLim
     ]
 }
 
-/// "Used 1 of 4 times. Kept few, so they stay a fair test."
+/// "Used 1 of 4 times. Kept few, so they stay a fair test." Once the uses
+/// reach the limit, the row says no trial starts this month. The count can
+/// pass the limit: every experiment started on the held-back tasks counts,
+/// and only the loop's own trials stop at the limit, so a bench run started
+/// by hand still adds one. "6 of 4" would read as a broken count.
 private func improvementHeldOut(_ limits: LoopLimits) -> ImprovementLimit {
-    ImprovementLimit(
+    let used = limits.heldOutUsed
+    let allowed = limits.heldOutUses
+    guard used >= allowed else {
+        return ImprovementLimit(
+            title: "Held-back tasks",
+            detail:
+                "Used \(countWords(used)) of \(countWords(allowed)) times. Kept few, so they stay a fair test.",
+            control: .said("\(countWords(used)) of \(countWords(allowed))"))
+    }
+    let over: AppWords =
+        used > allowed
+        ? " Bench runs started outside the loop count too, so this month's count is past the limit."
+        : ""
+    return ImprovementLimit(
         title: "Held-back tasks",
         detail:
-            "Used \(countWords(limits.heldOutUsed)) of \(countWords(limits.heldOutUses)) times. Kept few, so they stay a fair test.",
-        control: .said("\(countWords(limits.heldOutUsed)) of \(countWords(limits.heldOutUses))"))
+            "Used \(countWords(used)) times this month, and \(countWords(allowed)) are allowed, so no trial starts until next month."
+            + over + " Kept few, so they stay a fair test.",
+        control: .said("Used up"))
 }
 
 /// The wait's row, with the rule's own numbers.

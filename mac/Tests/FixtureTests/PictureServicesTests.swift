@@ -27,7 +27,7 @@ private let mainFixture = URL(fileURLWithPath: #filePath)
     #expect(services.appVersion == "fixture")
     #expect(services.homeFolder == nil)
     #expect(!services.switches.value(of: .showDeveloper))
-    #expect(frame.macZone() == "UTC")
+    #expect(frame.macZone() == "Atlantic/Reykjavik")
 }
 
 /// The home's fixture, drawn from the source given.

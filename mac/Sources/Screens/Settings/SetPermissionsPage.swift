@@ -41,7 +41,7 @@ struct SetPermissionsPage: View {
             SetPermissionsModeGroup(
                 mode: state.mode, settings: settings, presses: presses, context: context)
             SetPermissionsRulesGroups(rules: state.rules, presses: presses, context: context)
-            SetPermissionsStronger()
+            SetPermissionsStronger(note: state.strongerNote)
             SetPermissionsInstructionsGroup(
                 instructions: state.instructions, presses: presses, context: context)
         }
@@ -132,10 +132,19 @@ private struct SetPermissionsRulesGroups: View {
                     .zIndex(Double(listed.rules.count - index))
                 }
                 if listed.addRule {
-                    SettingsLinkRow(
-                        title: { Phrase(SetPermissionsWords.addRule, .itemTitle) },
-                        detail: { Phrase(SetPermissionsWords.addRuleDetail, .itemDetail) },
-                        action: { adding.toggle() })
+                    // The form opens in place, so the arrow turns down while it is
+                    // open, as a row that opens another page never does.
+                    Button {
+                        adding.toggle()
+                    } label: {
+                        SettingsRow(
+                            title: { Phrase(SetPermissionsWords.addRule, .itemTitle) },
+                            detail: { Phrase(SetPermissionsWords.addRuleDetail, .itemDetail) },
+                            control: { Chevron().rotationEffect(.degrees(adding ? 90 : 0)) }
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.press(.row))
                     if adding {
                         SetPermissionsRuleFormView(form: $form) {
                             if let tried = presses.tryRule(form) {
@@ -316,8 +325,10 @@ private struct SetPermissionsRuleFormView: View {
 
 /// "The stronger confirmation": when a press is not enough, and when it is.
 private struct SetPermissionsStronger: View {
+    let note: AppWords
+
     var body: some View {
-        SettingsGroup(SetPermissionsWords.stronger, note: SetPermissionsWords.strongerNote) {
+        SettingsGroup(SetPermissionsWords.stronger, note: note) {
             SettingsRow(
                 title: { Phrase(SetPermissionsWords.pressNotEnough, .itemTitle) },
                 detail: { Phrase(SetPermissionsWords.pressNotEnoughDetail, .itemDetail) })

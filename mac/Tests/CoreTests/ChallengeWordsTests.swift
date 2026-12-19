@@ -24,7 +24,8 @@ private func challenge(_ level: ConfirmLevel, why: StrongReason? = nil) -> Chall
 }
 
 @Test func theCardSaysWhenTheChallengeRunsOut() {
-    let words = ChallengeWords.runsOut(challenge(.press), in: DrawingZone(ownerZone: "UTC"))
+    let words = ChallengeWords.runsOut(
+        challenge(.press), in: DrawingZone(ownerZone: "UTC", orThisMacs: "UTC"))
     #expect(words.text.hasPrefix("Confirm by 22:16"))
     #expect(words.text.hasSuffix(", or nothing is sent."))
 }

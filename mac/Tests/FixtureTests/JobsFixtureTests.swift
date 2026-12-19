@@ -236,6 +236,24 @@ private func line(_ line: JobsLine) -> String {
     // The picture sets no owner zone, so the time says it is UTC.
     #expect(
         line(words)
-            == "tidy-downloads is a private job. Its next run, tomorrow 02:00 UTC, will not start"
+            == "tidy-downloads is a private job. Its next run, tomorrow 02:00, will not start"
             + " unless the model on this Mac is back by then.")
+}
+
+@MainActor @Test func theNewJobPictureIsAChatWhoseProposalWaitsWithItsFormOpen() throws {
+    let frame = try screenFixture("JobNew").pictureFrame()
+    let open = frame.source.store.openQuestions
+    #expect(chatProposesAJob(SessionId(rawValue: "ses_made_up_6"), open: open))
+    #expect(!chatProposesAJob(SessionId(rawValue: "ses_made_up_2"), open: open))
+    // The links and "Fill in a form instead" are drawn only where the form
+    // opens, and the chat plugs in the jobs' parts.
+    let offered = Set(frame.source.store.facts?.hello.capabilities ?? [])
+    #expect(gate(.jobForm, lines: areaLines, offered: offered, built: [.jobForm]) != .needsNewer)
+    guard case .opens(let parts) = gate(.chat, lines: areaLines, offered: offered, built: [.chat])
+    else {
+        Issue.record("The chat does not open")
+        return
+    }
+    #expect(parts.contains(JobsRoutes.draftLinksPart))
+    #expect(parts.contains(JobsRoutes.formInsteadPart))
 }

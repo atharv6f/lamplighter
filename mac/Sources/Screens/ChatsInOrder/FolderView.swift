@@ -77,8 +77,8 @@ struct FolderView: View {
 
     /// The name, or the field it is renamed in.
     @ViewBuilder private func title(_ page: FolderState) -> some View {
-        if let renaming = Binding($edits.renaming) {
-            FolderNameField(name: renaming) {
+        if edits.renaming != nil {
+            FolderNameField(name: $edits.renaming.typedName) {
                 Task { await edits.saveRename(over: page.savedName) }
             } cancel: {
                 edits.cancelRename()
@@ -195,7 +195,7 @@ private struct FolderChatRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 
@@ -228,7 +228,7 @@ private struct FolderMenuEntry: View {
             .padding(.horizontal, 12)
             .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 

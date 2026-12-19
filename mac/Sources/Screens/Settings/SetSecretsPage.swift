@@ -132,16 +132,21 @@ private struct SetSecretsRowView: View {
             if !row.isSet {
                 Phrase(SetSecretsWords.notSet, .note)
             } else if let checked = row.checked {
-                if checked.works {
-                    Outcome(
-                        .pass,
-                        checked.when.map { SetSecretsWords.works + " " + $0 }
-                            ?? SetSecretsWords.works)
-                } else {
+                switch checked.found {
+                case .works:
+                    Outcome(.pass, checkedWords(SetSecretsWords.works, checked.when))
+                case .inKeychain:
+                    Outcome(.pass, checkedWords(SetSecretsWords.inKeychain, checked.when))
+                case .doesNotWork:
                     Outcome(.fail, SetSecretsWords.doesNotWork)
                 }
             }
         }
+    }
+
+    /// The words of a check that found the secret, with when.
+    private func checkedWords(_ words: AppWords, _ when: AppWords?) -> AppWords {
+        when.map { words + " " + $0 } ?? words
     }
 
     @ViewBuilder private var controls: some View {
@@ -210,8 +215,15 @@ struct SettingsScanView: View {
                 }
                 FlowRow(spacing: 4) {
                     Phrase(SetSecretsWords.lookedIn, .note)
+                    // A comma after each place but the last, kept on the
+                    // place's line, so places of two words read apart.
                     ForEach(result.lookedIn.indices, id: \.self) { index in
-                        RecordTextView(RecordText(result.lookedIn[index]), role: .note)
+                        HStack(spacing: 0) {
+                            RecordTextView(RecordText(result.lookedIn[index]), role: .note)
+                            if index < result.lookedIn.count - 1 {
+                                Phrase(",", .note)
+                            }
+                        }
                     }
                 }
             }
@@ -302,10 +314,15 @@ struct SecretAddPage: View {
             SettingsGroup(SecretAddWords.checkGroup) {
                 SettingsRow(
                     title: { Phrase(SecretAddWords.savedData, .itemTitle) },
-                    detail: { SettingsScanView(scan: state.scan) },
+                    detail: {
+                        if let detail = state.scanDetail {
+                            Phrase(detail, .itemDetail)
+                        }
+                        SettingsScanView(scan: state.scan)
+                    },
                     control: {
                         SettingsScanButton(
-                            words: SecretAddWords.lookAgain, scan: state.scan,
+                            words: state.scanControl, scan: state.scan,
                             start: { await presses.startScan() })
                     })
             }

@@ -91,9 +91,7 @@ private struct SkillFormView: View {
                     Text(verbatim: SkillsWords.description.text)
                 }
                 .fieldLook()
-                .modifier(
-                    SkillsEmptyWords(
-                        words: SkillsWords.descriptionPrompt, isEmpty: form.description.isEmpty))
+                .emptyWords(SkillsWords.descriptionPrompt, isEmpty: form.description.isEmpty)
                 // The rule until something is typed, then what breaks it.
                 Phrase(
                     form.description.isEmpty
@@ -160,8 +158,7 @@ private struct SkillFormView: View {
                     Text(verbatim: SkillsWords.name.text)
                 }
                 .fieldLook()
-                .modifier(
-                    SkillsEmptyWords(words: SkillsWords.namePrompt, isEmpty: form.name.isEmpty))
+                .emptyWords(SkillsWords.namePrompt, isEmpty: form.name.isEmpty)
                 Phrase(
                     form.name.isEmpty
                         ? SkillsWords.nameRule : form.nameProblem ?? SkillsWords.nameRule,
@@ -176,26 +173,5 @@ private struct SkillFormView: View {
 
     private func pressRemove() {
         Task { await form.pressRemove() }
-    }
-}
-
-/// The words in an empty field, quieter than what the owner types, so an
-/// empty field does not look filled in. Drawn over the field, since the
-/// field's own prompt takes the ink of typed text.
-private struct SkillsEmptyWords: ViewModifier {
-    let words: AppWords
-    let isEmpty: Bool
-
-    func body(content: Content) -> some View {
-        content.overlay(alignment: .leading) {
-            if isEmpty {
-                Text(verbatim: words.text)
-                    .textStyle(.ui(.size14Half, line: .line22))
-                    .foregroundStyle(Palette.ink3)
-                    .padding(.horizontal, 14)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
     }
 }

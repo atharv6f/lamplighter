@@ -21,6 +21,7 @@ from lamplighter.core.event_types import (
     CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
+    EFFECTS_UNDONE,
     LIMIT_HIT,
     MESSAGE_TAKEN_BACK,
     MODE_CHANGED,
@@ -38,6 +39,7 @@ from lamplighter.core.event_types import (
     SESSION_STARTED,
     TOOL_INTENT,
     TOOL_RESULT,
+    UNDO_PLANNED,
 )
 from lamplighter.core.link import (
     project_message,
@@ -47,6 +49,7 @@ from lamplighter.core.link import (
     project_run,
     project_session,
     project_step,
+    project_undo,
 )
 from lamplighter.core.link.session_fold import Case, Folded, SessionFold
 from lamplighter.ports import (
@@ -96,6 +99,8 @@ OWN_CASES: Mapping[str, Case] = {
     SCREEN_RESULT: project_step.screen_result,
     ANSWER_NOT_TAKEN: project_question.answer_not_taken,
     SESSION_DELETED: project_owner.session_deleted,
+    UNDO_PLANNED: project_undo.undo_planned,
+    EFFECTS_UNDONE: project_undo.effects_undone,
 }
 
 # The types of a run's events that its totals are summed from, as the

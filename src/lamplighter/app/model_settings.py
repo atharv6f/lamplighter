@@ -22,6 +22,7 @@ type ServerKind = Literal["llama.cpp", "vllm-metal", "mlx-lm"]
 _NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _LONGEST_NAME = 40
 _LONGEST_MODEL = 200
+_LONGEST_LABEL = 60
 _HASH = re.compile(r"[0-9a-f]{64}")
 _VERSION = re.compile(r"[!-~]{1,100}")
 _MODELS_FOLDER = "~/lamplighter-models/"
@@ -60,6 +61,10 @@ _OPTIONAL: dict[Adapter, frozenset[str]] = {
 # The two fields of a local model that say where its server is on this Mac,
 # not how the model behaves. A stored config leaves them out.
 PLACE = frozenset({"base_url", "server_dir"})
+# The field that says how the app shows a model, such as "Qwen4 35B". It
+# changes nothing a run does, so a stored config leaves it out, and
+# renaming a model on the page makes no new config.
+LABEL = "label"
 _MOST_HINTS: dict[Adapter, int] = {"anthropic": 4, "openai_chat": 0}
 _ROUTE_FIELDS = frozenset({"id", "when", "models"})
 _WHEN: tuple[RouteWhen, ...] = ("private", "always")
@@ -103,13 +108,16 @@ class ModelEntry:
 
     `prices` is set for an Anthropic model and None for a local one, which
     has no prices in the file; `named` gives the core prices of 0 for it.
-    `local` is set only for a local one.
+    `local` is set only for a local one. `label` is the plain name the app
+    shows for it, when the settings file gives one; an entry read from a
+    stored config has none.
     """
 
     name: str
     profile: ModelProfile
     prices: Prices | None
     local: LocalServer | None
+    label: str | None = None
 
     def named(self) -> NamedModel:
         """Give the entry as the core reads it.
@@ -227,6 +235,10 @@ def read_model_behaviour(tables: object) -> tuple[ModelEntry, ...]:
             raise ValueError(
                 f"{where}.{placed[0]} says where a server is, not how it behaves"
             )
+        if LABEL in fields:
+            raise ValueError(
+                f"{where}.{LABEL} says how the app shows a model, not how it behaves"
+            )
         entries.append(_behaviour_entry(where, fields))
     _check_names([entry.name for entry in entries])
     return tuple(entries)
@@ -314,10 +326,22 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
 
 def _entry(where: str, table: object) -> ModelEntry:
     fields = _table(where, table)
-    behaviour = {k: v for k, v in fields.items() if k not in PLACE | WEIGHTS_PLACE}
+    left_out = PLACE | WEIGHTS_PLACE | {LABEL}
+    behaviour = {k: v for k, v in fields.items() if k not in left_out}
     entry = _behaviour_entry(where, behaviour)
+    if LABEL in fields:
+        entry = dataclasses.replace(entry, label=_label(where, fields[LABEL]))
     place = _server_place(where, fields)
     return entry if place is None else with_server_place(entry, {entry.name: place})
+
+
+def _label(where: str, value: object) -> str:
+    text = _text(f"{where}.{LABEL}", value)
+    if len(text) > _LONGEST_LABEL or not text.isprintable() or not text.strip():
+        raise ValueError(
+            f"{where}.{LABEL} must be 1 to 60 printable characters, not only spaces"
+        )
+    return text
 
 
 def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:

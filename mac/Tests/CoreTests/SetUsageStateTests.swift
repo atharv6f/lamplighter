@@ -13,7 +13,7 @@ import Words
 @testable import Core
 
 private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "usage", "models"]))
-private let zone = DrawingZone(ownerZone: "America/Los_Angeles")
+private let zone = DrawingZone(ownerZone: "America/Los_Angeles", orThisMacs: "UTC")
 /// Midnight UTC, which is 16:00 the day before in the owner's zone.
 private let resets = Time(Date(timeIntervalSince1970: 1_796_947_200))
 
@@ -163,4 +163,27 @@ private let raiseChallenge = Challenge(
     await lowered
     #expect(presses.caps?.card == nil)
     #expect(presses.caps?.state == .done)
+}
+
+@MainActor @Test func countsThatStartAgainAtMidnightSaySo() {
+    guard case .loaded(let answer) = usage else { return }
+    let today = answer.today
+    // The service's next midnight in the owner's zone: 08:00 UTC.
+    let midnight = Time(Date(timeIntervalSince1970: 1_796_976_000))
+    let atMidnight = UsageGetReturns(
+        today: DayUse(
+            day: today.day, resetsAt: midnight, spent: today.spent, cap: today.cap,
+            unpricedCalls: today.unpricedCalls, runs: today.runs, capRuns: today.capRuns),
+        days: answer.days, runLimits: answer.runLimits, codingLimits: answer.codingLimits,
+        moveUps: answer.moveUps, atPos: answer.atPos)
+    let shown = setUsageState(
+        SetUsageInputs(
+            state: .serving, usage: .loaded(atMidnight), models: models(.thisMacFirst),
+            facts: facts, zone: zone),
+        presses: SetUsagePresses(acts: nil))
+    guard case .read(let read) = shown.shown else {
+        Issue.record("The page did not read")
+        return
+    }
+    #expect(read.runs.resets == "Starts again at midnight")
 }

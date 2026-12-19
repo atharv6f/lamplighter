@@ -1,6 +1,6 @@
-// Times, as the app draws them: always in the owner's zone from the link's
-// facts, or in UTC with the words saying so when there is none or this Mac
-// does not know its name. The Mac's own zone is never used to draw a time.
+// Times, as the app draws them: in the owner's zone from their settings, or
+// in this Mac's zone while there is none or this Mac does not know its name.
+// Every time on screen is in that one zone, so no time names its zone.
 
 import Foundation
 import LinkRecords
@@ -10,19 +10,14 @@ import Words
 public struct DrawingZone: Sendable, Equatable {
     /// The zone.
     public let zone: TimeZone
-    /// Whether the owner's zone was missing or unknown, so times say "UTC".
-    public let saysUTC: Bool
 
-    /// The owner's zone, by its IANA name. Nil, or a name this Mac does not
-    /// know, draws in UTC.
-    public init(ownerZone: String?) {
-        if let ownerZone, let zone = TimeZone(identifier: ownerZone) {
-            self.zone = zone
-            saysUTC = false
-        } else {
-            zone = TimeZone(identifier: "UTC")!
-            saysUTC = true
-        }
+    /// The owner's zone, by its IANA name, or this Mac's zone when the
+    /// owner's is nil or a name this Mac does not know. The clock gives this
+    /// Mac's zone, and its contract makes it a name the Mac knows.
+    public init(ownerZone: String?, orThisMacs thisMacsZone: String) {
+        zone =
+            ownerZone.flatMap(TimeZone.init(identifier:))
+            ?? TimeZone(identifier: thisMacsZone) ?? .gmt
     }
 
     fileprivate func parts(of date: Date) -> DateComponents {
@@ -30,15 +25,20 @@ public struct DrawingZone: Sendable, Equatable {
         calendar.timeZone = zone
         return calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
     }
-
-    fileprivate var mark: AppWords { saysUTC ? " UTC" : "" }
 }
 
-/// The time of day, as "14:02", or "14:02 UTC" when the zone fell back.
+/// The time of day, as "14:02".
 public func clockTime(_ date: Date, in zone: DrawingZone) -> AppWords {
     let parts = zone.parts(of: date)
     return "\(AppWords(parts.hour ?? 0, digits: 2)):\(AppWords(parts.minute ?? 0, digits: 2))"
-        + zone.mark
+}
+
+/// The time of day as `clockTime` gives it, but "midnight" at the very
+/// start of a day, which a clock would show as "00:00".
+public func clockTimeOrMidnight(_ date: Date, in zone: DrawingZone) -> AppWords {
+    let parts = zone.parts(of: date)
+    guard parts.hour == 0, parts.minute == 0 else { return clockTime(date, in: zone) }
+    return "midnight"
 }
 
 /// The hour of the day in the zone, from 0 to 23.

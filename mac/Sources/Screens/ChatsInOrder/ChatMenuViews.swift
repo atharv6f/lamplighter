@@ -102,8 +102,10 @@ private struct ChatMenuRenameEntry: View {
     }
 
     var body: some View {
-        if let typed = Binding($rename.renaming) {
-            ChatsInOrderNameField(name: typed, label: ChatsInOrderWords.chatName) {
+        if rename.renaming != nil {
+            ChatsInOrderNameField(
+                name: $rename.renaming.typedName, label: ChatsInOrderWords.chatName
+            ) {
                 Task { await save() }
             } cancel: {
                 rename.cancel()
@@ -238,7 +240,7 @@ private struct ChatMenuFolder: View {
             .padding(.horizontal, 12)
             .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(folder.holdsTheChat ? .isSelected : [])
     }
 }

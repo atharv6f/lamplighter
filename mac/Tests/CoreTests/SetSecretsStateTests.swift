@@ -11,7 +11,7 @@ import Testing
 @testable import Core
 
 private let facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "secrets"]))
-private let zone = DrawingZone(ownerZone: "Europe/Lisbon")
+private let zone = DrawingZone(ownerZone: "Europe/Lisbon", orThisMacs: "UTC")
 
 private func listed(_ secrets: [Secret]) -> ReadState<SecretListReturns> {
     .loaded(SecretListReturns(secrets: secrets, rev: Rev(rawValue: "made-up-rev"), atPos: 2))
@@ -77,7 +77,25 @@ private func rows(_ state: SetSecretsState) -> [SetSecretsRow] {
             ]), presses: presses))
     #expect(
         shown[0].checked
-            == SettingsSecretCheck(works: false, when: dayAndTime(checkedAt.date, in: zone)))
+            == SettingsSecretCheck(
+                found: .doesNotWork, when: dayAndTime(checkedAt.date, in: zone)))
+}
+
+@MainActor @Test func aSecretWithNoFormToCheckSaysItWasFoundAndWhen() {
+    let presses = SetSecretsPresses(acts: nil, steps: nil, source: .main)
+    let checkedAt = Time(Date(timeIntervalSince1970: 1_796_854_504))
+    let shown = rows(
+        page(
+            listed([
+                Secret(name: "heartbeat", set: true, works: nil, checkedAt: checkedAt),
+                Secret(name: "github_git", set: true, works: nil, checkedAt: nil),
+            ]), presses: presses))
+    #expect(
+        shown[0].checked
+            == SettingsSecretCheck(
+                found: .inKeychain, when: dayAndTime(checkedAt.date, in: zone)))
+    // Never checked: nothing is said about it yet.
+    #expect(shown[1].checked == nil)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aRemovalRunsOnlyFromItsCardAndIsToldByName()

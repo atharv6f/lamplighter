@@ -337,3 +337,37 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(sent.map(\.1) == ["out-made-up-1", "out-made-up-2"])
     #expect(rows.contains { if case .notice = $0 { $0.id == "notice:ended:r2" } else { false } })
 }
+
+@MainActor @Test func anEndedQuestionsLineHasItsTitleWithoutItsArgumentLines() throws {
+    let question = #"""
+        {"kind": "question", "id": "q1", "session": "s1", "run": "r1", "step": "t1",
+         "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
+         "accepts": [], "summary": {"text": "made_up_tool asks for your yes.\n  path: a.txt",
+         "source": "harness", "unseen": [{"start": 31, "end": 32, "name": "LINE FEED"}],
+         "cut": false}, "tool": "made_up_tool", "label": "used_tool", "action_class": "read",
+         "arguments": [{"name": "path", "value": \#(madeUpWords("a.txt", source: "model"))}],
+         "can_undo": false, "outward": false, "rule": "made-up",
+         "rule_reason": \#(madeUpWords("made-up rule")), "shown": "made-up", "asked_on": "mac",
+         "ending": "yes"}
+        """#
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Read a made-up file"), question],
+        runs: [runJSON(fields: endedDone)])
+    let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
+    #expect(asked.map(\.title) == [.question(madeUpTitle("made_up_tool asks for your yes."))])
+}
+
+private func madeUpTitle(_ text: String) -> MarkedText {
+    MarkedText(text: text, source: .harness, unseen: [], cut: false)
+}
+
+@MainActor @Test func aReviewThatChangedNothingSaysItOnce() throws {
+    let review = sessionJSON().replacingOccurrences(
+        of: #""session_kind": "chat""#, with: #""session_kind": "review""#)
+    let unchanged = endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 0"#)
+    let items = [messageJSON("m1", "[Review pull request #42 of made-up-repo.]"), replyJSON("y1")]
+    let line = runLineOf(
+        shownRows(try chatStore(session: review, items: items, runs: [runJSON(fields: unchanged)])))
+    #expect(line?.verdict == "A review changes nothing")
+    #expect(line?.facts.isEmpty == true)
+}

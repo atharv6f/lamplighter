@@ -571,7 +571,7 @@
     {
       "method": "job.runs",
       "params": {
-        "from": "2026-12-09T00:00:00Z"
+        "from": "2026-12-09T00:00:00.000Z"
       },
       "answer": {
         "result": {
