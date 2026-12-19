@@ -60,8 +60,8 @@ public enum SetPrivacyWords {
     ]
 
     /// Today's sum by kind, as one sentence: "41 calls to a paid model, 15
-    /// web pages, and the heartbeat's pings." A kind this app does not know
-    /// is counted as sent by a tool.
+    /// web pages, and check-ins to your heartbeat service." A kind this app
+    /// does not know is counted as sent by a tool.
     static func sums(_ sums: [String: Int]) -> AppWords {
         var counts: [OutwardKind: Int] = [:]
         for (name, count) in sums where count > 0 {
@@ -77,7 +77,8 @@ public enum SetPrivacyWords {
     }
 
     private static func part(_ kind: OutwardKind, count: Int) -> AppWords {
-        guard kind != .heartbeat else { return "the heartbeat's pings" }
+        // The check-ins carry nothing, so their count is left out.
+        guard kind != .heartbeat else { return "check-ins to your heartbeat service" }
         if case .words(let words) = what(kind, count: count) { return words }
         return "\(countWords(count)) sent by a tool"
     }
@@ -94,7 +95,11 @@ public enum SetPrivacyWords {
             return .words(one ? "1 account tool call" : "\(n) account tool calls")
         case .phoneMessage:
             return .words(one ? "1 message to your phone" : "\(n) messages to your phone")
-        case .heartbeat: return .words(one ? "1 heartbeat ping" : "\(n) heartbeat pings")
+        case .heartbeat:
+            return .words(
+                one
+                    ? "1 check-in to your heartbeat service"
+                    : "\(n) check-ins to your heartbeat service")
         case .push: return .words(one ? "1 push" : "\(n) pushes")
         case .other: return .words(one ? "1 sent by a tool" : "\(n) sent by a tool")
         default: return .notKnown(RecordText(kind.rawValue, look: .mono))
@@ -118,7 +123,7 @@ public enum PrivacyLeftWords {
         .pageRead: "Web pages",
         .connectorCall: "Account tools",
         .phoneMessage: "Messages to your phone",
-        .heartbeat: "The heartbeat",
+        .heartbeat: "Check-ins to your heartbeat service",
         .push: "Pushes",
         .other: "Anything else",
     ])

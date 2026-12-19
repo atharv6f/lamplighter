@@ -20,6 +20,9 @@ public struct MemoryTestState: Sendable, Equatable {
     public let unfinished: MemoryTestUnfinished?
     /// The words of the control that runs the test.
     public let run: AppWords
+    /// Before the control: how many model questions a run asks, and what
+    /// today's cap has left, since each run counts against it.
+    public let cost: AppWords
 }
 
 /// The last result, as the page shows it.
@@ -59,7 +62,7 @@ public struct MemoryTestUnfinished: Sendable, Equatable {
 /// long work.
 public func memoryTestState(
     last read: ReadState<MemoryTestLastReturns>, operations: [OperationId: LinkOperation],
-    now: Date, zone: DrawingZone
+    today: DayUse?, now: Date, zone: DrawingZone
 ) -> MemoryTestState {
     let tests = operations.values.filter { $0.startedBy == Calls.memoryTest.row.name }
     let newestRun = tests.max { ($0.startedAt, $0.id.rawValue) < ($1.startedAt, $1.id.rawValue) }
@@ -72,7 +75,20 @@ public func memoryTestState(
         last: last,
         running: newestRun.flatMap(running),
         unfinished: newestRun.flatMap { unfinished($0, after: result) },
-        run: result == nil ? "Run it" : "Run it again")
+        run: result == nil ? "Run it" : "Run it again",
+        cost: testCost(questions: result?.questions, today: today))
+}
+
+/// What a run asks of the model, said before the press. A run asks each
+/// question twice, with memory on and off. The app cannot price it, since
+/// the model and its price are the service's, so it says the cap instead.
+private func testCost(questions: Int?, today: DayUse?) -> AppWords {
+    let asks: AppWords =
+        questions.map { "A run asks the model \(countWords($0 * 2)) questions" }
+        ?? "A run asks the model each question twice"
+    guard let today else { return asks + ", and counts against today's cap." }
+    return asks + ", and counts against today's cap: " + moneyWords(today.spent) + " of "
+        + moneyWords(today.cap) + " is spent."
 }
 
 /// The newest of the last result read and the results of ended runs.
