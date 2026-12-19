@@ -21,9 +21,10 @@ import WebKit
     /// The page while it opens, and the wait for it to finish.
     private var opening: WKWebView?
     private var opened: CheckedContinuation<Bool, Never>?
-    /// The last draw asked for: the next one waits for it, as the page
-    /// holds one diagram at a time.
-    private var last: Task<Data?, Never>?
+    /// Whether a draw has the page: the page holds one diagram at a time,
+    /// so the others wait their turn, in the order they asked.
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
     /// Diagrams already drawn, as PDFs, by code and ground, so a view drawn
     /// again does not draw its diagram again. Emptied past its limit.
     private var kept: [KeptKey: Data] = [:]
@@ -35,20 +36,37 @@ import WebKit
 
     /// The diagram of the code as a PDF, on a private chat's ground when
     /// night is true, or nil when it could not be drawn.
+    /// A draw no longer wanted when its turn comes, such as one for code a
+    /// reply has since written more of, gives nil without drawing.
     func picture(of code: String, night: Bool) async -> Data? {
         let key = KeptKey(code: code, night: night)
         if let pdf = kept[key] { return pdf }
         guard code.count <= Self.longestCode else { return nil }
-        let before = last
-        let drawing = Task { @MainActor in
-            _ = await before?.value
-            return await self.withinTimeLimit { await self.draw(code, night: night) }
-        }
-        last = drawing
-        guard let pdf = await drawing.value else { return nil }
+        await takeTurn()
+        defer { endTurn() }
+        if let pdf = kept[key] { return pdf }
+        guard !Task.isCancelled,
+            let pdf = await withinTimeLimit({ await self.draw(code, night: night) })
+        else { return nil }
         if kept.count >= Self.keptLimit { kept.removeAll() }
         kept[key] = pdf
         return pdf
+    }
+
+    private func takeTurn() async {
+        if busy {
+            await withCheckedContinuation { waiting.append($0) }
+        }
+        busy = true
+    }
+
+    /// Hands the page to the next draw waiting, or leaves it free.
+    private func endTurn() {
+        if waiting.isEmpty {
+            busy = false
+        } else {
+            waiting.removeFirst().resume()
+        }
     }
 
     /// Draws the code in the page and takes the drawing as a PDF of the

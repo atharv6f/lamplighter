@@ -61,7 +61,8 @@ struct CodeBlockView: View {
         .background(RoundedRectangle(cornerRadius: Radius.control).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(edge))
         .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-        .task { await drawDiagram() }
+        // Drawn again when the code changes, as while a reply is written.
+        .task(id: DrawnFrom(code: block.text, night: ground == .night)) { await drawDiagram() }
     }
 
     /// The lines, and "Show all" under a folded block.
@@ -101,10 +102,18 @@ struct CodeBlockView: View {
         }
     }
 
-    /// Draws a diagram block's diagram the first time the block shows.
+    /// What a diagram is drawn from.
+    private struct DrawnFrom: Hashable {
+        let code: String
+        let night: Bool
+    }
+
+    /// Draws a diagram block's diagram when the block shows, and again when
+    /// its code or ground changes.
     private func drawDiagram() async {
-        guard block.isDiagram, case .drawing = diagram else { return }
+        guard block.isDiagram else { return }
         let pdf = await DiagramRenderer.shared.picture(of: block.text, night: ground == .night)
+        guard !Task.isCancelled else { return }
         diagram = pdf.flatMap(NSImage.init(data:)).map(Diagram.drawn) ?? .notDrawn
     }
 
