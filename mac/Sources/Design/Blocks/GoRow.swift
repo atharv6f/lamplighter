@@ -41,6 +41,6 @@ public struct GoRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }

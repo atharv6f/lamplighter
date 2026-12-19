@@ -397,7 +397,7 @@ struct ChatLink: View {
             case .record(let record): RecordTextView(record, role: TextRole.link.on(ground))
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.link))
         .accessibilityAddTraits(.isLink)
     }
 }

@@ -4707,6 +4707,9 @@ public struct Model: Codable, Sendable, Equatable {
     /// Its name in the settings.
     public let name: String
 
+    /// The plain name the settings file gives it to show, such as Qwen4 35B, if any.
+    public let label: String?
+
     /// Whether it runs on this Mac.
     public let onThisMac: Bool
 
@@ -4726,8 +4729,9 @@ public struct Model: Codable, Sendable, Equatable {
     public let keySet: Bool?
 
     /// Makes the record from its fields.
-    public init(name: String, onThisMac: Bool, priced: Bool, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil) {
+    public init(name: String, label: String? = nil, onThisMac: Bool, priced: Bool, up: Bool? = nil, downSince: Time? = nil, weightsHash: Hash? = nil, keySet: Bool? = nil) {
         self.name = name
+        self.label = label
         self.onThisMac = onThisMac
         self.priced = priced
         self.up = up
@@ -4738,6 +4742,7 @@ public struct Model: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case name
+        case label
         case onThisMac = "on_this_mac"
         case priced
         case up
