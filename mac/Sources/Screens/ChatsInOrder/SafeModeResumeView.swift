@@ -115,8 +115,7 @@ private struct SafeModeResumeRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            // The canvas's column fits "13:42"; the app names the zone
-            // after the time when it is not the Mac's, as "13:42 UTC".
+            // A column of times, as "13:42".
             When(row.time, width: 72)
             VStack(alignment: .leading, spacing: 2) {
                 switch row.chat {

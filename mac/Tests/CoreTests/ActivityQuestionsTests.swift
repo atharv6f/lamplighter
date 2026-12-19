@@ -9,7 +9,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// 14:16:04 on Wednesday 9 December 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
@@ -24,7 +24,8 @@ private func asked(
          "step": "made-up", "at": "\#(time)", "expires_at": "2026-12-09T21:00:00Z",
          "level": "press", "accepts": [],
          "summary": {"source": "harness", "text": "made-up \#(id)?", "cut": false, "unseen": []},
-         "tool": "made-up", "action_class": "read", "arguments": [], "can_undo": false,
+         "tool": "made-up", "label": "used_tool", "action_class": "read", "arguments": [],
+         "can_undo": false,
          "outward": false, "rule": "made-up", "rule_reason": \#(ActivityMadeUp.harnessText),
          "shown": "made-up", "asked_on": "mac", "job": \#(named), "ending": \#(ended)}
         """#

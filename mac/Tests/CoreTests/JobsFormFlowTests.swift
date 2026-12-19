@@ -10,7 +10,7 @@ import Testing
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 
 private func params(_ line: [String: Json]) -> [String: Json] {
     guard case .object(let params) = line["params"] else { return [:] }

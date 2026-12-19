@@ -1464,6 +1464,19 @@ def _service(
         clock,
         config_readers(browsers),
     )
+    parts = link_wired(parts, config, settings, secrets, redaction, clock)
+    return serve(config, with_screen_jobs(parts, place, settings, clock))
+
+
+def link_wired(
+    parts: ServiceParts,
+    config: Config,
+    settings: Path,
+    secrets: SecretStore,
+    redaction: Redaction,
+    clock: Clock,
+) -> ServiceParts:
+    """Give the service's parts with what the owner link's capabilities work on."""
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
     own = OwnParts(
@@ -1490,12 +1503,13 @@ def _service(
     # and ask the models with the key held now, so a new key is used at once.
     held_key = parts.held.key
     probe = probe_parts(
-        lambda each: models_with_held_key(each, held_key, clock), redaction, clock
+        lambda each: models_with_held_key(each, held_key, clock),
+        redaction,
+        clock,
     )
-    parts = dataclasses.replace(
+    return dataclasses.replace(
         parts, wiring=wiring, loop_waits=loop_waits, memory_probe=probe
     )
-    return serve(config, with_screen_jobs(parts, place, settings, clock))
 
 
 def _bench_ledger(config: Config) -> FileLedger:
@@ -1843,7 +1857,7 @@ def _keyed(
     secrets: SecretStore | None,
     key_in_shell: bool,
 ) -> int:
-    store = _keychain(config) if secrets is None else secrets
+    store = keychain_of(config) if secrets is None else secrets
     if args.command == "connectors":
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
@@ -1998,8 +2012,12 @@ def _terminal_question(question: str) -> str | None:
         return None
 
 
-def _keychain(config: Config) -> SecretStore:
-    # The trial's bot and ping are under a Keychain service of its own.
+def keychain_of(config: Config) -> SecretStore:
+    """Give the Keychain the instance of `config` keeps its secrets in.
+
+    The trial's bot, ping and git token are under a Keychain service of
+    its own; the key is yours for both.
+    """
     if config.service.instance == "main":
         return KeychainSecrets()
     own = KeychainSecrets(keychain_service(config.service.instance))
