@@ -175,7 +175,7 @@ public struct SideBrand: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.r10)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(name.text). \(line.text)"))
         .accessibilityAddTraits(.isButton)
@@ -276,7 +276,7 @@ public struct SideItem<Label: View>: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.r10)))
     }
 }
 

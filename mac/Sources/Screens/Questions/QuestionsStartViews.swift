@@ -581,7 +581,7 @@ private struct QuestionsMenuRow<Label: View>: View {
             .padding(.horizontal, 12)
             .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }

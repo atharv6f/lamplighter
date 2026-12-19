@@ -136,7 +136,7 @@ private struct SafetyRecordRowView: View {
             } label: {
                 line
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
         } else {
             line
         }

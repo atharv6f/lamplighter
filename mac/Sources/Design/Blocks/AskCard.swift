@@ -82,7 +82,7 @@ public struct AskFoot<Rule: View>: View {
                     .foregroundStyle(Palette.ink3)
                     .fixedSize()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.link))
         }
     }
 }

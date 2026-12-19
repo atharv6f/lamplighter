@@ -115,6 +115,8 @@ public enum ActivityOpening: Sendable, Equatable {
     case dueTime(DueTime)
     /// The drawer of a run that could not be checked.
     case unchecked(RunId)
+    /// The drawer of a job's run at work, with its details.
+    case running(ActivityStop)
     /// A job's question, answered on its own page above the board.
     case question(QuestionId)
     /// Nothing: the card is not a control.
@@ -122,7 +124,7 @@ public enum ActivityOpening: Sendable, Equatable {
 }
 
 /// The run a running card's stop control stops, as the owner saw it working.
-public struct ActivityStop: Sendable, Equatable {
+public struct ActivityStop: Sendable, Hashable {
     /// The session.
     public let session: SessionId
     /// Its run.
@@ -150,6 +152,30 @@ public struct ActivityStop: Sendable, Equatable {
             ActivityColumn(kind: .didNotRun, cards: didNotRunCards(board.didNotRun, clock)),
         ])
     }
+}
+
+/// The board when the service offers no jobs. `activity.board` needs them,
+/// so the page draws Needs you alone, from the attention records the watcher
+/// keeps: the same entries the side menu and Home count for Activity, so a
+/// press on that count lands on what it counted.
+@MainActor public func activityBoardWithoutJobs(store: Store, now: Date, zone: DrawingZone)
+    -> ActivityBoardState
+{
+    let names = ActivityNames(store: store)
+    let clock = ActivityClock(now: now, zone: zone)
+    let cards = activityNeedsYouWithoutJobs(store).needsYou.map { needsYouCard($0, names, clock) }
+    return .columns([ActivityColumn(kind: .needsYou, cards: cards)])
+}
+
+/// The board's records when the service offers no jobs: only Needs you,
+/// questions first as the board puts them, and nothing else. A drawer opened
+/// from it is drawn while its entry is still there.
+@MainActor public func activityNeedsYouWithoutJobs(_ store: Store) -> ActivityBoardReturns {
+    let entries = store.attention.filter { place(of: $0.kind) == .activity }
+    let questions = entries.filter { $0.kind == .question }
+    return ActivityBoardReturns(
+        upNext: [], running: [], needsYou: questions + entries.filter { $0.kind != .question },
+        done: [], didNotRun: [], atPos: store.appliedPlace ?? 0)
 }
 
 /// The owner's now and zone, which every card's times are said against.
@@ -183,7 +209,8 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
         foot: ActivityFoot(
             kind: names.kind(job: working.job, session: working.session),
             when: "\(minutes) min"),
-        opens: .route(.chat(working.session)), stops: names.stop(working.session))
+        opens: runningOpening(working, stop: names.stop(working.session)),
+        stops: names.stop(working.session))
 }
 
 @MainActor private func needsYouCard(
@@ -198,6 +225,13 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
             kind: names.kind(of: entry, question: question),
             when: needsYouWhen(entry, question: question, clock)),
         opens: names.opening(of: entry, question: question), stops: nil)
+}
+
+/// A job's run at work opens its details in a drawer beside the board. A
+/// chat's opens the chat, as does a run the store does not hold yet.
+private func runningOpening(_ working: Working, stop: ActivityStop?) -> ActivityOpening {
+    guard working.job != nil, let stop else { return .route(.chat(working.session)) }
+    return .running(stop)
 }
 
 private func needsYouMark(_ kind: AttentionKind) -> ActivityMark {

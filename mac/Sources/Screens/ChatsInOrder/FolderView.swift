@@ -195,7 +195,7 @@ private struct FolderChatRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 
@@ -228,7 +228,7 @@ private struct FolderMenuEntry: View {
             .padding(.horizontal, 12)
             .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 

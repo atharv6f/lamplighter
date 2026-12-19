@@ -296,7 +296,7 @@ private struct ModelTestMenu: View {
                                 .padding(.horizontal, 12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press(.row))
                     }
                 }
                 .padding(8)
