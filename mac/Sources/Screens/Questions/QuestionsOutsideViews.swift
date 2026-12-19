@@ -1,6 +1,7 @@
 // The box a chat draws for a step that read outside text, as on
-// "ChatOutside": what was read, the detector's flag, the count of characters
-// a reader cannot see, and the way to the step's text spelled out.
+// "ChatOutside": where it came from and what was read, the start of the text
+// itself, the detector's flag, the count of characters a reader cannot see,
+// and the way to the step's text spelled out.
 
 import Core
 import Design
@@ -15,13 +16,13 @@ struct QuestionsOutsideDrawn: View {
 
     var body: some View {
         OutsideBox {
-            if let target = note.target {
-                MarkedTextView(
-                    inRow: target, role: .outsideSource, outsideLabel: QuestionsOutsideWords.label)
-            } else {
-                Phrase(QuestionsOutsideWords.label, .outsideSource)
-            }
+            Text(MarkedTextView.ledLine(note.target, label: QuestionsOutsideWords.label))
+                .role(.outsideSource)
         } content: {
+            if let opening = note.opening {
+                MarkedTextView(inBox: opening.text, role: .exact)
+                if opening.more { Phrase(QuestionsOutsideWords.goesOn, .askWhy) }
+            }
             if note.flagged {
                 Phrase(QuestionsOutsideWords.flagged, .askWhy)
             }

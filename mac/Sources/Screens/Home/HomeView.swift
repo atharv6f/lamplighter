@@ -178,7 +178,7 @@ struct StartAfter: View {
                 card: card, state: control.state, zone: zone,
                 confirm: { Task { await start.confirm() } }, cancel: { control.cancel() })
         }
-        if let after = actAfter(
+        if let after = startAfter(
             control.state, canTryAgain: control.canTryAgain,
             proofNotPossible: control.proofNotPossible)
         {

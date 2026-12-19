@@ -12,8 +12,6 @@ public enum ChatWords {
 
     /// Beside the title while a run works, with its step.
     static func working(step: Int) -> AppWords { "Working, step \(step)" }
-    /// In place of a chat while it is being read.
-    public static let readingChat: AppWords = "Reading this chat"
     /// Beside the title while the chat waits for a worker.
     static let waiting: AppWords = "Waiting its turn"
     /// Beside the title of a private chat.
@@ -26,6 +24,9 @@ public enum ChatWords {
     static let replyPrompt: AppWords = "Reply to Lamplighter"
     static let workingPrompt: AppWords = "Add to this while it works"
     static let waitingPrompt: AppWords = "Add to this while it waits"
+
+    /// In place of the chat while its first read is on its way.
+    public static let reading: AppWords = "Reading this chat…"
 
     /// What VoiceOver calls the head's menu control.
     public static let more: AppWords = "More about this chat"
@@ -61,7 +62,7 @@ public enum ChatWords {
     // A reply.
 
     /// Above a reply the service cannot rule out was shown before.
-    public static let maybeRepeat: AppWords = "This reply may be a repeat"
+    public static let maybeRepeat: AppWords = "You may have seen this reply before the restart"
     /// Under a reply held back and not sent on.
     public static let held: AppWords = "Kept on this Mac, not sent on"
 

@@ -596,7 +596,7 @@ private struct QuestionsStartAfter: View {
 
     var body: some View {
         if let control,
-            let after = actAfter(
+            let after = startAfter(
                 control.state, canTryAgain: control.canTryAgain,
                 proofNotPossible: control.proofNotPossible)
         {
