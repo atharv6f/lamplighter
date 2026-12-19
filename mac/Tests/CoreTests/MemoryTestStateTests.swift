@@ -10,10 +10,12 @@ import Testing
 @testable import Core
 
 private func state(
-    last: ReadState<MemoryTestLastReturns>, runs: [(String, String, MemoryTestResult?)] = []
+    last: ReadState<MemoryTestLastReturns>, runs: [(String, String, MemoryTestResult?)] = [],
+    today: DayUse? = nil
 ) -> MemoryTestState {
     memoryTestState(
-        last: last, operations: memoryTestRuns(runs), now: memoryNow, zone: memoryZone)
+        last: last, operations: memoryTestRuns(runs), today: today, now: memoryNow,
+        zone: memoryZone)
 }
 
 private func last(_ result: MemoryTestResult?) -> ReadState<MemoryTestLastReturns> {
@@ -93,6 +95,21 @@ private func last(_ result: MemoryTestResult?) -> ReadState<MemoryTestLastReturn
         id: OperationId(rawValue: "op-2"), startedBy: "model.download", state: .running,
         startedAt: memoryDaysAgo(0))
     runs[other.id] = other
-    let page = memoryTestState(last: last(nil), operations: runs, now: memoryNow, zone: memoryZone)
+    let page = memoryTestState(
+        last: last(nil), operations: runs, today: nil, now: memoryNow, zone: memoryZone)
     #expect(page.running?.operation == OperationId(rawValue: "op-1"))
+}
+
+@Test func theCostIsSaidBeforeTheControl() {
+    let today = DayUse(
+        day: Day(rawValue: "2026-12-09"), resetsAt: memoryDaysAgo(0), spent: 400_000,
+        cap: 5_000_000, unpricedCalls: 0, runs: 14, capRuns: 400)
+    #expect(
+        state(last: last(memoryResult()), today: today).cost.text
+            == "A run asks the model 60 questions, and counts against today's cap: "
+            + "$0.40 of $5.00 is spent.")
+    // Before any run the count is not known, and with no status the cap is not.
+    #expect(
+        state(last: last(nil)).cost
+            == "A run asks the model each question twice, and counts against today's cap.")
 }

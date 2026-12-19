@@ -114,3 +114,25 @@ private let settings: ReadState<SettingsGetReturns> = .loaded(
                     dayFollowsZone: false), atPos: 4)))
     await sent
 }
+
+@MainActor @Test func theNoteSaysWhereTheStrongerConfirmationIsGivenAsTheServiceSays() {
+    func note(_ proofs: [ProofKind]?) -> String {
+        let facts = proofs.map {
+            LinkFacts(hello: MadeUp.hello(["link", "watch", "settings", "phone"], proofs: $0))
+        }
+        let read = phone(Phone(paired: true, since: Time(now), tokenSet: true))
+        return setPhoneState(
+            SetPhoneInputs(
+                state: .serving, phone: read, settings: settings, facts: facts, now: now),
+            presses: SetPhonePresses(acts: nil)
+        ).note.text
+    }
+    // Before a key is anchored the service takes the question's code.
+    #expect(note([.presence, .code]).hasSuffix("four-digit code typed for that one question."))
+    // Once one is, only a signature this Mac makes.
+    #expect(note([.signature]).hasSuffix("only this Mac's Touch ID or password gives it."))
+    #expect(!note([.signature]).contains("four-digit"))
+    // Before the hello says, the note says nothing of the phone's part.
+    #expect(note(nil) == SetPhoneWords.note.text)
+    #expect(note([]) == SetPhoneWords.note.text)
+}

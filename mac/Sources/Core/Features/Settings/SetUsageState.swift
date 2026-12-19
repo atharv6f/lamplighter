@@ -154,7 +154,9 @@ private func read(
     _ answer: UsageGetReturns, local: Bool, _ limits: SetUsageLimits, _ zone: DrawingZone
 ) -> SetUsageRead {
     let today = answer.today
-    let resets = SetUsageWords.resets(clockTime(today.resetsAt.date, in: zone))
+    let resets = SetUsageWords.resets(
+        // The service gives the next midnight of the zone it counts in.
+        clockTimeOrMidnight(today.resetsAt.date, in: zone))
     let moved = answer.moveUps.values.reduce(0, +)
     return SetUsageRead(
         spend: local

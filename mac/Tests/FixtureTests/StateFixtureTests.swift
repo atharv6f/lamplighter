@@ -39,7 +39,7 @@ private let statesFolder = URL(fileURLWithPath: #filePath)
 @MainActor @Test func aDroppedLinkAndCatchingUpKeepWhatWasHeldWithNothingToSend() throws {
     let reconnecting = try frame("reconnecting")
     #expect(bands(reconnecting) == [.reconnecting])
-    #expect(home(reconnecting).needsYou != nil)
+    #expect(home(reconnecting).needsYou == nil)
     #expect(!home(reconnecting).composer.sends)
     let catchingUp = try frame("catching_up")
     #expect(bands(catchingUp) == [.catchingUp])
