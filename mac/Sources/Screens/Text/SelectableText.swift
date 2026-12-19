@@ -146,6 +146,12 @@ final class SelectableTextView: NSTextView {
         isVerticallyResizable = false
     }
 
+    /// VoiceOver reads the words as text, not as a box to type in: they
+    /// cannot be changed.
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .staticText
+    }
+
     /// The menu of a secondary click: "Copy", and nothing else.
     override func menu(for event: NSEvent) -> NSMenu? {
         let copying = NSMenuItem(

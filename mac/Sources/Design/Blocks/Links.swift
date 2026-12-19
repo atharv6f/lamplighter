@@ -19,7 +19,7 @@ public struct TextLink: View {
     /// The link, as a plain button.
     public var body: some View {
         Button(action: action) { Phrase(words, .link) }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.link))
             .accessibilityAddTraits(.isLink)
     }
 }
@@ -46,7 +46,7 @@ public struct OutLink: View {
             // The words keep their role's colour; the mark is a step quieter.
             .foregroundStyle(Palette.ink3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.link))
         .accessibilityAddTraits(.isLink)
     }
 }
@@ -71,6 +71,6 @@ public struct BackLink: View {
             }
             .foregroundStyle(Palette.ink3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.link))
     }
 }

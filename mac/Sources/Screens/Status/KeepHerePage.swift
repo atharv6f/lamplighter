@@ -175,7 +175,7 @@ private struct HeldWorkRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
         } else {
             HStack(spacing: 14) {
                 words
