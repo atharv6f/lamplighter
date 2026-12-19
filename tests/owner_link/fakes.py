@@ -15,6 +15,7 @@ from tests.owner_link.fake_experiments import experiments_calls
 from tests.owner_link.fake_improvement import improvement_calls
 from tests.owner_link.fake_protections import protections_calls
 from tests.owner_link.fake_repos import repos_calls
+from tests.owner_link.fake_reruns import reruns_calls
 from tests.owner_link.fake_self_tests import self_tests_calls
 from tests.owner_link.fake_sites import sites_calls
 
@@ -31,6 +32,7 @@ FAKE_CALLS: tuple[FakeCalls, ...] = (
     improvement_calls,
     protections_calls,
     repos_calls,
+    reruns_calls,
     self_tests_calls,
     sites_calls,
 )

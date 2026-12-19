@@ -132,7 +132,7 @@ struct DeveloperPickEntry<Words: View>: View {
             .padding(.horizontal, 12)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }

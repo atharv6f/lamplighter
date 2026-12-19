@@ -50,6 +50,7 @@ from tests.service_kit import ZONE
 from tests.service_table.owed_skill import SKILL_NAME
 from tests.service_table.rollout_play import rollout_wrong, written_wrong
 from tests.service_table.scenarios import (
+    ASKED_AGAIN,
     CODING,
     DELETED,
     JOB_ON_TIME,
@@ -79,6 +80,7 @@ from tests.service_table.scenarios import (
 )
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
 from tests.service_table.scripted_promote import promote_wrong
+from tests.service_table.scripted_rerun import asked_again_wrong
 from tests.service_table.scripted_rules import ALLOWED, REQUEST
 from tests.service_table.scripted_signer import signed_wrong
 from tests.service_table.scripted_work import work_wrong
@@ -137,6 +139,10 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         apps += world.phone.wrong + phone_wrong(world, saved)
     if world.signer is not None:
         apps += signed_wrong(world.signer, world.store)
+    if world.rerunner is not None:
+        apps += world.rerunner.wrong + asked_again_wrong(
+            world.rerunner, saved, world.requests, world.store
+        )
     return apps
 
 
@@ -725,6 +731,21 @@ def _in_use_rules(world: ServiceWorld) -> list[JsonObject]:
     record = asyncio.run(world.configs.get(active))
     assert not isinstance(record, Failure), record
     return _policy_rules(record)
+
+
+def test_a_step_asked_again_from_the_app_is_confirmed_and_its_spend_noted() -> None:
+    world = calm(ASKED_AGAIN)
+    you = world.rerunner
+    assert you is not None and you.answer is not None, you
+    # The model is paid: one challenge, which says what the call first cost.
+    [statement] = you.asked
+    assert any(line.startswith("This asks a paid model.") for line in statement)
+    assert you.answer.same and you.answer.cost is not None
+    # The run's one call, then the same request once more, with no retry.
+    first, again = world.requests
+    assert again.retries == 0 and first.retries > 0
+    notes = [e for e in world.saved().every_event() if e.type == "spend_noted"]
+    assert [e.payload["micro_dollars"] for e in notes] == [you.answer.cost]
 
 
 @pytest.mark.parametrize(

@@ -96,3 +96,28 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
       - target: LamplighterTrial
+
+  # The nightly sweep: XCTest drives the trial app through every fixture,
+  # audits each, types in every field and presses every control. It has its
+  # own scheme, below, so a pull request's UI test leaves it out.
+  LamplighterSweepTests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [SweepTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.atharv6f.lamplighter.sweeptests
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - target: LamplighterTrial
+
+# The sweep's scheme: the trial app, and the sweep as its only test.
+schemes:
+  LamplighterSweep:
+    build:
+      targets:
+        LamplighterTrial: all
+        LamplighterSweepTests: [test]
+    test:
+      targets: [LamplighterSweepTests]

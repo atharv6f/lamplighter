@@ -11,19 +11,25 @@ import Ports
 public enum TrialLaunch: Sendable, Equatable {
     /// On the fixture in this file, played by the scripted link.
     case fixture(path: String)
+    /// On every fixture in this folder, one at a time, stepped through from
+    /// the trial app's Fixture menu.
+    case fixtures(folder: String)
     /// On the trial copy, walking the routes of the walk in this file.
     case walk(path: String)
     /// On the trial copy, whose socket is in the owner's home folder.
     case trialCopy
 }
 
-/// Reads the trial app's launch arguments: `--fixture` and a file, `--walk`
-/// and a file, or neither for the trial copy. Anything else is not the trial
-/// app's and changes nothing, since macOS hands every app arguments of its
-/// own.
+/// Reads the trial app's launch arguments: `--fixture` and a file,
+/// `--fixtures` and a folder, `--walk` and a file, or none for the trial
+/// copy. Anything else is not the trial app's and changes nothing, since
+/// macOS hands every app arguments of its own.
 public func trialLaunch(_ arguments: [String]) -> TrialLaunch {
     if let path = value(after: "--fixture", in: arguments) {
         return .fixture(path: path)
+    }
+    if let folder = value(after: "--fixtures", in: arguments) {
+        return .fixtures(folder: folder)
     }
     if let path = value(after: "--walk", in: arguments) {
         return .walk(path: path)
