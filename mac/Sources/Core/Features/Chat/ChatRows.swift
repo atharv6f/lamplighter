@@ -265,7 +265,7 @@ private func endingWords(_ ending: QuestionEnding) -> AppWords {
 
 extension Item {
     /// The run an item belongs to, when it belongs to one.
-    var run: RunId? {
+    public var run: RunId? {
         switch self {
         case .message(let item): item.run
         case .step(let item): item.run

@@ -16,7 +16,8 @@ import Ports
 ///   at once. With no status in the fixture it is never answered.
 /// - A read gets the first of the fixture's `reads` with its name whose
 ///   params are all in the call's; else, for the reads that fill the store's
-///   tables, the fixture's records; else no answer.
+///   tables, the fixture's records; else no answer. A timeline comes in
+///   pages of the hello's page length, cut as the service cuts them.
 /// - Each act gets the next unused entry of `acts` with its name, then the
 ///   entry's stream messages; with none left, no answer.
 public struct ScriptedLink: LineTransport {
@@ -166,13 +167,48 @@ actor ScriptedConnection: LineConnection {
         return fixture.records.sessions.first { $0.id.rawValue == id }
     }
 
+    /// A page of the fixture's timeline, cut as the service cuts it, so a
+    /// long chat comes in pages that each fit in a line.
     private func timeline(_ params: [String: Json]) -> Json? {
         guard case .string(let id) = params["session"], let items = fixture.records.timelines[id]
         else { return nil }
-        let runs = fixture.records.runs.filter { $0.session.rawValue == id }
+        let limit: Int =
+            if case .int(let asked) = params["limit"] {
+                min(asked, fixture.hello.limits.page)
+            } else {
+                fixture.hello.limits.page
+            }
+        let places = timelinePage(params, of: items, limit: limit)
+        let page = Array(items[places])
+        let named = Set(page.compactMap(\.run))
+        let runs = fixture.records.runs.filter { named.contains($0.id) }
         return encodedJson(
-            SessionTimelineReturns(items: items, runs: runs, earlier: nil, atPos: place))
+            SessionTimelineReturns(
+                items: page, runs: runs,
+                earlier: places.lowerBound > 0 ? Cursor(rawValue: "\(places.lowerBound)") : nil,
+                atPos: place))
     }
+}
+
+/// The places of the page a timeline read asks for: the one that holds the
+/// item asked `around`, with it in the middle; else the one that ends
+/// before the place a `before` cursor gives; else the newest. A cursor is
+/// the place of a page's first item, as the service writes it.
+func timelinePage(_ params: [String: Json], of items: [Item], limit: Int) -> Range<Int> {
+    let count = items.count
+    if case .string(let around) = params["around"],
+        let place = items.firstIndex(where: { $0.idText == around })
+    {
+        let start = max(0, min(place - limit / 2, count - limit))
+        return start..<min(count, start + limit)
+    }
+    let end: Int =
+        if case .string(let cursor) = params["before"], let before = Int(cursor) {
+            min(before, count)
+        } else {
+            count
+        }
+    return max(0, end - limit)..<end
 }
 
 private func answerLines(_ id: Int, _ answer: FixtureAnswer) -> [[UInt8]] {
