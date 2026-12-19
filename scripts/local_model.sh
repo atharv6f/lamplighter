@@ -55,10 +55,14 @@ cap=$(field thinking_cap)
 #   card, at revision 85a5118, read on 5 December 2026)
 #   Qwen3.6-35B-A3B: https://huggingface.co/Qwen/Qwen3.6-35B-A3B
 #   Qwen3.8-27B: https://huggingface.co/Qwen/Qwen3.8-27B
+#   Qwen3-4B: https://huggingface.co/Qwen/Qwen3-4B (its card's thinking
+#   mode; 36 layers, 8 KV heads of 128, so 36 x 8 x 128 x 2 x 2 bytes),
+#   the small model a comparison of models was first checked with
 case $(basename "$weights") in
   *Qwen4-35B-A3B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=25600 ;;
   *Qwen3.6-35B-A3B*) temp=0.6 top_p=0.95 top_k=20 min_p=0 kv_bytes=20480 ;;
   *Qwen3.8-27B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=65536 ;;
+  *Qwen3-4B*) temp=0.6 top_p=0.95 top_k=20 min_p=0 kv_bytes=147456 ;;
   *)
     echo "no sampling is known for the weights $(basename "$weights")" >&2
     exit 2
@@ -76,11 +80,19 @@ case $server in
   llama.cpp)
     # Weights split over several GGUF files are given as their folder, so
     # the hash covers every part. llama-server is given the first part and
-    # opens the others itself.
+    # opens the others itself. Weights in one file can sit in a folder too,
+    # as `models fetch` keeps every model's: that file is then its only
+    # GGUF file, and no part of a split.
     file=$weights
     if [ -d "$weights" ]; then
       set -- "$weights"/*-00001-of-*.gguf
-      if [ $# -ne 1 ] || [ ! -f "$1" ]; then
+      if [ ! -f "$1" ]; then
+        set -- "$weights"/*.gguf
+        case $1 in
+          *-[0-9][0-9][0-9][0-9][0-9]-of-[0-9][0-9][0-9][0-9][0-9].gguf) set -- ;;
+        esac
+      fi
+      if [ $# -ne 1 ] || [ ! -f "${1-}" ]; then
         echo "no single first part of the weights in $weights" >&2
         exit 1
       fi

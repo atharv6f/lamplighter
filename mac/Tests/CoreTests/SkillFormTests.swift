@@ -25,7 +25,9 @@ private func shownSkill() -> SkillShown {
 @Test func aNameIsSmallLettersDigitsAndHyphensUpTo64() {
     #expect(skillNameProblem("") == "A skill needs a name.")
     #expect(skillNameProblem("trip-plans-2") == nil)
-    #expect(skillNameProblem("Trip plans") == "Small letters, digits and hyphens only.")
+    #expect(
+        skillNameProblem("Trip plans")
+            == "Use only small letters, digits and hyphens, such as trip-plans-2026.")
     #expect(skillNameProblem(String(repeating: "a", count: 64)) == nil)
     #expect(
         skillNameProblem(String(repeating: "a", count: 65)) == "A name is at most 64 characters.")
@@ -93,4 +95,38 @@ private func shownSkill() -> SkillShown {
     await form.pressSave()
     #expect(form.save?.state == .ready)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
+}
+
+@MainActor @Test func aWrongFieldIsMarkedAndSaysWhatIsWrongOnlyOnceSomethingIsTyped() {
+    let form = SkillForm(writingWith: nil)
+    #expect(
+        form.nameNote == SkillFieldNote(words: "Small letters, digits and hyphens.", isWrong: false)
+    )
+    #expect(!form.descriptionNote.isWrong)
+    form.name = "Trip Plans 2026!"
+    #expect(
+        form.nameNote
+            == SkillFieldNote(
+                words: "Use only small letters, digits and hyphens, such as trip-plans-2026.",
+                isWrong: true))
+    form.name = "trip-plans"
+    #expect(!form.nameNote.isWrong)
+    form.description = "How to plan.\nAnd more."
+    #expect(form.descriptionNote == SkillFieldNote(words: "One line only.", isWrong: true))
+}
+
+@MainActor @Test func saveSaysWhyItIsOffFieldByFieldFromTheTop() {
+    let form = SkillForm(writingWith: nil)
+    #expect(form.saveIsOffBecause == "A skill needs a name.")
+    form.name = "Trip plans"
+    #expect(
+        form.saveIsOffBecause
+            == "Use only small letters, digits and hyphens, such as trip-plans-2026.")
+    form.name = "trip-plans"
+    #expect(form.saveIsOffBecause == "A skill needs its one line.")
+    form.description = "How to plan a trip."
+    #expect(form.saveIsOffBecause == "A skill needs its instructions.")
+    form.instructions = "Book the train first."
+    #expect(form.saveIsOffBecause == nil)
+    #expect(form.maySave)
 }

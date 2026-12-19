@@ -114,6 +114,18 @@ def test_lenient_ignores_a_field_a_newer_service_added() -> None:
     )
 
 
+def test_a_question_from_a_service_older_than_its_label_is_still_read() -> None:
+    # A newer client meets an older service, which sent no label: the
+    # client shows the tool instead, and must not fail on the question.
+    question = to_wire(sample_record(r.Question))
+    del question["label"]
+
+    read = read_result(r.Question, question)
+
+    assert isinstance(read, r.Question)
+    assert read.label is None
+
+
 def test_lenient_keeps_a_value_it_does_not_know_as_its_text() -> None:
     hello = to_wire(sample_record(r.LinkHelloReturns))
 

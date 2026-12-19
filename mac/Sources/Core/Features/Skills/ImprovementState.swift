@@ -33,7 +33,7 @@ public struct ImprovementRow: Sendable, Equatable {
     /// What kind of thing it changes: "A skill".
     public let title: ShownValue
     /// What it changes.
-    public let target: RecordText
+    public let target: PlainName
     /// Where it stands, and since when.
     public let detail: AppWords
     /// Its outcome's word.
@@ -119,7 +119,8 @@ private func improvementTriedRow(_ candidate: Candidate, waitsForYou: Bool) -> I
         }
     return ImprovementRow(
         title: SkillsWords.surface.shown(candidate.surface),
-        target: RecordText(candidate.target), detail: detail,
+        target: skillsCandidateTarget(candidate.target, surface: candidate.surface),
+        detail: detail,
         outcome: waitsForYou
             ? .words(SkillsWords.waitsForYou) : SkillsWords.candidateStage.shown(candidate.stage),
         verdict: .unclear, waitsForYou: waitsForYou, id: candidate.id, goBackTo: nil)
@@ -157,7 +158,8 @@ private func improvementEndedRow(
     let isInUse = candidate.stage == .promoted && loop.active == candidate.id
     return ImprovementRow(
         title: SkillsWords.surface.shown(candidate.surface),
-        target: RecordText(candidate.target), detail: detail, outcome: outcome,
+        target: skillsCandidateTarget(candidate.target, surface: candidate.surface),
+        detail: detail, outcome: outcome,
         verdict: verdict, waitsForYou: false, id: candidate.id,
         goBackTo: isInUse ? loop.goBackTo : nil)
 }

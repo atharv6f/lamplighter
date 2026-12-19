@@ -39,7 +39,11 @@ private let usage = ReadState<UsageGetReturns>.loaded(
 private func models(_ choice: RouteChoice) -> ReadState<ModelListReturns> {
     .loaded(
         ModelListReturns(
-            models: [], choice: choice, routes: [:], movedUp: 0,
+            models: [
+                Model(
+                    name: "made-up-paid", label: "Made-Up Paid 5", onThisMac: false,
+                    priced: true, keySet: true)
+            ], choice: choice, routes: [:], movedUp: 0,
             rev: Rev(rawValue: "made-up-rev"), atPos: 2))
 }
 
@@ -70,8 +74,9 @@ private func read(_ state: SetUsageState) -> SetUsageRead? {
     #expect(shown?.movedUp == "3 runs moved up to the paid model in these days.")
     #expect(
         shown?.byModel == [
-            SetUsageModelCost(model: RecordText("made-up-paid", look: .mono), cost: "$0.31"),
-            SetUsageModelCost(model: RecordText("made-up-other", look: .mono), cost: "$0.09"),
+            SetUsageModelCost(model: RecordText("Made-Up Paid 5"), cost: "$0.31"),
+            // A model the settings no longer list goes by the name it had.
+            SetUsageModelCost(model: RecordText("made-up-other"), cost: "$0.09"),
         ])
 }
 

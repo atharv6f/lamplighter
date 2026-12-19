@@ -53,7 +53,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     }
     #expect(listed.usesPaid)
     #expect(listed.choice == .thisMacFirst)
-    #expect(listed.onThisMac.map(\.name) == [RecordText("qwen4")])
+    #expect(listed.onThisMac.map(\.name) == [RecordText("Qwen4 35B")])
     let (local, _) = try models("SetModelsLocal")
     guard case .listed(let alone) = local.shown else {
         Issue.record("SetModelsLocal drew \(local.shown)")
@@ -72,7 +72,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
             compared: loader.state(Calls.modelCompared, .init()),
             facts: frame.source.store.facts, operations: [:], zone: frame.zone),
         presses: ModelTestPresses(acts: nil))
-    #expect(state.choices.map(\.shown) == [RecordText("qwen4"), RecordText("example-20b")])
+    #expect(state.choices.map(\.shown) == [RecordText("Qwen4 35B"), RecordText("Example 20B")])
     #expect(state.picked == 1)
     guard case .shown(let shown) = state.comparison else {
         Issue.record("ModelTest drew \(state.comparison)")
@@ -113,6 +113,7 @@ private let screensFolder = URL(fileURLWithPath: #filePath)
     #expect(paid.week.last?.isToday == true)
     let costs: [AppWords] = paid.byModel.map(\.cost)
     #expect(costs == ["$0.40"])
+    #expect(paid.byModel.map(\.model) == [RecordText("Claude Opus 5.5")])
     let local = try usage("SetUsageLocal")
     #expect(local.local)
     guard case .read(let alone) = local.shown else {

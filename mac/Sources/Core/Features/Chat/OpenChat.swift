@@ -25,6 +25,10 @@ import Observation
     public let replyForms = ReplyForms()
     /// What the owner typed and has not sent.
     public var draft: String
+    /// A skill the owner picked from the list over the composer, which goes
+    /// with the next message. Nil: Lamplighter picks one by itself when a
+    /// task fits.
+    public var pickedSkill: SkillName?
     /// The runs whose ending the owner left as it is, with "Leave it".
     public private(set) var leftAlone: Set<RunId> = []
 
@@ -83,9 +87,19 @@ import Observation
     public func send() async {
         guard let sends, hasDraft else { return }
         let text = draft
+        let skill = pickedSkill
         draft = ""
-        await sends.send(text)
+        pickedSkill = nil
+        await sends.send(text, skill: skill)
         takeBack()
+    }
+
+    /// The owner picked a skill from the list over the composer. The "/" and
+    /// what was typed after it leave the draft, and the skill waits for the
+    /// next message. Nothing is sent.
+    public func pick(_ skill: SkillName) {
+        pickedSkill = skill
+        draft = ""
     }
 
     /// The owner pressed "Carry on" under a stopped run: the control's own
@@ -127,6 +141,7 @@ import Observation
         guard let sends, let back = sends.givenBack else { return }
         if !hasDraft {
             draft = back.text
+            pickedSkill = pickedSkill ?? back.skill
         }
         sends.tookGivenBack()
     }

@@ -15,6 +15,24 @@ public enum SkillsWords {
     /// The page "Skills" with no skill in it.
     public static let noSkills: AppWords =
         "No skills yet. New skill opens a chat: say what Lamplighter should learn, and it writes the skill."
+    /// The list over the composer's heading.
+    public static let useASkill: AppWords = "Use a skill"
+    /// The list's foot.
+    public static let pickFoot: AppWords =
+        "Lamplighter also picks a skill by itself when a task fits."
+    /// The link to "Skills", from the list and by a question's card.
+    public static let allSkills: AppWords = "All skills"
+    /// What the list says when no skill in use fits what was typed.
+    public static let noSkillFits: AppWords = "No skill in use has that name."
+    /// In the composer, before the skill picked for the next message.
+    public static let pickedFor: AppWords = "With the skill"
+    /// Drops the skill picked.
+    public static let dropPick: AppWords = "Don't use it"
+    /// By the card of a question that saves a skill, besides "Write it
+    /// yourself" and "All skills".
+    public static let putInUseNow: AppWords = "Put it in use now, without a trial"
+    /// Why that control is off on a live service.
+    public static let cannotFromTheApp: AppWords = "This cannot be done from the app yet"
     /// The page "Improvement", and the row that opens it.
     public static let improvement: AppWords = "Improvement"
     /// The line of the row that opens "Improvement".
@@ -113,9 +131,14 @@ public enum SkillsWords {
     /// Under a new skill's name.
     public static let nameRule: AppWords = "Small letters, digits and hyphens."
     /// The new name's field while it is empty.
-    public static let namePrompt: AppWords = "for example trip-plans"
+    public static let namePrompt: AppWords = "For example: trip-plans"
     /// The words in the empty description field.
-    public static let descriptionPrompt: AppWords = "for example How to lay out a trip plan."
+    public static let descriptionPrompt: AppWords = "For example: How to lay out a trip plan."
+    /// The words in the empty instructions box.
+    public static let instructionsPrompt: AppWords =
+        "The steps Lamplighter follows when the skill fits, in your own words."
+    /// Why "Save" is off when only the instructions are missing.
+    public static let needsInstructions: AppWords = "A skill needs its instructions."
     /// Under the description.
     public static let descriptionRule: AppWords =
         "One line. Lamplighter reads it at every run to decide whether the skill fits."
