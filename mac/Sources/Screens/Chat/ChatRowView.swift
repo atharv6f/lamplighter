@@ -397,10 +397,9 @@ private struct AskedRowView: View {
         AskedLine {
             switch asked.title {
             case .step(let line): StepLineView(line: line, role: TextRole.askedTitle.on(ground))
-            case .question(let summary):
-                MarkedTextView(
-                    inRow: summary, role: TextRole.askedTitle.on(ground),
-                    outsideLabel: ShellWords.fromOutside)
+            case .question(let heading):
+                QuestionHeadingView(
+                    heading: heading, role: TextRole.askedTitle.on(ground), inRow: true)
             }
         } how: {
             switch asked.how {

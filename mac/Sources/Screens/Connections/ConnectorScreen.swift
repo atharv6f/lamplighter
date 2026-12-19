@@ -84,8 +84,8 @@ private struct ConnectorToolsView: View {
                 SettingsGroup(note: ConnectionsWords.toolsFoot) {
                     ForEach(page.tools) { tool in
                         ToolSwitchRow(
-                            name: tool.name, detail: tool.detail, on: tool.on, acts: acts,
-                            context: context)
+                            name: tool.name, shown: tool.shown, detail: tool.detail, on: tool.on,
+                            acts: acts, context: context)
                     }
                 }
             }
@@ -100,6 +100,7 @@ private struct ConnectorToolsView: View {
 /// offered.
 struct ToolSwitchRow: View {
     let name: String
+    let shown: PlainName
     let detail: ToolDetail
     let on: Bool?
     let acts: ConnectorActs
@@ -107,7 +108,7 @@ struct ToolSwitchRow: View {
 
     var body: some View {
         SettingsRow {
-            RecordTextView(RecordText(name, look: .mono), role: .itemTitle)
+            MemoryLineText([toolNamePiece(shown)], role: .itemTitle)
         } detail: {
             switch detail {
             case .allows(let words):
@@ -117,7 +118,7 @@ struct ToolSwitchRow: View {
             }
         } control: {
             if let on {
-                ToolSwitch(name: name, on: on, acts: acts, context: context)
+                ToolSwitch(name: name, shown: shown, on: on, acts: acts, context: context)
             } else {
                 Phrase(ConnectionsWords.notOffered, .said)
             }
@@ -129,6 +130,7 @@ struct ToolSwitchRow: View {
 /// sends `connector.set_tool`; the read moves once the service has it.
 private struct ToolSwitch: View {
     let name: String
+    let shown: PlainName
     let on: Bool
     let acts: ConnectorActs
     let context: ScreenContext
@@ -142,7 +144,7 @@ private struct ToolSwitch: View {
                     get: { on },
                     set: { wanted in Task { await acts.setTool(name, on: wanted) } })
             ) {
-                Text(verbatim: name)
+                Text(MemoryLineText.drawn([toolNamePiece(shown)]))
             }
             .toggleStyle(.canvasSwitch)
             .labelsHidden()
@@ -246,7 +248,7 @@ private struct ConnectorReviewView: View {
                     RowList {
                         ForEach(page.unchanged) { tool in
                             ListRow {
-                                RecordTextView(RecordText(tool.name, look: .mono), role: .itemTitle)
+                                MemoryLineText([toolNamePiece(tool.shown)], role: .itemTitle)
                             } detail: {
                                 ToolDetailView(detail: tool.detail)
                             }
@@ -291,7 +293,7 @@ private struct ReviewRowView: View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             ListRow {
                 MemoryLineText(
-                    [.words(row.label + " "), .record(RecordText(row.name, look: .mono))],
+                    [.words(row.label + " "), toolNamePiece(row.shown)],
                     role: .itemTitle)
             } detail: {
                 ToolDetailView(detail: row.detail)
@@ -299,7 +301,8 @@ private struct ReviewRowView: View {
                 Dot(.needs)
             } trailing: {
                 if row.change == .new, let on = row.on {
-                    ToolSwitch(name: row.name, on: on, acts: acts, context: context)
+                    ToolSwitch(
+                        name: row.name, shown: row.shown, on: on, acts: acts, context: context)
                 } else if row.wordings != nil, !open {
                     TextLink(ConnectionsWords.readBothWordings, action: openWordings)
                 }
@@ -327,5 +330,14 @@ private struct ToolDetailView: View {
         case .words(let words):
             Phrase(words, .itemDetail)
         }
+    }
+}
+
+/// A tool's plain name as a piece of a line: the app's own words for its own
+/// tools, any other tool's name read as words in the plain look.
+private func toolNamePiece(_ shown: PlainName) -> MemoryPiece {
+    switch shown {
+    case .words(let words): .words(words)
+    case .named(let name): .record(name)
     }
 }

@@ -92,15 +92,14 @@ private struct SkillFormView: View {
                 }
                 .fieldLook()
                 .emptyWords(SkillsWords.descriptionPrompt, isEmpty: form.description.isEmpty)
-                // The rule until something is typed, then what breaks it.
-                Phrase(
-                    form.description.isEmpty
-                        ? SkillsWords.descriptionRule
-                        : form.descriptionProblem ?? SkillsWords.descriptionRule, .note)
+                .skillsMarked(form.descriptionNote)
             }
             LabelledPart(SkillsWords.instructions) {
                 TextEditor(text: $form.instructions)
                     .textAreaLook(lines: 9)
+                    .skillsEmptyAreaWords(
+                        SkillsWords.instructionsPrompt, isEmpty: form.instructions.isEmpty
+                    )
                     .accessibilityLabel(Text(verbatim: SkillsWords.instructions.text))
             }
             if form.unseenCount > 0 {
@@ -129,6 +128,10 @@ private struct SkillFormView: View {
                     )
                     .off(form.whyRemoveIsOff)
                 }
+            }
+            // Why Save takes no press, so a grey button is not a riddle.
+            if form.save != nil, let why = form.saveIsOffBecause {
+                Phrase(why, .note)
             }
             Phrase(foot, .note)
             if let save = form.save {
@@ -159,10 +162,7 @@ private struct SkillFormView: View {
                 }
                 .fieldLook()
                 .emptyWords(SkillsWords.namePrompt, isEmpty: form.name.isEmpty)
-                Phrase(
-                    form.name.isEmpty
-                        ? SkillsWords.nameRule : form.nameProblem ?? SkillsWords.nameRule,
-                    .note)
+                .skillsMarked(form.nameNote)
             }
         }
     }
@@ -175,3 +175,45 @@ private struct SkillFormView: View {
         Task { await form.pressRemove() }
     }
 }
+
+extension View {
+    /// The field with its note under it: the rule in the quiet ink, or what
+    /// is wrong in the ink of a failure, with the field's border in it too,
+    /// so a wrong field is seen without reading every note.
+    fileprivate func skillsMarked(_ note: SkillFieldNote) -> some View {
+        VStack(alignment: .leading, spacing: Space.related) {
+            overlay {
+                if note.isWrong {
+                    RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.fail)
+                }
+            }
+            Phrase(note.words, note.isWrong ? skillsWrongNote : .note)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The words in the empty instructions box, at its first line, in the
+    /// quiet ink of an empty field's words.
+    fileprivate func skillsEmptyAreaWords(_ words: AppWords, isEmpty: Bool) -> some View {
+        overlay(alignment: .topLeading) {
+            if isEmpty {
+                Text(verbatim: words.text)
+                    .textStyle(.body)
+                    .foregroundStyle(Palette.ink3)
+                    // The text view sets its first character in from the box's
+                    // own padding by its line's margin.
+                    .padding(.vertical, Space.blocks)
+                    .padding(.horizontal, Space.inCard + skillsTextViewMargin)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// A note that says what is wrong with a field.
+private let skillsWrongNote = TextRole(.body, Palette.failInk)
+
+/// How far a text view sets its first character in from its own edge, as
+/// AppKit's line margin does by default.
+private let skillsTextViewMargin: CGFloat = 5

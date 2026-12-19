@@ -1,9 +1,9 @@
 // A question from the agent, drawn as the canvas's ask card from the core's
-// card: its title from the summary, the tool and every argument whole, the
-// app's sentence, the two answers in the order of the level, and the rule
-// with "I did not expect this". The answers take a press only as the core's
-// card allows, and the card tells it when it appears, moves or comes to the
-// front or goes behind.
+// card: its heading, the tool and every argument whole, the app's sentence,
+// the two answers in the order of the level, and the rule with "I did not
+// expect this". The answers take a press only as the core's card allows, and
+// the card tells it when it appears, moves or comes to the front or goes
+// behind.
 
 import Core
 import Design
@@ -40,9 +40,7 @@ struct AskCardView: View {
     var body: some View {
         if let ending = card.question.ending {
             AskedLine {
-                MarkedTextView(
-                    inRow: card.question.title, role: .askedTitle,
-                    outsideLabel: ShellWords.fromOutside)
+                QuestionHeadingView(heading: card.question.heading, role: .askedTitle, inRow: true)
             } how: {
                 ShownValueView(QuestionWords.ending.shown(ending), role: .askedHow)
             }
@@ -71,7 +69,7 @@ struct AskCardView: View {
         let words = askWords(for: question, in: facts.zone)
         let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)
         return AskCard {
-            MarkedTextView(question.title, role: .askTitle, outsideLabel: ShellWords.fromOutside)
+            QuestionHeadingView(heading: question.heading, role: .askTitle)
         } exact: {
             exactBox
         } why: {
@@ -133,16 +131,18 @@ struct AskCardView: View {
                 if card.answerNotTaken {
                     Phrase(QuestionWords.answerNotTaken, .note)
                 }
+                // Why an answer cannot be pressed is read before the
+                // answers, not found under them after a press did nothing.
+                if let why = QuestionWords.why(
+                    controls.yes == controls.no ? controls.no : controls.yes)
+                {
+                    Phrase(why, .note)
+                }
                 // At the card's bottom right with the yes last, on every
                 // card, so the main act always stands in the same place.
                 FlowRow(spacing: Space.blocks, packedTo: .trailing) {
                     noButton(words.no, control: controls.no)
                     yesButton(words.yes, control: controls.yes)
-                }
-                if let why = QuestionWords.why(
-                    controls.yes == controls.no ? controls.no : controls.yes)
-                {
-                    Phrase(why, .note)
                 }
             }
             if let answer = card.answer,

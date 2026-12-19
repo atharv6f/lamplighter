@@ -35,7 +35,7 @@ struct RerunPage: View {
         let loader = context.source.loader
         let runParams = RunGetParams(run: run)
         PlacePage(
-            RerunWords.title, width: .wide,
+            RerunWords.title,
             back: { DeveloperBack(navigation: context.navigation) }
         ) {
             Held({

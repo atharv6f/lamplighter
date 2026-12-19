@@ -14,7 +14,7 @@ struct KillTestsPage: View {
 
     var body: some View {
         PlacePage(
-            KillTestsWords.title, width: .wide,
+            KillTestsWords.title,
             back: { DeveloperBack(navigation: context.navigation) },
             lead: { Phrase(KillTestsWords.lead, .lead) }
         ) {

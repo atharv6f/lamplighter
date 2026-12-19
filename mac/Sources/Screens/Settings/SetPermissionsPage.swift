@@ -41,7 +41,7 @@ struct SetPermissionsPage: View {
             SetPermissionsModeGroup(
                 mode: state.mode, settings: settings, presses: presses, context: context)
             SetPermissionsRulesGroups(rules: state.rules, presses: presses, context: context)
-            SetPermissionsStronger()
+            SetPermissionsStronger(note: state.strongerNote)
             SetPermissionsInstructionsGroup(
                 instructions: state.instructions, presses: presses, context: context)
         }
@@ -328,8 +328,10 @@ private struct SetPermissionsRuleFormView: View {
 
 /// "The stronger confirmation": when a press is not enough, and when it is.
 private struct SetPermissionsStronger: View {
+    let note: AppWords
+
     var body: some View {
-        SettingsGroup(SetPermissionsWords.stronger, note: SetPermissionsWords.strongerNote) {
+        SettingsGroup(SetPermissionsWords.stronger, note: note) {
             SettingsRow(
                 title: { Phrase(SetPermissionsWords.pressNotEnough, .itemTitle) },
                 detail: { Phrase(SetPermissionsWords.pressNotEnoughDetail, .itemDetail) })

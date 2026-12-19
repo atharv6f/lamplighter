@@ -26,6 +26,11 @@ public enum ActivityWords {
     public static let doneFoot: AppWords = "Check 10 passed runs"
     /// Didn't run's foot, to the week's times that did not run.
     public static let didNotRunFoot: AppWords = "This week"
+    /// In place of the board while it is being read.
+    public static let readingBoard: AppWords = "Reading the board"
+    /// Above Needs you alone, while the service offers no jobs.
+    public static let withoutJobs: AppWords =
+        "Lamplighter on this Mac does not offer jobs yet, so this shows only what needs you."
 
     /// The flag on a pass that is worth a second look.
     public static let secondLook: AppWords = "Worth a second look"

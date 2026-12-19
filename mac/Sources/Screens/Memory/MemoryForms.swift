@@ -17,11 +17,10 @@ struct MemoryAddForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
-                SettingsRow {
-                    MemoryFactField(words: MemoryWords.factField, text: $adding.text)
-                } control: {
-                    EmptyView()
-                }
+                // The field is the card's row itself. Set as a settings row's
+                // title, a click on it did not give it the keyboard on the
+                // Mac, so what the owner typed went to the field used before.
+                MemoryFactField(words: MemoryWords.factField, text: $adding.text)
                 SettingsRow {
                     Phrase(MemoryWords.kindLabel, .itemTitle)
                 } control: {
@@ -76,6 +75,9 @@ private struct MemoryFactField: View {
         TextField(text: $text, prompt: Text(verbatim: "")) {
             Text(verbatim: words.text)
         }
+        // A plain field on the Mac does not take its name from the label
+        // view; VoiceOver and the UI test find it by this one.
+        .accessibilityLabel(Text(verbatim: words.text))
         .fieldLook()
         .emptyWords(MemoryWords.factPrompt, isEmpty: text.isEmpty)
     }

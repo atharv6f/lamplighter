@@ -54,7 +54,7 @@ struct CandidatePage: View {
                 if case .shown(let page) = state.candidate {
                     HStack(spacing: 0) {
                         PageTitle(page.title + ": ")
-                        RecordTextView(page.target, role: .pageTitle)
+                        SkillsTargetName(page.target, role: .pageTitle)
                     }
                 }
             },
@@ -201,7 +201,7 @@ private struct CandidateChange: View {
         VStack(alignment: .leading, spacing: Space.blocks) {
             HStack(spacing: 0) {
                 Phrase(page.changeLabel + ", ", .label)
-                RecordTextView(page.target, role: .label)
+                SkillsTargetName(page.target, role: .label)
             }
             CodeBox {
                 ForEach(Array(page.change.enumerated()), id: \.offset) { _, line in

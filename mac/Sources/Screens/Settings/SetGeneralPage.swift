@@ -193,7 +193,7 @@ private struct SetGeneralLamplighter: View {
                 control: {
                     if case .drawn(let stage) = state.update {
                         SettingsStepButton(
-                            words: SetGeneralWords.checkNow, stage: stage,
+                            words: SetGeneralWords.checkNow, kind: .line, stage: stage,
                             ask: { presses.update.ask() })
                     }
                 })
@@ -222,7 +222,7 @@ private struct SetGeneralLamplighter: View {
                 control: {
                     if case .drawn(let stage) = state.uninstall {
                         SettingsStepButton(
-                            words: SetGeneralWords.uninstall, stage: stage,
+                            words: SetGeneralWords.uninstall, kind: .remove, stage: stage,
                             ask: { presses.uninstall.ask() })
                     }
                 })

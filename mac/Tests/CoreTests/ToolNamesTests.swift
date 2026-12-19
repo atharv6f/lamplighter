@@ -1,7 +1,9 @@
 // A tool is named in plain words on an owner page: Lamplighter's own tools
-// by the app's words, any other by its own name read as words.
+// by the app's words, any other by its own name read as words. A model is
+// named by the label the settings give it, or else its name read as words.
 
 import Core
+import LinkRecords
 import Testing
 
 @Test func lamplightersOwnToolsHaveTheAppsWords() {
@@ -25,7 +27,23 @@ import Testing
             == .tool(RecordText("Star message")))
 }
 
-@Test func aModelIsNamedByItsNameReadAsWords() {
-    #expect(modelName("local") == RecordText("Local"))
-    #expect(modelName("qwen4") == RecordText("Qwen4"))
+@Test func aModelIsNamedByItsLabelOrElseItsNameReadAsWords() {
+    let labelled = Model(name: "local", label: "Made-up Model 7B", onThisMac: true, priced: false)
+    #expect(modelName(labelled) == RecordText("Made-up Model 7B"))
+    #expect(
+        modelName(Model(name: "local", onThisMac: true, priced: false)) == RecordText("Local"))
+    #expect(
+        modelName(Model(name: "qwen4", label: "", onThisMac: true, priced: false))
+            == RecordText("Qwen4"))
+}
+
+@Test func aModelNamedByARecordTakesTheLabelOfTheListedModelOfThatName() {
+    let models = [
+        Model(name: "frontier", label: "Made-up Cloud Model", onThisMac: false, priced: true),
+        Model(name: "local", onThisMac: true, priced: false),
+    ]
+    #expect(modelName("frontier", among: models) == RecordText("Made-up Cloud Model"))
+    #expect(modelName("local", among: models) == RecordText("Local"))
+    #expect(modelName("gone", among: models) == RecordText("Gone"))
+    #expect(modelName("frontier", among: []) == RecordText("Frontier"))
 }

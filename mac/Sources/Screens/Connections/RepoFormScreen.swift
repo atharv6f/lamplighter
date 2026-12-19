@@ -96,10 +96,11 @@ private struct RepoFormFields: View {
                 if let editing = form.editing {
                     RecordTextView(RecordText(editing, look: .mono), role: .itemDetail)
                 } else {
-                    TextField(text: $form.name) {
+                    TextField(text: $form.name, prompt: Text(verbatim: "")) {
                         Text(verbatim: ConnectionsWords.nameLabel.text)
                     }
                     .monoFieldLook()
+                    .emptyWords(ConnectionsWords.nameExample, isEmpty: form.name.isEmpty)
                     .frame(width: 320)
                 }
             }
@@ -117,9 +118,12 @@ private struct RepoFormFields: View {
             } detail: {
                 Phrase(ConnectionsWords.remoteLine, .itemDetail)
             } control: {
-                TextField(text: $form.remote) { Text(verbatim: ConnectionsWords.remoteLabel.text) }
-                    .monoFieldLook()
-                    .frame(width: 320)
+                TextField(text: $form.remote, prompt: Text(verbatim: "")) {
+                    Text(verbatim: ConnectionsWords.remoteLabel.text)
+                }
+                .monoFieldLook()
+                .emptyWords(ConnectionsWords.remoteExample, isEmpty: form.remote.isEmpty)
+                .frame(width: 320)
             }
             SettingsRow {
                 Phrase(ConnectionsWords.pushTokenShort, .itemTitle)
@@ -133,10 +137,11 @@ private struct RepoFormFields: View {
             } detail: {
                 Phrase(ConnectionsWords.commandLine, .itemDetail)
             } control: {
-                TextField(text: $form.testCommand) {
+                TextField(text: $form.testCommand, prompt: Text(verbatim: "")) {
                     Text(verbatim: ConnectionsWords.commandLabel.text)
                 }
                 .monoFieldLook()
+                .emptyWords(ConnectionsWords.commandExample, isEmpty: form.testCommand.isEmpty)
                 .frame(width: 320)
             }
             SettingsRow {
@@ -198,6 +203,9 @@ private struct RepoFormFoot: View {
                     Text(verbatim: MemoryWords.cancel.text)
                 }
                 .buttonStyle(.canvas(.line))
+                if case .loaded = list, let why = form.notReadyBecause {
+                    Phrase(why, .note)
+                }
             }
             MemoryAfter(control: form.save)
         }

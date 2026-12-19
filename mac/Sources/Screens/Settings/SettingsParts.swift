@@ -145,13 +145,15 @@ struct SettingsStepWords {
 /// card, and only the card's own control runs the step.
 struct SettingsStepButton: View {
     let words: AppWords
+    /// `.remove` for a step that takes away what cannot be had back.
+    let kind: ButtonKind
     let stage: SettingsStepStage
     /// The first press: the card asks for the second.
     let ask: @MainActor () -> Void
 
     var body: some View {
         Button(words.text) { ask() }
-            .buttonStyle(.canvas(.line, height: .small))
+            .buttonStyle(.canvas(kind, height: .small))
             .disabled(stage == .asking || stage == .running)
     }
 }

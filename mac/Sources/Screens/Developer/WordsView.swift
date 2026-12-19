@@ -12,7 +12,7 @@ struct WordsPage: View {
 
     var body: some View {
         PlacePage(
-            DeveloperWords.Words.title, width: .wide,
+            DeveloperWords.Words.title,
             back: { DeveloperBack(navigation: context.navigation) },
             lead: { Phrase(DeveloperWords.Words.lead, .lead) }
         ) {
@@ -20,7 +20,7 @@ struct WordsPage: View {
                 ForEach(wordsPagePairs, id: \.term) { pair in
                     HStack(alignment: .top, spacing: Space.cards) {
                         Phrase(pair.everyday, .itemTitle).frame(width: 192, alignment: .leading)
-                        Phrase(pair.term, .exact).frame(width: 112, alignment: .leading)
+                        Phrase(pair.term, .exact).frame(width: 128, alignment: .leading)
                         Phrase(pair.note, .note).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

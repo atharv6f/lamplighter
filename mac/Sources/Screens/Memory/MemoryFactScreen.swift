@@ -96,14 +96,15 @@ private struct MemoryHeldView: View {
                 }
             }
             VStack(alignment: .leading, spacing: Space.inCard) {
+                // Discard first, as on the memory page's card.
                 HStack(spacing: Space.blocks) {
-                    MemoryActButton(MemoryWords.keep, maySend: maySend, state: acts.decide?.state) {
-                        Task { await acts.decide(page, keep: true) }
-                    }
                     MemoryActButton(
                         MemoryWords.discard, maySend: maySend, state: acts.decide?.state
                     ) {
                         Task { await acts.decide(page, keep: false) }
+                    }
+                    MemoryActButton(MemoryWords.keep, maySend: maySend, state: acts.decide?.state) {
+                        Task { await acts.decide(page, keep: true) }
                     }
                 }
                 MemoryAfter(control: acts.decide)

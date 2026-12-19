@@ -22,7 +22,7 @@ struct RecordSentPage: View {
         let runParams = RunGetParams(run: run)
         let sentParams = RecordSentParams(run: run, step: step)
         PlacePage(
-            RecordSentWords.title, width: .wide,
+            RecordSentWords.title,
             back: { DeveloperBack(navigation: context.navigation) }
         ) {
             Held({

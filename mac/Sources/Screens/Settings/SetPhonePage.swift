@@ -41,7 +41,7 @@ struct SetPhonePage: View {
                     Task { await loader.tryAgain(Calls.phoneGet, PhoneGetParams()) }
                 }
             case .paired, .notPaired, .open:
-                SettingsGroup(note: SetPhoneWords.note) {
+                SettingsGroup(note: state.note) {
                     SettingsRow(
                         title: { Phrase(SetPhoneWords.telegram, .itemTitle) },
                         detail: { SetPhonePairingDetail(pairing: state.pairing) },

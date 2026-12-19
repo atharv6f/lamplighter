@@ -167,7 +167,7 @@ private struct SetSecretsRowView: View {
                 }
                 if case .drawn(let stage) = row.remove {
                     SettingsStepButton(
-                        words: SetSecretsWords.remove, stage: stage,
+                        words: SetSecretsWords.remove, kind: .remove, stage: stage,
                         ask: { presses.askRemove(secret) })
                 }
             }
@@ -215,8 +215,15 @@ struct SettingsScanView: View {
                 }
                 FlowRow(spacing: Space.inControl) {
                     Phrase(SetSecretsWords.lookedIn, .note)
+                    // A comma after each place but the last, kept on the
+                    // place's line, so places of two words read apart.
                     ForEach(result.lookedIn.indices, id: \.self) { index in
-                        RecordTextView(RecordText(result.lookedIn[index]), role: .note)
+                        HStack(spacing: 0) {
+                            RecordTextView(RecordText(result.lookedIn[index]), role: .note)
+                            if index < result.lookedIn.count - 1 {
+                                Phrase(",", .note)
+                            }
+                        }
                     }
                 }
             }
@@ -307,10 +314,15 @@ struct SecretAddPage: View {
             SettingsGroup(SecretAddWords.checkGroup) {
                 SettingsRow(
                     title: { Phrase(SecretAddWords.savedData, .itemTitle) },
-                    detail: { SettingsScanView(scan: state.scan) },
+                    detail: {
+                        if let detail = state.scanDetail {
+                            Phrase(detail, .itemDetail)
+                        }
+                        SettingsScanView(scan: state.scan)
+                    },
                     control: {
                         SettingsScanButton(
-                            words: SecretAddWords.lookAgain, scan: state.scan,
+                            words: state.scanControl, scan: state.scan,
                             start: { await presses.startScan() })
                     })
             }

@@ -133,3 +133,18 @@ private func page(
             "After you have promoted 10 changes in a row, the next one goes in use by itself 48 hours after its trial"
         ))
 }
+
+@Test func aToolIsNamedInPlainWordsASettingReadAsWordsAndASkillByItsName() throws {
+    let shown = try page([
+        madeUpCandidate("cfg-skill"),
+        madeUpCandidate("cfg-own-tool", surface: .toolDescription, target: "search_files"),
+        madeUpCandidate("cfg-mail", surface: .toolDescription, target: "gmail__search_mail"),
+        madeUpCandidate("cfg-setting", surface: .settings, target: "loop.max_steps"),
+    ])
+    let named = Dictionary(
+        uniqueKeysWithValues: shown.beingTried.map { ($0.id.rawValue, $0.target) })
+    #expect(named["cfg-skill"] == .named(RecordText("release-notes")))
+    #expect(named["cfg-own-tool"] == .words("Search files"))
+    #expect(named["cfg-mail"] == .named(RecordText("Search mail")))
+    #expect(named["cfg-setting"] == .named(RecordText("Loop max steps")))
+}
