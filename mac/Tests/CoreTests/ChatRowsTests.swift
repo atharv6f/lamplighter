@@ -348,7 +348,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
          "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
          "accepts": [], "summary": {"text": "made_up_tool asks for your yes.\n  path: a.txt",
          "source": "harness", "unseen": [{"start": 31, "end": 32, "name": "LINE FEED"}],
-         "cut": false}, "tool": "made_up_tool", "action_class": "read",
+         "cut": false}, "tool": "made_up_tool", "label": "used_tool", "action_class": "read",
          "arguments": [{"name": "path", "value": \#(madeUpWords("a.txt", source: "model"))}],
          "can_undo": false, "outward": false, "rule": "made-up",
          "rule_reason": \#(madeUpWords("made-up rule")), "shown": "made-up", "asked_on": "mac",

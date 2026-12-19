@@ -17,7 +17,7 @@ func developerMarked(_ text: String, source: String = "harness") -> String {
 }
 
 /// The owner's zone in the tests: London, which is UTC in December.
-let developerZone = DrawingZone(ownerZone: "Europe/London")
+let developerZone = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 
 /// 14:16 on 9 December 2026, in London and in UTC.
 let developerNow = Date(timeIntervalSince1970: 1_796_825_760)

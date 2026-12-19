@@ -8,7 +8,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 
 private func shown(_ lines: [JobsCardLine]) -> [String] {
     lines.map { line in
