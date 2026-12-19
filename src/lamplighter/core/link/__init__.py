@@ -16,7 +16,10 @@ from lamplighter.core.link.attention import (
     kept_entry,
     question_entry,
 )
+from lamplighter.core.link.audit_rates import check_rates, second_look_rates
+from lamplighter.core.link.audit_runs import audit_run, week_of
 from lamplighter.core.link.challenges import ChallengeAsk, Challenges
+from lamplighter.core.link.check_records import check_record
 from lamplighter.core.link.confirm_level import (
     Difference,
     FieldRule,
@@ -47,6 +50,12 @@ from lamplighter.core.link.fact_record import (
     memory_mark,
 )
 from lamplighter.core.link.fact_uses import MOST_USES, FactUses, FactUseTally
+from lamplighter.core.link.job_drafts import (
+    changed_names,
+    job_differences,
+    job_draft_record,
+    save_lines,
+)
 from lamplighter.core.link.job_records import job_record, jobs_mark
 from lamplighter.core.link.job_use import (
     JOB_TRIGGERS,
@@ -72,6 +81,7 @@ from lamplighter.core.link.project_owner import deleted_notice_of
 from lamplighter.core.link.project_session import outside_of, waiting_session
 from lamplighter.core.link.projector import SIDE_LOG_TYPES, fold
 from lamplighter.core.link.request_hash import request_hash
+from lamplighter.core.link.resume_facts import LastRun, changed_since, resume_lines
 from lamplighter.core.link.run_attention import FAILED_SHOWN, run_entries
 from lamplighter.core.link.session_fold import (
     Folded,
@@ -92,6 +102,9 @@ from lamplighter.core.link.timeline import (
 )
 
 __all__ = [
+    "LastRun",
+    "changed_since",
+    "resume_lines",
     "changed_file_of",
     "copies_mark",
     "copies_newest_first",
@@ -108,6 +121,10 @@ __all__ = [
     "job_runs_mark",
     "occurrence_record",
     "job_record",
+    "changed_names",
+    "job_differences",
+    "job_draft_record",
+    "save_lines",
     "jobs_mark",
     "FORGOTTEN_IN_APP",
     "MOST_LOOK_AGAIN",
@@ -154,6 +171,11 @@ __all__ = [
     "level_of",
     "listed",
     "marked",
+    "audit_run",
+    "check_record",
+    "check_rates",
+    "second_look_rates",
+    "week_of",
     "marked_up_to_limit",
     "step_in_full",
     "new_fold",

@@ -324,6 +324,43 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "permission_mode must be auto, ask or read_only",
         ),
         (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'telling = "never"'),
+            'job "a"',
+            "telling must be always or news_or_problem",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "enabled = false",
+                'paused_at = "2026-12-17 07:30"',
+            ),
+            'job "a"',
+            "paused_at must be a time as 2026-12-17T07:30:00.000Z",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'paused_at = "' + "2026-12-17T07:30:00.000Z" + '"',
+            ),
+            'job "a"',
+            "paused_at is only allowed with enabled = false",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "enabled = true",
+                'paused_at = "2026-12-17T07:30:00.000Z"',
+            ),
+            'job "a"',
+            "paused_at is only allowed with enabled = false",
+        ),
+        (
             (
                 'id = "a"',
                 'times = ["07:30"]',
@@ -895,9 +932,9 @@ def test_a_private_job_to_the_mac_reads() -> None:
     assert found.jobs[0].channel == "terminal"
 
 
-def test_a_job_s_mode_defaults_to_auto() -> None:
+def test_a_job_s_mode_and_telling_default_to_auto_and_always() -> None:
     job = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
-    assert job.permission_mode == "auto"
+    assert (job.permission_mode, job.telling) == ("auto", "always")
 
 
 def test_a_job_at_the_defaults_has_the_text_it_had_before_modes() -> None:
@@ -911,23 +948,38 @@ def test_a_job_at_the_defaults_has_the_text_it_had_before_modes() -> None:
             'brief = "x"',
             'permission_mode = "auto"',
             'channel = "phone"',
+            'telling = "always"',
         )
     ).jobs[0]
     assert job_json(named, "UTC") == job_json(bare, "UTC")
     assert "permission_mode" not in job_json(bare, "UTC")
+    assert "telling" not in job_json(bare, "UTC")
 
 
-def test_a_job_s_own_mode_is_in_its_text_and_read_back() -> None:
+def test_a_job_s_own_mode_and_telling_are_in_its_text_and_read_back() -> None:
     job = read(
         one_job(
             'id = "a"',
             'times = ["07:30"]',
             'brief = "x"',
             'permission_mode = "read_only"',
+            'telling = "news_or_problem"',
         )
     ).jobs[0]
     text = job_json(job, "UTC")
     assert json.loads(text)["permission_mode"] == "read_only"
+    assert json.loads(text)["telling"] == "news_or_problem"
     assert job_from_json(text) == (job, "UTC")
     bare = read(one_job('id = "a"', 'times = ["07:30"]', 'brief = "x"')).jobs[0]
     assert job_hash(text) != job_hash(job_json(bare, "UTC"))
+
+
+def test_a_paused_job_keeps_when_it_was_paused_in_its_text() -> None:
+    lines = ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "enabled = false")
+    by_hand = read(one_job(*lines)).jobs[0]
+    paused = read(one_job(*lines, 'paused_at = "2026-12-17T07:30:00.000Z"')).jobs[0]
+    assert (by_hand.paused_at, paused.paused_at) == (None, "2026-12-17T07:30:00.000Z")
+    assert "paused_at" not in job_json(by_hand, "UTC")
+    text = job_json(paused, "UTC")
+    assert json.loads(text)["paused_at"] == "2026-12-17T07:30:00.000Z"
+    assert job_from_json(text) == (paused, "UTC")

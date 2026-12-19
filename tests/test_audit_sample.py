@@ -5,20 +5,24 @@ from dataclasses import replace
 from typing import Any
 
 from lamplighter.core import (
-    PassedRun,
+    AuditedRun,
     PassedRuns,
     audit_sample,
     changes_of_replies,
+    ended_run,
     packet_text,
+    week_left,
 )
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
+    AuditBody,
     Change,
     CheckVerdict,
     Event,
     Evidence,
 )
+from tests.ledger_kit import audited
 from tests.store_samples import action
 from tests.test_run_changes import row
 
@@ -74,10 +78,15 @@ class _Log:
         verdict: CheckVerdict | None = PASS,
         ended: str | None = LATER,
         message: str | None = "A made-up question.",
+        end: dict[str, Any] | None = None,
+        outside: bool = False,
     ) -> None:
         self.add(session, run, "run_started")
         if message is not None:
-            self.add(session, run, "user_message", {"text": message})
+            first: dict[str, Any] = {"text": message}
+            if outside:
+                first["outside"] = True
+            self.add(session, run, "user_message", first)
             self.add(
                 session, run, "user_message", {"text": "A second made-up message."}
             )
@@ -100,9 +109,10 @@ class _Log:
             self.add(session, run, "check_verdict", plain)
         self.add(session, run, "reply_ready", {"text": "Made-up reply."})
         if ended is not None:
-            self.add(session, run, "run_end", {"reason": "done", "detail": ""}, ended)
+            payload = end or {"reason": "done", "detail": ""}
+            self.add(session, run, "run_end", payload, ended)
 
-    def passed(self) -> list[PassedRun]:
+    def passed(self) -> list[AuditedRun]:
         gathered = PassedRuns(SINCE)
         for event in self.events:
             gathered.count(event)
@@ -153,14 +163,14 @@ def test_runs_of_two_sessions_with_one_run_id_are_two_runs() -> None:
     ]
 
 
-def _runs(count: int) -> list[PassedRun]:
+def _runs(count: int) -> list[AuditedRun]:
     log = _Log()
     for n in range(count):
         log.run("sess-a", f"run-{n:02d}")
     return log.passed()
 
 
-def _by_hash(week: str, runs: list[PassedRun]) -> list[str]:
+def _by_hash(week: str, runs: list[AuditedRun]) -> list[str]:
     return sorted(
         (run.run_id for run in runs),
         key=lambda run_id: hashlib.sha256(f"{week}:{run_id}".encode()).digest(),
@@ -241,3 +251,64 @@ def test_the_run_s_changes_are_the_rows_of_its_replies_that_are_not_reads() -> N
     ]
     changes = changes_of_replies(set(run.reply_seqs), rows)
     assert [change.effect_id for change in changes] == [1, 3, 4]
+
+
+def test_a_run_s_second_look_reasons_come_from_its_end_in_their_order() -> None:
+    log = _Log()
+    looks = [
+        {"reason": "near_limit"},
+        {"reason": "step_refused", "step": "sess-a/5/0"},
+        {"step": "no reason"},
+        "not an entry",
+    ]
+    end = {"reason": "done", "detail": "", "second_look": looks}
+    log.run("sess-a", "run-1", end=end)
+    log.run("sess-a", "run-2")
+    first, second = log.passed()
+    assert first.second_look == ("near_limit", "step_refused")
+    assert second.second_look == ()
+
+
+def test_a_first_message_from_outside_is_said_to_be() -> None:
+    log = _Log()
+    log.run("sess-a", "run-1", outside=True)
+    log.run("sess-a", "run-2")
+    assert [run.first_outside for run in log.passed()] == [True, False]
+
+
+def test_a_run_that_ended_is_found_whatever_its_verdict() -> None:
+    log = _Log()
+    log.run("sess-a", "failed", verdict=replace(PASS, outcome="fail"))
+    log.run("sess-a", "working", ended=None)
+    log.run("sess-a", "no-verdict", verdict=None)
+    found = ended_run(log.events, "failed")
+    assert found is not None and found.verdict.outcome == "fail"
+    assert found.end_pos == 8
+    assert ended_run(log.events, "working") is None
+    assert ended_run(log.events, "no-verdict") is None
+    assert ended_run(log.events, "never-ran") is None
+
+
+def _label(run_id: str, week: str = "2026-W48", sampled: bool = True) -> AuditBody:
+    return audited(run_id, week=week, session_id="sess-a", sampled=sampled).body
+
+
+def test_the_week_s_sample_is_10_with_its_labels_counted() -> None:
+    runs = _runs(14)
+    order = _by_hash("2026-W48", runs)
+    labels = [_label(order[0]), _label(order[1])]
+    left = [run.run_id for run in week_left(runs, labels, "2026-W48")]
+    assert left == order[2:10]
+
+
+def test_labels_of_other_weeks_and_from_a_run_s_page_take_no_place() -> None:
+    runs = _runs(14)
+    order = _by_hash("2026-W48", runs)
+    labels = [_label(order[0], week="2026-W47"), _label(order[1], sampled=False)]
+    left = [run.run_id for run in week_left(runs, labels, "2026-W48")]
+    assert left == order[2:12]
+
+
+def test_a_week_past_10_labels_has_none_left() -> None:
+    labels = [_label(f"other-{n}") for n in range(11)]
+    assert week_left(_runs(3), labels, "2026-W48") == []

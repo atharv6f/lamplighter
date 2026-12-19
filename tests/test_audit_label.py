@@ -1,6 +1,7 @@
 """`lamplighter audit`: the week's sample of runs that passed, and your labels."""
 
 import asyncio
+import fcntl
 import hashlib
 import io
 import os
@@ -14,10 +15,9 @@ import pytest
 
 from lamplighter.adapters import CountingIds, FileBlobStore
 from lamplighter.adapters.in_memory import InMemoryLedger
-from lamplighter.app.audit_label import ANOTHER_AUDIT, LabelParts, label_runs
+from lamplighter.app.audit_label import LabelMade, LabelParts, label_row, label_runs
 from lamplighter.app.main import main
-from lamplighter.app.single_instance import lock_store
-from lamplighter.core import run_turn
+from lamplighter.core import AuditedRun, run_turn
 from lamplighter.ports import (
     AuditRow,
     BlobHandle,
@@ -33,6 +33,7 @@ from tests.ledger_kit import audited
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
+from tests.test_audit_sample import PASS
 from tests.test_run_rules import DONE, calls, note
 from tests.test_trace_commands import saved, settings
 from tests.waiting_clock import JumpingClock
@@ -366,16 +367,86 @@ def test_a_label_the_ledger_cannot_take_leaves_no_packet_and_is_said(
     assert not (made.store / "audit" / SESSION).exists()
 
 
-def test_a_second_audit_at_once_is_refused(tmp_path: Path) -> None:
+def test_a_label_waits_while_another_is_kept(tmp_path: Path) -> None:
+    # The app keeps a label under the same lock: the audit waits for it,
+    # and then keeps its own.
     made = audit(tmp_path, "r")
-    held = lock_store(made.store / "audit-lock")
-    assert held is not None
-    try:
-        assert made.run() == 1
-    finally:
+    folder = made.store / "audit-lock"
+    folder.mkdir(parents=True)
+    held = os.open(folder / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(held, fcntl.LOCK_EX)
+
+    async def scenario() -> tuple[int, int]:
+        audit_run = asyncio.create_task(label_runs(made.parts()))
+        await asyncio.sleep(0.2)
+        rows = await made.ledger.rows()
+        assert not isinstance(rows, Failure)
+        kept_while_held = len(rows)
         os.close(held)
-    assert made.errors.getvalue() == f"{ANOTHER_AUDIT}\n"
-    assert made.labels() == []
+        return await audit_run, kept_while_held
+
+    assert asyncio.run(scenario()) == (0, 0)
+    assert len(made.labels()) == 1
+
+
+class _LabelledMeanwhile(InMemoryLedger):
+    """A ledger that gets another label of the run between the look and the keep.
+
+    Its packet is written first, as the app writes it.
+    """
+
+    def __init__(self, label: AuditRow, packet: Path) -> None:
+        super().__init__()
+        self._label: AuditRow | None = label
+        self._packet = packet
+        self._reads = 0
+
+    async def rows(self) -> Sequence[LedgerRow] | Failure:
+        self._reads += 1
+        if self._reads == 2 and self._label is not None:
+            self._packet.parent.mkdir(parents=True)
+            self._packet.write_text("shown in the app")
+            assert await self.append(self._label) is None
+            self._label = None
+        return await super().rows()
+
+
+def test_a_run_labelled_elsewhere_meanwhile_keeps_that_label_and_its_packet(
+    tmp_path: Path,
+) -> None:
+    made = audit(tmp_path, "r")
+    other = audited(made.run_id(), session_id=SESSION, answer="wrong")
+    packet = made.store / other.body.packet
+    made.ledger = _LabelledMeanwhile(other, packet)
+    assert made.run() == 0
+    assert made.labels() == [other]
+    assert packet.read_text() == "shown in the app"
+    assert (
+        f"Run {made.run_id()} was labelled wrong already, as a label is given once,"
+        " so this one is not kept." in made.out.getvalue()
+    )
+
+
+def test_a_week_with_10_labels_of_its_sample_shows_no_more(tmp_path: Path) -> None:
+    made = audit(tmp_path, "r")
+    for number in range(10):
+        label = audited(f"other-run-{number}", week=WEEK, at=utc_text(made.clock.now()))
+        assert asyncio.run(made.ledger.append(label)) is None
+    assert made.run() == 0
+    assert made.out.getvalue() == (
+        "No run that passed in the last 7 days is left to label.\n"
+    )
+
+
+def test_labels_given_outside_the_sample_leave_its_10_places(tmp_path: Path) -> None:
+    made = audit(tmp_path, "r")
+    for number in range(10):
+        label = audited(
+            f"other-run-{number}", at=utc_text(made.clock.now()), sampled=False
+        )
+        assert asyncio.run(made.ledger.append(label)) is None
+    assert made.run() == 0
+    assert len(made.labels()) == 11
 
 
 @pytest.mark.parametrize("answer", ["r", "w"])
@@ -471,3 +542,24 @@ def test_deleting_a_session_removes_its_packets_and_keeps_its_labels(
     assert not (tmp_path / "store" / "audit" / SESSION).exists()
     assert main(["--config", path, "audit", "report"]) == 0
     assert capsys.readouterr().out.startswith("All weeks: 0 wrong of 1: 0.0%")
+
+
+def test_a_label_keeps_the_run_s_reasons_for_a_second_look_and_its_place() -> None:
+    run = AuditedRun(
+        session_id=SESSION,
+        run_id="run-1",
+        ended_at="2026-11-25T10:00:00.000Z",
+        end_pos=9,
+        first_message="A made-up question.",
+        reply="Made-up reply.",
+        verdict=PASS,
+        reply_seqs=(4,),
+        second_look=("near_limit", "ran_late"),
+    )
+    made = LabelMade("row-1", "2026-11-26T07:00:00.000Z", "abc", WEEK, sampled=False)
+    row = label_row(run, "wrong", b"Made-up packet.", made)
+    assert (row.body.second_look, row.body.sampled) == (
+        ("near_limit", "ran_late"),
+        False,
+    )
+    assert row.body.packet_hash == hashlib.sha256(b"Made-up packet.").hexdigest()

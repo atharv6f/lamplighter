@@ -253,6 +253,8 @@ from lamplighter.app.link import (
     WireSources,
     wired,
 )
+from lamplighter.app.link.bench_book import BenchBook
+from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
@@ -403,6 +405,7 @@ from lamplighter.ports import (
     Executor,
     Failure,
     HttpServer,
+    IdSource,
     ModelClient,
     ModelProfile,
     OperationStore,
@@ -1464,8 +1467,10 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    parts = link_wired(parts, config, settings, secrets, redaction, clock)
-    return serve(config, with_screen_jobs(parts, place, settings, clock))
+    wired = link_wired(parts, config, settings, secrets, redaction, clock)
+    if isinstance(wired, Failure):
+        return _failed(wired)
+    return serve(config, with_screen_jobs(wired, place, settings, clock))
 
 
 def link_wired(
@@ -1475,8 +1480,15 @@ def link_wired(
     secrets: SecretStore,
     redaction: Redaction,
     clock: Clock,
-) -> ServiceParts:
-    """Give the service's parts with what the owner link's capabilities work on."""
+) -> ServiceParts | Failure:
+    """Give the service's parts with what the owner link's capabilities work on.
+
+    A failure when the bench's folder, which holds the audit's labels,
+    cannot be read or made.
+    """
+    book = _bench_book()
+    if isinstance(book, Failure):
+        return book
     loop = loop_built(settings, config, clock, secrets)
     connectors = connector_sources(config, secrets, redaction.add)
     own = OwnParts(
@@ -1487,6 +1499,8 @@ def link_wired(
             _launch_agents(config),
             DrillPlayer(_drill_model),
             _self_test_place(),
+            book,
+            check_running(config, clock, SystemIds()),
         ]
     )
     wiring = LinkWiring(
@@ -3579,6 +3593,28 @@ def _audit(args: argparse.Namespace) -> int:
     return _label(load_config(args.config), ledger)
 
 
+def _bench_book() -> BenchBook | Failure:
+    # The bench's book, which the audit's labels are kept in, for the
+    # owner link. The settings loaded once already, as a config's load
+    # reads them to keep the bench's folder out of a tool's reach, so a
+    # failure here is a file changed since. The folder is made as the
+    # bench's own command makes it, so a first read finds an empty book.
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    folder = Path(settings.dir)
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as error:
+        return Failure(
+            kind="unavailable",
+            effect="none",
+            message=f"The bench's folder {folder} could not be made: {error.strerror}.",
+            source="audit",
+        )
+    return BenchBook(FileLedger(folder / "ledger.jsonl"))
+
+
 def _label(config: Config, ledger: FileLedger) -> int:
     # Read only and without the store's lock, beside the service. It reads
     # no key: every value was scrubbed of it when it was saved.
@@ -3656,6 +3692,10 @@ async def _read_until_closed(
         trace_setting=config.traces.phoenix_url,
         versions=functools.partial(versions_shown, settings, rollout),
     )
+    book = _bench_book()
+    if isinstance(book, Failure):
+        sys.stdout.write(failed(STORE_UNREADABLE, book.message))
+        return 1
     # The reader reads the loop where the service would. It refuses every
     # act, so it never tries a candidate and never reads the key. It reads
     # whether each site's sign-in is kept, as the service does.
@@ -3670,7 +3710,10 @@ async def _read_until_closed(
     agents = _launch_agents(config)
     # It lists the connection points as the service does.
     place = _self_test_place()
-    built = OwnParts([loop, SiteSecrets(keychain), connectors, traces, agents, place])
+    # It reads the audit's labels from the bench's book, as the service does.
+    built = OwnParts(
+        [loop, SiteSecrets(keychain), connectors, traces, agents, place, book]
+    )
     sources = WireSources(
         config,
         settings,
@@ -3711,19 +3754,15 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
     clock = SystemClock()
     ids = SystemIds()
-    wall = check_wall(config, clock)
-
-    def check_in(work: str) -> Check:
-        return ScriptCheck(str(checks_dir), work, config.checks.scratch_dir, wall, ids)
-
+    running = check_running(config, clock, ids)
+    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
     return CheckParts(
         checks_dir=checks_dir,
         store_dir=Path(config.store.dir),
-        scratch_dir=Path(config.checks.scratch_dir),
-        check_in=check_in,
+        scratch_dir=running.scratch_dir,
+        check_in=lambda work: running.check_in(checks_dir, work),
         ledger=FileLedger(folder / "ledger.jsonl"),
         clock=clock,
         ids=ids,
@@ -3733,6 +3772,21 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
         out=sys.stdout,
         errors=sys.stderr,
     )
+
+
+def check_running(config: Config, clock: Clock, ids: IdSource) -> CheckRunning:
+    """Give a check run on a planted case's copy, behind the check's own wall.
+
+    `lamplighter checks plant`, a try from the app and a draft's try all run
+    cases so, each on the checks folder it names.
+    """
+    scratch = config.checks.scratch_dir
+    wall = check_wall(config, clock)
+
+    def check_in(checks_dir: Path, work: str) -> Check:
+        return ScriptCheck(str(checks_dir), work, scratch, wall, ids)
+
+    return CheckRunning(check_in, Path(scratch))
 
 
 def check_wall(config: Config, clock: Clock) -> CheckWall:

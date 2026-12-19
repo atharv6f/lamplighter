@@ -1234,6 +1234,7 @@ class _Service:
                     deps=first.deps,
                     run_parts=configs,
                     rehearsal_parts=configs.rehearsal,
+                    rehearsal_row=self._jobs.rehearsal_row,
                     jobs=self._job_sessions,
                     settled=self._jobs.settled,
                     ready=ready,
@@ -1382,8 +1383,8 @@ class _Service:
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
             return job_spec(config, row, tooling, private, revision, session_private)
 
-        def spec_of_rehearsal(row: OccurrenceRow) -> RunSpec:
-            return dataclasses.replace(spec_of_job(row, False), kind="shadow")
+        def spec_of_rehearsal(row: OccurrenceRow, private: bool) -> RunSpec:
+            return dataclasses.replace(spec_of_job(row, private), kind="shadow")
 
         reader = parts.reader(config)
         return ConfigRunParts(

@@ -94,6 +94,7 @@ from lamplighter.ports.derived_ids import (
     notice_out_id,
     out_id_for,
     phone_copy_out_id,
+    rehearsal_session_id,
     service_session_id,
     session_id_for,
     session_workspace_id,
@@ -436,6 +437,7 @@ from lamplighter.ports.tests_verdict import (
     verdict_before_tests,
     verdict_on_tests,
 )
+from lamplighter.ports.toml_text import toml_string, toml_value
 from lamplighter.ports.tool_provider import (
     Plan,
     ServerQuestion,
@@ -569,6 +571,8 @@ __all__ = [
     "screen_test_fault",
     "screen_decision_fault",
     "TESTS_PREFIX",
+    "toml_string",
+    "toml_value",
     "verdict_before_tests",
     "verdict_on_tests",
     "check_id_of_tests",
@@ -740,6 +744,7 @@ __all__ = [
     "job_session_id",
     "job_workspace_id",
     "last_made_active",
+    "rehearsal_session_id",
     "shadow_session_id",
     "not_run_out_id",
     "not_taken_out_id",

@@ -26,6 +26,7 @@ from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.not_run import tell_not_run
 from lamplighter.core.not_taken import late_notice
+from lamplighter.core.occurrence_facts import is_rehearsal_key
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
@@ -81,8 +82,9 @@ class WorkerParts:
     occurrence a job's session runs or None, and whether it is private.
     `rehearsal_parts(events, row)` gives those of a shadow session's turn,
     which rehearses the occurrence of `row`, or None when it is not to
-    start. A job's session has `settled(row)` called after each of its
-    turns.
+    start. `rehearsal_row(key)` gives the row of a rehearsal you asked
+    for, which the ledger does not hold, or None once its job is gone.
+    A job's session has `settled(row)` called after each of its turns.
     `pick` gives the channel to show a session's progress through, as the
     sender's does. `zone` gives the one your times are shown in now. `coding` is
     what a coding session's runs are built with, or why no copy can be
@@ -97,6 +99,7 @@ class WorkerParts:
     rehearsal_parts: Callable[
         [Sequence[Event], OccurrenceRow], Awaitable[TurnParts | None | Failure]
     ]
+    rehearsal_row: Callable[[str], OccurrenceRow | None]
     jobs: JobSessions
     settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
@@ -143,7 +146,9 @@ class Worker:
       its job's session has started. It shows no progress
       and settles nothing, and your /stop on its job's channel reaches it.
       One whose rollout left the shadow stage before it started has its
-      brief used up, with no run.
+      brief used up, with no run. A rehearsal you asked for has no job's
+      session: it waits for none, and its brief is used up, with no run,
+      once its job is gone from the jobs in force.
     - `between_turns` runs its work while no session of its lane is carried on.
     - The sender is woken after every turn.
     - A `needs_user` from choosing the config of a chat with no run open,
@@ -390,7 +395,7 @@ class Worker:
         # rehearses. Its pending row makes it ready again at the next pick.
         for session_id in rows:
             key = self._rehearsing.get(session_id)
-            if key is None:
+            if key is None or is_rehearsal_key(key):
                 continue
             events = await self._parts.deps.log.read(job_session_id(key), 0)
             if isinstance(events, Failure):
@@ -573,13 +578,14 @@ class Worker:
     ) -> Failure | None:
         # A shadow session's turn: its job is the real session's, read from
         # its row, which the tick wrote before it put the rehearsal's brief.
+        # A rehearsal you asked for has no real session, and its row is
+        # built again from the jobs in force.
         parts = self._parts
-        job = await parts.jobs.row_of(job_session_id(key))
+        yours = is_rehearsal_key(key)
+        job = parts.rehearsal_row(key) if yours else await self._real_row(key)
         if isinstance(job, Failure):
             return job
-        if job is None:
-            raise ValueError(f"a rehearsal of {key} has no job's row")
-        turn = await parts.rehearsal_parts(events, job)
+        turn = None if job is None else await parts.rehearsal_parts(events, job)
         if isinstance(turn, Failure):
             return turn
         if turn is None:
@@ -587,11 +593,17 @@ class Worker:
             return await self._after(session_id, used)
         # Your /stop on the job's channel reaches the rehearsal as it would
         # the job, but no progress is shown there.
-        name = await parts.channels.channel_of(job_session_id(key))
+        name = None if yours else await parts.channels.channel_of(job_session_id(key))
         if isinstance(name, Failure):
             return name
         turned = await self._turn_shown(session_id, turn.spec, turn.deps, name, None)
         return await self._after(session_id, turned)
+
+    async def _real_row(self, key: str) -> OccurrenceRow | Failure:
+        job = await self._parts.jobs.row_of(job_session_id(key))
+        if job is None:
+            raise ValueError(f"a rehearsal of {key} has no job's row")
+        return job
 
     async def _turn_shown(
         self,

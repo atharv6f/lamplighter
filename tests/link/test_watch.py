@@ -16,6 +16,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryEventLog,
     InMemoryInbox,
     InMemoryJobLedger,
+    InMemoryRolloutLedger,
 )
 from lamplighter.app.link import (
     ATTENTION,
@@ -56,7 +57,7 @@ from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.link.test_status_record import FACTS
 from tests.owner_link.service_link import runner_without_acts
-from tests.schedule_kit import job, jobs_file, utc
+from tests.schedule_kit import RUN_LIMITS, job, jobs_file, utc
 
 HELLO = LinkHelloParams(protocols=(1,), client=ClientInfo(name="test", version="0.1"))
 # Every read of a message waits at most this long, so a lost one fails the
@@ -119,6 +120,8 @@ class Bench:
                         ledger=self.jobs,
                         reading=lambda: NO_JOBS,
                         folder=Path("made-up-store"),
+                        limits=RUN_LIMITS,
+                        rollout=InMemoryRolloutLedger(),
                     )
                 ]
             ),

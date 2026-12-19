@@ -169,6 +169,21 @@ def test_the_first_time_has_nothing_to_compare_with_and_runs() -> None:
     assert scene.fetched == [FEED, NEWS]
 
 
+def test_a_job_s_first_run_that_passed_is_worth_a_second_look() -> None:
+    scene = scene_of(SAME)
+    assert isinstance(turn(scene), TurnEnd)
+    events = asyncio.run(scene.loop.log.read(SESSION, 0))
+    assert not isinstance(events, Failure)
+    (verdict,) = [event for event in events if event.type == "check_verdict"]
+    (end,) = [event for event in events if event.type == "run_end"]
+    assert verdict.payload["outcome"] == "pass"
+    # The scene's row was claimed as a catch-up.
+    assert end.payload["second_look"] == [
+        {"reason": "ran_late"},
+        {"reason": "first_after_change"},
+    ]
+
+
 def test_the_same_pages_as_the_last_good_run_are_nothing_new() -> None:
     scene = scene_of(SAME)
     last_good(scene, SAVED)

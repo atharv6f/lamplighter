@@ -5,7 +5,11 @@ import dataclasses
 from collections.abc import Sequence
 from pathlib import Path
 
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryRolloutLedger,
+)
 from lamplighter.app.link import JobsParts, LinkContext, OwnParts, SignalHub
 from lamplighter.app.link.handlers import MARKS
 from lamplighter.app.owner import Owner
@@ -18,6 +22,7 @@ from lamplighter.ports import (
     Event,
     Evidence,
     Failure,
+    JsonValue,
     OccurrenceRow,
     OccurrenceState,
     ScheduledJob,
@@ -30,7 +35,7 @@ from tests.link.made_events import Log
 from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
-from tests.schedule_kit import job, jobs_file, utc
+from tests.schedule_kit import RUN_LIMITS, job, jobs_file, utc
 from tests.skipping_ledger import SkippingLedger
 
 LIMIT = 200_000
@@ -59,6 +64,11 @@ class JobsBench:
     )
     ledger: SkippingLedger = dataclasses.field(default_factory=SkippingLedger)
     reading: JobsReading = NO_JOBS
+    # The store's folder, which holds the checks, and which config is in use.
+    folder: Path = Path("made-up-store")
+    rollout: InMemoryRolloutLedger = dataclasses.field(
+        default_factory=InMemoryRolloutLedger
+    )
     owner: Owner = dataclasses.field(default_factory=Owner)
     clock: FakeClock = dataclasses.field(default_factory=FakeClock)
     # What the status gives, and what needs you, when a read asks.
@@ -71,8 +81,11 @@ class JobsBench:
     def write(self, *rows: OccurrenceRow) -> None:
         assert asyncio.run(self.ledger.record_tick(rows, {}, ())) is None
 
-    def ran(self, row: OccurrenceRow, *triggers: str) -> None:
-        """Save a run started by each trigger, after the session's start."""
+    def ran(self, row: OccurrenceRow, *triggers: str, **more: JsonValue) -> None:
+        """Save a run started by each trigger, after the session's start.
+
+        `more` goes into each run's start, such as the config it ran on.
+        """
         assert row.session_id is not None
         made = self.made.get(row.session_id)
         events: list[Event] = []
@@ -83,7 +96,7 @@ class JobsBench:
             self.started += 1
             run_id = f"{row.job_id}-run-{self.started}"
             self.newest[row.session_id] = run_id
-            events.append(made.run(run_id, trigger=trigger))
+            events.append(made.run(run_id, trigger=trigger, **more))
         asyncio.run(save_made(self.log, *events))
 
     def judged(self, row: OccurrenceRow, outcome: CheckOutcome) -> None:
@@ -110,7 +123,9 @@ class JobsBench:
         head = asyncio.run(self.log.head())
         assert isinstance(head, int)
         hub = SignalHub()
-        parts = JobsParts(self.ledger, lambda: self.reading, Path("made-up-store"))
+        parts = JobsParts(
+            self.ledger, lambda: self.reading, self.folder, RUN_LIMITS, self.rollout
+        )
 
         async def status() -> Status | Failure:
             assert self.status is not None, "this read asks for no status"
