@@ -53,6 +53,7 @@ struct MemoryScreen: View {
                     ) {
                         Text(verbatim: MemoryWords.searchPrompt.text)
                     }
+                    .accessibilityLabel(Text(verbatim: MemoryWords.searchPrompt.text))
                     .fieldLook()
                     .emptyWords(MemoryWords.searchPrompt, isEmpty: page.searchWords.isEmpty)
                     .onSubmit { Task { await page.searchForWords() } }
