@@ -305,12 +305,12 @@ private struct ChatComposerView<Plugged: View>: View {
             controls: { plugged },
             send: {
                 if let run = composer.stops, !chat.hasDraft {
-                    SendButton(.stop, ChatWords.stop) {
+                    SendButton(.stop, ChatWords.stop, tip: ActWords.stopTip) {
                         Task { await chat.stopRun(run) }
                     }
                     .disabled(chat.stop?.state.isAtAnEnd == false)
                 } else {
-                    SendButton(.send, ChatWords.send, action: send)
+                    SendButton(.send, ChatWords.send, tip: ActWords.sendTip, action: send)
                         .disabled(!chat.hasDraft)
                 }
             }

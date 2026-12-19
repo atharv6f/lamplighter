@@ -232,7 +232,7 @@ private struct SkillChatBox: View {
                         .overlay(Capsule().strokeBorder(Palette.line))
                 },
                 send: {
-                    SendButton(.send, SkillsWords.send, action: send)
+                    SendButton(.send, SkillsWords.send, tip: ActWords.sendTip, action: send)
                         .disabled(!start.hasMessage || skillsButtonState(start.control) == .sending)
                 })
             if let control = start.control {

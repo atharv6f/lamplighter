@@ -24,9 +24,15 @@ struct ChatPanelView: View {
         let panel = chatPanel(place, session: session, loader: context.source.loader)
         switch panel {
         case .reading:
-            SidePanel(title, closeWords: ChatWords.closePanel, close: close) {}
+            SidePanel(
+                title, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
+                close: close
+            ) {}
         case .failed:
-            SidePanel(title, closeWords: ChatWords.closePanel, close: close) {
+            SidePanel(
+                title, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
+                close: close
+            ) {
                 Phrase(ReadWords.couldNotRead, .chatDetailText)
                 TextLink(ReadWords.tryAgain, icon: .tryAgain) { Task { await tryAgain() } }
             }
@@ -108,7 +114,10 @@ private struct ChatDetailsPanel: View {
     let close: () -> Void
 
     var body: some View {
-        SidePanel(ChatWords.details, closeWords: ChatWords.closePanel, close: close) {
+        SidePanel(
+            ChatWords.details, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
+            close: close
+        ) {
             LabelledPart(ChatWords.result) {
                 Outcome(details.look.dot, details.verdict)
                 if let evidence = details.evidence {
@@ -238,7 +247,10 @@ private struct ChatStepPanelView: View {
     @State private var wordsOpen = false
 
     var body: some View {
-        SidePanel(step.title, closeWords: ChatWords.closePanel, close: close) {
+        SidePanel(
+            step.title, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
+            close: close
+        ) {
             VStack(alignment: .leading, spacing: Space.related) {
                 BackLink(ChatWords.details) {
                     context.navigation.openChatPanel(.runDetails(session, place.run))

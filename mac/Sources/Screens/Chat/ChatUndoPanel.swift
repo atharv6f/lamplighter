@@ -28,7 +28,10 @@ struct ChatUndoPanel: View {
     }
 
     var body: some View {
-        SidePanel(ChatWords.undo, closeWords: ChatWords.closePanel, close: close) {
+        SidePanel(
+            ChatWords.undo, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
+            close: close
+        ) {
             switch undo.page {
             case .reading:
                 EmptyView()

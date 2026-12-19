@@ -10,17 +10,20 @@ import Words
 public struct SidePanel<Content: View>: View {
     let title: AppWords
     let closeWords: AppWords
+    let closeTip: AppWords
     let close: () -> Void
     let content: Content
 
     /// The panel: its title, the words VoiceOver says for its close control,
-    /// what closing does, and its parts.
+    /// its tooltip, what closing does, and its parts.
     public init(
-        _ title: AppWords, closeWords: AppWords, close: @escaping () -> Void,
+        _ title: AppWords, closeWords: AppWords, closeTip: AppWords,
+        close: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.closeWords = closeWords
+        self.closeTip = closeTip
         self.close = close
         self.content = content()
     }
@@ -34,7 +37,7 @@ public struct SidePanel<Content: View>: View {
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(.close, closeWords, action: close)
+                IconButton(.close, closeWords, tip: closeTip, action: close)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.cards) { content }
@@ -59,19 +62,21 @@ public struct SidePanel<Content: View>: View {
 public struct Drawer<Title: View, Content: View>: View {
     let title: Title
     let closeWords: AppWords
+    let closeTip: AppWords
     let close: () -> Void
     let content: Content
     @FocusState private var focused: Bool
 
     /// The drawer: its title, the words VoiceOver says for its close
-    /// control, what closing does, and its parts.
+    /// control, its tooltip, what closing does, and its parts.
     public init(
-        closeWords: AppWords, close: @escaping () -> Void,
+        closeWords: AppWords, closeTip: AppWords, close: @escaping () -> Void,
         @ViewBuilder title: () -> Title,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title()
         self.closeWords = closeWords
+        self.closeTip = closeTip
         self.close = close
         self.content = content()
     }
@@ -86,7 +91,7 @@ public struct Drawer<Title: View, Content: View>: View {
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(.close, closeWords, action: close)
+                IconButton(.close, closeWords, tip: closeTip, action: close)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.cards) { content }

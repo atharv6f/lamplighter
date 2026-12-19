@@ -151,7 +151,7 @@ private struct HomeComposer<Plugged: View>: View {
                 }
             },
             send: {
-                SendButton(.send, HomeWords.send, action: send)
+                SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
                     .disabled(!start.hasMessage || sending)
             }
         )

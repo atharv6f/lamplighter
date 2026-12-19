@@ -22,7 +22,10 @@ struct FolderNewMark: View {
 
     var body: some View {
         if context.acts != nil {
-            IconButton(.folderPlus, ChatsInOrderWords.newFolder, size: .small) {
+            IconButton(
+                .folderPlus, ChatsInOrderWords.newFolder, tip: ChatsInOrderWords.newFolderTip,
+                size: .small
+            ) {
                 ChatsInOrderWindow.of(context.navigation, local: context.local)
                     .namingFolder = true
             }

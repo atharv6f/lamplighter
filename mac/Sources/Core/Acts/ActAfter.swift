@@ -50,6 +50,10 @@ public enum ActWords {
     /// does while Lamplighter is not running.
     public static let notRunning: AppWords =
         "Lamplighter is not running, so this cannot be done from here."
+    /// The tooltip of a composer's round send button.
+    public static let sendTip: AppWords = "Send the message. Return does the same."
+    /// The tooltip of a composer's round stop button.
+    public static let stopTip: AppWords = "Stop the work going on now."
     /// A refusal the runner logged as a fault of the app's own.
     public static let didNotWork: AppWords = "This did not work"
     /// The effect of a refusal is not known.

@@ -54,6 +54,7 @@ private struct ChatExportPanel: View {
     var body: some View {
         SidePanel(
             ChatsInOrderWords.exportThisChat, closeWords: ChatsInOrderWords.closePanel,
+            closeTip: ChatsInOrderWords.closePanelTip,
             close: leave
         ) {
             ChatsInOrderExportField(folder: $export.folder)
@@ -100,6 +101,7 @@ private struct ChatDeletePanel: View {
     var body: some View {
         SidePanel(
             ChatsInOrderWords.deleteThisChat, closeWords: ChatsInOrderWords.closePanel,
+            closeTip: ChatsInOrderWords.closePanelTip,
             close: leave
         ) {
             Phrase(ChatsInOrderWords.deleteLead, .panelText)

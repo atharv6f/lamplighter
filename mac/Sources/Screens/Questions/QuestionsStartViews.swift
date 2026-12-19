@@ -187,7 +187,7 @@ private struct QuestionsCodeComposer: View {
                 text: $start.draft, onReturn: send,
                 controls: { controls },
                 send: {
-                    SendButton(.send, QuestionsStartWords.send, action: send)
+                    SendButton(.send, QuestionsStartWords.send, tip: ActWords.sendTip, action: send)
                         .disabled(!start.hasMessage || sending)
                 }
             )

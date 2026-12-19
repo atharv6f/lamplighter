@@ -37,7 +37,7 @@ private struct SkillsStartCentre: View {
                     onReturn: send,
                     controls: { EmptyView() },
                     send: {
-                        SendButton(.send, SkillsWords.send, action: send)
+                        SendButton(.send, SkillsWords.send, tip: ActWords.sendTip, action: send)
                             .disabled(
                                 !home.hasMessage || skillsButtonState(home.control) == .sending)
                     }

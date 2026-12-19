@@ -59,7 +59,7 @@ private struct JobsSetUpComposer: View {
             JobsHomeWords.message, prompt: JobsHomeWords.prompt, text: $start.draft,
             onReturn: send, controls: { EmptyView() },
             send: {
-                SendButton(.send, JobsHomeWords.send, action: send)
+                SendButton(.send, JobsHomeWords.send, tip: ActWords.sendTip, action: send)
                     .disabled(!start.hasMessage || start.control?.state == .sending)
             }
         )

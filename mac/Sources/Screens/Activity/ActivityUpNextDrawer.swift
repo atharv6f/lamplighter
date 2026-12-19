@@ -19,7 +19,10 @@ struct ActivityUpNextDrawer: View {
         let loader = context.source.loader
         let state = activityUpNextState(
             due, job: loader.state(Calls.jobGet, params), now: context.now(), zone: context.zone)
-        Drawer(closeWords: ActivityWords.closeDrawer, close: close) {
+        Drawer(
+            closeWords: ActivityWords.closeDrawer, closeTip: ActivityWords.closeDrawerTip,
+            close: close
+        ) {
             RecordTextView(state.title, role: .activityDrawerTitle)
         } content: {
             VStack(alignment: .leading, spacing: Space.inControl) {

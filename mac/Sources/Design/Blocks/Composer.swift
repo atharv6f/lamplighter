@@ -89,18 +89,23 @@ public enum SendKind: Sendable {
 }
 
 /// The round button at the end of the composer. Its words are for VoiceOver
-/// only, as the canvas draws a mark in their place.
+/// only, as the canvas draws a mark in their place; its tip says what a
+/// press does, for a pointer that rests on it.
 public struct SendButton: View {
     let kind: SendKind
     let words: AppWords
+    let tip: AppWords
     let action: () -> Void
     @Environment(\.ground) private var ground
     @Environment(\.isEnabled) private var isEnabled
 
-    /// The button of a kind, named by `words`.
-    public init(_ kind: SendKind, _ words: AppWords, action: @escaping () -> Void) {
+    /// The button of a kind, named by `words`, with its tooltip.
+    public init(
+        _ kind: SendKind, _ words: AppWords, tip: AppWords, action: @escaping () -> Void
+    ) {
         self.kind = kind
         self.words = words
+        self.tip = tip
         self.action = action
     }
 
@@ -112,6 +117,7 @@ public struct SendButton: View {
             .background(Circle().fill(roundColour))
             .contentShape(Circle())
             .accessibilityLabel(Text(verbatim: words.text))
+            .help(Text(verbatim: tip.text))
     }
 
     @ViewBuilder private var mark: some View {

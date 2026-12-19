@@ -19,7 +19,10 @@ struct ChatChangesPanel: View {
     @State private var showsAll = false
 
     var body: some View {
-        SidePanel(ChatWords.beforeAndAfter, closeWords: ChatWords.closePanel, close: close) {
+        SidePanel(
+            ChatWords.beforeAndAfter, closeWords: ChatWords.closePanel,
+            closeTip: ChatWords.closePanelTip, close: close
+        ) {
             Phrase(ChatWords.changesFromRecord, .chatDetailText)
             switch page {
             case .reading:

@@ -78,7 +78,7 @@ import Testing
         ) {
             Button("Auto") {}.buttonStyle(.modeControl)
         } send: {
-            SendButton(.send, "Send") {}
+            SendButton(.send, "Send", tip: "Send the message") {}
         }
         HStack(spacing: 10) {
             Button("Set up a job") {}.buttonStyle(.pill)
@@ -103,7 +103,7 @@ import Testing
         Composer("Message", prompt: "Reply to Lamplighter", text: .constant(""), onReturn: {}) {
             Button("Auto") {}.buttonStyle(.modeControl)
         } send: {
-            SendButton(.send, "Send") {}
+            SendButton(.send, "Send", tip: "Send the message") {}
         }
     }
 }

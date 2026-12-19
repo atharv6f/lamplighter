@@ -17,18 +17,21 @@ public enum IconButtonSize: Sendable {
 public struct IconButton: View {
     let icon: Icon
     let words: AppWords
+    let tip: AppWords?
     let size: IconButtonSize
     let action: () -> Void
     @Environment(\.ground) private var ground
 
-    /// The control: its icon, the words VoiceOver says for it, its size, and
-    /// what pressing it does.
+    /// The control: its icon, the words VoiceOver says for it, its tooltip
+    /// when the words alone only name it, its size, and what pressing it
+    /// does.
     public init(
-        _ icon: Icon, _ words: AppWords, size: IconButtonSize = .regular,
+        _ icon: Icon, _ words: AppWords, tip: AppWords? = nil, size: IconButtonSize = .regular,
         action: @escaping () -> Void
     ) {
         self.icon = icon
         self.words = words
+        self.tip = tip
         self.size = size
         self.action = action
     }
@@ -44,6 +47,6 @@ public struct IconButton: View {
         }
         .buttonStyle(.press(.mark(radius: Radius.small)))
         .accessibilityLabel(Text(verbatim: words.text))
-        .help(Text(verbatim: words.text))
+        .help(Text(verbatim: (tip ?? words).text))
     }
 }

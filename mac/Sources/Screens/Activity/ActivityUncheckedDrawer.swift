@@ -21,7 +21,10 @@ struct ActivityUncheckedDrawer: View {
         let state = activityUncheckedState(
             entry, run: loader.state(Calls.runGet, params), store: context.source.store,
             now: context.now(), zone: context.zone)
-        Drawer(closeWords: ActivityWords.closeDrawer, close: close) {
+        Drawer(
+            closeWords: ActivityWords.closeDrawer, closeTip: ActivityWords.closeDrawerTip,
+            close: close
+        ) {
             HStack(spacing: 0) {
                 ActivityNameView(name: state.title, role: .activityDrawerTitle)
                 Text(verbatim: ", " + state.when.text)
