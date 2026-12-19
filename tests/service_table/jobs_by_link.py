@@ -51,11 +51,12 @@ LATE_JOB = (
     'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["23:00"]\n'
     'brief = "Read my made-up notes."\n'
 )
-# Long enough after the world's start that a few kills and restarts
-# before your skip still leave it ahead.
-SKIPPED_AT = "2026-11-26T09:00:00.000Z"
+# About 25 minutes after the world's start: each restart moves the clock
+# 11 minutes, so the two a second kill makes before your skip still leave
+# it ahead. Not later, as each tick until then is a point to kill at.
+SKIPPED_AT = "2026-11-26T08:00:00.000Z"
 SKIPPED_JOB = (
-    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["09:00"]\n'
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["08:00"]\n'
     'brief = "Read my made-up notes."\n'
 )
 RUN_NOW = "run-notes-now"

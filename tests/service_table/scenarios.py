@@ -696,11 +696,12 @@ PAUSED_IN_THE_APP = ServiceScenario(
 )
 
 # You skip the job's next time and press Run now, which the app sends
-# twice. The message after the skipped time keeps the world going past it.
+# twice. The message just after the skipped time keeps the world going
+# past it.
 SKIPPED_IN_THE_APP = ServiceScenario(
     name="a job's time skipped, and a run by hand sent twice, in the app",
     action_class=None,
-    said=(Said("Hi.", after_s=7_200.0),),
+    said=(Said("Hi.", after_s=1_800.0),),
     choose=_job_or_hi,
     jobs=SKIPPED_JOB,
     app_jobs=SKIPPED_AND_RUN_BY_HAND,
