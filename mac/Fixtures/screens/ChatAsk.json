@@ -435,6 +435,12 @@
           },
           "tool": "web_fetch",
           "label": "read_web_page",
+          "target": {
+            "text": "https://larkspur.example.org/releases",
+            "source": "model",
+            "unseen": [],
+            "cut": false
+          },
           "action_class": "read",
           "arguments": [
             {
@@ -495,6 +501,12 @@
         },
         "tool": "web_fetch",
         "label": "read_web_page",
+        "target": {
+          "text": "https://larkspur.example.org/releases",
+          "source": "model",
+          "unseen": [],
+          "cut": false
+        },
         "action_class": "read",
         "arguments": [
           {
@@ -563,6 +575,12 @@
             },
             "tool": "web_fetch",
             "label": "read_web_page",
+            "target": {
+              "text": "https://larkspur.example.org/releases",
+              "source": "model",
+              "unseen": [],
+              "cut": false
+            },
             "action_class": "read",
             "arguments": [
               {
@@ -633,6 +651,12 @@
                   },
                   "tool": "web_fetch",
                   "label": "read_web_page",
+                  "target": {
+                    "text": "https://larkspur.example.org/releases",
+                    "source": "model",
+                    "unseen": [],
+                    "cut": false
+                  },
                   "action_class": "read",
                   "arguments": [
                     {
