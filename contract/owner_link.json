@@ -2247,8 +2247,8 @@
     ],
     [
      "label",
-     "string",
-     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it shows `tool`."
+     "string?",
+     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it, or gets null from a service older than this field, shows `tool`."
     ],
     [
      "target",
