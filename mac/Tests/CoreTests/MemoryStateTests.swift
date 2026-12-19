@@ -190,6 +190,10 @@ private func foot(_ list: MemoryList) -> MemoryListFoot? {
 @Test func theDaysAreTheOwnersNotUTC() {
     // 23:30 UTC on the 11th is already the 12th in Tokyo.
     let lateUTC = Date(timeIntervalSince1970: 1_797_031_800)
-    #expect(MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo")) == "12 December")
-    #expect(MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil)) == "11 December")
+    #expect(
+        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC"))
+            == "12 December")
+    #expect(
+        MemoryDays.day(lateUTC, in: DrawingZone(ownerZone: nil, orThisMacs: "UTC")) == "11 December"
+    )
 }

@@ -35,8 +35,16 @@ public struct FixtureClock: Clock {
         await counting.wait(seconds: seconds)
     }
 
-    /// A fixed zone, so a fixture draws the same on every Mac.
+    /// The zone of every fixture's Mac, fixed so a fixture draws the same
+    /// on every Mac. It is at UTC's offset all year, as the owner's zone the
+    /// fixtures' settings name is in December, when every fixture is set: a
+    /// fixture that does not read the settings draws the same times as one
+    /// that does, and Settings still shows the owner's zone as not this
+    /// Mac's.
+    public static let zoneName = "Atlantic/Reykjavik"
+
+    /// The fixtures' fixed zone.
     public func zone() -> String {
-        "UTC"
+        Self.zoneName
     }
 }

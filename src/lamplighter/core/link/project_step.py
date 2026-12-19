@@ -71,6 +71,7 @@ def step_asked(
         rule_reason=question.rule_reason,
         outward=question.outward,
         action_class=question.action_class,
+        target=question.target,
     )
     return replace(fold, steps={**fold.steps, place: step}), step
 
@@ -104,7 +105,7 @@ def tool_intent(fold: SessionFold, event: Event) -> Folded | None:
         rule=rule,
         action_class=action_class,
         outward=outward,
-        target=_target(payload.get("target")),
+        target=step_target(payload.get("target")),
         helper=_helper(payload.get("sub_run")),
     )
     changed = fold.changed
@@ -224,7 +225,7 @@ def _new_step(
         at=at,
         step=steps_in(fold.run_events),
         tool=tool,
-        label=LABELS.get(tool, OTHER_LABEL),
+        label=step_label(tool),
         action_class=action_class,
         outward=False,
         decision="skipped",
@@ -274,10 +275,18 @@ def _with_changed(
     }
 
 
-def _target(target: JsonValue) -> records.MarkedText | None:
-    # The model chose what a call touches, so its target is the model's. A
-    # command, and a tool that names nothing in particular, give `.`: the
-    # work folder, which tells you nothing, so the step shows no target.
+def step_label(tool: str) -> str:
+    """Give the fixed name of what a call of the tool does."""
+    return LABELS.get(tool, OTHER_LABEL)
+
+
+def step_target(target: JsonValue) -> records.MarkedText | None:
+    """Give what a call touches as a step shows it, or None when it names nothing.
+
+    The model chose what a call touches, so its target is the model's. A
+    command, and a tool that names nothing in particular, give `.`: the
+    work folder, which tells you nothing, so no target is shown.
+    """
     if not isinstance(target, str) or target == _NAMES_NOTHING:
         return None
     return marked(target, "model")
