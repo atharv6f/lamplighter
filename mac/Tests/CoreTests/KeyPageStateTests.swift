@@ -13,7 +13,7 @@ import Testing
 
 /// 14:15 on 9 Dec 2026, UTC: the canvas's time.
 private let quarterPast = Date(timeIntervalSince1970: 1_796_825_700)
-private let utc = DrawingZone(ownerZone: "UTC")
+private let utc = DrawingZone(ownerZone: "UTC", orThisMacs: "UTC")
 
 private let madeUpId = "4f2a91c7" + String(repeating: "e", count: 56)
 /// A made-up public half of the real size: 65 bytes, the uncompressed form.

@@ -90,7 +90,7 @@ public struct NeedsYouLine: View {
                     .textStyle(.ui(.size15Half, .medium, line: .line24))
                     .foregroundStyle(Palette.ink)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.link))
         } else {
             Text(verbatim: piece.text)
                 .textStyle(.ui(.size15Half, line: .line24))
@@ -138,6 +138,6 @@ public struct QuietLine<Content: View>: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 560)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.link))
     }
 }

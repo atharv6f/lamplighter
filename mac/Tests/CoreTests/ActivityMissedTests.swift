@@ -8,7 +8,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// 14:16:04 on Wednesday 9 December 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
@@ -105,7 +105,7 @@ private func occurrence(
 @Test func todayIsTheOwnersDayNotUTCs() {
     // 14:16 UTC is 23:16 in Tokyo, so 20:00 UTC the day before is 05:00
     // there, today.
-    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo")
+    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
     let list = PagedList(
         pages: [page([occurrence("early", "skipped", due: "2026-12-08T20:00:00Z")])],
         more: .end)

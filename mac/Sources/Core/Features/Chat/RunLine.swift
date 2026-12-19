@@ -19,6 +19,8 @@ public enum VerdictLook: Sendable, Equatable {
     case unknown
     /// Nothing to judge: a read-only run that changed nothing.
     case idle
+    /// Not judged yet: the run has not ended.
+    case atWork
 }
 
 /// One fact on a run's line, perhaps set apart from the rest.
@@ -135,6 +137,10 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
 /// The verdict in a dot and words, from how the run ended and what its
 /// check said.
 func verdictWords(_ run: Run, kind: SessionKind) -> (VerdictLook, AppWords) {
+    // A run still at work has no verdict yet. Its details open from the
+    // board while it works, where "Not checked" would read as a result.
+    if run.state == .working { return (.atWork, "Working, not checked yet") }
+    if run.state == .asking { return (.atWork, "Waiting for an answer, not checked yet") }
     let outcome = run.verdict?.outcome ?? .unknown
     if outcome == .fail { return (.fail, "Failed") }
     switch run.reason {
