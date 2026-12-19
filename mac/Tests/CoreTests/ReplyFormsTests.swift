@@ -28,7 +28,7 @@ private struct NoReply: Error {}
 /// Made-up words just longer than a reply parsed at once, with a form in them.
 private let longWords =
     "Made-up **bold** words. "
-    + String(repeating: "made-up ", count: ReplyForms.longestParsedAtOnce / 8)
+    + String(repeating: "made-up ", count: TextForms.longestParsedAtOnce / 8)
 
 @MainActor @Test func aShortReplyHasItsBlocksTheFirstTimeItIsDrawn() throws {
     let forms = ReplyForms()

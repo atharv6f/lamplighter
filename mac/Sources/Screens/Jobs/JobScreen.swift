@@ -89,9 +89,11 @@ struct JobScreen: View {
             back: { BackLink(JobsWords.jobs) { context.navigation.back() } },
             action: { head(facts) }
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                MarkedTextView(facts.brief, role: .jobsBrief, outsideLabel: JobsWords.fromOutside)
-                FlowRow(spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                WrittenText(
+                    facts.brief, roles: .written(body: .jobsBrief),
+                    outsideLabel: JobsWords.fromOutside)
+                FlowRow(spacing: Space.inCard) {
                     JobsLineView(facts.when, role: .itemDetail)
                     JobsLineView(facts.mode, role: .itemDetail)
                     if let running = controls.runningNow {
@@ -124,7 +126,7 @@ struct JobScreen: View {
     /// The head's right side: whether it is on, its switch, and Edit when
     /// the service offers editing.
     private func head(_ facts: JobFacts) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.blocks) {
             Phrase(facts.onWords, .note)
                 .accessibilityHidden(true)
             Toggle(isOn: switchBinding(facts)) {
@@ -133,8 +135,12 @@ struct JobScreen: View {
             .toggleStyle(.canvasSwitch)
             .disabled(controls.pausing == nil)
             if context.opens(.jobEdit(job)) {
-                Button(JobsWords.edit.text) { context.navigation.open(.jobEdit(job)) }
-                    .buttonStyle(.canvas(.line))
+                Button {
+                    context.navigation.open(.jobEdit(job))
+                } label: {
+                    IconWords(icon: .edit, words: JobsWords.edit)
+                }
+                .buttonStyle(.canvas(.line))
             }
         }
     }
@@ -234,12 +240,14 @@ private struct JobRunRowView: View {
     let row: JobRunRow
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             When(row.when, width: 96)
             Group {
                 switch row.text {
                 case .run(let line):
-                    MarkedTextView(line, role: .jobsRunLine, outsideLabel: JobsWords.fromOutside)
+                    WrittenText(
+                        line, roles: .written(body: .jobsRunLine),
+                        outsideLabel: JobsWords.fromOutside)
                 case .words(let words):
                     Phrase(words, .itemDetail)
                 }

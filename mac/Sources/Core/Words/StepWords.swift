@@ -1,7 +1,7 @@
 // The app's own fixed words for a step of a run, from the label the service
 // built from the saved call, never from anything the model said. A label
-// this app does not know is shown as the tool's own name, as the contract
-// asks. The chat, a job's live run and the activity board all use these.
+// this app does not know is shown by the tool's plain name, as the contract
+// asks it be named by its tool. The chat, a job's live run and the activity board all use these.
 
 import LinkRecords
 import Words
@@ -10,7 +10,7 @@ import Words
 public enum StepName: Sendable, Equatable {
     /// The app's words for a label it knows.
     case words(AppWords)
-    /// The tool's name, for a label this app does not know.
+    /// The tool's name read as words, for a label this app does not know.
     case tool(RecordText)
 }
 
@@ -21,7 +21,7 @@ public enum StepWords {
     /// calls are counted as what is known of them: three edits may be of
     /// one file, so they are "Made 3 edits".
     public static func done(label: String, tool: String, calls: Int = 1) -> StepName {
-        guard let phrase = phrases[label] else { return .tool(RecordText(tool, look: .mono)) }
+        guard let phrase = phrases[label] else { return byToolName(tool) }
         guard calls > 1 else { return .words(phrase.doneOne) }
         return .words(phrase.manyVerb + " " + counted(calls, phrase.manyCalls))
     }
@@ -34,7 +34,7 @@ public enum StepWords {
 
     /// What a call at work is called, before its target: "Editing".
     public static func atWork(label: String, tool: String) -> StepName {
-        guard let phrase = phrases[label] else { return .tool(RecordText(tool, look: .mono)) }
+        guard let phrase = phrases[label] else { return byToolName(tool) }
         return .words(phrase.atWork)
     }
 
@@ -147,4 +147,13 @@ private struct StepPhrase: Sendable {
     let changedWord: AppWords?
     /// One act of it, one and many.
     let act: (one: AppWords, many: AppWords)
+}
+
+/// A step whose label this app does not know, named by its tool's plain
+/// name.
+private func byToolName(_ tool: String) -> StepName {
+    switch ToolNames.name(tool) {
+    case .words(let words): .words(words)
+    case .named(let name): .tool(name)
+    }
 }

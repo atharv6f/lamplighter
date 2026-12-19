@@ -79,13 +79,13 @@ private struct CopyRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             SettingsRow {
                 RecordTextView(row.repo, role: .itemTitle)
             } detail: {
                 MemoryLineText(row.line, role: .itemDetail)
             } control: {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.blocks) {
                     if row.held {
                         TextLink(ConnectionsWords.seeTheChange) {
                             context.navigation.open(.copyChanges(row.id))
@@ -120,14 +120,14 @@ private struct CarryOnField: View {
     let onlyPrivate: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             TextField(text: $acts.text, prompt: Text(verbatim: "")) {
                 Text(verbatim: ConnectionsWords.firstMessage.text)
             }
             .fieldLook()
             .emptyWords(ConnectionsWords.firstMessage, isEmpty: acts.text.isEmpty)
             // The switch draws no label of its own, so the words sit beside it.
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 Toggle(isOn: $acts.isPrivate) {
                     Text(verbatim: ConnectionsWords.privateChat.text)
                 }
@@ -135,7 +135,7 @@ private struct CarryOnField: View {
                 .disabled(onlyPrivate)
                 Phrase(ConnectionsWords.privateChat, .itemDetail)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 ActButton(
                     ConnectionsWords.send, kind: .ink,
                     state: (acts.carryOn?.state.isAtAnEnd ?? true) ? .ready : .sending

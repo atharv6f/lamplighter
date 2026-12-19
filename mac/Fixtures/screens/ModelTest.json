@@ -97,6 +97,7 @@
           "models": [
             {
               "name": "qwen4",
+              "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
               "up": true,
@@ -104,6 +105,7 @@
             },
             {
               "name": "example-20b",
+              "label": "Example 20B",
               "on_this_mac": true,
               "priced": false,
               "up": true,
@@ -111,6 +113,7 @@
             },
             {
               "name": "claude",
+              "label": "Claude Opus 5.5",
               "on_this_mac": false,
               "priced": true,
               "key_set": true

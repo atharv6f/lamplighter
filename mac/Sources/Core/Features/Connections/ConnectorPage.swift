@@ -49,6 +49,9 @@ public struct ToolRow: Sendable, Equatable, Identifiable {
 
     /// The tool's name names the row.
     public var id: String { name }
+
+    /// Its name as an owner page shows it, never the code's.
+    public var shown: PlainName { ToolNames.name(name) }
 }
 
 /// What a tool does.
@@ -108,6 +111,9 @@ public struct ReviewRow: Sendable, Equatable, Identifiable {
 
     /// The tool's name names the row.
     public var id: String { name }
+
+    /// Its name as an owner page shows it, never the code's.
+    public var shown: PlainName { ToolNames.name(name) }
 }
 
 /// A tool's words from its server, outside text.

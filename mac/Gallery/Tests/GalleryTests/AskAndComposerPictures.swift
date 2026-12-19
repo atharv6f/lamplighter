@@ -33,6 +33,15 @@ import Testing
         } how: {
             Text(verbatim: "Sent at 14:02")
         }
+        // An action longer than the column wraps beside its dot.
+        AskedLine {
+            Text(
+                verbatim:
+                    "Send the email to sam@example.com, ann@example.com and lee@example.com"
+                    + " with the invoices for March, April and May, and the totals of each")
+        } how: {
+            Text(verbatim: "Sent at 14:05")
+        }
     }
     expectPicture(of: view, named: "Question card", in: "blocks")
 }
@@ -94,20 +103,20 @@ import Testing
     Composer("Message", prompt: "Reply to Lamplighter", text: .constant(""), onReturn: {}) {
         Button("Auto") {}.buttonStyle(.modeControl)
     } send: {
-        SendButton(.send, "Send") {}
+        SendButton(.send, "Send", tip: "Send the message") {}
     }
     Composer("Message", prompt: "Add to this while it works", text: .constant(""), onReturn: {}) {
         Button("Auto") {}.buttonStyle(.modeControl)
         chips
     } send: {
-        SendButton(.stop, "Stop") {}
+        SendButton(.stop, "Stop", tip: "Stop the work") {}
     }
     Composer(
         "Message", prompt: "Start Lamplighter to send a message", text: .constant(""), onReturn: {}
     ) {
         Button("Auto") {}.buttonStyle(.modeControl)
     } send: {
-        SendButton(.send, "Send") {}
+        SendButton(.send, "Send", tip: "Send the message") {}
     }
     .disabled(true)
 }

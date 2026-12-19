@@ -1,5 +1,5 @@
-// The zone times are drawn in comes from the owner's settings, and is UTC
-// until they are read; whether only this Mac's model works comes from the
+// The zone times are drawn in comes from the owner's settings, and is this
+// Mac's until they are read; whether only this Mac's model works comes from the
 // models, and is no until they are read.
 
 import Core
@@ -20,14 +20,13 @@ private func settings(zone: String) -> SettingsGetReturns? {
     async throws
 {
     let rig = LoaderRig(capabilities: ["link", "settings"])
-    #expect(rig.loader.ownerZone.saysUTC)
+    #expect(rig.loader.ownerZone.zone.identifier == "America/Los_Angeles")
     let farEnd = await rig.connect()
     async let opened: Void = rig.loader.open(Calls.settingsGet, SettingsGetParams())
     let read = await sentCall(farEnd)
     let answer = try #require(settings(zone: "Asia/Kolkata"))
     await farEnd.write(resultLine(callNumber(read), answer))
     await opened
-    #expect(!rig.loader.ownerZone.saysUTC)
     #expect(rig.loader.ownerZone.zone.identifier == "Asia/Kolkata")
 }
 

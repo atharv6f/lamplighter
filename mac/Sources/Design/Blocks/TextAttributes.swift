@@ -6,14 +6,14 @@
 // host's characters outside plain ASCII.
 
 import AppKit
+import CoreText
 import SwiftUI
 
 extension TextRole {
-    /// The same role in the mono typeface, at the same size and line height:
-    /// how an id, a value this app does not know and a host are set.
+    /// The same role in the code's typeface, on the same line height: how an
+    /// id, a value this app does not know and a host are set.
     public var inMono: TextRole {
-        TextRole(
-            .mono(style.size, line: style.lineHeight), colour, oneLine: oneLine, heading: heading)
+        TextRole(style.inMono, colour, oneLine: oneLine, heading: heading)
     }
 
     /// The role as AppKit's text attributes.
@@ -23,30 +23,43 @@ extension TextRole {
 }
 
 extension TextRole {
-    /// The same role in the heavier weight of its typeface, as a formatted
-    /// reply's bold words are set: semibold for the interface's typeface,
-    /// medium for the mono.
+    /// The same role in semibold, as a formatted reply's bold words are set.
     public var heavier: TextRole {
-        let weight: Weight = style.family == .mono ? .medium : .semibold
-        return TextRole(
-            TextStyle(
-                family: style.family, weight: weight, size: style.size,
-                lineHeight: style.lineHeight, tracking: style.tracking),
-            colour, night: nightColour, oneLine: oneLine, heading: heading)
+        TextRole(
+            style.semibold, colour, night: nightColour, oneLine: oneLine, heading: heading)
     }
 }
 
 extension NSAttributedString {
-    /// The same text slanted, as a formatted reply's italic words are set.
-    /// The carried typefaces have no italic face, so the slant is drawn.
-    public func slanted() -> NSAttributedString {
+    /// The same text in the italic face of each of its typefaces, as a
+    /// formatted reply's italic words are set. SF Pro and SF Mono have true
+    /// italics. A typeface with no italic face, as Newsreader's carried
+    /// regular is, is slanted instead, so the words still read as italic.
+    public func italicized() -> NSAttributedString {
         let changed = NSMutableAttributedString(attributedString: self)
-        changed.addAttribute(
-            .obliqueness, value: Self.slant, range: NSRange(location: 0, length: length))
+        let whole = NSRange(location: 0, length: length)
+        enumerateAttribute(.font, in: whole) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            if let italic = Self.italicFace(of: font) {
+                changed.addAttribute(.font, value: italic, range: range)
+            } else {
+                changed.addAttribute(.obliqueness, value: Self.slant, range: range)
+            }
+        }
         return changed
     }
 
-    /// How far the slant leans, as AppKit measures it.
+    /// The typeface's own italic at the same size, if it has one.
+    private static func italicFace(of font: NSFont) -> NSFont? {
+        let traits = font.fontDescriptor.symbolicTraits.union(.italic)
+        let described = font.fontDescriptor.withSymbolicTraits(traits)
+        guard let italic = NSFont(descriptor: described, size: font.pointSize),
+            italic.fontDescriptor.symbolicTraits.contains(.italic)
+        else { return nil }
+        return italic
+    }
+
+    /// How far a slant leans, as AppKit measures it.
     private static let slant = 0.16
 }
 
@@ -55,7 +68,7 @@ extension NSAttributedString {
 /// plain ASCII, so a look-alike letter stands out.
 public enum TextMark {
     /// The mark's text style, as the canvas's mark for a hidden character.
-    static let style = TextStyle.mono(.size12, line: .line18)
+    static let style = TextStyle.small.inMono
 
     /// The mark's typeface, for SwiftUI's text.
     public static var font: Font { style.font }
@@ -75,37 +88,75 @@ public enum TextMark {
 }
 
 extension TextStyle {
-    /// The style's face as AppKit's font: the carried typeface when it loaded,
-    /// the system's of the same kind otherwise.
-    var appKitFont: NSFont {
-        if let carried = carriedFont() { return carried as NSFont }
-        switch family {
-        case .mono: return .monospacedSystemFont(ofSize: size.rawValue, weight: weight.appKit)
-        case .ui, .head: return .systemFont(ofSize: size.rawValue, weight: weight.appKit)
-        }
-    }
-
-    /// The style in a colour, as AppKit's text attributes.
+    /// The style in a colour, as AppKit's text attributes. A tracking is
+    /// written only where the style has one: AppKit reads a `kern` of 0 as
+    /// "no kerning at all", which would set every pair of letters apart
+    /// the typeface did not mean.
     func appKitAttributes(colour: Color) -> [NSAttributedString.Key: Any] {
         let lines = NSMutableParagraphStyle()
-        lines.minimumLineHeight = lineHeight.rawValue
-        lines.maximumLineHeight = lineHeight.rawValue
-        return [
-            .font: appKitFont,
+        lines.minimumLineHeight = lineHeight
+        lines.maximumLineHeight = lineHeight
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: appKitFont(),
             .foregroundColor: Palette.forAppKit(colour),
             .paragraphStyle: lines,
-            .kern: tracking.rawValue * size.rawValue,
         ]
+        if tracking != 0 {
+            attributes[.kern] = tracking * size
+        }
+        return attributes
     }
 }
 
-extension Weight {
-    /// The weight as AppKit names it.
-    fileprivate var appKit: NSFont.Weight {
-        switch self {
-        case .regular: .regular
-        case .medium: .medium
-        case .semibold: .semibold
+extension Palette {
+    /// Makes a canvas colour the fill of AppKit's next drawing, for what the
+    /// selectable text draws behind its words.
+    public static func setAppKitFill(_ colour: Color) {
+        forAppKit(colour).setFill()
+    }
+}
+
+extension NSMutableAttributedString {
+    /// Draws a part of the text in a canvas colour, as coloured code is.
+    public func setColour(_ colour: Color, in range: NSRange) {
+        addAttribute(.foregroundColor, value: Palette.forAppKit(colour), range: range)
+    }
+}
+
+extension NSMutableAttributedString {
+    /// Sets every digit at one width, so the figures of a column stand
+    /// under each other.
+    public func useEvenFigures() {
+        // Asked for both ways a font names it: by the Mac's feature type, and
+        // by the OpenType feature "tnum", which some faces answer to alone.
+        let even: [[NSFontDescriptor.FeatureKey: Any]] = [
+            [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector],
+            [
+                NSFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureTag as String): "tnum",
+                NSFontDescriptor.FeatureKey(rawValue: kCTFontOpenTypeFeatureValue as String): 1,
+            ],
+        ]
+        enumerateAttribute(.font, in: NSRange(location: 0, length: length)) { value, range, _ in
+            guard let font = value as? NSFont else { return }
+            let descriptor = font.fontDescriptor.addingAttributes([.featureSettings: even])
+            addAttribute(
+                .font, value: NSFont(descriptor: descriptor, size: font.pointSize) ?? font,
+                range: range)
         }
+    }
+}
+
+/// How a reply's link words look: in their own colour, with a quiet line
+/// under them, and the pointing hand over them.
+public enum LinkLook {
+    /// The look as AppKit's attributes for the links of a text view, on a
+    /// ground.
+    public static func appKitAttributes(on ground: Ground) -> [NSAttributedString.Key: Any] {
+        let line = ground == .night ? Palette.ntext2 : Palette.teal.opacity(0.45)
+        return [
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .underlineColor: Palette.forAppKit(line),
+            .cursor: NSCursor.pointingHand,
+        ]
     }
 }

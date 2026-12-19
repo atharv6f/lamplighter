@@ -45,7 +45,7 @@ struct MemoryScreen: View {
             ForEach(state.held) { card in
                 MemoryHeldCardView(card: card, page: page, context: context)
             }
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 if state.searches {
                     TextField(
                         text: $page.searchWords,
@@ -53,6 +53,7 @@ struct MemoryScreen: View {
                     ) {
                         Text(verbatim: MemoryWords.searchPrompt.text)
                     }
+                    .accessibilityLabel(Text(verbatim: MemoryWords.searchPrompt.text))
                     .fieldLook()
                     .emptyWords(MemoryWords.searchPrompt, isEmpty: page.searchWords.isEmpty)
                     .onSubmit { Task { await page.searchForWords() } }
@@ -106,8 +107,8 @@ private struct MemoryHeldCardView: View {
         } why: {
             Phrase(card.line, .askWhy)
         } actions: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                HStack(spacing: Space.blocks) {
                     Button {
                         context.navigation.open(.memoryFact(card.id))
                     } label: {
@@ -115,14 +116,16 @@ private struct MemoryHeldCardView: View {
                     }
                     .buttonStyle(.canvas(.line, height: .small))
                     Spacer(minLength: 0)
-                    MemoryActButton(
-                        MemoryWords.keep, height: .small, maySend: maySend,
-                        state: control?.state ?? .ready
-                    ) { Task { await page.decide(card, keep: true) } }
+                    // Discard first: the fact came after outside text, which
+                    // may have been written to mislead.
                     MemoryActButton(
                         MemoryWords.discard, height: .small, maySend: maySend,
                         state: control?.state ?? .ready
                     ) { Task { await page.decide(card, keep: false) } }
+                    MemoryActButton(
+                        MemoryWords.keep, height: .small, maySend: maySend,
+                        state: control?.state ?? .ready
+                    ) { Task { await page.decide(card, keep: true) } }
                 }
                 if let control,
                     let after = actAfter(
@@ -216,7 +219,7 @@ private struct MemoryRowView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 
@@ -248,7 +251,7 @@ private struct MemoryFoundView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press(.row))
                 }
             }
         }
@@ -260,7 +263,7 @@ private struct MemoryUnreadable: View {
     let files: [RecordText]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(MemoryWords.unreadable, .note)
             ForEach(files, id: \.self) { file in
                 RecordTextView(file, role: .note)

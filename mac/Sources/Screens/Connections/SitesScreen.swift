@@ -1,7 +1,8 @@
 // The web sites page: each site the browser may read, with "Sign out" for
-// one that keeps a sign-in and "Sign in" for one that does not. "Add a web
-// site" is drawn off: the contract has no call that adds one, and a host a
-// sign-in names comes from `site.list` only.
+// one that keeps a sign-in and "Sign in" for one that does not. The canvas's
+// "Add a web site" is not drawn: the contract has no call that adds one, so
+// a line under the list says where a site is added. A host a sign-in names
+// comes from `site.list` only.
 
 import Core
 import Design
@@ -26,17 +27,6 @@ struct SitesScreen: View {
         let read = loader.state(Calls.siteList, SiteListParams())
         PlacePage(ConnectionsWords.sitesTitle) {
             BackLink(ConnectionsWords.title) { context.navigation.back() }
-        } action: {
-            // Drawn off, with why beside it: no call adds a site.
-            HStack(spacing: 12) {
-                Phrase(ConnectionsWords.notFromTheAppYet, .note)
-                Button {
-                } label: {
-                    Text(verbatim: ConnectionsWords.addSite.text)
-                }
-                .buttonStyle(.canvas(.line, height: .small))
-                .disabled(true)
-            }
         } lead: {
             Phrase(ConnectionsWords.sitesLead, .lead)
         } content: {
@@ -57,6 +47,7 @@ struct SitesScreen: View {
                     }
                 }
             }
+            Phrase(ConnectionsWords.addingASite, .note)
         }
         .holdingRead(Calls.siteList, SiteListParams(), in: loader)
         .onDisappear { acts.closed() }
@@ -72,7 +63,7 @@ private struct SiteRowView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             SettingsRow {
                 RecordTextView(RecordText(row.host), role: .itemTitle)
             } detail: {

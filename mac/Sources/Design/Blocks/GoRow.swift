@@ -31,8 +31,8 @@ public struct GoRow: View {
     /// The row, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: Space.inCard) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     Phrase(title, .itemTitle)
                     Phrase(detail, .note)
                 }
@@ -41,6 +41,6 @@ public struct GoRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }

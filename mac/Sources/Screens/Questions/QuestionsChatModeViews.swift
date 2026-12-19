@@ -71,7 +71,7 @@ private struct QuestionsModeAfter: View {
     let pressAgain: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if let card = control.card {
                 ChallengeCardView(
                     card: card, state: control.state, zone: zone,

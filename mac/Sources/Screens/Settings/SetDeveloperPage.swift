@@ -93,7 +93,7 @@ private struct SetDeveloperTraces: View {
             SettingsRow(
                 title: { Phrase(SetDeveloperWords.address, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
                         Phrase(SetDeveloperWords.addressDetail, .itemDetail)
                         if let problem = state.port.typedProblem {
                             Phrase(problem, .note)
@@ -115,12 +115,12 @@ private struct SetDeveloperTraces: View {
     @ViewBuilder private var viewer: some View {
         switch state.viewer {
         case .answering(let address):
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 Outcome(.pass, SetDeveloperWords.answering)
                 open { await presses.openViewer(address) }
             }
         case .notAnswering(let address):
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 Outcome(.fail, SetDeveloperWords.notAnswering)
                 open { await presses.openViewer(address) }
             }
@@ -144,7 +144,7 @@ private struct SetDeveloperTraces: View {
         if state.port.field.drawn, case .loaded(let answer) = settings {
             let loader = context.source.loader
             let rev = answer.rev
-            HStack(spacing: 6) {
+            HStack(spacing: Space.related) {
                 Phrase(SetDeveloperWords.host, .said)
                 TextField(
                     state.port.saved.map { "\($0)" } ?? SetDeveloperWords.portField.text,

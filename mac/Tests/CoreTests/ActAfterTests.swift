@@ -54,3 +54,19 @@ private func after(_ state: ActState, canTryAgain: Bool = true) -> ActAfter? {
             == ActWords.proofNotPossible)
     #expect(actAfter(.sending, canTryAgain: true, proofNotPossible: true) == nil)
 }
+
+@Test func aStartSaysItsMessageIsGoingAndNamesItWhenNoAnswerCame() {
+    func start(_ state: ActState, canTryAgain: Bool = true) -> ActAfter? {
+        startAfter(state, canTryAgain: canTryAgain, proofNotPossible: false)
+    }
+    #expect(start(.sending) == ActAfter(lead: StartWords.sending))
+    #expect(
+        start(.notConfirmed)
+            == ActAfter(lead: StartWords.notConfirmed, offers: [.tryAgain, .seeWhatWasSaved]))
+    #expect(start(.notConfirmed, canTryAgain: false)?.offers == [.seeWhatWasSaved])
+    // Any other state is as every act shows it.
+    #expect(
+        start(refusedShowing(.messageAndTryAgain)) == after(refusedShowing(.messageAndTryAgain)))
+    #expect(start(.ended(.ranOut)) == after(.ended(.ranOut)))
+    #expect(start(.done) == nil)
+}

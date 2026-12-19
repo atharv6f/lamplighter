@@ -45,11 +45,37 @@ private func run(_ words: String, _ style: SpanStyle = []) -> Span {
     #expect(words("_lead_ and snake_case_x") == [run("lead", .italic), run(" and snake_case_x")])
 }
 
-@Test func aLinkIsItsWordsThenItsAddressAsText() {
+@Test func aLinkToACheckedWebAddressIsItsWordsCarryingTheAddress() {
+    let address = "https://example.invalid/notes"
     #expect(
-        words("See [the notes](https://example.invalid/notes) here") == [
-            run("See the notes "), run("https://example.invalid/notes", .address), run(" here"),
+        words("See **[the notes](\(address))** here") == [
+            run("See "), Span(.shown("the notes"), .bold, link: address), run(" here"),
         ])
+}
+
+@Test func anyOtherLinkIsItsWordsThenItsAddressAsText() {
+    #expect(
+        words("See [the notes](javascript:made-up) here") == [
+            run("See the notes "), run("javascript:made-up", .address), run(" here"),
+        ])
+    #expect(
+        words("[](https://example.invalid/notes)") == [
+            run(" "), run("https://example.invalid/notes", .address),
+        ])
+    #expect(words("[ ](https://example.invalid/notes)").allSatisfy { $0.link == nil })
+    // An unseen character in the address: never pressable.
+    let hidden = words(
+        "[notes](https://example.invalid/\u{200B})",
+        unseen: [Unseen(start: 32, end: 33, name: "ZERO WIDTH SPACE")])
+    #expect(hidden.allSatisfy { $0.link == nil })
+}
+
+@Test func aLinksPlainTextGivesItsAddressAfterItsWords() throws {
+    let reply = MarkedText(
+        text: "See [the notes](https://example.invalid/notes).", source: .model, unseen: [],
+        cut: false)
+    let blocks = try #require(formattedReply(reply))
+    #expect(plainText(of: blocks) == "See the notes (https://example.invalid/notes).")
 }
 
 @Test func aPictureIsItsDescriptionThenItsAddressAsText() {
