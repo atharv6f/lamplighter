@@ -7,6 +7,8 @@
 // It measures the Mac it runs on, so it runs only when asked: on the
 // owner's Mac, with `TEST_RUNNER_LAMPLIGHTER_MEASURE_SCROLL=1` set for
 // `make mac-ui-test`. GitHub's shared Macs would measure their own load.
+// A shorter chat, past one page, runs everywhere: it checks that the page
+// reads older pages as the owner scrolls up.
 
 import XCTest
 
@@ -33,7 +35,7 @@ final class ChatScrollUITests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("chat-scroll-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let fixture = try longChat(in: folder)
+        let fixture = try longChat(of: items, in: folder)
         let frames = folder.appendingPathComponent("frames.txt")
 
         let app = XCUIApplication()
@@ -76,6 +78,34 @@ final class ChatScrollUITests: XCTestCase {
         XCTAssertLessThanOrEqual(scrolled.last ?? 0, 100, summary)
     }
 
+    /// A chat longer than the service's page of 200 items opens on its
+    /// newest page, and scrolls back to its first message: the page reads
+    /// each older page as the owner scrolls up to it.
+    @MainActor func testAChatLongerThanAPageScrollsBackToItsFirstMessage() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("chat-pages-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let longer = 600
+        let fixture = try longChat(of: longer, in: folder)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        let newest = app.showing("Made-up reply number \(longer / 2).")
+        XCTAssertTrue(newest.waitForExistence(timeout: drawn))
+        let oldest = app.showing("Made-up message number 1.")
+        XCTAssertFalse(oldest.exists, "More than the newest page was drawn at once")
+
+        let page = try XCTUnwrap(
+            app.scrollViews.allElementsBoundByIndex.first {
+                $0.frame.contains(CGPoint(x: newest.frame.midX, y: newest.frame.midY))
+            })
+        for _ in 0..<scrollsAtMost where !(oldest.exists && oldest.isHittable) {
+            page.scroll(byDeltaX: 0, deltaY: 600)
+        }
+        XCTAssertTrue(oldest.exists, "The first message was not reached")
+    }
+
     /// The times between frames the trial app wrote, in milliseconds.
     private func frameTimes(in file: URL) -> [Double] {
         guard let data = FileManager.default.contents(atPath: file.path) else { return [] }
@@ -86,7 +116,7 @@ final class ChatScrollUITests: XCTestCase {
 
     /// The chat's fixture with its timeline swapped for `items` made-up
     /// items, written into the folder.
-    private func longChat(in folder: URL) throws -> URL {
+    private func longChat(of items: Int, in folder: URL) throws -> URL {
         let data = try XCTUnwrap(
             FileManager.default.contents(
                 atPath: fixtures.appendingPathComponent("screens/Chat.json").path))

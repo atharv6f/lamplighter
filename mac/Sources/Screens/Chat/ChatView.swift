@@ -117,6 +117,14 @@ struct ChatView: View {
                         proxy.scrollTo(question, anchor: .top)
                     }
                 }
+                // An older page goes in above the rows the owner was
+                // reading, so the page stays on them rather than jumping to
+                // the new top, which would ask for the next page at once.
+                .onChange(of: state.rows.first?.id) { before, _ in
+                    if let before, state.stretch == nil {
+                        proxy.scrollTo(before, anchor: .top)
+                    }
+                }
         }
     }
 
@@ -142,6 +150,14 @@ struct ChatView: View {
         } banner: {
             PartsHost(kind: .chatBand, plugged: parts, context: context)
         } talk: {
+            if state.earlier {
+                // A new line for each page read, so the next page is asked
+                // for only once the owner scrolls up to it again.
+                ChatEarlier(older: chat.timeline.older) {
+                    Task { await chat.timeline.readOlder() }
+                }
+                .id(state.rows.first?.id)
+            }
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .onScreenWhenSent(row, in: sentOnScreen)

@@ -161,7 +161,7 @@ extension Store {
 extension Item {
     /// The item's id as written. An item of a kind this app does not know has
     /// none, and is never held.
-    var idText: String? {
+    public var idText: String? {
         switch self {
         case .message(let item): item.id.rawValue
         case .step(let item): item.id.rawValue
