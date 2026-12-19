@@ -30,7 +30,6 @@ public let jobsEveryChoices: [JobsChoice<Int>] = [15, 30, 60, 120, 360].map {
 
 /// How late a missed time may still run.
 public let jobsCatchUpChoices: [JobsChoice<Int?>] = [
-    JobsChoice(words: "The usual", value: nil),
     JobsChoice(words: "Not late at all", value: 0),
     JobsChoice(words: "Run up to 1 hour late", value: 1),
     JobsChoice(words: "Run up to 12 hours late", value: 12),
@@ -118,7 +117,7 @@ public let jobsCostChoices: [JobsChoice<Money>] = [50_000, 250_000, 1_000_000, 5
 }
 
 /// A catch-up the list does not hold: "Run up to 6 hours late". The list
-/// holds the usual and no catch-up at all.
+/// holds no catch-up at all as its own words.
 public func jobsCatchUp(_ hours: Int?) -> AppWords {
     "Run up to " + jobsHours(hours ?? 0) + " late"
 }

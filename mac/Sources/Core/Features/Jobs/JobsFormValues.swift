@@ -1,6 +1,7 @@
 // What the owner fills in on a job's form, new or a change, and the form the
 // service drafts from it. On a new job a field left as it was sends nothing,
-// so the service's own default stands. A change starts from the job, every
+// so the service's own default stands, except how late a missed time may
+// run, which the form shows as its hours. A change starts from the job, every
 // field filled in, so a field the page does not show goes back as it was.
 
 import LinkRecords
@@ -13,8 +14,10 @@ public struct JobsFormValues: Sendable, Equatable {
     public var brief = ""
     /// When it runs.
     public var schedule = JobsFormSchedule.atTimes(["09:00"], days: nil)
-    /// How late a missed time may still run, or the usual.
-    public var catchUpHours: Int?
+    /// How late a missed time may still run. A new job starts at the
+    /// service's own 12 hours, said as what it is rather than as "the
+    /// usual", which told the owner nothing.
+    public var catchUpHours: Int? = 12
     /// Where the reply goes.
     public var replyPlace = Place.mac
     /// Whether it stays on this Mac with the model on this Mac.

@@ -98,7 +98,8 @@ private func plain(_ piece: TextPiece) -> String {
     #expect(jobsWhen(at("2026-12-09T15:00:00Z"), now: now, zone: london) == "15:00")
     #expect(jobsWhen(at("2026-12-10T14:15:00Z"), now: now, zone: london) == "tomorrow 14:15")
     #expect(jobsWhen(at("2026-12-14T09:00:00Z"), now: now, zone: london) == "Monday 09:00")
-    #expect(jobsWhen(at("2026-12-16T09:00:00Z"), now: now, zone: london) == "next Wednesday 09:00")
+    #expect(
+        jobsWhen(at("2026-12-16T09:00:00Z"), now: now, zone: london) == "Wednesday 16 Dec, 09:00")
     #expect(jobsWhen(at("2026-12-17T09:00:00Z"), now: now, zone: london) == "17 Dec, 09:00")
     // 23:30 in London is the next day in Tokyo.
     let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")

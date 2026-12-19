@@ -104,14 +104,19 @@ struct JobFormFields<Safeguards: View>: View {
 
     var body: some View {
         LabelledPart(JobFormWords.whatToDo) {
-            TextEditor(text: $flow.values.brief)
-                .textAreaLook(lines: 3)
-                .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
+            VStack(alignment: .leading, spacing: Space.related) {
+                TextEditor(text: $flow.values.brief)
+                    .textAreaLook(lines: 3)
+                    .accessibilityLabel(Text(verbatim: JobFormWords.whatToDo.text))
+                Phrase(JobFormWords.whatToDoExample, .note)
+            }
         }
         SettingsGroup(JobFormWords.when) {
-            SettingsRow(title: { title(JobFormWords.runs) }) {
-                JobFormScheduleControl(schedule: $flow.values.schedule)
-            }
+            SettingsRow(
+                title: { title(JobFormWords.runs) },
+                control: {
+                    JobFormScheduleControl(schedule: $flow.values.schedule)
+                })
             SettingsRow(
                 title: { title(JobFormWords.ifMissed) },
                 detail: { title(JobFormWords.ifMissedDetail) }
@@ -123,9 +128,11 @@ struct JobFormFields<Safeguards: View>: View {
             }
         }
         SettingsGroup(JobFormWords.theReply) {
-            SettingsRow(title: { title(JobFormWords.replyTo) }) {
-                JobFormPick(value: $flow.values.replyPlace, choices: jobsReplyChoices)
-            }
+            SettingsRow(
+                title: { title(JobFormWords.replyTo) },
+                control: {
+                    JobFormPick(value: $flow.values.replyPlace, choices: jobsReplyChoices)
+                })
             SettingsRow(
                 title: { title(JobFormWords.private) },
                 detail: { title(JobFormWords.privateDetail) }
@@ -289,6 +296,8 @@ enum JobFormWords {
     static let lead: AppWords =
         "Every setting a job has, on one page, the same as Edit. After you fill it in, Lamplighter drafts the job's check, and nothing is saved until you have read it."
     static let whatToDo: AppWords = "What to do"
+    static let whatToDoExample: AppWords =
+        "For example: list the new invoices in my Downloads folder and say which are due this week."
     static let when: AppWords = "When"
     static let runs: AppWords = "Runs"
     static let timeOfDay: AppWords = "Time"
