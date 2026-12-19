@@ -1,8 +1,9 @@
 """What a terminal chat on the owner link prints for the records the service sends.
 
 The terminal draws its own lines from the same records the app gets: a
-reply as its text, a question with how to answer it at the keyboard, and
-a progress line as each model call and each tool call begins.
+reply as its text, a question with how to answer it at the keyboard, a
+line once the question ends, wherever it was answered, and a progress
+line as each model call and each tool call begins.
 """
 
 from dataclasses import dataclass, field
@@ -18,6 +19,19 @@ APP_ONLY = (
 )
 MODEL_CALL = "[model call {step}]"
 TOOL_CALL = "[tool {tool}]"
+# How a question ended, said once it does. A strong yes is given only in
+# the app, so without this line the terminal would not show it was given.
+QUESTION_ENDED: dict[str, str] = {
+    "yes": "[Answered yes.]",
+    "no": "[Answered no. It did not run.]",
+    "unexpected": "[Answered no. It did not run.]",
+    "expired": "[No answer in time. It did not run.]",
+    "set_aside": "[Your message set it aside. It did not run.]",
+    "run_ended": "[Its run ended first. It did not run.]",
+}
+# A tool call in these states has not begun: it waits on a question, or a
+# rule, a mode or a no kept it from running.
+_NOT_BEGUN = frozenset({"asking", "refused", "skipped"})
 
 
 def reply_out(session_id: str, reply: records.ReplyItem) -> Outbound:
@@ -56,6 +70,13 @@ def question_out(session_id: str, question: records.Question, again: bool) -> Ou
     )
 
 
+def ended_line(question: records.Question) -> str | None:
+    """Say how a question ended, or None while it is open or its ending is new."""
+    if question.ending is None:
+        return None
+    return QUESTION_ENDED.get(question.ending)
+
+
 def strong_line(question: records.Question) -> str:
     """Say how to give a strong yes here: its code, or only in the app."""
     if question.code is None:
@@ -91,11 +112,13 @@ class RunProgress:
     def step_seen(self, step: records.StepItem, working: bool) -> list[str]:
         """Give the lines a tool call brings: its own, then the next model call's.
 
-        `working` says whether its run still works, so a run that ended
-        gets no line of a model call it will not make.
+        A call's own line waits until it begins, so one that asks for your
+        yes is shown only once the yes is given. `working` says whether
+        its run still works, so a run that ended gets no line of a model
+        call it will not make.
         """
         lines: list[str] = []
-        if step.id not in self.tools:
+        if step.id not in self.tools and step.state not in _NOT_BEGUN:
             self.tools.add(step.id)
             lines.append(TOOL_CALL.format(tool=step.tool))
         open_ones = self.open_steps.setdefault(step.run, {}).setdefault(

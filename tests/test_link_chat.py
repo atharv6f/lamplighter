@@ -198,7 +198,9 @@ def message(item_id: str, text: str) -> records.MessageItem:
     )
 
 
-def step(item_id: str, number: int, ended: bool) -> records.StepItem:
+def step(
+    item_id: str, number: int, ended: bool, state: records.StepState | None = None
+) -> records.StepItem:
     made: records.StepItem = sample_record(
         records.StepItem,
         id=item_id,
@@ -206,6 +208,7 @@ def step(item_id: str, number: int, ended: bool) -> records.StepItem:
         step=number,
         tool="launch",
         ended_at="2026-12-01T10:00:01.000000Z" if ended else None,
+        state=state or ("done" if ended else "running"),
     )
     return made
 
@@ -649,6 +652,69 @@ def test_a_run_that_ended_gets_no_line_for_a_model_call_it_will_not_make(
 
     assert chatting(short_tmp, link, you, play) == 0
     assert you.screen.getvalue() == "[model call 1]\n[tool launch]\nStopped.\n"
+
+
+def test_a_yes_given_in_the_app_is_said_and_its_step_is_shown_only_after(
+    short_tmp: Path,
+) -> None:
+    strong = question(level="strong")
+    link, you = ScriptedLink(found=session(state="working")), at_terminal()
+
+    async def play() -> None:
+        link.stream.messages.put_nowait(
+            changes(*items(strong, step("i-1", 1, False, "asking")))
+        )
+        await until(you.shows("only the Mac app can give"), "ask")
+        link.stream.messages.put_nowait(
+            changes(
+                *items(question(level="strong", ending="yes"), step("i-1", 1, False))
+            )
+        )
+        link.stream.messages.put_nowait(changes(*items(step("i-1", 1, True))))
+        await until(you.shows("[tool launch]"), "show the step")
+
+    assert chatting(short_tmp, link, you, play) == 0
+    screen = you.screen.getvalue()
+    assert screen.index("only the Mac app") < screen.index("[Answered yes.]")
+    assert screen.index("[Answered yes.]") < screen.index("[tool launch]")
+    assert screen.count("[tool launch]") == 1
+
+
+def test_a_question_nobody_answered_says_so_and_its_step_never_ran(
+    short_tmp: Path,
+) -> None:
+    link, you = ScriptedLink(found=session(state="working")), at_terminal()
+
+    async def play() -> None:
+        link.stream.messages.put_nowait(
+            changes(*items(question(), step("i-1", 1, False, "asking")))
+        )
+        await until(you.shows("asks for your yes"), "ask")
+        closed = question(ending="expired")
+        refused = step("i-1", 1, True, "refused")
+        link.stream.messages.put_nowait(changes(*items(closed, refused)))
+        link.stream.messages.put_nowait(changes(*items(closed)))
+        link.stream.messages.put_nowait(changes(*items(reply("i-2", "Left it."))))
+        await until(you.shows("Left it."), "reply")
+
+    assert chatting(short_tmp, link, you, play) == 0
+    screen = you.screen.getvalue()
+    assert screen.count("[No answer in time. It did not run.]") == 1
+    assert "[tool launch]" not in screen
+
+
+def test_a_question_this_chat_never_showed_is_not_said_to_end(
+    short_tmp: Path,
+) -> None:
+    link, you = ScriptedLink(found=session(state="working")), at_terminal()
+
+    async def play() -> None:
+        link.stream.messages.put_nowait(changes(*items(question(ending="yes"))))
+        link.stream.messages.put_nowait(changes(*items(reply("i-2", "Done."))))
+        await until(you.shows("Done."), "reply")
+
+    assert chatting(short_tmp, link, you, play) == 0
+    assert you.screen.getvalue() == "Done.\n"
 
 
 def test_a_question_brought_twice_is_shown_once(short_tmp: Path) -> None:
