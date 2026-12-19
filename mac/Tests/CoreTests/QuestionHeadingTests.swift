@@ -1,13 +1,13 @@
 // A question's heading: the app's question for a label it knows, with the
 // call's target after it when there is one, and the harness's title for a
-// label it does not know.
+// label it does not know or for no label at all.
 
 import Core
 import LinkRecords
 import TestKit
 import Testing
 
-private func question(label: String, target: String?) -> Question {
+private func question(label: String?, target: String?) -> Question {
     let marked = { (text: String, source: String) -> Json in
         .object([
             "text": .string(text), "source": .string(source), "unseen": .array([]),
@@ -17,7 +17,8 @@ private func question(label: String, target: String?) -> Question {
     return MadeUp.question(
         "q1", session: "s1",
         with: [
-            "label": .string(label), "target": target.map { marked($0, "model") } ?? .null,
+            "label": label.map { .string($0) } ?? .null,
+            "target": target.map { marked($0, "model") } ?? .null,
             "summary": marked("write_file asks for your yes.\n  path: a.txt", "harness"),
             "arguments": .array([
                 .object(["name": .string("path"), "value": marked("a.txt", "model")])
@@ -53,4 +54,11 @@ private func question(label: String, target: String?) -> Question {
     let unknown = question(label: "used_tool", target: "made-up")
     #expect(unknown.heading == .harness(unknown.title))
     #expect(unknown.title.text == "write_file asks for your yes.")
+}
+
+@Test func aQuestionWithNoLabelKeepsTheHarnesssTitle() {
+    // A service older than the label sends none, though the call names a
+    // file the app has words for.
+    let unlabelled = question(label: nil, target: "made-up")
+    #expect(unlabelled.heading == .harness(unlabelled.title))
 }
