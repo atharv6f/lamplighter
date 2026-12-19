@@ -96,7 +96,7 @@ struct NeedsNewerPage: View {
     @ViewBuilder private var serviceWayOn: some View {
         if let update, let context, case .drawn(let stage) = update.control(context.state) {
             SettingsStepButton(
-                words: NeedsNewerWords.update, stage: stage, ask: { update.ask() })
+                words: NeedsNewerWords.update, kind: .line, stage: stage, ask: { update.ask() })
             SettingsStepAfter(
                 stage: stage,
                 words: SettingsStepWords(

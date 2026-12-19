@@ -167,7 +167,7 @@ private struct SetSecretsRowView: View {
                 }
                 if case .drawn(let stage) = row.remove {
                     SettingsStepButton(
-                        words: SetSecretsWords.remove, stage: stage,
+                        words: SetSecretsWords.remove, kind: .remove, stage: stage,
                         ask: { presses.askRemove(secret) })
                 }
             }
