@@ -274,6 +274,9 @@ final class SelectableTextView: NSTextView {
         measured.addLayoutManager(layout)
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container)
-        return CGSize(width: min(width, ceil(used.width)), height: ceil(used.height))
+        // A rule's line runs across the whole width, so a text holding one
+        // takes all of it rather than its longest line's.
+        let wide = width < .greatestFiniteMagnitude && measured.holdsARule
+        return CGSize(width: wide ? width : min(width, ceil(used.width)), height: ceil(used.height))
     }
 }
