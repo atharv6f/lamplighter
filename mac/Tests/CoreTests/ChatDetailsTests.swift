@@ -311,3 +311,12 @@ private func stepPanel(_ panel: ChatPanel) -> ChatStepPanel? {
     navigation.closeChatPanel(of: chat)
     #expect(navigation.trail == [.activity, .chat(chat)])
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aRunAtWorkIsNotYetJudged() async throws {
+    let working = runJSON(
+        fields: #""state": "working", "differs": false, "changes": 0, "can_undo": false"#)
+    let shown = details(try await panel(.details(run), items: invoiceSteps, runs: [working]))
+    #expect(shown?.look == .atWork)
+    #expect(shown?.verdict == "Working, not checked yet")
+    #expect(shown?.worth == [])
+}
