@@ -40,7 +40,6 @@ from scripts.measure.store_reading import read_session
 from scripts.measure.verdict import judged
 
 CAP_DOLLARS = 2.0
-_CAP_LINE = ("daily_dollars = 3.0", f"daily_dollars = {CAP_DOLLARS}")
 QUESTIONS = 40
 # Eighty calls, each well under a minute even on the local model.
 TEST_S = 80 * 60.0
@@ -48,15 +47,17 @@ _BETWEEN_S = 10.0
 ENDED = ("done", "failed", "cancelled")
 
 
-def capped_settings(root: Path) -> Own:
-    """Write the measurement's settings, with the day's cap at the measurement's."""
+def capped_settings_at(root: Path, dollars: float) -> Own:
+    """Write the measurement's settings, with the day's cap at `dollars`."""
     own = own_settings(root)
     text = own.settings.read_text()
-    own.settings.write_text(replaced_once(text, *_CAP_LINE))
+    capped = replaced_once(text, "daily_dollars = 3.0", f"daily_dollars = {dollars}")
+    own.settings.write_text(capped)
     return own
 
 
-async def _linked(own: Own) -> OwnerSocketClient:
+async def linked(own: Own) -> OwnerSocketClient:
+    """Connect to the measurement's service and say hello, as the app does."""
     link = OwnerSocketClient(own.store / SOCKET_FILE)
     hello = await link.hello(HELLO)
     if not isinstance(hello, LinkHelloReturns):
@@ -82,7 +83,7 @@ async def _act(link: OwnerSocketClient, call: str, params: JsonObject) -> JsonOb
 async def _tested(own: Own) -> tuple[str, JsonObject | None]:
     # Starts the test, waits for its operation to end, and gives its state
     # and the last result the service then gives.
-    link = await _linked(own)
+    link = await linked(own)
     try:
         started = await _act(link, "memory.test", {"request_id": "measure-test"})
         operation = started["operation"]
@@ -167,7 +168,7 @@ def measured(own: Own) -> tuple[str, JsonObject | None]:
 def main() -> int:
     """Measure one memory test, and judge its result and what it noted."""
     with tempfile.TemporaryDirectory(prefix="memory-test-") as folder:
-        own = capped_settings(Path(folder))
+        own = capped_settings_at(Path(folder), CAP_DOLLARS)
         state, result = measured(own)
         spend = noted_spend(read_session(own.store, service_session_id()))
     saw, held = judged_test(state, result, spend)

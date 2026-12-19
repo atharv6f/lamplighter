@@ -19,7 +19,7 @@ from lamplighter.ports.owner_records import LinkHelloReturns
 from scripts.measure.memory_test_run import (
     CAP_DOLLARS,
     QUESTIONS,
-    capped_settings,
+    capped_settings_at,
     judged_test,
     noted_spend,
 )
@@ -68,7 +68,7 @@ def test_the_trial_settings_name_the_trial_and_keep_the_folders_their_own(
 def test_the_memory_test_settings_cap_the_day_at_the_measurement_s(
     tmp_path: Path,
 ) -> None:
-    config = load_config(capped_settings(tmp_path).settings)
+    config = load_config(capped_settings_at(tmp_path, CAP_DOLLARS).settings)
     assert config.service.daily_dollars == CAP_DOLLARS
 
 
