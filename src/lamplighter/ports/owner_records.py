@@ -1393,7 +1393,8 @@ class Session:
     # has the phone as its reply place.
     private: bool
 
-    # Whether it has read outside text. From then on every outward action asks.
+    # Whether it has read outside text. From then on every outward action asks, but for
+    # a web page read in Auto.
     read_outside: bool
 
     # Its permission mode.
@@ -1416,6 +1417,11 @@ class Session:
 
     # When its newest event was saved.
     last_at: Time
+
+    # The place in the event log of its newest event. The owner's own acts on it, such
+    # as a name, do not move it. Null while its first message waits. `session.delete`
+    # takes it as `expect`.
+    newest_pos: Pos | None = None
 
     # What it is doing now.
     state: SessionState
@@ -1826,8 +1832,14 @@ class ReplyItem:
     # The agent's reply, or the harness's notice.
     reply_kind: ReplyKind
 
-    # The text. A reply has the source `model`; a notice has `harness`.
+    # The text. A reply has the source `model`; a notice has `harness`. It never holds
+    # the footer.
     text: MarkedText
+
+    # The harness's lines under a reply, as the terminal and the phone show them: its
+    # check, what it changed, and how to undo it. Its source is `harness`. A client that
+    # draws these from the run record leaves it out.
+    footer: MarkedText | None = None
 
     # True when the reply was held back and not sent on, for example because it is
     # private and its place leaves the Mac.
@@ -1876,11 +1888,22 @@ class Question:
     # The proofs the service takes for a yes, when it is strong.
     accepts: tuple[ProofKind, ...]
 
-    # The question as the harness wrote it.
+    # The question as the harness wrote it, for a chat that has only text: its first
+    # line, then each argument on a line of its own. A client that draws the arguments
+    # itself titles the question from `label` and `target`.
     summary: MarkedText
 
     # The tool.
     tool: str
+
+    # A fixed name for what the call would do, the same names a step has. Example:
+    # `wrote_file`, `ran_command`. A client that does not know it shows `tool`.
+    label: str
+
+    # What the call would touch, as the rules read it: a path, a command, an address.
+    # Its source is `model`. Null when the call names nothing in particular, and for a
+    # question asked before the service saved it.
+    target: MarkedText | None = None
 
     # What kind of change it is.
     action_class: ActionClass
@@ -2105,6 +2128,14 @@ class UndoLine:
     # True when it is put right by a second action, not by restoring files.
     makes_up: bool
 
+    # When `makes_up` and it will be undone: the call the owner's yes allows, as its
+    # server, its tool and its arguments. The arguments hold values read from the
+    # server, so it is outside text.
+    makes_up_by: MarkedText | None = None
+
+    # The owner's note on that call, from the connector's undo rule, when it has one.
+    makes_up_note: MarkedText | None = None
+
     # True when the state before it is not known for sure.
     unsure: bool
 
@@ -2141,19 +2172,22 @@ class Folder:
 class SearchHit:
     """One place the words were found."""
 
-    # `session`, `job`, `fact` or `skill`.
+    # `session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job
+    # was due and did not run: its state is `skipped` or `refused`, and the words are in
+    # its job's name.
     what: str
 
-    # The id of the thing found.
+    # The id of the thing found. For an `occurrence`, its `OccurrenceKey`.
     id: str
 
     # For a session, the item the words are in.
     item: ItemId | None = None
 
-    # The words in their surroundings.
+    # The words in their surroundings. For an `occurrence`, its job's name and why it
+    # did not run, in the harness's words.
     line: MarkedText
 
-    # When it was saved.
+    # When it was saved. For an `occurrence`, when it was due.
     at: Time | None = None
 
     # Whether it is from a private session or job.
@@ -2294,8 +2328,9 @@ class Occurrence:
     state: OccurrenceState
 
     # Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    # `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`,
-    # `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
+    # `nothing_new`, `check_missing`, `no_config`, `local_model_down`,
+    # `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one
+    # the owner skipped.
     reason: str | None = None
 
     # True when it ran as a catch-up after its time.
@@ -3271,6 +3306,9 @@ class Model:
 
     # Its name in the settings.
     name: str
+
+    # The plain name the settings file gives it to show, such as Qwen4 35B, if any.
+    label: str | None = None
 
     # Whether it runs on this Mac.
     on_this_mac: bool
@@ -4533,7 +4571,7 @@ class SessionDeleteParams:
     # The folder the export is written in before anything is removed.
     export_to: str
 
-    # The session's newest place as the owner saw it. A session that has moved on since
+    # The session's `newest_pos` as the owner saw it. A session that has moved on since
     # is not deleted.
     expect: Pos
 
@@ -4831,6 +4869,10 @@ class UndoPlanParams:
     # Undo this run. Left out with the rest: the newest run.
     run: RunId | None = None
 
+    # Or: undo the run at this place among the session's runs, counted from 1, as a
+    # reply's footer names it. Given with `run`, the call is refused with `bad_request`.
+    run_number: int | None = None
+
     # Also every run after it.
     and_later: bool | None = None
 
@@ -4990,8 +5032,8 @@ class FolderRemoveReturns:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindParams:
-    """Search the saved record on this Mac: chats, jobs, facts and skills. Nothing
-    about a search leaves the Mac or is saved."""
+    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
+    facts and skills. Nothing about a search leaves the Mac or is saved."""
 
     # What to look for.
     words: str
@@ -5002,8 +5044,8 @@ class SearchFindParams:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchFindReturns:
-    """Search the saved record on this Mac: chats, jobs, facts and skills. Nothing
-    about a search leaves the Mac or is saved."""
+    """Search the saved record on this Mac: chats, jobs, the times a job did not run,
+    facts and skills. Nothing about a search leaves the Mac or is saved."""
 
     # Best first.
     hits: tuple[SearchHit, ...]

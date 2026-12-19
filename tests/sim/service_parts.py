@@ -11,7 +11,7 @@ import asyncio
 import contextlib
 import dataclasses
 import sqlite3
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -25,7 +25,7 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.in_memory import InMemoryConfigStore
-from lamplighter.adapters.socket_terminal import TerminalConnection
+from lamplighter.adapters.owner_socket_server import OwnerSocketServer
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -38,7 +38,9 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import run_limits
-from lamplighter.app.link import SignalHub
+from lamplighter.app.link import LinkWiring, SignalHub
+from lamplighter.app.link.wire_version import wire_version
+from lamplighter.app.link.wiring import WIRES
 from lamplighter.app.main import act_store_on, operation_store_on, stores_on
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceParts, ServiceStores
@@ -89,7 +91,6 @@ from tests.sim.faulty_parts import (
     hosted_cut_off,
     local_cut_off,
 )
-from tests.sim.memory_terminal import MemoryTerminals
 from tests.sim.outside import MODEL_S, Outside
 from tests.sim.seeded_check import SeededCheck
 from tests.sim.stretch_model import turn_step
@@ -155,14 +156,14 @@ def service_parts(
         told = dataclasses.replace(
             counted,
             log=NotifyingLog(counted.log, flag.wake),
-            inbox=NotifyingInbox(counted.inbox, signals.waiting_changed),
+            inbox=NotifyingInbox(counted.inbox, signals.inbox_changed),
         )
         jobs = CountedJobs(ticks, counter)
         operations = CountedOperations(
             operation_store_on(connection, config, NO_SECRETS), counter
         )
         built = ServiceStores(
-            told, conversations, jobs, acts, operations, flag, signals
+            told, conversations, jobs, acts, operations, flag, signals, connection
         )
         held.append(built)
         return built
@@ -188,10 +189,9 @@ def service_parts(
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
         return Tooling(tools, CountedExecutor(executor, counter), check=check)
 
-    def terminals(at: Path, owner_link: NewConnection) -> MemoryTerminals:
+    def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
         # The simulation's terminal is its only client; no app connects.
-        del owner_link
-        built = _YouInMemory(outside)
+        built = _YouOnTheLink(outside, owner_link)
         held.append(built)
         return built
 
@@ -216,7 +216,7 @@ def service_parts(
         secrets=FakeSecrets({}),
         redaction=NO_SECRETS,
         telegram=telegram,
-        terminals=terminals,
+        socket=socket,
         ping=None,
         phoenix=None,
         sink=lambda _: CountedSink(outside.sink, counter),
@@ -229,6 +229,15 @@ def service_parts(
         configs=configs,
         place=place_of(config),
         reader=no_reader,
+        # Each capability's own parts, wired as `main` wires them, since
+        # your terminal calls them. No settings file is written, as with
+        # none on the Mac. The version in use is left out: your terminal
+        # watches, which reads every page's mark, and the version's pages
+        # read the config in use, whose made-up models the store refuses.
+        wiring=LinkWiring(
+            outside.store / "made-up-settings.toml",
+            tuple(wire for wire in WIRES if wire is not wire_version),
+        ),
     )
     held += [parts, made, lying, tools, seeded, failing, check, model, configs]
     return parts
@@ -294,27 +303,31 @@ class _Kept:
         return await self._model.count_tokens(request)
 
 
-class _YouInMemory(MemoryTerminals):
-    # The service's terminals in memory, where you start to use the
-    # terminal once it takes chats, so you never reach a process that has
-    # stopped taking them.
+class _YouOnTheLink(OwnerSocketServer):
+    # The service's socket, in memory: it opens no file, as the jumping
+    # loop refuses every real one, and you reach the service through the
+    # link's own connections. You start to use the terminal once the
+    # socket would take connections, so you never reach a process that
+    # has stopped taking them.
 
-    def __init__(self, outside: Outside) -> None:
-        super().__init__(outside.clock, outside.ids)
+    def __init__(self, outside: Outside, owner_link: NewConnection) -> None:
+        # The path and the user id only name what this does not use.
+        super().__init__(Path("in-memory"), outside.clock, -1, owner_link)
         self._outside = outside
+        self._owner_link = owner_link
         # Kept, since the loop holds only a weak reference to a task.
         self._using: asyncio.Task[None] | None = None
 
-    async def open(
-        self, handle: Callable[[TerminalConnection], Awaitable[None]]
-    ) -> Failure | None:
-        opened = await super().open(handle)
-        assert opened is None
+    async def open(self) -> Failure | None:
         outside = self._outside
         self._using = asyncio.ensure_future(
-            use_terminal(self.connect, outside.true_clock, outside.you)
+            use_terminal(self._owner_link, outside.true_clock, outside.you)
         )
         self._using.add_done_callback(self._ended)
+        return None
+
+    async def close(self) -> None:
+        # No file to take away. Your connections end with the link's.
         return None
 
     def _ended(self, task: asyncio.Task[None]) -> None:

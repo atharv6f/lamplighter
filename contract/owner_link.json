@@ -1503,7 +1503,7 @@
     [
      "read_outside",
      "bool",
-     "Whether it has read outside text. From then on every outward action asks."
+     "Whether it has read outside text. From then on every outward action asks, but for a web page read in Auto."
     ],
     [
      "mode",
@@ -1539,6 +1539,11 @@
      "last_at",
      "Time",
      "When its newest event was saved."
+    ],
+    [
+     "newest_pos",
+     "Pos?",
+     "The place in the event log of its newest event. The owner's own acts on it, such as a name, do not move it. Null while its first message waits. `session.delete` takes it as `expect`."
     ],
     [
      "state",
@@ -2153,7 +2158,12 @@
     [
      "text",
      "MarkedText",
-     "The text. A reply has the source `model`; a notice has `harness`."
+     "The text. A reply has the source `model`; a notice has `harness`. It never holds the footer."
+    ],
+    [
+     "footer",
+     "MarkedText?",
+     "The harness's lines under a reply, as the terminal and the phone show them: its check, what it changed, and how to undo it. Its source is `harness`. A client that draws these from the run record leaves it out."
     ],
     [
      "held",
@@ -2228,12 +2238,22 @@
     [
      "summary",
      "MarkedText",
-     "The question as the harness wrote it."
+     "The question as the harness wrote it, for a chat that has only text: its first line, then each argument on a line of its own. A client that draws the arguments itself titles the question from `label` and `target`."
     ],
     [
      "tool",
      "string",
      "The tool."
+    ],
+    [
+     "label",
+     "string",
+     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it shows `tool`."
+    ],
+    [
+     "target",
+     "MarkedText?",
+     "What the call would touch, as the rules read it: a path, a command, an address. Its source is `model`. Null when the call names nothing in particular, and for a question asked before the service saved it."
     ],
     [
      "action_class",
@@ -2566,6 +2586,16 @@
      "True when it is put right by a second action, not by restoring files."
     ],
     [
+     "makes_up_by",
+     "MarkedText?",
+     "When `makes_up` and it will be undone: the call the owner's yes allows, as its server, its tool and its arguments. The arguments hold values read from the server, so it is outside text."
+    ],
+    [
+     "makes_up_note",
+     "MarkedText?",
+     "The owner's note on that call, from the connector's undo rule, when it has one."
+    ],
+    [
      "unsure",
      "bool",
      "True when the state before it is not known for sure."
@@ -2618,12 +2648,12 @@
     [
      "what",
      "string",
-     "`session`, `job`, `fact` or `skill`."
+     "`session`, `job`, `occurrence`, `fact` or `skill`. An `occurrence` is a time a job was due and did not run: its state is `skipped` or `refused`, and the words are in its job's name."
     ],
     [
      "id",
      "string",
-     "The id of the thing found."
+     "The id of the thing found. For an `occurrence`, its `OccurrenceKey`."
     ],
     [
      "item",
@@ -2633,12 +2663,12 @@
     [
      "line",
      "MarkedText",
-     "The words in their surroundings."
+     "The words in their surroundings. For an `occurrence`, its job's name and why it did not run, in the harness's words."
     ],
     [
      "at",
      "Time?",
-     "When it was saved."
+     "When it was saved. For an `occurrence`, when it was due."
     ],
     [
      "private",
@@ -2848,7 +2878,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
     ],
     [
      "late",
@@ -4289,6 +4319,11 @@
      "name",
      "string",
      "Its name in the settings."
+    ],
+    [
+     "label",
+     "string?",
+     "The plain name the settings file gives it to show, such as Qwen4 35B, if any."
     ],
     [
      "on_this_mac",
@@ -6188,7 +6223,7 @@
     [
      "expect",
      "Pos",
-     "The session's newest place as the owner saw it. A session that has moved on since is not deleted."
+     "The session's `newest_pos` as the owner saw it. A session that has moved on since is not deleted."
     ]
    ],
    "result": [
@@ -6473,6 +6508,11 @@
      "Undo this run. Left out with the rest: the newest run."
     ],
     [
+     "run_number",
+     "int?",
+     "Or: undo the run at this place among the session's runs, counted from 1, as a reply's footer names it. Given with `run`, the call is refused with `bad_request`."
+    ],
+    [
      "and_later",
      "bool?",
      "Also every run after it."
@@ -6608,7 +6648,7 @@
   "search.find": {
    "kind": "read",
    "needs": "manage_sessions",
-   "doc": "Search the saved record on this Mac: chats, jobs, facts and skills. Nothing about a search leaves the Mac or is saved.",
+   "doc": "Search the saved record on this Mac: chats, jobs, the times a job did not run, facts and skills. Nothing about a search leaves the Mac or is saved.",
    "params": [
     [
      "words",

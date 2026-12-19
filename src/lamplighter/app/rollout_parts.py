@@ -4,9 +4,9 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from lamplighter.app.config import Instance
+from lamplighter.app.link import Telling, Told
 from lamplighter.core import RolloutRule
 from lamplighter.ports import (
     Clock,
@@ -38,10 +38,13 @@ class RolloutParts:
 
     `rule` is the rollout's rule from the checkout, or why it could not be
     read, in which case no rollout moves. `code_revision` is the service's
-    own. `tell` sends a service notice to Telegram, and gives the failure
-    when Telegram did not take it. `zone` gives yours now, for the times a
-    notice names. `instance` is the service's, for the commands a notice
-    tells you to type: a notice the trial sends names the trial's.
+    own. `tell` saves a notice for the Mac, and the phone when it needs
+    you, once for its episode. `first_shown` gives when the notice told for
+    an episode was first shown, in the saved time form, or None while it
+    is not. `instance` is the service's, for the commands a notice tells
+    you to type: a notice the trial sends names the trial's.
+    `waits()` says whether the wait is switched on in the settings now:
+    while it is off, a candidate only waits for your yes.
     """
 
     rollout: RolloutLedger
@@ -52,17 +55,18 @@ class RolloutParts:
     ids: IdSource
     code_revision: str
     rule: RolloutRule | Failure
-    tell: Callable[[str], Awaitable[Failure | None]]
-    zone: Callable[[], ZoneInfo]
+    tell: Telling
+    first_shown: Callable[[Told], Awaitable[str | None | Failure]]
     instance: Instance
+    waits: Callable[[], bool]
 
 
 async def append_move(
-    parts: RolloutParts, body: MoveBody, notice: str
+    parts: RolloutParts, body: MoveBody, notice: Told
 ) -> Failure | None:
-    """Append the service's move, then send its notice.
+    """Append the service's move, then tell its notice.
 
-    A move the ledger refuses is logged and sends nothing. A kill between
+    A move the ledger refuses is logged and tells nothing. A kill between
     the row and its notice loses the notice.
     """
     row = MoveRow(
@@ -79,10 +83,7 @@ async def append_move(
         return None
     if failed is not None:
         return failed
-    # A notice Telegram did not take is lost, as after a kill: the move
-    # stands either way.
-    await parts.tell(notice)
-    return None
+    return await parts.tell.tell(notice)
 
 
 async def append_report(
@@ -110,7 +111,7 @@ async def append_report(
 
 
 async def append_notice(parts: RolloutParts, body: NoticeBody) -> Failure | None:
-    """Append the row of the wait's notice, which Telegram has taken.
+    """Append the row of the wait's notice, which you have been shown.
 
     A refusal is logged.
     """

@@ -10,6 +10,15 @@ import LinkRecords
 import Observation
 import Words
 
+/// The names of what only the questions area's views hold, in a screen's
+/// `local`.
+public enum QuestionsLocalNames {
+    /// The pull request number typed in "Review a pull request".
+    public static let pullTyped = "questions.pull"
+    /// Whether a chat's list of modes is drawn open.
+    public static let modeOpen = "questions.mode_open"
+}
+
 /// The names a home start of this area is chosen by.
 public enum QuestionsStartNames {
     /// "Work on a repository".

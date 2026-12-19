@@ -73,6 +73,8 @@ from tests.waiting_clock import JumpingClock, settle
 
 PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
 SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
+# A made-up channel the service pushes to, besides the phone.
+SCREEN_CHANNEL = "screen"
 UTC = ZoneInfo("UTC")
 PRIVATE_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
 MOST_TURNS = 200_000
@@ -179,7 +181,7 @@ class Service:
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
-    ) -> TurnParts:
+    ) -> TurnParts | Failure:
         # One config only: the spec and parts the worker's own tests need.
         del events
         spec = self.spec_for(private) if job is None else self.job_spec(job, private)
@@ -295,8 +297,9 @@ def test_chats_are_carried_on_before_other_sessions_each_oldest_first() -> None:
             chat("n2", "sess-late-chat", "telegram", AT_3),
             chat("n3", "sess-early-chat", "terminal", AT_2),
         )
+        # The terminal's reply is shown on the Mac, so only the others are sent.
         await made.work_until(
-            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 2
+            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 1
         )
         return run_order(
             {
@@ -342,9 +345,9 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
 
     async def scenario() -> None:
         private = dataclasses.replace(
-            chat("n1", "sess-a", "terminal", AT_1), private=True
+            chat("n1", "sess-a", SCREEN_CHANNEL, AT_1), private=True
         )
-        await made.say(private, chat("n2", "sess-b", "terminal", AT_2))
+        await made.say(private, chat("n2", "sess-b", SCREEN_CHANNEL, AT_2))
         await made.work_until(lambda: len(made.screen.sent) == 2)
 
     asyncio.run(scenario())
@@ -434,6 +437,7 @@ def test_a_run_that_asks_parks_its_session_and_opens_its_question() -> None:
 
     asyncio.run(scenario())
     (until,) = made.ready.parked.values()
+    assert until is not None
     question = made.questions.of("sess-a")
     assert question is not None
     assert [out.text for out in made.phone.sent] == [question.text]
@@ -494,6 +498,7 @@ def test_a_parked_session_is_taken_up_when_its_question_closes() -> None:
         await made.say(chat("n1", "sess-a", "telegram", AT_1))
         await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
         (until,) = made.ready.parked.values()
+        assert until is not None
         await made.work_until(
             lambda: made.questions.of("sess-a") is None and len(made.phone.sent) >= 2,
             most_s=24 * 3600,
@@ -577,7 +582,7 @@ def test_a_short_run_and_a_channel_without_edits_show_no_progress() -> None:
     async def scenario() -> None:
         await made.say(
             chat("n1", "sess-a", "telegram", AT_1),
-            chat("n2", "sess-b", "terminal", AT_2),
+            chat("n2", "sess-b", SCREEN_CHANNEL, AT_2),
         )
         await made.work_until(lambda: bool(made.phone.sent) and bool(made.screen.sent))
 

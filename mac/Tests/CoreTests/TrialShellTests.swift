@@ -137,6 +137,8 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     let shell = fixtureShell(try fixture(source: "main", watcher: #""serving""#))
     let services = shell.frame.services
     #expect(services.steps == nil)
+    #expect(services.setUp == nil)
+    #expect(services.keepHere == nil)
     #expect(services.seen == nil)
     #expect(services.trial == nil)
     #expect(services.alerting == nil)
@@ -152,5 +154,5 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     let clock = FixtureClock(
         startingAt: Date(timeIntervalSince1970: 1_796_854_504),
         counting: HandClock(startingAt: Date(), zone: "Asia/Kolkata"))
-    #expect(clock.zone() == "UTC")
+    #expect(clock.zone() == "Atlantic/Reykjavik")
 }

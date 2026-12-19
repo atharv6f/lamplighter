@@ -2,29 +2,36 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.app.copy_info import info_of
-from lamplighter.app.service_discard import HELD, save_seen
-from lamplighter.app.socket_client import (
-    VERSION,
+from lamplighter.app.link_chat import (
+    ChatTalk,
+    NewSession,
+    review_over_link,
+    start_over_link,
+)
+from lamplighter.app.link_copies import (
     Refused,
     Unanswered,
-    ask_discard,
-    ask_holders,
-    attach_with,
+    copy_holders,
+    discard_copy,
 )
 from lamplighter.core import workspaces_text
 from lamplighter.ports import (
     Failure,
-    JsonValue,
+    IdSource,
+    JsonObject,
     Snapshot,
     Workspace,
     is_id,
+    owner_wire,
     visible_text,
 )
+from lamplighter.ports import owner_records as records
 
 NO_SERVICE = (
     "No service answers. A coding session runs only in the service:"
@@ -48,14 +55,17 @@ DISCARD_GOES = (
 NOTHING_DISCARDED = "Nothing was discarded."
 DISCARD_WAITS = "The service discards it once the coding lane's turn ends."
 ALREADY_DISCARDED = (
-    "Workspace {workspace_id} is already discarded. Discarding it again"
-    " removes anything a discard that was cut off left."
+    "Workspace {workspace_id} is already discarded. Anything a discard that"
+    " was cut off left goes when the service next starts."
+)
+HELD = (
+    "Workspace {workspace_id} is held by the open run of session {session_id}."
+    " Discard it once that run ends."
 )
 DISCARD_UNANSWERED = (
-    "The service ended without saying whether the copy is discarded. Run"
-    " lamplighter code discard {workspace_id} again, which finishes a discard"
-    " that was cut off. A service of an older version ends this way too,"
-    " which lamplighter service update cures."
+    "The service ended without saying whether workspace {workspace_id} is"
+    " discarded. lamplighter code list shows whether it is. A discard that"
+    " was cut off is finished when the service next starts."
 )
 
 
@@ -63,39 +73,40 @@ DISCARD_UNANSWERED = (
 class CodeParts:
     """What the code command talks through.
 
-    `socket` is the service's socket file, `terminal` makes the chat for a
-    session id, and `frame_bytes` is the longest frame the service may send.
-    `ask` shows a question and gives the line you type, or None when the
-    input has ended.
+    `socket` is the service's socket file, and `terminal` makes the chat
+    for a session id. `ask` shows a question and gives the line you type,
+    or None when the input has ended. `ids` gives each act its request's id.
     """
 
     socket: Path
     terminal: Callable[[str], TerminalChannel]
     writer: TextIO
     errors: TextIO
-    frame_bytes: int
     ask: Callable[[str], str | None]
+    ids: IdSource
 
 
 async def start_coding(
     repo: str, base: str | None, private: bool, parts: CodeParts
 ) -> int:
-    """Talk to a new coding session on `repo`, whose first line asks for its copy.
+    """Talk to a new coding session on `repo`, which your first line starts.
 
     `base` is a branch or a commit of the repository, or None for its
     default branch. With no service running it is refused, since only the
     service carries a coding session on: a chat of its own has no coding
-    lane. A service that closes with no answer is said to, with how to
-    update it, since an older one does not know the ask.
+    lane.
     """
-    ask: dict[str, JsonValue] = {
-        "v": VERSION,
-        "type": "code",
-        "repo": repo,
-        "base": base,
-        "private": private,
-    }
-    return await _coding_chat(ask, parts)
+
+    def params(text: str, request_id: str) -> JsonObject:
+        start = records.CodeStartParams(
+            repo=repo, base=base, private=private, text=text, request_id=request_id
+        )
+        return owner_wire.to_wire(start)
+
+    new = NewSession("code.start", private, params)
+    return _said_when_none(
+        await start_over_link(parts.socket, new, _talk(parts)), parts
+    )
 
 
 async def start_review(repo: str, pull: int, base: str | None, parts: CodeParts) -> int:
@@ -103,46 +114,50 @@ async def start_review(repo: str, pull: int, base: str | None, parts: CodeParts)
 
     `base` is the branch the review is made against, or None for the
     repository's default branch. The service puts the session's first
-    line, so the review starts with no words of yours. With no service
+    message, so the review starts with no words of yours. With no service
     running it is refused, as a coding chat is.
     """
-    ask: dict[str, JsonValue] = {
-        "v": VERSION,
-        "type": "review",
-        "repo": repo,
-        "pull": pull,
-        "base": base,
-    }
-    return await _coding_chat(ask, parts)
+
+    def params(request_id: str) -> records.CodeReviewParams:
+        return records.CodeReviewParams(
+            repo=repo, pull=pull, base=base, request_id=request_id
+        )
+
+    reviewed = await review_over_link(parts.socket, params, _talk(parts))
+    return _said_when_none(reviewed, parts)
 
 
 async def code_on_copy(workspace_id: str, private: bool, parts: CodeParts) -> int:
-    """Talk to a new coding session that works on in an existing copy.
+    """Talk to a new coding session, which your first line starts in a copy.
 
     The service refuses a copy that is not ready, that an open run holds,
     or whose privacy is not the session's. The new session works in the
     copy as its last run left it, with its saves.
     """
-    ask: dict[str, JsonValue] = {
-        "v": VERSION,
-        "type": "code_on",
-        "workspace": workspace_id,
-        "private": private,
-    }
-    return await _coding_chat(ask, parts)
 
+    def params(text: str, request_id: str) -> JsonObject:
+        carry_on = records.CodeCarryOnParams(
+            workspace=workspace_id, private=private, text=text, request_id=request_id
+        )
+        return owner_wire.to_wire(carry_on)
 
-async def _coding_chat(ask: dict[str, JsonValue], parts: CodeParts) -> int:
-    # Attaches with the ask as the first frame, and says why when no
-    # service runs or none takes the ask.
-    talked = await attach_with(
-        parts.socket, ask, parts.terminal, parts.writer, parts.errors, parts.frame_bytes
+    new = NewSession("code.carry_on", private, params)
+    return _said_when_none(
+        await start_over_link(parts.socket, new, _talk(parts)), parts
     )
+
+
+def _talk(parts: CodeParts) -> ChatTalk:
+    # Only the text of what the terminal reads is sent, so the session it
+    # is made for does not matter.
+    return ChatTalk(
+        partial(parts.terminal, ""), parts.writer, parts.errors, parts.ids.new_id
+    )
+
+
+def _said_when_none(talked: int | None, parts: CodeParts) -> int:
     if talked is None:
         parts.errors.write(f"{NO_SERVICE}\n")
-        return 1
-    if isinstance(talked, Unanswered):
-        parts.errors.write(f"{NOT_TAKEN}\n")
         return 1
     return talked
 
@@ -155,7 +170,7 @@ async def list_workspaces(workspace: Workspace, parts: CodeParts) -> int:
     mode, or no answer, is said, and nothing is listed, since a list that
     shows no holder could be wrong.
     """
-    holders = await ask_holders(parts.socket, parts.frame_bytes)
+    holders = await copy_holders(parts.socket)
     if isinstance(holders, Refused):
         parts.errors.write(f"{holders.text}\n")
         return 1
@@ -212,8 +227,9 @@ async def discard_workspace(
     Refused while an open run holds the copy, as the service says, and the
     service checks that again before it discards, with the newest save you
     were shown. The copy's saves and its branches go with it, so you type
-    its id again as your yes. Once typed, the discard goes ahead when the
-    coding lane's turn ends, even if you leave first.
+    its id again as your yes, and the service compares it. The discard
+    goes ahead once the coding lane's turn ends, which the command waits
+    for.
     """
     if not is_id(workspace_id):
         parts.errors.write(f"The workspace id {workspace_id!r} breaks the id rule.\n")
@@ -224,13 +240,17 @@ async def discard_workspace(
     if isinstance(shown, Failure):
         parts.errors.write(f"{shown.message}\n")
         return 1
-    if parts.ask(DISCARD_QUESTION) != workspace_id:
+    if isinstance(shown, Discarded):
+        return 0
+    typed = parts.ask(DISCARD_QUESTION)
+    if typed is None:
         parts.writer.write(f"{NOTHING_DISCARDED}\n")
         return 0
     parts.writer.write(f"{DISCARD_WAITS}\n")
-    commit, problem = save_seen(shown)
-    answer = await ask_discard(
-        parts.socket, workspace_id, commit, problem, parts.frame_bytes
+    # A save that did not go through has no commit, and reads as no save.
+    commit = None if shown is None else shown.commit
+    answer = await discard_copy(
+        parts.socket, workspace_id, commit, typed, parts.ids.new_id()
     )
     if isinstance(answer, str):
         parts.writer.write(f"{answer}\n")
@@ -244,17 +264,22 @@ async def discard_workspace(
     return 1
 
 
+@dataclass(frozen=True)
+class Discarded:
+    """The copy is discarded already, which was said."""
+
+
 async def _shown(
     workspace: Workspace, workspace_id: str, parts: CodeParts
-) -> Snapshot | None | Failure:
+) -> Snapshot | None | Discarded | Failure:
     # Shows what a discard of the copy would remove, and gives its newest
-    # save as shown: none for a copy already discarded.
+    # save as shown, or says it is discarded already.
     info = await info_of(workspace, workspace_id)
     if isinstance(info, Failure):
         return info
     if info is not None and info.state == "discarded":
         parts.writer.write(f"{ALREADY_DISCARDED.format(workspace_id=workspace_id)}\n")
-        return None
+        return Discarded()
     newest = await workspace.newest(workspace_id)
     if isinstance(newest, Failure):
         return newest
@@ -265,7 +290,7 @@ async def _shown(
 async def _held_by_no_run(workspace_id: str, parts: CodeParts) -> bool:
     # Asks the service which runs hold the copies, and says why not when
     # one holds this copy or the service cannot say.
-    holders = await ask_holders(parts.socket, parts.frame_bytes)
+    holders = await copy_holders(parts.socket)
     if holders is None:
         parts.errors.write(f"{NO_DISCARD_SERVICE}\n")
     elif isinstance(holders, Refused):

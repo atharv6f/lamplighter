@@ -147,14 +147,16 @@ class SimBotApi:
     _next_message: int = 61
     _next_press: int = 1
 
-    def message(self, text: str, at: datetime, twice: bool = False) -> Update:
-        """Queue a message from you in your private chat, sent at `at`."""
-        chat = {"id": OWNER_ID, "type": "private"}
+    def message(
+        self, text: str, at: datetime, twice: bool = False, sender: int = OWNER_ID
+    ) -> Update:
+        """Queue a message in the sender's private chat at `at`, yours by default."""
+        chat = {"id": sender, "type": "private"}
         return self._queue(
             {
                 "message": {
                     "message_id": self._message_id(),
-                    "from": _you(),
+                    "from": {"id": sender, "is_bot": False, "first_name": "Made"},
                     "chat": chat,
                     "date": int(at.timestamp()),
                     "text": text,

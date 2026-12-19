@@ -47,6 +47,7 @@ def test_the_text_to_sign_names_the_challenge_the_act_its_arguments_and_the_end(
     )
     _, _, challenge = _open(signed)
     assert challenge.sign == (
+        "Lamplighter confirmation\n"
         "ch-0001\nsession.set_mode\nargs\n2026-11-26T07:37:12.345Z"
     )
 

@@ -23,11 +23,13 @@ class SessionNow:
     """A session's record as sent now, as of a place in the log.
 
     `mode` is the mode in force: for a session whose message still waits,
-    the one the lane will save when it routes the message.
+    the one the lane will save when it routes the message. `begun` says
+    the session has events of its own: false while its first message waits.
     """
 
     session: records.Session
     mode: records.PermissionMode
+    begun: bool
 
 
 async def session_now(
@@ -87,4 +89,4 @@ async def _as_sent(
     if isinstance(service, Failure):
         return service
     shown = session_as_sent(session, now_of(service, (fold,)))
-    return SessionNow(shown, mode)
+    return SessionNow(shown, mode, begun=fold.session is not None)

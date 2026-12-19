@@ -57,14 +57,16 @@ extension Store {
         }
     }
 
-    /// The keys the service takes a signature from.
+    /// The keys the service takes a signature from, and the proofs it takes.
     public func applyRead(_ answer: KeyListReturns) {
         enrolledKeys = answer.keys
+        keyProofs = answer.proofs
     }
 
-    /// The keys after the owner took one out of the anchor.
+    /// The keys and the proofs after the owner took one out of the anchor.
     public func applyRead(_ answer: KeyTookReturns) {
         enrolledKeys = answer.keys
+        keyProofs = answer.proofs
     }
 
     /// The key just enrolled, beside any already held.

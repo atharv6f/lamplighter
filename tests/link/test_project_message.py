@@ -32,6 +32,7 @@ from lamplighter.ports.owner_records import (
     Session,
     SessionChange,
 )
+from tests.footer_kit import PASSED_NOTHING, passed
 from tests.link.made_events import SESSION, Log, at
 
 
@@ -161,6 +162,27 @@ def test_a_notice_is_the_harnesss_words() -> None:
     assert (reply.reply_kind, reply.text.source) == ("notice", "harness")
 
 
+def test_a_replys_footer_is_its_own_field_and_the_harnesss_words() -> None:
+    log = Log()
+    event = _ready(log)
+    footed = replace(
+        event, payload={**event.payload, "text": passed("Made-up answer.")}
+    )
+    reply = _item(fold(_started(log), footed), ReplyItem)
+    assert (reply.text.text, reply.text.source) == ("Made-up answer.", "model")
+    assert reply.footer is not None
+    assert (reply.footer.text, reply.footer.source) == (
+        PASSED_NOTHING.removeprefix("\n\n"),
+        "harness",
+    )
+
+
+def test_a_reply_with_no_footer_has_none() -> None:
+    log = Log()
+    reply = _item(fold(_started(log), _ready(log)), ReplyItem)
+    assert reply.footer is None
+
+
 @pytest.mark.parametrize("more", [{"kind": "made_up"}, {"held": None}, {"text": 3}])
 def test_a_reply_that_does_not_fit_is_not_placed(more: dict[str, JsonValue]) -> None:
     log = Log()
@@ -214,7 +236,11 @@ def test_a_routed_row_keeps_its_session_and_its_message_as_they_waited() -> None
     state = fold(state, log.run(private=True)).fold
     folded = fold(state, said)
     session = _session(folded)
-    assert replace(session, run=None, last_at=at(0)) == waiting.session
+    # A waiting session has no event, so no newest place, until it begins.
+    assert session.newest_pos == said.pos
+    assert waiting.session.newest_pos is None
+    begun = replace(session, run=None, last_at=at(0), newest_pos=None)
+    assert begun == waiting.session
     message = _item(folded, MessageItem)
     assert replace(message, run=None, at=at(0)) == waiting.message
 

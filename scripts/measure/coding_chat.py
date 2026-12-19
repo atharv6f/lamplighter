@@ -29,7 +29,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.terminal import PROMPT
 from lamplighter.app.code_commands import DIFF_CUT
 from lamplighter.core import TOOL_INTENT

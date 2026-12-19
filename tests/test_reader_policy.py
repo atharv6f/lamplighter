@@ -1,4 +1,4 @@
-"""A reader asks before each change, and a trial says yes to starting one."""
+"""A reader asks before each change, and a trial under Auto starts one unasked."""
 
 import asyncio
 import dataclasses
@@ -46,7 +46,7 @@ def _answers(events: tuple[Event, ...]) -> list[tuple[object, object, object]]:
     ]
 
 
-def test_a_trial_says_yes_to_a_reader_its_tainted_session_starts() -> None:
+def test_a_trial_under_auto_starts_a_reader_its_tainted_session_asks_for() -> None:
     async def scenario() -> tuple[tuple[Event, ...], tuple[Event, ...]]:
         loop = parent_loop()
         await _outside_text(loop)
@@ -59,7 +59,8 @@ def test_a_trial_says_yes_to_a_reader_its_tainted_session_starts() -> None:
         return events, await loop.events(sub_session_id(SESSION, intent.seq))
 
     events, child = asyncio.run(scenario())
-    assert _answers(events) == [(TAINTED_OUTWARD, "yes", "bench")]
+    # Under Auto a reader's start is a page read, which nobody is asked about.
+    assert of_type(events, "approval_asked") == []
     (result,) = [e for e in of_type(events, "tool_result") if "sub_run" in e.payload]
     report = result.payload["sub_run"]
     assert isinstance(report, dict) and report["reason"] == "done"

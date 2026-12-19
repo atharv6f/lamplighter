@@ -34,11 +34,8 @@ from lamplighter.ports.owner_records import (
     LinkRole,
     MarkedText,
     OwnerFacts,
-    ProofKind,
 )
 
-# The proofs a yes may carry while no signing key is enrolled.
-PROOFS: tuple[ProofKind, ...] = ("presence", "code")
 FAULT_TEXT = (
     "Something failed inside the service. It is stopping, and will start again."
 )
@@ -97,7 +94,7 @@ class LinkService:
                 frame_bytes=FRAME_BYTES, page=PAGE, text_chars=TEXT_CHARS
             ),
             owner=self.facts.owner(),
-            proofs=PROOFS,
+            proofs=self.context.proofs().for_questions,
             code_revision=self.facts.code_revision,
         )
 
@@ -109,7 +106,8 @@ class LinkService:
         exception in a handler, the feed, the hub or a piece of long work
         is raised here instead, so the service ends on it as a crash. The
         feed, the hub and every piece of long work stop when this ends or
-        is cancelled.
+        is cancelled. It may run again after it ends, as safe mode does,
+        and then gives the next fault.
         """
         context = self.context
         signal_parts = SignalParts(
@@ -121,6 +119,11 @@ class LinkService:
             running=context.operations.running,
             operation=lambda operation_id: operation_now(context, operation_id),
         )
+        # A gathering that failed in a past run had cleared what it was
+        # to tell, so every kind is gathered again. A listener is told only
+        # what differs from what it holds, so at the first run this is a
+        # gathering with nothing new.
+        context.signals.gather_all()
         tasks = (
             asyncio.ensure_future(context.feed.run()),
             asyncio.ensure_future(context.signals.run(signal_parts)),
@@ -132,6 +135,9 @@ class LinkService:
         finally:
             for task in tasks:
                 task.cancel()
+            # The next run, as safe mode makes after a while, waits for a
+            # fault of its own. One noted between runs ends it at once.
+            self._failed = None
         if failed.done():
             return failed.result()
         return next(task for task in tasks if task.done()).result()

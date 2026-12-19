@@ -8,26 +8,14 @@ of the question is, so a hidden character shows as an escape.
 
 from collections.abc import Iterable, Sequence
 
+from lamplighter.core.checked_out_paths import can_run_code, changes_how_shown
 from lamplighter.core.question import escaped
 from lamplighter.core.run_view import SavedCopy
-from lamplighter.ports import ChangedFile, is_loadable, is_runner_name, name_key
+from lamplighter.ports import ChangedFile
 
 # The most diff lines shown, and the most characters of each as shown.
 MOST_DIFF_LINES = 40
 MOST_LINE_CHARS = 200
-# Folders and names whose files can run code on a machine that checks the
-# branch out, or change how GitHub shows the diff, wherever they are.
-_MARKED_FOLDERS = (".github", ".vscode", ".idea", ".devcontainer")
-_MARKED_NAMES = (
-    ".gitattributes",
-    ".gitmodules",
-    ".pre-commit-config.yaml",
-    ".envrc",
-    "makefile",
-    "setup.py",
-    "noxfile.py",
-    "pyproject.toml",
-)
 MARK_NOTE = (
     "  A path marked ! can run code where the branch is checked out, or change"
     " how GitHub shows the diff."
@@ -120,12 +108,4 @@ def _cut(line: str) -> str:
 
 
 def _is_marked(path: str, runner_files: Sequence[str]) -> bool:
-    # Compared as a Mac's disk compares names, so a case or a form of a
-    # letter cannot slip past.
-    *folders, name = path.split("/")
-    return (
-        any(name_key(folder) in _MARKED_FOLDERS for folder in folders)
-        or name_key(name) in _MARKED_NAMES
-        or is_runner_name(name, runner_files)
-        or is_loadable(path)
-    )
+    return can_run_code(path, runner_files) or changes_how_shown(path)

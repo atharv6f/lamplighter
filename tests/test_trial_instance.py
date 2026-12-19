@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.socket_terminal import MAX_PATH_BYTES, SOCKET_FILE
+from lamplighter.adapters.owner_socket_server import MAX_PATH_BYTES, SOCKET_FILE
 from lamplighter.app import main as main_module
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Instance, load_config
@@ -593,7 +593,7 @@ def test_each_instance_reads_its_own_keychain_items(
     settings = tmp_path / "settings" / "settings.toml"
     text = GOOD.replace("[service]\n", f'[service]\ninstance = "{instance}"\n')
     settings.write_text(text)
-    secrets = main_module._keychain(load_config(settings))  # pyright: ignore[reportPrivateUsage]
+    secrets = main_module.keychain_of(load_config(settings))
     own = "lamplighter" if instance == "main" else "lamplighter-trial"
     assert secrets.get("anthropic") is held[("lamplighter", "anthropic")]
     assert secrets.get("telegram") is held[(own, "telegram")]

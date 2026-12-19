@@ -8,7 +8,7 @@ import hashlib
 from collections.abc import Sequence
 from datetime import datetime
 
-from lamplighter.core.link.marked_text import marked, marked_cut
+from lamplighter.core.link.marked_text import marked, marked_up_to_limit
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     WEEKDAYS,
@@ -82,7 +82,7 @@ def _script_text(script: str) -> records.MarkedText:
     # script written by hand has no size limit, and a text past the link's
     # limit is cut, so one long script cannot make the answer too long to
     # send. The whole file stays in the checks folder.
-    return marked_cut(script, "outside")
+    return marked_up_to_limit(script, "outside", None)
 
 
 def jobs_mark(

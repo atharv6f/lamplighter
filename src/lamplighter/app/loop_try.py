@@ -61,6 +61,7 @@ from lamplighter.core import (
     RolloutRule,
     cost_per_valid_trial,
     held_out_counts,
+    month_machine_seconds,
     month_of,
     month_spend,
     room,
@@ -98,8 +99,15 @@ AT_SERVICE_REVISION = "The bench must run at the service's code revision."
 # takes a skill only once you have named the failures it is for, as every
 # other candidate was made for its type.
 UNTYPED = "Give it a type that has bench tasks first, or promote it with --unmeasured."
+# An hour, in the seconds the bench's run sets give.
+_HOUR_SECONDS = 3600
 # How much of an id a message shows, as `loop failures` shows it.
 SHOWN = 12
+# What a try says when you asked it to stop, before its next experiment.
+STOPPED = (
+    "The try stopped as you asked. The experiments that ran are kept, and"
+    " trying it again carries on from them."
+)
 # How much of the code revision an experiment's name holds.
 _REVISION_CHARS = 8
 # What a guard experiment's name holds after its try's stem, and then its
@@ -394,13 +402,19 @@ async def _step(
     # try carried on after it stopped then only says its outcome again.
     # A changed checkout is refused by `bench plan` and `bench run`
     # themselves, before they write a row.
+    if parts.stop_asked():
+        return parts.refuse(STOPPED)
     read = await _read(parts)
     if isinstance(read, str):
         return parts.refuse(read)
     if not any(
         isinstance(r, DecisionRow) and r.experiment == name for r in read.ledger
     ):
-        refused = _spend_fault(read, chosen) or _held_out_fault(read, chosen)
+        refused = (
+            _spend_fault(read, chosen)
+            or _machine_fault(read)
+            or _held_out_fault(read, chosen)
+        )
         if refused is not None:
             return parts.refuse(refused)
     return await _through(parts, chosen, name, plan)
@@ -561,6 +575,22 @@ def _spend_fault(read: _Read, chosen: _Try) -> str | None:
         f"This would take the loop past ${most} this month:"
         f" {_dollars(spent)} spent, and about {_dollars(estimate)} for the"
         f" {left} trials still to run."
+    )
+
+
+def _machine_fault(read: _Read) -> str | None:
+    # No estimate of an experiment's time is made: a try stops before the
+    # next experiment once the month's time is used up.
+    hours = read.settings.machine_hours
+    if hours is None:
+        return None
+    used = month_machine_seconds(read.ledger, read.month)
+    if used < hours * _HOUR_SECONDS:
+        return None
+    limit = "1 hour" if hours == 1 else f"{hours} hours"
+    return (
+        f"The loop's experiments have used this month's machine time, {limit}"
+        " (loop.machine_hours)."
     )
 
 

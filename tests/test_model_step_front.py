@@ -6,7 +6,7 @@ from dataclasses import replace
 from lamplighter.adapters import ScriptedReply
 from lamplighter.core import NamedModel, TurnEnd, prompt_limit, run_turn
 from lamplighter.core.cache_hints import hints_for
-from lamplighter.core.context_build import built_under
+from lamplighter.core.context_build import shown_under
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
 from lamplighter.ports import (
@@ -70,15 +70,32 @@ def test_every_request_of_a_long_run_has_the_same_front_and_its_hints() -> None:
         assert model.requests[0].system == HINTING.system_texts
         events = await loop.events(SESSION)
         saved = [event.payload for event in events if event.type == "model_request"]
-        for request, payload in zip(model.requests, saved, strict=True):
+        shown = shown_under(
+            Front(model.requests[0].tools, model.requests[0].system),
+            HINTING.context,
+            LIMIT,
+        )
+        for index, (request, payload) in enumerate(
+            zip(model.requests, saved, strict=True)
+        ):
             assert request.cache_hints == hints_for(
                 4, len(request.system), len(request.messages)
             )
             size = front_bytes(request.tools, request.system)
             assert payload["size_bytes"] == size + messages_bytes(request.messages)
-            assert payload["blobs"] == []
-            front = Front(request.tools, request.system)
-            assert payload["built_under"] == built_under(front, HINTING.context, LIMIT)
+            # The output asked for and the hints are saved as sent, so the
+            # request can be sent again whole.
+            assert payload["max_output"] == request.max_output
+            assert payload["cache_hints"] == [to_plain(h) for h in request.cache_hints]
+            assert payload["cache_hints"] != []
+            # The first request lists the text it is shown under, and the
+            # others name it by the hash alone.
+            listed = [to_plain(shown.handle)] if index == 0 else []
+            assert payload["blobs"] == listed
+            assert payload["built_under"] == shown.handle.sha256
+        # The blob holds that text, so the front can be read back.
+        held = await loop.blobs.get(shown.handle)
+        assert held == shown.text.encode("utf-8")
         # The last request has three hints: after the second system text,
         # on the third message from the end and on the last.
         assert len(model.requests[-1].cache_hints) == 3

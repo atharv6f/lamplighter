@@ -4,7 +4,7 @@ import dataclasses
 from datetime import date, timedelta
 
 from lamplighter.core.audit_sample import AuditedRun
-from lamplighter.core.link.marked_text import marked_cut
+from lamplighter.core.link.marked_text import marked_up_to_limit
 from lamplighter.ports import Answer
 from lamplighter.ports import owner_records as records
 
@@ -24,8 +24,10 @@ def audit_run(
     source: records.TextSource = "outside" if audited.first_outside else "you"
     return records.AuditRun(
         run=dataclasses.replace(run, label=label),
-        first_message=None if first is None else marked_cut(first, source),
-        reply=marked_cut(audited.reply, "model"),
+        first_message=None
+        if first is None
+        else marked_up_to_limit(first, source, None),
+        reply=marked_up_to_limit(audited.reply, "model", None),
         label=label,
     )
 

@@ -15,7 +15,9 @@ from lamplighter.core.job_runs import (
     Repair,
     Settled,
     job_inbound,
+    refusal_notice,
     repair_inbound,
+    repair_refusal_notice,
     run_is_open,
     settle,
 )
@@ -39,6 +41,7 @@ from lamplighter.ports import (
     JobResult,
     NewEvent,
     OccurrenceRow,
+    Outbound,
     OutboxRow,
     RepairOf,
     TextPart,
@@ -468,3 +471,35 @@ def test_a_private_job_s_repair_with_no_model_failed_and_was_not_refused() -> No
     history.ready("No model.", "failed", "no_model")
     history.end("failed", "no_model")
     assert settle(private, history.events, ()) == Settled("failed", "failed:no_model")
+
+
+def told(notice: Outbound) -> OutboxRow:
+    return OutboxRow(
+        out_id=notice.out_id,
+        session_id=SESSION,
+        state="sent",
+        reason=None,
+        enqueued_at="2026-11-26T09:06:00.000Z",
+        sent_at="2026-11-26T09:06:01.000Z",
+    )
+
+
+def test_a_repair_that_could_not_start_with_no_config_in_use_is_refused() -> None:
+    history = chain(("job", 0, "fail"))
+    (verdict,) = [e for e in history.events if e.type == "check_verdict"]
+    assert settle(ROW, history.events, ()) == Repair(1, verdict.seq)
+    first = told(refusal_notice(ROW, "no_config", "no config is in use"))
+    # A notice of another brief of the occurrence is not this repair's.
+    assert settle(ROW, history.events, (first,)) == Repair(1, verdict.seq)
+    refused = told(repair_refusal_notice(ROW, 1, "no_config", "no config is in use"))
+    assert settle(ROW, history.events, (refused,)) == Settled("refused", "no_config")
+
+
+def test_a_repair_refused_once_and_run_later_is_not_taken_for_the_next() -> None:
+    # A kill between the notice and the use-up left the brief, and the repair
+    # ran once a config was in use. Its own end decides, and the next repair
+    # is not refused by the first one's notice.
+    history = chain(("job", 0, "fail"), ("repair", 1, "fail"))
+    verdicts = [e for e in history.events if e.type == "check_verdict"]
+    refused = told(repair_refusal_notice(ROW, 1, "no_config", "no config is in use"))
+    assert settle(ROW, history.events, (refused,)) == Repair(2, verdicts[-1].seq)

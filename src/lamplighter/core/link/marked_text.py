@@ -6,8 +6,8 @@ space, such as a tab, a line break or a no-break space, so a client can
 show every character a reader could miss.
 """
 
-import dataclasses
 import unicodedata
+from dataclasses import replace
 
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import TEXT_CHARS
@@ -56,14 +56,17 @@ def marked(text: str, source: records.TextSource) -> records.MarkedText:
     return records.MarkedText(text=text, source=source, unseen=unseen, cut=False)
 
 
-def marked_cut(text: str, source: records.TextSource) -> records.MarkedText:
-    """Give the text marked, cut to the link's limit on a text, saying when it was.
+def marked_up_to_limit(
+    text: str, source: records.TextSource, whole: records.BlobRef | None
+) -> records.MarkedText:
+    """Give the text marked, cut to the longest text sent whole when it is longer.
 
-    The whole text is not saved where the link could send it, so a cut
-    text names no place to read the rest.
+    `whole` names the blob that holds all of a cut text, when one was kept.
     """
-    shown = marked(text[:TEXT_CHARS], source)
-    return dataclasses.replace(shown, cut=len(text) > TEXT_CHARS)
+    if len(text) <= TEXT_CHARS:
+        return marked(text, source)
+    start = marked(text[:TEXT_CHARS], source)
+    return replace(start, cut=True, whole=whole)
 
 
 def _is_unseen(character: str) -> bool:

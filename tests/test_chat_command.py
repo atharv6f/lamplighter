@@ -8,6 +8,7 @@ presses Ctrl-C.
 import asyncio
 import dataclasses
 import io
+import json
 import os
 import signal
 import socket
@@ -36,8 +37,9 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceCursor,
     InMemoryTraceSink,
 )
+from lamplighter.adapters.owner_rpc import error, line_of
+from lamplighter.adapters.owner_socket_server import SOCKET_FILE
 from lamplighter.adapters.redacting import Redaction
-from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -122,6 +124,7 @@ from lamplighter.ports import (
     out_id_for,
     to_plain,
 )
+from lamplighter.ports.owner_link import refusal
 from tests.closed_at_end import close_at_end
 from tests.config_kit import put_in_use
 from tests.footer_kit import not_run_footed, passed
@@ -144,6 +147,7 @@ from tests.span_count import promised_spans
 from tests.store_samples import action
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Keyboard, Screen, typed
+from tests.test_service_run_config import every_event
 from tests.tooling_kit import (
     ENDED_WELL,
     Answer,
@@ -1402,11 +1406,13 @@ def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
     listening.listen(1)
 
     def service() -> None:
-        # Refuses the chat, which shows it reached the service first.
+        # Refuses the link's hello, which shows the chat reached the service
+        # first.
         connected, _ = listening.accept()
         with connected:
-            connected.recv(65_536)
-            connected.sendall(b'{"type": "refused", "text": "Made-up refusal."}\n')
+            hello = json.loads(connected.recv(65_536).split(b"\n")[0])
+            refused = refusal("not_ready", "Made-up refusal.")
+            connected.sendall(line_of(error(hello["id"], refused)))
 
     answering = threading.Thread(target=service)
     answering.start()
@@ -1558,3 +1564,28 @@ def test_only_a_brief_in_this_session_holds_a_chat_back(
     code, _, errors = chat_with(tmp_path, typed(b""), session="sess-j")
     assert JOB_RUN_WAITS not in errors
     assert code == 0
+
+
+@pytest.mark.parametrize(
+    "owner_text",
+    [
+        "v = 2\nkeep_here = true\n",
+        # A file that does not read may be one that had it on.
+        "not toml [",
+    ],
+)
+def test_the_chat_keeps_all_work_on_this_mac_when_your_settings_say_so(
+    tmp_path: Path, owner_text: str
+) -> None:
+    config = config_in(tmp_path)
+    store = Path(config.store.dir)
+    store.mkdir(mode=0o700)
+    (store / OWNER_FILE).write_text(owner_text)
+    code, _, _ = chat_with(tmp_path, typed(b"Hello.\n"), config=config)
+    assert code == 0
+    routes = [
+        event.payload for event in every_event(store) if event.type == "route_decided"
+    ]
+    assert [(route["route_id"], route["private"]) for route in routes] == [
+        ("private", True)
+    ]

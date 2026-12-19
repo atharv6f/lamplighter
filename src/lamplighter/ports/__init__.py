@@ -12,6 +12,7 @@ from lamplighter.ports.act_store import (
     NoEventWithId,
     NoMessageWaiting,
     OutboxRowOpen,
+    RunOpen,
     SavedAct,
     SentMark,
     ServiceEvents,
@@ -88,6 +89,7 @@ from lamplighter.ports.derived_ids import (
     job_notice_out_id,
     job_session_id,
     job_workspace_id,
+    not_run_out_id,
     not_taken_out_id,
     notice_out_id,
     out_id_for,
@@ -236,7 +238,10 @@ from lamplighter.ports.json_text import (
     saved_size,
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
+from lamplighter.ports.key_anchor import Anchor, AnchoredKeys, key_id_of
+from lamplighter.ports.key_file import EnrolledKey, KeyFile
 from lamplighter.ports.ledger_check import (
+    AUDIT_FOLDER,
     LEAST_RIGHT_CASES,
     LEAST_WRONG_CASES,
     audit_packet,
@@ -265,6 +270,7 @@ from lamplighter.ports.memory_store import (
     item_problem,
     visible,
 )
+from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
@@ -303,7 +309,7 @@ from lamplighter.ports.outbound import (
     Outbound,
     Stamp,
 )
-from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState
+from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState, SentRow
 from lamplighter.ports.outbox_check import (
     check_enqueue,
     check_give_up,
@@ -405,6 +411,12 @@ from lamplighter.ports.screen_rows import (
     ScreenTestRow,
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.session_search import (
+    FoundName,
+    FoundSource,
+    FoundText,
+    SessionSearch,
+)
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
     LinesSeen,
@@ -490,6 +502,7 @@ from lamplighter.ports.workspace import (
 from lamplighter.ports.workspace_rules import (
     LINK_MODE,
     MOST_FROZEN,
+    MOST_LOCKED,
     NESTED_MODE,
     NOTES_FOLDER,
     SAVE_GIT,
@@ -499,6 +512,7 @@ from lamplighter.ports.workspace_rules import (
     FrozenPath,
     TreeEntry,
     frozen_set,
+    frozen_size_problem,
     is_above,
     is_plain_python,
     is_python_path,
@@ -529,10 +543,17 @@ __all__ = [
     "LogUnchanged",
     "NoMessageWaiting",
     "OutboxRowOpen",
+    "RunOpen",
     "SavedAct",
     "SentMark",
     "ServiceEvents",
     "SessionDelete",
+    "SessionSearch",
+    "MissedRunSearch",
+    "FoundMissed",
+    "FoundName",
+    "FoundSource",
+    "FoundText",
     "SideLogEvents",
     "check_act",
     "check_change",
@@ -589,10 +610,12 @@ __all__ = [
     "WorkspaceState",
     "LINK_MODE",
     "MOST_FROZEN",
+    "MOST_LOCKED",
     "SAVE_GIT",
     "SNAPSHOT",
     "VENV",
     "frozen_set",
+    "frozen_size_problem",
     "NESTED_MODE",
     "NOTES_FOLDER",
     "FrozenPath",
@@ -723,6 +746,7 @@ __all__ = [
     "last_made_active",
     "rehearsal_session_id",
     "shadow_session_id",
+    "not_run_out_id",
     "not_taken_out_id",
     "session_id_for",
     "session_workspace_id",
@@ -785,6 +809,7 @@ __all__ = [
     "SplitName",
     "StartBody",
     "StartRow",
+    "AUDIT_FOLDER",
     "audit_packet",
     "held_out_uses",
     "read_row",
@@ -808,6 +833,7 @@ __all__ = [
     "check_give_up",
     "Outbox",
     "OutboxRow",
+    "SentRow",
     "OutboxState",
     "out_id_for",
     "output_id",
@@ -851,6 +877,11 @@ __all__ = [
     "Executor",
     "Profile",
     "ProofCheck",
+    "Anchor",
+    "AnchoredKeys",
+    "key_id_of",
+    "EnrolledKey",
+    "KeyFile",
     "EffectState",
     "ErrorEvent",
     "Event",

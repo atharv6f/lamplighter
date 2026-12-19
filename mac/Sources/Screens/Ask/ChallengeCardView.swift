@@ -2,9 +2,9 @@
 // where the owner pressed: every line of its statement whole, why a strong
 // one needs more, when it runs out, and "Confirm" and "Cancel". The
 // confirming control takes a press only as the core's card allows, and the
-// card tells it when it appears, moves or comes to the front.
+// card tells it when it appears, moves or comes to the front or goes
+// behind.
 
-import AppKit
 import Core
 import Design
 import LinkRecords
@@ -19,6 +19,11 @@ struct ChallengeCardView: View {
     let zone: DrawingZone
     let confirm: @MainActor () -> Void
     let cancel: @MainActor () -> Void
+    /// The words of the cancelling control: the canvas's own where it draws
+    /// one, such as "Back to the form".
+    var cancelWords = ChallengeWords.cancel
+    /// Whether the card's own window is in front.
+    @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         let control = card.confirming(state)
@@ -47,7 +52,7 @@ struct ChallengeCardView: View {
                         confirm()
                     }
                     .disabled(control != .enabled)
-                    ActButton(ChallengeWords.cancel, kind: .line, height: .small, state: .ready) {
+                    ActButton(cancelWords, kind: .line, height: .small, state: .ready) {
                         cancel()
                     }
                     .disabled(!isConfirming)
@@ -64,8 +69,10 @@ struct ChallengeCardView: View {
         } action: { _ in
             card.armed.moved()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
-            _ in card.armed.windowCameToFront()
+        // The card's own window: one behind another draws the card off, and
+        // coming to the front arms it a second later.
+        .onChange(of: appearsActive, initial: true) { _, inFront in
+            inFront ? card.armed.windowCameToFront() : card.armed.windowWentBehind()
         }
     }
 

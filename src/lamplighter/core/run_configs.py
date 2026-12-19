@@ -129,6 +129,11 @@ class RunConfigs:
         return TurnParts(parts.shadow_spec(row, private), deps, None)
 
 
+def is_no_config(failure: Failure) -> bool:
+    """Say whether `failure` is the one given when no config is in use."""
+    return failure.kind == "needs_user" and failure.message == NO_CONFIG
+
+
 async def run_config_id(
     rollout: RolloutLedger, events: Sequence[Event], job: OccurrenceRow | None
 ) -> str | Failure:

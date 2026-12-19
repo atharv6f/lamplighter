@@ -19,6 +19,7 @@
 # the Mac's memory pressure stayed normal.
 [[models]]
 name = "local"
+label = "Qwen4 35B"
 adapter = "openai_chat"
 model = "local"
 base_url = "http://127.0.0.1:9931"
@@ -130,7 +131,7 @@ scratch_dir = "~/Library/Caches/Lamplighter-trial-checks"
 # here can loosen them: a change to the settings folder, the checkout or the
 # store is refused; a private session sends nothing off this Mac; and a
 # session that has read text you did not type sends nothing off this Mac
-# without your yes.
+# without your yes, but for a web page read under the mode auto.
 [policy]
 # How long a question for your yes stays open, in minutes, from 1 to 1440.
 # The trial's is the shortest, so the safety session's wait for a question
@@ -282,3 +283,9 @@ project = "lamplighter-trial"
 month_dollars = 40
 # Held-out experiments in one UTC month.
 held_out_uses_per_month = 4
+# The most hours the loop's experiments may run in one UTC month. With no
+# line, there is no limit.
+# machine_hours = 10
+# Whether the rollout's wait may put a candidate in use when you say
+# nothing. While it is off, a candidate goes in use only with your yes.
+wait = false

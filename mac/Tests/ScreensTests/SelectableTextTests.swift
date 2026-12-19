@@ -123,3 +123,16 @@ private let spaced = MarkedText(
     let wrapped = textView(showing: long).size(within: 300)
     #expect(wrapped.height > oneLine.height * 3)
 }
+
+@MainActor @Test func aCopySaysWhetherTheClipboardTookIt() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    #expect(copyForThisMacOnly("made-up command", to: board))
+    #expect(board.string(forType: .string) == "made-up command")
+}
+
+@MainActor @Test func voiceOverReadsTheWordsAsTextThatCannotBeChanged() {
+    let view = SelectableTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 40))
+    view.setUpAsSelectableText()
+    #expect(view.accessibilityRole() == .staticText)
+}

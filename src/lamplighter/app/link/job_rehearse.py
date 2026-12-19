@@ -96,8 +96,9 @@ async def _cannot_run(
     if not job.private:
         return None
     checks = await rehearsing.local_models()
-    if isinstance(checks, Failure):
-        # No config is in use, so no model of this Mac is either.
+    if checks is None or isinstance(checks, Failure):
+        # No config is in use, or its models could not be read, so no
+        # model of this Mac is known to be up.
         return refusal("local_model_down", LOCAL_MODEL_DOWN)
     for check in checks.values():
         if await check.health() is None:

@@ -279,18 +279,7 @@ def _compaction(
         summary_share(given.front, given.context, given.limit), given.step_output
     )
     window = given.model.profile.window
-    plain = HistoryRules(found, found.cut, repair=given.repair)
-    shorter = HistoryRules(
-        replace(found, trim_upto=cut),
-        found.cut,
-        stub_over=None,
-        cut_yours=True,
-        repair=given.repair,
-    )
-    forms = [plain, shorter]
-    shown = [p for p in places if p < cut or found.summary is not None]
-    forms.extend(replace(shorter, start=place) for place in shown)
-    for rules in forms:
+    for rules in summary_forms(found, cut, places, given.repair):
         request = summary_request(
             events, given.front, given.context, given.model, given.limit, rules, cut
         )
@@ -302,6 +291,28 @@ def _compaction(
         if allowed >= share:
             return Compact(cut, request, allowed)
     return None
+
+
+def summary_forms(
+    found: Reductions, cut: int, places: Sequence[int], repair: RepairShown | None
+) -> list[HistoryRules]:
+    """Give the forms of a summary request at `cut`, in the order they are tried.
+
+    `places` are the places for a cut above the cut in force and up to
+    `cut`, from the step's request.
+    """
+    plain = HistoryRules(found, found.cut, repair=repair)
+    shorter = HistoryRules(
+        replace(found, trim_upto=cut),
+        found.cut,
+        stub_over=None,
+        cut_yours=True,
+        repair=repair,
+    )
+    forms = [plain, shorter]
+    shown = [p for p in places if p < cut or found.summary is not None]
+    forms.extend(replace(shorter, start=place) for place in shown)
+    return forms
 
 
 def _does_not_fit() -> Failure:

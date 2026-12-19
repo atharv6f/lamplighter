@@ -17,7 +17,6 @@ ROW = LOOP_LEVELS["improvement.set"]
         ("machine_hours", 10, 20),
         ("machine_hours", 10, None),
         ("month_dollars", 40, 40.5),
-        ("only_idle_on_power", True, False),
     ],
 )
 def test_a_change_that_lets_the_loop_do_more_alone_is_strong(
@@ -33,7 +32,6 @@ def test_a_change_that_lets_the_loop_do_more_alone_is_strong(
         ("month_dollars", 40, 39),
         ("machine_hours", 10, 9),
         ("machine_hours", None, 10),
-        ("only_idle_on_power", False, True),
     ],
 )
 def test_a_change_that_takes_power_away_is_done_at_once(

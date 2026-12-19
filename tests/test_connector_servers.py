@@ -28,7 +28,7 @@ def test_each_server_left_out_is_named_with_why(tmp_path: Path) -> None:
     assert found.left_out == (
         "Not-A-Name: not a server's name, so never read",
         "connectors/broken.toml: v: must be 1.",
-        "gone: its file or its copy could not be read: Is a directory",
+        "gone: its file, copy or switches not read: Is a directory",
         held_back_line("notes"),
     )
 

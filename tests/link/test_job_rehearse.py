@@ -168,7 +168,7 @@ def rehearsing(tmp_path: Path) -> Rehearsing:
     async def caps() -> CapsReached | Failure:
         return reached[0]
 
-    async def local_models() -> Mapping[str, HealthCheck] | Failure:
+    async def local_models() -> Mapping[str, HealthCheck] | None | Failure:
         return {"local": local}
 
     parts = JobRehearsing(

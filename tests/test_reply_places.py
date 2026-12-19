@@ -45,6 +45,8 @@ def _places(log: EventLog) -> ReplyPlaces:
 
 
 def test_a_session_never_moved_sends_where_its_first_message_came_from() -> None:
+    # The terminal is a client of the link now, so a chat it began before
+    # is on the Mac.
     async def scenario() -> list[str | None | Failure]:
         log = InMemoryEventLog({}, 20_000)
         for session_id, channel in (("a", "telegram"), ("b", "terminal"), ("c", "mac")):
@@ -52,7 +54,7 @@ def test_a_session_never_moved_sends_where_its_first_message_came_from() -> None
         places = _places(log)
         return [await places.channel_of(f"sess-{name}") for name in "abc"]
 
-    assert asyncio.run(scenario()) == ["telegram", "terminal", "mac"]
+    assert asyncio.run(scenario()) == ["telegram", "mac", "mac"]
 
 
 def test_the_newest_move_decides_and_counts_from_the_next_ask() -> None:
@@ -70,7 +72,7 @@ def test_the_newest_move_decides_and_counts_from_the_next_ask() -> None:
     assert asyncio.run(scenario()) == ["telegram", "mac", "telegram"]
 
 
-def test_a_terminal_session_moved_back_to_the_mac_is_the_terminal_s_again() -> None:
+def test_a_terminal_session_moved_back_to_the_mac_is_on_the_mac() -> None:
     async def scenario() -> list[str | None | Failure]:
         log = InMemoryEventLog({}, 20_000)
         await _started(log, ROOT, {"channel": "terminal"})
@@ -81,7 +83,7 @@ def test_a_terminal_session_moved_back_to_the_mac_is_the_terminal_s_again() -> N
         seen.append(await places.channel_of(ROOT))
         return seen
 
-    assert asyncio.run(scenario()) == ["telegram", "terminal"]
+    assert asyncio.run(scenario()) == ["telegram", "mac"]
 
 
 def test_a_child_follows_its_parent_s_move() -> None:
@@ -112,3 +114,27 @@ def test_a_move_to_a_place_it_does_not_know_is_passed_over() -> None:
         return await _places(log).channel_of(ROOT)
 
     assert asyncio.run(scenario()) == "telegram"
+
+
+class _ReadFails(InMemoryEventLog):
+    """A log whose every read fails, as a drive that went away."""
+
+    async def read(self, session_id: str, after_seq: int) -> Failure:
+        return Failure("unavailable", "none", "made up: the drive", "test")
+
+
+def test_a_session_s_own_channel_is_none_for_a_child_alone() -> None:
+    async def scenario() -> list[str | None | Failure]:
+        log = InMemoryEventLog({}, 20_000)
+        await _started(log, ROOT, {"channel": "telegram"})
+        parent = to_plain(ORIGIN)
+        await _started(log, CHILD, {"channel": SUB_RUN_CHANNEL, "parent": parent})
+        places = _places(log)
+        return [await places.own_channel_of(each) for each in (ROOT, CHILD, "sess-x")]
+
+    assert asyncio.run(scenario()) == ["telegram", None, None]
+
+
+def test_a_failed_read_of_a_session_s_own_channel_is_its_failure() -> None:
+    found = asyncio.run(_places(_ReadFails({}, 20_000)).own_channel_of(ROOT))
+    assert isinstance(found, Failure)

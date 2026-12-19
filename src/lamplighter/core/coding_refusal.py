@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.effect_step import settle_unchecked
+from lamplighter.core.hold_step import Holding
 from lamplighter.core.next_move import CarryChild, EndRun, is_stop
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
 from lamplighter.core.routing import use_up_with_no_run
@@ -229,7 +230,7 @@ async def _answer_unchecked(
         carried = await carry_child(
             session_id, view, CarryChild(call, False), kept, gone, run_turn
         )
-        if isinstance(carried, Waiting):
+        if isinstance(carried, (Waiting, Holding)):
             raise ValueError("a child carried on tools that are gone ends")
         return carried
     if call.intents[0].action_class in (None, "read"):

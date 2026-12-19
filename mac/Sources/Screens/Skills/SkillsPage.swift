@@ -37,9 +37,13 @@ struct SkillsPage: View {
             lead: { Phrase(SkillsWords.skillsLead, .lead) }
         ) {
             SkillsShown(read: state.skills, tryAgain: tryAgain) { rows in
-                RowList {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        SkillsRowView(row: row, context: context)
+                if let none = state.noSkills {
+                    Phrase(none, .lead)
+                } else {
+                    RowList {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                            SkillsRowView(row: row, context: context)
+                        }
                     }
                 }
             }
@@ -75,7 +79,7 @@ private struct SkillsRowView: View {
             Button(action: { context.navigation.open(row.opens) }) {
                 words(chevron: true).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
         } else {
             words(chevron: false)
         }

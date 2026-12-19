@@ -90,13 +90,24 @@ class OwnerConnection:
         self._fault: Exception | None = None
 
     async def serve(self, first_line: bytes) -> None:
-        """Answer every line, the first one given, until either side ends."""
+        """Answer every line, the first one given, until either side ends.
+
+        When the client leaves, the act at work finishes alone. When the
+        service ends the connection by cancelling it, the act at work is
+        cancelled too, as a kill would end it.
+        """
         writing = asyncio.create_task(self._write_all())
         acting = asyncio.create_task(self._act_all())
         try:
             await self._read_all(first_line)
         finally:
-            await self._end(acting)
+            # The service ends its connections first, so a cancel finds
+            # this one waiting for its act.
+            try:
+                await self._end(acting)
+            except asyncio.CancelledError:
+                writing.cancel()
+                raise
             await self._lines.put(_DONE)
             await writing
         if self._fault is not None:
@@ -262,7 +273,14 @@ class OwnerConnection:
         while not self._acts.empty():
             self._acts.get_nowait()
         self._acts.put_nowait(None)
-        await acting
+        try:
+            # A cancelled act gives nothing to wait for but its end.
+            await asyncio.wait((acting,))
+        except asyncio.CancelledError:
+            # The service ends the connection as the act finishes alone.
+            acting.cancel()
+            await asyncio.wait((acting,))
+            raise
 
 
 _METHODS: dict[type, str] = {

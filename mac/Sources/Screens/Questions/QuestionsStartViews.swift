@@ -304,8 +304,12 @@ private struct QuestionsMainReview: View {
 
     init(context: ScreenContext) {
         self.context = context
-        _review = State(
-            initialValue: QuestionsReviewStart(acts: context.acts, navigation: context.navigation))
+        let review = QuestionsReviewStart(acts: context.acts, navigation: context.navigation)
+        // A picture shows the number as typed; the app's own `local` holds none.
+        if case .string(let typed) = context.local[QuestionsLocalNames.pullTyped] {
+            review.pullTyped = typed
+        }
+        _review = State(initialValue: review)
     }
 
     var body: some View {
@@ -577,7 +581,7 @@ private struct QuestionsMenuRow<Label: View>: View {
             .padding(.horizontal, 12)
             .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }

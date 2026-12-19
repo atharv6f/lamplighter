@@ -33,6 +33,8 @@ CHECK_VERDICT = "check_verdict"
 SCREEN_RESULT = "screen_result"
 WORKSPACE_SAVED = "workspace_saved"
 WORKSPACE_MARKED = "workspace_marked"
+# A call held because you keep all work on this Mac: once, when first held.
+OUTWARD_HELD = "outward_held"
 # What the owner link saves in a session's side log, a stream of its own
 # beside the session, so an owner's act never takes the run's place in it.
 SESSION_NAMED = "session_named"
@@ -48,6 +50,9 @@ SESSION_DELETED = "session_deleted"
 # What work outside a run spent, saved in the service's own session so
 # the day's caps count it.
 SPEND_NOTED = "spend_noted"
+# A start of the service that pings the heartbeat, so what left this Mac
+# counts the pings from their schedule.
+PINGS_BEGAN = "pings_began"
 
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
@@ -81,6 +86,7 @@ READ_VERSION = {
     ANSWER_NOT_TAKEN: 1,
     WORKSPACE_SAVED: 1,
     WORKSPACE_MARKED: 1,
+    OUTWARD_HELD: 1,
     WAKE_CHECKED: 1,
     SESSION_NAMED: 1,
     SESSION_MOVED: 1,
@@ -91,4 +97,5 @@ READ_VERSION = {
     NOTICE_SAVED: 1,
     SPEND_NOTED: 1,
     SESSION_DELETED: 1,
+    PINGS_BEGAN: 1,
 }

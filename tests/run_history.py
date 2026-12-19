@@ -231,6 +231,7 @@ class History:
         portable_config_id: str = PORTABLE,
         trigger: str = "message",
         attempt: int = 0,
+        on_this_mac: bool = False,
     ) -> "History":
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
@@ -243,6 +244,8 @@ class History:
             "private": private,
             "check": CLAIMS_CHECK,
         }
+        if on_this_mac:
+            started["on_this_mac"] = True
         self.add("run_started", started)
         self.said(text, native_id)
         return self

@@ -372,6 +372,32 @@ def bakeoff_choice(
     )
 
 
+def bakeoff_comparison(
+    model: str = "made-up-tried",
+    against: str = "made-up-27b",
+    verdict: str = "better",
+    rule_hash: str = BAKEOFF_RULE,
+    capture: str = CAPTURE_SET,
+) -> BakeoffRow:
+    """A model tried against the one in use, both on llama.cpp."""
+    return _bakeoff(
+        "comparison",
+        {
+            **_candidate_fields("llama.cpp", model),
+            "rule_hash": rule_hash,
+            "capture_set_hash": capture,
+            "criteria": {
+                "against": {
+                    "server": "llama.cpp",
+                    "model": against,
+                    "weights_sha256": WEIGHTS,
+                },
+                "verdict": verdict,
+            },
+        },
+    )
+
+
 def whole_experiment(
     experiment: str = "made-up", split: SplitName = "dev"
 ) -> list[LedgerRow]:

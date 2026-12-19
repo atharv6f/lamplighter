@@ -20,6 +20,7 @@ from lamplighter.core.event_types import (
     MEMORY_SNAPSHOT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    OUTWARD_HELD,
     READ_VERSION,
     REPLY_READY,
     ROUTE_DECIDED,
@@ -179,7 +180,9 @@ class OpenCall:
     says it is the last part of a reply that stopped at the output limit, so
     its arguments may be cut too. `request` is the question put for it, if
     one was: bound by the reply's seq and the call's place, never by the
-    call id alone, since a later reply may use the same id.
+    call id alone, since a later reply may use the same id. `held_at` is
+    when it was held because you keep all work on this Mac, bound the
+    same way, or None when it never was.
     """
 
     call: ToolCallPart
@@ -191,6 +194,7 @@ class OpenCall:
     intents: tuple[SavedIntent, ...]
     cut: bool
     request: Request | None = None
+    held_at: str | None = None
 
     @property
     def intent_id(self) -> str | None:
@@ -340,6 +344,9 @@ class RunView:
     `run_number` is the open run's place among the session's runs, counted
     from 1, as the footer and `undo` name it. `portable_config_id` is the
     stored config the open run started on, as its `run_started` saved it.
+    `on_this_mac` says the open run was asked to use only the model on
+    this Mac, so it is routed as a private run is, though its session is
+    not private.
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
@@ -393,6 +400,7 @@ class RunView:
     run_number: int = 0
     config_id: str | None = None
     portable_config_id: str | None = None
+    on_this_mac: bool = False
     check: CheckRef = CLAIMS_REF
     trigger: str = "message"
     attempt: int = 0
@@ -611,6 +619,7 @@ def _run_view(
         run_id=tally.run_id,
         config_id=tally.config_id,
         portable_config_id=portable if isinstance(portable, str) else None,
+        on_this_mac=first.payload.get("on_this_mac") is True,
         check=_check_of(first),
         trigger=_text(first, "trigger"),
         attempt=attempt_of(first),
@@ -619,7 +628,7 @@ def _run_view(
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
-        open_calls=_open_calls(tally, calls, intents, requests),
+        open_calls=_open_calls(tally, calls, intents, (requests, _holds(run))),
         last_reply=tally.last_reply,
         bad_streak=tally.bad_streak,
         cut_streak=tally.cut_streak,
@@ -866,8 +875,10 @@ def _open_calls(
     tally: _Tally,
     calls: list[CallRecord],
     intents: dict[int, list[SavedIntent]],
-    requests: Mapping[tuple[int, int], Request],
+    asked: tuple[Mapping[tuple[int, int], Request], Mapping[tuple[int, int], str]],
 ) -> tuple[OpenCall, ...]:
+    # `asked` holds the questions and the holds, each by its call's place.
+    requests, holds = asked
     if tally.whole is None:
         return ()
     parts = tally.whole.message.parts
@@ -894,6 +905,7 @@ def _open_calls(
                 intents=tuple(intents.get(place, ())),
                 cut=cut_reply and parts[-1] == call,
                 request=request,
+                held_at=holds.get((tally.whole_seq, offset)),
             )
         )
     return tuple(found)
@@ -959,6 +971,25 @@ def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
                 by_place[place], answer=answer, closed=True
             )
     return by_place
+
+
+def _holds(run: Sequence[Event]) -> dict[tuple[int, int], str]:
+    """Give when each call of the run was held, by the reply's seq and the call's place.
+
+    A call is held once at most, so a second hold for one place can only
+    come from a bug, and is a broken log.
+    """
+    held: dict[tuple[int, int], str] = {}
+    for event in run:
+        if event.type != OUTWARD_HELD:
+            continue
+        place = (_whole(event, "reply_seq"), _whole(event, "call_index"))
+        if place in held:
+            raise ValueError("outward_held for a call that is held")
+        for name in ("call_id", "tool", "target"):
+            _text(event, name)
+        held[place] = event.at
+    return held
 
 
 def _field(payload: JsonObject, name: str) -> str:

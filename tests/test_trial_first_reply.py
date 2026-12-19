@@ -1,11 +1,12 @@
-"""The `first-reply` session: its plan, its play behind a real socket, and its numbers.
+"""The `first-reply` session: its plan, its play on a made-up link, and its numbers.
 
-The made-up trial gives each chat with no session a new one, acks and
-answers each message, and saves each message's run as ended. Time runs
+The made-up trial gives each chat's first message a new session, takes
+and answers each message, and saves each message's run as ended. Time runs
 500 times faster than the session's seconds.
 """
 
 import asyncio
+import dataclasses
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -15,8 +16,15 @@ import pytest
 
 import scripts.trial.__main__ as trial_main
 from lamplighter.app.launchd import Ran
-from lamplighter.app.socket_client import read_frame, write_frame
-from lamplighter.ports import Event, event_id_for, inbound_event_id, out_id_for
+from lamplighter.ports import (
+    Event,
+    event_id_for,
+    inbound_event_id,
+    out_id_for,
+    session_id_for,
+)
+from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.owner_link import Refusal
 from scripts.numbers import Arrival, ReplyTime, Sending
 from scripts.trial.first_reply_plan import (
     ASKS,
@@ -27,6 +35,7 @@ from scripts.trial.first_reply_plan import (
     FirstReplyPlan,
     draw_first_reply,
 )
+from scripts.trial.link_client import CHANNEL, Line, Talk
 from scripts.trial.sessions.first_reply import Played, play_first_reply
 from scripts.trial.sessions.first_reply_judged import (
     configs_of,
@@ -35,11 +44,10 @@ from scripts.trial.sessions.first_reply_judged import (
     timed_messages,
 )
 from scripts.trial.sessions.kills import Trial
-from scripts.trial.socket_client import Line, Talk
 from tests.in_use_kit import in_use_of
 from tests.invariants import Saved
+from tests.made_up_link import MadeUpConnection, MadeUpLink
 from tests.scaled_clock import ScaledClock
-from tests.service_table.scripted_terminal import Frame, at_socket
 
 STAMP = "20261205T000000Z"
 AT = "2026-12-05T01:00:05.000Z"
@@ -62,7 +70,7 @@ class WaitsClock(ScaledClock):
 
 
 class MadeUpTrial:
-    """The trial's service on a socket, with a store of each message's run.
+    """The trial's service on a made-up link, with a store of each message's run.
 
     `sessions` holds each session it gave, and `sent_at` when each message
     first came, in the clock's seconds. `seen` holds, in order, each
@@ -77,6 +85,7 @@ class MadeUpTrial:
         self.lines: dict[str, list[str]] = {}
         self.sent_at: list[float] = []
         self.quiet_after = 0
+        self.link = MadeUpLink(answer=self._answer)
 
     def quiet(self) -> bool:
         self.seen.append("quiet?")
@@ -88,44 +97,33 @@ class MadeUpTrial:
         for session_id, lines in self.lines.items():
             events: list[Event] = []
             for native_id in lines:
-                cause = inbound_event_id("terminal", native_id)
+                cause = inbound_event_id(CHANNEL, native_id)
                 for kind in ("run_started", "run_end"):
                     events.append(_saved(session_id, len(events) + 1, kind, cause))
             found[session_id] = tuple(events)
         return Saved(events=found)
 
-    async def serve(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
-    ) -> None:
-        hello = await read_frame(reader)
-        assert hello is not None
-        session_id = hello["session"]
-        if session_id is None:
-            session_id = f"sess-{len(self.sessions)}"
-            self.sessions.append(session_id)
-            self.lines[session_id] = []
-        assert isinstance(session_id, str)
-        attached: Frame = {"type": "attached", "session": session_id, "lines": []}
-        await write_frame(writer, attached)
-        line = await read_frame(reader)
-        assert line is not None
-        native_id = str(line["id"])
-        await write_frame(writer, {"type": "ack", "id": native_id})
+    def _answer(
+        self, connection: MadeUpConnection, call: str, params: JsonObject
+    ) -> JsonObject | Refusal | None:
+        del connection
+        native_id = str(params["request_id"])
+        if call == "session.start":
+            session_id = session_id_for(CHANNEL, native_id)
+            if session_id not in self.lines:
+                self.sessions.append(session_id)
+                self.lines[session_id] = []
+        elif call == "session.send":
+            session_id = str(params["session"])
+        else:
+            return None
         if native_id not in self.lines[session_id]:
             self.lines[session_id].append(native_id)
             self.sent_at.append(self.clock.monotonic())
             self.seen.append("message")
-        show: Frame = {
-            "type": "show",
-            "kind": "reply",
-            "text": REPLY,
-            "maybe_duplicate": False,
-        }
-        await write_frame(writer, show)
-        while (frame := await read_frame(reader)) is not None:
-            if frame == {"type": "bye"}:
-                break
-        writer.close()
+            out_id = out_id_for(session_id, 2 * len(self.lines[session_id]))
+            self.link.show(session_id, REPLY, out_id)
+        return None
 
 
 def _saved(session_id: str, seq: int, kind: str, cause: str) -> Event:
@@ -147,11 +145,9 @@ def _saved(session_id: str, seq: int, kind: str, cause: str) -> Event:
 
 def _play(folder: Path, made_up: MadeUpTrial, plan: FirstReplyPlan) -> Played:
     async def play() -> Played:
-        path = folder / "t.sock"
-        server = await asyncio.start_unix_server(made_up.serve, path)
         trial = Trial(
             clock=made_up.clock,
-            connect=at_socket(path),
+            connect=made_up.link.connect,
             read=made_up.read,
             printed=lambda: "",
             last_start=lambda: None,
@@ -160,10 +156,7 @@ def _play(folder: Path, made_up: MadeUpTrial, plan: FirstReplyPlan) -> Played:
             kickstart=lambda _pid: False,
             quiet=made_up.quiet,
         )
-        try:
-            return await asyncio.wait_for(play_first_reply(trial, plan), 60.0)
-        finally:
-            server.close()
+        return await asyncio.wait_for(play_first_reply(trial, plan), 60.0)
 
     return asyncio.run(play())
 
@@ -242,8 +235,10 @@ def test_a_trial_never_quiet_is_wrong_and_the_messages_still_go(
     plan = draw_first_reply(7, STAMP)
     played = _play(short_tmp, made_up, plan)
     assert not played.quiet and played.ended == (True,) * 60
-    timed = timed_messages(plan, played, *_store(plan, dict.fromkeys(_ids(plan), 1)))
-    assert first_reply_wrong(timed, played) == [
+    # Judged on the made-up store's chats, as the play left the trial.
+    judged = dataclasses.replace(_played(plan), quiet=played.quiet)
+    timed = timed_messages(plan, judged, *_store(plan, dict.fromkeys(_ids(plan), 1)))
+    assert first_reply_wrong(timed, judged) == [
         "the trial was never quiet before the first message"
     ]
 
@@ -274,7 +269,7 @@ def _run(
     run_id = f"{session_id}-{start}"
     began = {"config_id": f"cfg-{session_id}", "code_revision": "abc123"}
     answered = {} if first_text_ms is None else {"first_text_ms": first_text_ms}
-    cause = inbound_event_id("terminal", line.native_id)
+    cause = inbound_event_id(CHANNEL, line.native_id)
     return [
         _event(
             session_id, start, "run_started", run_id=run_id, cause=cause, payload=began
@@ -319,9 +314,7 @@ def _store(
         events[session_id] = []
         for line in chat:
             arrivals.append(
-                Arrival(
-                    inbound_event_id("terminal", line.native_id), "terminal", "x", CAME
-                )
+                Arrival(inbound_event_id(CHANNEL, line.native_id), CHANNEL, "x", CAME)
             )
             if line.native_id not in text_ms:
                 continue

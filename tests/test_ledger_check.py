@@ -18,7 +18,9 @@ from lamplighter.ports import (
 from lamplighter.ports.experiment_ledger import AUDIT_ROW_VERSION
 from tests.ledger_kit import (
     audited,
+    bakeoff_candidate,
     bakeoff_choice,
+    bakeoff_comparison,
     bakeoff_rule,
     bakeoff_soak,
     decision,
@@ -156,3 +158,57 @@ def test_a_row_of_another_kind_at_version_2_is_refused() -> None:
     plain = json.loads(row_text(plan()))
     with pytest.raises(ValueError):
         read_row(json.dumps({**plain, "v": 2}))
+
+
+def _comparison_with(**criteria: Any) -> LedgerRow:
+    row = bakeoff_comparison()
+    body = dataclasses.replace(row.body, criteria={**row.body.criteria, **criteria})
+    return dataclasses.replace(row, body=body)
+
+
+def _measured_pair() -> list[LedgerRow]:
+    return [
+        bakeoff_rule(),
+        bakeoff_candidate(model="made-up-27b"),
+        bakeoff_candidate(model="made-up-tried"),
+    ]
+
+
+def test_a_comparison_of_two_measured_models_is_let_in() -> None:
+    assert refused_row(_measured_pair(), bakeoff_comparison()) is None
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        _comparison_with(verdict="tied"),
+        _comparison_with(verdict=None),
+        _comparison_with(against="made-up-27b"),
+        _comparison_with(
+            against={"server": "llama.cpp", "model": "", "weights_sha256": "a" * 64}
+        ),
+        _comparison_with(against={"server": "llama.cpp", "model": "made-up-27b"}),
+        dataclasses.replace(
+            bakeoff_comparison(),
+            body=dataclasses.replace(bakeoff_comparison().body, model=""),
+        ),
+    ],
+)
+def test_a_comparison_row_out_of_shape_is_refused_by_its_shape(
+    broken: LedgerRow,
+) -> None:
+    answer = _answer(_measured_pair(), broken)
+    assert answer is not None
+    assert "not one of the book's" in answer[1]
+
+
+@pytest.mark.parametrize("missing", ["made-up-27b", "made-up-tried"])
+def test_a_comparison_of_a_model_never_measured_under_its_rule_is_refused(
+    missing: str,
+) -> None:
+    rows = [r for r in _measured_pair() if getattr(r.body, "model", "") != missing]
+    # A row of the same model on another capture set does not count.
+    rows.append(bakeoff_candidate(model=missing, capture="c" * 64))
+    answer = _answer(rows, bakeoff_comparison())
+    assert answer is not None
+    assert f"llama.cpp {missing}, which has no candidate row" in answer[1]

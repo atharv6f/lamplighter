@@ -4,8 +4,17 @@
 
 /// The set-up area's lines.
 public enum SetUpRoutes {
-    /// Its route lines.
-    public static let lines: [RouteLine] = []
+    /// Its route lines. The set-up is drawn before the service has ever
+    /// run, so it needs nothing the service offers.
+    public static let lines: [RouteLine] = [
+        RouteLine(
+            route: .setUp,
+            screens: [
+                "FirstWelcome", "FirstService", "FirstModel", "FirstUpdates", "FirstRun",
+                "FirstModels",
+            ],
+            needs: [])
+    ]
     /// Its part lines.
     public static let parts: [PartLine] = []
 }

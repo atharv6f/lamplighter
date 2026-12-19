@@ -23,15 +23,12 @@ class LoopSettings:
     `machine_hours` is the most hours its experiments may run, with no
     limit when None. `wait` lets the rollout's wait put a candidate in use
     when you say nothing; while it is off, a candidate only waits for you.
-    `only_idle_on_power` holds each experiment of a trial until the Mac is
-    on power and nobody has used it for a while.
     """
 
     month_dollars: int
     held_out_uses_per_month: int
     machine_hours: int | None = None
     wait: bool = False
-    only_idle_on_power: bool = False
 
 
 # The keys the table must name. The rest are off, or have no limit, when left out.
@@ -60,6 +57,18 @@ def read_loop_settings(path: Path) -> LoopSettings | str:
         if getattr(settings, name) is not None and getattr(settings, name) < 1:
             return f"{path}: loop.{name} must be 1 or more."
     return settings
+
+
+def wait_is_on(path: Path | None) -> bool:
+    """Say whether the settings file at `path` switches the rollout's wait on now.
+
+    With no file, or a `[loop]` table that does not read, it is off, so
+    nothing goes in use without your yes.
+    """
+    if path is None:
+        return False
+    found = read_loop_settings(path)
+    return isinstance(found, LoopSettings) and found.wait
 
 
 def loop_settings_of(table: object) -> LoopSettings:
