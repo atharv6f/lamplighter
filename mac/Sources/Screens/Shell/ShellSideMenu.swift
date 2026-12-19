@@ -1,7 +1,7 @@
 // The window's side menu, drawn from its state: the app's name with the lamp,
 // a new chat and search, the places, the chats in their folders, and the
-// settings. Under "Chats" it says when there are none, or that they could
-// not be read, and says nothing while they load. A row picks a top route; a row whose route the gate refuses is
+// settings. Under "Chats" it says when there are none, that they could not
+// be read, or that they are loading while none is in yet. A row picks a top route; a row whose route the gate refuses is
 // drawn disabled. While the service is not up, its counts and dots are the
 // ones saved when it stopped, in grey.
 
@@ -62,6 +62,8 @@ struct ShellSideMenu: View {
                 .padding(.horizontal, 12)
         } else if folders.isEmpty && chats.isEmpty && state.chatsRead == .held {
             SideNote(ShellWords.noChatsYet)
+        } else if chats.isEmpty && state.chatsRead == .loading {
+            SideNote(ShellWords.loadingChats)
         }
         ForEach(folders, id: \.id) { folder in
             SideItem(

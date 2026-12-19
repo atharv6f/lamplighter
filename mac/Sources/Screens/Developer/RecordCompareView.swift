@@ -34,7 +34,7 @@ struct RecordComparePage: View {
         let compared = comparedParams
         let found = searched.map { RecordFirstFailureParams(job: $0) }
         PlacePage(
-            RecordCompareWords.title, width: .wide,
+            RecordCompareWords.title,
             back: { DeveloperBack(navigation: context.navigation) }
         ) {
             Held({

@@ -42,8 +42,10 @@ public enum ActOffer: Sendable, Hashable {
 
 /// The app's words for an act past its press.
 public enum ActWords {
-    /// No answer came, after the one repeat.
-    public static let notConfirmed: AppWords = "Not confirmed"
+    /// No answer came, after the one repeat, so the owner cannot tell
+    /// whether the service saved it.
+    public static let notConfirmed: AppWords =
+        "No answer came, so it is not known whether this was saved"
     /// A refusal the runner logged as a fault of the app's own.
     public static let didNotWork: AppWords = "This did not work"
     /// The effect of a refusal is not known.

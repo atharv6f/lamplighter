@@ -76,11 +76,7 @@ struct ShellBands: View {
             Band(.calm, band.words(in: zone)) {
                 TextLink(BandWords.backToMine, action: actions.backToMine)
             }
-        case .notKnown(let value):
-            Band(.calm, band.words(in: zone)) {
-                RecordTextView(RecordText(value.rawValue), role: .exact)
-            }
-        case .starting, .reconnecting, .catchingUp, .readAgain:
+        case .starting, .reconnecting, .catchingUp, .readAgain, .notKnown:
             Band(.calm, band.words(in: zone))
         }
     }
