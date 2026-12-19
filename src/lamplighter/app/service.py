@@ -103,7 +103,6 @@ from lamplighter.core import (
     CHAT_LANE,
     CODE_LANE,
     HOLDERS_UNKNOWN,
-    NO_CONFIG,
     NO_KEY,
     PHONE_CHANNEL,
     ChatIntake,
@@ -1340,9 +1339,13 @@ class _Service:
             return ()
         return await coding.workspace.workspaces()
 
-    async def _active_local_models(self) -> Mapping[str, HealthCheck] | Failure:
+    async def _active_local_models(
+        self,
+    ) -> Mapping[str, HealthCheck] | None | Failure:
         # A private job's first run takes the active config, so that
         # config's models on this Mac decide whether the job may start.
+        # None when no config is in use: the job is refused, and the
+        # service goes on.
         built = self._config_parts_of
         if built is None:
             raise ValueError("a job starts only once the workers are made")
@@ -1351,9 +1354,7 @@ class _Service:
             return rows
         active = rollout_state(rows).active
         if active is None:
-            return Failure(
-                kind="needs_user", effect="none", message=NO_CONFIG, source="config"
-            )
+            return None
         parts = await built(active)
         return parts if isinstance(parts, Failure) else parts.deps.health
 

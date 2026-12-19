@@ -63,23 +63,41 @@ private actor FedRun: LongRun {
     }
 }
 
-/// The command: its plan answers at once, and its download is fed by the
-/// test.
+/// The command: its plan answers at once, or when the test lets it, and its
+/// download is fed by the test.
 private actor PlanThenDownload: CommandRunner {
-    let plan: [UInt8]
+    /// What each plan run prints, in order; the last for every run after.
+    private var plans: [[UInt8]]
     let download = FedRun()
     /// The words of each command run or started, in order.
     private(set) var ran: [[String]] = []
     private var startedOne = false
+    /// Whether a plan run waits for `answerPlan()`.
+    private let planWaits: Bool
+    private var planWaiter: CheckedContinuation<Void, Never>?
 
-    init(plan: [UInt8]) {
-        self.plan = plan
+    init(plans: [[UInt8]], planWaits: Bool) {
+        self.plans = plans
+        self.planWaits = planWaits
+    }
+
+    /// Whether a plan run waits for its answer now.
+    var planWaiting: Bool { planWaiter != nil }
+
+    /// Lets the plan run that waits answer.
+    func answerPlan() {
+        planWaiter?.resume()
+        planWaiter = nil
     }
 
     func run(_ command: Command, input: [UInt8], timeLimit: Double, outputCap: Int) async
         -> ShortRun
     {
         ran.append(command.arguments)
+        if planWaits {
+            await withCheckedContinuation { planWaiter = $0 }
+        }
+        let plan = plans.count > 1 ? plans.removeFirst() : plans[0]
         return ShortRun(
             ending: .exited(code: 0), output: plan, outputCut: false, errorByteCount: 0)
     }
@@ -101,17 +119,19 @@ private actor PlanThenDownload: CommandRunner {
     let tree = MadeUpTree(userNumber: 501, home: home, temporary: "/private/tmp/made-up")
     let commands: PlanThenDownload
     let navigation = Navigation(top: .setUp(.model))
+    let clock = HandClock(
+        startingAt: Date(timeIntervalSince1970: 1_796_854_504), zone: "Europe/London")
     let acts = ActRig(capabilities: ["link"])
     lazy var flow = SetUpFlow(
         steps: StepRunner(
             commandPath: commandPath, checkoutFolder: checkout, commands: commands, files: tree,
             log: LogList(), notSetUp: { true }),
         acts: acts.runner, loader: acts.link.loader, navigation: navigation,
-        notSetUp: { true }, thisMacsZone: { "Europe/London" }, setUpDone: {})
+        notSetUp: { true }, clock: clock, setUpDone: {})
     var model: ModelDownload { flow.model }
 
-    init(plan: [UInt8] = madeUpPlan) {
-        commands = PlanThenDownload(plan: plan)
+    init(plans: [[UInt8]] = [madeUpPlan], planWaits: Bool = false) {
+        commands = PlanThenDownload(plans: plans, planWaits: planWaits)
         for folder in [checkout, checkout + "/.venv", checkout + "/.venv/bin"] {
             tree.add(
                 PathFacts(
@@ -143,7 +163,7 @@ private actor PlanThenDownload: CommandRunner {
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aPlanMissingAFieldDownloadsNothing() async {
-    let rig = DownloadRig(plan: Array(#"{"ok": true, "name": "made-up-model"}"#.utf8))
+    let rig = DownloadRig(plans: [Array(#"{"ok": true, "name": "made-up-model"}"#.utf8)])
     await rig.model.readPlan()
     #expect(rig.model.plan == nil)
     guard case .failed(let failure) = rig.model.failure else {
@@ -154,6 +174,39 @@ private actor PlanThenDownload: CommandRunner {
     let downloaded = await rig.model.download()
     #expect(!downloaded)
     #expect(await rig.commands.ran.count == 1)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aPlanThatCouldNotBeReadIsReadAgain() async {
+    let missingAField = Array(#"{"ok": true, "name": "made-up-model"}"#.utf8)
+    let rig = DownloadRig(plans: [missingAField, madeUpPlan])
+    await rig.model.readPlan()
+    #expect(rig.model.planFailed)
+    await rig.model.readPlan()
+    #expect(!rig.model.planFailed)
+    #expect(rig.model.failure == nil)
+    #expect(rig.model.plan?.name == "made-up-model")
+    #expect(await rig.commands.ran.count == 2)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aSlowPlanIsSaidToBeSlowAfterFiveSeconds() async {
+    let rig = DownloadRig(planWaits: true)
+    async let read: Void = rig.model.readPlan()
+    while await !rig.commands.planWaiting || rig.clock.waitCount == 0, !Task.isCancelled {
+        await Task.yield()
+    }
+    #expect(rig.model.readingPlan)
+    rig.clock.advance(by: 4.9)
+    await Task.yield()
+    #expect(!rig.model.planSlow)
+    rig.clock.advance(by: 0.1)
+    while !rig.model.planSlow, !Task.isCancelled {
+        await Task.yield()
+    }
+    await rig.commands.answerPlan()
+    await read
+    #expect(!rig.model.planSlow)
+    #expect(!rig.model.readingPlan)
+    #expect(rig.model.plan?.name == "made-up-model")
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func theDownloadTakesThePlansNameAndShowsHowMuchCame()

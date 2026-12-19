@@ -16,6 +16,12 @@ from lamplighter.core.coding_start import (
     NoCoding,
 )
 from lamplighter.core.hold_step import Holding
+from lamplighter.core.job_runs import (
+    NO_CONFIG_REASON,
+    NO_CONFIG_WHY,
+    refusal_notice,
+    repair_refusal_notice,
+)
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.not_run import tell_not_run
@@ -26,7 +32,7 @@ from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.reply_places import ReplyPlaces
 from lamplighter.core.routing import use_up_unstarted
-from lamplighter.core.run_configs import TurnParts
+from lamplighter.core.run_configs import TurnParts, is_no_config
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
@@ -142,9 +148,11 @@ class Worker:
     - The sender is woken after every turn.
     - A `needs_user` from choosing the config of a chat with no run open,
       as with no config in use, is told under each of its messages, whose
-      rows are used up with no run. Any other `Failure` from a store, or
-      from choosing a turn's config, ends `run` and is returned, as a job's
-      `needs_user` does.
+      rows are used up with no run. A job's session with no config in use
+      and no run open is told the same, each brief of the job by the job's
+      own notice, and its occurrence settles as refused with `no_config`.
+      Any other `Failure` from a store, or from choosing a turn's config,
+      ends `run` and is returned.
     """
 
     def __init__(self, parts: WorkerParts) -> None:
@@ -484,20 +492,53 @@ class Worker:
         job: OccurrenceRow | None,
         failed: Failure,
     ) -> Failure | None:
-        # A chat whose run cannot start until you do something, as with no
-        # config in use, is told why under each message and its rows are
-        # used up, and the service goes on. Any other failure, a job's, and
-        # one for a run already open, whose stops must reach it, ends `run`.
-        told_why = failed.kind == "needs_user" and job is None
-        if not told_why or open_run_id(events) is not None:
+        # A run that cannot start until you do something, as with no config
+        # in use, is told why under each message, a job's brief by its
+        # job's notice, and its rows are used up, and the service goes on.
+        # Any other failure, a job's other `needs_user`, and one for a run
+        # already open, whose stops must reach it, end `run`.
+        if failed.kind != "needs_user" or open_run_id(events) is not None:
+            return failed
+        # A job is refused for a reason its notice and its row can name.
+        if job is not None and not is_no_config(failed):
             return failed
         own = _own(session_id, entries)
+        if job is not None:
+            refused = await self._refuse_briefs(job, own)
+            if refused is not None:
+                return refused
         told = await tell_not_run(
             session_id, events, own, failed.message, self._parts.deps
         )
         # Ended as any turn is, so the session is not picked again with
         # nothing left to carry on.
-        return await self._after(session_id, told)
+        ended = await self._after(session_id, told)
+        if ended is not None or job is None:
+            return ended
+        return await self._parts.settled(job)
+
+    async def _refuse_briefs(
+        self, job: OccurrenceRow, entries: Sequence[InboxEntry]
+    ) -> Failure | None:
+        # Each brief of the job, its first or a repair's, gets the job's own
+        # notice, whose id the occurrence settles as refused by.
+        outbox = self._parts.deps.outbox
+        for entry in entries:
+            inbound = entry.inbound
+            if inbound.channel != JOBS_CHANNEL:
+                continue
+            repair = inbound.repair
+            notice = (
+                refusal_notice(job, NO_CONFIG_REASON, NO_CONFIG_WHY)
+                if repair is None
+                else repair_refusal_notice(
+                    job, repair.attempt, NO_CONFIG_REASON, NO_CONFIG_WHY
+                )
+            )
+            queued = await outbox.enqueue(notice)
+            if queued is not None:
+                return queued
+        return None
 
     async def _take_turn(
         self,

@@ -144,7 +144,7 @@ class Jobs:
         self.log = InMemoryEventLog(UPCASTERS, MOST)
         self.health = Health(up)
         # What the config a private job would run on gives, by test.
-        self.local: dict[str, HealthCheck] | Failure = {"local": self.health}
+        self.local: dict[str, HealthCheck] | None | Failure = {"local": self.health}
         self.telling = FakeTelling()
         self.woken = 0
         # Each row a start asked to rehearse, and what the asking gives.
@@ -179,7 +179,7 @@ class Jobs:
         self.rehearsed.append(row)
         return self.rehearsal
 
-    async def local_models(self) -> Mapping[str, HealthCheck] | Failure:
+    async def local_models(self) -> Mapping[str, HealthCheck] | None | Failure:
         return self.local
 
     @property
@@ -389,6 +389,57 @@ def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
     assert notice.text == (
         "Job diary, due 07:40: not run, because the local model is not answering."
     )
+
+
+def test_a_private_job_with_no_config_in_use_is_refused_and_says_so(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.local = None
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "no_config")
+    assert run(jobs.inbox.pending()) == ()
+    due = run(jobs.outbox.due())
+    assert not isinstance(due, Failure)
+    (notice,) = due
+    assert notice.out_id == job_notice_out_id(
+        row.session_id or "", row.key, "no_config"
+    )
+    assert notice.text == (
+        "Job diary, due 07:40: not run, because no config is in use:"
+        " type lamplighter config use at the Mac."
+    )
+
+
+def test_a_kill_after_the_no_config_notice_still_refuses_once_a_config_is_in_use(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.local = None
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    jobs.at(5)
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # A config was put in use while the service was down.
+    jobs.local = {"local": jobs.health}
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "no_config")
+    assert run(jobs.inbox.pending()) == ()
+    due = run(jobs.outbox.due())
+    assert not isinstance(due, Failure) and len(due) == 1
 
 
 def test_a_kill_after_the_not_run_notice_still_refuses_once_the_model_is_up(

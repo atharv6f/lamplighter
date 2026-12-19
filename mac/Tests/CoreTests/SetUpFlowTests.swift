@@ -24,7 +24,8 @@ private let failedOutput = Array(
 /// A set-up over a made-up tree whose command passes the check, with one
 /// made-up program that answers every step the same way.
 @MainActor private final class SetUpRig {
-    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let clock = HandClock(
+        startingAt: Date(timeIntervalSince1970: 1_796_854_504), zone: "Europe/London")
     let tree = MadeUpTree(userNumber: 501, home: home, temporary: "/private/tmp/made-up")
     let commands: ScriptedCommands
     let navigation = Navigation(top: .setUp(.welcome))
@@ -39,7 +40,7 @@ private let failedOutput = Array(
             commandPath: commandPath, checkoutFolder: checkout, commands: commands, files: tree,
             log: LogList(), notSetUp: { [unowned self] in self.notSetUp }),
         acts: acts.runner, loader: acts.link.loader, navigation: navigation,
-        notSetUp: { [unowned self] in self.flowSays() }, thisMacsZone: { "Europe/London" },
+        notSetUp: { [unowned self] in self.flowSays() }, clock: clock,
         setUpDone: { [unowned self] in self.setUpDoneCount += 1 })
     /// How many times the flow told the watcher the set-up is done.
     var setUpDoneCount = 0

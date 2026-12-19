@@ -44,8 +44,9 @@ private let caughtAll = JobsMadeUp.check(
     #expect(facts.text == missedOne.text)
     #expect(
         facts.lead.text
-            == "It caught 1 of 2 planted wrong answers and passed 1 of 1 right ones. Until the"
-            + " service counts it as verifying, a pass from it reads \"Done, not verified\".")
+            == "It caught 1 of 2 planted wrong answers and passed 1 of 1 right ones. Until it"
+            + " catches every wrong one and passes every right one, a pass from it reads"
+            + " \"Done, not verified\".")
 }
 
 @Test func aCheckThatVerifiesSaysSoAndAnUntriedOneSaysItIsNot() {

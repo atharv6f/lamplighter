@@ -11,7 +11,13 @@ from tests.faults.plan import Fault, FaultPlan, Side
 from tests.sim import simulate
 from tests.sim.made_up_stretches import HOUR_S, asking
 from tests.sim.outside import Ending, Outside, deadline, new_outside
-from tests.sim.simulate import LOOK_S, RESTART_S, run_calm, stretch_problems
+from tests.sim.simulate import (
+    LOOK_S,
+    RESTART_S,
+    most_processes,
+    run_calm,
+    stretch_problems,
+)
 from tests.sim.stretch import Stretch
 
 # A kill's wait before the next start: a minute, so the starts of a test
@@ -195,6 +201,52 @@ def test_a_safe_start_again_is_resumed_as_soon_as_the_first(
     assert outside.endings == ["killed"] * 4 + ["stopped", "resumed", "quiet"]
     # The second safe process waits for your resume, not past it.
     assert wait <= lasted[5] < wait + 2 * LOOK_S
+
+
+def test_a_store_failing_for_long_ends_every_start_until_it_is_back(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The log fails from the first moment for 400 seconds. Each start reads
+    # it first and exits, safe mode's starts too, once every `RESTART_S`.
+    # Once it is back, safe mode waits for your resume, and the start after
+    # it does the stretch's work. That is more processes than the plan has
+    # faults, by far, and the run is not stuck.
+    monkeypatch.setattr(simulate, "RESUME_S", (5 * 60.0, 5 * 60.0))
+    seconds = 400.0
+    outside = _run(root, (Fault("failure", 0.0, target="log", size=seconds),))
+    exits = outside.endings.count("exited")
+    assert outside.endings == ["exited"] * exits + ["resumed", "quiet"]
+    assert exits >= seconds // RESTART_S
+
+
+def test_most_processes_counts_a_failure_s_starts_and_a_resume_after_each_end() -> None:
+    plan = FaultPlan(
+        1,
+        (
+            Fault("kill", 5, "after", "log.append", DELAY_S),
+            Fault("stop", 100.0),
+            Fault("failure", 200.0, target="jobs", size=95.0),
+        ),
+    )
+    # A kill, a stop, and a failure of 95 seconds: the process it meets, and
+    # up to ten started while it lasts, ten seconds apart from its start.
+    ends = 1 + 1 + (1 + 10)
+    assert most_processes(plan) == 2 * ends + 1
+
+
+def test_a_failure_of_the_world_comes_before_the_rules_it_breaks(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A report names the first line, which must say the world cut the run
+    # short, not that a message it never gave the service was lost.
+    def broken(*_: object) -> list[str]:
+        return ["messages_once: x"]
+
+    monkeypatch.setattr(simulate, "problems", broken)
+    outside = new_outside(_stretch(), root)
+    run_calm(outside)
+    outside.wrong.append("made-up failure")
+    assert stretch_problems(outside) == ["outside: made-up failure", "messages_once: x"]
 
 
 def test_safe_mode_seen_by_an_earlier_process_does_not_end_the_next(

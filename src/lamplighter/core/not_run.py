@@ -5,7 +5,14 @@ from collections.abc import Sequence
 from lamplighter.core.routing import use_up_with_no_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_view import view_of
-from lamplighter.ports import Event, Failure, InboxEntry, Outbound, not_run_out_id
+from lamplighter.ports import (
+    JOBS_CHANNEL,
+    Event,
+    Failure,
+    InboxEntry,
+    Outbound,
+    not_run_out_id,
+)
 
 
 async def tell_not_run(
@@ -23,12 +30,15 @@ async def tell_not_run(
     the message again once it can start. The notices go first, each with
     an id from its message: a kill before the rows are used up puts the
     same notices again, which the outbox keeps once. A stop or a press
-    gets none, as there is no run for it, and a message you took back none,
-    as you asked that it be left unread.
+    gets none, as there is no run for it, a message you took back none,
+    as you asked that it be left unread, and a job's brief none, as its
+    job's own notice tells it.
     """
     for row in rows:
         inbound = row.inbound
         if inbound.kind != "message" or row.taken_back:
+            continue
+        if inbound.channel == JOBS_CHANNEL:
             continue
         notice = Outbound(
             out_id=not_run_out_id(session_id, inbound.channel, inbound.native_id),

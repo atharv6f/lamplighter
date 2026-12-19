@@ -103,7 +103,7 @@ private struct NoticesPageRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.inCard) {
-            When(row.when)
+            NoticeWhen(row.when)
             VStack(alignment: .leading, spacing: Space.inControl) {
                 MarkedTextView(row.text, role: .noticeText, outsideLabel: ShellWords.fromOutside)
                 if row.toPhone { Phrase(StatusWords.alsoToPhone, .itemDetail) }

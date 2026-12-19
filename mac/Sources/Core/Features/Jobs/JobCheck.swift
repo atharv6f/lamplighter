@@ -65,7 +65,8 @@ private func jobCheckLead(_ check: Check) -> AppWords {
         return found + " A pass from it reads \"Verified\"."
     }
     return found
-        + " Until the service counts it as verifying, a pass from it reads \"Done, not verified\"."
+        + " Until it catches every wrong one and passes every right one, a pass from it reads"
+        + " \"Done, not verified\"."
 }
 
 private func jobCheckCase(_ planted: PlantedCase, caught: AppWords, missed: AppWords)

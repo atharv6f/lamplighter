@@ -1,9 +1,10 @@
 // Deleting a chat, from its side panel. The panel's field "Export to" holds
 // the folder the service writes the chat to first. It is sent as typed, with
 // a leading ~ made into the owner's home folder, and the service checks it.
-// `session.delete` also carries the chat's newest place as the owner saw it,
-// and no record or read gives that place yet: on a live service there is
-// none, so the control is drawn off with words that say so.
+// `session.delete` also carries the chat's newest place as the owner saw it:
+// the session record's own, as the chat's page drew it. A chat whose first
+// message still waits has none yet, and the control is drawn off with words
+// that say why.
 
 import Foundation
 import LinkRecords
@@ -33,7 +34,7 @@ public func chatDeleteFolderSent(_ typed: String, home: String?) -> String {
     @ObservationIgnored private let home: String?
 
     /// The panel of a chat. `newest` is the chat's newest place as the
-    /// panel drew it, nil while nothing gives it; `home` is the owner's home
+    /// panel drew it, nil while its first message waits; `home` is the owner's home
     /// folder, nil when it could not be read.
     public init(_ session: SessionId, newest: Pos?, home: String?, acts: ActRunner?) {
         self.session = session
@@ -42,10 +43,10 @@ public func chatDeleteFolderSent(_ typed: String, home: String?) -> String {
         control = acts?.control(for: Calls.sessionDelete)
     }
 
-    /// Why "Export, then delete" is drawn off when the chat's newest place
-    /// is not known. Nil when it is.
+    /// Why "Export, then delete" is drawn off when the chat has no newest
+    /// place yet. Nil when it has one.
     public var notYet: AppWords? {
-        newest == nil ? ChatsInOrderWords.notFromTheAppYet : nil
+        newest == nil ? ChatsInOrderWords.deleteOnceSaved : nil
     }
 
     /// Whether "Export, then delete" can be pressed: there is an act runner,

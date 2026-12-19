@@ -1,11 +1,16 @@
 // The model on this Mac, downloaded from the set-up. Nothing downloads until
 // the owner says so: the screen first reads the download's plan, which names
 // the model, its size and where it comes from, and the download starts only
-// at "Download it". While it runs the screen shows how much has come, and
-// "Stop" ends it.
+// at "Download it". A plan that takes more than a few seconds is said to be
+// slow, and one that could not be read can be read again. While the download
+// runs the screen shows how much has come, and "Stop" ends it.
 
 import LinkRecords
 import Observation
+import Ports
+
+/// After this many seconds of reading the plan, the screen says it is slow.
+private let planSlowAfterSeconds = 5.0
 
 /// What the download would fetch, as its plan gave it.
 public struct ModelPlan: Sendable, Equatable {
@@ -33,33 +38,54 @@ public struct ModelPlan: Sendable, Equatable {
 @MainActor @Observable public final class ModelDownload {
     /// The plan, once read.
     public private(set) var plan: ModelPlan?
+    /// Whether the plan is being read now.
+    public private(set) var readingPlan = false
+    /// Whether the plan has been read for more than a few seconds, so the
+    /// screen says it can take a while.
+    public private(set) var planSlow = false
     /// While the download runs, the part of it done, from 0 to 1.
     public private(set) var part: Double?
     /// The last plan or download that did not end well, for the screen to
     /// say so. A download the owner stopped is no failure.
     public private(set) var failure: StepOutcome?
     @ObservationIgnored private let steps: StepRunner
+    @ObservationIgnored private let clock: any Clock
     @ObservationIgnored private var running: LongStep?
     /// Whether a download is on its way to starting. It is set before the
     /// step is started, since the start waits on the step runner and a
     /// second press in that wait would start a second download.
     @ObservationIgnored private var starting = false
     @ObservationIgnored private var stoppedByOwner = false
-    @ObservationIgnored private var readingPlan = false
 
-    /// The download of the set-up with this step runner.
-    public init(steps: StepRunner) {
+    /// The download of the set-up with this step runner, and the clock that
+    /// says when the plan is slow.
+    public init(steps: StepRunner, clock: any Clock) {
         self.steps = steps
+        self.clock = clock
     }
 
     /// Whether the download runs now.
     public var downloading: Bool { part != nil }
 
-    /// Reads the plan once, when the screen comes up.
+    /// Whether the plan could not be read, so the screen offers to read it
+    /// again.
+    public var planFailed: Bool { plan == nil && !readingPlan && failure != nil }
+
+    /// Reads the plan, when the screen comes up and again after it could not
+    /// be read. Once read it is kept.
     public func readPlan() async {
         guard plan == nil, !readingPlan else { return }
         readingPlan = true
-        defer { readingPlan = false }
+        failure = nil
+        let slow = Task { [weak self, clock] in
+            guard await clock.wait(seconds: planSlowAfterSeconds) else { return }
+            self?.planSlow = true
+        }
+        defer {
+            slow.cancel()
+            readingPlan = false
+            planSlow = false
+        }
         let outcome = await steps.run(.modelPlan, from: .setUp)
         guard case .done(let result) = outcome else {
             failure = outcome
