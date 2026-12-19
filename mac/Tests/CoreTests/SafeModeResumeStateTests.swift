@@ -10,8 +10,8 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
-private let tokyo = DrawingZone(ownerZone: "Asia/Tokyo")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
+private let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
 
 private func session(_ id: String, name: String? = nil) -> Session {
     MadeUp.session(id, with: name.map { ["name": .string($0)] } ?? [:])

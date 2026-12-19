@@ -53,10 +53,29 @@ public struct JobsFormValues: Sendable, Equatable {
             firstLookAddresses: firstLookAddresses)
     }
 
-    /// Whether there is something to draft: a brief with more than spaces.
+    /// Whether there is something to draft: a brief with more than spaces,
+    /// and times of day that a clock shows.
     public var canDraft: Bool {
-        brief.contains { !$0.isWhitespace }
+        brief.contains { !$0.isWhitespace } && timesExist
     }
+
+    /// Whether every time of day on the form is one a clock shows. A time
+    /// like "25:99" is refused here, at the field, rather than by the
+    /// service after a wait.
+    public var timesExist: Bool {
+        (schedule.times ?? []).allSatisfy(jobsTimeExists)
+    }
+}
+
+/// Whether the text is a time of day as the service reads one: two digits
+/// for the hour, 00 to 23, a colon, and two for the minute, 00 to 59.
+public func jobsTimeExists(_ text: String) -> Bool {
+    let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+    guard parts.count == 2,
+        parts.allSatisfy({ $0.count == 2 && $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+        let hour = Int(parts[0]), let minute = Int(parts[1])
+    else { return false }
+    return hour < 24 && minute < 60
 }
 
 /// When a job on the form runs: at times of day, every so many minutes, or

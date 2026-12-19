@@ -82,7 +82,7 @@ public struct AskFoot<Rule: View>: View {
                     .foregroundStyle(Palette.ink3)
                     .fixedSize()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.link))
         }
     }
 }
@@ -99,16 +99,20 @@ public struct AskedLine<Title: View, How: View>: View {
         self.how = how()
     }
 
-    /// A quiet dot, the action, then how it ended.
+    /// A quiet dot beside the action, then how it ended. A long action
+    /// wraps beside the dot, which stays on its first line.
     public var body: some View {
-        FlowRow(spacing: 10) {
-            Dot(.idle, size: .size7)
-            title
-                .textStyle(.ui(.size14, .medium, line: .line22))
-                .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink2)
-            how
-                .textStyle(.ui(.size14, line: .line22))
-                .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+        HStack(alignment: .top, spacing: 10) {
+            // The dot's frame is one line high, so it sits on the first line.
+            Dot(.idle, size: .size7).frame(height: LineHeight.line22.rawValue)
+            FlowRow(spacing: 10) {
+                title
+                    .textStyle(.ui(.size14, .medium, line: .line22))
+                    .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink2)
+                how
+                    .textStyle(.ui(.size14, line: .line22))
+                    .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+            }
         }
     }
 }

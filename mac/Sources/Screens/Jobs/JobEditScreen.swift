@@ -145,7 +145,7 @@ private struct JobEditView: View {
                     TextLink(JobEditWords.open) { open(.more) }
                 }
             }
-            JobFormDraftingView(stage: flow.stage)
+            JobFormDraftingView(flow: flow)
             VStack(alignment: .leading, spacing: 14) {
                 FlowRow(spacing: 10) {
                     JobFormDraftButton(flow: flow, words: JobEditWords.save)
@@ -158,7 +158,7 @@ private struct JobEditView: View {
                     Spacer()
                     if let removing = removal.removing {
                         Button(JobEditWords.remove.text) { Task { await removal.remove() } }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press(.link))
                             .foregroundStyle(Palette.fail)
                             .disabled(!removing.state.isAtAnEnd)
                     }

@@ -441,6 +441,7 @@
             "unseen": []
           },
           "tool": "propose_job",
+          "label": "used_tool",
           "action_class": "reversible_write",
           "arguments": [],
           "can_undo": true,
@@ -536,6 +537,7 @@
           "unseen": []
         },
         "tool": "propose_job",
+        "label": "used_tool",
         "action_class": "reversible_write",
         "arguments": [],
         "can_undo": true,
@@ -639,6 +641,7 @@
               "unseen": []
             },
             "tool": "propose_job",
+            "label": "used_tool",
             "action_class": "reversible_write",
             "arguments": [],
             "can_undo": true,
@@ -744,6 +747,7 @@
                     "unseen": []
                   },
                   "tool": "propose_job",
+                  "label": "used_tool",
                   "action_class": "reversible_write",
                   "arguments": [],
                   "can_undo": true,
