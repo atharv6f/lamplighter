@@ -52,14 +52,16 @@ public func questionsModeMenu(inUse: PermissionMode, readOutside: Bool) -> Quest
 public enum QuestionsModeWords {
     /// Over the list.
     public static let heading: AppWords = "In this chat, Lamplighter"
-    /// Under the list: what no mode can change.
+    /// Under the list: what no mode can change, in one line. The rules
+    /// themselves, and which answers take the stronger confirmation, are
+    /// on the page the link beside it opens.
     public static let rule: AppWords =
-        "A mode only adds questions to your rules, never removes one. In every mode, what cannot be undone, what leaves this Mac after outside text, and anything that adds standing power take the stronger confirmation."
+        "In every mode your rules still hold, and what cannot be undone asks first."
     /// The link under the list to the rules themselves.
     public static let permissions: AppWords = "Permissions"
     /// In the list of a chat that has read outside text, under the modes.
     public static let outsideText: AppWords =
-        "This chat has read outside text. In Auto, anything it sends off this Mac still asks first, with the stronger confirmation. The new mode applies from its next step."
+        "This chat has read outside text, so anything it sends off this Mac still asks first. A new mode starts at its next step."
     /// What VoiceOver calls the chip, before the mode's name.
     public static let chipName: AppWords = "Permission mode"
 
@@ -72,14 +74,14 @@ public enum QuestionsModeWords {
         }
     }
 
-    /// What a mode lets Lamplighter do.
+    /// What a mode lets Lamplighter do, in one short line, so the three can
+    /// be told apart at a glance. The canvas gave each two to four lines of
+    /// rules; those are the rules' page's to say.
     static func line(_ mode: PermissionMode) -> AppWords {
         switch mode {
-        case .readOnly:
-            "Reads and searches. Changes nothing and sends nothing off this Mac, and tells you what it would have done."
-        case .ask: "Asks before every change, every command, and anything that leaves this Mac."
-        default:
-            "Goes ahead with reads, with file changes it can undo, and with commands kept inside the work folder whose undo is saved first. Follows your rules for anything that leaves this Mac."
+        case .readOnly: "Reads and searches, and changes nothing."
+        case .ask: "Asks before every change and every command."
+        default: "Goes ahead with reads and with what it can undo."
         }
     }
 }

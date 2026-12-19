@@ -143,7 +143,7 @@ private struct JobEditView: View {
                     TextLink(JobEditWords.open) { open(.more) }
                 }
             }
-            JobFormDraftingView(stage: flow.stage)
+            JobFormDraftingView(flow: flow)
             VStack(alignment: .leading, spacing: Space.inCard) {
                 FlowRow(spacing: Space.blocks) {
                     JobFormDraftButton(flow: flow, words: JobEditWords.save)

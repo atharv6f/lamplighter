@@ -1,5 +1,6 @@
 // A pressable control answers the pointer: a light shade while it is over
-// it, a deeper one while held, none at rest; and a menu in the window closes
+// it, a deeper one while held, none at rest, and a label at half strength
+// when it cannot be pressed; and a menu in the window closes
 // on a click outside it, never on one inside it or in another window.
 
 import AppKit
@@ -13,6 +14,11 @@ import Testing
     #expect(PressShade.opacity(hovering: true, held: true) == PressShade.held)
     #expect(PressShade.opacity(hovering: false, held: true) == PressShade.held)
     #expect(PressShade.held > PressShade.hover)
+}
+
+@Test func aControlThatCannotBePressedDrawsItsLabelAtHalfStrength() {
+    #expect(PressShade.labelOpacity(enabled: true) == 1)
+    #expect(PressShade.labelOpacity(enabled: false) == 0.5)
 }
 
 @MainActor @Test func aMenuClosesOnAClickOutsideItInItsOwnWindowOnly() {

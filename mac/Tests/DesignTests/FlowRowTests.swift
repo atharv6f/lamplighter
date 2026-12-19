@@ -1,8 +1,9 @@
 // The wrapping row's arithmetic: parts stay on a line while they fit, a part
 // that would pass the edge starts the next line, and a part wider than the
-// whole row has a line of its own.
+// whole row has a line of its own, offered the row's width so its words wrap.
 
 import CoreGraphics
+import SwiftUI
 import Testing
 
 @testable import Design
@@ -28,6 +29,16 @@ private func size(_ width: CGFloat, _ height: CGFloat = 20) -> CGSize {
 @Test func aPartWiderThanTheRowHasALineOfItsOwn() {
     let lines = row.lines(of: [size(200), size(40)], within: 100)
     #expect(lines.map(\.parts) == [[0], [1]])
+}
+
+@Test func aPartWiderThanTheRowIsOfferedTheRowsWidth() {
+    let offer = FlowRow.offer(toPartOf: size(200), within: 100)
+    #expect(offer == ProposedViewSize(width: 100, height: nil))
+}
+
+@Test func aPartThatFitsTheRowKeepsItsOwnSize() {
+    #expect(FlowRow.offer(toPartOf: size(100), within: 100) == .unspecified)
+    #expect(FlowRow.offer(toPartOf: size(200), within: .infinity) == .unspecified)
 }
 
 @Test func noPartsMakeNoLines() {
