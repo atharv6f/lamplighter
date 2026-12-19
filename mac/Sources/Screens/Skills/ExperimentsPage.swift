@@ -96,7 +96,7 @@ private struct ExperimentsRowView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
             if isOpen {
                 ExperimentTasks(id: row.id, loader: loader)
                     .padding(.leading, 80)

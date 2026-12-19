@@ -90,7 +90,7 @@ private let wholeCheck = MarkedText(
     await farEnd.write(resultLine(callNumber(read), RecordBlobReturns(text: whole, atPos: 1)))
     await shown
     #expect(body.isWhole)
-    let does = body.lines(zone: DrawingZone(ownerZone: nil)).first
+    let does = body.lines(zone: DrawingZone(ownerZone: nil, orThisMacs: "UTC")).first
     #expect(does?.value == .marked(whole))
 }
 

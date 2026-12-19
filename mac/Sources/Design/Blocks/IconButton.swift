@@ -42,7 +42,7 @@ public struct IconButton: View {
                 .padding(size == .regular ? 6 : 4)
                 .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.mark(radius: size == .regular ? Radius.r8 : Radius.r6)))
         .accessibilityLabel(Text(verbatim: words.text))
         .help(Text(verbatim: words.text))
     }

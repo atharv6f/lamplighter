@@ -11,7 +11,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// Wednesday 9 December 2026, 14:15:04 in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_704)
 
@@ -211,7 +211,7 @@ private let withAPaidModel = StatusReads(
     // A time after now, from a clock set wrong, is never said as today.
     #expect(when("2026-12-10T09:00:00Z") == "10 Dec, 09:00")
     // The day is the owner's: 23:30 in UTC is already the next day in Tokyo.
-    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo")
+    let tokyo = DrawingZone(ownerZone: "Asia/Tokyo", orThisMacs: "UTC")
     let late = decoded(Time.self, "\"2026-12-09T05:00:00Z\"").date
     #expect(StatusTimes.notice(late, now: now, zone: tokyo) == "Today 14:00")
 }

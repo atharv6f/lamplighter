@@ -9,7 +9,7 @@ import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// 14:16:04 on Wednesday 9 December 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
@@ -229,9 +229,18 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
         card.stops
             == ActivityStop(
                 session: SessionId(rawValue: "ses_digest"), run: RunId(rawValue: "run_digest")))
-    // With the session not held, there is no run to name, so no stop.
+    // A job's run opens its details in a drawer beside the board.
+    #expect(card.opens == .running(card.stops!))
+    // With the session not held, there is no run to name, so no stop, and
+    // the card opens the job's chat.
     let bare = cards(.running, columns(ActivityMadeUp.board(running: [working])))[0]
     #expect(bare.stops == nil)
+    #expect(bare.opens == .route(.chat(SessionId(rawValue: "ses_digest"))))
+    // A chat at work opens the chat.
+    let chat = ActivityMadeUp.working(
+        "ses_digest", job: nil, step: 3, since: "2026-12-09T14:15:00Z")
+    let chatCard = cards(.running, columns(ActivityMadeUp.board(running: [chat]), store: store))[0]
+    #expect(chatCard.opens == .route(.chat(SessionId(rawValue: "ses_digest"))))
     // Once the store has the run as ended, a stop would stop nothing.
     store.runs = [
         RunId(rawValue: "run_digest"):
@@ -292,4 +301,31 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
             .route(.chat(SessionId(rawValue: "ses_new"))),
             .nothing,
         ])
+}
+
+@Test func aRunsDrawerStaysWhileRunningListsItsSession() {
+    let stop = ActivityStop(
+        session: SessionId(rawValue: "ses_digest"), run: RunId(rawValue: "run_digest"))
+    let local: Json = .object([
+        "running": .object(["session": .string("ses_digest"), "run": .string("run_digest")])
+    ])
+    #expect(activityOpened(local) == .running(stop))
+    #expect(activityOpened(.object(["running": .string("run_digest")])) == nil)
+    let working = ActivityMadeUp.working(
+        "ses_digest", job: "inbox-digest", step: 3, since: "2026-12-09T14:15:00Z")
+    let board = ActivityMadeUp.board(running: [working])
+    #expect(activityDrawer(.running(stop), on: board) == .running(stop))
+    // The run ended: Running no longer lists the session, and the drawer
+    // closes.
+    #expect(activityDrawer(.running(stop), on: ActivityMadeUp.board()) == nil)
+    // Kept while the board is read again, only while it is the one open.
+    let other = ActivityStop(
+        session: SessionId(rawValue: "ses_other"), run: RunId(rawValue: "run_other"))
+    #expect(activityDrawerShown(.running(stop), on: nil, last: .running(stop)) == .running(stop))
+    #expect(activityDrawerShown(.running(other), on: nil, last: .running(stop)) == nil)
+}
+
+@Test func theRunsDrawerIsOnTheBoardsLine() {
+    let line = ActivityRoutes.lines.first { $0.route == .activity }
+    #expect(line?.screens.contains("ActivityCard") == true)
 }

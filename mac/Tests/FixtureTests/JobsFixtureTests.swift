@@ -236,7 +236,7 @@ private func line(_ line: JobsLine) -> String {
     // The picture sets no owner zone, so the time says it is UTC.
     #expect(
         line(words)
-            == "tidy-downloads is a private job. Its next run, tomorrow 02:00 UTC, will not start"
+            == "tidy-downloads is a private job. Its next run, tomorrow 02:00, will not start"
             + " unless the model on this Mac is back by then.")
 }
 

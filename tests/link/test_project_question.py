@@ -114,6 +114,45 @@ def test_a_question_is_written_from_its_call_and_its_event() -> None:
     assert (question.ending, question.answer_waiting) == (None, None)
 
 
+def test_a_question_is_named_by_what_its_call_would_do_and_touch() -> None:
+    log = Log()
+    question = _question(_asked(log, target="notes/plan.txt"))
+    # `put` has no fixed name of its own, so a client shows the tool.
+    assert question.label == "used_tool"
+    assert question.target is not None
+    assert (question.target.text, question.target.source) == ("notes/plan.txt", "model")
+
+
+def test_a_built_in_tool_s_question_has_its_fixed_name() -> None:
+    log = Log()
+    state = new_fold(SESSION, Outside())
+    write = ToolCallPart(id="call-1", name="write_file", arguments={"path": "a.txt"})
+    for event in (log.started(), log.run(), log.asked_model(), log.replied(write)):
+        state = fold(state, event).fold
+    asked = log.question(state.reply.seq if state.reply else 0, target="a.txt")
+    question = _question(fold(state, asked))
+    assert question.label == "wrote_file"
+
+
+def test_a_question_whose_call_names_nothing_or_was_saved_before_has_no_target() -> (
+    None
+):
+    log = Log()
+    assert _question(_asked(log, target=".")).target is None
+    assert _question(_asked(Log())).target is None
+
+
+def test_a_question_s_step_shows_what_it_would_touch_while_it_asks() -> None:
+    log = Log()
+    folded = _asked(log, target="notes/plan.txt")
+    [step] = [
+        change.item
+        for change in folded.changes
+        if isinstance(change, ItemChange) and isinstance(change.item, StepItem)
+    ]
+    assert step.target is not None and step.target.text == "notes/plan.txt"
+
+
 def test_a_question_makes_its_run_ask_and_names_it_in_the_session() -> None:
     folded = _asked(Log())
     question, run, session = _question(folded), _run(folded), _session(folded)
