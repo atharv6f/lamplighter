@@ -21,6 +21,14 @@ from tests.sim.shrink import shrink
 from tests.sim.simulate import run_calm, simulate, stretch_problems
 from tests.sim.stretch import Stretch, draw_stretch
 
+# Each try of a shrink plays the whole stretch again, which takes minutes
+# for a long stretch. A shrink to the end may need a try for each fault on
+# each pass, up to 210 for a plan of twenty faults, which would run the
+# simulation job past its hour, to be ended as hung with no report. So a
+# shrink stops after this many tries, and the seed fails in time with the
+# smallest failing plan found.
+SHRINK_TRIES = 6
+
 
 @dataclass(frozen=True, slots=True)
 class Played:
@@ -62,10 +70,10 @@ def calm_points(stretch: Stretch) -> tuple[list[str], list[str]]:
 def seed_failure(seed: int) -> str | None:
     """Play the seed's stretch calm, then with its drawn plan, and say how it failed.
 
-    On a failure the plan is shrunk to the faults the failure needs, and
-    saved with its stretch in the folder of new finds. The report gives,
-    in order, the seed, the first rule broken, the plan saved, and the
-    commands that play it again.
+    On a failure the plan is shrunk to the faults the failure needs, in at
+    most `SHRINK_TRIES` plays, and saved with its stretch in the folder of
+    new finds. The report gives, in order, the seed, the first rule broken,
+    the plan saved, and the commands that play it again.
     """
     stretch = draw_stretch(seed)
     problems, points = calm_points(stretch)
@@ -74,7 +82,9 @@ def seed_failure(seed: int) -> str | None:
         first = play(stretch, draw_plan(seed, stretch, points))
     if not first.problems:
         return None
-    shrunk = shrink(first.as_met, lambda fewer: bool(play(stretch, fewer).problems))
+    shrunk = shrink(
+        first.as_met, lambda fewer: bool(play(stretch, fewer).problems), SHRINK_TRIES
+    )
     played = play(stretch, shrunk)
     # A shrunk plan that passes when played once more is not kept: the run
     # is then not the same each time, and the whole plan shows more.

@@ -150,6 +150,8 @@ def test_a_failing_seed_saves_its_plan_shrunk_as_its_last_run_met_it(
         return _played([_PROBLEM] if needed else [], plan, len(runs))
 
     monkeypatch.setattr(seeds, "play", fails_with_needed)
+    # Tries enough for the shrink to run to its end.
+    monkeypatch.setattr(seeds, "SHRINK_TRIES", 100)
     report = seed_failure(_SEED)
     path = new / f"{_SEED}-jobs_once.json"
     # The last run plays the shrunk plan again, and names it as it met it.
@@ -165,6 +167,26 @@ def test_a_failing_seed_saves_its_plan_shrunk_as_its_last_run_met_it(
             f"uv run pytest tests/sim/test_stretches.py --plan {path}",
         ]
     )
+
+
+def test_a_failing_seed_plays_its_shrink_at_most_its_tries(
+    new: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every run fails, so each try of the shrink takes out one more fault.
+    # The plan is drawn and played once, shrunk in three tries, and the
+    # plan after the third is played again and kept.
+    runs: list[FaultPlan] = []
+
+    def fails(stretch: Stretch, plan: FaultPlan) -> Played:
+        runs.append(plan)
+        return _played([_PROBLEM], plan, len(runs))
+
+    monkeypatch.setattr(seeds, "play", fails)
+    monkeypatch.setattr(seeds, "SHRINK_TRIES", 3)
+    assert seed_failure(_SEED) is not None
+    assert len(runs) == 1 + 3 + 1
+    saved = read_found((new / f"{_SEED}-jobs_once.json").read_text())
+    assert saved == (_DRAWN_STRETCH, _as_met(FaultPlan(_SEED, _DRAWN.faults[3:]), 5))
 
 
 def test_a_seed_whose_calm_run_fails_saves_the_empty_plan(

@@ -61,11 +61,6 @@ RESTART_S = float(THROTTLE_S)
 # You type `service resume` this long after safe mode's notice, at the least
 # and at the most, and the service is down only for its restart.
 RESUME_S = (10 * 60.0, 2 * 3600.0)
-# More processes than a plan's kills, stops and store failures could start,
-# with a resume after each: a run that gets here is stuck. A store failure
-# ends at most a few starts in exits, as safe mode, which follows starts
-# close together, is not ended by a store that fails.
-MOST_PROCESSES = 30
 
 
 def run_calm(outside: Outside) -> None:
@@ -90,7 +85,8 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
     barrier_from(outside, _all_past(plan))
     kills = deque(fault for fault in plan.faults if fault.kind == "kill")
     stops = deque(fault for fault in plan.faults if fault.kind in _STOPS)
-    for _ in range(MOST_PROCESSES):
+    most = most_processes(plan)
+    for _ in range(most):
         _drop_passed(outside, kills, stops)
         kill = kills[0] if kills else None
         stop = stops[0] if stops else None
@@ -113,7 +109,29 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
             _down(outside, RESTART_S)
         else:
             return
-    outside.wrong.append(f"more than {MOST_PROCESSES} processes started")
+    outside.wrong.append(f"more than {most} processes started")
+
+
+def most_processes(plan: FaultPlan) -> int:
+    """Give the most processes a run of `plan` that is not stuck can start.
+
+    A kill, a stop or a long outage ends one process. A store failure ends
+    the process that meets it, and then every start while it lasts, safe
+    mode's too, as a start reads the stores before it takes a message. A
+    start comes at least `RESTART_S` after the one before it, as a drawn
+    kill keeps the service down at least that long, so a failure of `size`
+    seconds ends at most `size // RESTART_S + 2` processes: the one it
+    met, and those started while it lasted. You resume safe mode at most
+    once after each of those ends, and the last process ends the run.
+    """
+    ends = 0
+    for fault in plan.faults:
+        if fault.kind == "kill" or fault.kind in _STOPS:
+            ends += 1
+        elif fault.kind == "failure":
+            assert fault.size is not None, fault
+            ends += int(fault.size // RESTART_S) + 2
+    return 2 * ends + 1
 
 
 def _all_past(plan: FaultPlan) -> float:
@@ -133,9 +151,13 @@ def _all_past(plan: FaultPlan) -> float:
 
 
 def stretch_problems(outside: Outside) -> list[str]:
-    """Give every rule the stretch's run broke, and every failure of the world in it."""
-    found = problems(outside.saved(), outside.seen(), outside.expected())
-    found += [f"outside: {line}" for line in outside.wrong]
+    """Give every failure of the world in the stretch's run, then every rule it broke.
+
+    The world's own come first, as a report names the first line: a run
+    the world cut short breaks rules that only show where it stopped.
+    """
+    found = [f"outside: {line}" for line in outside.wrong]
+    found += problems(outside.saved(), outside.seen(), outside.expected())
     if outside.quiet_at is None:
         found.append("went_quiet: work was left at the deadline")
     return found
