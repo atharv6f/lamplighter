@@ -124,6 +124,17 @@ private let spaced = MarkedText(
     #expect(wrapped.height > oneLine.height * 3)
 }
 
+@MainActor @Test func askingTheSizeAtAnotherWidthLeavesTheLinesAtTheFramesWidth() {
+    let long = MarkedText(
+        text: String(repeating: "made up words ", count: 40), source: .model, unseen: [],
+        cut: false)
+    let view = textView(showing: long)
+    let atFrame = view.size(within: 300)
+    _ = view.size(within: 80)
+    #expect(view.textContainer?.size.width == 300)
+    #expect(view.size(within: 300) == atFrame)
+}
+
 @MainActor @Test func aCopySaysWhetherTheClipboardTookIt() {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
