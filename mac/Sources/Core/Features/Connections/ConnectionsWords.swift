@@ -80,10 +80,9 @@ public enum ConnectionsWords {
     /// The line under the title.
     public static let sitesLead: AppWords =
         "The web sites the browser may read. On a site that keeps a sign-in, Lamplighter reads as you."
-    /// The control drawn off.
-    public static let addSite: AppWords = "Add a web site"
-    /// Why it is off.
-    public static let notFromTheAppYet: AppWords = "This cannot be done from the app yet"
+    /// Under the list: where a site is added, since the app cannot add one.
+    public static let addingASite: AppWords =
+        "A web site is added in Lamplighter's settings file, not here. Once it is there, it shows in this list."
     /// An empty list.
     public static let noSites: AppWords = "The browser may read no web site yet."
 

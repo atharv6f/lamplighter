@@ -40,6 +40,6 @@ public struct StepRow<What: View, Size: View>: View {
             .padding(.vertical, 5)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }

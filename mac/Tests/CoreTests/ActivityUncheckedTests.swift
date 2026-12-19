@@ -4,12 +4,13 @@
 
 import Foundation
 import LinkRecords
+import TestKit
 import Testing
 import Words
 
 @testable import Core
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 /// 14:16:04 on Wednesday 9 December 2026, in London.
 private let now = Date(timeIntervalSince1970: 1_796_825_764)
 
@@ -17,6 +18,13 @@ private let jobEntry: AttentionEntry = ActivityMadeUp.decoded(
     ActivityMadeUp.entry(
         "att_watch", kind: "unchecked_run", since: "2026-12-08T21:00:00Z",
         fields: #", "session": "ses_watch", "run": "run_watch", "job": "release-watch""#))
+
+/// A store whose service keeps the audit, so a run may be labelled.
+@MainActor private func auditStore() -> Store {
+    let store = Store()
+    store.facts = LinkFacts(hello: MadeUp.hello(["link", "watch", "sessions", "audit"]))
+    return store
+}
 
 private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     let run = ActivityMadeUp.run(
@@ -28,7 +36,8 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     let detail =
         #"{"source": "harness", "text": "One page did not answer.", "cut": false, "unseen": []}"#
     let drawer = activityUncheckedState(
-        jobEntry, run: read(#""detail": \#(detail),"#), store: Store(), now: now, zone: london)
+        jobEntry, run: read(#""detail": \#(detail),"#), store: auditStore(), now: now,
+        zone: london)
     #expect(drawer.title == .record(RecordText("release-watch")))
     #expect(drawer.when == "Tue 21:00")
     #expect(
@@ -55,7 +64,8 @@ private func read(_ fields: String = "") -> ReadState<RunGetReturns> {
     #expect(seenFacts.acts == [.runAgain])
     #expect(seenFacts.check == "Not checked. Seen by you")
     let labelled = activityUncheckedState(
-        jobEntry, run: read(#""label": "right","#), store: Store(), now: now, zone: london)
+        jobEntry, run: read(#""label": "right","#), store: auditStore(), now: now,
+        zone: london)
     guard case .read(let labelledFacts) = labelled.run else {
         Issue.record("the run was read")
         return

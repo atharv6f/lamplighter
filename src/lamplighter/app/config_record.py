@@ -143,10 +143,15 @@ def config_record(config: Config) -> JsonObject:
 
 @dataclass(frozen=True, slots=True)
 class Draft:
-    """Your draft's record, and each line of what reading your own folder left out."""
+    """Your draft's record, and each line of what reading your own folder left out.
+
+    `labels` gives the plain name the settings file gives each model that
+    has one, by the model's name. The record leaves them out.
+    """
 
     record: JsonObject
     left_out: tuple[str, ...]
+    labels: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
 
 
 def read_draft(settings: Path) -> Draft | str:
@@ -160,7 +165,8 @@ def read_draft(settings: Path) -> Draft | str:
         config = load_config(settings)
     except ValueError as error:
         return str(error)
-    return Draft(config_record(config), tuple(config.own.refused))
+    labels = {e.name: e.label for e in config.models if e.label is not None}
+    return Draft(config_record(config), tuple(config.own.refused), labels)
 
 
 def refused_config(record: JsonObject) -> Failure | None:

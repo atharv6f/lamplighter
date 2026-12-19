@@ -15,6 +15,10 @@ struct ChatPanelView: View {
     let context: ScreenContext
     /// The parts the gate plugged into the chat, for the details' host.
     let parts: [PartLine]
+    /// What closing the panel does. Left out, it shows the chat in the
+    /// panel's place; a page that draws the panel beside itself, such as
+    /// the board, closes it there.
+    var onClose: (@MainActor () -> Void)?
 
     var body: some View {
         content.modifier(ChatPanelReads(place: place, session: session, context: context))
@@ -54,7 +58,11 @@ struct ChatPanelView: View {
     }
 
     private func close() {
-        context.navigation.closeChatPanel(of: session)
+        if let onClose {
+            onClose()
+        } else {
+            context.navigation.closeChatPanel(of: session)
+        }
     }
 
     private func tryAgain() async {
@@ -338,7 +346,7 @@ private struct ChatClosedPart<Content: View>: View {
                 .padding(.vertical, 2)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
             .accessibilityValue(Text(verbatim: open ? ChatWords.shown.text : ChatWords.closed.text))
             if open { content }
         }
@@ -354,6 +362,7 @@ extension VerdictLook {
         case .fail: .fail
         case .unknown: .unknown
         case .idle: .idle
+        case .atWork: .work
         }
     }
 }

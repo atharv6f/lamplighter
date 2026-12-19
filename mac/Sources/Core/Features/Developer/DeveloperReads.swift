@@ -19,5 +19,5 @@ extension ReadState {
 /// The UTC day a developer's page asks the day's report for: the contract
 /// counts a report by the UTC day, whatever the owner's zone.
 public func developerToday(_ now: Date) -> Day {
-    ownerDay(now, in: DrawingZone(ownerZone: "UTC"))
+    ownerDay(now, in: DrawingZone(ownerZone: "UTC", orThisMacs: "UTC"))
 }
