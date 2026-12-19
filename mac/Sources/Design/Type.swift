@@ -303,8 +303,12 @@ extension NSAttributedString {
         let whole = NSRange(location: 0, length: scaled.length)
         scaled.enumerateAttributes(in: whole) { attributes, range, _ in
             if let font = attributes[.font] as? NSFont {
-                scaled.addAttribute(
-                    .font, value: font.withSize(font.pointSize * scale), range: range)
+                // Made again from its whole description, so settings such as
+                // even figures stay with the bigger size.
+                let bigger =
+                    NSFont(descriptor: font.fontDescriptor, size: font.pointSize * scale)
+                    ?? font.withSize(font.pointSize * scale)
+                scaled.addAttribute(.font, value: bigger, range: range)
             }
             if let lines = attributes[.paragraphStyle] as? NSParagraphStyle,
                 let bigger = lines.mutableCopy() as? NSMutableParagraphStyle
