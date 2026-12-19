@@ -1,10 +1,13 @@
 """The fold's cases for an undo: the item it makes, and the steps it puts back."""
 
+from dataclasses import replace
+
 import pytest
 
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
     RUN_END,
+    RUN_SEEN,
     TOOL_INTENT,
     TOOL_RESULT,
     UNDO_PLANNED,
@@ -183,3 +186,92 @@ def test_a_run_with_a_change_left_can_still_be_undone() -> None:
     # Nothing about the run changed, so it is not sent again.
     assert [c for c in folded.changes if isinstance(c, RunChange)] == []
     assert folded.fold.run is not None and folded.fold.run.can_undo
+
+
+def _two_runs(log: Log) -> list[Event]:
+    # A session whose first run edited a file, row 7, and whose second,
+    # newest run wrote one, row 8. Both ended.
+    events = [log.started()]
+    for run_id, call, effect in (("run-1", EDIT, 7), ("run-2", WRITE, 8)):
+        intent: JsonObject = {
+            "call_id": call.id,
+            "name": call.name,
+            "action_class": "reversible_write",
+            "outward": False,
+            "seen_by_others": False,
+            "decision": "allow",
+            "rule_id": "allow_edits",
+            "target": "notes.txt",
+            "effect_id": effect,
+        }
+        result: JsonObject = {"call_id": call.id, "text": "Made up.", "is_error": False}
+        events.append(log.run(run_id))
+        events += [
+            replace(made, run_id=run_id)
+            for made in (
+                log.asked_model(),
+                log.replied(call),
+                log.in_run(TOOL_INTENT, intent),
+                log.in_run(TOOL_RESULT, result),
+                log.in_run(RUN_END, DONE_RUN),
+            )
+        ]
+    return events
+
+
+def _folded(events: list[Event]) -> Folded:
+    folded = Folded(new_fold(SESSION, Outside()), (), True)
+    for event in events:
+        folded = fold(folded.fold, event)
+        assert folded.placed, event.type
+    return folded
+
+
+def _runs_sent(folded: Folded) -> dict[str, bool]:
+    return {
+        change.run.id: change.run.can_undo
+        for change in folded.changes
+        if isinstance(change, RunChange)
+    }
+
+
+def test_an_undo_that_reaches_an_older_run_sends_it_again_as_done() -> None:
+    log = Log()
+    events = _two_runs(log)
+    planned = _planned(log, planned=2)
+    folded = _folded([*events, planned, _undone(log, planned, undone=[7, 8])])
+    assert _runs_sent(folded) == {"run-2": False, "run-1": False}
+    assert folded.fold.older_undoable == {}
+
+
+def test_an_undo_of_the_newest_run_alone_leaves_the_older_one_as_it_was() -> None:
+    log = Log()
+    events = _two_runs(log)
+    planned = _planned(log, planned=1)
+    folded = _folded([*events, planned, _undone(log, planned, undone=[8])])
+    assert _runs_sent(folded) == {"run-2": False}
+    assert list(folded.fold.older_undoable) == ["run-1"]
+
+
+def test_an_older_run_sent_again_keeps_its_seen_mark() -> None:
+    log = Log()
+    events = _two_runs(log)
+    seen = log.side(RUN_SEEN, {"session": SESSION, "runs": ["run-1"]})
+    planned = _planned(log, planned=1)
+    folded = _folded([*events, seen, planned, _undone(log, planned, undone=[7])])
+    [run] = [
+        change.run
+        for change in folded.changes
+        if isinstance(change, RunChange) and change.run.id == "run-1"
+    ]
+    assert (run.can_undo, run.seen, run.state) == (False, True, "ended")
+
+
+def test_a_run_that_cannot_be_undone_is_not_kept_once_another_starts() -> None:
+    log = Log()
+    events = _two_runs(log)
+    planned = _planned(log, planned=1)
+    # The first run's change is put back before the second run starts.
+    first, second = events[:7], events[7:]
+    folded = _folded([*first, planned, _undone(log, planned, undone=[7]), *second])
+    assert folded.fold.older_undoable == {}

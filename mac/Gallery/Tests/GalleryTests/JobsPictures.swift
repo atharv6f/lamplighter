@@ -39,7 +39,7 @@ private func gardenDraft(check: String, cut: Bool) -> JobDraft {
 }
 
 @Test @MainActor func jobsTheBodyOnItsCard() {
-    let zone = DrawingZone(ownerZone: "Europe/London")
+    let zone = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
     let start = "Every plant named must be in plants.md"
     let cut = gardenDraft(check: start, cut: true)
     let whole = gardenDraft(

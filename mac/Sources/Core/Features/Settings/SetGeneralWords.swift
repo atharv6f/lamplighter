@@ -29,8 +29,8 @@ public enum SetGeneralWords {
     public static let zone: AppWords = "Time zone"
     /// The zone's one choice, and what the row shows when it is this Mac's.
     public static let sameAsThisMac: AppWords = "Same as this Mac"
-    /// The row with no zone set, when every time is drawn in UTC.
-    public static let zoneNotSet: AppWords = "Not set. Times are shown in UTC"
+    /// The row with no zone set, when every time is drawn in this Mac's zone.
+    public static let zoneNotSet: AppWords = "Not set. Times are shown in this Mac's zone"
     /// The second group's label.
     public static let lamplighter: AppWords = "Lamplighter"
     /// The version's row.

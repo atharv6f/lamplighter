@@ -66,7 +66,7 @@ extension Fixture {
     /// reader's pages. Nothing is sent: the source's link is never opened, so
     /// a read the fixture does not answer stays as it is, and no act can go.
     @MainActor public func pictureFrame() -> ShellFrame {
-        let clock = HandClock(startingAt: now.date)
+        let clock = HandClock(startingAt: now.date, zone: FixtureClock.zoneName)
         let source = Source(
             role: hello.role, transport: PipeTransport(listeningOn: []), clock: clock,
             log: LogList(), appVersion: "fixture")
