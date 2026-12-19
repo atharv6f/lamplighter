@@ -18,8 +18,9 @@ public struct CandidateState: Sendable, Equatable {
 public struct CandidateShown: Sendable, Equatable {
     /// What kind of change it is: "A new skill".
     public let title: AppWords
-    /// What it changes: a skill's name, a tool's name, a setting's key.
-    public let target: RecordText
+    /// What it changes, named for an owner page: a skill's name, a tool's
+    /// plain name, a setting read as words.
+    public let target: PlainName
     /// Who proposed it and on which day.
     public let proposed: AppWords
     /// Why it was proposed, as the service wrote it.
@@ -110,7 +111,7 @@ private func candidateShown(
     let presses = candidatePresses(candidate)
     return CandidateShown(
         title: candidateTitle(candidate.surface, isNew: before == nil),
-        target: RecordText(candidate.target),
+        target: skillsCandidateTarget(candidate.target, surface: candidate.surface),
         proposed: candidateProposed(candidate, moves: answer.moves, now: now, zone: zone),
         reason: candidate.reason,
         lead: candidateLead(
@@ -130,8 +131,8 @@ private func candidateShown(
         candidateRev: candidate.candidateRev)
 }
 
-/// What kind of change it is. The target is drawn beside it as record text,
-/// since a name the agent chose may hold any character.
+/// What kind of change it is. The target is drawn beside it, as record text
+/// where it is a name the agent chose, which may hold any character.
 private func candidateTitle(_ surface: Surface, isNew: Bool) -> AppWords {
     switch surface {
     case .skill: isNew ? "A new skill" : "A change to a skill"

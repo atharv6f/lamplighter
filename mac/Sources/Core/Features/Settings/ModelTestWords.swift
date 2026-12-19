@@ -13,10 +13,6 @@ public enum ModelTestWords {
     public static let lead: AppWords =
         "Measure a model on this Mac against 200 requests your own Lamplighter really sent. "
         + "The requests are your own messages. They go only to model servers on this Mac."
-    /// The control drawn with no form: no call adds a model.
-    public static let addModel: AppWords = "Add a model"
-    /// Why it is disabled.
-    public static let addModelNotYet: AppWords = "This cannot be done from the app yet"
     /// The group's label.
     public static let onYourRequests: AppWords = "On your own requests"
     /// Before the in-use model's figure.

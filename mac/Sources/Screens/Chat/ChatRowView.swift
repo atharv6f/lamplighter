@@ -4,6 +4,7 @@
 // chat, and the one-line rows of what was allowed or asked. An item another
 // area draws goes to that area's part.
 
+import AppKit
 import Core
 import Design
 import LinkRecords
@@ -29,7 +30,7 @@ struct ChatRowView: View {
         case .notice(let notice):
             NoticeRowView(notice: notice, session: session, chat: chat, context: context)
         case .runLine(let line):
-            RunLineView(line: line, session: session, context: context)
+            RunLineView(line: line, session: session, forms: chat.replyForms, context: context)
         case .stepsAtWork(_, let steps):
             StepsAtWorkView(steps: steps)
         case .divider(_, let words):
@@ -73,7 +74,7 @@ private struct MessageRowView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        VStack(alignment: .trailing, spacing: Space.related) {
             OwnerMessage {
                 switch message.text {
                 case .saved(let text):
@@ -107,7 +108,7 @@ private struct MessageRowView: View {
         case .takenBack:
             Phrase(ChatWords.takenBack, note)
         case .notConfirmed:
-            HStack(spacing: 14) {
+            HStack(spacing: Space.inCard) {
                 Phrase(ActWords.notConfirmed, note)
                 ChatLink(ActWords.offer(.tryAgain)) { press { await $0.tryAgain(send) } }
                 ChatLink(ActWords.offer(.seeWhatWasSaved)) {
@@ -115,7 +116,7 @@ private struct MessageRowView: View {
                 }
             }
         case .notKnown:
-            HStack(spacing: 14) {
+            HStack(spacing: Space.inCard) {
                 Phrase(ChatWords.notKnownWhetherSaved, note)
                 ChatLink(ActWords.offer(.seeWhatWasSaved)) {
                     press { await $0.seeWhatWasSaved(send) }
@@ -140,7 +141,7 @@ private struct WaitingLine: View {
 
     var body: some View {
         let role = TextRole.notice.on(ground)
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
             Dot(.idle, size: .size7)
             switch ahead {
             case .job(let job):
@@ -164,7 +165,7 @@ private struct ReplyRowView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             if reply.maybeRepeat {
                 Phrase(ChatWords.maybeRepeat, TextRole.chatReplyMark.on(ground))
             }
@@ -202,8 +203,10 @@ private struct NoticeRowView: View {
                     .buttonStyle(.canvas(.ink, height: .small))
                     .disabled(chat.sends == nil)
                 if let undo, context.opens(.undoPlan(session, run)) {
-                    Button(ChatWords.undoThe(undo).text) {
+                    Button {
                         context.navigation.open(.undoPlan(session, run))
+                    } label: {
+                        IconWords(icon: .undo, words: ChatWords.undoThe(undo))
                     }
                     .buttonStyle(.canvas(.line, height: .small))
                 }
@@ -231,10 +234,12 @@ private struct NoticeRowView: View {
 }
 
 /// The quiet line under a run that ended: its verdict, what it changed, the
-/// skills it used, and what can be opened.
+/// skills it used, then what can be done with it: copy its reply, open its
+/// details, undo it.
 private struct RunLineView: View {
     let line: RunLine
     let session: SessionId
+    let forms: ReplyForms
     let context: ScreenContext
     @Environment(\.ground) private var ground
 
@@ -243,7 +248,7 @@ private struct RunLineView: View {
             ForEach(line.facts.indices, id: \.self) { index in
                 let fact = line.facts[index]
                 if fact.standsOut {
-                    Phrase(fact.words, TextRole.link.on(ground))
+                    Phrase(fact.words, TextRole.chatWarning.on(ground))
                 } else {
                     Text(verbatim: fact.words.text)
                 }
@@ -257,13 +262,16 @@ private struct RunLineView: View {
                     .disabled(!context.opens(.skill(skill)))
                 }
             }
-            if line.canUndo, context.opens(.undoPlan(session, line.run)) {
-                ChatLink(ChatWords.undo) { context.navigation.open(.undoPlan(session, line.run)) }
+            if let reply = line.reply {
+                ReplyCopy(reply: reply, forms: forms)
             }
             if context.opens(.runDetails(session, line.run)) {
                 ChatLink(ChatWords.details) {
                     context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
+            }
+            if line.canUndo, context.opens(.undoPlan(session, line.run)) {
+                ChatLink(ChatWords.undo) { context.navigation.open(.undoPlan(session, line.run)) }
             }
         }
         // The canvas draws the line closer to the reply above it.
@@ -273,6 +281,39 @@ private struct RunLineView: View {
     private var dot: DotKind { line.look.dot }
 }
 
+/// "Copy" for the reply above the line: the reply as plain text, its marks
+/// taken out, so it pastes into a note as it reads. Its menu adds "Copy as
+/// Markdown", the reply as the model wrote it.
+private struct ReplyCopy: View {
+    let reply: ReplyRow
+    let forms: ReplyForms
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        CopyButton(text: { plain }) { icon, words in
+            Phrase(words, TextRole.link.on(ground), icon: icon)
+        }
+        .buttonStyle(.press(.link))
+        .contextMenu {
+            Button(TextWords.copyAsMarkdown.text) {
+                copyForThisMacOnly(
+                    MarkedTextView.copy(of: reply.text), to: NSPasteboard.general)
+            }
+        }
+    }
+
+    /// The reply as plain text: from its blocks once the parser read them,
+    /// and as written while it is drawn plain.
+    private var plain: String {
+        // Only the model's words are ever formatted, as the reply above
+        // draws them.
+        guard reply.text.source == .model, let blocks = forms.blocks(of: reply) else {
+            return MarkedTextView.copy(of: reply.text)
+        }
+        return plainText(of: blocks)
+    }
+}
+
 /// The steps of a run at work: the model calls done, quiet, and the one at
 /// work with its halo.
 private struct StepsAtWorkView: View {
@@ -280,15 +321,15 @@ private struct StepsAtWorkView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             ForEach(steps.done.indices, id: \.self) { index in
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Dot(.idle, size: .size6)
                     StepLineView(line: steps.done[index], role: TextRole.chatStepDone.on(ground))
                 }
             }
             if let now = steps.now {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.blocks) {
                     Circle()
                         .fill(ground == .night ? Palette.ntext : Palette.ink)
                         .frame(width: 6, height: 6)
@@ -332,7 +373,7 @@ private struct ChatDivider<Content: View>: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.inCard) {
             rule
             words.multilineTextAlignment(.center).frame(maxWidth: 520)
             rule
@@ -356,10 +397,9 @@ private struct AskedRowView: View {
         AskedLine {
             switch asked.title {
             case .step(let line): StepLineView(line: line, role: TextRole.askedTitle.on(ground))
-            case .question(let summary):
-                MarkedTextView(
-                    inRow: summary, role: TextRole.askedTitle.on(ground),
-                    outsideLabel: ShellWords.fromOutside)
+            case .question(let heading):
+                QuestionHeadingView(
+                    heading: heading, role: TextRole.askedTitle.on(ground), inRow: true)
             }
         } how: {
             switch asked.how {

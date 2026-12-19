@@ -80,13 +80,13 @@ public struct Dot: View {
         switch kind {
         case .pass, .lamp, .lampHold: Circle().fill(Palette.teal)
         case .light: Circle().strokeBorder(Palette.teal, lineWidth: 2)
-        case .fail: RoundedRectangle(cornerRadius: Radius.r2).fill(Palette.fail)
+        case .fail: RoundedRectangle(cornerRadius: Radius.mark).fill(Palette.fail)
         case .unknown: Circle().strokeBorder(Palette.ink3, lineWidth: 2)
         // With the Mac's Differentiate Without Color on, what needs the owner
         // is a diamond, so it differs from a pass by shape as well.
         case .needs, .lampNeeds:
             if withoutColour {
-                RoundedRectangle(cornerRadius: Radius.r2).fill(Palette.amber)
+                RoundedRectangle(cornerRadius: Radius.mark).fill(Palette.amber)
                     .rotationEffect(.degrees(45)).scaleEffect(0.8)
             } else {
                 Circle().fill(Palette.amber)

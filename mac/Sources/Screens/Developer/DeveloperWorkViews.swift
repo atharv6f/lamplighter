@@ -19,7 +19,7 @@ struct DeveloperWorkLine<Result: Sendable & Equatable>: View {
         case .going(let operation):
             DeveloperGoing(operation: operation)
         case .ended(let failure):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Outcome(.fail, DeveloperWorkWords.ended)
                 if let failure {
                     MarkedTextView(
@@ -29,7 +29,7 @@ struct DeveloperWorkLine<Result: Sendable & Equatable>: View {
         case .resultNotReadable:
             Outcome(.unknown, DeveloperWorkWords.notReadable)
         case .stateNotKnown(let state):
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 Dot(.unknown)
                 RecordTextView(state, role: .result)
             }
@@ -43,7 +43,7 @@ private struct DeveloperGoing: View {
     let operation: LinkOperation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Outcome(.work, DeveloperWorkWords.going)
             if let line = operation.line {
                 MarkedTextView(line, role: .note, outsideLabel: ShellWords.fromOutside)

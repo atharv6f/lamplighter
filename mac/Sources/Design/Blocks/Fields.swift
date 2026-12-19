@@ -13,24 +13,24 @@ import Words
 extension View {
     /// The look of a one-line field.
     public func fieldLook() -> some View {
-        fieldLook(in: .ui(.size14Half, line: .line22))
+        fieldLook(in: .body)
     }
 
     /// The look of a one-line field for code, or for a name the app does
     /// not know, set in the mono typeface.
     public func monoFieldLook() -> some View {
-        fieldLook(in: .mono(.size14Half, line: .line22))
+        fieldLook(in: .code)
     }
 
     private func fieldLook(in style: TextStyle) -> some View {
         textFieldStyle(.plain)
             .textStyle(style)
             .foregroundStyle(Palette.ink)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 14)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.inCard)
             .frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
             .modifier(FocusRing())
     }
 
@@ -43,10 +43,10 @@ extension View {
         overlay(alignment: .leading) {
             if isEmpty {
                 Text(verbatim: words.text)
-                    .textStyle(.ui(.size14Half, line: .line22))
+                    .textStyle(.body)
                     .foregroundStyle(Palette.ink3)
                     .lineLimit(1)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Space.inCard)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -55,7 +55,7 @@ extension View {
 
     /// The look of a box of several lines, tall enough for `lines` of them.
     public func textAreaLook(lines: Int = 3) -> some View {
-        textStyle(.ui(.size14Half, line: .line23))
+        textStyle(.body)
             .foregroundStyle(Palette.ink)
             .scrollContentBackground(.hidden)
             // A scroll bar that always shows takes its width from the text,
@@ -63,11 +63,11 @@ extension View {
             // scroll bars always than on one that shows them only while
             // scrolling. With none, the text has the same width on every Mac.
             .scrollIndicators(.never)
-            .frame(minHeight: CGFloat(lines) * LineHeight.line23.rawValue)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 14)
-            .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
-            .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
+            .frame(minHeight: CGFloat(lines) * TextStyle.body.lineHeight)
+            .padding(.vertical, Space.blocks)
+            .padding(.horizontal, Space.inCard)
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
             .modifier(FocusRing())
             .onKeyPress(.tab, phases: .down) { press in
                 tabLeaves(with: press.modifiers) ? .handled : .ignored
@@ -97,7 +97,7 @@ struct FocusRing: ViewModifier {
         content
             .focused($focused)
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r10 + 2)
+                RoundedRectangle(cornerRadius: Radius.control + 2)
                     .strokeBorder(Palette.focusRing, lineWidth: 3)
                     .padding(-3)
                     .opacity(focused ? 1 : 0)

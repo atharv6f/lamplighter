@@ -9,20 +9,20 @@ import SwiftUI
 public struct PickButtonStyle: ButtonStyle {
     /// The button.
     public func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             configuration.label.foregroundStyle(Palette.ink)
             IconView(.down, size: .size14).foregroundStyle(Palette.ink3)
         }
-        .textStyle(.ui(.size14, .medium, line: .line20))
+        .textStyle(.body)
         .fixedSize()
-        .padding(.top, 6)
-        .padding(.bottom, 6)
-        .padding(.leading, 14)
-        .padding(.trailing, 10)
+        .padding(.top, Space.related)
+        .padding(.bottom, Space.related)
+        .padding(.leading, Space.inCard)
+        .padding(.trailing, Space.blocks)
         .frame(minHeight: 34)
-        .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
-        .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Palette.bg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Palette.line))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 
@@ -34,17 +34,17 @@ public struct ChipStyle: ButtonStyle {
 
     /// The chip.
     public func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.related) {
             configuration.label.foregroundStyle(Palette.ink2)
             if opensList {
                 IconView(.down, size: .size13).foregroundStyle(Palette.ink3)
             }
         }
-        .textStyle(.ui(.size13Half, .medium, line: .line20))
+        .textStyle(.body)
         .fixedSize()
-        .padding(.vertical, 4)
-        .padding(.leading, 12)
-        .padding(.trailing, opensList ? 8 : 12)
+        .padding(.vertical, Space.inControl)
+        .padding(.leading, Space.blocks)
+        .padding(.trailing, opensList ? Space.related : Space.blocks)
         .frame(minHeight: 30)
         .background(Capsule().fill(Palette.bg))
         .overlay(Capsule().strokeBorder(Palette.line))
@@ -57,11 +57,11 @@ public struct PillStyle: ButtonStyle {
     /// The pill.
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .textStyle(.ui(.size14, .medium, line: .line20))
+            .textStyle(.body)
             .foregroundStyle(Palette.ink2)
             .fixedSize()
-            .padding(.vertical, 8)
-            .padding(.horizontal, 16)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.inCard)
             .background(Capsule().fill(Palette.bg))
             .overlay(Capsule().strokeBorder(Palette.line))
             .contentShape(Capsule())

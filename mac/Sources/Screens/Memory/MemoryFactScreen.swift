@@ -95,15 +95,16 @@ private struct MemoryHeldView: View {
                     Phrase(MemoryWords.sourceNotKept, .note)
                 }
             }
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    MemoryActButton(MemoryWords.keep, maySend: maySend, state: acts.decide?.state) {
-                        Task { await acts.decide(page, keep: true) }
-                    }
+            VStack(alignment: .leading, spacing: Space.inCard) {
+                // Discard first, as on the memory page's card.
+                HStack(spacing: Space.blocks) {
                     MemoryActButton(
                         MemoryWords.discard, maySend: maySend, state: acts.decide?.state
                     ) {
                         Task { await acts.decide(page, keep: false) }
+                    }
+                    MemoryActButton(MemoryWords.keep, maySend: maySend, state: acts.decide?.state) {
+                        Task { await acts.decide(page, keep: true) }
                     }
                 }
                 MemoryAfter(control: acts.decide)
@@ -125,7 +126,7 @@ private struct MemoryInUseView: View {
             MarkedTextView(page.text, role: .pageTitle, outsideLabel: ShellWords.fromOutside)
         } content: {
             LabelledPart(MemoryWords.whereItCameFrom) {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Space.blocks) {
                     if let quote = page.quote {
                         ExactBox {
                             MemoryLineText(quote.label, role: .outsideSource)
@@ -144,7 +145,7 @@ private struct MemoryInUseView: View {
                 if page.usedIn.isEmpty {
                     Phrase(MemoryWords.noReplies, .note)
                 } else {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: Space.inCard) {
                         ForEach(Array(page.usedIn.enumerated()), id: \.offset) { _, use in
                             ListRow {
                                 MemoryLineText(use.title, role: .itemTitle)
@@ -174,18 +175,18 @@ private struct MemoryFactControls: View {
     var body: some View {
         switch page.inUse {
         case .no(let words, let reason):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(words, .note)
                 if let reason {
                     MarkedTextView(reason, role: .note, outsideLabel: ShellWords.fromOutside)
                 }
             }
         case .yes:
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 if acts.correcting.isOpen {
                     MemoryCorrectionForm(acts: acts)
                 } else {
-                    HStack(spacing: 10) {
+                    HStack(spacing: Space.blocks) {
                         if page.looksAgain {
                             MemoryActButton(
                                 MemoryWords.stillHolds,

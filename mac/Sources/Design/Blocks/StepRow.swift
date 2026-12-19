@@ -28,7 +28,7 @@ public struct StepRow<What: View, Size: View>: View {
     /// The row, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 Text(verbatim: "\(number)")
                     .monospacedDigit()
                     .role(.stepAside)
@@ -37,7 +37,7 @@ public struct StepRow<What: View, Size: View>: View {
                 size.role(.stepAside)
                 IconView(.chev, size: .size12).foregroundStyle(Palette.ink3)
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, Space.inControl)
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.row))

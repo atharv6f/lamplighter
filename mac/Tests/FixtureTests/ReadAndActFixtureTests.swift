@@ -109,6 +109,11 @@ private func fixture(_ name: String) throws -> Fixture {
     start.draft = "Plan the made-up trip to the coast"
     guard let control = start.control else { return }
     let sending = Task { await start.send() }
+    // At once, the words say the message is on its way.
+    await until { control.state == .sending }
+    #expect(
+        startAfter(control.state, canTryAgain: control.canTryAgain, proofNotPossible: false)?.lead
+            == StartWords.sending)
     // The hand clock moves a second at a time until the call's 30 seconds
     // are up, whenever the link starts to wait for them.
     var waited = 0.0
@@ -119,8 +124,9 @@ private func fixture(_ name: String) throws -> Fixture {
     }
     await sending.value
     #expect(waited >= Limits.callAnswerSeconds)
-    let after = actAfter(control.state, canTryAgain: control.canTryAgain, proofNotPossible: false)
-    #expect(after?.lead == ActWords.notConfirmed)
+    let after = startAfter(
+        control.state, canTryAgain: control.canTryAgain, proofNotPossible: false)
+    #expect(after?.lead == StartWords.notConfirmed)
     #expect(after?.offers == [.tryAgain, .seeWhatWasSaved])
     #expect(shell.navigation.current == .home)
 }

@@ -114,7 +114,7 @@ struct JobUseView: View {
             if let facts, !facts.counts.isEmpty {
                 RowGroup(JobEditPartsWords.itsRecord) {
                     ForEach(Array(facts.counts.enumerated()), id: \.offset) { _, count in
-                        HStack(spacing: 14) {
+                        HStack(spacing: Space.inCard) {
                             Phrase(count.name, .itemTitle)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Phrase(count.value, .said)
@@ -127,7 +127,7 @@ struct JobUseView: View {
     }
 
     @ViewBuilder private func limitRows(_ limits: JobLimits, facts: JobUseFacts?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup(JobEditPartsWords.oneRunMayUse) {
                 SettingsRow(
                     title: { title(JobEditPartsWords.steps) }, detail: { title(facts?.steps) }
@@ -156,7 +156,7 @@ struct JobUseView: View {
                 }
             }
             if let fitted = facts?.fitted, fitted != limits {
-                FlowRow(spacing: 14) {
+                FlowRow(spacing: Space.inCard) {
                     Button(JobEditPartsWords.fit.text) { flow.values.limits = fitted }
                         .buttonStyle(.canvas(.line, height: .small))
                     Phrase(jobsLimitsWords(fitted), .note)

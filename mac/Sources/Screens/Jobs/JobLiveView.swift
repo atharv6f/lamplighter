@@ -59,7 +59,7 @@ struct JobLiveView: View {
 
     private func drawn(_ facts: JobLiveFacts) -> some View {
         SideBox {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.blocks) {
                 Outcome(.work, facts.since)
                 Spacer(minLength: 0)
                 if let stopping, let run = facts.run {
@@ -69,11 +69,8 @@ struct JobLiveView: View {
                                 SessionStopParams(session: working.session, run: run))
                         }
                     } label: {
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Palette.ink)
-                                .frame(width: 9, height: 9)
-                                .accessibilityHidden(true)
+                        HStack(spacing: Space.blocks) {
+                            IconView(.stop, size: .size13)
                             Text(JobsWords.stop.text)
                         }
                     }
@@ -91,12 +88,12 @@ struct JobLiveView: View {
                 }
             }
             if !facts.steps.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Space.blocks) {
                     ForEach(Array(facts.steps.enumerated()), id: \.offset) { _, step in
                         JobLiveStepView(step: step)
                     }
                 }
-                .padding(.top, 6)
+                .padding(.top, Space.related)
             }
             Phrase(facts.used, .note)
         }
@@ -109,7 +106,7 @@ private struct JobLiveStepView: View {
     let step: JobLiveStep
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.blocks) {
             switch step.state {
             case .done:
                 Dot(.pass, size: .size6)

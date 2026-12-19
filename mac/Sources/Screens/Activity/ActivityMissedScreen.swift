@@ -69,10 +69,10 @@ private struct ActivityMissedGroup: View {
     var body: some View {
         RowGroup(label) {
             ForEach(rows) { row in
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: Space.inCard) {
                     When(row.when, width: 104)
-                    VStack(alignment: .leading, spacing: 2) {
-                        FlowRow(spacing: 10) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
+                        FlowRow(spacing: Space.blocks) {
                             ActivityJobLink(job: row.job, context: context)
                             ActivityShownValue(value: row.what, role: .missedWhat)
                         }
@@ -115,9 +115,9 @@ struct ActivityCouldNotRead: View {
     let tryAgain: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain, action: tryAgain)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: tryAgain)
         }
     }
 }

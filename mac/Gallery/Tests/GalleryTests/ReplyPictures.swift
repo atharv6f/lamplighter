@@ -1,7 +1,7 @@
 // A picture of a chat's reply in each form the parser reads: headings, a
-// paragraph with bold, italic, inline code and a link's address, a list to
-// three levels, a block of code, a quote, a rule and a table. Every word is
-// made up.
+// paragraph with bold, italic, inline code, a link and an address, a list to
+// three levels, tasks with a struck word, a block of code, a quote, a rule
+// and a table. Every word is made up.
 
 import Core
 import Design
@@ -21,8 +21,10 @@ private let madeUpReply: [TextBlock] = [
         [
             words("I added a "), words("summary line", .bold), words(" to "),
             words("nine", .italic), words(" invoices in "), words("work/invoices/2026", .code),
-            words(", as the made-up guide "), words("https://example.invalid/guide", .address),
-            words(" asks."),
+            words(", as the "),
+            Span(.shown("made-up guide"), link: "https://example.invalid/guide"),
+            words(" asks, and as "), words("https://example.invalid/notes", .address),
+            words(" says."),
         ]
     ]),
     .heading(size: 2, [words("What I left")]),
@@ -31,7 +33,13 @@ private let madeUpReply: [TextBlock] = [
     .listItem(level: 3, marker: .bullet, [words("its copy")]),
     .listItem(level: 1, marker: .number("1"), [words("Read each file")]),
     .listItem(level: 1, marker: .number("2"), [words("Wrote the line")]),
-    .code([[.shown("Total: 1,240.00")], [.shown("Due: 31 December")]]),
+    .listItem(level: 1, marker: .task(done: true), [words("Filed the January ones")]),
+    .listItem(
+        level: 1, marker: .task(done: false),
+        [words("Check the "), words("March", .struck), words(" April totals")]),
+    .code(
+        CodeBlock(
+            language: "Text", lines: [[.shown("Total: 1,240.00")], [.shown("Due: 31 December")]])),
     .quote([[words("The folder is checked again after each run.")]]),
     .rule,
     .table([

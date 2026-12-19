@@ -64,7 +64,7 @@ private func lines(_ facts: JobLiveFacts) -> [String] {
         working, job: job, items: items, runs: [running], now: now, zone: london)
     #expect(
         lines(facts) == [
-            "done: made_up_tool", "now: Working out the next step", "next: Then its check",
+            "done: Made up tool", "now: Working out the next step", "next: Then its check",
         ])
 }
 
