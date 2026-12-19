@@ -169,6 +169,12 @@ final class SelectableTextView: NSTextView {
     /// VoiceOver's list of the headings in the text.
     private lazy var headingRotor = HeadingRotor(view: self)
 
+    /// The sizes measured for the text as it is, by width. SwiftUI asks
+    /// again at the same widths on every layout pass, and each measure lays
+    /// the whole text out on a copy, which a chat of thousands of rows
+    /// cannot afford at every frame. Any edit of the text forgets them.
+    fileprivate var measured: [CGFloat: CGSize] = [:]
+
     /// What the text marks to draw behind its words, then the words.
     override func draw(_ dirtyRect: NSRect) {
         drawBehindWords()
@@ -201,6 +207,7 @@ final class SelectableTextView: NSTextView {
         textContainer?.widthTracksTextView = true
         isHorizontallyResizable = false
         isVerticallyResizable = false
+        textStorage?.delegate = self
     }
 
     /// VoiceOver reads the words as text, not as a box to type in: they
@@ -276,19 +283,33 @@ final class SelectableTextView: NSTextView {
     /// of those drew its lines narrower and taller than its frame, over the
     /// parts under it.
     func size(within width: CGFloat) -> CGSize {
+        if let known = measured[width] { return known }
         guard let storage = textStorage else { return .zero }
         let container = NSTextContainer(
             size: CGSize(width: width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = textContainer?.lineFragmentPadding ?? 0
         let layout = NSLayoutManager()
         layout.addTextContainer(container)
-        let measured = NSTextStorage(attributedString: storage)
-        measured.addLayoutManager(layout)
+        let copy = NSTextStorage(attributedString: storage)
+        copy.addLayoutManager(layout)
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container)
         // A rule's line runs across the whole width, so a text holding one
         // takes all of it rather than its longest line's.
-        let wide = width < .greatestFiniteMagnitude && measured.holdsARule
-        return CGSize(width: wide ? width : min(width, ceil(used.width)), height: ceil(used.height))
+        let wide = width < .greatestFiniteMagnitude && copy.holdsARule
+        let size = CGSize(
+            width: wide ? width : min(width, ceil(used.width)), height: ceil(used.height))
+        measured[width] = size
+        return size
+    }
+}
+
+extension SelectableTextView: NSTextStorageDelegate {
+    /// The text changed, so every size measured for it is out of date.
+    nonisolated func textStorage(
+        _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+        range editedRange: NSRange, changeInLength delta: Int
+    ) {
+        MainActor.assumeIsolated { measured = [:] }
     }
 }

@@ -1,8 +1,9 @@
 // The chat's scrolling measurement: a chat of 5,000 made-up items, made from
 // the chat's fixture into a folder of its own, is opened in the trial app,
-// scrolled from the newest item to the oldest, and the app's own record of
-// the time between its window's frames is read. Nine frames in ten must
-// take at most 16.7 ms, and none over 100 ms.
+// scrolled with the wheel from the newest item to the oldest, and the app's
+// own record of the time between its window's frames is read while the
+// wheel turns. Nine frames in ten must take at most 16.7 ms, and none over
+// 100 ms. It stops after six minutes, reached or not.
 //
 // It measures the Mac it runs on, so it runs only when asked: on the
 // owner's Mac, with `TEST_RUNNER_LAMPLIGHTER_MEASURE_SCROLL=1` set for
@@ -10,6 +11,7 @@
 // A shorter chat, past one page, runs everywhere: it checks that the page
 // reads older pages as the owner scrolls up.
 
+import CoreGraphics
 import XCTest
 
 /// The fixtures' folder in the checkout, beside this test's folder.
@@ -25,6 +27,15 @@ final class ChatScrollUITests: XCTestCase {
     private let items = 5_000
     /// The scrolls the test may take to reach the oldest item.
     private let scrollsAtMost = 2_000
+    /// How long the measurement may scroll before it stops: the owner's Mac
+    /// is held while it runs.
+    private let scrollingAtMost: TimeInterval = 6 * 60
+    /// One turn of the wheel, in points.
+    private let pixelsPerStep: Int32 = 120
+    /// The wheel's turns between two looks at whether the oldest item shows.
+    private let stepsBetweenLooks = 200
+    /// The time between two turns of the wheel: sixty a second.
+    private let stepGap: TimeInterval = 1.0 / 60
     /// The trial app writes its record of frames once a second.
     private let recordWritten: TimeInterval = 1.5
 
@@ -46,24 +57,39 @@ final class ChatScrollUITests: XCTestCase {
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
-        // The frames drawn while the app started are not the scroll's.
-        Thread.sleep(forTimeInterval: recordWritten)
-        let before = frameTimes(in: frames).count
-
         // The period ends the number, so message 10 is not message 1.
         let oldest = app.showing("Made-up message number 1.")
-        let page = try XCTUnwrap(
-            app.scrollViews.allElementsBoundByIndex.first {
-                $0.frame.contains(CGPoint(x: newest.frame.midX, y: newest.frame.midY))
-            })
-        for _ in 0..<scrollsAtMost where !(oldest.exists && oldest.isHittable) {
-            page.scroll(byDeltaX: 0, deltaY: 600)
+        // The pointer rests on the chat, where the wheel scrolls it.
+        newest.hover()
+
+        var scrolled: [Double] = []
+        var pixels = pixelsPerStep
+        let stop = Date().addingTimeInterval(scrollingAtMost)
+        var reached = false
+        var batches = 0
+        while !reached, Date() < stop {
+            // Only the frames of the scrolling count: a look at the app's
+            // views, and its start, hold its main thread for the test's sake.
+            Thread.sleep(forTimeInterval: recordWritten)
+            let before = frameTimes(in: frames).count
+            for _ in 0..<stepsBetweenLooks {
+                scrollUp(by: pixels)
+                Thread.sleep(forTimeInterval: stepGap)
+            }
+            Thread.sleep(forTimeInterval: recordWritten)
+            scrolled += frameTimes(in: frames).dropFirst(before)
+            // A Mac set to natural scrolling turns a wheel the other way:
+            // when the first batch left the newest item where it was, the
+            // wheel went down, so it turns round.
+            if batches == 0, newest.isHittable { pixels = -pixels }
+            batches += 1
+            reached = oldest.exists && oldest.isHittable
         }
-        XCTAssertTrue(oldest.exists, "The oldest item was not reached")
+        XCTAssertTrue(reached, "The oldest item was not reached in \(Int(scrollingAtMost)) s")
         app.typeKey("q", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: drawn))
 
-        let scrolled = Array(frameTimes(in: frames).dropFirst(before)).sorted()
+        scrolled.sort()
         XCTAssertFalse(scrolled.isEmpty, "No frame was recorded while the chat scrolled")
         // The time nine frames in ten keep within.
         let ninthTenth = scrolled[(scrolled.count * 9 + 9) / 10 - 1]
@@ -104,6 +130,17 @@ final class ChatScrollUITests: XCTestCase {
             page.scroll(byDeltaX: 0, deltaY: 600)
         }
         XCTAssertTrue(oldest.exists, "The first message was not reached")
+    }
+
+    /// Turns the wheel under the pointer, toward the top for a positive
+    /// number. An event straight to the window server, as a mouse sends:
+    /// an XCTest scroll looks the app's views over first, which holds its
+    /// main thread and would be measured as the app's own slowness.
+    private func scrollUp(by pixels: Int32) {
+        CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: pixels,
+            wheel2: 0, wheel3: 0
+        )?.post(tap: .cghidEventTap)
     }
 
     /// The times between frames the trial app wrote, in milliseconds.
