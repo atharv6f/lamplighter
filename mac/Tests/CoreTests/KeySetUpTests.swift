@@ -98,7 +98,7 @@ private func refuse(_ reason: String, at farEnd: PipeFarEnd) async -> [String: J
     // The keys in memory sign as the key's id, a colon, and the bytes.
     #expect(signature.map(Array.init) == Array("\(firstKey):".utf8) + Array(madeUpText.utf8))
     #expect(string(params(enroll)["enrolment"]) == "made-up-try")
-    #expect(await rig.keys.reasons == ["Try this Mac's new key"])
+    #expect(await rig.keys.reasons == ["try this Mac's new key"])
     #expect(setUp.step == .enrolled)
     #expect(rig.link.store.enrolledKeys?.map(\.id) == [firstKey])
 }

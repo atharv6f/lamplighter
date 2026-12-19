@@ -324,7 +324,8 @@ public struct KeyRemoval: Sendable, Equatable {
     /// The owner's touch, then the signature over the try's text exactly as
     /// the service wrote it, in base64. Nil when no signature was made.
     private func signature(of open: Enrolment, with made: MadeKey) async -> String? {
-        let reason = SignedConfirmationWords.tryReason.text
+        let reason = reasonLine(
+            nil, otherwise: SignedConfirmationWords.tryReason, source: runner.client.role)
         switch await runner.signer.sign(Array(open.sign.utf8), withKey: made.id, reason: reason) {
         case .signed(let signature):
             return Data(signature).base64EncodedString()

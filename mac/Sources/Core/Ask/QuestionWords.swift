@@ -160,8 +160,8 @@ public enum QuestionWords {
     /// Beside an argument that is cut.
     public static let restNotShown: AppWords = "The rest is not shown yet"
     /// The line the Mac's prompt shows for a strong yes when the summary is
-    /// not Lamplighter's own words.
-    public static let promptReason: AppWords = "Lamplighter asks you to confirm an action."
+    /// not Lamplighter's own words. macOS puts it after "<app> is trying to".
+    public static let promptReason: AppWords = "Confirm an action"
     /// The control for the answer `unexpected`.
     public static let notExpected: AppWords = "I did not expect this"
 
