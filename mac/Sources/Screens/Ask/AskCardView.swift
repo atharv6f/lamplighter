@@ -133,14 +133,11 @@ struct AskCardView: View {
                 if card.answerNotTaken {
                     Phrase(QuestionWords.answerNotTaken, .note)
                 }
-                FlowRow(spacing: Space.blocks) {
-                    if words.yesFirst {
-                        yesButton(words.yes, control: controls.yes)
-                        noButton(words.no, control: controls.no)
-                    } else {
-                        noButton(words.no, control: controls.no)
-                        yesButton(words.yes, control: controls.yes)
-                    }
+                // At the card's bottom right with the yes last, on every
+                // card, so the main act always stands in the same place.
+                FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+                    noButton(words.no, control: controls.no)
+                    yesButton(words.yes, control: controls.yes)
                 }
                 if let why = QuestionWords.why(
                     controls.yes == controls.no ? controls.no : controls.yes)

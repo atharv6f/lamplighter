@@ -8,15 +8,23 @@ import SwiftUI
 
 /// Lays its parts out left to right, starting a new line when the next part
 /// would pass the right edge. Each part keeps its own size, but for one wider
-/// than the row, which wraps to the row's width.
+/// than the row, which wraps to the row's width. Each line packs against
+/// the row's leading edge, or its trailing one: a card's buttons sit at its
+/// bottom right.
 public struct FlowRow: Layout {
     let spacing: CGFloat
     let lineSpacing: CGFloat
+    let packedTo: HorizontalEdge
 
-    /// A row with `spacing` between parts and `lineSpacing` between lines.
-    public init(spacing: CGFloat, lineSpacing: CGFloat = Space.related) {
+    /// A row with `spacing` between parts and `lineSpacing` between lines,
+    /// its lines packed to the edge given.
+    public init(
+        spacing: CGFloat, lineSpacing: CGFloat = Space.related,
+        packedTo: HorizontalEdge = .leading
+    ) {
         self.spacing = spacing
         self.lineSpacing = lineSpacing
+        self.packedTo = packedTo
     }
 
     /// The width offered, or the parts side by side when none is, and the
@@ -38,7 +46,7 @@ public struct FlowRow: Layout {
         var y = bounds.minY
         let sizes = measure(subviews, within: bounds.width)
         for line in lines(of: sizes, within: bounds.width) {
-            var x = bounds.minX
+            var x = start(of: line, from: bounds.minX, to: bounds.maxX)
             for index in line.parts {
                 let size = sizes[index]
                 subviews[index].place(
@@ -47,6 +55,14 @@ public struct FlowRow: Layout {
                 x += size.width + spacing
             }
             y += line.height + lineSpacing
+        }
+    }
+
+    /// Where a line's first part goes, between the row's two edges.
+    func start(of line: Line, from minX: CGFloat, to maxX: CGFloat) -> CGFloat {
+        switch packedTo {
+        case .leading: minX
+        case .trailing: max(minX, maxX - line.width)
         }
     }
 

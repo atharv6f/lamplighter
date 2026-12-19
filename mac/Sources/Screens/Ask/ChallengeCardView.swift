@@ -43,7 +43,12 @@ struct ChallengeCardView: View {
             Phrase(ChallengeWords.runsOut(card.challenge, in: zone), .askWhy)
         } actions: {
             VStack(alignment: .leading, spacing: Space.blocks) {
-                FlowRow(spacing: Space.blocks) {
+                // At the card's bottom right, the confirmation last.
+                FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+                    ActButton(cancelWords, kind: .line, height: .small, state: .ready) {
+                        cancel()
+                    }
+                    .disabled(!isConfirming)
                     ActButton(
                         ChallengeWords.confirm, kind: .ink, height: .small,
                         state: isConfirming ? .ready : .sending
@@ -52,10 +57,6 @@ struct ChallengeCardView: View {
                         confirm()
                     }
                     .disabled(control != .enabled)
-                    ActButton(cancelWords, kind: .line, height: .small, state: .ready) {
-                        cancel()
-                    }
-                    .disabled(!isConfirming)
                 }
                 if let why = ChallengeWords.why(control) {
                     Phrase(why, .note)
