@@ -76,6 +76,12 @@ public enum Palette {
     /// The halo round the lamp while the service itself needs the owner.
     public static let lampNeedsHalo = rgb(0xF5B544, opacity: 0.22)
 
+    // A colour the Mac gives, not the canvas.
+
+    /// The ring round the field the keyboard is in: the Mac's own focus
+    /// colour, which follows the owner's accent colour in System Settings.
+    public static let focusRing = Color(nsColor: .keyboardFocusIndicatorColor)
+
     /// A colour from its sRGB value written as six hex digits, as the
     /// canvas writes it.
     static func rgb(_ hex: UInt32, opacity: Double = 1) -> Color {
