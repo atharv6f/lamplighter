@@ -31,7 +31,9 @@ private func italicized(_ style: TextStyle) -> NSAttributedString {
     }
 }
 
-private func weight(of descriptor: NSFontDescriptor) -> CGFloat? {
+/// A descriptor's weight, from -1 to 1. A face with no weight trait is the
+/// regular one, at 0: the italic of SF Pro's regular names none.
+private func weight(of descriptor: NSFontDescriptor) -> CGFloat {
     let traits = descriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
-    return traits?[.weight] as? CGFloat
+    return traits?[.weight] as? CGFloat ?? 0
 }
