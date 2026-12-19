@@ -1,7 +1,7 @@
 // A picture of a chat's reply in each form the parser reads: headings, a
 // paragraph with bold, italic, inline code and a link's address, a list to
-// three levels, tasks with a struck word, a block of code, a quote, a rule and a table. Every word is
-// made up.
+// three levels, tasks with a struck word, a block of code, a quote, a rule
+// and a table. Every word is made up.
 
 import Core
 import Design
