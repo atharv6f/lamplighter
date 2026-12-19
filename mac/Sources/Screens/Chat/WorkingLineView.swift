@@ -15,7 +15,7 @@ struct WorkingView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if working.showsText, let live = context.source.store.writing.text(of: working.session)
             {
                 LiveTextView(live: live)
@@ -54,7 +54,7 @@ private struct WorkingLineView: View {
         TimelineView(.periodic(from: .distantPast, by: 0.125)) { _ in
             let elapsed = now().timeIntervalSince(working.since.date)
             let seconds = Int(elapsed.rounded(.down))
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 Text(verbatim: star(elapsed))
                     .role(TextRole.workingStar.on(ground))
                     .frame(width: 16)
@@ -82,5 +82,5 @@ private struct WorkingLineView: View {
 
 extension TextRole {
     /// The turning star beside the line of a run at work.
-    static let workingStar = TextRole(.ui(.size15Half, line: .line22), Palette.teal)
+    static let workingStar = TextRole(.body, Palette.teal)
 }
