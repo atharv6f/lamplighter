@@ -55,8 +55,8 @@ import Testing
 
 /// Only the core's text code, the line of reason in the Mac's prompt and
 /// the two views of text take a text's characters out as pieces, and only
-/// the view of a marked text, with the formatted reply and the runs of it
-/// it draws, hands pieces to the selectable text.
+/// the view of a marked text, with the formatted reply and the runs and
+/// code blocks it draws, hands pieces to the selectable text.
 @Test func onlyTheTextFilesTakeTheCharactersOut() throws {
     let readers: [String: Set<String>] = [
         #"\.drawnPieces\b"#: ["Screens/Text/RecordTextView.swift"],
@@ -66,7 +66,7 @@ import Testing
         ],
         #"\b(ShownText|SelectableText)\("#: [
             "Screens/Text/MarkedTextView.swift", "Screens/Text/FormattedReply.swift",
-            "Screens/Text/ReplyRunText.swift",
+            "Screens/Text/ReplyRunText.swift", "Screens/Text/CodeBlockView.swift",
         ],
     ]
     for (pattern, allowed) in readers {

@@ -15,7 +15,7 @@ public enum TextBlock: Sendable, Equatable {
     case heading(size: Int, InlineText)
     /// A fenced block of code, its lines drawn as they are in the mono
     /// typeface.
-    case code([[TextPiece]])
+    case code(CodeBlock)
     /// An item of a list, at level 1, 2 or 3.
     case listItem(level: Int, marker: ListMarker, InlineText)
     /// Quoted lines.
@@ -139,7 +139,7 @@ private struct BlockReader {
         endQuote()
         switch shape {
         case .blank: endParagraph()
-        case .fence: readCode()
+        case .fence(let info): readCode(info: info)
         case .heading(let size, let rest): add(.heading(size: size, inline(rest)))
         case .rule: add(.rule)
         case .listItem(let level, let marker, let rest):
@@ -150,8 +150,9 @@ private struct BlockReader {
         }
     }
 
-    /// A fenced block runs to the next fence line, or to the end.
-    private mutating func readCode() {
+    /// A fenced block runs to the next fence line, or to the end. The word
+    /// after its opening fence names its language.
+    private mutating func readCode(info: ArraySlice<TextUnit>) {
         endParagraph()
         var code: [[TextPiece]] = []
         while next < lines.count {
@@ -160,7 +161,7 @@ private struct BlockReader {
             if case .fence = LineShape(line, steps: steps) { break }
             code.append(plainPieces(line, steps: steps))
         }
-        result.append(.code(code))
+        result.append(.code(CodeBlock(language: codeLanguage(info), lines: code)))
     }
 
     /// A table is a line with a bar, under it a line of dashes and bars with

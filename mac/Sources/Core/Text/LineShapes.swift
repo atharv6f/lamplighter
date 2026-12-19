@@ -5,7 +5,8 @@
 /// The shape of one line, with the rest of the line after its mark.
 enum LineShape {
     case blank
-    case fence
+    /// A fence, with what follows its marks, such as a language's name.
+    case fence(info: ArraySlice<TextUnit>)
     case heading(size: Int, ArraySlice<TextUnit>)
     case rule
     case quoted(ArraySlice<TextUnit>)
@@ -48,7 +49,7 @@ private func leadingSpaces(_ line: ArraySlice<TextUnit>) -> (units: Int, columns
 
 /// A fence, a heading, a rule or a quote, from the line's start.
 private func marked(_ body: ArraySlice<TextUnit>) -> LineShape? {
-    if startsWith(body, "```") || startsWith(body, "~~~") { return .fence }
+    if let mark = fenceMark(body) { return .fence(info: body.drop { $0 == .scalar(mark) }) }
     if isRule(body) { return .rule }
     if body.first == .scalar(">") {
         let rest = body.dropFirst()
@@ -62,6 +63,14 @@ private func marked(_ body: ArraySlice<TextUnit>) -> LineShape? {
         }
     }
     return nil
+}
+
+/// The mark of a fence, three or more backticks or tildes, when the line
+/// starts with one.
+private func fenceMark(_ body: ArraySlice<TextUnit>) -> Unicode.Scalar? {
+    let marks: [Unicode.Scalar] = ["`", "~"]
+    let start = body.prefix(3)
+    return marks.first { mark in start.count == 3 && start.allSatisfy { $0 == .scalar(mark) } }
 }
 
 /// Three or more of one of `-`, `*` or `_`, with spaces between and
@@ -112,10 +121,6 @@ private func digitText(_ digits: ArraySlice<TextUnit>) -> String {
     var text = String.UnicodeScalarView()
     for case .scalar(let scalar) in digits { text.append(scalar) }
     return String(text)
-}
-
-private func startsWith(_ body: ArraySlice<TextUnit>, _ mark: String) -> Bool {
-    body.prefix(mark.unicodeScalars.count).elementsEqual(mark.unicodeScalars.map(TextUnit.scalar))
 }
 
 /// Whether the line holds a bar, the mark of a table's line.

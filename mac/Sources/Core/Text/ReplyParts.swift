@@ -10,7 +10,7 @@ public enum ReplyPart: Sendable, Equatable {
     /// list items, quotes and rules.
     case run([TextBlock])
     /// Code, in a box of its own.
-    case code([[TextPiece]])
+    case code(CodeBlock)
     /// A table, in a box of its own.
     case table([[InlineText]])
 }
@@ -23,7 +23,7 @@ public func replyParts(_ blocks: [TextBlock]) -> [ReplyPart] {
     for block in blocks {
         let boxed: ReplyPart
         switch block {
-        case .code(let lines): boxed = .code(lines)
+        case .code(let block): boxed = .code(block)
         case .table(let rows): boxed = .table(rows)
         case .paragraph, .heading, .listItem, .quote, .rule:
             run.append(block)
@@ -67,8 +67,8 @@ private func plainText(of block: TextBlock) -> String {
         lines.map(plainText(of:)).joined(separator: "\n")
     case .heading(_, let line):
         plainText(of: line)
-    case .code(let lines):
-        lines.map(plainText(ofPieces:)).joined(separator: "\n")
+    case .code(let block):
+        block.text
     case .listItem(let level, let marker, let line):
         String(repeating: "    ", count: level - 1) + listMarker(marker) + " "
             + plainText(of: line)
@@ -92,7 +92,9 @@ private func plainText(of line: InlineText) -> String {
     plainText(ofPieces: line.map(\.piece))
 }
 
-private func plainText(ofPieces pieces: [TextPiece]) -> String {
+/// Pieces as plain text, each unseen character spelled out as its name in
+/// brackets.
+func plainText(ofPieces pieces: [TextPiece]) -> String {
     pieces.map { piece in
         switch piece {
         case .shown(let characters), .outsideASCII(let characters): characters

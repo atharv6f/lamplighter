@@ -48,12 +48,8 @@ struct FormattedReply: View {
         switch part {
         case .run(let run):
             SelectableText(shown: ShownText(run: run, roles: roles, ground: ground))
-        case .code(let lines):
-            CodeBox {
-                SelectableText(
-                    shown: ShownText(
-                        lines: lines.map { $0.map { Span($0) } }, role: roles.code, ground: ground))
-            }
+        case .code(let block):
+            CodeBlockView(block: block, role: roles.code)
         case .table(let rows):
             ReplyTable(rows: rows, role: roles.body, ground: ground)
         }

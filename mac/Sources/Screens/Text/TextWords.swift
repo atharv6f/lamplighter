@@ -12,4 +12,16 @@ enum TextWords {
     /// The entry of the menu of a reply's "Copy" that copies the reply as
     /// the model wrote it, its marks for headings, lists and code kept.
     static let copyAsMarkdown: AppWords = "Copy as Markdown"
+    /// The control of a code block that wraps its long lines.
+    static let wrap: AppWords = "Wrap"
+    /// The same control once the lines wrap, which sets them back on one
+    /// line each.
+    static let unwrap: AppWords = "Unwrap"
+    /// What a code block's Copy copies, for VoiceOver.
+    static let copyTheCode: AppWords = "Copy the code"
+
+    /// The control under a folded code block that shows all its lines.
+    static func showAllLines(_ count: Int) -> AppWords {
+        "Show all \(count) lines"
+    }
 }

@@ -31,7 +31,9 @@ private let madeUpReply: [TextBlock] = [
     .listItem(level: 3, marker: .bullet, [words("its copy")]),
     .listItem(level: 1, marker: .number("1"), [words("Read each file")]),
     .listItem(level: 1, marker: .number("2"), [words("Wrote the line")]),
-    .code([[.shown("Total: 1,240.00")], [.shown("Due: 31 December")]]),
+    .code(
+        CodeBlock(
+            language: "Text", lines: [[.shown("Total: 1,240.00")], [.shown("Due: 31 December")]])),
     .quote([[words("The folder is checked again after each run.")]]),
     .rule,
     .table([
