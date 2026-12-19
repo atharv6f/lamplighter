@@ -101,6 +101,7 @@ from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
 from lamplighter.app.link.wire_repos import wire_repos
+from lamplighter.app.link.wire_reruns import wire_reruns
 from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_record
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
 from lamplighter.app.link.wire_secrets import wire_secrets
@@ -245,6 +246,7 @@ from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_phone import NEW_PHONE_ID, PhoneChanger, change_phone
 from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_promote import Promoter, promote_in_the_app
+from tests.service_table.scripted_rerun import Rerunner, ask_again
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
 from tests.service_table.scripted_rules import RulePutter, put_rule
 from tests.service_table.scripted_signer import Signer, anchor_your_key, sign_in_the_app
@@ -312,8 +314,9 @@ class ServiceWorld:
     and moving it there while it asks you, `deleter` you deleting your
     chat there, `resumer` you taking a message back and leaving safe
     mode there, `putter` you adding a rule there, and `phone` you pairing
-    a second phone there, then unpairing it, and `signer` you setting up
-    your key there and saying yes with it. `held_press` is your
+    a second phone there, then unpairing it, `signer` you setting up
+    your key there and saying yes with it, and `rerunner` you asking the
+    model again at your chat's first step there. `held_press` is your
     answer to a question, held until you have tightened the mode, or named
     and moved the chat. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
@@ -362,6 +365,7 @@ class ServiceWorld:
     promoter: Promoter | None = None
     phone: PhoneChanger | None = None
     signer: Signer | None = None
+    rerunner: Rerunner | None = None
     redaction: Redaction = NO_SECRETS
     held_press: Callable[[], object] | None = None
     folder: RealFolder | None = None
@@ -522,6 +526,7 @@ def is_done(world: ServiceWorld) -> bool:
     resumed = resumer is None or (resumer.done and (not resumer.late or resumer.raced))
     phoned = world.phone is None or world.phone.done
     signed = world.signer is None or world.signer.enrolled
+    asked_again = world.rerunner is None or world.rerunner.done
     shown = not world.apps or all(
         row.state not in ("pending", "sending")
         for row in saved.outbox
@@ -542,6 +547,7 @@ def is_done(world: ServiceWorld) -> bool:
         and seen_in_use
         and phoned
         and signed
+        and asked_again
         and nothing_left(saved)
     )
 
@@ -616,6 +622,8 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         world.putter = RulePutter()
     if scenario.signs:
         world.signer = Signer()
+    if scenario.asks_again:
+        world.rerunner = Rerunner()
     if scenario.changes_phone:
         world.phone = PhoneChanger()
         # The key you take is a secret from then on: any store it reaches
@@ -864,6 +872,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.resumer, ("safe_mode_messages",)),
         (world.phone, ("phone",)),
         (world.signer, ("signed_confirmation",)),
+        (world.rerunner, ("reruns",)),
     )
     return tuple(name for you, names in used if you is not None for name in names)
 
@@ -1316,6 +1325,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
         *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
         *(() if world.signer is None else (wire_signed_confirmation,)),
+        *(() if world.rerunner is None else (wire_reruns,)),
     )
     settings = world.store / "made-up-settings.toml" if owed is None else owed.settings
     built = OwnParts() if promoter is None else OwnParts([_loop(world, clock, counter)])
@@ -1503,6 +1513,14 @@ def _users(
     signing: tuple[_Use, ...] = (
         () if signer is None else (partial(sign_in_the_app, owner_link, signer),)
     )
+    rerunner = world.rerunner
+    rerunning: tuple[_Use, ...] = (
+        ()
+        if rerunner is None
+        else (
+            partial(ask_again, owner_link, clock, rerunner, lambda: _ended_run(world)),
+        )
+    )
     return (
         *at_terminal,
         *apps,
@@ -1515,7 +1533,14 @@ def _users(
         *promoting,
         *phoning,
         *signing,
+        *rerunning,
     )
+
+
+def _ended_run(world: ServiceWorld) -> str | None:
+    # Your chat's run, once it has ended, as the app sees it in the chat.
+    ended = (e for e in world.saved().every_event() if e.type == "run_end")
+    return next((e.run_id for e in ended if e.run_id is not None), None)
 
 
 def _code_sent(world: ServiceWorld, code: str) -> None:

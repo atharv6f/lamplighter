@@ -3,10 +3,11 @@
 // every fixture of a folder in turn when started with `--fixtures` and a
 // folder, stepped through and drawn afresh from its Fixture menu. Otherwise
 // it links to the trial copy on its socket, walking the routes of a walk when
-// started with `--walk` and a file. With `--frame-times` and a file it also
-// writes the intervals between its window's frames there. Its Window Size
-// menu sets the window to the sizes the UI test looks at. It never links to
-// the owner's own service.
+// started with `--walk` and a file. With `--record` and a file it writes every
+// line to and from the trial copy there. With `--frame-times` and a file it
+// also writes the intervals between its window's frames there. Its Window
+// Size menu sets the window to the sizes the UI test looks at. It never links
+// to the owner's own service.
 
 import AppKit
 import Core
@@ -141,7 +142,8 @@ struct TrialApp: App {
             return fixtureShell(path: first.current)
         case .walk, .trialCopy:
             return TrialShell(
-                transport: SocketTransport(), clock: SystemClock(), ids: SystemIds(),
+                transport: trialCopyTransport(CommandLine.arguments, socket: SocketTransport()),
+                clock: SystemClock(), ids: SystemIds(),
                 log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.trial"),
                 presence: TouchPresence(), signer: EnclaveKey())
         }

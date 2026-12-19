@@ -6,8 +6,8 @@ import Foundation
 import LinkRecords
 import Testing
 
-private let london = DrawingZone(ownerZone: "Europe/London")
-private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
+private let kolkata = DrawingZone(ownerZone: "Asia/Kolkata", orThisMacs: "UTC")
 
 @Test func theBandsSayTheCanvasWordsWithTheStoresFacts() {
     let alive = Time(Date(timeIntervalSince1970: 1_796_825_760))

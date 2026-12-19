@@ -9,7 +9,7 @@ on this Mac only.
 
 import json
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from lamplighter.app.link.context import LinkContext
 from lamplighter.app.link.run_record_parts import RunRecordParts
@@ -76,12 +76,49 @@ async def record_sent(
     it. A part longer than a text sent whole, or past the answer's room,
     is cut and says so.
     """
-    if params.step < 1:
+    found = await step_sent(context, params.run, params.step)
+    if isinstance(found, Refusal | Failure):
+        return found
+    events, asked, sent = found.events, found.asked, found.sent
+    before = [event for event in events if event.seq < asked.seq]
+    return records.RecordSentReturns(
+        model=_model(asked.payload),
+        parts=_parts(sent, before, asked, _cache_read(events, asked)),
+        tools=tuple(tool.name for tool in sent.front.tools),
+        removed=tuple(marked(line, "harness") for line in _removed(sent)),
+        config=_config(events, asked),
+        at_pos=found.head,
+    )
+
+
+@dataclass(frozen=True)
+class StepSent:
+    """One model call of a run as it was sent, built again from the log.
+
+    `events` are its session's, up to `head`; `asked` is the call's request
+    event, and `sent` the request it sent.
+    """
+
+    events: Sequence[Event]
+    asked: Event
+    sent: SentRequest
+    head: int
+
+
+async def step_sent(
+    context: LinkContext, run_id: str, step: int
+) -> StepSent | Refusal | Failure:
+    """Build the run's `step`th model call again, or say why it cannot be.
+
+    It is given only when built again it has the size it had when sent, so
+    what is shown, or sent again, is what was sent.
+    """
+    if step < 1:
         return refusal("bad_request", BAD_STEP)
     head = await context.log.head()
     if isinstance(head, Failure):
         return head
-    session_id = await context.log.session_of_run(params.run)
+    session_id = await context.log.session_of_run(run_id)
     if isinstance(session_id, Failure):
         return session_id
     if session_id is None:
@@ -93,19 +130,21 @@ async def record_sent(
     asked = [
         event
         for event in events
-        if event.run_id == params.run
-        and event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
+        if event.run_id == run_id and event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
     ]
-    if not any(e.type == RUN_STARTED and e.run_id == params.run for e in events):
+    if not any(e.type == RUN_STARTED and e.run_id == run_id for e in events):
         return refusal("no_such", NO_RUN)
-    if params.step > len(asked):
+    if step > len(asked):
         return refusal("no_such", NO_STEP.format(count=len(asked)))
-    return await _sent_at(context, events, asked[params.step - 1], head)
+    sent = await _sent_at(context, events, asked[step - 1])
+    if isinstance(sent, Refusal):
+        return sent
+    return StepSent(events, asked[step - 1], sent, head)
 
 
 async def _sent_at(
-    context: LinkContext, events: Sequence[Event], asked: Event, head: int
-) -> records.RecordSentReturns | Refusal:
+    context: LinkContext, events: Sequence[Event], asked: Event
+) -> SentRequest | Refusal:
     before = [event for event in events if event.seq < asked.seq]
     handle = _shown_handle(events, asked)
     if handle is None:
@@ -123,14 +162,7 @@ async def _sent_at(
         return refusal("no_such", NOT_BUILT.format(why=sent.message))
     if sent is None:
         return refusal("no_such", NOT_THE_SAME)
-    return records.RecordSentReturns(
-        model=_model(asked.payload),
-        parts=_parts(sent, before, asked, _cache_read(events, asked)),
-        tools=tuple(tool.name for tool in sent.front.tools),
-        removed=tuple(marked(line, "harness") for line in _removed(sent)),
-        config=_config(events, asked),
-        at_pos=head,
-    )
+    return sent
 
 
 def _shown_handle(events: Sequence[Event], asked: Event) -> BlobHandle | None:

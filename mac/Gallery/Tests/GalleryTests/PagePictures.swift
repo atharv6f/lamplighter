@@ -50,7 +50,7 @@ import Testing
 @Test @MainActor func thePlainPage() {
     let view = PlainPage {
         Phrase("A plain page holds only its parts.", .lead)
-        Phrase("Each part stands 44 points under the one before.", .note)
+        Phrase("Each part stands 48 points under the one before.", .note)
     }
     .frame(height: 360)
     expectPicture(of: view, width: 900, named: "Plain page", in: "blocks")

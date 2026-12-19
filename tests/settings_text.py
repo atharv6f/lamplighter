@@ -201,3 +201,10 @@ def with_profile(config: Config, profile: ModelProfile) -> Config:
         for entry in config.models
     )
     return dataclasses.replace(config, models=models)
+
+
+def labelled(text: str, name: str, label: str) -> str:
+    """Give `text` with `label` as the label of the model `name`."""
+    table = f'name = "{name}"\n'
+    assert text.count(table) == 1, f"one table names {name}"
+    return text.replace(table, f'{table}label = "{label}"\n')
