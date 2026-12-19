@@ -8,7 +8,7 @@ import LinkRecords
 import Testing
 import TestKit
 
-private let london = DrawingZone(ownerZone: "Europe/London")
+private let london = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 private let madeUpText: Json = .object([
     "source": .string("harness"), "text": .string("made-up text"), "cut": .bool(false),
     "unseen": .array([]),

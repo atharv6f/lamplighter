@@ -99,16 +99,20 @@ public struct AskedLine<Title: View, How: View>: View {
         self.how = how()
     }
 
-    /// A quiet dot, the action, then how it ended.
+    /// A quiet dot beside the action, then how it ended. A long action
+    /// wraps beside the dot, which stays on its first line.
     public var body: some View {
-        FlowRow(spacing: Space.blocks) {
-            Dot(.idle, size: .size7)
-            title
-                .textStyle(.body.semibold)
-                .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink2)
-            how
-                .textStyle(.body)
-                .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+        HStack(alignment: .top, spacing: Space.blocks) {
+            // The dot's frame is one line high, so it sits on the first line.
+            Dot(.idle, size: .size7).frame(height: TextStyle.body.lineHeight)
+            FlowRow(spacing: Space.blocks) {
+                title
+                    .textStyle(.body.semibold)
+                    .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink2)
+                how
+                    .textStyle(.body)
+                    .foregroundStyle(ground == .night ? Palette.ntext2 : Palette.ink3)
+            }
         }
     }
 }
