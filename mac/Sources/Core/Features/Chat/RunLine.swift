@@ -50,6 +50,9 @@ public struct RunLine: Sendable, Equatable {
     /// Whether "Undo" is offered: the ledger holds a change that can be put
     /// back. The gate still decides whether the undo's page can open.
     public let canUndo: Bool
+    /// The run's last reply, which "Copy" on the line copies, or nil when
+    /// the run gave none.
+    public let reply: ReplyRow?
 }
 
 /// What follows the last item of a run.
@@ -72,7 +75,14 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
         rows.append(
             .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: detail, ending: ending)))
     }
-    rows.append(.runLine(runLine(run, steps: steps, session: input.session)))
+    // A stopped run's choices offer its undo already, and one undo is
+    // enough under one run.
+    let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }
+    rows.append(
+        .runLine(
+            runLine(
+                run, steps: steps, session: input.session, undoInEnding: undoInEnding,
+                reply: lastReply(of: run.id, in: rows))))
     if run.verdict?.outcome == .fail, let evidence = run.verdict?.evidence.first {
         rows.append(
             .notice(NoticeRow(id: "evidence:" + run.id.rawValue, text: evidence.text, ending: nil)))
@@ -101,8 +111,20 @@ private func endingChoices(_ run: Run, session: Session, leftAlone: Set<RunId>) 
     }
 }
 
-/// The run's line: its verdict and what it changed.
-func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
+/// The run's last reply among the rows: the reply row nearest above the
+/// run's line, of this run. A notice is not a reply.
+private func lastReply(of run: RunId, in rows: [ChatRow]) -> ReplyRow? {
+    for row in rows.reversed() {
+        if case .reply(let reply) = row, reply.run == run { return reply }
+    }
+    return nil
+}
+
+/// The run's line: its verdict and what it changed, "Undo" unless the run's
+/// ending choices above it offer the undo, and the reply its "Copy" copies.
+func runLine(
+    _ run: Run, steps: [StepItem], session: Session, undoInEnding: Bool, reply: ReplyRow?
+) -> RunLine {
     let (look, verdict) = verdictWords(run, kind: session.sessionKind)
     let changing = steps.filter { $0.actionClass != .read }
     let labels = Set(changing.map(\.label))
@@ -131,7 +153,8 @@ func runLine(_ run: Run, steps: [StepItem], session: Session) -> RunLine {
     }
     return RunLine(
         run: run.id, look: look, verdict: verdict, facts: facts, differs: run.differs,
-        skills: run.totals?.skills ?? [], canUndo: run.canUndo && run.changes > 0)
+        skills: run.totals?.skills ?? [], canUndo: run.canUndo && run.changes > 0 && !undoInEnding,
+        reply: reply)
 }
 
 /// The verdict in a dot and words, from how the run ended and what its

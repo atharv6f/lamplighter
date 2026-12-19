@@ -26,7 +26,7 @@ private func shown(
 @Test func aFinishedTrialThatWaitsForTheOwnerIsSaidAsTheCanvasSaysIt() throws {
     let page = try shown(attention: [candidateReadyEntry()])
     #expect(page.title == "A new skill")
-    #expect(page.target == RecordText("release-notes"))
+    #expect(page.target == .named(RecordText("release-notes")))
     #expect(page.proposed == "Proposed by Lamplighter on Sunday.")
     #expect(page.reason == modelText("release-watch named an older release 3 times."))
     #expect(

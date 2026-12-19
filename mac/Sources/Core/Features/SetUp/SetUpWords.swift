@@ -41,6 +41,12 @@ public enum SetUpWords {
     public static let downloadRow: AppWords = "Download"
     /// Before the plan names what would download.
     public static let readingPlan: AppWords = "Finding out what would download."
+    /// When finding out takes more than a few seconds.
+    public static let readingPlanSlow: AppWords =
+        "Still finding out. This can take up to half a minute."
+    /// When the plan could not be read.
+    public static let planNotRead: AppWords =
+        "Lamplighter could not find out what would download."
     /// Before where the model comes from, which the settings name.
     public static let from: AppWords = "From"
     /// The press that downloads it.

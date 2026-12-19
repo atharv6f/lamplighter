@@ -86,6 +86,8 @@ public struct ReplyRow: Sendable, Equatable {
     public let held: Bool
     /// Its outbox row, for the receipt once it is seen.
     public let outId: OutId?
+    /// The run that gave it.
+    public let run: RunId?
 }
 
 /// The service's words about a run, perhaps with what the owner can do
@@ -127,8 +129,8 @@ public struct AskedRow: Sendable, Equatable {
 public enum AskedTitle: Sendable, Equatable {
     /// A step, in the app's words for its label, and what it touched.
     case step(StepLine)
-    /// A question's title.
-    case question(MarkedText)
+    /// A question's heading.
+    case question(QuestionHeading)
 }
 
 /// How an asked row went.
@@ -208,7 +210,7 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
             .reply(
                 ReplyRow(
                     id: reply.id, text: reply.text, maybeRepeat: reply.maybeRepeat,
-                    held: reply.held, outId: reply.outId))
+                    held: reply.held, outId: reply.outId, run: reply.run))
         ]
     case .step(let step):
         return stepRows(step, item: item)
@@ -217,7 +219,7 @@ private func itemRows(_ item: Item, ahead: WorkAhead?) -> [ChatRow] {
         return [
             .asked(
                 AskedRow(
-                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.title),
+                    id: ItemId(rawValue: question.id.rawValue), title: .question(question.heading),
                     how: .ended(endingWords(ending))))
         ]
     case .undo(let undo):

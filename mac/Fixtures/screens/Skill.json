@@ -376,7 +376,7 @@
           },
           "text": {
             "source": "model",
-            "text": "Name the file as date, sender, amount: 2026-03-14 Brightwater 84.20.pdf\nTake the date from the invoice itself, not from the day the file was saved.\nWrite the sender as the invoice does, without Ltd or Inc.\nIf the amount cannot be read, leave it out and say which file.\nNever rename a file that is not an invoice.",
+            "text": "Name the file as **date, sender, amount**: `2026-03-14 Brightwater 84.20.pdf`\n\n1. Take the date from the invoice itself, not from the day the file was saved.\n2. Write the sender as the invoice does, without *Ltd* or *Inc*.\n3. If the amount cannot be read, leave it out and say which file.\n\nNever rename a file that is not an invoice.",
             "cut": false,
             "unseen": []
           },

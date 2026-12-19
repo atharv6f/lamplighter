@@ -36,14 +36,14 @@ struct MemoryTestScreen: View {
                 MemoryTestRunningView(running: running, acts: acts, context: context)
             }
             if let unfinished = state.unfinished {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(unfinished.words, .note)
                     if let message = unfinished.message {
                         MarkedTextView(message, role: .note, outsideLabel: ShellWords.fromOutside)
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.inCard) {
                 Phrase(state.cost, .note)
                 // The control stays drawn while a test runs, off, so the
                 // page does not jump when the run ends.
@@ -78,7 +78,7 @@ private struct MemoryTestLastView: View {
         case .none:
             Phrase(MemoryWords.notRunYet, .note)
         case .madeUp(let heading):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(heading, .label)
                 Phrase(MemoryWords.madeUpRun, .note)
             }
@@ -106,7 +106,7 @@ private struct MemoryTestRunningView: View {
     let context: ScreenContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if let line = running.line {
                 MarkedTextView(line, role: .note, outsideLabel: ShellWords.fromOutside)
             }

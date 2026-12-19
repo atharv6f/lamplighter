@@ -17,7 +17,7 @@ struct JobsCardView: View {
     let showAll: (JobsCardText) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             ExactBox {
                 JobsCardLineRows(lines: lines)
                 if lines.contains(where: \.isCutBrief) {
@@ -26,13 +26,14 @@ struct JobsCardView: View {
             }
             if let check {
                 LabelledPart(JobsWords.itsCheck) {
-                    MarkedTextView(check, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    WholeCode(text: check, outsideLabel: JobsWords.fromOutside, wrapsAtFirst: true)
                     if check.cut { JobsCutFoot(text: .check, foot: foot, showAll: showAll) }
                 }
             }
             if let firstLook {
                 LabelledPart(JobsWords.itsFirstLook) {
-                    MarkedTextView(firstLook, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    WholeCode(
+                        text: firstLook, outsideLabel: JobsWords.fromOutside, wrapsAtFirst: true)
                     if firstLook.cut {
                         JobsCutFoot(text: .firstLook, foot: foot, showAll: showAll)
                     }

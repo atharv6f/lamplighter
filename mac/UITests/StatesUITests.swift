@@ -31,7 +31,10 @@ final class StatesUITests: XCTestCase {
     @MainActor func testAStartWithNoAnswerIsNotConfirmed() {
         let app = launched(on: "act_not_confirmed")
         send("Plan the made-up trip to the coast", in: app)
-        XCTAssertTrue(app.showing("No answer came").waitForExistence(timeout: notConfirmed))
+        // At once, the composer says the message is on its way.
+        XCTAssertTrue(app.showing("Sending your message").waitForExistence(timeout: drawn))
+        XCTAssertTrue(
+            app.showing("Lamplighter did not answer").waitForExistence(timeout: notConfirmed))
         XCTAssertTrue(app.showing("See what was saved").exists)
         keepPicture(of: app, named: "act_not_confirmed")
     }

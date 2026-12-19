@@ -66,7 +66,7 @@ private struct QuestionsStartTitle: View {
     var body: some View {
         Greeting(title, lamp: context.lamp.light.dot) {
             Text(verbatim: lead.text)
-                .textStyle(.ui(.size15Half, line: .line24))
+                .textStyle(.reading)
                 .foregroundStyle(Palette.ink2)
                 .frame(maxWidth: 520)
                 .fixedSize(horizontal: false, vertical: true)
@@ -100,7 +100,7 @@ private struct QuestionsMainCode: View {
     }
 
     var body: some View {
-        VStack(spacing: 34) {
+        VStack(spacing: Space.parts) {
             QuestionsStartTitle(
                 title: QuestionsStartWords.code, lead: QuestionsStartWords.codeLead,
                 context: context)
@@ -132,7 +132,7 @@ private struct QuestionsMainCode: View {
 
     /// The links under the composer, centred as the canvas draws them.
     private var links: some View {
-        FlowRow(spacing: 24) {
+        FlowRow(spacing: Space.cards) {
             TextLink(QuestionsStartWords.carryOn) { carryOnOpen.toggle() }
                 .overlay(alignment: .topLeading) {
                     if carryOnOpen {
@@ -181,13 +181,13 @@ private struct QuestionsCodeComposer: View {
             start.copy == nil ? Calls.codeStart.row : Calls.codeCarryOn.row,
             offered: context.source.store.facts)
         let sending = start.start?.state == .sending || start.carryOn?.state == .sending
-        VStack(spacing: 10) {
+        VStack(spacing: Space.blocks) {
             Composer(
                 QuestionsStartWords.message, prompt: QuestionsStartWords.codePrompt,
                 text: $start.draft, onReturn: send,
                 controls: { controls },
                 send: {
-                    SendButton(.send, QuestionsStartWords.send, action: send)
+                    SendButton(.send, QuestionsStartWords.send, tip: ActWords.sendTip, action: send)
                         .disabled(!start.hasMessage || sending)
                 }
             )
@@ -207,7 +207,7 @@ private struct QuestionsCodeComposer: View {
             Button {
                 start.pickCopy(nil)
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.inControl) {
                     Text(verbatim: QuestionsStartWords.inCopy.text)
                     RecordTextView(RecordText(copy.id.rawValue, look: .mono), role: .switchLabel)
                 }
@@ -218,7 +218,7 @@ private struct QuestionsCodeComposer: View {
             repoChip
             startFromChip
         }
-        HStack(spacing: 8) {
+        HStack(spacing: Space.related) {
             Toggle(isOn: $start.isPrivate) {
                 Text(verbatim: QuestionsStartWords.privateChat.text)
             }
@@ -257,7 +257,7 @@ private struct QuestionsCodeComposer: View {
         Button {
             startFromOpen.toggle()
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.inControl) {
                 Text(verbatim: QuestionsStartWords.from.text)
                 RecordTextView(
                     RecordText(start.base ?? repo.defaultBranch, look: .mono), role: .switchLabel)
@@ -313,7 +313,7 @@ private struct QuestionsMainReview: View {
     }
 
     var body: some View {
-        VStack(spacing: 34) {
+        VStack(spacing: Space.parts) {
             QuestionsStartTitle(
                 title: QuestionsStartWords.review, lead: QuestionsStartWords.reviewLead,
                 context: context)
@@ -353,7 +353,7 @@ private struct QuestionsReviewForm: View {
     var body: some View {
         let maySend = context.state.maySend(
             Calls.codeReview.row, offered: context.source.store.facts)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             RowList {
                 ListRow {
                     Text(verbatim: QuestionsStartWords.repository.text)
@@ -389,15 +389,15 @@ private struct QuestionsReviewForm: View {
                 )
                 .disabled(!review.canStart(repos: repos) || !maySend.sends)
             }
-            .padding(.top, 8)
+            .padding(.top, Space.related)
         }
-        .padding(.top, 8)
-        .padding(.horizontal, 24)
-        .padding(.bottom, 20)
+        .padding(.top, Space.related)
+        .padding(.horizontal, Space.cards)
+        .padding(.bottom, Space.inCard)
         .background(
-            RoundedRectangle(cornerRadius: Radius.r18).fill(Palette.bg).dropShadow(.card)
+            RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg).dropShadow(.card)
         )
-        .overlay(RoundedRectangle(cornerRadius: Radius.r18).strokeBorder(Palette.line))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
     }
 
     private var repoPick: some View {
@@ -488,13 +488,13 @@ private struct QuestionsBranchList: View {
         PageMenu(width: .wide, close: close) {
             MenuHeading(heading)
             QuestionsMenuRow(isChosen: chosen == nil, action: { pick(nil) }) {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.related) {
                     Text(verbatim: QuestionsStartWords.defaultBranch.text)
                     RecordTextView(RecordText(defaultBranch, look: .mono), role: .pairValue)
                 }
             }
             MenuRule()
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 TextField(
                     text: $typed,
                     prompt: Text(verbatim: QuestionsStartWords.branchOrCommit.text)
@@ -507,8 +507,8 @@ private struct QuestionsBranchList: View {
                     .buttonStyle(.canvas(.line, height: .small))
                     .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, Space.blocks)
+            .padding(.vertical, Space.related)
         }
         .onAppear { typed = chosen ?? "" }
     }
@@ -532,18 +532,18 @@ private struct QuestionsCopyList: View {
             MenuHeading(QuestionsStartWords.carryOnHeading)
             if copies.isEmpty {
                 Phrase(QuestionsStartWords.noCopies, .note)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, Space.blocks)
+                    .padding(.vertical, Space.related)
             }
             ForEach(copies, id: \.id) { copy in
                 QuestionsMenuRow(isChosen: copy.id == picked, action: { pick(copy) }) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
+                        HStack(spacing: Space.related) {
                             RecordTextView(RecordText(copy.repo), role: .pairValue)
                             RecordTextView(RecordText(copy.id.rawValue, look: .mono), role: .note)
                         }
                         if copy.private || copy.readOutside {
-                            HStack(spacing: 10) {
+                            HStack(spacing: Space.blocks) {
                                 if copy.private { Phrase(QuestionsStartWords.privateCopy, .note) }
                                 if copy.readOutside {
                                     Phrase(QuestionsStartWords.readOutside, .note)
@@ -571,15 +571,15 @@ private struct QuestionsMenuRow<Label: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 label.frame(maxWidth: .infinity, alignment: .leading)
                 if isChosen {
                     IconView(.check, size: .size14).foregroundStyle(Palette.ink)
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r8))
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.blocks)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.small))
         }
         .buttonStyle(.press(.row))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -596,7 +596,7 @@ private struct QuestionsStartAfter: View {
 
     var body: some View {
         if let control,
-            let after = actAfter(
+            let after = startAfter(
                 control.state, canTryAgain: control.canTryAgain,
                 proofNotPossible: control.proofNotPossible)
         {

@@ -54,6 +54,7 @@ private struct ChatExportPanel: View {
     var body: some View {
         SidePanel(
             ChatsInOrderWords.exportThisChat, closeWords: ChatsInOrderWords.closePanel,
+            closeTip: ChatsInOrderWords.closePanelTip,
             close: leave
         ) {
             ChatsInOrderExportField(folder: $export.folder)
@@ -62,7 +63,7 @@ private struct ChatExportPanel: View {
                 .disabled(!export.canExport)
             if let written = export.written {
                 LabelledPart(ChatsInOrderWords.exportedTo) {
-                    Text(verbatim: written).textStyle(.mono(.size13, line: .line20))
+                    Text(verbatim: written).textStyle(.code)
                         .foregroundStyle(Palette.ink2)
                         .textSelection(.enabled)
                 }
@@ -100,6 +101,7 @@ private struct ChatDeletePanel: View {
     var body: some View {
         SidePanel(
             ChatsInOrderWords.deleteThisChat, closeWords: ChatsInOrderWords.closePanel,
+            closeTip: ChatsInOrderWords.closePanelTip,
             close: leave
         ) {
             Phrase(ChatsInOrderWords.deleteLead, .panelText)
@@ -110,7 +112,7 @@ private struct ChatDeletePanel: View {
             LabelledPart(ChatsInOrderWords.whatStays) {
                 Phrase(ChatsInOrderWords.whatStaysLine, .panelText)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 Button(ChatsInOrderWords.exportThenDelete.text) {
                     Task { await delete.delete() }
                 }
@@ -155,5 +157,5 @@ private struct ChatsInOrderExportField: View {
 
 extension TextRole {
     /// The words of a side panel this area opens.
-    static let panelText = TextRole(.ui(.size14, line: .line22), Palette.ink2)
+    static let panelText = TextRole(.body, Palette.ink2)
 }

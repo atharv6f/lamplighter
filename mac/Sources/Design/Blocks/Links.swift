@@ -8,6 +8,9 @@ import Words
 /// pressed.
 public struct TextLink: View {
     let words: AppWords
+    /// The icon before the words, for an act the icon board names, such as
+    /// Try again.
+    var icon: Icon?
     let action: () -> Void
 
     /// The link.
@@ -16,9 +19,15 @@ public struct TextLink: View {
         self.action = action
     }
 
+    /// The link, its words after an icon.
+    public init(_ words: AppWords, icon: Icon, action: @escaping () -> Void) {
+        self.init(words, action: action)
+        self.icon = icon
+    }
+
     /// The link, as a plain button.
     public var body: some View {
-        Button(action: action) { Phrase(words, .link) }
+        Button(action: action) { Phrase(words, .link, icon: icon) }
             .buttonStyle(.press(.link))
             .accessibilityAddTraits(.isLink)
     }
@@ -39,9 +48,9 @@ public struct OutLink: View {
     /// The link, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.related) {
                 Phrase(words, .link)
-                IconView(.out, size: .size13)
+                IconView(.openOutside, size: .size13)
             }
             // The words keep their role's colour; the mark is a step quieter.
             .foregroundStyle(Palette.ink3)
@@ -65,7 +74,7 @@ public struct BackLink: View {
     /// The link, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.related) {
                 IconView(.back, size: .size14)
                 Phrase(words, .back)
             }

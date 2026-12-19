@@ -178,6 +178,7 @@
           "models": [
             {
               "name": "qwen4",
+              "label": "Qwen4 35B",
               "on_this_mac": true,
               "priced": false,
               "up": true,

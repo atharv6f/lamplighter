@@ -136,6 +136,30 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(line.canUndo)
 }
 
+@MainActor @Test func theRunsLineCopiesTheRunsLastReplyAndNeverANotice() throws {
+    let store = try chatStore(
+        session: sessionJSON(run: "r3"),
+        items: [
+            messageJSON("m1", "First made-up ask", run: "r1"),
+            replyJSON("y1", run: "r1"),
+            messageJSON("m2", "Second made-up ask", run: "r2"),
+            replyJSON("y2", run: "r2"),
+            replyJSON("y3", run: "r2"),
+            replyJSON("n1", run: "r2", kind: "notice"),
+            messageJSON("m3", "Third made-up ask, with no reply", run: "r3"),
+        ],
+        runs: [
+            runJSON("r1", fields: endedDone), runJSON("r2", fields: endedDone),
+            runJSON("r3", fields: endedDone),
+        ])
+    let lines = shownRows(store).compactMap { row -> RunLine? in
+        if case .runLine(let line) = row { return line }
+        return nil
+    }
+    // The third run gave no reply, so its line copies none of the second's.
+    #expect(lines.map { $0.reply?.id.rawValue } == ["y1", "y3", nil])
+}
+
 @MainActor @Test func aRunAtWorkListsItsModelCallsAndTheOneAtWork() throws {
     let store = try chatStore(
         session: sessionJSON(state: "working"),
@@ -193,9 +217,13 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     guard case .notice(let notice) = rows[2] else { return }
     #expect(notice.ending == .stopped(RunId(rawValue: "r1"), undo: 14))
     #expect(runLineOf(rows)?.verdict == "Stopped, not checked")
+    // Its choices offer the undo, so the run's line does not offer it again.
+    #expect(runLineOf(rows)?.canUndo == false)
     let left = shownRows(store, leftAlone: [RunId(rawValue: "r1")])
     guard case .notice(let leftNotice) = left[2] else { return }
     #expect(leftNotice.ending == nil)
+    // Once the choices are gone, the line offers it.
+    #expect(runLineOf(left)?.canUndo == true)
     let working = try chatStore(
         session: sessionJSON(state: "working"), items: items, runs: [stopped])
     guard case .notice(let workingNotice) = shownRows(working)[2] else { return }
@@ -354,11 +382,31 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         session: sessionJSON(), items: [messageJSON("m1", "Read a made-up file"), question],
         runs: [runJSON(fields: endedDone)])
     let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
-    #expect(asked.map(\.title) == [.question(madeUpTitle("made_up_tool asks for your yes."))])
+    #expect(
+        asked.map(\.title) == [.question(.harness(madeUpTitle("made_up_tool asks for your yes.")))])
 }
 
 private func madeUpTitle(_ text: String) -> MarkedText {
     MarkedText(text: text, source: .harness, unseen: [], cut: false)
+}
+
+@MainActor @Test func anEndedQuestionsLineAsksInTheAppsWordsWithItsTarget() throws {
+    let question = #"""
+        {"kind": "question", "id": "q1", "session": "s1", "run": "r1", "step": "t1",
+         "at": "2026-12-09T22:15:10Z", "expires_at": "2026-12-09T22:45:10Z", "level": "press",
+         "accepts": [], "summary": \#(madeUpWords("write_file asks for your yes.")),
+         "tool": "write_file", "label": "wrote_file",
+         "target": \#(madeUpWords("made-up-note.txt", source: "model")),
+         "action_class": "reversible_write", "arguments": [], "can_undo": true,
+         "outward": false, "rule": "made-up", "rule_reason": \#(madeUpWords("made-up rule")),
+         "shown": "made-up", "asked_on": "mac", "ending": "yes"}
+        """#
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Write a made-up note"), question],
+        runs: [runJSON(fields: endedDone)])
+    let asked = shownRows(store).compactMap { if case .asked(let row) = $0 { row } else { nil } }
+    let target = MarkedText(text: "made-up-note.txt", source: .model, unseen: [], cut: false)
+    #expect(asked.map(\.title) == [.question(.asks("Save this file?", target: target))])
 }
 
 @MainActor @Test func aReviewThatChangedNothingSaysItOnce() throws {

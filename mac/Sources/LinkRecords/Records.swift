@@ -2156,8 +2156,9 @@ public struct Question: Codable, Sendable, Equatable {
     public let tool: String
 
     /// A fixed name for what the call would do, the same names a step has. Example: `wrote_file`,
-    /// `ran_command`. A client that does not know it shows `tool`.
-    public let label: String
+    /// `ran_command`. A client that does not know it, or gets null from a service older than this
+    /// field, shows `tool`.
+    public let label: String?
 
     /// What the call would touch, as the rules read it: a path, a command, an address. Its source
     /// is `model`. Null when the call names nothing in particular, and for a question asked before
@@ -2239,7 +2240,7 @@ public struct Question: Codable, Sendable, Equatable {
     public let endedOn: Place?
 
     /// Makes the record from its fields.
-    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
+    public init(id: QuestionId, session: SessionId, run: RunId, step: ItemId, at: Time, expiresAt: Time, level: ConfirmLevel, whyStrong: StrongReason? = nil, accepts: [ProofKind], summary: MarkedText, tool: String, label: String? = nil, target: MarkedText? = nil, actionClass: ActionClass, arguments: [Argument], canUndo: Bool, outward: Bool, rule: String, ruleReason: MarkedText, shown: Hash, sign: String? = nil, code: String? = nil, askedOn: Place, answerWaiting: WaitingAnswer? = nil, job: JobName? = nil, parent: SessionId? = nil, proposesJob: JobDraft? = nil, proposesSkill: MarkedText? = nil, changedFiles: [ChangedFile]? = nil, change: MarkedText? = nil, ending: QuestionEnding? = nil, answeredWith: ProofKind? = nil, answeredKey: String? = nil, endedAt: Time? = nil, endedOn: Place? = nil) {
         self.id = id
         self.session = session
         self.run = run
@@ -2330,7 +2331,7 @@ public struct Question: Codable, Sendable, Equatable {
         self.accepts = try container.decode([ProofKind].self, forKey: .accepts)
         self.summary = try container.decode(MarkedText.self, forKey: .summary)
         self.tool = try container.decode(String.self, forKey: .tool)
-        self.label = try container.decode(String.self, forKey: .label)
+        self.label = try container.decodeIfPresent(String.self, forKey: .label)
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.arguments = try container.decode([Argument].self, forKey: .arguments)
@@ -2371,7 +2372,7 @@ public struct Question: Codable, Sendable, Equatable {
         try container.encode(accepts, forKey: .accepts)
         try container.encode(summary, forKey: .summary)
         try container.encode(tool, forKey: .tool)
-        try container.encode(label, forKey: .label)
+        try container.encodeIfPresent(label, forKey: .label)
         try container.encodeIfPresent(target, forKey: .target)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(arguments, forKey: .arguments)
@@ -3047,7 +3048,7 @@ public struct Occurrence: Codable, Sendable, Equatable {
     public let state: OccurrenceState
 
     /// Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`,
-    /// `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`,
+    /// `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`,
     /// `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped.
     public let reason: String?
 

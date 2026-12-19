@@ -11,6 +11,7 @@ from lamplighter.core.job_runs import (
     job_ask,
     job_inbound,
     job_of,
+    refusal_notice,
     repair_inbound,
     run_is_open,
     settle,
@@ -420,3 +421,19 @@ def test_a_coding_job_whose_copy_could_not_be_made_is_refused() -> None:
     )
     # Before the notice, nothing has happened yet.
     assert settle(row_of(CODES), history.events, ()) is None
+
+
+def test_a_job_whose_run_could_not_start_with_no_config_in_use_is_refused() -> None:
+    notice = refusal_notice(row_of(), "no_config", "no config is in use")
+    told = OutboxRow(
+        out_id=notice.out_id,
+        session_id=SESSION,
+        state="pending",
+        reason=None,
+        enqueued_at="2026-11-26T09:06:00.000Z",
+        sent_at=None,
+    )
+    history = History(SESSION)
+    history.add("session_started", {"channel": "jobs", "conversation": SESSION})
+    assert settle(row_of(), history.events, (told,)) == Settled("refused", "no_config")
+    assert settle(row_of(), history.events, ()) is None

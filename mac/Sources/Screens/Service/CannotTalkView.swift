@@ -24,14 +24,16 @@ struct CannotTalkView: View {
                     MarkedTextView(message, role: .lead, outsideLabel: ShellWords.fromOutside)
                 }
                 if let revision {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Space.related) {
                         Text(verbatim: CannotTalkWords.revision.text).role(.note)
                         RecordTextView(RecordText(revision), role: .exact)
                     }
                 }
             }
-            Button(action: tryAgain) { Text(verbatim: CannotTalkWords.tryAgain.text) }
-                .buttonStyle(.canvas(.ink))
+            Button(action: tryAgain) {
+                IconWords(icon: .tryAgain, words: CannotTalkWords.tryAgain)
+            }
+            .buttonStyle(.canvas(.ink))
         }
     }
 }

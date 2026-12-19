@@ -49,6 +49,11 @@ private let onlyIn: [Forbidden] =
             name: "openURL", pattern: word("openURL"),
             allowedIn: [opener, "Sources/Screens/Shell/DeadLinks.swift"]),
         Forbidden(name: "URL(string:", pattern: bare("URL(string:"), allowedIn: [opener]),
+        // A web page could reach the network: only the hidden page a reply's
+        // diagram is drawn in, which may load nothing, is made.
+        Forbidden(
+            name: "WKWebView", pattern: word("WKWebView"),
+            allowedIn: ["Sources/Screens/Text/DiagramRenderer.swift"]),
         Forbidden(
             name: "UserDefaults", pattern: word("UserDefaults"),
             allowedIn: ["Sources/MacAdapters/DefaultsSettings.swift"]),
@@ -72,7 +77,7 @@ private let onlyIn: [Forbidden] =
 /// reach the network.
 private let nowhere: [Forbidden] =
     [
-        "URLSession", "WKWebView", "AsyncImage", "NSAppleScript", "NSUserUnixTask",
+        "URLSession", "AsyncImage", "NSAppleScript", "NSUserUnixTask",
     ].map { Forbidden(name: $0, pattern: word($0), allowedIn: []) }
     + [
         "Link(", "system(", "popen(", "LocalizedStringKey(", "AttributedString(markdown",

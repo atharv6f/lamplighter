@@ -2247,8 +2247,8 @@
     ],
     [
      "label",
-     "string",
-     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it shows `tool`."
+     "string?",
+     "A fixed name for what the call would do, the same names a step has. Example: `wrote_file`, `ran_command`. A client that does not know it, or gets null from a service older than this field, shows `tool`."
     ],
     [
      "target",
@@ -2878,7 +2878,7 @@
     [
      "reason",
      "string?",
-     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
+     "Why it was skipped or refused. Known values: `collapsed`, `overlap`, `too_late`, `nothing_new`, `check_missing`, `no_config`, `local_model_down`, `connector_missing`, `connector_held_back`, `sign_in_needed`, and `you` for one the owner skipped."
     ],
     [
      "late",

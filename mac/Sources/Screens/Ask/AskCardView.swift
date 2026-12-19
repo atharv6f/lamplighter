@@ -1,9 +1,9 @@
 // A question from the agent, drawn as the canvas's ask card from the core's
-// card: its title from the summary, the tool and every argument whole, the
-// app's sentence, the two answers in the order of the level, and the rule
-// with "I did not expect this". The answers take a press only as the core's
-// card allows, and the card tells it when it appears, moves or comes to the
-// front or goes behind.
+// card: its heading, the tool and every argument whole, the app's sentence,
+// the two answers in the order of the level, and the rule with "I did not
+// expect this". The answers take a press only as the core's card allows, and
+// the card tells it when it appears, moves or comes to the front or goes
+// behind.
 
 import Core
 import Design
@@ -40,9 +40,7 @@ struct AskCardView: View {
     var body: some View {
         if let ending = card.question.ending {
             AskedLine {
-                MarkedTextView(
-                    inRow: card.question.title, role: .askedTitle,
-                    outsideLabel: ShellWords.fromOutside)
+                QuestionHeadingView(heading: card.question.heading, role: .askedTitle, inRow: true)
             } how: {
                 ShownValueView(QuestionWords.ending.shown(ending), role: .askedHow)
             }
@@ -71,7 +69,7 @@ struct AskCardView: View {
         let words = askWords(for: question, in: facts.zone)
         let offersAnswers = card.question.answerWaiting == nil && drawsAnswers(controls.no)
         return AskCard {
-            MarkedTextView(question.title, role: .askTitle, outsideLabel: ShellWords.fromOutside)
+            QuestionHeadingView(heading: question.heading, role: .askTitle)
         } exact: {
             exactBox
         } why: {
@@ -93,16 +91,20 @@ struct AskCardView: View {
         }
     }
 
-    /// The tool, then each argument's name and its value whole or to its cut,
-    /// then the body of each field the question carries.
+    /// The tool by its plain name, then each argument's name and its value
+    /// whole or to its cut, then the body of each field the question carries.
+    /// The tool's name from the code is for Developer pages only.
     private var exactBox: some View {
         ExactBox {
-            RecordTextView(RecordText(question.tool, look: .mono), role: .exactName)
+            switch ToolNames.name(question.tool) {
+            case .words(let words): Phrase(words, .exactName)
+            case .named(let name): RecordTextView(name, role: .exactName)
+            }
             ForEach(Array(card.arguments.enumerated()), id: \.offset) { index, argument in
                 RecordTextView(RecordText(argument.name, look: .mono), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)
                 if argument.value.cut {
-                    FlowRow(spacing: 16) {
+                    FlowRow(spacing: Space.inCard) {
                         Phrase(QuestionWords.restNotShown, .note)
                         TextLink(QuestionWords.showAll) {
                             Task { await card.showWhole(argument: index) }
@@ -122,9 +124,9 @@ struct AskCardView: View {
 
     @ViewBuilder
     private func actions(_ controls: AnswerControls, words: AskWords) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if let waiting = question.answerWaiting {
-                FlowRow(spacing: 6) {
+                FlowRow(spacing: Space.related) {
                     Phrase(QuestionWords.answerWaits, .note)
                     ShownValueView(QuestionWords.answer.shown(waiting.answer), role: .note)
                     Phrase(clockTime(waiting.at.date, in: facts.zone), .note)
@@ -140,14 +142,11 @@ struct AskCardView: View {
                 {
                     Phrase(why, .note)
                 }
-                FlowRow(spacing: 10) {
-                    if words.yesFirst {
-                        yesButton(words.yes, control: controls.yes)
-                        noButton(words.no, control: controls.no)
-                    } else {
-                        noButton(words.no, control: controls.no)
-                        yesButton(words.yes, control: controls.yes)
-                    }
+                // At the card's bottom right with the yes last, on every
+                // card, so the main act always stands in the same place.
+                FlowRow(spacing: Space.blocks, packedTo: .trailing) {
+                    noButton(words.no, control: controls.no)
+                    yesButton(words.yes, control: controls.yes)
                 }
             }
             if let answer = card.answer,
