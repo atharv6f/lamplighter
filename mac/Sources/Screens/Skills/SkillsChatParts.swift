@@ -130,7 +130,7 @@ private struct SkillsPickRowView: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.r10)))
     }
 }
 
