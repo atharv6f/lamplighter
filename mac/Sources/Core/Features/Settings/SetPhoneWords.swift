@@ -39,6 +39,13 @@ public enum SetPhoneWords {
     public static let note: AppWords =
         "What is sent to your phone passes through Telegram's servers, and is listed "
         + "under Privacy with everything else that left this Mac. A private chat never "
-        + "replies on the phone. On the phone, the stronger confirmation is a four-digit "
-        + "code typed for that one question."
+        + "replies on the phone."
+    /// After the note, while the service takes the phone's code.
+    public static let strongerByCode: AppWords =
+        "On the phone, the stronger confirmation is a four-digit code typed for that one "
+        + "question."
+    /// After the note, once the service takes only this Mac's signature.
+    public static let strongerOnThisMacOnly: AppWords =
+        "The stronger confirmation cannot be given on the phone: only this Mac's Touch ID "
+        + "or password gives it."
 }

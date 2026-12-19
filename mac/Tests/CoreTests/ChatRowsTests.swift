@@ -364,3 +364,14 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
 private func madeUpTitle(_ text: String) -> MarkedText {
     MarkedText(text: text, source: .harness, unseen: [], cut: false)
 }
+
+@MainActor @Test func aReviewThatChangedNothingSaysItOnce() throws {
+    let review = sessionJSON().replacingOccurrences(
+        of: #""session_kind": "chat""#, with: #""session_kind": "review""#)
+    let unchanged = endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 0"#)
+    let items = [messageJSON("m1", "[Review pull request #42 of made-up-repo.]"), replyJSON("y1")]
+    let line = runLineOf(
+        shownRows(try chatStore(session: review, items: items, runs: [runJSON(fields: unchanged)])))
+    #expect(line?.verdict == "A review changes nothing")
+    #expect(line?.facts.isEmpty == true)
+}

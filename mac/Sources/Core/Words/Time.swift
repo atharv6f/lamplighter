@@ -33,6 +33,14 @@ public func clockTime(_ date: Date, in zone: DrawingZone) -> AppWords {
     return "\(AppWords(parts.hour ?? 0, digits: 2)):\(AppWords(parts.minute ?? 0, digits: 2))"
 }
 
+/// The time of day as `clockTime` gives it, but "midnight" at the very
+/// start of a day, which a clock would show as "00:00".
+public func clockTimeOrMidnight(_ date: Date, in zone: DrawingZone) -> AppWords {
+    let parts = zone.parts(of: date)
+    guard parts.hour == 0, parts.minute == 0 else { return clockTime(date, in: zone) }
+    return "midnight"
+}
+
 /// The hour of the day in the zone, from 0 to 23.
 public func hourOfDay(_ date: Date, in zone: DrawingZone) -> Int {
     zone.parts(of: date).hour ?? 0

@@ -61,8 +61,8 @@ private let capabilities = ["link", "sessions", "memory"]
     let farEnd = await rig.link.connect()
     let acts = MemoryTestActs(acts: rig.runner)
     let running = memoryTestState(
-        last: .loading, operations: memoryTestRuns([("op-1", "running", nil)]), now: memoryNow,
-        zone: memoryZone)
+        last: .loading, operations: memoryTestRuns([("op-1", "running", nil)]), today: nil,
+        now: memoryNow, zone: memoryZone)
     await acts.runTest(running)
     #expect(acts.run?.state == .ready)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
