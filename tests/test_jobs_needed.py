@@ -52,6 +52,21 @@ def test_the_product_and_its_tests_need_every_job_but_the_task_check_and_the_app
     assert needed(name) == ALL - {"bench", LINK, FIXTURES} - APP
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["scripts/measure/session_cost.py", "scripts/trial/sessions/made_up.json"],
+)
+def test_a_script_run_on_the_mac_skips_only_the_task_check_and_the_newest_xcode(
+    name: str,
+) -> None:
+    # The tests read these scripts. The task check does not.
+    assert needed(name) == ALL - {"bench", "mac-app-next", LINK, FIXTURES}
+
+
+def test_any_other_script_still_needs_the_task_check() -> None:
+    assert "bench" in needed("scripts/numbers.py")
+
+
 def test_the_python_pins_need_every_job_but_the_task_check_and_the_newest_xcode() -> (
     None
 ):
