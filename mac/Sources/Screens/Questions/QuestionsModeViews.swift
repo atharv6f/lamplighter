@@ -140,7 +140,7 @@ private struct QuestionsModeRow: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.r10)))
         .accessibilityAddTraits(entry.isInUse ? .isSelected : [])
     }
 }

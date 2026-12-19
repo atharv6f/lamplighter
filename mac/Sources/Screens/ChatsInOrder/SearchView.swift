@@ -72,7 +72,7 @@ struct SearchView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 
     private func open(_ opening: SearchOpening) {
@@ -170,7 +170,7 @@ private struct SearchHitView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 
     /// Whether the hit is a chat's, whose words are a message's own.

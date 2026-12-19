@@ -1,8 +1,9 @@
-// The app's own switches, kept in the app's defaults: the only place in the
-// app that reads or writes them.
+// The app's own switches and the owner's text size, kept in the app's
+// defaults: the only place in the app that reads or writes them.
 
 import Foundation
 import Ports
+import SwiftUI
 
 /// The app's switches in the Mac's defaults for the app.
 ///
@@ -44,4 +45,26 @@ public struct DefaultsSettings: AppSettings {
         case .showDeveloper: "showDeveloper"
         }
     }
+}
+
+/// The owner's text size from the View menu, kept in the app's defaults
+/// between runs, as a share of the canvas's sizes. Another program running as
+/// the owner can write it, so the screens keep it within the menu's sizes.
+@MainActor @propertyWrapper
+public struct KeptTextScale: DynamicProperty {
+    /// The name the size is kept under. Never changed once shipped, or the
+    /// owner's size would be lost.
+    @AppStorage("textScale") private var scale = 1.0
+
+    /// The size as kept, or the canvas's own at first.
+    public init() {}
+
+    /// The size as kept.
+    public var wrappedValue: Double {
+        get { scale }
+        nonmutating set { scale = newValue }
+    }
+
+    /// The size for the View menu to change.
+    public var projectedValue: Binding<Double> { $scale }
 }

@@ -154,5 +154,5 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     let clock = FixtureClock(
         startingAt: Date(timeIntervalSince1970: 1_796_854_504),
         counting: HandClock(startingAt: Date(), zone: "Asia/Kolkata"))
-    #expect(clock.zone() == "UTC")
+    #expect(clock.zone() == "Atlantic/Reykjavik")
 }

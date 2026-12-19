@@ -1,7 +1,9 @@
-// The canvas's buttons. A button is drawn in one of four kinds, at the full
+// The canvas's buttons. A button is drawn in one of five kinds, at the full
 // height or the small one. A button that cannot be pressed is drawn in the
 // canvas's "off" look, whatever its kind, so the look and the state cannot
-// disagree.
+// disagree. A button that can be pressed takes a shade while the pointer is
+// over it and a deeper one while it is held down, as Mac buttons do, and
+// keeps the arrow pointer.
 
 import SwiftUI
 
@@ -15,6 +17,9 @@ public enum ButtonKind: Sendable {
     case night
     /// The one thing to do on the dark ground.
     case nightInk
+    /// Something that removes or ends what cannot be had back: fail-coloured
+    /// words in a thin border.
+    case remove
 }
 
 /// The canvas's two heights of button.
@@ -42,7 +47,15 @@ public struct CanvasButtonStyle: ButtonStyle {
         let colours =
             isEnabled
             ? kindColours : (words: Palette.ink3, ground: Palette.fill, border: Palette.fill)
-        return HStack(spacing: 8) { configuration.label }
+        return CanvasButtonFace(shade: shade, held: configuration.isPressed) {
+            face(configuration, colours)
+        }
+    }
+
+    private func face(
+        _ configuration: Configuration, _ colours: (words: Color, ground: Color, border: Color)
+    ) -> some View {
+        HStack(spacing: 8) { configuration.label }
             .textStyle(.ui(.size14, .medium, line: .line20))
             .fixedSize()
             .foregroundStyle(colours.words)
@@ -66,7 +79,46 @@ public struct CanvasButtonStyle: ButtonStyle {
         case .line: (Palette.ink, Palette.bg, Palette.line)
         case .night: (Palette.ntext, Palette.night2, Palette.nline)
         case .nightInk: (Palette.night, Palette.ntext, Palette.ntext)
+        case .remove: (Palette.fail, Palette.bg, Palette.failLine)
         }
+    }
+
+    /// The colour of the shade over the button: ink over a light ground,
+    /// white over a dark one, so the shade shows on both.
+    var shade: Color {
+        switch kind {
+        case .line, .nightInk, .remove: Palette.ink
+        case .ink, .night: Palette.white
+        }
+    }
+}
+
+/// A canvas button's face under its shade, which follows the pointer.
+private struct CanvasButtonFace<Face: View>: View {
+    let shade: Color
+    let held: Bool
+    let face: Face
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    init(shade: Color, held: Bool, @ViewBuilder face: () -> Face) {
+        self.shade = shade
+        self.held = held
+        self.face = face()
+    }
+
+    var body: some View {
+        face
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.r10)
+                    .fill(
+                        shade.opacity(
+                            isEnabled
+                                ? PressShade.opacity(hovering: hovering, held: held) * 2 : 0)
+                    )
+                    .allowsHitTesting(false)
+            )
+            .onHover { hovering = $0 }
     }
 }
 

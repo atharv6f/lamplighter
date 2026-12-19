@@ -176,7 +176,7 @@ public struct SettingsLinkRow<Title: View, Detail: View, Control: View>: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 

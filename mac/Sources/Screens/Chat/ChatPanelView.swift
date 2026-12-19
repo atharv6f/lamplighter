@@ -346,7 +346,7 @@ private struct ChatClosedPart<Content: View>: View {
                 .padding(.vertical, 2)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
             .accessibilityValue(Text(verbatim: open ? ChatWords.shown.text : ChatWords.closed.text))
             if open { content }
         }

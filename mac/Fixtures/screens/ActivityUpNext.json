@@ -269,6 +269,7 @@
           "unseen": []
         },
         "tool": "made-up tool",
+        "label": "used_tool",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,
@@ -300,6 +301,7 @@
           "unseen": []
         },
         "tool": "made-up tool",
+        "label": "used_tool",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,
@@ -331,6 +333,7 @@
           "unseen": []
         },
         "tool": "made-up tool",
+        "label": "used_tool",
         "action_class": "read",
         "arguments": [],
         "can_undo": false,

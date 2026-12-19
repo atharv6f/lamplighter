@@ -113,7 +113,7 @@ private struct ActivityColumnView: View {
                         .textStyle(.ui(.size12Half, .medium, line: .line20))
                         .foregroundStyle(Palette.ink3)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.link))
                 .accessibilityAddTraits(.isLink)
                 .padding(.top, 4)
                 .padding(.horizontal, 6)
@@ -214,7 +214,7 @@ private struct ActivityCardView: View {
 
         if let open {
             Button(action: open) { face }
-                .buttonStyle(.plain)
+                .buttonStyle(.press(.card(radius: Radius.r12)))
                 .accessibilityAddTraits(picked ? .isSelected : [])
         } else {
             face
@@ -329,7 +329,7 @@ private struct ActivityStopFoot: View {
                 .overlay(Circle().strokeBorder(Palette.line))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.mark(radius: 14)))
         .disabled(!control.state.isAtAnEnd)
         .accessibilityLabel(Text(verbatim: ActivityWords.stop.text))
         .help(Text(verbatim: ActivityWords.stop.text))
