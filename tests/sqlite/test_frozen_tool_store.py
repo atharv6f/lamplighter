@@ -24,7 +24,8 @@ that left out. The nineteenth was made after all of them, at layout
 version 6, and reads up as this code would write it. The twentieth was made
 at layout version 7, once sessions, messages, answers and run ends saved
 what the owner link needs, and is compared with what this code writes
-today.
+today. No store saved a request's output allowance or cache marks, so
+those are left out of what this code writes before comparing.
 """
 
 import dataclasses
@@ -471,6 +472,31 @@ def _before_shown(event: Event) -> Event:
     return dataclasses.replace(event, payload={**event.payload, "blobs": named})
 
 
+def before_whole_requests(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a request saved all of itself.
+
+    The first four parts are the sessions' events and the tail. No frozen
+    store's request saved its output allowance or its cache marks, which
+    this code saves so the request can be sent again exactly.
+    """
+    events = [
+        tuple(_before_whole(event) for event in cast(tuple[Event, ...], part))
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
+def _before_whole(event: Event) -> Event:
+    if event.type not in ("model_request", "compaction_request"):
+        return event
+    kept = {
+        key: value
+        for key, value in event.payload.items()
+        if key not in ("max_output", "cache_hints")
+    }
+    return dataclasses.replace(event, payload=kept)
+
+
 def before_read_targets(expected: Sequence[object]) -> list[object]:
     """Give what this code writes, as it was before a read's intent named its target.
 
@@ -628,8 +654,10 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     connection = frozen(tmp_path, WITH_ALL)
     written, actions = fakes()
     # Its intents were saved before they said who sees a call.
-    expected = before_shown_saved(
-        before_read_targets(before_seen_by_others(before_modes_saved(written)))
+    expected = before_whole_requests(
+        before_shown_saved(
+            before_read_targets(before_seen_by_others(before_modes_saved(written)))
+        )
     )
     assert list(read_through_this_code(connection, actions)) == expected
     saved = [
@@ -644,7 +672,9 @@ def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_would_writ
 ) -> None:
     connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
     written, actions = fakes()
-    expected = before_shown_saved(before_read_targets(before_modes_saved(written)))
+    expected = before_whole_requests(
+        before_shown_saved(before_read_targets(before_modes_saved(written)))
+    )
     assert list(read_through_this_code(connection, actions)) == expected
 
 
@@ -653,7 +683,9 @@ def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
 ) -> None:
     connection = frozen(tmp_path, WITH_OWNER_LINK)
     written, actions = fakes()
-    expected = before_shown_saved(before_read_targets(before_modes_saved(written)))
+    expected = before_whole_requests(
+        before_shown_saved(before_read_targets(before_modes_saved(written)))
+    )
     assert list(read_through_this_code(connection, actions)) == expected
     # Every event was saved at the version read today, so no upcaster runs.
     for session in SESSIONS:
