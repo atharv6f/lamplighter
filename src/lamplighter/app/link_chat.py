@@ -18,6 +18,7 @@ from typing import TextIO
 from lamplighter.adapters import OwnerSocketClient, TerminalChannel
 from lamplighter.app.link_chat_lines import (
     RunProgress,
+    ended_line,
     question_out,
     reply_out,
     strong_line,
@@ -224,6 +225,7 @@ class _LinkChat:
         self._helpers: set[str] = set()
         self._questions: dict[str, records.Question] = {}
         self._drawn: set[str] = set()
+        self._ended_shown: set[str] = set()
         self._progress = RunProgress()
         self._working_runs: set[str] = set()
         self._at_prompt = False
@@ -462,12 +464,23 @@ class _LinkChat:
     async def _question(self, question: records.Question) -> None:
         if question.ending is not None:
             self._questions.pop(question.id, None)
+            self._ended(question)
             return
         self._questions[question.id] = question
         if question.id in self._drawn or self._own is None:
             return
         self._drawn.add(question.id)
         await self._show(question_out(self._own, question, again=False))
+
+    def _ended(self, question: records.Question) -> None:
+        # Said once, and only for a question this chat showed: its ending
+        # may come again with the run's later changes.
+        line = ended_line(question)
+        shown = question.id in self._drawn and question.id not in self._ended_shown
+        if line is None or not shown:
+            return
+        self._ended_shown.add(question.id)
+        self._lines([line])
 
     async def _receipt(self, out_id: str) -> None:
         # The first receipt marks the row sent. One that does not reach the
