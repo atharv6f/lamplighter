@@ -60,14 +60,9 @@ struct QuestionsPushDrawn: View {
             .frame(height: 1)
             .padding(.top, Space.related)
             .padding(.bottom, Space.inControl)
-        ForEach(Array(questionsChangeLines(change).enumerated()), id: \.offset) { _, line in
-            ChangeLine(changeKind(line.kind)) {
-                Text(RecordTextView.drawn(line.pieces))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+        DiffLinesView(change: change)
         if change.cut {
-            foot(questionsChangeLineCount(change))
+            foot(diffLineCount(of: change))
         }
     }
 
@@ -86,15 +81,6 @@ struct QuestionsPushDrawn: View {
             }
         }
         .padding(.top, Space.inControl)
-    }
-
-    private func changeKind(_ kind: QuestionsChangeLineKind) -> ChangeKind {
-        switch kind {
-        case .added: .added
-        case .removed: .removed
-        case .kept: .kept
-        case .head: .hunk
-        }
     }
 }
 

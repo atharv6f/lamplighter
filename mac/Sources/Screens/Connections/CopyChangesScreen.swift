@@ -75,9 +75,7 @@ private struct CopyChangeView: View {
                 }
             }
         }
-        CodeBox {
-            MarkedTextView(change.text, role: .exact, outsideLabel: ConnectionsWords.theChangeLabel)
-        }
+        CopyChangeText(text: change.text)
         CopyDiscardForm(change: change, discard: discard, context: context)
     }
 }
@@ -111,5 +109,23 @@ private struct CopyDiscardForm: View {
             }
             MemoryAfter(control: discard.discard)
         }
+    }
+}
+
+/// The change line by line in the one diff look, in a code box; inside the
+/// box for outside text when it came from outside, as every marked text is.
+private struct CopyChangeText: View {
+    let text: MarkedText
+
+    var body: some View {
+        if MarkedTextView.isOwnersOrAgents(text.source) {
+            lines
+        } else {
+            OutsideBox(from: ConnectionsWords.theChangeLabel) { lines }
+        }
+    }
+
+    private var lines: some View {
+        CodeBox { DiffLinesView(change: text) }
     }
 }

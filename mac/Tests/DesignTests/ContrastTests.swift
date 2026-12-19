@@ -83,7 +83,7 @@ private func contrast(_ text: Color, on ground: Color) throws -> Double {
     let grounds: [(String, Color)] = [
         ("bg", Palette.bg), ("side", Palette.side), ("fill", Palette.fill),
         ("hover", Palette.hover), ("amberBg", Palette.amberBg), ("failBg", Palette.failBg),
-        ("rowTint", Palette.rowTint),
+        ("rowTint", Palette.rowTint), ("addedBg", Palette.addedBg),
     ]
     for (textName, text) in texts {
         for (groundName, ground) in grounds {

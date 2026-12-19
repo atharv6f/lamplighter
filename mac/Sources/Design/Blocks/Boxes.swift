@@ -124,7 +124,11 @@ public enum ChangeKind: Sendable, CaseIterable {
 }
 
 /// One line of a change: its sign, then the line, both in the mono
-/// typeface. The line is a view, so it can be a record's text.
+/// typeface. The line is a view, so it can be a record's text. A line the
+/// change adds stands on a green tint and one it removes on a red one, so
+/// lines one under another read as one band, and each keeps its sign, so
+/// the change reads without the colours too. Every page that shows a
+/// change draws it in this one look.
 public struct ChangeLine<Line: View>: View {
     let kind: ChangeKind
     let line: Line
@@ -144,6 +148,14 @@ public struct ChangeLine<Line: View>: View {
         }
     }
 
+    private var tint: Color {
+        switch kind {
+        case .added: Palette.addedBg
+        case .removed: Palette.failBg
+        case .kept, .hunk: .clear
+        }
+    }
+
     private var sign: String {
         switch kind {
         case .added: "+"
@@ -160,6 +172,8 @@ public struct ChangeLine<Line: View>: View {
         }
         .textStyle(.code)
         .foregroundStyle(colour)
+        .padding(.horizontal, Space.inControl)
+        .background(tint)
     }
 }
 

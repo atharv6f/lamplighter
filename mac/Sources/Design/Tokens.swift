@@ -52,6 +52,9 @@ public enum Palette {
     public static let failBg = rgb(0xFBEAE4)
     /// Text on that ground.
     public static let failInk = rgb(0x7A2A10)
+    /// The ground of a line a change adds, as `failBg` is of one it
+    /// removes.
+    public static let addedBg = rgb(0xE8F3EC)
     /// The dark ground of a shown secret or of a private chat.
     public static let night = rgb(0x1B1917)
     /// A raised part on the dark ground.
