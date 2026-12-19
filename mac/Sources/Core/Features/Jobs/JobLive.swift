@@ -60,6 +60,32 @@ public func jobLiveFacts(
         run: run?.id)
 }
 
+/// The box before the chat's timeline is read, or when it could not be:
+/// since when it runs and what it has used, with the run to stop as the
+/// stream last named it, so Stop never waits on the timeline.
+public func jobLiveFactsUnread(
+    _ working: Working, job: Job, openRun: RunId?, now: Date, zone: DrawingZone
+) -> JobLiveFacts {
+    JobLiveFacts(
+        since: "Running now, since " + clockTime(working.since.date, in: zone), steps: [],
+        used: jobLiveUsed(working, limits: job.limits, cost: nil, now: now), run: openRun)
+}
+
+/// The job's run at work, as the service's status names it. While there is
+/// one, the job's page offers Stop and not "Run now".
+public func jobWorking(_ job: JobId, in status: Status?) -> Working? {
+    status?.working.first { $0.job?.job == job }
+}
+
+/// The open run of a session at work, as the stream last told it: the run
+/// a Stop pressed before the timeline is read stops. None once it ended.
+@MainActor public func jobLiveOpenRun(_ session: SessionId, in store: Store) -> RunId? {
+    guard let run = store.sessions[session]?.run, store.runs[run]?.state != .ended else {
+        return nil
+    }
+    return run
+}
+
 /// A call that is at work, or waits on the owner, is the run's now.
 private func jobLiveStep(_ call: StepItem) -> JobLiveStep {
     let atWork = call.state == .running || call.state == .asking

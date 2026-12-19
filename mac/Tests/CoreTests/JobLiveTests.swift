@@ -92,3 +92,37 @@ private func lines(_ facts: JobLiveFacts) -> [String] {
         working, job: job, items: items, runs: [running], now: now, zone: london)
     #expect(lines(facts) == ["now: Reading work/mail/private.txt", "next: Then its check"])
 }
+
+/// The made-up status with these runs at work.
+private func status(working: [Working]) -> Status {
+    var fields = try! JSONDecoder().decode(
+        [String: Json].self, from: JSONEncoder().encode(MadeUp.status()))
+    fields["working"] = try! JSONDecoder().decode(Json.self, from: JSONEncoder().encode(working))
+    return try! JSONDecoder().decode(Status.self, from: JSONEncoder().encode(Json.object(fields)))
+}
+
+@Test func aJobIsWorkingOnlyWhileTheStatusNamesItsRun() {
+    let inbox = JobId(rawValue: "inbox-digest")
+    #expect(jobWorking(inbox, in: status(working: [working])) == working)
+    #expect(jobWorking(JobId(rawValue: "bills-reminder"), in: status(working: [working])) == nil)
+    #expect(jobWorking(inbox, in: status(working: [])) == nil)
+    #expect(jobWorking(inbox, in: nil) == nil)
+}
+
+@MainActor @Test func beforeTheTimelineIsReadTheBoxStillStopsTheOpenRun() {
+    let store = Store()
+    let session = SessionId(rawValue: "ses_working")
+    store.sessions[session] = MadeUp.session("ses_working", with: ["run": .string("run_live")])
+    store.runs[RunId(rawValue: "run_live")] = running
+    let open = jobLiveOpenRun(session, in: store)
+    #expect(open == RunId(rawValue: "run_live"))
+    let facts = jobLiveFactsUnread(working, job: job, openRun: open, now: now, zone: london)
+    #expect(facts.since == "Running now, since 14:15")
+    #expect(facts.steps.isEmpty)
+    #expect(facts.used == "Step 3 of 10. 1 minute of its 5.")
+    #expect(facts.run == RunId(rawValue: "run_live"))
+    // A run that ended is not stopped.
+    store.runs[RunId(rawValue: "run_live")] = MadeUp.run(
+        "run_live", session: "ses_working", state: "ended")
+    #expect(jobLiveOpenRun(session, in: store) == nil)
+}

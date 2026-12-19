@@ -1,8 +1,9 @@
 // One job: its name with the switch that turns it on or off and Edit, what it
-// does, when and in which mode, "Run now", its run while one works, what its
-// last run tried when that run failed, and its runs. Turning it back on
-// takes the service's stronger confirmation, whose card is drawn under the
-// head; a job that changes while that card is up takes the prompt back.
+// does, when and in which mode, "Run now" while no run works, its run with
+// Stop while one does, what its last run tried when that run failed, and its
+// runs. Turning it back on takes the service's stronger confirmation, whose
+// card is drawn under the head; a job that changes while that card is up
+// takes the prompt back.
 
 import Core
 import Design
@@ -76,7 +77,7 @@ struct JobScreen: View {
     private func liveRun() -> (job: Job, working: Working)? {
         let store = context.source.store
         guard store.facts?.offers(Calls.sessionTimeline.row.capability) == true,
-            let working = store.status?.working.first(where: { $0.job?.job == job }),
+            let working = jobWorking(job, in: store.status),
             case .loaded(let answer) = context.source.loader.state(
                 Calls.jobGet, JobGetParams(job: job))
         else { return nil }
@@ -96,7 +97,11 @@ struct JobScreen: View {
                 FlowRow(spacing: Space.inCard) {
                     JobsLineView(facts.when, role: .itemDetail)
                     JobsLineView(facts.mode, role: .itemDetail)
-                    if let running = controls.runningNow {
+                    // While a run works its Stop is in the box under this
+                    // line, as on the board, and a second run is not offered.
+                    if let running = controls.runningNow,
+                        jobWorking(job, in: context.source.store.status) == nil
+                    {
                         TextLink(JobsWords.runNow) { Task { await controls.runNow() } }
                             .disabled(running.state == .sending)
                     }
