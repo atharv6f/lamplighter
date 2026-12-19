@@ -137,10 +137,8 @@ private struct ChatPathView: View {
         case .notAsked, .reading:
             EmptyView()
         case .shown(let text):
-            CodeBox {
-                MarkedTextView(text, role: .chatCode, outsideLabel: ShellWords.fromOutside)
-            }
-            .accessibilityLabel(Text(verbatim: label.text))
+            WholeCode(text: text, outsideLabel: ShellWords.fromOutside)
+                .accessibilityLabel(Text(verbatim: label.text))
         case .notShown:
             Phrase(ChatWords.notShown, .chatQuiet)
         }
