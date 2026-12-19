@@ -22,7 +22,8 @@ struct MemoryTestScreen: View {
         let loader = context.source.loader
         let state = memoryTestState(
             last: loader.state(Calls.memoryTestLast, MemoryTestLastParams()),
-            operations: context.source.store.operations, now: context.now(), zone: context.zone)
+            operations: context.source.store.operations,
+            today: context.source.store.status?.today, now: context.now(), zone: context.zone)
         PlacePage(MemoryWords.testTitle) {
             BackLink(MemoryWords.title) { context.navigation.back() }
         } lead: {
@@ -43,6 +44,7 @@ struct MemoryTestScreen: View {
                 }
             }
             VStack(alignment: .leading, spacing: 14) {
+                Phrase(state.cost, .note)
                 // The control stays drawn while a test runs, off, so the
                 // page does not jump when the run ends.
                 MemoryActButton(

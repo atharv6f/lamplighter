@@ -29,13 +29,13 @@ import Testing
         StepWords.done(label: "ran_command", tool: "run", calls: 2) == .words("Ran 2 commands"))
 }
 
-@Test func aLabelThisAppDoesNotKnowIsTheToolsOwnName() {
+@Test func aLabelThisAppDoesNotKnowIsTheToolsNameReadAsWords() {
     #expect(
         StepWords.done(label: "made_up_label", tool: "made_up_tool")
-            == .tool(RecordText("made_up_tool", look: .mono)))
+            == .tool(RecordText("Made up tool")))
     #expect(
         StepWords.atWork(label: "made_up_label", tool: "made_up_tool")
-            == .tool(RecordText("made_up_tool", look: .mono)))
+            == .tool(RecordText("Made up tool")))
     #expect(StepWords.verb(label: "made_up_label") == nil)
     #expect(StepWords.size(label: "made_up_label", size: 3) == nil)
 }

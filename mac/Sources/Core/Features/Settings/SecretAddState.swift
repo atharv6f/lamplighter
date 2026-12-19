@@ -23,6 +23,20 @@ public struct SecretAddState: Sendable, Equatable {
     public let scan: SetSecretsScan
 }
 
+extension SecretAddState {
+    /// The scan's control: "Look" until this page has looked, and "Look
+    /// again" after.
+    public var scanControl: AppWords {
+        scan.progress == nil ? SecretAddWords.look : SecretAddWords.lookAgain
+    }
+
+    /// What the scan does, under its row until this page has looked: the
+    /// row alone, "Saved data", said nothing of what a look is for.
+    public var scanDetail: AppWords? {
+        scan.progress == nil ? SecretAddWords.savedDataDetail : nil
+    }
+}
+
 /// What the service found when it read a secret again after a save.
 public enum SecretAddFound: Sendable, Equatable {
     /// It is not in the Keychain.
