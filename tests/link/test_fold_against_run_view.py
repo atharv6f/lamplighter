@@ -16,7 +16,9 @@ from lamplighter.core.link import Outside, SessionFold, fold, new_fold
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import Event, side_log_id
 from tests.service_table.scenarios import (
+    PAUSED_IN_THE_APP,
     PROMOTED_IN_THE_APP,
+    SAVED_FROM_A_DRAFT,
     SCENARIOS,
     ServiceScenario,
 )
@@ -97,12 +99,18 @@ def _begun_calls(view: RunView) -> list[str]:
     ]
 
 
-# Long work, a rule put from the app and a promotion in the app save no
-# session, so they have nothing to fold.
+# Long work, a rule put from the app, a promotion in the app and a change
+# to your jobs in the app that runs none save no session, so they have
+# nothing to fold.
+_NO_SESSION = {
+    PROMOTED_IN_THE_APP.name,
+    PAUSED_IN_THE_APP.name,
+    SAVED_FROM_A_DRAFT.name,
+}
 _WITH_SESSIONS = [
     s
     for s in SCENARIOS
-    if not s.asks_long_work and not s.puts_rule and s is not PROMOTED_IN_THE_APP
+    if not s.asks_long_work and not s.puts_rule and s.name not in _NO_SESSION
 ]
 
 

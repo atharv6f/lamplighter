@@ -23,6 +23,7 @@ from lamplighter.ports import (
     ToolCallPart,
     Usage,
 )
+from lamplighter.ports.json_value import JsonValue
 from tests.footer_kit import above_the_footer
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
@@ -116,10 +117,16 @@ def run(
     return asyncio.run(scenario())
 
 
-def ends(ran: Ran, reason: str, detail: str, text: str) -> None:
+def ends(
+    ran: Ran,
+    reason: str,
+    detail: str,
+    text: str,
+    looks: list[JsonValue] | None = None,
+) -> None:
     assert (ran.ended.reason, ran.of_type("run_end")[0].payload) == (
         reason,
-        {"reason": reason, "detail": detail, "second_look": []},
+        {"reason": reason, "detail": detail, "second_look": looks or []},
     )
     (verdict,) = ran.of_type("check_verdict")
     shown = ran.ready["text"]

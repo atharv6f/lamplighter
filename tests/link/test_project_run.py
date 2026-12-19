@@ -293,6 +293,47 @@ def test_the_end_ends_the_run_and_sends_the_session() -> None:
     assert folded.changes == (RunChange(run=run), SessionChange(session=session))
 
 
+def test_the_end_gives_each_reason_for_a_second_look_its_line() -> None:
+    log = Log()
+    looks: list[JsonValue] = [
+        {"reason": "after_repair"},
+        {"reason": "step_refused", "step": f"{SESSION}/4/0"},
+        {"reason": "first_after_change"},
+        # A reason this code has no line for, and entries it cannot read.
+        {"reason": "unlike_usual"},
+        {"reason": "made_up"},
+        "after_repair",
+    ]
+    end = log.in_run(RUN_END, {"reason": "done", "detail": "", "second_look": looks})
+    run = _run(_fold_all([log.started(), log.run(attempt=2, trigger="repair"), end]))
+    assert [
+        (look.reason, look.line.text, look.line.source, look.step)
+        for look in run.second_look
+    ] == [
+        ("after_repair", "Passed after 2 repairs.", "harness", None),
+        (
+            "step_refused",
+            "A step was refused or not approved, and the run went on.",
+            "harness",
+            f"{SESSION}/4/0",
+        ),
+        (
+            "first_after_change",
+            "First run since the job, its check or the version in use changed.",
+            "harness",
+            None,
+        ),
+    ]
+
+
+def test_one_repair_is_counted_in_the_singular() -> None:
+    log = Log()
+    looks: list[JsonValue] = [{"reason": "after_repair"}]
+    end = log.in_run(RUN_END, {"reason": "done", "detail": "", "second_look": looks})
+    run = _run(_fold_all([log.started(), log.run(attempt=1, trigger="repair"), end]))
+    assert [look.line.text for look in run.second_look] == ["Passed after 1 repair."]
+
+
 def test_an_end_with_no_detail_has_none() -> None:
     log = Log()
     assert _run(_fold_all([log.started(), log.run(), _end(log)])).detail is None

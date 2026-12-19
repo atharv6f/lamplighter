@@ -88,7 +88,11 @@ def main() -> int:
     parts = service_parts(
         config, place, key, secrets, None, None, redaction, clock, readers
     )
-    return serve(config, link_wired(parts, config, settings, secrets, redaction, clock))
+    wired = link_wired(parts, config, settings, secrets, redaction, clock)
+    if isinstance(wired, Failure):
+        print(wired.message, file=sys.stderr)
+        return 1
+    return serve(config, wired)
 
 
 if __name__ == "__main__":

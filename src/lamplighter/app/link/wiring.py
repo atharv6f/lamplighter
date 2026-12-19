@@ -8,13 +8,17 @@ imports.
 """
 
 from lamplighter.app.link.own_parts import Wire
+from lamplighter.app.link.wire_audit import wire_audit, wire_label_giving
 from lamplighter.app.link.wire_bench import wire_bench
+from lamplighter.app.link.wire_checks import wire_check_trying, wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.link.wire_compare import wire_compare
 from lamplighter.app.link.wire_connectors import wire_connectors
 from lamplighter.app.link.wire_developer import wire_developer
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_improvement import wire_improvement
+from lamplighter.app.link.wire_job_drafting import wire_job_drafting
+from lamplighter.app.link.wire_job_rehearsing import wire_job_rehearsing
 from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_memory import wire_memory
@@ -50,6 +54,12 @@ WIRES: tuple[Wire, ...] = (
     wire_coding,
     wire_repos,
     wire_jobs,
+    wire_job_drafting,
+    wire_job_rehearsing,
+    wire_audit,
+    wire_label_giving,
+    wire_checks,
+    wire_check_trying,
     wire_manage_sessions,
     wire_reply_place,
     wire_safe_mode_messages,

@@ -1,0 +1,322 @@
+"""Drafting a job from the form: the job as it would be, and a check drafted and tried.
+
+A model of the route a run of the job would take drafts the check and
+its planted cases, and the check is tried on them, as a try of a check
+in force is. The draft is made in a folder no read takes, and renamed
+into place whole, so a kill leaves no half draft to show. Nothing is in
+force until `job.save`. A coding job gets no check: its repository's
+tests judge it.
+"""
+
+import asyncio
+import dataclasses
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from lamplighter.app.check_drafting import (
+    ask_drafter,
+    drafted_check_name,
+    write_drafted,
+)
+from lamplighter.app.check_hashes import file_bytes
+from lamplighter.app.check_plant import Planted, Planting, plant_cases
+from lamplighter.app.job_drafts import (
+    StoredDraft,
+    checks_of,
+    making_folder,
+    put_in_place,
+    read_drafts,
+    remove_draft,
+    remove_unfinished,
+    write_draft_file,
+)
+from lamplighter.app.jobs_file_lock import JOBS_FILE
+from lamplighter.app.link.act_runner import ActRow, Plan, Started
+from lamplighter.app.link.checks_parts import ChecksParts
+from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.drafts_shown import draft_shown, is_saved
+from lamplighter.app.link.job_drafting import JobDrafting
+from lamplighter.app.link.jobs_parts import JobsParts
+from lamplighter.app.link.long_work import Progress
+from lamplighter.core import DraftedCheck, form_job, new_job_id, read_check_draft
+from lamplighter.core.deleted_session import service_session_started
+from lamplighter.core.event_types import READ_VERSION, SPEND_NOTED
+from lamplighter.ports import (
+    ActChange,
+    ErrorEvent,
+    Failure,
+    JobsFile,
+    NewEvent,
+    ScheduledJob,
+    ServiceEvents,
+    job_hash,
+    job_json,
+    owner_wire,
+    read_jobs_file,
+    utc_text,
+)
+from lamplighter.ports.json_value import JsonValue
+from lamplighter.ports.owner_link import Refusal, refusal
+from lamplighter.ports.owner_records import JobDraftParams
+
+FILE_PROBLEM = (
+    "jobs.toml has a problem, so no job can be drafted until it is fixed."
+    " The jobs page shows it."
+)
+NO_NAME = "A new job needs a name with a letter or a digit in it."
+NO_JOB = "No job in force has that id."
+NO_ZONE = "Set your time zone first: a job's times are read in it."
+PHONE_PRIVATE = "A private job's result cannot go to the phone."
+CAP_REACHED = (
+    "Today's cap is reached, so no model drafts a check until it starts again."
+)
+NO_MODEL = "No model of the job's route is answering, so no check can be drafted."
+NO_CONFIG = "No config is in use, so no model is set up to draft the check."
+NOT_ANSWERED = "The model {} did not answer, so no check was drafted."
+NOT_TRIED = "The drafted check could not be tried on its cases:"
+AGAIN = "Draft it again."
+WAITING = "Waiting for another draft to be made."
+ASKING = "Asking a model to draft the check."
+# What a note of a drafter's spend names as the work that spent it.
+SPENT_BY = "job.draft"
+
+
+@dataclass(frozen=True, slots=True)
+class _Form:
+    """The job the form makes, where it comes from, and the jobs file's zone."""
+
+    job: ScheduledJob
+    zone: str
+    replaces: str | None
+
+
+async def job_draft(
+    context: LinkContext, params: JobDraftParams, client: str
+) -> Plan | Refusal | Failure:
+    """Start drafting the job the form makes, once the form is known to make one.
+
+    A private job that replies to the phone is refused, as is a draft
+    whose check a model would draft on a day whose cap is reached.
+    """
+    if params.form.private and params.form.reply_place == "phone":
+        return refusal("private_stays", PHONE_PRIVATE)
+    parts = context.own.get(JobsParts)
+    drafting = context.own.get(JobDrafting)
+    formed = await _formed(parts, drafting, params)
+    if not isinstance(formed, _Form):
+        return formed
+    if formed.job.code is None:
+        reached = await drafting.caps()
+        if isinstance(reached, Failure):
+            return reached
+        if reached.micro_dollars is not None or reached.runs is not None:
+            return refusal("cap_reached", CAP_REACHED)
+
+    async def work(progress: Progress) -> JsonValue | Refusal | Failure:
+        if drafting.one_at_a_time.locked():
+            await progress.step(None, None, WAITING)
+        async with drafting.one_at_a_time:
+            return await _drafted(context, formed, progress)
+
+    return Plan(Started(work), state=params.request_id)
+
+
+async def _formed(
+    parts: JobsParts, drafting: JobDrafting, params: JobDraftParams
+) -> _Form | Refusal | Failure:
+    # The job the form makes, against the jobs file as it is now: a change
+    # of the job in force of its id, or a new job under an id never used.
+    in_force = await asyncio.to_thread(_in_file, parts)
+    if not isinstance(in_force, (JobsFile, type(None))):
+        return in_force
+    form = params.form
+    jobs = () if in_force is None else in_force.jobs
+    before = next((job for job in jobs if job.id == form.id), None)
+    if form.id is not None and before is None:
+        return refusal("no_such", NO_JOB)
+    zone = drafting.zone() if in_force is None else in_force.zone
+    if zone is None:
+        return refusal("bad_job", NO_ZONE)
+    if before is not None:
+        job_id, replaces = before.id, job_hash(job_json(before, zone))
+    else:
+        used = await parts.ledger.newest_due()
+        if isinstance(used, Failure):
+            return used
+        taken = set(used) | {job.id for job in jobs}
+        found = new_job_id(form.name or "", taken)
+        if found is None:
+            return refusal("bad_job", NO_NAME)
+        job_id, replaces = found, None
+    job = form_job(form, (job_id, before), zone, parts.limits)
+    if isinstance(job, str):
+        return refusal("bad_job", job)
+    return _Form(job, zone, replaces)
+
+
+def _in_file(parts: JobsParts) -> JobsFile | None | Refusal | Failure:
+    # The jobs in force as the file holds them now, None with no file.
+    data = file_bytes(parts.folder / JOBS_FILE)
+    if isinstance(data, OSError):
+        return _unreadable(data)
+    if data is None:
+        return None
+    in_force = read_jobs_file(data, parts.limits)
+    if isinstance(in_force, Failure):
+        # Its problem may name a private job, so it is not repeated here.
+        return refusal("bad_job", FILE_PROBLEM)
+    return in_force
+
+
+async def _drafted(
+    context: LinkContext, formed: _Form, progress: Progress
+) -> JsonValue | Refusal | Failure:
+    # Called with the drafts' lock held. Gives the draft as the link shows
+    # it, or None when you cancelled, with nothing kept.
+    parts = context.own.get(JobsParts)
+    drafting = context.own.get(JobDrafting)
+    tidied = await asyncio.to_thread(_tidied, parts)
+    if tidied is not None:
+        return tidied
+    draft_id = drafting.ids.new_id()
+    made_at = utc_text(context.clock.now())
+    making = making_folder(parts.folder, draft_id)
+    name: str | None = None
+    if formed.job.code is None:
+        checked = await _check_drafted(context, formed.job, progress)
+        if not isinstance(checked, DraftedCheck):
+            return checked
+        name = drafted_check_name(formed.job.id, checked.script)
+        planted = await _tried(context, making, (name, checked), progress)
+        if not isinstance(planted, Planted):
+            return planted
+    # The job names its drafted check, which `job.save` moves in with it.
+    job = formed.job if name is None else dataclasses.replace(formed.job, check=name)
+    draft = StoredDraft(draft_id, made_at, job, formed.zone, formed.replaces, name)
+    try:
+        await asyncio.to_thread(write_draft_file, making, draft)
+        await asyncio.to_thread(put_in_place, parts.folder, draft_id)
+    except OSError as error:
+        return _unreadable(error)
+    in_force = await asyncio.to_thread(_in_file, parts)
+    now = context.clock.now()
+    shown = await draft_shown(
+        parts.folder,
+        context.own.get(ChecksParts),
+        draft,
+        (in_force if isinstance(in_force, JobsFile) else None, now),
+    )
+    return shown if isinstance(shown, Failure) else owner_wire.to_wire(shown)
+
+
+def _tidied(parts: JobsParts) -> Refusal | Failure | None:
+    # Takes away what a kill left half made, and each draft saved since,
+    # which `job.save` takes away itself unless a kill came first.
+    in_force = _in_file(parts)
+    if not isinstance(in_force, (JobsFile, type(None))):
+        return in_force
+    try:
+        remove_unfinished(parts.folder)
+        for draft in read_drafts(parts.folder):
+            if is_saved(draft, in_force):
+                remove_draft(parts.folder, draft.draft_id)
+    except OSError as error:
+        return _unreadable(error)
+    return None
+
+
+async def _check_drafted(
+    context: LinkContext, job: ScheduledJob, progress: Progress
+) -> DraftedCheck | Refusal | Failure | None:
+    # The model's call, its spend noted whatever its reply, then the
+    # check read from the reply.
+    drafting = context.own.get(JobDrafting)
+    config = await drafting.config()
+    if isinstance(config, Failure):
+        # With no config in use no model is set up; any other failure is
+        # a store's.
+        if config.kind == "needs_user":
+            return refusal("local_model_down", NO_CONFIG)
+        return config
+    await progress.step(None, None, ASKING)
+    drafted = await ask_drafter(config, drafting.models, job)
+    if drafted is None:
+        return refusal("local_model_down", NO_MODEL)
+    noted = await _spend_noted(context, drafted.micro_dollars)
+    if isinstance(noted, Failure):
+        return noted
+    if progress.cancel_asked:
+        return None
+    if isinstance(drafted.reply.end, ErrorEvent):
+        # The call itself failed, which says nothing of the job.
+        return refusal("local_model_down", NOT_ANSWERED.format(drafted.model))
+    checked = read_check_draft(drafted.reply)
+    if isinstance(checked, Failure):
+        return refusal("bad_request", f"{checked.message} {AGAIN}")
+    return checked
+
+
+async def _spend_noted(
+    context: LinkContext, micro_dollars: int | None
+) -> int | Failure:
+    # Saved in the service's own session, where the day's caps count it.
+    # A call with no price counts as one the day could not price.
+    drafting = context.own.get(JobDrafting)
+    at = utc_text(context.clock.now())
+    payload: dict[str, JsonValue] = {
+        "micro_dollars": micro_dollars,
+        "runs": 0,
+        "by": SPENT_BY,
+    }
+    noted = NewEvent(SPEND_NOTED, READ_VERSION[SPEND_NOTED], payload, at)
+    change = ActChange(service=ServiceEvents(service_session_started(at), (noted,)))
+    return await drafting.save(change)
+
+
+async def _tried(
+    context: LinkContext,
+    making: Path,
+    drafted: tuple[str, DraftedCheck],
+    progress: Progress,
+) -> Planted | Refusal | Failure | None:
+    # Writes the check and its cases in the new draft's own checks folder,
+    # then runs the check on each case there.
+    drafting = context.own.get(JobDrafting)
+    name, check = drafted
+    checks_dir = checks_of(making)
+    try:
+        await asyncio.to_thread(write_drafted, checks_dir, name, check)
+    except OSError as error:
+        return _unreadable(error)
+    running = drafting.running
+    planting = Planting(
+        checks_dir=checks_dir,
+        scratch_dir=running.scratch_dir,
+        check_in=lambda work: running.check_in(checks_dir, work),
+        ledger=context.own.get(ChecksParts).ledger,
+        clock=context.clock,
+        ids=drafting.ids,
+        code_revision=drafting.code_revision,
+    )
+
+    async def before_case(done: int, of: int) -> bool:
+        await progress.step(done, of, f"Trying planted case {done + 1} of {of}.")
+        return not progress.cancel_asked
+
+    planted = await plant_cases(planting, name, before_case)
+    if isinstance(planted, str):
+        return refusal("bad_request", f"{NOT_TRIED} {planted} {AGAIN}")
+    return planted
+
+
+def _unreadable(error: OSError) -> Failure:
+    return Failure(
+        kind="unavailable",
+        effect="none",
+        message=f"jobs.toml or a draft could not be read or written: {error.strerror}.",
+        source=SPENT_BY,
+    )
+
+
+ACTS: Mapping[str, ActRow] = {"job.draft": ActRow(handler=job_draft)}

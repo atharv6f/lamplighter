@@ -4,7 +4,11 @@ import asyncio
 import dataclasses
 from pathlib import Path
 
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryRolloutLedger,
+)
 from lamplighter.app.link import JobsParts, LinkContext, OwnParts, SignalHub
 from lamplighter.app.link.handlers import MARKS
 from lamplighter.app.link.jobs import job_list
@@ -42,6 +46,7 @@ brief = "Sum up my made-up notes."
 channel = "mac"
 private = true
 permission_mode = "read_only"
+telling = "news_or_problem"
 max_steps = 12
 
 [[jobs]]
@@ -78,7 +83,13 @@ class Bench:
     def context(self) -> LinkContext:
         log = InMemoryEventLog({}, LIMIT)
         hub = SignalHub()
-        parts = JobsParts(self.ledger, lambda: self.reading, self.folder)
+        parts = JobsParts(
+            self.ledger,
+            lambda: self.reading,
+            self.folder,
+            LIMITS,
+            InMemoryRolloutLedger(),
+        )
         return LinkContext(
             log=log,
             status=_no_status,
@@ -134,7 +145,8 @@ def test_the_jobs_come_in_the_file_s_order_with_every_default_filled_in(
         "mac",
         True,
     )
-    assert notes.mode == "read_only"
+    assert (notes.mode, notes.telling) == ("read_only", "news_or_problem")
+    assert found.jobs[1].telling == "always"
     assert notes.limits == records.JobLimits(steps=12, seconds=600, cost=1_000_000)
     assert (notes.catch_up_hours, notes.wait_hours) == (12, 12)
     assert notes.check == "claims"
@@ -253,4 +265,4 @@ def test_a_link_with_no_jobs_wired_marks_them_as_none(tmp_path: Path) -> None:
         Bench(tmp_path, in_force(JOBS)).context(), own=OwnParts()
     )
     found = asyncio.run(marks_of(context, ["jobs"]))
-    assert found == {"jobs": jobs_mark((), None, ())}
+    assert found == {"jobs": jobs_mark((), (), None, ())}

@@ -8,20 +8,25 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters.counting_ids import CountingIds
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryInbox
-from lamplighter.adapters.sqlite import SqliteActStore
+from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.adapters.sqlite import (
+    SqliteActStore,
+    SqliteInbox,
+    SqliteOperationStore,
+)
 from lamplighter.app.link import (
     ACTS,
     MARKS,
     ActRunner,
     LinkContext,
+    LongWork,
     OwnParts,
     RunnerParts,
     SignalHub,
 )
 from lamplighter.app.link.marks import marks_of
 from lamplighter.core.link import LEVELS, Challenges
-from lamplighter.ports import Failure
+from lamplighter.ports import EventLog, Failure
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
     CollectionName,
@@ -31,7 +36,6 @@ from lamplighter.ports.owner_records import (
 )
 from tests.fake_clock import FakeClock
 from tests.link.feeds import quiet_feed
-from tests.link.no_operations import no_long_work
 from tests.link.outbox_parts import outbox_parts
 from tests.link.settings_kit import settings_parts
 from tests.sqlite.helpers import opened
@@ -62,25 +66,35 @@ class Linked:
         return run(self.runner.run(call, params, CLIENT))
 
 
-def linked(folder: Path, clock: FakeClock, *parts: object) -> Linked:
-    """Give a link holding `parts`, whose acts are remembered in `folder`."""
-    log = InMemoryEventLog({}, LIMIT)
+def linked(
+    folder: Path, clock: FakeClock, *parts: object, log: EventLog | None = None
+) -> Linked:
+    """Give a link holding `parts`, whose acts are remembered in `folder`.
+
+    Its log is `log`, or a new empty one.
+    """
+    log = InMemoryEventLog({}, LIMIT) if log is None else log
     hub = SignalHub()
+    # Long work's rows are saved with the act that starts it, so both
+    # stores share one database.
+    connection = opened(folder / "acts.db")
     context = LinkContext(
         log=log,
         status=_no_status,
-        inbox=InMemoryInbox(LIMIT),
+        # On the acts' database, as the service has it, so an act's rows
+        # for the inbox are read back from it.
+        inbox=SqliteInbox(connection, LIMIT),
         feed=quiet_feed(log),
         signals=hub,
         ahead=lambda: {},
         **vars(outbox_parts(log, clock)),
         settings=settings_parts(),
-        operations=no_long_work(hub),
+        operations=LongWork(SqliteOperationStore(connection, LIMIT), clock, hub),
         marks=MARKS,
         own=OwnParts(parts),
     )
     runner_parts = RunnerParts(
-        acts=SqliteActStore(opened(folder / "acts.db"), clock, LIMIT),
+        acts=SqliteActStore(connection, clock, LIMIT),
         challenges=Challenges(clock, CountingIds("ch")),
         clock=clock,
         safe=False,

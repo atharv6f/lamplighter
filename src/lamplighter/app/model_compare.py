@@ -43,7 +43,12 @@ from lamplighter.app.bakeoff_measure import (
 )
 from lamplighter.app.bench_parts import ledger_rows
 from lamplighter.app.compare_notes import notes_for
-from lamplighter.app.compare_pair import Pair, weights_dir
+from lamplighter.app.compare_pair import (
+    Pair,
+    unshown_bytes,
+    weights_bytes,
+    weights_dir,
+)
 from lamplighter.app.comparison_record import comparison_of
 from lamplighter.app.config import Config
 from lamplighter.app.model_set import ModelSet
@@ -284,7 +289,7 @@ async def _server_up(
 
 
 async def _memory_fits(parts: CompareParts, pair: Pair) -> Failure | None:
-    # The model in use's footprint now, and the tried model's weights, which
+    # The model in use's memory now, and the tried model's weights, which
     # are a floor under what its server will hold.
     in_use = pair.in_use.local
     assert in_use is not None, "the model in use runs on this Mac"
@@ -294,11 +299,12 @@ async def _memory_fits(parts: CompareParts, pair: Pair) -> Failure | None:
     footprint = reader()
     if footprint is None:
         return _unavailable(f"The memory of {pair.in_use.name} could not be read.")
-    weights = _size(weights_dir(pair.tried, parts.home))
-    if footprint + weights < parts.memory_bytes:
+    held = footprint + unshown_bytes(pair.in_use, parts.home)
+    weights = weights_bytes(pair.tried, parts.home)
+    if held + weights < parts.memory_bytes:
         return None
     return _unavailable(
-        f"{pair.in_use.name} holds {footprint:,} bytes and the weights of"
+        f"{pair.in_use.name} holds {held:,} bytes and the weights of"
         f" {pair.tried.name} are {weights:,} bytes, which together pass this"
         f" Mac's {parts.memory_bytes:,} bytes of memory."
     )
@@ -385,7 +391,7 @@ async def _measured_row(
     async def told(judged: int) -> None:
         await progress.step(judged, total, f"Asking {entry.name}.")
 
-    notes = notes_for(rows, entry)
+    notes = notes_for(rows, entry, unshown_bytes(entry, parts.home))
     measures = await measured(parts.measure, found, notes, told)
     if isinstance(measures, Failure):
         return measures
@@ -509,10 +515,6 @@ def _alone(config: Config, entry: ModelEntry) -> Config:
 
 def _port(base_url: str) -> int:
     return int(base_url.rsplit(":", 1)[1])
-
-
-def _size(folder: Path) -> int:
-    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
 
 
 def _refusal(failure: Failure) -> Refusal:

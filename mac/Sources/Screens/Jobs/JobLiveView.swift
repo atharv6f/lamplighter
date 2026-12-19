@@ -1,7 +1,8 @@
 // On a job's page while one of its runs works: since when it runs, with Stop,
 // each call it made in the app's own words, what it does now, its check still
 // to come, and what it has used against the job's limits. The calls are read
-// from the run's chat, whose timeline follows the run as it is saved.
+// from the run's chat, whose timeline follows the run as it is saved; until
+// they are, the box says since when, with Stop, and what it has used.
 
 import Core
 import Design
@@ -30,8 +31,9 @@ struct JobLiveView: View {
         Group {
             switch loader.state(Calls.sessionTimeline, timeline) {
             case .notAsked, .loading:
-                EmptyView()
+                drawn(unread)
             case .failed(let failure):
+                drawn(unread)
                 JobsReadFailedView(failure) {
                     Task { await loader.tryAgain(Calls.sessionTimeline, timeline) }
                 }
@@ -45,6 +47,14 @@ struct JobLiveView: View {
         .holdingRead(Calls.sessionTimeline, timeline, in: loader)
         // Nothing is sent again from a page the owner left.
         .onDisappear { stopping?.leave() }
+    }
+
+    /// The box while the run's calls are not read: since when, Stop, and
+    /// what it has used.
+    private var unread: JobLiveFacts {
+        jobLiveFactsUnread(
+            working, job: job, openRun: jobLiveOpenRun(working.session, in: context.source.store),
+            now: context.now(), zone: context.zone)
     }
 
     private func drawn(_ facts: JobLiveFacts) -> some View {
@@ -77,12 +87,14 @@ struct JobLiveView: View {
                     Task { await stopping.tryAgain() }
                 }
             }
-            VStack(alignment: .leading, spacing: Space.blocks) {
-                ForEach(Array(facts.steps.enumerated()), id: \.offset) { _, step in
-                    JobLiveStepView(step: step)
+            if !facts.steps.isEmpty {
+                VStack(alignment: .leading, spacing: Space.blocks) {
+                    ForEach(Array(facts.steps.enumerated()), id: \.offset) { _, step in
+                        JobLiveStepView(step: step)
+                    }
                 }
+                .padding(.top, Space.related)
             }
-            .padding(.top, Space.related)
             Phrase(facts.used, .note)
         }
     }

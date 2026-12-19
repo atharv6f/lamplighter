@@ -1,6 +1,7 @@
 // Apple's accessibility audit on a list and on a form: the jobs page and a
-// new job's form, each started in the trial app on its screen's fixture; and
-// a pick on the form, which opens its list and takes a choice. Each
+// new job's form, each started in the trial app on its screen's fixture; a
+// pick on the form, which opens its list and takes a choice; and a job's page
+// while a run works, which offers Stop and Edit and not a second run. Each
 // audit judges the page only; the side menu beside it is the shell's, and its
 // audit is the shell's. Contrast is left to the Design tests' contrast check,
 // which reads the colours the blocks draw.
@@ -46,6 +47,14 @@ final class JobsUITests: XCTestCase {
         XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: drawn))
         // The list closes once a choice is taken.
         XCTAssertFalse(app.buttons["Weekends"].exists)
+    }
+
+    @MainActor func testARunningJobsPageOffersStopAndEditButNotRunNow() throws {
+        let app = launched(on: "JobLive")
+        let stop = app.buttons["Stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: drawn))
+        XCTAssertTrue(app.buttons["Edit"].exists)
+        XCTAssertFalse(app.buttons["Run now"].exists)
     }
 
     @MainActor private func launched(on screen: String) -> XCUIApplication {

@@ -6,6 +6,7 @@ runs on Linux too. The real wall is macOS's, tested in `test_wall.py`.
 
 import io
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,8 @@ class Planting:
     root: Path
     # What `ask` gives, last first: one yes unless a test says otherwise.
     answers: list[str]
+    # A check of any checks folder, run in a work folder, as a try's is.
+    check_of: Callable[[Path, str], Check]
 
     @property
     def work(self) -> Path:
@@ -105,8 +108,11 @@ def planting(root: Path) -> Planting:
             _settings(work, own)
         )
 
+    def check_of(folder: Path, work: str) -> Check:
+        return ScriptCheck(str(folder), work, str(scratch), wall, ids)
+
     def check_in(work: str) -> Check:
-        return ScriptCheck(str(checks), work, str(scratch), wall, ids)
+        return check_of(checks, work)
 
     work = root / "work"
     work.mkdir()
@@ -126,7 +132,7 @@ def planting(root: Path) -> Planting:
         out=out,
         errors=errors,
     )
-    return Planting(parts, out, errors, root, answers)
+    return Planting(parts, out, errors, root, answers, check_of)
 
 
 def _settings(work: str, scratch: str) -> ToolSettings:

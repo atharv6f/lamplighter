@@ -8,19 +8,27 @@ every built handler, in safe mode too, find them.
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path
-from typing import TextIO
+from typing import Never, TextIO
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import CountingIds, FakeSecrets
-from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryLedger,
+    InMemoryRolloutLedger,
+)
 from lamplighter.adapters.mcp import ServerLink
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.bench_settings import ROLLOUT_RULE
 from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.link import JobsParts, OwnParts
+from lamplighter.app.link.audit_parts import AuditParts, LabelGiving
 from lamplighter.app.link.chat_parts import ChatParts
+from lamplighter.app.link.checks_parts import CheckRunning, ChecksParts, CheckTrying
+from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.link_coding import LinkCoding
 from lamplighter.app.link.quiet_lanes import QuietLanes
 from lamplighter.app.link.run_attention import IdleFolds
@@ -49,11 +57,13 @@ from lamplighter.app.link.wire_secrets import SecretsParts
 from lamplighter.app.link.wire_self_tests import SelfTestParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held
 from lamplighter.core.day_tally import DailyCaps, day_caps
 from lamplighter.core.link import FactUses
 from lamplighter.ports import (
+    Check,
     ConfirmRule,
     Failure,
     JsonObject,
@@ -76,6 +86,7 @@ from tests.owner_link.no_phone import reply_place_parts
 from tests.owner_link.no_search import search_parts
 from tests.owner_link.not_safe import safe_mode_parts
 from tests.run_history import MAX_RECORD_BYTES
+from tests.schedule_kit import RUN_LIMITS
 
 
 def _chat_parts(loop: Loop) -> ChatParts:
@@ -87,6 +98,40 @@ def _chat_parts(loop: Loop) -> ChatParts:
         ask_stop=lambda session_id: None,
         day=caps,
         max_record_bytes=MAX_RECORD_BYTES,
+    )
+
+
+def _no_check(checks_dir: Path, work: str) -> Check:
+    raise AssertionError(f"a law ran a check of {checks_dir} in {work}")
+
+
+def check_trying(loop: Loop) -> CheckTrying:
+    """Give a try's parts, which no law reaches: no check is in the made-up folder."""
+    del loop
+    running = CheckRunning(_no_check, Path("made-up-scratch"))
+    return CheckTrying(running, CountingIds("try"), "made-up-revision", lambda: None)
+
+
+async def _no_call(*args: object) -> Never:
+    raise AssertionError(f"a law reached a draft's model or store: {args}")
+
+
+def job_drafting(loop: Loop) -> JobDrafting:
+    """Give a draft's parts, which no law reaches: with no zone set, no form drafts."""
+    del loop
+
+    def no_models(config: Config) -> ModelSet:
+        raise AssertionError("a law built a draft's models")
+
+    return JobDrafting(
+        config=_no_call,
+        models=no_models,
+        caps=_no_call,
+        save=_no_call,
+        running=CheckRunning(_no_check, Path("made-up-scratch")),
+        ids=CountingIds("draft"),
+        code_revision="made-up-revision",
+        zone=lambda: None,
     )
 
 
@@ -245,9 +290,21 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
         copies=lambda: None, holders=lambda: None, settings=lambda: None
     ),
     repo_parts,
+    # An empty book of labels. A label is written only for a run that
+    # ended, which no law's made-up run id names.
+    lambda loop: AuditParts(InMemoryLedger(), loop.log, Path("made-up-store")),
+    lambda loop: LabelGiving(loop.ledger, CountingIds("label"), "made-up-revision"),
+    # A checks folder that is not there, so every check is no_such.
+    lambda loop: ChecksParts(Path("made-up-store/checks"), InMemoryLedger()),
+    check_trying,
+    job_drafting,
     # No jobs file, and a store folder with no checks in it.
     lambda loop: JobsParts(
-        ledger=loop.jobs, reading=lambda: NO_JOBS, folder=Path("made-up-store")
+        ledger=loop.jobs,
+        reading=lambda: NO_JOBS,
+        folder=Path("made-up-store"),
+        limits=RUN_LIMITS,
+        rollout=InMemoryRolloutLedger(),
     ),
     connector_parts,
     improvement_parts,

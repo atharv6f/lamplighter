@@ -27,6 +27,8 @@ SERVER = LocalServer(
     ),
 )
 TRIED = ModelEntry("made-up-tried", LOCAL_MODEL, None, SERVER)
+# The made-up bytes of the tried weights its server's footprint leaves out.
+UNSHOWN = 7_000
 
 
 def shown(
@@ -51,11 +53,11 @@ def shown(
 
 
 def by_name(rows: list[LedgerRow]) -> dict[str, Verdict]:
-    return {verdict.name: verdict for verdict in notes_for(rows, TRIED).hard}
+    return {verdict.name: verdict for verdict in notes_for(rows, TRIED, UNSHOWN).hard}
 
 
 def test_with_no_row_of_its_server_the_behaviour_is_not_passed() -> None:
-    notes = notes_for([], TRIED)
+    notes = notes_for([], TRIED, UNSHOWN)
     verdicts = {verdict.name: verdict for verdict in notes.hard}
     assert [verdict.name for verdict in notes.hard] == list(HARD)
     assert not verdicts["broken_call_visible"].passed
@@ -63,7 +65,7 @@ def test_with_no_row_of_its_server_the_behaviour_is_not_passed() -> None:
     assert "Never shown for llama.cpp made-up-1" in (
         verdicts["broken_call_visible"].evidence
     )
-    assert (notes.added_bytes, notes.adapter_per_request) == (0, "no")
+    assert (notes.added_bytes, notes.adapter_per_request) == (UNSHOWN, "no")
     assert "Never shown" in notes.adapter_evidence
 
 
@@ -83,9 +85,15 @@ def test_the_behaviour_is_carried_from_the_latest_row_of_the_same_server() -> No
     assert verdicts["broken_call_visible"].evidence == (
         "Carried from the row of llama.cpp made-up-27b: A made-up broken call."
     )
-    notes = notes_for(rows, TRIED)
-    assert (notes.added_bytes, notes.adapter_per_request) == (GB // 2, "no")
+    notes = notes_for(rows, TRIED, UNSHOWN)
+    assert notes.adapter_per_request == "no"
     assert notes.adapter_evidence.startswith("Carried from the row of llama.cpp")
+
+
+def test_the_added_bytes_are_the_models_own_and_never_carried() -> None:
+    # The row of another model added half a GB for its own weights.
+    notes = notes_for([shown()], TRIED, UNSHOWN)
+    assert notes.added_bytes == UNSHOWN
 
 
 def test_a_row_of_another_version_of_the_server_is_not_carried() -> None:
@@ -97,16 +105,16 @@ def test_a_row_of_another_version_of_the_server_is_not_carried() -> None:
 def test_a_row_whose_measures_do_not_read_carries_its_verdicts_alone() -> None:
     row = shown()
     unread = dataclasses.replace(row, body=dataclasses.replace(row.body, criteria={}))
-    notes = notes_for([unread], TRIED)
+    notes = notes_for([unread], TRIED, UNSHOWN)
     assert {v.name: v.passed for v in notes.hard}["broken_call_visible"]
-    assert (notes.added_bytes, notes.adapter_per_request) == (0, "no")
+    assert (notes.added_bytes, notes.adapter_per_request) == (UNSHOWN, "no")
 
 
 def test_the_weights_source_is_the_entrys_repository_and_revision() -> None:
-    notes = notes_for([], TRIED)
+    notes = notes_for([], TRIED, UNSHOWN)
     assert notes.weights_source == (
         f"https://huggingface.co/made-up/tried-GGUF at {'a' * 40}"
     )
     assert notes.quant == ""
     bare = dataclasses.replace(TRIED, local=dataclasses.replace(SERVER, weights=None))
-    assert notes_for([], bare).weights_source == "Not named in the settings."
+    assert notes_for([], bare, UNSHOWN).weights_source == "Not named in the settings."

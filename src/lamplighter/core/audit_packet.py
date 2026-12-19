@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from lamplighter.core.audit_sample import PassedRun
+from lamplighter.core.audit_sample import AuditedRun
 from lamplighter.ports import Change
 
 MOST_TEXT_CHARS = 20_000
@@ -11,7 +11,7 @@ HASH_CHARS = 12
 _SET_IN = "\n    "
 
 
-def packet_text(run: PassedRun, changes: Sequence[Change]) -> str:
+def packet_text(run: AuditedRun, changes: Sequence[Change]) -> str:
     """Give what you are shown of the run: its message, reply, changes and verdict.
 
     The first message and the reply are each cut to 20,000 characters.

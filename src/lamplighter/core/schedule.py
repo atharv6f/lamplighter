@@ -67,9 +67,13 @@ def next_after(job: ScheduledJob, zone: str, after: datetime) -> datetime | None
     return found[0] if found else None
 
 
+# How a key writes its instant, in UTC.
+KEY_TIME = "%Y-%m-%dT%H:%M:%SZ"
+
+
 def occurrence_key(job_id: str, instant: datetime) -> str:
     """Give the key of one occurrence, such as morning-notes@2026-11-29T18:30:00Z."""
-    return f"{job_id}@{instant.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}"
+    return f"{job_id}@{instant.astimezone(UTC).strftime(KEY_TIME)}"
 
 
 def _every(minutes: int, after: datetime, upto: datetime) -> list[datetime]:

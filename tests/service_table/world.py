@@ -46,6 +46,7 @@ from lamplighter.adapters import (
     FakeCheck,
     FakeExecutor,
     FakeProofs,
+    FileLedger,
     HeldCheck,
     JobProposals,
     JsonKeyFile,
@@ -85,8 +86,10 @@ from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_secrets import HeldSecrets
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.link import OwnParts, SignalHub
+from lamplighter.app.link.bench_book import BenchBook
 from lamplighter.app.link.manage_sessions import Exported, ManageSessionsParts
 from lamplighter.app.link.own_parts import LinkWiring, WireSources
+from lamplighter.app.link.wire_checks import wire_checks
 from lamplighter.app.link.wire_coding import wire_coding
 from lamplighter.app.link.wire_folders import wire_folders
 from lamplighter.app.link.wire_improvement import (
@@ -228,6 +231,7 @@ from tests.service_kit import (
 )
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
+from tests.service_table.jobs_by_link import put_draft
 from tests.service_table.owed_skill import SkillOwed, skill_owed
 from tests.service_table.rollout_play import (
     put_in_share,
@@ -241,6 +245,7 @@ from tests.service_table.scenarios import (
     your_texts,
 )
 from tests.service_table.scripted_delete import ChatDeleter, delete_chat
+from tests.service_table.scripted_jobs import JobsInApp, change_jobs
 from tests.service_table.scripted_link import LinkClient, use_link
 from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_phone import NEW_PHONE_ID, PhoneChanger, change_phone
@@ -336,6 +341,8 @@ class ServiceWorld:
     `configs` and `rollout` are the stored configs and the rollout's rows,
     which outlive every process as the disk would, and `owed` your draft
     and what the rollout's rows left owed, when the scenario puts a rule.
+    `jobs_app` is you changing your jobs in the app, when the scenario
+    has you do so.
     """
 
     root: Path
@@ -374,6 +381,7 @@ class ServiceWorld:
     fetched: list[str] = field(default_factory=list[str])
     spun: str | None = None
     copies: InMemoryWorkspace | None = None
+    jobs_app: JobsInApp | None = None
     configs: ConfigStore = field(
         default_factory=lambda: InMemoryConfigStore(refused_config)
     )
@@ -393,6 +401,11 @@ class ServiceWorld:
     def store(self) -> Path:
         """Give the store's folder."""
         return Path(self.config.store.dir)
+
+    @property
+    def book(self) -> Path:
+        """Give the bench's book, where a check's measures are kept."""
+        return self.root / "bench" / "ledger.jsonl"
 
     def now(self) -> datetime:
         """Give the time of day on the world's clock."""
@@ -505,6 +518,7 @@ def is_done(world: ServiceWorld) -> bool:
     want one once a reply has shown you its undo line. With an app at the
     owner link, a row on the Mac is done once the app said it showed it.
     A candidate in share is done once its wait started, or you promoted it.
+    Your jobs are changed once the service answered each act.
     """
     saved = world.kept()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -515,6 +529,8 @@ def is_done(world: ServiceWorld) -> bool:
     undone = _to_undo(world) is None
     asker = world.asker
     worked = asker is None or all_ended(asker, world.store)
+    jobs_app = world.jobs_app
+    changed = jobs_app is None or jobs_app.finished
     play = world.scenario.in_share
     moved = play is None or rollout_done(world.store, play)
     seen_in_use = world.promoter is None or world.promoter.promoted
@@ -539,6 +555,7 @@ def is_done(world: ServiceWorld) -> bool:
         and undone
         and shown
         and worked
+        and changed
         and placed
         and deleted
         and resumed
@@ -570,6 +587,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     _fill_store(world)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     _with_apps(world, scenario)
+    _with_jobs_app(world, scenario)
     _with_versions(world, scenario)
     if scenario.undoes:
         world.terminal = TerminalYou(lambda: _to_undo(world))
@@ -634,6 +652,17 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
                 f"a secret {name} reached the {store}"
             ),
         )
+
+
+def _with_jobs_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
+    # You changing your jobs in the app, and the draft you save there
+    # waiting in the store.
+    app_jobs = scenario.app_jobs
+    if app_jobs is None:
+        return
+    world.jobs_app = app_jobs.you()
+    if app_jobs.draft_waiting:
+        put_draft(world.store, world.book, run_limits(world.config))
 
 
 def _with_versions(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -873,6 +902,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.phone, ("phone",)),
         (world.signer, ("signed_confirmation",)),
         (world.rerunner, ("reruns",)),
+        (world.jobs_app, ("jobs", "job_edit")),
     )
     return tuple(name for you, names in used if you is not None for name in names)
 
@@ -1314,6 +1344,8 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
     # own settings file. The phone and the
     # secrets are wired together, as changing the phone uses both. The
     # improvement calls are given the parts `app/main.py` builds for them.
+    # Changing your jobs in the app wires the checks too, with the bench's
+    # book the checks read.
     owed = world.owed
     promoter = world.promoter
     wires = (
@@ -1326,9 +1358,16 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
         *(() if world.phone is None else (wire_phone, wire_secrets)),
         *(() if world.signer is None else (wire_signed_confirmation,)),
         *(() if world.rerunner is None else (wire_reruns,)),
+        *(() if world.jobs_app is None else (wire_checks,)),
     )
     settings = world.store / "made-up-settings.toml" if owed is None else owed.settings
-    built = OwnParts() if promoter is None else OwnParts([_loop(world, clock, counter)])
+    built = OwnParts(
+        [
+            *(() if promoter is None else (_loop(world, clock, counter),)),
+            # The audit's book, which saving a job's draft reads checks from.
+            *(() if world.jobs_app is None else (BenchBook(FileLedger(world.book)),)),
+        ]
+    )
     return LinkWiring(settings, wires, built)
 
 
@@ -1521,6 +1560,10 @@ def _users(
             partial(ask_again, owner_link, clock, rerunner, lambda: _ended_run(world)),
         )
     )
+    jobs_app = world.jobs_app
+    jobs: tuple[_Use, ...] = (
+        () if jobs_app is None else (partial(change_jobs, owner_link, jobs_app),)
+    )
     return (
         *at_terminal,
         *apps,
@@ -1534,6 +1577,7 @@ def _users(
         *phoning,
         *signing,
         *rerunning,
+        *jobs,
     )
 
 

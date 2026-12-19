@@ -4,12 +4,11 @@ The jobs file already holds every fact. These functions only put them in
 the contract's records, so each read builds a job the same way.
 """
 
-import dataclasses
 import hashlib
 from collections.abc import Sequence
 from datetime import datetime
 
-from lamplighter.core.link.marked_text import marked
+from lamplighter.core.link.marked_text import marked, marked_up_to_limit
 from lamplighter.core.schedule import next_after
 from lamplighter.ports import (
     WEEKDAYS,
@@ -22,7 +21,6 @@ from lamplighter.ports import (
     utc_text,
 )
 from lamplighter.ports import owner_records as records
-from lamplighter.ports.owner_link import TEXT_CHARS
 from lamplighter.ports.owner_wire import to_wire
 
 
@@ -63,8 +61,7 @@ def job_record(
         repo=job.code,
         base=job.base,
         mode=job.permission_mode,
-        # Every run of a job is told to you.
-        telling="always",
+        telling=job.telling,
         next_due=None if due is None else utc_text(due),
     )
 
@@ -85,12 +82,12 @@ def _script_text(script: str) -> records.MarkedText:
     # script written by hand has no size limit, and a text past the link's
     # limit is cut, so one long script cannot make the answer too long to
     # send. The whole file stays in the checks folder.
-    shown = marked(script[:TEXT_CHARS], "outside")
-    return dataclasses.replace(shown, cut=len(script) > TEXT_CHARS)
+    return marked_up_to_limit(script, "outside", None)
 
 
 def jobs_mark(
     jobs: Sequence[records.Job],
+    drafts: Sequence[records.JobDraft],
     problem: records.MarkedText | None,
     skips: Sequence[JobSkip],
 ) -> str:
@@ -103,6 +100,7 @@ def jobs_mark(
     """
     shown = [
         [to_wire(job) for job in jobs],
+        [to_wire(draft) for draft in drafts],
         None if problem is None else to_wire(problem),
         [[skip.job_id, skip.due_at] for skip in skips],
     ]

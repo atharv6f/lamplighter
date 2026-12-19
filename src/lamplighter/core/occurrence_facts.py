@@ -4,6 +4,7 @@ A tick writes its rows from these, and so does a run you start by hand,
 so both carry the job and the hashes of its check the same way.
 """
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -20,12 +21,15 @@ from lamplighter.ports import (
     job_hash,
     job_json,
     job_session_id,
+    rehearsal_session_id,
     utc_text,
 )
 
 # Ends the key of a run you started by hand. Every scheduled key is the
 # job's id and an instant, and none ends so, so the two never meet.
 BY_HAND_KEY_END = "#by_hand"
+# Ends the key of a rehearsal you asked for, which has no ledger row.
+REHEARSAL_KEY_END = "#rehearsal"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +55,17 @@ class OccurrenceFacts:
     def claimed(self, instant: datetime, mode: OccurrenceMode) -> OccurrenceRow:
         """Give the row of a due time whose run starts now, `running`."""
         return self._row(instant, reason=None, claimed=mode)
+
+    def rehearsed(self, instant: datetime) -> OccurrenceRow:
+        """Give the row a rehearsal you asked for at `instant` is built from.
+
+        It is a run by hand's row with a key and a session of its own. It is
+        never saved: the ledger holds runs of the job, and a rehearsal is
+        not one.
+        """
+        row = self.claimed(instant, "by_hand")
+        key = row.key.removesuffix(BY_HAND_KEY_END) + REHEARSAL_KEY_END
+        return dataclasses.replace(row, key=key, session_id=rehearsal_session_id(key))
 
     def _row(
         self, instant: datetime, reason: str | None, claimed: OccurrenceMode | None
@@ -103,3 +118,8 @@ def _hash_of(name: str, check_hashes: Mapping[str, str | None]) -> str:
     # not in the map is a bug.
     found = check_hashes[name]
     return MISSING_CHECK if found is None else found
+
+
+def is_rehearsal_key(key: str) -> bool:
+    """Say whether the key is a rehearsal's you asked for."""
+    return key.endswith(REHEARSAL_KEY_END)

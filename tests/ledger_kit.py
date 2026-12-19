@@ -253,6 +253,8 @@ def audited(
     session_id: str = "made-up-session",
     check_id: str = "made-up-check",
     at: str = "2026-11-28T15:00:00.000Z",
+    sampled: bool = True,
+    second_look: tuple[str, ...] = (),
 ) -> AuditRow:
     """A label of one run given at `at`, in its week unless `week` says otherwise.
 
@@ -278,6 +280,8 @@ def audited(
             answer=answer,
             packet=f"audit/{session_id}/{run_id}.txt",
             packet_hash="b" * 64,
+            sampled=sampled,
+            second_look=second_look,
         ),
     )
 

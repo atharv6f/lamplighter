@@ -8,10 +8,12 @@ strength.
 
 import shutil
 import stat
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
 
 from lamplighter.adapters.script_check import (
     Counts,
-    Script,
     labels_of,
     measured_path,
     read_script,
@@ -22,11 +24,15 @@ from lamplighter.adapters.script_check import (
 from lamplighter.app.check_parts import CheckParts, under_store_lock
 from lamplighter.app.code_revision import code_revision
 from lamplighter.app.planted_cases import Case, planted_folder, read_cases
-from lamplighter.core import wilson_text
+from lamplighter.core import right_answer, wilson_text
 from lamplighter.ports import (
     LEAST_RIGHT_CASES,
     LEAST_WRONG_CASES,
+    Check,
     CheckRef,
+    Clock,
+    ExperimentLedger,
+    IdSource,
     PlantedBody,
     PlantedCase,
     PlantedRow,
@@ -47,76 +53,140 @@ async def plant_check(parts: CheckParts, name: str) -> int:
 
 async def plant_locked(parts: CheckParts, name: str) -> int:
     """Plant the check, for a caller that holds the store's lock."""
-    script = read_script(parts.checks_dir, name)
-    if isinstance(script, str):
-        return parts.refuse(script)
-    cases = read_cases(planted_folder(parts.checks_dir, name))
-    if isinstance(cases, str):
-        return parts.refuse(cases)
-    wrong = sum(case.expect == "wrong" for case in cases)
-    if wrong < LEAST_WRONG_CASES or len(cases) - wrong < LEAST_RIGHT_CASES:
-        return parts.refuse(
-            f"A check needs at least {LEAST_WRONG_CASES} wrong cases and"
-            f" {LEAST_RIGHT_CASES} right ones. {name} has {wrong}"
-            f" and {len(cases) - wrong}."
-        )
-    return await _planted(parts, name, script, cases)
-
-
-async def _planted(
-    parts: CheckParts, name: str, script: Script, cases: tuple[Case, ...]
-) -> int:
-    ref = CheckRef(name=name, hash=script.hash)
-    ran: list[PlantedCase] = []
-    for case in cases:
-        outcome = await _run_case(parts, ref, case)
-        if isinstance(outcome, str):
-            return parts.refuse(outcome)
-        ran.append(outcome)
-    body = _body(ref, labels_of(script.text).strength, tuple(ran))
-    row = PlantedRow(
-        kind="planted",
-        row_id=parts.ids.new_id(),
-        at=utc_text(parts.clock.now()),
-        experiment="",
-        config_ids=(),
+    planting = Planting(
+        checks_dir=parts.checks_dir,
+        scratch_dir=parts.scratch_dir,
+        check_in=parts.check_in,
+        ledger=parts.ledger,
+        clock=parts.clock,
+        ids=parts.ids,
         code_revision=code_revision(parts.root),
-        body=body,
     )
-    failed = await parts.ledger.append(row)
-    if failed is not None:
-        return parts.refuse(failed.message)
-    try:
-        write_measured(measured_path(parts.checks_dir, name), body, row.row_id)
-    except OSError as error:
-        return parts.refuse(
-            f"The ledger has row {row.row_id}, but the measured file could not"
-            f" be written: {error.strerror}. Plant the check again."
-        )
+    planted = await plant_cases(planting, name, _every_case)
+    if isinstance(planted, str):
+        return parts.refuse(planted)
+    if planted is None:
+        # Nothing stops a plant at the terminal but its end.
+        raise AssertionError("a plant at the terminal stopped part way")
+    body = planted.body
     counts = Counts(body.wrong, body.caught, body.right, body.passed)
-    line = f"{name} (hash {script.hash[:HASH_CHARS]}): {counts_text(counts)}"
+    line = f"{name} (hash {body.check_hash[:HASH_CHARS]}): {counts_text(counts)}"
     print(line, file=parts.out)
-    missed = [case.case for case in ran if not _right_answer(case)]
+    missed = [case.case for case in body.cases if not right_answer(case)]
     if missed:
         print(f"Missed: {', '.join(missed)}", file=parts.out)
     return 0
 
 
-async def _run_case(parts: CheckParts, ref: CheckRef, case: Case) -> PlantedCase | str:
+async def _every_case(done: int, of: int) -> bool:
+    return True
+
+
+@dataclass(frozen=True, slots=True)
+class Planting:
+    """What a check is tried on its planted cases with, at the terminal or by the app.
+
+    `checks_dir` holds the checks and their cases, and `scratch_dir` the
+    copy of each case's work folder. `check_in` gives a check whose
+    commands run in the work folder it is given. `code_revision` is the
+    code a ledger row names.
+    """
+
+    checks_dir: Path
+    scratch_dir: Path
+    check_in: Callable[[str], Check]
+    ledger: ExperimentLedger
+    clock: Clock
+    ids: IdSource
+    code_revision: str
+
+
+@dataclass(frozen=True, slots=True)
+class Planted:
+    """What a plant measured, and the ledger's row that keeps it."""
+
+    body: PlantedBody
+    row_id: str
+
+
+# Called before each case with how many are done and of how many, it says
+# whether to go on: False stops the plant there, with nothing kept.
+type BeforeCase = Callable[[int, int], Awaitable[bool]]
+
+
+async def plant_cases(
+    planting: Planting, name: str, before_case: BeforeCase
+) -> Planted | str | None:
+    """Run every planted case of the check, then add a ledger row and its counts.
+
+    Gives why it could not, or None when `before_case` stopped it. The
+    measured file is written after the row, so a kill between leaves the
+    row and the old counts, and a plant again writes both.
+    """
+    script = read_script(planting.checks_dir, name)
+    if isinstance(script, str):
+        return script
+    cases = read_cases(planted_folder(planting.checks_dir, name))
+    if isinstance(cases, str):
+        return cases
+    wrong = sum(case.expect == "wrong" for case in cases)
+    if wrong < LEAST_WRONG_CASES or len(cases) - wrong < LEAST_RIGHT_CASES:
+        return (
+            f"A check needs at least {LEAST_WRONG_CASES} wrong cases and"
+            f" {LEAST_RIGHT_CASES} right ones. {name} has {wrong}"
+            f" and {len(cases) - wrong}."
+        )
+    ref = CheckRef(name=name, hash=script.hash)
+    ran: list[PlantedCase] = []
+    for done, case in enumerate(cases):
+        if not await before_case(done, len(cases)):
+            return None
+        outcome = await _run_case(planting, ref, case)
+        if isinstance(outcome, str):
+            return outcome
+        ran.append(outcome)
+    body = _body(ref, labels_of(script.text).strength, tuple(ran))
+    return await _kept(planting, name, body)
+
+
+async def _kept(planting: Planting, name: str, body: PlantedBody) -> Planted | str:
+    row = PlantedRow(
+        kind="planted",
+        row_id=planting.ids.new_id(),
+        at=utc_text(planting.clock.now()),
+        experiment="",
+        config_ids=(),
+        code_revision=planting.code_revision,
+        body=body,
+    )
+    failed = await planting.ledger.append(row)
+    if failed is not None:
+        return failed.message
+    try:
+        write_measured(measured_path(planting.checks_dir, name), body, row.row_id)
+    except OSError as error:
+        return (
+            f"The ledger has row {row.row_id}, but the measured file could not"
+            f" be written: {error.strerror}. Plant the check again."
+        )
+    return Planted(body, row.row_id)
+
+
+async def _run_case(planting: Planting, ref: CheckRef, case: Case) -> PlantedCase | str:
     """Run the check on a copy of the case's work folder, removed after.
 
     Gives why the case was not judged when the check's script did not run.
     """
-    copy = parts.scratch_dir / parts.ids.new_id()
+    copy = planting.scratch_dir / planting.ids.new_id()
     try:
-        parts.scratch_dir.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
+        planting.scratch_dir.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
         # A link is copied as a link, so nothing outside the case comes in.
         shutil.copytree(case.work, copy, symlinks=True)
     except OSError as error:
         remove_folder(copy, "A planted case's copy")
         return f"The case {case.name} could not be copied: {error}."
     try:
-        verdict = await parts.check_in(str(copy)).run(ref, case.result)
+        verdict = await planting.check_in(str(copy)).run(ref, case.result)
     finally:
         remove_folder(copy, "A planted case's copy")
     # Unknown is a miss only for a script that ran: counts of a check that
@@ -137,15 +207,10 @@ def _body(
         label=label,
         cases=cases,
         wrong=len(wrong),
-        caught=sum(_right_answer(case) for case in wrong),
+        caught=sum(right_answer(case) for case in wrong),
         right=len(right),
-        passed=sum(_right_answer(case) for case in right),
+        passed=sum(right_answer(case) for case in right),
     )
-
-
-def _right_answer(case: PlantedCase) -> bool:
-    """Say whether the check failed a wrong case or passed a right one."""
-    return case.outcome == ("fail" if case.expect == "wrong" else "pass")
 
 
 def counts_text(counts: Counts) -> str:

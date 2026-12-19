@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.app.bakeoff import append_step, empty_body
-from lamplighter.app.compare_pair import Pair, in_use_of, pair_of
+from lamplighter.app.compare_pair import Pair, in_use_of, pair_of, unshown_bytes
 from lamplighter.app.comparison_record import comparisons_in
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.model_compare import CompareParts, compare
@@ -39,6 +39,10 @@ TRIED = "made-up-tried"
 TRIED_URL = "http://127.0.0.1:9940"
 TRIED_WEIGHTS = "f" * 64
 WEIGHTS_FOLDER = "~/lamplighter-models/weights/tried"
+IN_USE_FOLDER = "~/lamplighter-models/weights/in-use"
+# The made-up weights files' sizes, which differ so a mix-up shows.
+TRIED_BYTES = 1_000
+IN_USE_BYTES = 3_000
 # Five made-up requests are in the bench's capture set.
 REQUESTS = 5
 
@@ -65,7 +69,10 @@ class Comparing:
         self.home = tmp_path / "home"
         weights = self.home / "lamplighter-models" / "weights" / "tried"
         weights.mkdir(parents=True)
-        (weights / "tried.gguf").write_bytes(b"w" * 1_000)
+        (weights / "tried.gguf").write_bytes(b"w" * TRIED_BYTES)
+        in_use = self.home / "lamplighter-models" / "weights" / "in-use"
+        in_use.mkdir(parents=True)
+        (in_use / "in-use.gguf").write_bytes(b"w" * IN_USE_BYTES)
         self.tried_model = AnsweringModel(self.kit.clock)
         self.tried_health = SteeredHealth(DOWN)
         self.started: list[tuple[str, Path]] = []
@@ -169,9 +176,18 @@ class FullDisk:
 
 
 def with_tried(config: Config) -> Config:
-    """Give the config with a second model on this Mac, whose weights are fetched."""
+    """Give the config with a second model on this Mac, and both models' weights."""
     local = next(e for e in config.models if e.name == "local")
     assert local.local is not None
+    in_use = dataclasses.replace(
+        local,
+        local=dataclasses.replace(
+            local.local,
+            weights=WeightsSource(
+                "made-up/in-use-GGUF", "b" * 40, ("in-use.gguf",), IN_USE_FOLDER
+            ),
+        ),
+    )
     server = dataclasses.replace(
         local.local,
         base_url=TRIED_URL,
@@ -182,7 +198,15 @@ def with_tried(config: Config) -> Config:
     )
     profile = dataclasses.replace(local.profile, window=114_688)
     tried = ModelEntry(TRIED, profile, None, server)
-    return dataclasses.replace(config, models=(*config.models, tried))
+    models = tuple(in_use if e.name == "local" else e for e in config.models)
+    return dataclasses.replace(config, models=(*models, tried))
+
+
+def added_bytes(row: BakeoffBody) -> object:
+    """Give the bytes a candidate row adds to its server's footprint."""
+    memory = row.criteria["peak_memory"]
+    assert isinstance(memory, dict), memory
+    return memory["added_bytes"]
 
 
 def result(found: object) -> JsonObject:
@@ -249,10 +273,15 @@ def changed_tried(config: Config, **fields: object) -> Config:
 
 
 def in_use_counting_none(config: Config) -> Config:
+    return changed_in_use(config, count="none")
+
+
+def changed_in_use(config: Config, **fields: object) -> Config:
     local = next(e for e in config.models if e.name == "local")
     assert local.local is not None
     changed = dataclasses.replace(
-        local, local=dataclasses.replace(local.local, count="none")
+        local,
+        local=dataclasses.replace(local.local, **fields),  # type: ignore[arg-type]
     )
     return dataclasses.replace(
         config,
@@ -284,6 +313,12 @@ def test_a_model_that_cannot_be_compared_is_refused_saying_why(
             "holds 32,768 tokens, less than the rule's window of 65,536",
         ),
         (changed_tried(config, weights=None), TRIED, "bad_request", "names no weights"),
+        (
+            changed_in_use(config, weights=None),
+            TRIED,
+            "bad_request",
+            "local names no weights",
+        ),
     ]
     for given, name, reason, said in cases:
         found = refused_pair(comparing, given, name)
@@ -300,6 +335,34 @@ def test_weights_not_fetched_are_refused_with_the_command_to_fetch(
     found = refused_pair(comparing, comparing.config)
     assert found.reason == "bad_request"
     assert f"lamplighter models fetch {TRIED}" in found.message.text
+
+
+def test_weights_of_the_model_in_use_not_fetched_are_refused_too(
+    tmp_path: Path,
+) -> None:
+    # Its memory counts the weights llama.cpp maps, so they must be here.
+    comparing = Comparing(tmp_path)
+    in_use = comparing.home / "lamplighter-models" / "weights" / "in-use"
+    for file in in_use.iterdir():
+        file.unlink()
+    in_use.rmdir()
+    found = refused_pair(comparing, comparing.config)
+    assert found.reason == "bad_request"
+    assert "lamplighter models fetch local" in found.message.text
+
+
+def test_only_llama_cpp_weights_are_memory_its_footprint_leaves_out(
+    tmp_path: Path,
+) -> None:
+    comparing = Comparing(tmp_path)
+    in_use = next(e for e in comparing.config.models if e.name == "local")
+    assert unshown_bytes(in_use, comparing.home) == IN_USE_BYTES
+    assert in_use.local is not None
+    for server in ("mlx-lm 0.32.2", "vllm-metal 0.34.0"):
+        other = dataclasses.replace(
+            in_use, local=dataclasses.replace(in_use.local, server=server)
+        )
+        assert unshown_bytes(other, comparing.home) == 0
 
 
 def test_with_no_model_on_this_mac_in_use_there_is_nothing_to_compare(
@@ -339,6 +402,7 @@ def test_a_comparison_measures_both_and_writes_their_rows_and_its_own(
     assert tried.weights_sha256 == TRIED_WEIGHTS
     assert in_use.note.startswith("Measured on the server in use")
     assert tried.note == ""
+    assert (added_bytes(in_use), added_bytes(tried)) == (IN_USE_BYTES, TRIED_BYTES)
     assert (
         tried.weights_source
         == f"https://huggingface.co/made-up/tried-GGUF at {'a' * 40}"
@@ -499,6 +563,21 @@ def test_weights_that_would_not_fit_beside_the_model_in_use_start_nothing(
     assert "1,000 bytes" in found.message.text
     assert comparing.started == []
     assert comparing.stages() == ["rule"]
+
+
+def test_the_model_in_use_holds_its_footprint_and_the_weights_it_maps(
+    tmp_path: Path,
+) -> None:
+    # The footprint first reads 20 GB, which alone leaves room for the
+    # tried weights; the 3,000 bytes llama.cpp maps for the model in use
+    # take that room.
+    comparing = Comparing(tmp_path)
+    comparing.kit.start()
+    comparing.memory_bytes = 20 * GB + IN_USE_BYTES
+    found = comparing.compare()
+    assert isinstance(found, Refusal), found
+    assert f"local holds {20 * GB + IN_USE_BYTES:,} bytes" in found.message.text
+    assert comparing.started == []
 
 
 def test_an_unread_memory_of_the_model_in_use_starts_nothing(

@@ -10,6 +10,7 @@ from datetime import date
 from typing import cast
 
 from lamplighter.ports.experiment_ledger import (
+    AUDIT_ROW_VERSION,
     AuditBody,
     AuditRow,
     BakeoffBody,
@@ -81,16 +82,36 @@ LEAST_RIGHT_CASES = 2
 
 
 def read_row(text: str) -> LedgerRow:
-    """Give the row a line holds. Raises ValueError unless it is a row of version 1."""
+    """Give the row a line holds. Raises ValueError unless it is a row of its version.
+
+    Every kind is at version 1 but the audit's, at `AUDIT_ROW_VERSION`. An
+    audit row of version 1 is read as of the new version, with its new
+    fields at their defaults.
+    """
     plain = read_saved_json(text)
     kind = plain.get("kind") if isinstance(plain, dict) else None
     if not isinstance(kind, str) or kind not in _ROWS:
         raise ValueError(f"{kind!r} is not a kind of row")
+    if kind == "audit" and isinstance(plain, dict):
+        plain = _audit_upcast(plain)
     row = from_plain(_ROWS[kind], plain)
     fault = _shape_fault(row)
     if fault is not None:
         raise ValueError(fault)
     return row
+
+
+def _audit_upcast(plain: JsonObject) -> JsonObject:
+    # A label from before the sample was marked and before runs had
+    # reasons for a second look: it was of the sample, and its run had none.
+    body = plain.get("body")
+    if plain.get("v") != 1 or not isinstance(body, dict):
+        return plain
+    return {
+        **plain,
+        "v": AUDIT_ROW_VERSION,
+        "body": {**body, "sampled": True, "second_look": []},
+    }
 
 
 def row_text(row: LedgerRow) -> str:
@@ -171,7 +192,7 @@ def held_out_uses(rows: Sequence[LedgerRow]) -> int:
 
 
 def _shape_fault(row: LedgerRow) -> str | None:
-    if row.v != 1:
+    if row.v != (AUDIT_ROW_VERSION if isinstance(row, AuditRow) else 1):
         return f"version {row.v}"
     if len(row.config_ids) not in _CONFIG_IDS[row.kind]:
         return f"a {row.kind} row with {len(row.config_ids)} config ids"

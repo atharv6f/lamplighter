@@ -6,9 +6,9 @@ from typing import Literal
 from lamplighter.core.share_draw import in_share
 from lamplighter.ports import RolloutState
 
-# A chat's run, from the terminal or Telegram; a job's; or a shadow
-# session's rehearsal of a job.
-type RunOrigin = Literal["chat", "job", "shadow"]
+# A chat's run, from the terminal or Telegram; a job's; a shadow
+# session's rehearsal of a job beside it; or a rehearsal you asked for.
+type RunOrigin = Literal["chat", "job", "shadow", "rehearsal"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,14 +33,15 @@ def config_for_run(state: RolloutState, run: RunFrom) -> str | None:
     candidate in share when the draw puts its occurrence in; its later
     runs, your replies and repairs, keep the first run's config while it
     is in use, so a promotion ends nothing. A shadow session's run takes
-    the candidate only while the stage is shadow.
+    the candidate only while the stage is shadow. A rehearsal you asked
+    for takes the active config, as it shows what the job does now.
     """
     if run.origin == "shadow":
         rollout = state.rollout
         if rollout is not None and rollout.stage == "shadow":
             return rollout.candidate
         return None
-    if run.origin == "chat" or state.active is None:
+    if run.origin in ("chat", "rehearsal") or state.active is None:
         return state.active
     if run.first_config is not None:
         kept = run.first_config not in state.out_of_use

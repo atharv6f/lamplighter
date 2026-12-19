@@ -10,10 +10,13 @@ something it can show:
   settings refuse an address off 127.0.0.1, and the start script binds
   127.0.0.1 and refuses weights whose hash is not the entry's.
 - `broken_call_visible` and `prompt_over_window_caught` are the server's
-  behaviour, not the weights', so they, the added bytes and the adapter
-  fields are carried from the latest candidate row of the same server
-  and version. With none, each requirement is not passed: a server no one
-  showed to be safe is never chosen.
+  behaviour, not the weights', so they and the adapter fields are carried
+  from the latest candidate row of the same server and version. With
+  none, each requirement is not passed: a server no one showed to be safe
+  is never chosen.
+- The added bytes are the model's own weights that its server's
+  footprint leaves out, given by the caller. They are never carried: a
+  row of another model holds other weights.
 - `weights_source` is the entry's `weights_from`, and `quant` is empty:
   nothing the comparison reads names it reliably.
 """
@@ -28,8 +31,14 @@ from lamplighter.ports import BakeoffBody, BakeoffRow, LedgerRow, Verdict, from_
 _NEVER_SHOWN = "Never shown for {server}: no bake-off row of this server is there."
 
 
-def notes_for(rows: Sequence[LedgerRow], entry: ModelEntry) -> CandidateNotes:
-    """Give the notes of a model on this Mac, from its entry and the book's rows."""
+def notes_for(
+    rows: Sequence[LedgerRow], entry: ModelEntry, unshown_bytes: int
+) -> CandidateNotes:
+    """Give the notes of a model on this Mac, from its entry and the book's rows.
+
+    `unshown_bytes` is the memory of its weights that its server's footprint
+    does not show.
+    """
     local = entry.local
     assert local is not None, "only a model on this Mac is compared"
     shown = _latest_of_server(rows, local)
@@ -39,7 +48,7 @@ def notes_for(rows: Sequence[LedgerRow], entry: ModelEntry) -> CandidateNotes:
         return CandidateNotes(
             weights_source=_source(local),
             quant="",
-            added_bytes=0,
+            added_bytes=unshown_bytes,
             adapter_per_request="no",
             adapter_evidence=_NEVER_SHOWN.format(server=local.server),
             hard=hard,
@@ -47,7 +56,7 @@ def notes_for(rows: Sequence[LedgerRow], entry: ModelEntry) -> CandidateNotes:
     return CandidateNotes(
         weights_source=_source(local),
         quant="",
-        added_bytes=measures.peak_memory.added_bytes,
+        added_bytes=unshown_bytes,
         adapter_per_request=measures.adapter_per_request,
         adapter_evidence=_carried(measures.adapter_evidence, shown),
         hard=hard,

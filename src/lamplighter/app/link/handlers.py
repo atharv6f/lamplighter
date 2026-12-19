@@ -8,9 +8,11 @@ from collections.abc import Mapping
 
 from lamplighter.app.link import (
     attention,
+    audit,
     candidate_moves,
     candidate_try,
     candidates,
+    checks,
     coding,
     compare_act,
     configs,
@@ -24,6 +26,10 @@ from lamplighter.app.link import (
     improvement,
     job_acts,
     job_day,
+    job_draft,
+    job_edit,
+    job_pause,
+    job_rehearse,
     job_runs,
     job_use,
     jobs,
@@ -65,6 +71,8 @@ from lamplighter.ports.owner_records import CAPABILITIES, CollectionName
 
 READS: Mapping[str, ReadHandler] = {
     **attention.READS,
+    **audit.READS,
+    **checks.READS,
     **candidates.READS,
     **coding.READS,
     **configs.READS,
@@ -105,6 +113,8 @@ READS: Mapping[str, ReadHandler] = {
 }
 
 ACTS: Mapping[str, ActRow] = {
+    **audit.ACTS,
+    **checks.ACTS,
     **candidate_moves.ACTS,
     **candidate_try.ACTS,
     **coding.ACTS,
@@ -115,6 +125,10 @@ ACTS: Mapping[str, ActRow] = {
     **folders.ACTS,
     **improvement.ACTS,
     **job_acts.ACTS,
+    **job_draft.ACTS,
+    **job_edit.ACTS,
+    **job_pause.ACTS,
+    **job_rehearse.ACTS,
     **manage_sessions.ACTS,
     **memory.ACTS,
     **memory_test.ACTS,

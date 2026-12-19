@@ -1,6 +1,7 @@
 """The book's rules are tried in order, and the count of held-out uses is its own."""
 
 import dataclasses
+import json
 from typing import Any
 
 import pytest
@@ -10,9 +11,13 @@ from lamplighter.ports import (
     JsonObject,
     LedgerRow,
     held_out_uses,
+    read_row,
     refused_row,
+    row_text,
 )
+from lamplighter.ports.experiment_ledger import AUDIT_ROW_VERSION
 from tests.ledger_kit import (
+    audited,
     bakeoff_candidate,
     bakeoff_choice,
     bakeoff_comparison,
@@ -126,6 +131,33 @@ def test_a_soak_or_choice_row_out_of_shape_is_refused_by_its_shape(
     answer = _answer(rows, broken)
     assert answer is not None
     assert "not one of the book's" in answer[1]
+
+
+def test_a_label_written_before_its_version_moved_reads_as_of_the_sample() -> None:
+    row = audited("run-1", second_look=("near_limit",), sampled=False)
+    plain = json.loads(row_text(row))
+    assert plain["v"] == AUDIT_ROW_VERSION == 2
+    assert read_row(row_text(row)) == row
+    # A label of version 1 has neither field: it was of the sample, and
+    # its run had no reason for a second look.
+    del plain["body"]["sampled"], plain["body"]["second_look"]
+    older = json.dumps({**plain, "v": 1})
+    assert read_row(older) == dataclasses.replace(
+        row, body=dataclasses.replace(row.body, sampled=True, second_look=())
+    )
+
+
+def test_a_label_of_version_2_without_its_new_fields_is_refused() -> None:
+    plain = json.loads(row_text(audited("run-1")))
+    del plain["body"]["sampled"]
+    with pytest.raises(ValueError):
+        read_row(json.dumps(plain))
+
+
+def test_a_row_of_another_kind_at_version_2_is_refused() -> None:
+    plain = json.loads(row_text(plan()))
+    with pytest.raises(ValueError):
+        read_row(json.dumps({**plain, "v": 2}))
 
 
 def _comparison_with(**criteria: Any) -> LedgerRow:

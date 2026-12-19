@@ -1,0 +1,53 @@
+"""The level of a job's save: adding power is strong, only taking it away a press."""
+
+import pytest
+
+from lamplighter.core.link import LEVELS
+from lamplighter.core.link.confirm_level import Difference, level_of
+from lamplighter.core.link.levels_job_edit import STRONG_FIELDS
+from lamplighter.ports.json_value import JsonValue
+
+ROW = LEVELS["job.save"]
+
+
+def level(field: str, before: JsonValue, after: JsonValue) -> str:
+    return level_of(ROW, (Difference(field, before, after),), {}).level
+
+
+@pytest.mark.parametrize("field", ["limits.steps", "limits.seconds", "limits.cost"])
+def test_a_lower_limit_is_a_press_and_a_higher_one_strong(field: str) -> None:
+    assert level(field, 30, 10) == "press"
+    assert level(field, 10, 30) == "strong"
+    assert level(field, None, 10) == "strong"
+
+
+def test_a_tighter_mode_is_a_press_and_a_looser_one_strong() -> None:
+    assert level("mode", "auto", "ask") == "press"
+    assert level("mode", "ask", "read_only") == "press"
+    assert level("mode", "ask", "auto") == "strong"
+    assert level("mode", "ask", "no mode") == "strong"
+
+
+def test_telling_after_every_run_is_a_press_and_less_telling_strong() -> None:
+    assert level("telling", "news_or_problem", "always") == "press"
+    assert level("telling", "always", "news_or_problem") == "strong"
+
+
+@pytest.mark.parametrize("field", STRONG_FIELDS)
+def test_every_other_field_is_strong_either_way_with_no_line_of_its_own(
+    field: str,
+) -> None:
+    found = level_of(ROW, (Difference(field, 1, 0),), {})
+    assert (found.level, found.lines) == ("strong", ())
+
+
+def test_one_strong_difference_makes_the_whole_save_strong() -> None:
+    differences = (
+        Difference("limits.steps", 30, 10),
+        Difference("brief", "Read.", "Read twice."),
+    )
+    assert level_of(ROW, differences, {}).level == "strong"
+
+
+def test_no_difference_is_done_at_once() -> None:
+    assert level_of(ROW, (), {}).level == "none"

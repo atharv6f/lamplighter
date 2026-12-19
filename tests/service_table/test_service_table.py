@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.config_record import read_draft
+from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.owner import Owner, read_owner
 from lamplighter.app.service import EXIT_LEFT_SAFE_MODE
 from lamplighter.core.button_answers import TYPED_NOTICE
@@ -47,6 +48,7 @@ from tests.faults.hook import Point
 from tests.invariants import Saved, deleted_gone, of, problems
 from tests.real_folder import snapshot
 from tests.service_kit import ZONE
+from tests.service_table.jobs_by_link import JobsAtEnd
 from tests.service_table.owed_skill import SKILL_NAME
 from tests.service_table.rollout_play import rollout_wrong, written_wrong
 from tests.service_table.scenarios import (
@@ -143,7 +145,17 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         apps += world.rerunner.wrong + asked_again_wrong(
             world.rerunner, saved, world.requests, world.store
         )
-    return apps
+    return apps + _jobs_wrong(world, saved)
+
+
+def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    # How the service broke the contract with you as you changed your jobs
+    # in the app, and how your jobs at the end differ from what you did.
+    app_jobs, jobs_app = world.scenario.app_jobs, world.jobs_app
+    if app_jobs is None or jobs_app is None:
+        return []
+    end = JobsAtEnd(world.store, run_limits(world.config), jobs_app, saved.occurrences)
+    return jobs_app.wrong + app_jobs.wrong(end)
 
 
 def placed_wrong(you: PlaceChanger, saved: Saved) -> list[str]:
@@ -779,7 +791,9 @@ NOT_YET: dict[str, str] = {
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
-    "log.append:spend_noted": "no scenario runs a test of your memory",
+    "log.append:spend_noted": (
+        "no scenario drafts a job's check or runs a test of your memory"
+    ),
     "log.append:outward_held": "no scenario keeps all work on this Mac",
     "log.append:pings_began": "no scenario pings the heartbeat",
     "blobs.renew": "no scenario copies a folder",

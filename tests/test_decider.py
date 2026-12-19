@@ -74,6 +74,23 @@ def test_a_denied_call_saves_why_and_never_reaches_the_tool_or_the_ledger() -> N
     assert scene.rows == {}
 
 
+def test_a_run_that_passed_after_a_refused_step_is_worth_a_second_look() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(with_rules(DENY_PUT)), TurnEnd)
+
+    events = acted(scene, body)
+    (verdict,) = of_type(events, "check_verdict")
+    assert verdict.payload["outcome"] == "pass"
+    reply = next(event for event in events if event.type == "model_response")
+    (end,) = of_type(events, "run_end")
+    assert end.payload["second_look"] == [
+        {"reason": "step_refused", "step": f"{reply.session_id}/{reply.seq}/0"}
+    ]
+
+
 def test_a_policy_that_raises_refuses_the_call_and_says_so_in_the_log(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

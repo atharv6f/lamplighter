@@ -17,6 +17,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.footer_undo import undo_lines
+from lamplighter.core.job_run_before import job_facts
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import with_footer
 from lamplighter.core.run_changes import changes_of_chain
@@ -24,6 +25,8 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import Ending, RunReason, RunView
+from lamplighter.core.second_look import JobFacts, second_look
+from lamplighter.core.telling import stays_on_the_mac
 from lamplighter.core.tool_step import harness_result
 from lamplighter.ports import (
     RUN_END,
@@ -31,6 +34,7 @@ from lamplighter.ports import (
     Failure,
     InboxEntry,
     JsonObject,
+    JsonValue,
     NewEvent,
     Outbound,
     TestRules,
@@ -38,6 +42,7 @@ from lamplighter.ports import (
     out_id_for,
     utc_text,
 )
+from lamplighter.ports.owner_records import Place
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,22 +177,29 @@ async def close_run(
     A rehearsal's reply goes to no outbox: it is in its log, as every
     reply is, and nobody is sent it. A held reply is not enqueued either:
     it stays in the log, and the repair that follows it answers instead.
+    `run_end` holds why a run that passed is worth a second look.
     """
     run_id = open_run_id(view)
     for stop in stops:
         marked = await deps.inbox.mark_routed(stop.inbox_id, session_id, ending.seq)
         if isinstance(marked, Failure):
             return marked
+    looked = await _second_look(session_id, view, spec, deps)
+    if isinstance(looked, Failure):
+        return looked
     # A child's reply is its parent's report, so it goes to no outbox.
     if view.parent_session is None and not ending.held and spec.kind != "shadow":
-        queued = await _enqueue_ending(session_id, view, ending, deps)
+        # A quiet reply names the Mac as its place, which comes before its
+        # session's, so the sender leaves it for the app.
+        quiet = stays_on_the_mac(view, looked.job, looked.looks)
+        place: Place | None = "mac" if quiet else None
+        queued = await _enqueue_ending(session_id, view, ending, place, deps)
         if queued is not None:
             return queued
-    # No run is looked at a second time yet, so it names no reason to.
     payload: JsonObject = {
         "reason": ending.run_reason,
         "detail": ending.run_detail,
-        "second_look": [],
+        "second_look": list[JsonValue](looked.looks),
     }
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)
@@ -196,8 +208,35 @@ async def close_run(
     return TurnEnd(run_id=run_id, last_seq=seq, reason=ending.run_reason)
 
 
+@dataclass(frozen=True, slots=True)
+class _Looked:
+    # The reasons a run is worth a second look, and its job's facts, which
+    # are read only for a pass.
+    looks: list[JsonObject]
+    job: JobFacts | None
+
+
+async def _second_look(
+    session_id: str, view: RunView, spec: RunSpec, deps: Deps
+) -> _Looked | Failure:
+    # Worked out once, as the run ends, and saved with it: a later change
+    # to the reasons never rewrites an old run. Only a pass has any, so
+    # only a pass reads the log and the ledger again.
+    if view.verdict is None or view.verdict.outcome != "pass":
+        return _Looked(looks=[], job=None)
+    events = await deps.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    job = None
+    if deps.jobs is not None:
+        job = await job_facts(session_id, view.trigger, deps.log, deps.jobs)
+        if isinstance(job, Failure):
+            return job
+    return _Looked(looks=second_look(events, view, spec, job), job=job)
+
+
 async def _enqueue_ending(
-    session_id: str, view: RunView, ending: Ending, deps: Deps
+    session_id: str, view: RunView, ending: Ending, place: Place | None, deps: Deps
 ) -> Failure | None:
     out = Outbound(
         out_id=out_id_for(session_id, ending.seq),
@@ -206,6 +245,7 @@ async def _enqueue_ending(
         text=ending.text,
         # Only the model's own reply says when its message was seen.
         stamp=view.stamp if ending.kind == "reply" else None,
+        place=place,
     )
     queued = await deps.outbox.enqueue(out)
     return queued if isinstance(queued, Failure) else None

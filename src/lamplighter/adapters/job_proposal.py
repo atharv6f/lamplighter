@@ -14,7 +14,6 @@ another script, and only then is the job saved.
 """
 
 import fcntl
-import math
 import os
 import tomllib
 from collections.abc import Callable, Mapping
@@ -36,6 +35,8 @@ from lamplighter.ports import (
     hidden_character,
     is_check_name,
     read_jobs_file,
+    toml_string,
+    toml_value,
 )
 
 PROPOSE_JOB = "propose_job"
@@ -346,7 +347,7 @@ class JobProposals:
             zone = self._zone()
             if zone is None:
                 return _refused(NO_ZONE)
-            return f"v = 1\nzone = {_string(zone)}\n"
+            return f"v = 1\nzone = {toml_string(zone)}\n"
         except OSError as error:
             return _refused(f"jobs.toml could not be read: {error.strerror}.")
         try:
@@ -493,45 +494,12 @@ def _with_job(old: str, arguments: JsonObject) -> str | None:
     lines = ["[[jobs]]"]
     for key in _KEYS:
         if key in arguments:
-            written = _value(arguments[key])
+            written = toml_value(arguments[key])
             if written is None:
                 return None
             lines.append(f"{key} = {written}")
     # The newline ends the old file's last line, or leaves a blank one.
     return f"{old}\n" + "\n".join(lines) + "\n"
-
-
-def _value(value: JsonValue) -> str | None:
-    # Written as TOML writes it, or None for a kind a job never holds.
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, float):
-        return repr(value) if math.isfinite(value) else None
-    if isinstance(value, str):
-        return _string(value)
-    if isinstance(value, list):
-        # Only times, days and wake_on_change are lists, and all hold text.
-        texts = [item for item in value if isinstance(item, str)]
-        if len(texts) != len(value):
-            return None
-        return "[" + ", ".join(_string(text) for text in texts) + "]"
-    return None
-
-
-def _string(text: str) -> str:
-    # A TOML basic string: the quote, the backslash and each control
-    # character escaped, and nothing else changed.
-    escaped: list[str] = []
-    for char in text:
-        if char in ('"', "\\"):
-            escaped.append(f"\\{char}")
-        elif ord(char) < 0x20 or ord(char) == 0x7F:
-            escaped.append(f"\\u{ord(char):04X}")
-        else:
-            escaped.append(char)
-    return '"' + "".join(escaped) + '"'
 
 
 def _top(table: dict[str, object]) -> dict[str, object]:
