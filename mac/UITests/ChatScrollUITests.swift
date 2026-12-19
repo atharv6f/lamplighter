@@ -27,13 +27,17 @@ final class ChatScrollUITests: XCTestCase {
     private let items = 5_000
     /// The scrolls the test may take to reach the oldest item.
     private let scrollsAtMost = 2_000
+    /// The items in a page of the service's timeline.
+    private let pageItems = 200
     /// How long the measurement may scroll before it stops: the owner's Mac
     /// is held while it runs.
     private let scrollingAtMost: TimeInterval = 6 * 60
     /// One turn of the wheel, in points.
     private let pixelsPerStep: Int32 = 120
     /// The wheel's turns between two looks at whether the oldest item shows.
-    private let stepsBetweenLooks = 200
+    /// A look walks every row drawn, which takes longer as the chat grows,
+    /// so looks are few.
+    private let stepsBetweenLooks = 600
     /// The time between two turns of the wheel: sixty a second.
     private let stepGap: TimeInterval = 1.0 / 60
     /// The trial app writes its record of frames once a second.
@@ -85,7 +89,17 @@ final class ChatScrollUITests: XCTestCase {
             batches += 1
             reached = oldest.exists && oldest.isHittable
         }
-        XCTAssertTrue(reached, "The oldest item was not reached in \(Int(scrollingAtMost)) s")
+        // How far up the chat came, for a run that stops short: the slow
+        // part is then the app's reads, or the test's time.
+        let messages = items / 2
+        let pagesRead = pagesDrawn(in: app, messages: messages)
+        let reach = "\(pagesRead) of \(items / pageItems) pages read, in \(batches) batches"
+        let reachNote = XCTAttachment(string: reach)
+        reachNote.name = "chat_scroll_reach"
+        reachNote.lifetime = .keepAlways
+        add(reachNote)
+        XCTAssertTrue(
+            reached, "The oldest item was not reached in \(Int(scrollingAtMost)) s: \(reach)")
         app.typeKey("q", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: drawn))
 
@@ -130,6 +144,26 @@ final class ChatScrollUITests: XCTestCase {
             page.scroll(byDeltaX: 0, deltaY: 600)
         }
         XCTAssertTrue(oldest.exists, "The first message was not reached")
+    }
+
+    /// The pages of the long chat drawn so far, newest first: each page of
+    /// the service's holds 100 runs, a message and its reply each, so the
+    /// first message of the oldest page drawn tells how many came. Found by
+    /// halving, since each look walks every row drawn.
+    private func pagesDrawn(in app: XCUIApplication, messages: Int) -> Int {
+        let runsPerPage = pageItems / 2
+        let pages = messages / runsPerPage
+        // The first message of the page that many pages back from the newest.
+        func drawn(_ page: Int) -> Bool {
+            app.showing("Made-up message number \(messages - page * runsPerPage + 1).").exists
+        }
+        var least = 0
+        var most = pages - 1
+        while least < most {
+            let middle = (least + most + 1) / 2
+            if drawn(middle) { least = middle } else { most = middle - 1 }
+        }
+        return drawn(least) ? least + 1 : 0
     }
 
     /// Turns the wheel under the pointer, toward the top for a positive
