@@ -19,14 +19,14 @@ public struct When: View {
     /// The time.
     public var body: some View {
         Text(verbatim: words.text)
-            .textStyle(.ui(.size13, line: .line21))
+            .textStyle(.small)
             .monospacedDigit()
             .foregroundStyle(Palette.ink3)
             // Kept on one line at its own width: in a narrow column a long
             // date runs into the gap after it, as the canvas's does, rather
             // than losing its end.
             .fixedSize()
-            .padding(.top, 2)
+            .padding(.top, Space.inControl)
             .frame(width: width, alignment: .leading)
     }
 }

@@ -56,7 +56,7 @@ struct SkillsPickList: View {
                 .frame(width: 420, height: 0)
                 .overlay(alignment: .bottomLeading) {
                     SkillsPickCard(typed: typed, chat: chat.chat, context: context)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, Space.blocks)
                         .fixedSize(horizontal: false, vertical: true)
                 }
         }
@@ -71,35 +71,35 @@ private struct SkillsPickCard: View {
 
     var body: some View {
         let loader = context.source.loader
-        let shape = RoundedRectangle(cornerRadius: Radius.r16)
-        VStack(alignment: .leading, spacing: 2) {
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
+        VStack(alignment: .leading, spacing: Space.inControl) {
             Phrase(SkillsWords.useASkill, .groupNote)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, Space.blocks)
+                .padding(.vertical, Space.related)
             SkillsShown(
                 read: skillsPickRead(
                     loader.state(Calls.skillList, SkillListParams()), typed: typed),
                 tryAgain: { Task { await loader.tryAgain(Calls.skillList, SkillListParams()) } }
             ) { rows in
                 if rows.isEmpty {
-                    Phrase(SkillsWords.noSkillFits, .itemDetail).padding(12)
+                    Phrase(SkillsWords.noSkillFits, .itemDetail).padding(Space.blocks)
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     SkillsPickRowView(row: row, isFirst: index == 0) { chat.pick(row.name) }
                 }
             }
-            Rectangle().fill(Palette.line2).frame(height: 1).padding(.vertical, 6)
-            HStack(spacing: 12) {
+            Rectangle().fill(Palette.line2).frame(height: 1).padding(.vertical, Space.related)
+            HStack(spacing: Space.blocks) {
                 Phrase(SkillsWords.pickFoot, .note)
                 Spacer(minLength: 0)
                 if context.opens(.skills) {
                     ChatLink(SkillsWords.allSkills) { context.navigation.openTop(.skills) }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 4)
+            .padding(.horizontal, Space.blocks)
+            .padding(.bottom, Space.inControl)
         }
-        .padding(8)
+        .padding(Space.related)
         .frame(width: 420, alignment: .leading)
         .background(shape.fill(Palette.bg).dropShadow(.card))
         .overlay(shape.strokeBorder(Palette.line))
@@ -116,21 +116,21 @@ private struct SkillsPickRowView: View {
 
     var body: some View {
         Button(action: pick) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 RecordTextView(RecordText(row.name.rawValue), role: .itemTitle)
                 MarkedTextView(
                     inRow: row.description, role: .itemDetail,
                     outsideLabel: ShellWords.fromOutside)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, Space.blocks)
+            .padding(.vertical, Space.blocks)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(isFirst ? Palette.fill : .clear)
+                RoundedRectangle(cornerRadius: Radius.control).fill(isFirst ? Palette.fill : .clear)
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.press(.card(radius: Radius.r10)))
+        .buttonStyle(.press(.card(radius: Radius.control)))
     }
 }
 
@@ -141,7 +141,7 @@ struct SkillsPicked: View {
 
     var body: some View {
         if let open = chat?.chat, let skill = open.pickedSkill {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.related) {
                 Phrase(SkillsWords.pickedFor, .said)
                 RecordTextView(RecordText(skill.rawValue), role: .said)
                 IconButton(.close, SkillsWords.dropPick, size: .small) { open.pickedSkill = nil }
@@ -178,8 +178,8 @@ struct SkillsByTheCard: View {
 
     var body: some View {
         if case .question(let question) = item, question.proposesSkill != nil {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                HStack(spacing: Space.inCard) {
                     if context.opens(.newSkill) {
                         ChatLink(SkillsWords.writeItYourself) { context.navigation.open(.newSkill) }
                     }

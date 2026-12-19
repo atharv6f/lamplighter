@@ -29,7 +29,7 @@ struct ShellSideMenu: View {
             ) { navigation.openTop(.status) }
             .disabled(state.closed.contains(.brand))
         } top: {
-            fixedRow(ShellWords.newChat, icon: .plus, row: .newChat, to: .home)
+            fixedRow(ShellWords.newChat, icon: .newChat, row: .newChat, to: .home)
             fixedRow(ShellWords.search, icon: .search, row: .search, to: .search)
         } places: {
             ForEach(state.places, id: \.self) { place in
@@ -49,7 +49,7 @@ struct ShellSideMenu: View {
                 PartsHost(kind: .sideChats, plugged: parts, context: context)
             }
         } foot: {
-            fixedRow(ShellWords.settings, icon: .sliders, row: .settings, to: .settings(.general))
+            fixedRow(ShellWords.settings, icon: .settings, row: .settings, to: .settings(.general))
         }
     }
 
@@ -58,8 +58,8 @@ struct ShellSideMenu: View {
         let chats = state.showsChats ? state.chats : []
         if state.chatsRead == .failed {
             SideNote(ReadWords.couldNotRead)
-            TextLink(ReadWords.tryAgain, action: readChatsAgain)
-                .padding(.horizontal, 12)
+            TextLink(ReadWords.tryAgain, icon: .tryAgain, action: readChatsAgain)
+                .padding(.horizontal, Space.blocks)
         } else if folders.isEmpty && chats.isEmpty && state.chatsRead == .held {
             SideNote(ShellWords.noChatsYet)
         } else if chats.isEmpty && state.chatsRead == .loading {
@@ -81,7 +81,7 @@ struct ShellSideMenu: View {
             }
             // An open folder with no chats says so as the empty menu does.
             if folder.isOpen, folder.chats.isEmpty, state.showsChats, state.chatsRead == .held {
-                SideNote(ShellWords.noChatsYet).padding(.leading, 16)
+                SideNote(ShellWords.noChatsYet).padding(.leading, Space.inCard)
             }
         }
         if !folders.isEmpty {
@@ -168,7 +168,7 @@ extension LampTone {
 }
 
 extension SidePlace {
-    /// The place's icon, as the canvas draws it.
+    /// The place's icon.
     fileprivate var icon: Icon {
         switch self {
         case .activity: .activity

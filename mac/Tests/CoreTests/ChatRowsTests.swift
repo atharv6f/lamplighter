@@ -136,6 +136,30 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(line.canUndo)
 }
 
+@MainActor @Test func theRunsLineCopiesTheRunsLastReplyAndNeverANotice() throws {
+    let store = try chatStore(
+        session: sessionJSON(run: "r3"),
+        items: [
+            messageJSON("m1", "First made-up ask", run: "r1"),
+            replyJSON("y1", run: "r1"),
+            messageJSON("m2", "Second made-up ask", run: "r2"),
+            replyJSON("y2", run: "r2"),
+            replyJSON("y3", run: "r2"),
+            replyJSON("n1", run: "r2", kind: "notice"),
+            messageJSON("m3", "Third made-up ask, with no reply", run: "r3"),
+        ],
+        runs: [
+            runJSON("r1", fields: endedDone), runJSON("r2", fields: endedDone),
+            runJSON("r3", fields: endedDone),
+        ])
+    let lines = shownRows(store).compactMap { row -> RunLine? in
+        if case .runLine(let line) = row { return line }
+        return nil
+    }
+    // The third run gave no reply, so its line copies none of the second's.
+    #expect(lines.map { $0.reply?.id.rawValue } == ["y1", "y3", nil])
+}
+
 @MainActor @Test func aRunAtWorkListsItsModelCallsAndTheOneAtWork() throws {
     let store = try chatStore(
         session: sessionJSON(state: "working"),
@@ -193,9 +217,13 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     guard case .notice(let notice) = rows[2] else { return }
     #expect(notice.ending == .stopped(RunId(rawValue: "r1"), undo: 14))
     #expect(runLineOf(rows)?.verdict == "Stopped, not checked")
+    // Its choices offer the undo, so the run's line does not offer it again.
+    #expect(runLineOf(rows)?.canUndo == false)
     let left = shownRows(store, leftAlone: [RunId(rawValue: "r1")])
     guard case .notice(let leftNotice) = left[2] else { return }
     #expect(leftNotice.ending == nil)
+    // Once the choices are gone, the line offers it.
+    #expect(runLineOf(left)?.canUndo == true)
     let working = try chatStore(
         session: sessionJSON(state: "working"), items: items, runs: [stopped])
     guard case .notice(let workingNotice) = shownRows(working)[2] else { return }

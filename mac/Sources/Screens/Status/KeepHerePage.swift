@@ -59,9 +59,9 @@ struct KeepHerePage: View {
                 )
                 .onChange(of: answer.heldHash) { keepSwitch.heldChanged() }
             case .failed:
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(ReadWords.couldNotRead, .note)
-                    TextLink(ReadWords.tryAgain) {
+                    TextLink(ReadWords.tryAgain, icon: .tryAgain) {
                         Task {
                             await context.source.loader.tryAgain(
                                 Calls.privacyKeepHere, PrivacyKeepHereParams())
@@ -168,7 +168,7 @@ private struct HeldWorkRow: View {
     var body: some View {
         if let route = row.opens, context.opens(route) {
             Button(action: { context.navigation.open(route) }) {
-                HStack(spacing: 14) {
+                HStack(spacing: Space.inCard) {
                     words
                     Outcome(.idle, KeepHereWords.held)
                     Chevron()
@@ -177,7 +177,7 @@ private struct HeldWorkRow: View {
             }
             .buttonStyle(.press(.row))
         } else {
-            HStack(spacing: 14) {
+            HStack(spacing: Space.inCard) {
                 words
                 Outcome(.idle, KeepHereWords.held)
             }
@@ -185,7 +185,7 @@ private struct HeldWorkRow: View {
     }
 
     private var words: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             switch row.name {
             case .chat(.named(let name)): RecordTextView(name, role: .itemTitle)
             case .chat(.firstWords(let words)):

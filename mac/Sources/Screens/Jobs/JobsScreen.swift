@@ -38,7 +38,7 @@ struct JobsScreen: View {
             }
         ) {
             if let problem = state.problem {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Space.blocks) {
                     Phrase(JobsWords.jobsFileProblem, .notice)
                     MarkedTextView(problem, role: .notice, outsideLabel: JobsWords.jobsFile)
                 }
@@ -96,8 +96,8 @@ private struct JobsRowView: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: Space.inCard) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     RecordTextView(name, role: .itemTitle)
                     JobsLineView(detail, role: .itemDetail)
                 }

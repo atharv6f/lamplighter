@@ -167,7 +167,7 @@ private struct ConnectorSignInView: View {
         // With no step runner, in the trial app and a picture, a sign-in is
         // drawn off; while a window is open no second one starts.
         let mayStep = context.steps != nil && acts.signIn.stage != .waiting
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             SettingsGroup {
                 SettingsRow {
                     Phrase(page.signIn.title, .itemTitle)
@@ -192,7 +192,7 @@ private struct ConnectorSignInView: View {
                 }
             }
             MemoryAfter(control: acts.signOut)
-            HStack(spacing: 24) {
+            HStack(spacing: Space.cards) {
                 if context.memoryMaySend(Calls.connectorCheck) != .leftOut {
                     TextLink(ConnectionsWords.checkIt) { Task { await acts.checkIt() } }
                         .disabled(!context.memoryMaySend(Calls.connectorCheck).sends)
@@ -256,8 +256,8 @@ private struct ConnectorReviewView: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                HStack(spacing: Space.blocks) {
                     MemoryActButton(
                         ConnectionsWords.approve, kind: .ink,
                         maySend: context.memoryMaySend(Calls.connectorApprove),
@@ -290,7 +290,7 @@ private struct ReviewRowView: View {
     let openWordings: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             ListRow {
                 MemoryLineText(
                     [.words(row.label + " "), toolNamePiece(row.shown)],

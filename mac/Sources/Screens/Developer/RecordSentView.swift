@@ -52,7 +52,7 @@ struct RecordSentPage: View {
     }
 
     private func controls(_ state: RecordSentState) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.blocks) {
             if let earlier = state.earlier {
                 Button {
                     picked = earlier
@@ -96,7 +96,7 @@ private struct RecordSentHead: View {
     let state: RecordSentState
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.related) {
             if let run = state.run {
                 Phrase(RecordSentWords.theRun, .note)
                 DeveloperRunNameView(name: run, role: .note)
@@ -116,7 +116,7 @@ private struct RecordSentRequestView: View {
             ListRow {
                 Text(verbatim: RecordSentWords.sentTo.text)
             } trailing: {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.related) {
                     RecordTextView(request.model, role: .said)
                     Phrase(RecordSentWords.version, .said)
                     RecordTextView(request.config, role: .said)
@@ -126,16 +126,16 @@ private struct RecordSentRequestView: View {
                 RecordSentPartView(part: part)
             }
             if !request.tools.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.related) {
                     Phrase(RecordSentWords.tools, .itemTitle)
-                    FlowRow(spacing: 12) {
+                    FlowRow(spacing: Space.blocks) {
                         ForEach(Array(request.tools.enumerated()), id: \.offset) { _, tool in
                             RecordTextView(tool, role: .note)
                         }
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(RecordSentWords.cut, .itemTitle)
                 if request.removed.isEmpty {
                     Phrase(RecordSentWords.nothingCut, .note)
@@ -155,7 +155,7 @@ private struct RecordSentPartView: View {
     @State private var shown = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             HStack {
                 Phrase(part.heading, .itemTitle)
                 Spacer(minLength: 16)
@@ -165,12 +165,9 @@ private struct RecordSentPartView: View {
             }
             if part.startsHidden, !shown {
                 TextLink(RecordSentWords.show) { shown = true }
-            } else if MarkedTextView.isOwnersOrAgents(part.text.source) {
-                CodeBox {
-                    MarkedTextView(part.text, role: .exact, outsideLabel: ShellWords.fromOutside)
-                }
             } else {
-                MarkedTextView(part.text, role: .exact, outsideLabel: ShellWords.fromOutside)
+                WholeCode(
+                    text: part.text, outsideLabel: ShellWords.fromOutside, wrapsAtFirst: true)
             }
         }
     }

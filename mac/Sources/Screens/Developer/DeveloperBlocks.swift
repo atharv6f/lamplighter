@@ -62,9 +62,9 @@ struct DeveloperCouldNotRead: View {
     let tryAgain: @MainActor () -> Void
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: Space.inCard) {
             Phrase(ReadWords.couldNotRead, .note)
-            TextLink(ReadWords.tryAgain) { tryAgain() }
+            TextLink(ReadWords.tryAgain, icon: .tryAgain) { tryAgain() }
         }
     }
 }
@@ -96,7 +96,9 @@ struct DeveloperPicker<Label: View, Entries: View>: View {
             if open {
                 PageMenu(close: { open = false }) {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 2) { entries { open = false } }
+                        VStack(alignment: .leading, spacing: Space.inControl) {
+                            entries { open = false }
+                        }
                     }
                     .frame(maxHeight: 320)
                 }
@@ -122,14 +124,14 @@ struct DeveloperPickEntry<Words: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 words.frame(maxWidth: .infinity, alignment: .leading)
                 if chosen {
                     IconView(.check, size: .size14).foregroundStyle(Palette.ink)
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
+            .padding(.vertical, Space.related)
+            .padding(.horizontal, Space.blocks)
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.row))

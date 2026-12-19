@@ -81,7 +81,7 @@ private struct AuditShownView: View {
             AuditRunCard(facts: facts, context: context) { skip(facts.run) }
                 .id(facts.run)
         case .skippedLeft(let count):
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ActivityWords.skippedLeft(count), .note)
                 TextLink(ActivityWords.seeSkippedAgain, action: seeSkipped)
             }
@@ -101,8 +101,8 @@ private struct AuditRunCard: View {
     let skip: @MainActor () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 HStack(spacing: 0) {
                     ActivityNameView(name: facts.title, role: .auditRunHead)
                     Phrase(", " + facts.when, .auditRunHead)
@@ -116,7 +116,7 @@ private struct AuditRunCard: View {
                 MarkedTextView(
                     facts.reply, role: .auditReply, outsideLabel: ShellWords.fromOutside)
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 NameValue(ActivityWords.itChanged, nameWidth: 120) {
                     Phrase(facts.changed, .pairValue)
                 }
@@ -124,7 +124,7 @@ private struct AuditRunCard: View {
                     ActivityLineView(line: facts.verdict, role: .pairValue)
                 }
                 NameValue(ActivityWords.evidence, nameWidth: 120) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
                         if facts.evidence.isEmpty {
                             Phrase(ActivityWords.nothing, .pairValue)
                         }
@@ -140,10 +140,10 @@ private struct AuditRunCard: View {
                 AuditLabelActs(run: facts.run, zone: context.zone, acts: acts, skip: skip)
             }
         }
-        .padding(24)
+        .padding(Space.cards)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.r18).fill(Palette.bg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.r18).strokeBorder(Palette.line))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.bg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.line))
         .dropShadow(.card)
     }
 }
@@ -166,8 +166,8 @@ private struct AuditLabelActs: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            HStack(spacing: Space.blocks) {
                 Phrase(ActivityWords.wasThisRight, .auditQuestion)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 labelButton(ActivityWords.right, "right")
@@ -225,7 +225,7 @@ private struct AuditRates: View {
                     ListRow {
                         ActivityNameView(name: row.name, role: .itemTitle)
                     } detail: {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Space.inControl) {
                             if let about = row.about { Phrase(about, .itemDetail) }
                             if let range = row.range { Phrase(range, .itemDetail) }
                         }

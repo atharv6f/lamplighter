@@ -73,7 +73,7 @@ struct JobFormReviewView: View {
         } why: {
             Text(verbatim: words.why.text)
         } actions: {
-            FlowRow(spacing: 10) {
+            FlowRow(spacing: Space.blocks) {
                 ActButton(JobFormReviewWords.backToTheForm, kind: .line, state: .ready) {
                     Task { await flow.backToTheForm() }
                 }
@@ -83,7 +83,7 @@ struct JobFormReviewView: View {
                 ) {
                     Task { await flow.setUp() }
                 }
-                .disabled(flow.saving == nil || draft.checkText == nil || !flow.reviewIsWhole)
+                .off(flow.whySetUpIsOff)
             }
         }
     }
@@ -111,7 +111,7 @@ private struct JobFormPlantedView: View {
                     + countWords(planted.count) + (wrong ? " caught" : " passed")
             ) {
                 ForEach(Array(planted.enumerated()), id: \.offset) { _, planted in
-                    HStack(spacing: 16) {
+                    HStack(spacing: Space.inCard) {
                         RecordTextView(RecordText(planted.name), role: .itemTitle)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         result(planted)
