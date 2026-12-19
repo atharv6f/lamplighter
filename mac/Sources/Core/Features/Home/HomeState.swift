@@ -56,12 +56,13 @@ func greeting(at hour: Int) -> AppWords {
     }
 }
 
-/// Whether the line is drawn: once the service has started and can answer,
-/// and over what was held when the link dropped. "Starting" says nothing
-/// about what needs the owner, as the canvas draws it.
+/// Whether the line is drawn: once the service has started and can answer.
+/// "Starting" says nothing about what needs the owner, as the canvas draws
+/// it, and neither does a dropped link: what was held then may be out of
+/// date, and a count must not read as now.
 private func saysWhatNeedsYou(_ state: WatcherState) -> Bool {
     switch state {
-    case .reading, .serving, .safeMode, .catchingUp, .reconnecting: true
+    case .reading, .serving, .safeMode, .catchingUp: true
     default: false
     }
 }

@@ -181,7 +181,8 @@ private func heldCard(_ fact: Fact, now: Date, zone: DrawingZone) -> MemoryHeldC
         : "Lamplighter put it forward \(when)."
     return MemoryHeldCard(
         id: fact.id, text: fact.text,
-        line: "You did not say this. \(came) It is not used until you decide.",
+        line:
+            "You did not say this. \(came) Keep it only if you know it is true. It is not used until you decide.",
         shown: fact.factRev)
 }
 
