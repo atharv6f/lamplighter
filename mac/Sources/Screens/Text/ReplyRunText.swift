@@ -47,6 +47,21 @@ extension NSAttributedString.Key {
     static let replyHeading = NSAttributedString.Key("replyHeading")
 }
 
+extension NSAttributedString {
+    /// Whether the text draws a rule, whose line runs across its whole width.
+    var holdsARule: Bool {
+        var found = false
+        enumerateAttribute(.drawnBehind, in: NSRange(location: 0, length: length)) {
+            value, _, stop in
+            if (value as? DrawnBehind)?.kind == .rule {
+                found = true
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+}
+
 extension ShownText {
     /// A run of running text, a block to a paragraph, in the reply's roles.
     init(run blocks: [TextBlock], roles: ReplyRoles, ground: Ground) {
