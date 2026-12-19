@@ -6,8 +6,9 @@
 // started with `--walk` and a file. With `--record` and a file it writes every
 // line to and from the trial copy there. With `--frame-times` and a file it
 // also writes the intervals between its window's frames there. Its Window
-// Size menu sets the window to the sizes the UI test looks at. It never links
-// to the owner's own service.
+// Size menu sets the window to the sizes the UI test looks at. With
+// `--touch-id`, a fixture's strong yes raises the Mac's own Touch ID prompt
+// instead of a stand-in. It never links to the owner's own service.
 
 import AppKit
 import Core
@@ -150,16 +151,19 @@ struct TrialApp: App {
     }
 
     /// The trial app on one fixture's file, its clock starting at the
-    /// fixture's time.
+    /// fixture's time. With `--touch-id` a strong yes raises the Mac's own
+    /// prompt, so the owner can read it; otherwise a stand-in answers.
     @MainActor private static func fixtureShell(path: String) -> TrialShell {
         // A fixture that cannot be read is the test's mistake, and the
         // trial app has nothing else to draw.
         guard let fixture = try? Fixture(contentsOf: URL(fileURLWithPath: path)) else {
             fatalError("A fixture the trial app was given could not be read")
         }
-        return TrialShell(
-            fixture: fixture,
-            clock: FixtureClock(startingAt: fixture.now.date, counting: SystemClock()))
+        let clock = FixtureClock(startingAt: fixture.now.date, counting: SystemClock())
+        guard trialAsksTouchID(CommandLine.arguments) else {
+            return TrialShell(fixture: fixture, clock: clock)
+        }
+        return TrialShell(fixture: fixture, clock: clock, presence: TouchPresence())
     }
 }
 

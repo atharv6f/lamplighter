@@ -43,6 +43,12 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     #expect(trialCopySocket(files: tree) == "/Users/made-up/.lamplighter-trial/service.sock")
 }
 
+@Test func onlyTheTouchIDArgumentAsksTheMacsPromptOnAFixture() {
+    #expect(trialAsksTouchID(["/made-up/Trial", "--fixture", "/made-up/a.json", "--touch-id"]))
+    #expect(!trialAsksTouchID(["/made-up/Trial", "--fixture", "/made-up/a.json"]))
+    #expect(!trialAsksTouchID(["/made-up/Trial", "--touch-id-later"]))
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aFixturesShellDrawsItsSourceStateAndRoute()
     async throws
 {

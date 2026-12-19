@@ -37,6 +37,14 @@ public func trialLaunch(_ arguments: [String]) -> TrialLaunch {
     return .trialCopy
 }
 
+/// Whether the trial app on a fixture asks the Mac's own Touch ID prompt,
+/// started with `--touch-id`, so the owner can read the prompt and answer
+/// it. Without it a fixture's yes is answered by a stand-in, as in the
+/// pictures and the UI tests, where no one is at the Mac.
+public func trialAsksTouchID(_ arguments: [String]) -> Bool {
+    arguments.contains("--touch-id")
+}
+
 /// The argument after a flag, if the flag has one.
 private func value(after flag: String, in arguments: [String]) -> String? {
     guard let at = arguments.firstIndex(of: flag), arguments.indices.contains(at + 1) else {
@@ -68,11 +76,15 @@ public func trialCopySocket(files: any FileFacts) -> String {
     private let ids: any IdSource
 
     /// The trial app on a fixture, on a clock that starts at the fixture's
-    /// time. Every port that would reach the Mac is a fake.
-    public convenience init(fixture: Fixture, clock: any Clock) {
+    /// time. Every port that would reach the Mac is a fake, but for the
+    /// presence check when one is given: the Mac's own, for the owner to
+    /// read its prompt.
+    public convenience init(
+        fixture: Fixture, clock: any Clock, presence: any PresenceCheck = ScriptedPresence()
+    ) {
         self.init(
             transport: ScriptedLink(fixture: fixture), clock: clock, ids: CountingIds(),
-            log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory(),
+            log: LogList(), presence: presence, signer: KeysInMemory(),
             fixture: fixture)
         navigation.openTop(fixture.route.route)
     }
