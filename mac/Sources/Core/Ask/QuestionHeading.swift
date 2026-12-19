@@ -30,9 +30,11 @@ extension Question {
 
 extension QuestionWords {
     /// The question for a call of this label, the target left to follow it:
-    /// "Read this web page?". Nil for a label this app has no question for.
-    static func asks(label: String) -> AppWords? {
-        switch label {
+    /// "Read this web page?". Nil for a label this app has no question for,
+    /// and for no label: a service older than the label sends none.
+    static func asks(label: String?) -> AppWords? {
+        guard let label else { return nil }
+        return switch label {
         case "wrote_file": "Save this file?"
         case "edited_file": "Change this file?"
         case "read_file": "Read this file?"
