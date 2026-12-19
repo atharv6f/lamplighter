@@ -82,7 +82,7 @@ func inlineSpans(_ units: ArraySlice<TextUnit>, steps: ParserSteps) -> [Span] {
         case .unit(let unit): runs.add(unit, style)
         case .code(let inside): runs.add(inside, style.union(.code))
         case .link(let words, let address, let picture):
-            if !picture, !words.isEmpty, let web = checkedWebAddress(addressText(address)) {
+            if !picture, holdsAWord(words), let web = checkedWebAddress(addressText(address)) {
                 runs.add(words, style, link: web.text)
             } else {
                 runs.add(words, style)
@@ -255,5 +255,14 @@ extension Array {
     /// The element at the place, or nil when the place is outside.
     fileprivate func at(_ index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
+    }
+}
+
+/// Whether link words hold something to see and press: a space alone would
+/// draw as one underlined gap.
+private func holdsAWord(_ words: some Collection<TextUnit>) -> Bool {
+    words.contains { unit in
+        guard case .scalar(let scalar) = unit else { return true }
+        return !scalar.properties.isWhitespace
     }
 }

@@ -152,7 +152,7 @@ extension ShownText {
     fileprivate init(
         cell: InlineText, header: Bool, evenFigures: Bool, role: TextRole, ground: Ground
     ) {
-        let runs = header ? cell.map { Span($0.piece, $0.style.union(.bold)) } : cell
+        let runs = header ? cell.map { Span($0.piece, $0.style.union(.bold), link: $0.link) } : cell
         let drawn = NSMutableAttributedString(
             attributedString: ShownText(lines: [runs], role: role, ground: ground).drawn)
         if evenFigures { drawn.useEvenFigures() }

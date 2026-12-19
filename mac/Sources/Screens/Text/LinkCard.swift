@@ -45,6 +45,10 @@ struct LinkCard: View {
     let isPrivate: Bool
     /// Closes the card.
     let close: @MainActor () -> Void
+    /// Whether the opener is being asked, so a second press waits for it.
+    @State private var opening = false
+    /// Whether the last ask to open came back unopened.
+    @State private var notOpened = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
@@ -58,21 +62,37 @@ struct LinkCard: View {
                 .buttonStyle(.canvas(.line, height: .small))
                 if let opener, !isPrivate {
                     Button {
-                        Task { _ = await opener.open(address) }
-                        close()
+                        open(with: opener)
                     } label: {
                         Text(verbatim: TextWords.openInBrowser.text)
                     }
                     .buttonStyle(.canvas(.ink, height: .small))
+                    .disabled(opening)
                 }
             }
             if isPrivate {
                 Phrase(TextWords.privateOpensNothing, .note)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if notOpened {
+                Phrase(TextWords.notOpened, .note)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(Space.inCard)
         .frame(width: Self.width, alignment: .leading)
+    }
+
+    /// Hands the address to the opener, and closes the card once it opened;
+    /// the card stays, saying so, when it did not.
+    private func open(with opener: WebPageOpener) {
+        opening = true
+        notOpened = false
+        Task {
+            let opened = await opener.open(address)
+            opening = false
+            if opened { close() } else { notOpened = true }
+        }
     }
 
     /// The card's width, which a long address wraps within.

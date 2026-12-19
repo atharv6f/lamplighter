@@ -25,6 +25,10 @@ enum TextWords {
     static let privateOpensNothing: AppWords =
         "A private chat opens nothing outside this Mac. Copy the address to open it yourself."
 
+    /// A link card's line when the Mac did not open the address.
+    static let notOpened: AppWords =
+        "macOS could not open it. Copy the address to open it yourself."
+
     /// The control under a table that copies it as tab-separated text.
     static let copyTable: AppWords = "Copy table"
     /// What a table's Copy copies, for VoiceOver.
