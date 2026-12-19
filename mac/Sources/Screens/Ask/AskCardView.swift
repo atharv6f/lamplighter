@@ -91,11 +91,15 @@ struct AskCardView: View {
         }
     }
 
-    /// The tool, then each argument's name and its value whole or to its cut,
-    /// then the body of each field the question carries.
+    /// The tool by its plain name, then each argument's name and its value
+    /// whole or to its cut, then the body of each field the question carries.
+    /// The tool's name from the code is for Developer pages only.
     private var exactBox: some View {
         ExactBox {
-            RecordTextView(RecordText(question.tool, look: .mono), role: .exactName)
+            switch ToolNames.name(question.tool) {
+            case .words(let words): Phrase(words, .exactName)
+            case .named(let name): RecordTextView(name, role: .exactName)
+            }
             ForEach(Array(card.arguments.enumerated()), id: \.offset) { index, argument in
                 RecordTextView(RecordText(argument.name, look: .mono), role: .exactName)
                 MarkedTextView(argument.value, role: .exact, outsideLabel: ShellWords.fromOutside)

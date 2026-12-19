@@ -22,7 +22,7 @@ struct ShellSideMenu: View {
     let readChatsAgain: @MainActor () -> Void
 
     var body: some View {
-        SideMenu {
+        SideMenu(shown: state.here) {
             SideBrand(
                 ShellWords.appName, line: state.lamp.line, lamp: state.lamp.light.dot,
                 tone: state.lamp.tone.brand, isHere: state.here == .brand
@@ -76,6 +76,7 @@ struct ShellSideMenu: View {
                     folder.name,
                     role: .sideItem(level: .chat, isHere: state.here == .folder(folder.id)))
             }
+            .id(SideRow.folder(folder.id))
             ForEach(state.showsChats ? folder.chats : [], id: \.id) { chat in
                 chatRow(chat, level: .chatInFolder)
             }
@@ -102,6 +103,7 @@ struct ShellSideMenu: View {
         } label: {
             ChatName(name: chat.name, role: .sideItem(level: level, isHere: isHere))
         }
+        .id(SideRow.chat(chat.id))
     }
 
     private func fixedRow(

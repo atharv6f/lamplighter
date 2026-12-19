@@ -141,8 +141,10 @@ public enum ChatsInOrderWords {
     public static let exportThenDelete: AppWords = "Export, then delete"
     /// The control that closes the panel and deletes nothing.
     public static let keepTheChat: AppWords = "Keep the chat"
-    /// Beside a control the contract cannot serve yet.
-    public static let notFromTheAppYet: AppWords = "This cannot be done from the app yet"
+    /// Beside "Export, then delete" while the chat's first message waits,
+    /// so nothing in it is saved to delete yet.
+    public static let deleteOnceSaved: AppWords =
+        "This chat can be deleted once its first message is saved"
     /// The entry of the chat's menu that exports it, and the panel's heading.
     public static let exportThisChat: AppWords = "Export this chat"
     /// The control that exports the chat.

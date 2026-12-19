@@ -9,9 +9,8 @@ import dataclasses
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
@@ -23,6 +22,8 @@ from lamplighter.app.link.tell import BEGAN, Telling, Told
 from lamplighter.core import (
     CLAIMS_REF,
     MAX_REPAIRS,
+    NO_CONFIG_REASON,
+    NO_CONFIG_WHY,
     NO_JOBS,
     Held,
     JobsReading,
@@ -37,6 +38,7 @@ from lamplighter.core import (
     job_of,
     narrowed_sets,
     next_reading,
+    refusal_notice,
     repair_inbound,
     run_is_open,
     server_of,
@@ -58,7 +60,6 @@ from lamplighter.ports import (
     JobLedger,
     JobLimits,
     OccurrenceRow,
-    Outbound,
     Outbox,
     ScheduledJob,
     WorkspaceInfo,
@@ -83,6 +84,7 @@ CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be rea
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
     "check_missing",
+    NO_CONFIG_REASON,
     "local_model_down",
     "connector_missing",
     "connector_held_back",
@@ -102,7 +104,8 @@ class JobParts:
 
     `folder` is the store's, which holds the jobs file. `local_models()`
     gives the health checks of the models that stay on this Mac in the
-    config a private job would run on now, one of which it needs. `tell`
+    config a private job would run on now, one of which it needs, or None
+    when no config is in use. `tell`
     sends a service notice to Telegram, and `wake` wakes the workers and
     the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
     of an occurrence whose run starts, when one is wanted. `connectors`
@@ -120,7 +123,7 @@ class JobParts:
     log: EventLog
     clock: Clock
     limits: Callable[[], JobLimits]
-    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | Failure]]
+    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | None | Failure]]
     tell: Telling
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
@@ -346,6 +349,8 @@ class JobTicker:
         # The reason a job may not start now, and the words that say why.
         if job.private:
             answers = await self._local_model_answers()
+            if answers is None:
+                return NO_CONFIG_REASON, NO_CONFIG_WHY
             if isinstance(answers, Failure):
                 return answers
             if not answers:
@@ -394,9 +399,10 @@ class JobTicker:
                 )
         return None
 
-    async def _local_model_answers(self) -> bool | Failure:
+    async def _local_model_answers(self) -> bool | None | Failure:
+        # None when no config is in use, so no model of this Mac is either.
         checks = await self._parts.local_models()
-        if isinstance(checks, Failure):
+        if checks is None or isinstance(checks, Failure):
             return checks
         for check in checks.values():
             if await check.health() is None:
@@ -426,14 +432,7 @@ class JobTicker:
         # The notice goes in before the move, so a kill between them sends
         # it once, and the next tick finds it and only moves the row.
         parts = self._parts
-        job, zone = job_of(row)
-        due = _local_minute(row.due_at, zone.key)
-        notice = Outbound(
-            out_id=job_notice_out_id(row.session_id or "", row.key, reason),
-            session_id=row.session_id or "",
-            kind="notice",
-            text=f"Job {job.id}, due {due}: not run, because {why}.",
-        )
+        notice = refusal_notice(row, reason, why)
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
             return queued
@@ -508,10 +507,6 @@ def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
     if row.wake_hash == MISSING_CHECK:
         return job.wake_test
     return None
-
-
-def _local_minute(at: str, zone: str) -> str:
-    return datetime.fromisoformat(at).astimezone(ZoneInfo(zone)).strftime("%H:%M")
 
 
 def run_limits(config: Config) -> JobLimits:

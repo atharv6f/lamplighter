@@ -15,6 +15,7 @@ let sideMenuChatsFade: CGFloat = 18
 
 /// The side menu's frame: its five parts, top to bottom.
 public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: View>: View {
+    let shown: AnyHashable?
     let brand: Brand
     let top: Top
     let places: Places
@@ -22,14 +23,17 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
     let foot: Foot
 
     /// The menu, each part handed in. `chats` is the chats' heading and
-    /// their rows.
+    /// their rows. `shown` is the id of the row among the chats that is
+    /// kept on screen, the page the window has open, if it is one of them.
     public init(
+        shown: AnyHashable? = nil,
         @ViewBuilder brand: () -> Brand,
         @ViewBuilder top: () -> Top,
         @ViewBuilder places: () -> Places,
         @ViewBuilder chats: () -> Chats,
         @ViewBuilder foot: () -> Foot
     ) {
+        self.shown = shown
         self.brand = brand()
         self.top = top()
         self.places = places()
@@ -46,10 +50,19 @@ public struct SideMenu<Brand: View, Top: View, Places: View, Chats: View, Foot: 
                 .top, Space.inCard)
             VStack(alignment: .leading, spacing: Space.inControl) { places }.padding(
                 .top, Space.inCard)
-            ScrollView {
-                // Room under the last row, so it can scroll clear of the fade.
-                VStack(alignment: .leading, spacing: Space.inControl) { chats }
-                    .padding(.bottom, sideMenuChatsFade)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    // Room under the last row, so it can scroll clear of the fade.
+                    VStack(alignment: .leading, spacing: Space.inControl) { chats }
+                        .padding(.bottom, sideMenuChatsFade)
+                }
+                // The open chat's row is scrolled to, as little as it takes,
+                // so the owner sees where they are: an older chat's row is
+                // below the first rows a short window shows.
+                .task(id: shown) {
+                    guard let shown else { return }
+                    scroller.scrollTo(shown)
+                }
             }
             .scrollIndicators(.never)
             // A list cut by the foot fades out, so the cut reads as the

@@ -73,6 +73,7 @@
         "mode": "auto",
         "started_at": "2026-12-08T09:00:00Z",
         "last_at": "2026-12-09T13:59:00Z",
+        "newest_pos": 42,
         "state": "idle",
         "run": "run_made_up_1"
       },
