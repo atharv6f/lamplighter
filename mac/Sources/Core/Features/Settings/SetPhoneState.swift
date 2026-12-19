@@ -23,6 +23,9 @@ public struct SetPhoneState: Sendable, Equatable {
     public let noticesSwitch: MaySend
     /// Where the switch's last act is.
     public let noticesAct: ActState
+    /// The note under the card, with where the stronger confirmation can be
+    /// given once the service has said.
+    public let note: AppWords
 }
 
 /// Where the pairing is.
@@ -106,7 +109,18 @@ public struct SetPhoneInputs: Sendable {
         unpair: control(
             Calls.phoneUnpair.row, drawn: pairing == .paired, inputs, presses.unpair?.state),
         sendsNotices: sends, noticesSwitch: switchMay,
-        noticesAct: presses.notices?.state ?? .ready)
+        noticesAct: presses.notices?.state ?? .ready,
+        note: phoneNote(inputs.facts))
+}
+
+/// The note, and the stronger confirmation's place on the phone: the code
+/// it once took stopped counting when a signing key was anchored.
+private func phoneNote(_ facts: LinkFacts?) -> AppWords {
+    switch phoneGivesStrongerYes(facts) {
+    case nil: SetPhoneWords.note
+    case true?: SetPhoneWords.note + " " + SetPhoneWords.strongerByCode
+    case false?: SetPhoneWords.note + " " + SetPhoneWords.strongerOnThisMacOnly
+    }
 }
 
 /// The pairing's row from the read, or from the pairing the owner just
