@@ -83,6 +83,11 @@ def test_every_request_of_a_long_run_has_the_same_front_and_its_hints() -> None:
             )
             size = front_bytes(request.tools, request.system)
             assert payload["size_bytes"] == size + messages_bytes(request.messages)
+            # The output asked for and the hints are saved as sent, so the
+            # request can be sent again whole.
+            assert payload["max_output"] == request.max_output
+            assert payload["cache_hints"] == [to_plain(h) for h in request.cache_hints]
+            assert payload["cache_hints"] != []
             # The first request lists the text it is shown under, and the
             # others name it by the hash alone.
             listed = [to_plain(shown.handle)] if index == 0 else []

@@ -1,6 +1,11 @@
 // The canvas's fields: one line, and a box of several lines. Each is a look
 // put on SwiftUI's own text field or text editor, so typing, selection and
-// VoiceOver are the Mac's own.
+// VoiceOver are the Mac's own. The field the keyboard is in shows the Mac's
+// focus ring, and Tab and Shift-Tab leave a box of several lines for the
+// next or the last field, as they leave a one-line field; Option-Tab types
+// a tab.
+
+import AppKit
 
 import SwiftUI
 import Words
@@ -26,6 +31,7 @@ extension View {
             .frame(minHeight: 40)
             .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
             .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
+            .modifier(FocusRing())
     }
 
     /// The words in an empty one-line field, quieter than what the owner
@@ -62,5 +68,41 @@ extension View {
             .padding(.horizontal, 14)
             .background(RoundedRectangle(cornerRadius: Radius.r10).fill(Palette.bg))
             .overlay(RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(Palette.line))
+            .modifier(FocusRing())
+            .onKeyPress(.tab, phases: .down) { press in
+                tabLeaves(with: press.modifiers) ? .handled : .ignored
+            }
+    }
+}
+
+/// Moves the keyboard to the next field, or with Shift to the last one, as
+/// Tab does in a one-line field. Option-Tab is left to the box, which types
+/// a tab. Says whether the press was taken.
+@MainActor func tabLeaves(with modifiers: EventModifiers) -> Bool {
+    guard !modifiers.contains(.option), let window = NSApp.keyWindow else { return false }
+    if modifiers.contains(.shift) {
+        window.selectPreviousKeyView(nil)
+    } else {
+        window.selectNextKeyView(nil)
+    }
+    return true
+}
+
+/// The Mac's focus ring round a field while the keyboard is in it, just
+/// outside the field's border.
+struct FocusRing: ViewModifier {
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.r10 + 2)
+                    .strokeBorder(Palette.focusRing, lineWidth: 3)
+                    .padding(-3)
+                    .opacity(focused ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            )
     }
 }

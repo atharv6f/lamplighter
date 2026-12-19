@@ -9,7 +9,7 @@ import TestKit
 import Testing
 import Words
 
-private let zone = DrawingZone(ownerZone: "Europe/London")
+private let zone = DrawingZone(ownerZone: "Europe/London", orThisMacs: "UTC")
 
 private func facts(_ status: Status? = nil, onlyThisMac: Bool = false) -> LampFacts {
     LampFacts(status: status, onlyThisMac: onlyThisMac, zone: zone)

@@ -112,12 +112,26 @@ async def config_diff(
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
+    parts = await parts_of_versions(context, params.from_, params.to)
+    if isinstance(parts, Refusal | Failure):
+        return parts
+    return ConfigDiffReturns(parts=parts, at_pos=at_pos)
+
+
+async def parts_of_versions(
+    context: LinkContext, first: str, second: str
+) -> tuple[ConfigPart, ...] | Refusal | Failure:
+    """Give each part in which `second` differs from `first`: your draft or a stored id.
+
+    A version that is not stored, or a draft that does not load, is refused
+    with `no_such`.
+    """
     stores = version_stores(context)
     now = await version_now(stores)
     if isinstance(now, Failure):
         return now
     sides: list[JsonObject] = []
-    for named in (params.from_, params.to):
+    for named in (first, second):
         side = await _version(stores, now, named)
         if isinstance(side, Refusal | Failure):
             return side
@@ -127,10 +141,7 @@ async def config_diff(
         return sources
     old, new = sides
     facts: JsonObject = {HELD_CHANGES: False, ON_THIS_MAC: models_on_this_mac(old, new)}
-    parts = tuple(
-        _config_part(part, sources, facts) for part in parts_between(old, new)
-    )
-    return ConfigDiffReturns(parts=parts, at_pos=at_pos)
+    return tuple(_config_part(part, sources, facts) for part in parts_between(old, new))
 
 
 async def config_use_draft(

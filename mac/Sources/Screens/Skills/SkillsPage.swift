@@ -79,7 +79,7 @@ private struct SkillsRowView: View {
             Button(action: { context.navigation.open(row.opens) }) {
                 words(chevron: true).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press(.row))
         } else {
             words(chevron: false)
         }
