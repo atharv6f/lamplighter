@@ -1,6 +1,6 @@
-// Deleting and exporting a chat: on a live service, which gives no newest
-// place for a chat, the deletion is drawn off with its words; against the
-// scripted link it sends the folder as typed, a leading ~ made into the home
+// Deleting and exporting a chat: a chat whose first message still waits has
+// no newest place, so the deletion is drawn off with words that say why;
+// with one it sends the folder as typed, a leading ~ made into the home
 // folder, with the place the panel drew. An export sends the same folder
 // and shows the path the service wrote.
 
@@ -19,12 +19,13 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     return params
 }
 
-@MainActor @Test(.timeLimit(.minutes(1))) func onALiveServiceTheDeletionIsOffWithItsWords() async {
+@MainActor @Test(.timeLimit(.minutes(1)))
+func whileTheFirstMessageWaitsTheDeletionIsOffWithItsWords() async {
     let rig = ActRig()
     let farEnd = await rig.link.connect()
     let panel = ChatDelete(invoices, newest: nil, home: home, acts: rig.runner)
     #expect(!panel.canDelete)
-    #expect(panel.notYet == "This cannot be done from the app yet")
+    #expect(panel.notYet == "This chat can be deleted once its first message is saved")
     await panel.delete()
     #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
