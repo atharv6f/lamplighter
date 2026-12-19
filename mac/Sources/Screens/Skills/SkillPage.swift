@@ -96,7 +96,7 @@ struct SkillPage: View {
                         IconWords(icon: .edit, words: SkillsWords.edit)
                     }
                     .buttonStyle(.canvas(.line))
-                    .disabled(context.acts == nil || !skill.mayEdit)
+                    .off(whyEditIsOff(skill))
                 }
             },
             lead: {
@@ -124,9 +124,16 @@ struct SkillPage: View {
                     Phrase(skill.note, .note)
                 }
                 SkillChatBox(start: start, zone: context.zone)
-                    .disabled(context.acts == nil)
+                    .off(context.acts == nil ? ActWords.notRunning : nil)
             }
         }
+    }
+
+    /// Why "Edit" takes no press, or nil when it does: an edit starts from
+    /// the whole text, so not when only its start came.
+    private func whyEditIsOff(_ skill: SkillShown) -> AppWords? {
+        if context.acts == nil { return ActWords.notRunning }
+        return skill.mayEdit ? nil : SkillsWords.onlyItsStartCame
     }
 
     /// The skill's text line by line in a code box, each line marked as it

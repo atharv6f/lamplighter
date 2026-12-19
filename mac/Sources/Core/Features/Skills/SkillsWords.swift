@@ -97,6 +97,9 @@ public enum SkillsWords {
     public static let after: AppWords = "after"
     /// The press that opens a skill's form.
     public static let edit: AppWords = "Edit"
+    /// Why "Edit" is off on a skill whose whole text did not come.
+    public static let onlyItsStartCame: AppWords =
+        "Only the start of this skill came, and an edit starts from all of it."
     /// Before the skill's name, in the title of its form.
     public static let editTitle: AppWords = "Edit "
     /// The page of a skill written by hand.

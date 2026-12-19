@@ -117,7 +117,7 @@ private struct SkillFormView: View {
                     SkillsWords.save, kind: .ink, state: skillsButtonState(form.save),
                     action: pressSave
                 )
-                .disabled(form.save == nil || !form.maySave)
+                .off(form.whySaveIsOff)
                 Button(action: cancel) { Text(verbatim: SkillsWords.cancel.text) }
                     .buttonStyle(.canvas(.line))
                 Spacer(minLength: 0)
@@ -127,7 +127,7 @@ private struct SkillFormView: View {
                         SkillsWords.removeSkill, kind: .line,
                         state: skillsButtonState(form.remove), action: pressRemove
                     )
-                    .disabled(form.remove == nil)
+                    .off(form.whyRemoveIsOff)
                 }
             }
             Phrase(foot, .note)

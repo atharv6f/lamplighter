@@ -46,6 +46,10 @@ public enum ActWords {
     /// whether the service saved it.
     public static let notConfirmed: AppWords =
         "No answer came, so it is not known whether this was saved"
+    /// Why a control is off while the window reads saved history, as it
+    /// does while Lamplighter is not running.
+    public static let notRunning: AppWords =
+        "Lamplighter is not running, so this cannot be done from here."
     /// A refusal the runner logged as a fault of the app's own.
     public static let didNotWork: AppWords = "This did not work"
     /// The effect of a refusal is not known.

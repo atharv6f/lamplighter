@@ -72,6 +72,20 @@ import Words
             && instructions.contains { !$0.isWhitespace }
     }
 
+    /// Why "Save" takes no press, said in its tooltip, or nil when it
+    /// does: Lamplighter is not running, or a field breaks its rule, or
+    /// the instructions say nothing yet.
+    public var whySaveIsOff: AppWords? {
+        if save == nil { return ActWords.notRunning }
+        if let problem = nameProblem ?? descriptionProblem { return problem }
+        return maySave ? nil : "Write what the skill should do first."
+    }
+
+    /// Why "Remove" takes no press, or nil when it does.
+    public var whyRemoveIsOff: AppWords? {
+        remove == nil ? ActWords.notRunning : nil
+    }
+
     /// Takes every character the owner cannot see out of both texts.
     public func removeUnseen() {
         description = skillsWithoutUnseen(description)

@@ -32,7 +32,7 @@ struct SkillsPage: View {
                     Text(verbatim: SkillsWords.newSkill.text)
                 }
                 .buttonStyle(.canvas(.line))
-                .disabled(context.acts == nil)
+                .off(context.acts == nil ? ActWords.notRunning : nil)
             },
             lead: { Phrase(SkillsWords.skillsLead, .lead) }
         ) {

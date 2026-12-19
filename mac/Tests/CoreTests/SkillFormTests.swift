@@ -94,3 +94,20 @@ private func shownSkill() -> SkillShown {
     #expect(form.save?.state == .ready)
     #expect(await rig.link.nextIsOnlyARead(farEnd))
 }
+
+@MainActor @Test func saveAndRemoveSayWhyTheyAreOff() {
+    let reading = SkillForm(editing: shownSkill(), with: nil)
+    #expect(reading.whySaveIsOff == ActWords.notRunning)
+    #expect(reading.whyRemoveIsOff == ActWords.notRunning)
+
+    let rig = ActRig(capabilities: ["link", "skills"])
+    let form = SkillForm(writingWith: rig.runner)
+    #expect(form.whySaveIsOff == "A skill needs a name.")
+    form.name = "trip-plans"
+    #expect(form.whySaveIsOff == "A skill needs its one line.")
+    form.description = "How to plan a trip."
+    #expect(form.whySaveIsOff == "Write what the skill should do first.")
+    form.instructions = "Book the train first."
+    #expect(form.whySaveIsOff == nil)
+    #expect(form.maySave)
+}
