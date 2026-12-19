@@ -128,3 +128,26 @@ private func shown(
         })
     #expect(asked == ["cfg-now", "draft"])
 }
+
+@Test func aToolInAVersionIsNamedInPlainWordsAndASettingsFileByItsPath() throws {
+    let page = try shown(
+        ConfigListReturns(configs: configs, draftDiffers: false, atPos: 2),
+        diff: { _, _ in
+            .loaded(
+                ConfigDiffReturns(
+                    parts: [
+                        ConfigPart(
+                            surface: .toolDescription, target: "read_file",
+                            before: modelText("Old."), after: modelText("New."), loosens: false),
+                        ConfigPart(
+                            surface: .settings, target: "settings/run.json",
+                            before: modelText("Old."), after: modelText("New."), loosens: false),
+                    ], atPos: 2))
+        })
+    guard case .shown(let parts) = page.compare?.parts else {
+        Issue.record("the parts are not shown")
+        return
+    }
+    #expect(
+        parts.map(\.target) == [.words("Read a file"), .named(RecordText("settings/run.json"))])
+}
