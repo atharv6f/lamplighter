@@ -31,6 +31,19 @@ public struct CodeBlock: Sendable, Equatable {
         language == "Mermaid"
     }
 
+    /// Whether the diagram may be drawn: only when every character of its
+    /// code shows as itself. A drawing would leave a hidden character out,
+    /// or read its spelled-out name as part of the diagram.
+    public var isDrawable: Bool {
+        isDiagram
+            && lines.allSatisfy { line in
+                line.allSatisfy { piece in
+                    if case .shown = piece { return true }
+                    return false
+                }
+            }
+    }
+
     /// The block as text, for its Copy: its lines one under another, and an
     /// unseen character spelled out as its name in brackets.
     public var text: String {

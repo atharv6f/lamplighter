@@ -36,6 +36,8 @@ struct CodeBlockView: View {
         case drawing
         case drawn(NSImage)
         case notDrawn
+        /// Not drawn, as its code holds a character a reader cannot see.
+        case holdsHidden
     }
 
     /// A block, its diagram drawn when it is shown; or, for a picture of
@@ -95,11 +97,19 @@ struct CodeBlockView: View {
         case .drawing:
             codePart
         case .notDrawn:
-            Phrase(TextWords.diagramNotDrawn, control)
-                .padding(.horizontal, Space.inCard)
-                .padding(.top, Space.blocks)
+            whyCodeShows(TextWords.diagramNotDrawn)
+            codePart
+        case .holdsHidden:
+            whyCodeShows(TextWords.diagramHoldsHidden)
             codePart
         }
+    }
+
+    /// The line over a diagram's code saying why it shows instead.
+    private func whyCodeShows(_ words: AppWords) -> some View {
+        Phrase(words, control)
+            .padding(.horizontal, Space.inCard)
+            .padding(.top, Space.blocks)
     }
 
     /// What a diagram is drawn from.
@@ -112,6 +122,10 @@ struct CodeBlockView: View {
     /// its code or ground changes.
     private func drawDiagram() async {
         guard block.isDiagram else { return }
+        guard block.isDrawable else {
+            diagram = .holdsHidden
+            return
+        }
         let pdf = await DiagramRenderer.shared.picture(of: block.text, night: ground == .night)
         guard !Task.isCancelled else { return }
         diagram = pdf.flatMap(NSImage.init(data:)).map(Diagram.drawn) ?? .notDrawn

@@ -28,6 +28,9 @@ import WebKit
     /// Diagrams already drawn, as PDFs, by code and ground, so a view drawn
     /// again does not draw its diagram again. Emptied past its limit.
     private var kept: [KeptKey: Data] = [:]
+    /// Diagrams that failed or took too long, so a block shown again does
+    /// not ask again. Emptied past the same limit.
+    private var failed: Set<KeptKey> = []
 
     private struct KeptKey: Hashable {
         let code: String
@@ -42,13 +45,16 @@ import WebKit
     func picture(of code: String, night: Bool) async -> Data? {
         let key = KeptKey(code: code, night: night)
         if let pdf = kept[key] { return pdf }
-        guard code.count <= Self.longestCode else { return nil }
+        guard code.count <= Self.longestCode, !failed.contains(key) else { return nil }
         await takeTurn()
         defer { endTurn() }
         if let pdf = kept[key] { return pdf }
-        guard !Task.isCancelled,
-            let pdf = await withinTimeLimit({ await self.draw(code, night: night) })
-        else { return nil }
+        guard !Task.isCancelled, !failed.contains(key) else { return nil }
+        guard let pdf = await withinTimeLimit({ await self.draw(code, night: night) }) else {
+            if failed.count >= Self.keptLimit { failed.removeAll() }
+            failed.insert(key)
+            return nil
+        }
         if kept.count >= Self.keptLimit { kept.removeAll() }
         kept[key] = pdf
         return pdf
@@ -124,7 +130,8 @@ import WebKit
     }
 
     /// The draw's answer, or nil once the time limit passes first. A page
-    /// that took too long is dropped, so the next draw opens a fresh one.
+    /// that took too long is stopped and dropped, so the next draw opens a
+    /// fresh one.
     private func withinTimeLimit(_ work: @escaping @MainActor @Sendable () async -> Data?) async
         -> Data?
     {
@@ -139,7 +146,14 @@ import WebKit
         }
     }
 
+    /// Stops the page and lets it go. Loading a blank page in its place ends
+    /// a draw still running in it, which then lets go of the page too.
     private func dropPage() {
+        for dropped in [page, opening].compactMap({ $0 }) {
+            dropped.navigationDelegate = nil
+            dropped.stopLoading()
+            dropped.loadHTMLString("", baseURL: nil)
+        }
         page = nil
         opening = nil
         finishOpening(false)
@@ -183,7 +197,10 @@ import WebKit
     /// The page's process ended: the next draw opens a fresh page.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard webView === page || webView === opening else { return }
-        dropPage()
+        // Its process is gone already: nothing is left to stop.
+        page = nil
+        opening = nil
+        finishOpening(false)
     }
 
     /// A file the app carries, read by its path in the app, never by an

@@ -45,6 +45,10 @@ enum TextWords {
     static let drawnDiagram: AppWords = "A diagram drawn from its code. Choose Code to read it."
     /// The line over a diagram's code when the diagram could not be drawn.
     static let diagramNotDrawn: AppWords = "This diagram could not be drawn, so its code shows."
+    /// The line over a diagram's code when the code holds a character a
+    /// reader cannot see, which a drawing would hide.
+    static let diagramHoldsHidden: AppWords =
+        "This diagram holds characters you cannot see, so its code shows them instead."
 
     /// The control under a folded code block that shows all its lines.
     static func showAllLines(_ count: Int) -> AppWords {

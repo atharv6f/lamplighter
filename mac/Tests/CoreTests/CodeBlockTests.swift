@@ -49,3 +49,16 @@ private func code(_ text: String, unseen: [Unseen] = []) throws -> CodeBlock {
     #expect(try !code("```python\nx\n```").isDiagram)
     #expect(try !code("```\nflowchart LR\n```").isDiagram)
 }
+
+@Test func aDiagramWithAHiddenCharacterIsNotDrawn() {
+    let plain = CodeBlock(
+        language: "Mermaid", lines: [[.shown("flowchart LR")], [.shown("A-->B")]])
+    #expect(plain.isDrawable)
+    let hidden = CodeBlock(
+        language: "Mermaid",
+        lines: [
+            [.shown("flowchart LR")], [.shown("A"), .unseen("ZERO WIDTH SPACE"), .shown("-->B")],
+        ])
+    #expect(!hidden.isDrawable)
+    #expect(!CodeBlock(language: "Python", lines: [[.shown("x")]]).isDrawable)
+}
