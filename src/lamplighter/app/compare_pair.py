@@ -34,9 +34,9 @@ def pair_of(config: Config, name: str, rule: BakeoffRule, home: Path) -> Pair | 
     """Give the model named and the model in use, sized to the rule, or why not.
 
     The model in use is the first model on this Mac in the config's routes.
-    The tried one must be another entry on this Mac, at another address,
-    with its weights in its `weights_dir`. Both must count a request's
-    tokens and hold the rule's window.
+    The tried one must be another entry on this Mac, at another address.
+    Both must count a request's tokens, hold the rule's window, and have
+    their weights in their `weights_dir`.
     """
     tried = next((e for e in config.models if e.name == name), None)
     if tried is None:
@@ -87,12 +87,23 @@ def _unfit(
                 f"{entry.name} holds {entry.profile.window:,} tokens, less than the"
                 f" rule's window of {rule.capture_window:,}."
             )
-    if local.weights is None:
-        return f"{tried.name} names no weights_from and weights_dir."
-    if not weights_dir(tried, home).is_dir():
+    for entry in (tried, in_use):
+        unfetched = _unfetched(entry, home)
+        if unfetched is not None:
+            return unfetched
+    return None
+
+
+def _unfetched(entry: ModelEntry, home: Path) -> str | None:
+    # The tried model's server is started on its weights, and both models'
+    # memory counts the weights that llama.cpp maps, so both need them here.
+    assert entry.local is not None, "both run on this Mac"
+    if entry.local.weights is None:
+        return f"{entry.name} names no weights_from and weights_dir."
+    if not weights_dir(entry, home).is_dir():
         return (
-            f"The weights of {tried.name} are not fetched. Run"
-            f" `lamplighter models fetch {tried.name}` first."
+            f"The weights of {entry.name} are not fetched. Run"
+            f" `lamplighter models fetch {entry.name}` first."
         )
     return None
 
@@ -103,6 +114,29 @@ def weights_dir(entry: ModelEntry, home: Path) -> Path:
         "only an entry that names its weights has a folder for them"
     )
     return entry.local.weights.kept_in(home)
+
+
+def weights_bytes(entry: ModelEntry, home: Path) -> int:
+    """Give the size of every file in the entry's weights folder."""
+    folder = weights_dir(entry, home)
+    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+
+
+def unshown_bytes(entry: ModelEntry, home: Path) -> int:
+    """Give the bytes of the entry's weights that its server's footprint leaves out.
+
+    llama.cpp maps the weights file into memory, and mapped file pages are
+    not in a process's footprint, so for it this is the whole weights
+    folder. mlx-lm and vllm-metal read the weights into memory of their
+    own, which the footprint shows, so for them it is 0. The bake-off's
+    rows measured on this Mac show the same: its llama.cpp rows add the
+    weights' size to the footprint, and its mlx-lm and vllm-metal rows
+    add nothing.
+    """
+    assert entry.local is not None, "only a model on this Mac has a footprint"
+    if entry.local.kind != "llama.cpp":
+        return 0
+    return weights_bytes(entry, home)
 
 
 def _sized(entry: ModelEntry, rule: BakeoffRule) -> ModelEntry:
