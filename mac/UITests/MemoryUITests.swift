@@ -83,6 +83,9 @@ final class MemoryUITests: XCTestCase {
             "-ApplePersistenceIgnoreState", "YES",
         ]
         app.launch()
+        // A field takes the keyboard from a click only in the app in front;
+        // a launched app can start behind the test runner.
+        app.activate()
         return app
     }
 
