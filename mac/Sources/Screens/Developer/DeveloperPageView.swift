@@ -140,7 +140,7 @@ private struct DeveloperTrialRowView: View {
                 Dot(.work)
             }
         case .couldNotOpen(let problem):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 GoRow(DeveloperWords.Page.trial, detail: DeveloperWords.Page.trialDetail) {
                     open()
                 }
@@ -163,7 +163,7 @@ private struct DeveloperTrialProblemView: View {
     var body: some View {
         switch problem {
         case .didNotStart(let saying):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Outcome(.fail, DeveloperWords.Page.trialDidNotStart)
                 StepSayingView(saying: saying)
             }

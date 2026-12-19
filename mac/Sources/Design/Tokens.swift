@@ -1,9 +1,9 @@
-// The canvas's colours, radii and shadows, each named once. A view names one
-// of these and never writes a colour, a radius or a shadow of its own. The
-// colours keep the names the canvas's generator gives them. The generator
-// names no radius and no shadow, so a radius is named by its size and a
-// shadow by where the canvas puts it. The quiet colours have a deeper value
-// for the Mac's Increase Contrast.
+// The canvas's colours, radii, spaces and shadows, each named once. A view
+// names one of these and never writes a colour, a radius, a space or a
+// shadow of its own. The colours keep the names the canvas's generator gives
+// them. A radius and a space are named by what they do, and a shadow by where
+// the canvas puts it. The quiet colours have a deeper value for the Mac's
+// Increase Contrast.
 
 import AppKit
 import SwiftUI
@@ -19,7 +19,7 @@ public enum Palette {
     /// The page and most cards.
     public static let bg = rgb(0xFFFFFF)
     /// The side menu.
-    public static let side = rgb(0xF9F8F6)
+    public static let side = rgb(sideValue)
     /// A soft area inside a page: a code box, a quiet band.
     public static let fill = rgb(0xF4F2EE)
     /// A row under the pointer, and the row that is open.
@@ -34,7 +34,9 @@ public enum Palette {
     public static let ink = rgb(0x211F1C)
     /// Text one step quieter.
     public static let ink2 = rgb(Deepen.ink2)
-    /// Text two steps quieter.
+    /// Text two steps quieter. A little darker than the canvas's 0x76716A,
+    /// which fell under 4.5 to 1 on a code box, a picked row and an amber
+    /// card; the difference is hard to see, but every pair now passes.
     public static let ink3 = rgb(Deepen.ink3)
     /// What needs the owner.
     public static let amber = rgb(0xF5B544)
@@ -50,10 +52,13 @@ public enum Palette {
     public static let failBg = rgb(0xFBEAE4)
     /// Text on that ground.
     public static let failInk = rgb(0x7A2A10)
+    /// The ground of a line a change adds, as `failBg` is of one it
+    /// removes.
+    public static let addedBg = rgb(0xE8F3EC)
     /// The dark ground of a shown secret or of a private chat.
     public static let night = rgb(0x1B1917)
     /// A raised part on the dark ground.
-    public static let night2 = rgb(0x272420)
+    public static let night2 = rgb(night2Value)
     /// A border on the dark ground.
     public static let nline = rgb(Deepen.nline)
     /// Text on the dark ground.
@@ -76,6 +81,57 @@ public enum Palette {
     public static let lampHalo = rgb(0x1D6B66, opacity: 0.16)
     /// The halo round the lamp while the service itself needs the owner.
     public static let lampNeedsHalo = rgb(0xF5B544, opacity: 0.22)
+
+    /// Every second row of a table in a reply.
+    public static let rowTint = rgb(0xFBFAF8)
+    /// Every second row of a table in a private chat.
+    public static let nrowTint = rgb(0x221F1C)
+
+    // The colours of code, by what each part is. Each reads at 4.5 to 1 or
+    // more on a code block's ground: the first ones on the side's colour,
+    // the night ones on night2.
+
+    /// Words the language keeps for itself, such as `def` or `return`.
+    public static let codeKeyword = rgb(0x8A3B8F)
+    /// The name a function or a type is given where it is made.
+    public static let codeTitle = rgb(0x1F5C99)
+    /// A type or a name the language gives, such as `int`.
+    public static let codeType = rgb(0x7A4E00)
+    /// A string, and a line a change adds.
+    public static let codeString = rgb(0x2F6B2F)
+    /// A number.
+    public static let codeNumber = rgb(0x9A4A00)
+    /// A line a change removes.
+    public static let codeRemoved = rgb(0xAD4827)
+    /// Words the language keeps for itself, in a private chat.
+    public static let ncodeKeyword = rgb(0xD7A1DA)
+    /// A name where it is made, in a private chat.
+    public static let ncodeTitle = rgb(0x93BDEB)
+    /// A type, in a private chat.
+    public static let ncodeType = rgb(0xDDB868)
+    /// A string, and a line a change adds, in a private chat.
+    public static let ncodeString = rgb(0x9FCC92)
+    /// A number, in a private chat.
+    public static let ncodeNumber = rgb(0xEFA772)
+    /// A line a change removes, in a private chat.
+    public static let ncodeRemoved = rgb(0xF09A80)
+
+    // The ground of a code block, written for a web page: the page a
+    // diagram is drawn in takes the ground of the block it is shown in.
+
+    /// A code block's ground, the side's colour, for a web page.
+    public static let pageSide = css(sideValue)
+    /// A code block's ground in a private chat, for a web page.
+    public static let pageNight2 = css(night2Value)
+
+    private static let sideValue: UInt32 = 0xF9F8F6
+    private static let night2Value: UInt32 = 0x272420
+
+    /// A colour written as a web page writes it: `#` and six hex digits.
+    static func css(_ hex: UInt32) -> String {
+        let digits = String(hex, radix: 16, uppercase: true)
+        return "#" + String(repeating: "0", count: 6 - digits.count) + digits
+    }
 
     // A colour the Mac gives, not the canvas.
 
@@ -135,45 +191,49 @@ enum Deepen {
     static let line2 = Deepened(canvas: 0xE5E1DA, deeper: 0x8E887F)
     static let soft = Deepened(canvas: 0xD6D2CB, deeper: 0x7F7970)
     static let ink2 = Deepened(canvas: 0x55514B, deeper: 0x35322E)
-    static let ink3 = Deepened(canvas: 0x76716A, deeper: 0x4A4641)
+    static let ink3 = Deepened(canvas: 0x6E6962, deeper: 0x4A4641)
     static let nline = Deepened(canvas: 0x3B3731, deeper: 0x77716A)
     static let ntext2 = Deepened(canvas: 0xB8B2A8, deeper: 0xE2DDD5)
     static let failLine = Deepened(canvas: 0xE9C3B6, deeper: 0xC07A63)
 }
 
-/// The canvas's corner radii, in points.
+/// The corner radii, in points: four sizes, the bigger the thing, the bigger
+/// its corner, so small differences between pages cannot read as untidy.
 ///
 /// A round mark is a `Circle` and a pill is a `Capsule`, so neither has a
 /// radius here.
 public enum Radius {
-    /// The square mark of a failure, and the square in a stop control.
-    public static let r2: CGFloat = 2
-    /// A spelled-out unseen character, and a day's bar in a chart.
-    public static let r4: CGFloat = 4
-    /// A small control in the side menu.
-    public static let r6: CGFloat = 6
-    /// A small control with only an icon, and a row of a menu.
-    public static let r8: CGFloat = 8
-    /// A count beside a tab.
-    public static let r9: CGFloat = 9
-    /// A button and a field.
-    public static let r10: CGFloat = 10
-    /// The switch.
-    public static let r11: CGFloat = 11
-    /// A card in a list of cards.
-    public static let r12: CGFloat = 12
-    /// A menu.
-    public static let r14: CGFloat = 14
-    /// The composer's field, and a list of choices.
-    public static let r16: CGFloat = 16
-    /// A card that stands on the page.
-    public static let r18: CGFloat = 18
-    /// A message the owner wrote.
-    public static let r20: CGFloat = 20
-    /// The menu bar panel's field.
-    public static let r22: CGFloat = 22
-    /// The home page's composer.
-    public static let r24: CGFloat = 24
+    /// The shape of a mark itself, not a box's corner: the square of a
+    /// failure, the square in a stop control.
+    public static let mark: CGFloat = 2
+    /// Inline code, a small chip, a control with only an icon, a menu's row.
+    public static let small: CGFloat = 6
+    /// A button, a field, a code block.
+    public static let control: CGFloat = 10
+    /// A card, a menu, a list.
+    public static let card: CGFloat = 14
+    /// A message the owner wrote, and the composer.
+    public static let large: CGFloat = 20
+}
+
+/// The space between and inside things, in points: seven numbers, so the
+/// eye sees what belongs together. A space is named by the job it most often
+/// does, and a view picks the nearest job.
+public enum Space {
+    /// Inside a control, and between lines that belong together.
+    public static let inControl: CGFloat = 4
+    /// Between related things: an icon and its words, a row's parts.
+    public static let related: CGFloat = 8
+    /// Between the blocks of a reply, and between rows.
+    public static let blocks: CGFloat = 12
+    /// Inside a card or a field's box.
+    public static let inCard: CGFloat = 16
+    /// Between cards.
+    public static let cards: CGFloat = 24
+    /// Between the parts of a page.
+    public static let parts: CGFloat = 32
+    /// Between the biggest parts of a page, and round the page itself.
+    public static let page: CGFloat = 48
 }
 
 /// A shadow, in the canvas's own terms: its colour, its blur and how far it

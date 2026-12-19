@@ -57,4 +57,14 @@ public enum JobsWords {
     /// By a job's card: opens the draft's page, whose review leads back to
     /// its form.
     public static let changeTheDetails: AppWords = "Change the details first"
+    /// Why the form cannot be drafted yet: nothing says what to do.
+    public static let writeWhatToDoFirst: AppWords = "Write what the job should do first."
+    /// Why the form cannot be drafted yet: a time such as "25:99".
+    public static let aTimeIsNotOnAClock: AppWords = "One of the times is not a time of day."
+    /// Why a draft cannot be set up: the service sent no check with it.
+    public static let noCheckToRead: AppWords =
+        "The draft came with no check to read, so it cannot be set up."
+    /// Why a draft cannot be set up yet: part of a text is still unread.
+    public static let readItAllFirst: AppWords =
+        "Read every text of the draft to its end first. Show all of it opens the rest."
 }

@@ -90,7 +90,7 @@ struct HomeView: View {
             // the composer. With none plugged in there is no row: an
             // empty one would still take the page's space between parts.
             if !PartsHost.drawn(.homeStart, plugged: parts, views: context.partViews).isEmpty {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.related) {
                     PartsHost(kind: .homeStart, plugged: parts, context: context)
                 }
             }
@@ -140,7 +140,7 @@ private struct HomeComposer<Plugged: View>: View {
             HomeWords.message, prompt: home.prompt, text: $start.draft, onReturn: send,
             controls: {
                 plugged
-                HStack(spacing: 8) {
+                HStack(spacing: Space.related) {
                     Toggle(isOn: $start.isPrivate) {
                         Text(verbatim: HomeWords.privateChat.text)
                     }
@@ -151,7 +151,7 @@ private struct HomeComposer<Plugged: View>: View {
                 }
             },
             send: {
-                SendButton(.send, HomeWords.send, action: send)
+                SendButton(.send, HomeWords.send, tip: ActWords.sendTip, action: send)
                     .disabled(!start.hasMessage || sending)
             }
         )

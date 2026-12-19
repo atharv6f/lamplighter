@@ -90,7 +90,7 @@ private struct ConnectorListView: View {
                 }
             }
         case .rows(let rows) where rows.isEmpty:
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ConnectionsWords.noConnectors, .note)
                 Phrase(ConnectionsWords.addingAConnector, .note)
             }

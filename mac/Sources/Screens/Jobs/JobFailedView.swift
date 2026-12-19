@@ -29,7 +29,7 @@ struct JobFailedView: View {
 
     var body: some View {
         let loader = context.source.loader
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: Space.parts) {
             switch loader.state(Calls.sessionTimeline, timeline) {
             case .notAsked, .loading:
                 EmptyView()
@@ -50,7 +50,7 @@ struct JobFailedView: View {
     }
 
     @ViewBuilder private func drawn(_ facts: JobFailedFacts) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             notice(facts.notice)
             if let again,
                 let after = actAfter(
@@ -68,10 +68,12 @@ struct JobFailedView: View {
             }
         }
         if let reply = facts.reply {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(JobsWords.replyMarkedFailed, .label)
                 OutsideBox(from: JobsWords.checkDidNotAccept) {
-                    MarkedTextView(reply, role: .jobsReply, outsideLabel: JobsWords.fromOutside)
+                    WrittenText(
+                        reply, roles: .written(body: .jobsReply),
+                        outsideLabel: JobsWords.fromOutside)
                 }
             }
         }
@@ -103,9 +105,9 @@ private struct JobTryRowView: View {
     let row: JobTryRow
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.inCard) {
             When(row.when, width: 96)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(row.who, .jobsTryWho)
                 if let text = row.text {
                     MarkedTextView(text, role: .jobsTryText, outsideLabel: JobsWords.fromOutside)

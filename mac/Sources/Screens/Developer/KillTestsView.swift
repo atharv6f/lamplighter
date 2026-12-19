@@ -52,7 +52,7 @@ private struct KillTestsRun: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             ListRow {
                 Text(verbatim: KillTestsWords.shortRun.text)
             } detail: {
@@ -88,16 +88,13 @@ struct DeveloperTestRunView: View {
     let run: DeveloperTestRun
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.related) {
+            HStack(spacing: Space.inCard) {
                 Outcome(run.allPassed ? .pass : .fail, run.passed)
                 Phrase(run.took, .note)
             }
             if let failure = run.firstFailure {
-                CodeBox {
-                    MarkedTextView(
-                        failure, role: .exact, outsideLabel: ShellWords.fromOutside)
-                }
+                WholeCode(text: failure, outsideLabel: ShellWords.fromOutside)
             }
         }
     }

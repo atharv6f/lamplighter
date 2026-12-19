@@ -1,8 +1,13 @@
 // A reply's body in the forms the core's parser read: paragraphs, headings,
-// code, lists, quotes, rules and tables. Every run of words is still drawn
-// by the selectable text, piece by piece, so an unseen character keeps its
-// mark and nothing in a reply can be pressed: a link's address is words.
-// The marked text view draws this, and only for the body of a reply.
+// code, lists, quotes, rules and tables. Its running text is drawn by one
+// selectable text per run, piece by piece, so an unseen character keeps its
+// mark. The only thing in a reply that can be pressed is a link whose
+// address passed the web address check: a press opens a card that shows
+// the address in full before anything opens. Any other link's address is
+// words.
+// Code and tables are boxes of their own between the runs, with their own
+// controls. The marked text view draws this, and only for a text the model
+// wrote: a chat's reply, or another page's text Lamplighter wrote.
 
 import AppKit
 import Core
@@ -28,112 +33,191 @@ struct ReplyRoles: Sendable {
     }
 }
 
-/// The blocks of a formatted reply, one under another.
+/// The parts of a formatted reply, one under another: each run of running
+/// text one selectable text, and each code block and table a box.
 struct FormattedReply: View {
     let blocks: [TextBlock]
     let roles: ReplyRoles
     @Environment(\.ground) private var ground
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                view(of: block)
+        VStack(alignment: .leading, spacing: Space.blocks) {
+            ForEach(Array(replyParts(blocks).enumerated()), id: \.offset) { _, part in
+                view(of: part)
             }
         }
     }
 
-    @ViewBuilder private func view(of block: TextBlock) -> some View {
-        switch block {
-        case .paragraph(let lines):
-            words(lines, roles.body)
-        case .heading(let size, let line):
-            words([line], roles.headings[min(max(size, 1), roles.headings.count) - 1])
-                .accessibilityAddTraits(.isHeader)
-        case .code(let lines):
-            CodeBox {
-                SelectableText(
-                    shown: ShownText(lines: lines.map { $0.map { Span($0) } }, role: roles.code))
-            }
-        case .listItem(let level, let marker, let line):
-            // The selectable text gives SwiftUI no baseline, and sets its
-            // first line lower than a plain text does. So the marker is a
-            // selectable text too, and the two tops align their first lines.
-            HStack(alignment: .top, spacing: 8) {
-                words([[Span(.shown(Self.words(of: marker)))]], roles.body).fixedSize()
-                words([line], roles.body)
-            }
-            .padding(.leading, CGFloat(level - 1) * 22)
-        case .quote(let lines):
-            HStack(alignment: .top, spacing: 12) {
-                Rectangle().fill(lineColour).frame(width: 2)
-                words(lines, roles.quote)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        case .rule:
-            Rectangle().fill(lineColour).frame(height: 1)
+    @ViewBuilder private func view(of part: ReplyPart) -> some View {
+        switch part {
+        case .run(let run):
+            SelectableText(shown: ShownText(run: run, roles: roles, ground: ground))
+        case .code(let block):
+            CodeBlockView(block: block, role: roles.code)
         case .table(let rows):
-            ReplyTable(rows: rows, role: roles.body)
-        }
-    }
-
-    private var lineColour: Color { ground == .night ? Palette.nline : Palette.line2 }
-
-    private func words(_ lines: [InlineText], _ role: TextRole) -> SelectableText {
-        SelectableText(shown: ShownText(lines: lines, role: role))
-    }
-
-    /// What starts a list's item: a bullet, or its number as the text wrote
-    /// its digits.
-    static func words(of marker: ListMarker) -> String {
-        switch marker {
-        case .bullet: "\u{2022}"
-        case .number(let digits): digits + "."
+            ReplyTable(rows: rows, role: roles.body, ground: ground)
         }
     }
 }
 
-/// A plain grid, its header row in the heavier weight.
+/// A table in a box: a line under each row, the header in the heavier
+/// weight on the fill, every second row tinted, and a column of figures set
+/// to the right in even figures. A table wider than the reply scrolls
+/// sideways. "Copy table" under it gives it as tab-separated text.
 private struct ReplyTable: View {
     let rows: [[InlineText]]
     let role: TextRole
+    let ground: Ground
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+        VStack(alignment: .trailing, spacing: Space.inControl) {
+            ViewThatFits(in: .horizontal) {
+                boxed.fixedSize()
+                ScrollView(.horizontal) { boxed }
+            }
+            CopyButton(text: { tableText(rows) }, words: TextWords.copyTable) { icon, words in
+                Phrase(words, TextRole.tableControl.on(ground), icon: icon)
+                    .padding(.horizontal, Space.related)
+                    .padding(.vertical, Space.inControl)
+            }
+            .buttonStyle(.press(.mark(radius: Radius.small)))
+            .accessibilityLabel(Text(verbatim: TextWords.copyTheTable.text))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The grid in its box.
+    private var boxed: some View {
+        grid
+            .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(edge))
+    }
+
+    private var grid: some View {
+        let figures = figureColumns(rows)
+        let columns = rows.first?.count ?? 0
+        return Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { number, cells in
+                if number > 0 {
+                    Rectangle().fill(edge).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                }
                 GridRow {
-                    ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
-                        let runs =
-                            number == 0 ? cell.map { Span($0.piece, $0.style.union(.bold)) } : cell
-                        SelectableText(shown: ShownText(lines: [runs], role: role))
+                    ForEach(0..<columns, id: \.self) { column in
+                        cell(cells, column, row: number, toTheRight: figures.contains(column))
                     }
                 }
             }
         }
     }
+
+    /// One cell, as tall as its row and as wide as its column, on its row's
+    /// ground. A row with fewer cells than the header ends in empty ones.
+    private func cell(_ cells: [InlineText], _ column: Int, row: Int, toTheRight: Bool)
+        -> some View
+    {
+        let alignment: Alignment = toTheRight ? .trailing : .leading
+        return Group {
+            if cells.indices.contains(column) {
+                SelectableText(
+                    shown: ShownText(
+                        cell: cells[column], header: row == 0, evenFigures: toTheRight,
+                        role: role, ground: ground))
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
+        .padding(.horizontal, Space.blocks)
+        .padding(.vertical, Space.related)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+        .background(fill(ofRow: row))
+        .gridColumnAlignment(toTheRight ? .trailing : .leading)
+    }
+
+    /// The header on the fill, and every second row under it tinted.
+    private func fill(ofRow row: Int) -> Color {
+        let night = ground == .night
+        if row == 0 { return night ? Palette.night2 : Palette.fill }
+        guard row.isMultiple(of: 2) else { return .clear }
+        return night ? Palette.nrowTint : Palette.rowTint
+    }
+
+    private var edge: Color {
+        ground == .night ? Palette.nline : Palette.line
+    }
 }
 
 extension ShownText {
-    /// Lines of runs, one under another, each run in its look: bold sets it
-    /// heavier, italic slants it, and inline code and an address are set in
-    /// the mono.
-    init(lines: [InlineText], role: TextRole) {
+    /// A table's cell: a header's words in the heavier weight, and a
+    /// column of figures in even figures.
+    fileprivate init(
+        cell: InlineText, header: Bool, evenFigures: Bool, role: TextRole, ground: Ground
+    ) {
+        let runs = header ? cell.map { Span($0.piece, $0.style.union(.bold), link: $0.link) } : cell
+        let drawn = NSMutableAttributedString(
+            attributedString: ShownText(lines: [runs], role: role, ground: ground).drawn)
+        if evenFigures { drawn.useEvenFigures() }
+        self.drawn = drawn
+    }
+}
+
+extension TextRole {
+    /// The words of a table's control, quieter than the table.
+    fileprivate static let tableControl = TextRole(.small, Palette.ink2, night: Palette.ntext2)
+}
+
+extension ShownText {
+    /// Lines of runs, one under another within one paragraph, each run in
+    /// its look: bold sets it heavier, italic sets it in the italic face,
+    /// struck words get a line through them, inline code is set in the mono
+    /// on a tint, and an address in the mono. Link words carry their
+    /// address, which shows when the pointer rests on them.
+    init(lines: [InlineText], role: TextRole, ground: Ground) {
         let drawn = NSMutableAttributedString()
         for (number, line) in lines.enumerated() {
-            if number > 0 { drawn.append(ShownText([.shown("\n")], role: role).drawn) }
+            if number > 0 {
+                // A line separator breaks the line without ending the
+                // paragraph, so its spacing comes only after the last line.
+                var attributes = role.appKitAttributes
+                attributes[.copiedAs] = CopiedAs("\n")
+                drawn.append(NSAttributedString(string: "\u{2028}", attributes: attributes))
+            }
             for span in line {
-                drawn.append(Self.run(span, role: role))
+                drawn.append(Self.run(span, role: role, ground: ground))
             }
         }
         self.drawn = drawn
     }
 
-    private static func run(_ span: Span, role: TextRole) -> NSAttributedString {
+    private static func run(_ span: Span, role: TextRole, ground: Ground) -> NSAttributedString {
         let mono = span.style.contains(.code) || span.style.contains(.address)
         var look = mono ? role.inMono : role
-        // An unseen character keeps its mark whatever the look around it.
-        guard case .shown = span.piece else { return ShownText([span.piece], role: look).drawn }
-        if span.style.contains(.bold) { look = look.heavier }
-        let run = ShownText([span.piece], role: look).drawn
-        return span.style.contains(.italic) ? run.slanted() : run
+        let run: NSMutableAttributedString
+        if case .shown = span.piece {
+            if span.style.contains(.bold) { look = look.heavier }
+            let words = ShownText([span.piece], role: look).drawn
+            run = NSMutableAttributedString(
+                attributedString: span.style.contains(.italic) ? words.italicized() : words)
+        } else {
+            // An unseen character keeps its mark whatever the look around it.
+            run = NSMutableAttributedString(
+                attributedString: ShownText([span.piece], role: look).drawn)
+        }
+        if let address = span.link {
+            let whole = NSRange(location: 0, length: run.length)
+            run.addAttribute(.link, value: ReplyLink(address), range: whole)
+            run.addAttribute(.toolTip, value: address, range: whole)
+        }
+        if span.style.contains(.struck) {
+            run.addAttribute(
+                .strikethroughStyle, value: NSUnderlineStyle.single.rawValue,
+                range: NSRange(location: 0, length: run.length))
+        }
+        if span.style.contains(.code) {
+            let tint = ground == .night ? Palette.night2 : Palette.fill
+            run.addAttribute(
+                .drawnBehind, value: DrawnBehind(.codeTint, colour: tint),
+                range: NSRange(location: 0, length: run.length))
+        }
+        return run
     }
 }

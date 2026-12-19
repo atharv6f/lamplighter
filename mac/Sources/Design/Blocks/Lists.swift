@@ -22,7 +22,7 @@ public struct RowList<Rows: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
                     row
-                        .padding(.vertical, 18)
+                        .padding(.vertical, Space.inCard)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .top) {
                             if row.id != rows.first?.id {
@@ -51,7 +51,7 @@ public struct RowGroup<Rows: View>: View {
 
     /// The label, then the list.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             HStack {
                 Phrase(label, .label)
                 Spacer()
@@ -77,8 +77,8 @@ public struct SettingsCard<Rows: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
                     row
-                        .padding(.vertical, 16)
-                        .padding(.horizontal, 20)
+                        .padding(.vertical, Space.inCard)
+                        .padding(.horizontal, Space.inCard)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .top) {
                             if row.id != rows.first?.id {
@@ -88,7 +88,7 @@ public struct SettingsCard<Rows: View>: View {
                 }
             }
         }
-        .background(RoundedRectangle(cornerRadius: Radius.r16).fill(Palette.side))
+        .background(RoundedRectangle(cornerRadius: Radius.card).fill(Palette.side))
     }
 }
 
@@ -110,7 +110,7 @@ public struct SettingsGroup<Rows: View>: View {
 
     /// The label, the card, then the note.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.blocks) {
             if let label { Phrase(label, .label) }
             SettingsCard { rows }
             if let note { Phrase(note, .note) }
@@ -138,7 +138,7 @@ public struct SettingsRow<Title: View, Detail: View, Control: View>: View {
 
     /// The row.
     public var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: Space.inCard) {
             SettingsRowWords(title: title, detail: detail)
             control
         }
@@ -169,7 +169,7 @@ public struct SettingsLinkRow<Title: View, Detail: View, Control: View>: View {
     /// The row, as a plain button.
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: 20) {
+            HStack(spacing: Space.inCard) {
                 SettingsRowWords(title: title, detail: detail)
                 control
                 Chevron()
@@ -186,7 +186,7 @@ private struct SettingsRowWords<Title: View, Detail: View>: View {
     let detail: Detail
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             title.role(.itemTitle)
             detail.role(.itemDetail)
         }

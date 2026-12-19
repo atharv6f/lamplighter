@@ -33,7 +33,7 @@ import Testing
             "Lamplighter", line: "Not set up yet", lamp: .unknown, tone: .quiet, isHere: false
         ) {}
     } top: {
-        SideItem("New chat", icon: .plus, isHere: true) {}
+        SideItem("New chat", icon: .newChat, isHere: true) {}
         SideItem("Search", icon: .search, isHere: false) {}
     } places: {
         SideItem("Activity", icon: .activity, isHere: false) {}
@@ -41,7 +41,7 @@ import Testing
         SideHeading("Chats")
         SideNote("No chats yet")
     } foot: {
-        SideItem("Settings", icon: .sliders, isHere: false) {}
+        SideItem("Settings", icon: .settings, isHere: false) {}
     }
     .frame(width: 260, height: 520)
     expectPicture(of: view, named: "Side menu, first", in: "blocks")
@@ -53,7 +53,7 @@ import Testing
             "Lamplighter", line: "Running, $0.40 today", lamp: .lamp, tone: .quiet, isHere: false
         ) {}
     } top: {
-        SideItem("New chat", icon: .plus, isHere: false) {}
+        SideItem("New chat", icon: .newChat, isHere: false) {}
     } places: {
         SideItem("Activity", icon: .activity, isHere: false) {}
     } chats: {
@@ -66,7 +66,7 @@ import Testing
         SideItem("Larkspur", icon: .folder, level: .chat, isHere: false) {}
         SideItem("Invoices for 2026", level: .chat, isHere: false) {}
     } foot: {
-        SideItem("Settings", icon: .sliders, isHere: false) {}
+        SideItem("Settings", icon: .settings, isHere: false) {}
     }
     .frame(width: 260, height: 480)
     expectPicture(of: view, named: "Side menu, naming a folder", in: "blocks")
@@ -90,7 +90,7 @@ import Testing
     SideMenu {
         brand
     } top: {
-        SideItem("New chat", icon: .plus, isHere: false) {}
+        SideItem("New chat", icon: .newChat, isHere: false) {}
         SideItem("Search", icon: .search, isHere: false) {}
     } places: {
         SideItem("Activity", icon: .activity, isHere: false, mark: count) {}
@@ -105,7 +105,7 @@ import Testing
         SideItem("Tax papers", level: .chat, isHere: false, privateMark: "Private") {}
         SideItem("Invoices for 2026", level: .chat, isHere: false, mark: asking) {}
     } foot: {
-        SideItem("Settings", icon: .sliders, isHere: false) {}
+        SideItem("Settings", icon: .settings, isHere: false) {}
     }
     .frame(width: 260, height: 620)
 }

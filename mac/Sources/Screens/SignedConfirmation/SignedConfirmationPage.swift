@@ -87,7 +87,7 @@ private struct KeyStepsView: View {
             ListRow(
                 title: { Phrase(SignedConfirmationWords.makeTitle, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Space.inControl) {
                         Phrase(SignedConfirmationWords.makeDetail, .itemDetail)
                         if let newKey = steps.newKey {
                             KeyName(name: newKey, role: .itemDetail)
@@ -98,7 +98,7 @@ private struct KeyStepsView: View {
             ListRow(
                 title: { Phrase(SignedConfirmationWords.registerTitle, .itemTitle) },
                 detail: {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Space.blocks) {
                         Phrase(SignedConfirmationWords.registerDetail, .itemDetail)
                         if let command = steps.addCommand {
                             Phrase(SignedConfirmationWords.addHow, .itemDetail)
@@ -116,7 +116,7 @@ private struct KeyStepsView: View {
             KeyProblemLines(problem: problem, setUp: setUp)
         }
         if let emptying = steps.emptyAnchor {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(SignedConfirmationWords.anchorStranded, .note)
                 Phrase(SignedConfirmationWords.emptyHow, .note)
                 AnchorCommand(command: emptying.command)
@@ -191,7 +191,7 @@ private struct KeysInUseView: View {
                 ListRow(
                     title: { Phrase(SignedConfirmationWords.noticeTitle, .itemTitle) },
                     detail: {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: Space.inControl) {
                             MarkedTextView(
                                 notice.text, role: .itemDetail,
                                 outsideLabel: ShellWords.fromOutside)
@@ -221,12 +221,14 @@ private struct KeysInUseView: View {
                 detail: { Phrase(SignedConfirmationWords.removeDetail, .itemDetail) },
                 trailing: {
                     if keys.removal == nil {
-                        TextLink(SignedConfirmationWords.remove) { setUp?.showRemoval() }
+                        TextLink(SignedConfirmationWords.remove, icon: .delete) {
+                            setUp?.showRemoval()
+                        }
                     }
                 })
         }
         if let removal = keys.removal {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.blocks) {
                 Phrase(SignedConfirmationWords.removeHow, .note)
                 ForEach(keys.removeCommands, id: \.self) { command in
                     AnchorCommand(command: command)
@@ -319,7 +321,7 @@ private struct SetUpProblemLines: View {
     let setUp: KeySetUp?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.related) {
             switch reason {
             case .cannotMakeKey:
                 Phrase(SignedConfirmationWords.cannotMakeKey, .note)
@@ -334,7 +336,7 @@ private struct SetUpProblemLines: View {
                 ServiceWords(message: message)
             case .proofRefused(let message):
                 ServiceWords(message: message)
-                TextLink(SignedConfirmationWords.tryAgain) {
+                TextLink(SignedConfirmationWords.tryAgain, icon: .tryAgain) {
                     Task { await setUp?.pressAgain(.enroll) }
                 }
             case .tryGone(let message):
@@ -363,9 +365,9 @@ private struct KeysNotRead: View {
     var body: some View {
         let read: ReadState<InTheStore> = source.loader.state(Calls.keyList, KeyListParams())
         if case .failed = read {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ReadWords.couldNotRead, .note)
-                TextLink(ReadWords.tryAgain) {
+                TextLink(ReadWords.tryAgain, icon: .tryAgain) {
                     Task { await source.loader.tryAgain(Calls.keyList, KeyListParams()) }
                 }
             }
@@ -374,34 +376,18 @@ private struct KeysNotRead: View {
 }
 
 /// A command for Terminal, as it will run, with the control that copies it
-/// to this Mac's clipboard only. The control says "Copied" for a moment once
-/// the clipboard took the command: a press that changed nothing on the page
-/// read as a press that did nothing.
+/// to this Mac's clipboard only.
 private struct AnchorCommand: View {
     let command: String
-    /// Whether the control says "Copied".
-    @State private var copied = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.blocks) {
             Text(verbatim: command)
                 .role(.exact)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                copied = copyForThisMacOnly(command, to: NSPasteboard.general)
-            } label: {
-                let words = copied ? SignedConfirmationWords.copied : SignedConfirmationWords.copy
-                Text(verbatim: words.text)
-            }
-            .buttonStyle(.canvas(.line, height: .small))
-            .task(id: copied) {
-                guard copied else { return }
-                // The sleep fails only when the page goes, and then the
-                // words go with it.
-                try? await Task.sleep(for: .seconds(2))
-                copied = false
-            }
+            CopyButton(text: { command }) { icon, words in IconWords(icon: icon, words: words) }
+                .buttonStyle(.canvas(.line, height: .small))
         }
     }
 }

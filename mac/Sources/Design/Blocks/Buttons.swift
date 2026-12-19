@@ -55,20 +55,20 @@ public struct CanvasButtonStyle: ButtonStyle {
     private func face(
         _ configuration: Configuration, _ colours: (words: Color, ground: Color, border: Color)
     ) -> some View {
-        HStack(spacing: 8) { configuration.label }
-            .textStyle(.ui(.size14, .medium, line: .line20))
+        HStack(spacing: Space.related) { configuration.label }
+            .textStyle(.body)
             .fixedSize()
             .foregroundStyle(colours.words)
-            .padding(.vertical, height == .regular ? 8 : 6)
-            .padding(.horizontal, height == .regular ? 16 : 14)
+            .padding(.vertical, height == .regular ? Space.related : Space.inControl)
+            .padding(.horizontal, height == .regular ? Space.inCard : Space.blocks)
             .frame(minHeight: height == .regular ? 38 : 34)
             .background(
-                RoundedRectangle(cornerRadius: Radius.r10).fill(colours.ground)
+                RoundedRectangle(cornerRadius: Radius.control).fill(colours.ground)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r10).strokeBorder(colours.border)
+                RoundedRectangle(cornerRadius: Radius.control).strokeBorder(colours.border)
             )
-            .contentShape(RoundedRectangle(cornerRadius: Radius.r10))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 
     /// The words', the ground's and the border's colours of each kind. Not
@@ -110,7 +110,7 @@ private struct CanvasButtonFace<Face: View>: View {
     var body: some View {
         face
             .overlay(
-                RoundedRectangle(cornerRadius: Radius.r10)
+                RoundedRectangle(cornerRadius: Radius.control)
                     .fill(
                         shade.opacity(
                             isEnabled

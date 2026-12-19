@@ -103,20 +103,20 @@ import Testing
     Composer("Message", prompt: "Reply to Lamplighter", text: .constant(""), onReturn: {}) {
         Button("Auto") {}.buttonStyle(.modeControl)
     } send: {
-        SendButton(.send, "Send") {}
+        SendButton(.send, "Send", tip: "Send the message") {}
     }
     Composer("Message", prompt: "Add to this while it works", text: .constant(""), onReturn: {}) {
         Button("Auto") {}.buttonStyle(.modeControl)
         chips
     } send: {
-        SendButton(.stop, "Stop") {}
+        SendButton(.stop, "Stop", tip: "Stop the work") {}
     }
     Composer(
         "Message", prompt: "Start Lamplighter to send a message", text: .constant(""), onReturn: {}
     ) {
         Button("Auto") {}.buttonStyle(.modeControl)
     } send: {
-        SendButton(.send, "Send") {}
+        SendButton(.send, "Send", tip: "Send the message") {}
     }
     .disabled(true)
 }

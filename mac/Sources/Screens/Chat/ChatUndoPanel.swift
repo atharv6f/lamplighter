@@ -28,7 +28,10 @@ struct ChatUndoPanel: View {
     }
 
     var body: some View {
-        SidePanel(ChatWords.undo, closeWords: ChatWords.closePanel, close: close) {
+        SidePanel(
+            ChatWords.undo, closeWords: ChatWords.closePanel, closeTip: ChatWords.closePanelTip,
+            close: close
+        ) {
             switch undo.page {
             case .reading:
                 EmptyView()
@@ -49,7 +52,7 @@ struct ChatUndoPanel: View {
     @ViewBuilder private func planParts(_ plan: ChatUndoPlan) -> some View {
         Phrase(ChatWords.readThePlan, .chatDetailText)
         Phrase(ChatWords.thisRun, .label)
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.inCard) {
             ForEach(Array(plan.groups.enumerated()), id: \.offset) { index, group in
                 if index > 0 { Rectangle().fill(Palette.line).frame(height: 1) }
                 ChatUndoGroupView(heading: group.heading, lines: group.lines)
@@ -64,7 +67,7 @@ struct ChatUndoPanel: View {
             ChatUndoAfter(undo: undo, apply: apply, zone: context.source.loader.ownerZone)
             // Side by side from the left, as the buttons of the chat's other
             // panels and of a stopped run are.
-            HStack(spacing: 10) {
+            HStack(spacing: Space.blocks) {
                 if let yes = plan.yes {
                     Button(yes.text) { Task { await undo.agree(to: plan) } }
                         .buttonStyle(.canvas(.ink))
@@ -84,14 +87,14 @@ private struct ChatUndoGroupView: View {
     let lines: [ChatUndoLine]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.inControl) {
             HStack {
                 Phrase(heading, .result)
                 Spacer()
                 Text(verbatim: countWords(lines.count).text).role(.stepAside)
             }
             ForEach(lines, id: \.effect) { line in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.inControl) {
                     MarkedTextView(
                         inRow: line.target, role: .chatCode, outsideLabel: ShellWords.fromOutside)
                     if let reason = line.reason {
@@ -147,6 +150,6 @@ private struct ChatUndoNotRead: View {
         } else {
             Phrase(ReadWords.couldNotRead, .chatDetailText)
         }
-        TextLink(ReadWords.tryAgain, action: retry)
+        TextLink(ReadWords.tryAgain, icon: .tryAgain, action: retry)
     }
 }

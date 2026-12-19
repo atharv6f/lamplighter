@@ -136,6 +136,30 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(line.canUndo)
 }
 
+@MainActor @Test func theRunsLineCopiesTheRunsLastReplyAndNeverANotice() throws {
+    let store = try chatStore(
+        session: sessionJSON(run: "r3"),
+        items: [
+            messageJSON("m1", "First made-up ask", run: "r1"),
+            replyJSON("y1", run: "r1"),
+            messageJSON("m2", "Second made-up ask", run: "r2"),
+            replyJSON("y2", run: "r2"),
+            replyJSON("y3", run: "r2"),
+            replyJSON("n1", run: "r2", kind: "notice"),
+            messageJSON("m3", "Third made-up ask, with no reply", run: "r3"),
+        ],
+        runs: [
+            runJSON("r1", fields: endedDone), runJSON("r2", fields: endedDone),
+            runJSON("r3", fields: endedDone),
+        ])
+    let lines = shownRows(store).compactMap { row -> RunLine? in
+        if case .runLine(let line) = row { return line }
+        return nil
+    }
+    // The third run gave no reply, so its line copies none of the second's.
+    #expect(lines.map { $0.reply?.id.rawValue } == ["y1", "y3", nil])
+}
+
 @MainActor @Test func aRunAtWorkListsItsModelCallsAndTheOneAtWork() throws {
     let store = try chatStore(
         session: sessionJSON(state: "working"),

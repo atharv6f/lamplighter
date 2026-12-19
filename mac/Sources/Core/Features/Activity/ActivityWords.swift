@@ -112,6 +112,8 @@ public enum ActivityWords {
         + "Opening it alone moves nothing."
     /// What VoiceOver says for a drawer's close control.
     public static let closeDrawer: AppWords = "Close"
+    /// The tooltip of that close control.
+    public static let closeDrawerTip: AppWords = "Close this card. Escape does the same."
 
     /// A pass whose check verifies the result.
     public static let verified: AppWords = "Verified"

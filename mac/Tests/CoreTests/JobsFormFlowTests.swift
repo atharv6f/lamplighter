@@ -147,6 +147,23 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     #expect(!flow.isDrafting)
 }
 
+@MainActor @Test func draftSaysWhyItIsOff() {
+    let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
+    let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.brief = "  \n"
+    #expect(flow.whyDraftIsOff == JobsWords.writeWhatToDoFirst)
+    flow.values.brief = "Made-up words of a job."
+    flow.values.schedule = .atTimes(["25:99"], days: nil)
+    #expect(flow.whyDraftIsOff == JobsWords.aTimeIsNotOnAClock)
+    flow.values.schedule = .atTimes(["07:30"], days: nil)
+    #expect(flow.whyDraftIsOff == nil)
+    // No review yet, so "Set up" is not drawn and has nothing to say.
+    #expect(flow.whySetUpIsOff == nil)
+    let reader = JobsFormFlow(store: rig.link.store, acts: nil, navigation: Navigation())
+    reader.values = flow.values
+    #expect(reader.whyDraftIsOff == ActWords.notRunning)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1)))
 func theFormSaysItIsDraftingFromThePressToTheReview() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
@@ -240,6 +257,7 @@ func setUpWaitsUntilACutCheckIsReadWhole() async throws {
         JobDraft.self, from: JSONEncoder().encode(Json.object(fields)))
     flow.reopen(cut)
     #expect(!flow.reviewIsWhole)
+    #expect(flow.whySetUpIsOff == JobsWords.readItAllFirst)
     // "Set up" sends nothing while the check is shown cut: the next line
     // the far end reads is the read of the check's rest.
     await flow.setUp()
@@ -252,6 +270,7 @@ func setUpWaitsUntilACutCheckIsReadWhole() async throws {
     await shown
     #expect(flow.reviewText(.check) == whole)
     #expect(flow.reviewIsWhole)
+    #expect(flow.whySetUpIsOff == nil)
     async let pressed: Void = flow.setUp()
     let save = await sentCall(farEnd)
     #expect(save["method"] == .string("job.save"))
