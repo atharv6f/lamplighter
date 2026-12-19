@@ -440,6 +440,7 @@
             "cut": false
           },
           "tool": "push_branch",
+          "label": "used_tool",
           "action_class": "irreversible",
           "arguments": [
             {
@@ -540,6 +541,7 @@
           "cut": false
         },
         "tool": "push_branch",
+        "label": "used_tool",
         "action_class": "irreversible",
         "arguments": [
           {

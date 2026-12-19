@@ -131,6 +131,12 @@ private let spaced = MarkedText(
     #expect(board.string(forType: .string) == "made-up command")
 }
 
+@MainActor @Test func voiceOverReadsTheWordsAsTextThatCannotBeChanged() {
+    let view = SelectableTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 40))
+    view.setUpAsSelectableText()
+    #expect(view.accessibilityRole() == .staticText)
+}
+
 @MainActor @Test func aWrappedLineOfCodeContinuesPastItsOwnIndentation() {
     let code = MarkedText(
         text: "def check(run):\n        return fail(\"Made-up words.\")", source: .model,

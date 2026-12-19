@@ -117,9 +117,10 @@ struct SelectableText: NSViewRepresentable {
     }
 
     func updateNSView(_ view: SelectableTextView, context: Context) {
+        let drawn = shown.drawn.atTextScale(context.environment.textScale)
         // Setting the same text again would drop the owner's selection.
-        guard let storage = view.textStorage, !storage.isEqual(to: shown.drawn) else { return }
-        storage.setAttributedString(shown.drawn)
+        guard let storage = view.textStorage, !storage.isEqual(to: drawn) else { return }
+        storage.setAttributedString(drawn)
     }
 
     func sizeThatFits(
@@ -170,6 +171,12 @@ final class SelectableTextView: NSTextView {
         textContainer?.widthTracksTextView = true
         isHorizontallyResizable = false
         isVerticallyResizable = false
+    }
+
+    /// VoiceOver reads the words as text, not as a box to type in: they
+    /// cannot be changed.
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .staticText
     }
 
     /// The menu of a secondary click: "Copy", and nothing else.

@@ -26,12 +26,11 @@ from lamplighter.app.link.wire_memory_test import MemoryTester, MemoryTestParts
 from lamplighter.app.memory_probe import Arm, ProbeRequest, ProbeResult, probe_attempt
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.probe_set import ProbeSet
+from lamplighter.app.spend_note import spend_noted
 from lamplighter.core import service_session_started
-from lamplighter.core.event_types import READ_VERSION, SPEND_NOTED
 from lamplighter.ports import (
     ActChange,
     Failure,
-    JsonObject,
     NewEvent,
     ServiceEvents,
     utc_text,
@@ -236,8 +235,7 @@ def _spend_notes(result: ProbeResult | Failure, at: str) -> tuple[NewEvent, ...]
 
 
 def _spend(micro_dollars: int | None, runs: int, at: str) -> NewEvent:
-    payload: JsonObject = {"micro_dollars": micro_dollars, "runs": runs, "by": BY}
-    return NewEvent(SPEND_NOTED, READ_VERSION[SPEND_NOTED], payload, at)
+    return spend_noted(micro_dollars, runs, BY, at)
 
 
 async def _day_left(tester: MemoryTester) -> int | Refusal | Failure:

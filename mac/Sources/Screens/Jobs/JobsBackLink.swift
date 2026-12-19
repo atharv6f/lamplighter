@@ -24,6 +24,6 @@ struct JobsBackLink: View {
             }
             .foregroundStyle(Palette.ink3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.link))
     }
 }
