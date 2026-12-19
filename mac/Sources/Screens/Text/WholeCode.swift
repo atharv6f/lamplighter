@@ -17,7 +17,8 @@ struct WholeCode: View {
     /// Where an outside text came from, as the box's label says it.
     let outsideLabel: AppWords
     /// Whether its lines start wrapped: for a text that is mostly words,
-    /// such as what a model was sent.
+    /// such as what a model was sent, or one on a card too narrow to read
+    /// a line by scrolling.
     var wrapsAtFirst = false
 
     var body: some View {
