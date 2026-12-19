@@ -59,8 +59,9 @@ struct QuestionsRefusedLine: View {
     }
 }
 
-/// What a refused step would have touched, or its tool's name when the
-/// record names nothing.
+/// What a refused step would have touched, or its tool's plain name when
+/// the record names nothing. The tool's name from the code is for Developer
+/// pages only.
 struct QuestionsRefusedTarget: View {
     let step: StepItem
 
@@ -71,7 +72,10 @@ struct QuestionsRefusedTarget: View {
         } else {
             HStack(spacing: Space.related) {
                 Phrase(QuestionsRefusedWords.tool, .stepAside)
-                RecordTextView(RecordText(step.tool, look: .mono), role: .exact)
+                switch ToolNames.name(step.tool) {
+                case .words(let words): Phrase(words, .step)
+                case .named(let name): RecordTextView(name, role: .step)
+                }
             }
         }
     }
