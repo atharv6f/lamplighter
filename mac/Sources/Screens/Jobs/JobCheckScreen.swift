@@ -91,7 +91,7 @@ private struct JobCheckPage: View {
             lead: { Phrase(facts.lead, .lead) }
         ) {
             LabelledPart(JobCheckWords.whatItTests) {
-                MarkedTextView(facts.text, role: .exact, outsideLabel: JobsWords.fromOutside)
+                WholeCode(text: facts.text, outsideLabel: JobsWords.fromOutside)
             }
             if !facts.wrong.isEmpty {
                 RowGroup(JobCheckWords.plantedWrong, note: facts.wrongNote) {

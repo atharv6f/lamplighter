@@ -165,12 +165,9 @@ private struct RecordSentPartView: View {
             }
             if part.startsHidden, !shown {
                 TextLink(RecordSentWords.show) { shown = true }
-            } else if MarkedTextView.isOwnersOrAgents(part.text.source) {
-                CodeBox {
-                    MarkedTextView(part.text, role: .exact, outsideLabel: ShellWords.fromOutside)
-                }
             } else {
-                MarkedTextView(part.text, role: .exact, outsideLabel: ShellWords.fromOutside)
+                WholeCode(
+                    text: part.text, outsideLabel: ShellWords.fromOutside, wrapsAtFirst: true)
             }
         }
     }

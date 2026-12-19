@@ -72,13 +72,13 @@ struct JobsCardBodyDrawn: View {
             }
             if let check {
                 LabelledPart(JobsWords.itsCheck) {
-                    MarkedTextView(check, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    WholeCode(text: check, outsideLabel: JobsWords.fromOutside)
                     if check.cut { JobsCutFoot(text: .check, foot: foot, showAll: showAll) }
                 }
             }
             if let firstLook {
                 LabelledPart(JobsWords.itsFirstLook) {
-                    MarkedTextView(firstLook, role: .exact, outsideLabel: JobsWords.fromOutside)
+                    WholeCode(text: firstLook, outsideLabel: JobsWords.fromOutside)
                     if firstLook.cut { JobsCutFoot(text: .firstLook, foot: foot, showAll: showAll) }
                 }
             }

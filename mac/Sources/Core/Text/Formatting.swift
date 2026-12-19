@@ -49,6 +49,16 @@ public func formattedReply(_ body: MarkedText) -> [TextBlock]? {
     return blocks(of: units(of: body, steps: steps), steps: steps)
 }
 
+/// A text that is code as a whole, such as a job's check, as a code block:
+/// its lines as they are, each unseen character spelled out, never read
+/// for forms, whoever wrote it. It names no language, as the record does
+/// not say which one the code is in.
+public func codeBlock(ofWhole text: MarkedText) -> CodeBlock {
+    let steps = ParserSteps()
+    let lines = lines(of: units(of: text, steps: steps), steps: steps)
+    return CodeBlock(language: nil, lines: lines.map { plainPieces($0, steps: steps) })
+}
+
 /// The parser's work, counted, so a test can hold it to grow in step with
 /// the length on any machine.
 final class ParserSteps {

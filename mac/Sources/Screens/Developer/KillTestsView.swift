@@ -94,10 +94,7 @@ struct DeveloperTestRunView: View {
                 Phrase(run.took, .note)
             }
             if let failure = run.firstFailure {
-                CodeBox {
-                    MarkedTextView(
-                        failure, role: .exact, outsideLabel: ShellWords.fromOutside)
-                }
+                WholeCode(text: failure, outsideLabel: ShellWords.fromOutside)
             }
         }
     }

@@ -1,5 +1,6 @@
-// A reply's code block. A header names the language its fence wrote and
-// holds Wrap and Copy, always shown rather than on hover, so they are found.
+// A reply's code block, also used for a text that is code as a whole. A
+// header names the language its fence wrote and holds Wrap and Copy, always
+// shown rather than on hover, so they are found.
 // Under it the lines are set in the mono: a long line scrolls sideways until
 // Wrap wraps it, each wrapped part indented under the line's start, and a
 // block past 24 lines folds to its first 16 until "Show all" is pressed.
@@ -16,7 +17,8 @@ import Design
 import SwiftUI
 import Words
 
-/// A code block of a formatted reply, in the box the canvas draws it in.
+/// A code block of a formatted reply, or a whole text of code, in the box
+/// the canvas draws it in.
 struct CodeBlockView: View {
     let block: CodeBlock
     /// The role the lines are set in.
@@ -41,10 +43,12 @@ struct CodeBlockView: View {
     }
 
     /// A block, its diagram drawn when it is shown; or, for a picture of
-    /// the gallery, a diagram already drawn as a PDF.
-    init(block: CodeBlock, role: TextRole, drawn: Data? = nil) {
+    /// the gallery, a diagram already drawn as a PDF. Its long lines scroll
+    /// sideways until Wrap is pressed, unless they start wrapped.
+    init(block: CodeBlock, role: TextRole, drawn: Data? = nil, wrapsAtFirst: Bool = false) {
         self.block = block
         self.role = role
+        _wraps = State(initialValue: wrapsAtFirst)
         _diagram = State(
             initialValue: drawn.flatMap(NSImage.init(data:)).map(Diagram.drawn) ?? .drawing)
     }

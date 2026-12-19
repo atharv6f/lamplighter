@@ -62,3 +62,17 @@ private func code(_ text: String, unseen: [Unseen] = []) throws -> CodeBlock {
     #expect(!hidden.isDrawable)
     #expect(!CodeBlock(language: "Python", lines: [[.shown("x")]]).isDrawable)
 }
+
+@Test func aWholeTextOfCodeKeepsItsLinesAsTheyAre() {
+    let text = MarkedText(
+        text: "def check(run):\r\n    # **not bold**\n\treturn x\u{200B}\n",
+        source: .outside, unseen: [Unseen(start: 45, end: 46, name: "ZERO WIDTH SPACE")],
+        cut: false)
+    let block = codeBlock(ofWhole: text)
+    #expect(block.language == nil)
+    #expect(
+        block.lines == [
+            [.shown("def check(run):")], [.shown("    # **not bold**")],
+            [.shown("\treturn x"), .unseen("ZERO WIDTH SPACE")], [],
+        ])
+}

@@ -71,10 +71,7 @@ private struct PartsPoints: View {
             ForEach(Array(points.enumerated()), id: \.offset) { _, point in
                 if case .done(let run) = point.run, let failure = run.firstFailure {
                     LabelledPart(PartsWords.firstFailure) {
-                        CodeBox {
-                            MarkedTextView(
-                                failure, role: .exact, outsideLabel: ShellWords.fromOutside)
-                        }
+                        WholeCode(text: failure, outsideLabel: ShellWords.fromOutside)
                     }
                 }
             }
