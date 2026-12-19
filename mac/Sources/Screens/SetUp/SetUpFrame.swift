@@ -103,7 +103,7 @@ struct SetUpChoice: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.card(radius: Radius.r14)))
         .disabled(choose == nil)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }

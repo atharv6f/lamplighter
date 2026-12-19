@@ -217,7 +217,7 @@ private struct MemoryRowView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press(.row))
     }
 }
 
@@ -249,7 +249,7 @@ private struct MemoryFoundView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press(.row))
                 }
             }
         }

@@ -92,6 +92,15 @@ public enum JobsReviewCard {
         }
     }
 
+    /// Whether the form is on its way to its review: sent and not yet
+    /// answered, or being drafted. The page says so the whole time, so a
+    /// slow answer never looks like nothing happening.
+    public var isDrafting: Bool {
+        if drafting?.state == .sending { return true }
+        if case .drafting = stage { return true }
+        return false
+    }
+
     /// The card the review draws: the draft's own lines before the press,
     /// and the challenge's once the service asked for its confirmation.
     public func reviewCard(zone: DrawingZone) -> JobsReviewCard? {
