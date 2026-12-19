@@ -182,7 +182,8 @@ class ServiceScenario:
     process; you set it up in the app, and say yes in the app to each
     strong question, signed with it, instead of on the phone.
     With `asks_again` you ask the model again, in the app, at the first
-    step of your chat's run once it has ended.
+    step of your chat's run once it has ended. With `re_runs_from` you run
+    your chat's run again from that step, in the app, once it has ended.
     `app_jobs` are your jobs changed in the app, at the owner link, if any.
     """
 
@@ -221,6 +222,7 @@ class ServiceScenario:
     in_share: InShare | None = None
     signs: bool = False
     asks_again: bool = False
+    re_runs_from: int | None = None
 
     @property
     def stops(self) -> int:
@@ -557,6 +559,7 @@ WOKEN_BY_A_PAGE = ServiceScenario(
 )
 
 COOL = "Cool the pot."
+TWO_FILES = "Fill the pot and the cup."
 
 UNDONE_AT_THE_TERMINAL = ServiceScenario(
     name="a file written, then the run undone at the terminal",
@@ -885,6 +888,28 @@ ASKED_AGAIN = ServiceScenario(
     reaches=frozenset({"acts.save", "operations.end"}),
 )
 
+# Your chat's run wrote two files and ended. You run it again from its
+# second step, from the app, in rehearsal: the model asks for the second
+# file again, which is skipped, and the files stay as the run left them.
+RE_RUN_FROM_A_STEP = ServiceScenario(
+    name="a run re-run from its second step from the app",
+    action_class=None,
+    said=(Said(TWO_FILES),),
+    choose=answers(
+        {
+            TWO_FILES: (
+                calls(write("c1", "pot.txt", "cold\n")),
+                calls(write("c2", "cup.txt", "warm\n")),
+                text("Done."),
+            )
+        }
+    ),
+    rules=(Rule("allow_write_file", "allow", tool="write_file"),),
+    in_a_folder=True,
+    re_runs_from=2,
+    reaches=frozenset({"acts.save", "operations.end"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
@@ -919,4 +944,5 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     PHONE_CHANGED,
     SIGNED,
     ASKED_AGAIN,
+    RE_RUN_FROM_A_STEP,
 )

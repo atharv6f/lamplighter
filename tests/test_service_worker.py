@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
@@ -16,6 +17,7 @@ from lamplighter.core.coding_start import (
     NoCoding,
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, USER_MESSAGE
+from lamplighter.core.from_step import FromStep, from_step_inbound, from_step_key
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.occurrence_facts import REHEARSAL_KEY_END
@@ -901,3 +903,21 @@ def test_a_rehearsal_you_asked_for_whose_job_is_gone_uses_up_its_brief() -> None
     assert [event.type for event in events] == [SESSION_STARTED]
     assert pending == ()
     assert made.rehearsed == []
+
+
+def test_a_re_run_whose_first_run_is_gone_uses_up_its_brief() -> None:
+    made = service()
+    asked_at = datetime(2026, 11, 26, 7, 35, 12, tzinfo=UTC)
+    key = from_step_key("chat", asked_at, FromStep("run-gone", 2))
+    session_id = rehearsal_session_id(key)
+
+    async def scenario() -> tuple[tuple[Event, ...], tuple[InboxEntry, ...]]:
+        await made.say(from_step_inbound(key, "2026-11-26T07:35:12.000Z", False))
+        await made.work_until(lambda: False, most_s=60)
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        return await made.events(session_id), pending
+
+    events, pending = asyncio.run(scenario())
+    assert [event.type for event in events] == [SESSION_STARTED]
+    assert pending == ()

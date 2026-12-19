@@ -6,6 +6,7 @@ from lamplighter.app.link.act_runner import ActRow
 from lamplighter.app.link.ask_again import rerun_ask_again
 from lamplighter.app.link.configs import parts_of_versions
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.run_log import log_as_seen
 from lamplighter.app.link.wire_developer import DeveloperParts
 from lamplighter.core.check_began_failing import RunChecked, began_failing
 from lamplighter.core.event_types import CHECK_VERDICT
@@ -103,7 +104,9 @@ async def _run(
         return session_id
     if session_id is None:
         return refusal("no_such", NO_RUN)
-    events = await context.log.read(session_id, 0)
+    # A re-run from a step is compared as its turn saw it, its first calls
+    # the first run's.
+    events = await log_as_seen(context.log, session_id)
     if isinstance(events, Failure):
         return events
     events = [event for event in events if event.pos <= head]

@@ -65,6 +65,7 @@ from tests.service_table.scenarios import (
     NOTICE_TOLD,
     PRIVATE_JOB_REFUSED,
     RACED,
+    RE_RUN_FROM_A_STEP,
     REPAIR_CAPPED,
     REPAIRED,
     RESUMED,
@@ -82,7 +83,11 @@ from tests.service_table.scenarios import (
 )
 from tests.service_table.scripted_place import NAME, PLACES, PlaceChanger
 from tests.service_table.scripted_promote import promote_wrong
-from tests.service_table.scripted_rerun import asked_again_wrong
+from tests.service_table.scripted_rerun import (
+    FROM_STEP,
+    asked_again_wrong,
+    re_run_wrong,
+)
 from tests.service_table.scripted_rules import ALLOWED, REQUEST
 from tests.service_table.scripted_signer import signed_wrong
 from tests.service_table.scripted_work import work_wrong
@@ -141,11 +146,20 @@ def _apps_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
         apps += world.phone.wrong + phone_wrong(world, saved)
     if world.signer is not None:
         apps += signed_wrong(world.signer, world.store)
-    if world.rerunner is not None:
-        apps += world.rerunner.wrong + asked_again_wrong(
-            world.rerunner, saved, world.requests, world.store
-        )
-    return apps + _jobs_wrong(world, saved)
+    return apps + _rerun_wrong(world, saved) + _jobs_wrong(world, saved)
+
+
+def _rerun_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    # How the service broke the contract with you as you asked a model
+    # again, or ran a run again, in the app.
+    rerunner = world.rerunner
+    if rerunner is None:
+        return []
+    if rerunner.call == FROM_STEP:
+        return rerunner.wrong + re_run_wrong(rerunner, saved, world.store)
+    return rerunner.wrong + asked_again_wrong(
+        rerunner, saved, world.requests, world.store
+    )
 
 
 def _jobs_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -758,6 +772,22 @@ def test_a_step_asked_again_from_the_app_is_confirmed_and_its_spend_noted() -> N
     assert again.retries == 0 and first.retries > 0
     notes = [e for e in world.saved().every_event() if e.type == "spend_noted"]
     assert [e.payload["micro_dollars"] for e in notes] == [you.answer.cost]
+
+
+def test_a_run_re_run_from_a_step_is_confirmed_and_changes_nothing() -> None:
+    world = calm(RE_RUN_FROM_A_STEP)
+    you = world.rerunner
+    assert you is not None and you.rehearsal is not None, you
+    # The model is paid: one challenge, which says what the rest cost.
+    [statement] = you.asked
+    assert any(line.startswith("This may ask a paid model.") for line in statement)
+    own = world.saved().events[you.rehearsal.session]
+    # The model asked for the second file again, which was skipped.
+    skipped = [e for e in own if e.payload.get("harness") == "shadow_skipped"]
+    assert len(skipped) == 1
+    # The re-run's first request is the first run's second, as it was sent.
+    assert world.requests[3].messages == world.requests[1].messages
+    assert len(world.requests) == 5
 
 
 @pytest.mark.parametrize(

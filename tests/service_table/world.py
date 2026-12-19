@@ -98,6 +98,7 @@ from lamplighter.app.link.wire_improvement import (
     OwnFolder,
     wire_improvement,
 )
+from lamplighter.app.link.wire_job_rehearsing import wire_job_rehearsing
 from lamplighter.app.link.wire_jobs import wire_jobs
 from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_phone import wire_phone
@@ -251,7 +252,7 @@ from tests.service_table.scripted_modes import ModeChanger, change_modes
 from tests.service_table.scripted_phone import NEW_PHONE_ID, PhoneChanger, change_phone
 from tests.service_table.scripted_place import PlaceChanger, change_place
 from tests.service_table.scripted_promote import Promoter, promote_in_the_app
-from tests.service_table.scripted_rerun import Rerunner, ask_again
+from tests.service_table.scripted_rerun import FROM_STEP, Rerunner, ask_again
 from tests.service_table.scripted_resume import Resumer, resume, take_back_late
 from tests.service_table.scripted_rules import RulePutter, put_rule
 from tests.service_table.scripted_signer import Signer, anchor_your_key, sign_in_the_app
@@ -321,7 +322,8 @@ class ServiceWorld:
     mode there, `putter` you adding a rule there, and `phone` you pairing
     a second phone there, then unpairing it, `signer` you setting up
     your key there and saying yes with it, and `rerunner` you asking the
-    model again at your chat's first step there. `held_press` is your
+    model again at your chat's first step there, or running the run again
+    from a step. `held_press` is your
     answer to a question, held until you have tightened the mode, or named
     and moved the chat. `folder` is the
     real work folder of the built-in tools, when the scenario has them.
@@ -640,8 +642,7 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
         world.putter = RulePutter()
     if scenario.signs:
         world.signer = Signer()
-    if scenario.asks_again:
-        world.rerunner = Rerunner()
+    world.rerunner = _rerunner(scenario)
     if scenario.changes_phone:
         world.phone = PhoneChanger()
         # The key you take is a secret from then on: any store it reaches
@@ -652,6 +653,15 @@ def _with_apps(world: ServiceWorld, scenario: ServiceScenario) -> None:
                 f"a secret {name} reached the {store}"
             ),
         )
+
+
+def _rerunner(scenario: ServiceScenario) -> Rerunner | None:
+    # You asking the model again, or running your chat's run again.
+    if scenario.asks_again:
+        return Rerunner()
+    if scenario.re_runs_from is not None:
+        return Rerunner(call=FROM_STEP, step=scenario.re_runs_from)
+    return None
 
 
 def _with_jobs_app(world: ServiceWorld, scenario: ServiceScenario) -> None:
@@ -901,7 +911,7 @@ def _capabilities_used(world: ServiceWorld) -> tuple[str, ...]:
         (world.resumer, ("safe_mode_messages",)),
         (world.phone, ("phone",)),
         (world.signer, ("signed_confirmation",)),
-        (world.rerunner, ("reruns",)),
+        (world.rerunner, ("reruns", "rehearsal")),
         (world.jobs_app, ("jobs", "job_edit")),
     )
     return tuple(name for you, names in used if you is not None for name in names)
@@ -1357,7 +1367,7 @@ def _wiring(world: ServiceWorld, clock: Clock, counter: Counter) -> LinkWiring:
         *(() if promoter is None else (wire_improvement,)),
         *(() if world.phone is None else (wire_phone, wire_secrets)),
         *(() if world.signer is None else (wire_signed_confirmation,)),
-        *(() if world.rerunner is None else (wire_reruns,)),
+        *(() if world.rerunner is None else (wire_reruns, wire_job_rehearsing)),
         *(() if world.jobs_app is None else (wire_checks,)),
     )
     settings = world.store / "made-up-settings.toml" if owed is None else owed.settings

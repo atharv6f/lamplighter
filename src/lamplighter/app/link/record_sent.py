@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.link.run_log import log_as_seen
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.core import harness_texts
 from lamplighter.core.context_build import HistoryRules
@@ -123,7 +124,9 @@ async def step_sent(
         return session_id
     if session_id is None:
         return refusal("no_such", NO_RUN)
-    events = await context.log.read(session_id, 0)
+    # A re-run's steps are built from what its turn saw, the first run's
+    # past included.
+    events = await log_as_seen(context.log, session_id)
     if isinstance(events, Failure):
         return events
     events = [event for event in events if event.pos <= head]
