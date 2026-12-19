@@ -1,4 +1,4 @@
-.PHONY: check lint records mac-core-check mac-check mac-ui-test mac-link-check mac-project mac-app mac-trial
+.PHONY: check lint records mac-core-check mac-check mac-ui-test mac-sweep mac-link-check mac-project mac-app mac-trial
 check: lint
 	uv run pytest -q
 
@@ -20,7 +20,7 @@ records:
 # The Mac app's portable code, as the `mac-core` job checks it on Linux.
 # On a Mac it builds and tests every target.
 mac-core-check:
-	cd mac && swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests
+	cd mac && swift format lint --strict --recursive Package.swift Sources Tests App TrialApp UITests SweepTests
 	cd mac && swift build --explicit-target-dependency-import-check error
 	cd mac && swift test --explicit-target-dependency-import-check error
 
@@ -49,6 +49,17 @@ mac-ui-test: mac-project
 	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterTrial \
 		-destination platform=macOS -derivedDataPath mac/build/derived \
 		-resultBundlePath mac/build/ui-test.xcresult -quiet
+	# The nightly sweep is built here too, so a pull request that breaks
+	# its code fails now and not at night.
+	xcodebuild build-for-testing -project mac/Lamplighter.xcodeproj -scheme LamplighterSweep \
+		-destination platform=macOS -derivedDataPath mac/build/derived -quiet
+
+# The nightly sweep over every fixture, on its own scheme.
+mac-sweep: mac-project
+	rm -rf mac/build/sweep.xcresult
+	xcodebuild test -project mac/Lamplighter.xcodeproj -scheme LamplighterSweep \
+		-destination platform=macOS -derivedDataPath mac/build/derived \
+		-resultBundlePath mac/build/sweep.xcresult -quiet
 
 # The Xcode project, made from mac/project.yml by a pinned XcodeGen.
 mac-project:
