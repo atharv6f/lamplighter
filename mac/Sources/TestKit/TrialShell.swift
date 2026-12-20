@@ -78,12 +78,17 @@ public func trialCopySocket(files: any FileFacts) -> String {
     /// The trial app on a fixture, on a clock that starts at the fixture's
     /// time. Every port that would reach the Mac is a fake, but for the
     /// presence check when one is given: the Mac's own, for the owner to
-    /// read its prompt.
+    /// read its prompt. With a file to record into, every line to and from
+    /// the fixture's link is written there.
     public convenience init(
-        fixture: Fixture, clock: any Clock, presence: any PresenceCheck = ScriptedPresence()
+        fixture: Fixture, clock: any Clock, presence: any PresenceCheck = ScriptedPresence(),
+        recordingInto file: String? = nil
     ) {
+        let link = ScriptedLink(fixture: fixture)
+        let transport: any LineTransport =
+            if let file { RecordingTransport(wrapping: link, path: file) } else { link }
         self.init(
-            transport: ScriptedLink(fixture: fixture), clock: clock, ids: CountingIds(),
+            transport: transport, clock: clock, ids: CountingIds(),
             log: LogList(), presence: presence, signer: KeysInMemory(),
             fixture: fixture)
         navigation.openTop(fixture.route.route)

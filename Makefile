@@ -36,7 +36,7 @@ mac-check: mac-project
 	mac/scripts/check_built_apps.sh
 
 # What the `mac-link` job checks, on a Mac: the app's link against the
-# service's Python fake, served on a real socket.
+# service's Python fake, and the whole service, served on a real socket.
 mac-link-check:
 	uv sync --locked
 	cd mac && swift test --explicit-target-dependency-import-check error --filter TwoSidedTests

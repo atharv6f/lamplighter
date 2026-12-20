@@ -1,7 +1,8 @@
 // The two sides of the owner link together: the app's socket adapter and link
-// client against the service's Python fake, served on a real socket by the
-// service's own socket server. It names the calls it checks and asserts on
-// those alone, so a call the fake learns later cannot turn it red.
+// client against the service's Python fake, and against the whole service as
+// its own tests build it, each served on a real socket by the service's own
+// socket server. It names the calls it checks and asserts on those alone, so a
+// call the service learns later cannot turn it red.
 
 import Core
 import Foundation
@@ -16,9 +17,9 @@ private let repositoryRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
-@MainActor @Test(.timeLimit(.minutes(2))) func theAppLinksToTheFakeAndReadsItsStatus() async throws
-{
-    try await withServedFake(role: "service") { path in
+@MainActor @Test(.timeLimit(.minutes(2)), arguments: Served.allCases)
+func theAppLinksAndReadsTheStatus(served: Served) async throws {
+    try await withServed(served, role: "service") { path in
         let store = Store()
         let log = LogList()
         let client = LinkClient(
@@ -37,9 +38,9 @@ private let repositoryRoot = URL(fileURLWithPath: #filePath)
     }
 }
 
-@MainActor @Test(.timeLimit(.minutes(2))) func theTrialAppLinksToTheFakeServedAsTrial() async throws
-{
-    try await withServedFake(role: "trial") { path in
+@MainActor @Test(.timeLimit(.minutes(2)), arguments: Served.allCases)
+func theTrialAppLinksToTheTrial(served: Served) async throws {
+    try await withServed(served, role: "trial") { path in
         let log = LogList()
         let client = LinkClient(
             store: Store(), transport: SocketTransport(), clock: SystemClock(), log: log,
@@ -49,51 +50,84 @@ private let repositoryRoot = URL(fileURLWithPath: #filePath)
     }
 }
 
-/// Serves the Python fake as the role given on a socket of its own, runs the
-/// body with the socket's path once it takes connections, then stops the fake
-/// whatever the body found.
-@MainActor private func withServedFake(
-    role: String, _ body: @MainActor (String) async -> Void
+/// What answers the app: the Python fake, which keeps the link's gates and
+/// shapes, or the whole service, which keeps its rules too.
+enum Served: String, CaseIterable, Sendable {
+    case fake
+    case service
+
+    /// The Python module that serves it, and its arguments: the fake takes
+    /// a socket's path, and the service a folder it makes its store in.
+    func arguments(place: String, role: String) -> [String] {
+        switch self {
+        case .fake: ["-m", "tests.owner_link.serve_fake", "\(place).sock", "--role", role]
+        case .service: ["-m", "tests.owner_link.serve_real", place, "--role", role]
+        }
+    }
+
+    /// The socket's path, read from the line it prints once the socket takes
+    /// connections, or nil if the line is not that one.
+    func socket(place: String, role: String, ready: String) -> String? {
+        switch self {
+        case .fake:
+            ready == "Serving the fake owner link at \(place).sock as \(role)."
+                ? "\(place).sock" : nil
+        case .service:
+            ready.hasPrefix("Serving the real service at ") && ready.hasSuffix(".")
+                ? String(ready.dropFirst("Serving the real service at ".count).dropLast())
+                : nil
+        }
+    }
+}
+
+/// Serves the fake or the service as the role given on a socket of its own,
+/// runs the body with the socket's path once it takes connections, then stops
+/// what was served whatever the body found.
+@MainActor private func withServed(
+    _ served: Served, role: String, _ body: @MainActor (String) async -> Void
 ) async throws {
     // A Unix socket's path has room for 104 bytes on macOS, and the user's
-    // temporary folder there is long, so the socket goes straight in /tmp.
-    let path = "/tmp/lamplighter-two-sided-\(UUID().uuidString.prefix(8)).sock"
-    let fake = Process()
+    // temporary folder there is long, so the socket, or the service's folder
+    // that holds it, goes straight in /tmp.
+    let place = "/tmp/lamplighter-two-sided-\(UUID().uuidString.prefix(8))"
+    let program = Process()
     // The project's own Python, which `uv sync` set up, so the stop signal
-    // reaches the fake itself and not a launcher in front of it.
-    fake.executableURL = repositoryRoot.appendingPathComponent(".venv/bin/python")
-    fake.arguments = ["-m", "tests.owner_link.serve_fake", path, "--role", role]
-    fake.currentDirectoryURL = repositoryRoot
+    // reaches the program itself and not a launcher in front of it.
+    program.executableURL = repositoryRoot.appendingPathComponent(".venv/bin/python")
+    program.arguments = served.arguments(place: place, role: role)
+    program.currentDirectoryURL = repositoryRoot
     let output = Pipe()
-    fake.standardOutput = output
+    program.standardOutput = output
     let (exits, exited) = AsyncStream.makeStream(of: Int32.self)
-    fake.terminationHandler = { ended in
+    program.terminationHandler = { ended in
         exited.yield(ended.terminationStatus)
         exited.finish()
     }
-    try fake.run()
+    try program.run()
     let ready = await firstLine(of: output.fileHandleForReading)
-    if ready == "Serving the fake owner link at \(path) as \(role)." {
+    if let ready, let path = served.socket(place: place, role: role, ready: ready) {
         await body(path)
     } else {
-        Issue.record("The fake did not start. It printed: \(ready ?? "nothing")")
+        Issue.record("The \(served) did not start. It printed: \(ready ?? "nothing")")
     }
-    // The fake stops on SIGTERM, closing its socket. One that ended early
-    // has its own status, which is not 0.
-    if fake.isRunning {
-        fake.terminate()
+    // Both stop on SIGTERM, closing the socket. One that ended early has its
+    // own status, which is not 0.
+    if program.isRunning {
+        program.terminate()
     }
     var status: Int32?
     for await code in exits {
         status = code
     }
     #expect(status == 0)
+    // The service's store, and the folders its tools work in.
+    try? FileManager.default.removeItem(atPath: place)
 }
 
-/// The first line the fake prints, or nil if its output ends first.
+/// The first line printed, or nil if the output ends first.
 private func firstLine(of output: FileHandle) async -> String? {
     await withCheckedContinuation { continuation in
-        // Reading blocks until the fake prints, so it runs off the test's actor.
+        // Reading blocks until a line is printed, so it runs off the test's actor.
         DispatchQueue.global().async {
             var bytes = Data()
             while true {

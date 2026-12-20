@@ -146,6 +146,49 @@ final class ChatScrollUITests: XCTestCase {
         XCTAssertTrue(oldest.exists, "The first message was not reached")
     }
 
+    /// While the line that asks for older items stays in view, each page
+    /// that comes in asks for the next one, until the chat's first message
+    /// is in. Here a page holds one item and the chat four, so the whole
+    /// chat fits in the window and the line is in view as each page comes,
+    /// with no scroll: the first line too, from the moment the chat opens.
+    @MainActor func testPagesShorterThanTheWindowAreReadUntilTheFirstMessage() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("chat-short-pages-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let short = 4
+        let fixture = try longChat(of: short, in: folder, page: 1)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        XCTAssertTrue(
+            app.showing("Made-up reply number \(short / 2).").waitForExistence(timeout: drawn))
+        let first = app.showing("Made-up message number 1.").waitForExistence(timeout: drawn)
+        if !first {
+            // What the chat holds when it stops, to tell a page never asked
+            // for from one that came and was not drawn.
+            let shown = (1...short / 2).flatMap { number in
+                ["message", "reply"].map { kind in
+                    "\(kind) \(number): \(app.showing("Made-up \(kind) number \(number).").exists)"
+                }
+            }
+            // The line above the first row: reading, or failed.
+            let line = ["Reading earlier messages", "This could not be read"].map {
+                "\($0): \(app.showing($0).exists)"
+            }
+            let held = XCTAttachment(string: (shown + line).joined(separator: "\n"))
+            held.name = "chat_short_pages_held"
+            held.lifetime = .keepAlways
+            add(held)
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = "chat_short_pages"
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+        XCTAssertTrue(
+            first, "A page that came in with the line above it in view did not ask for the next")
+    }
+
     /// The pages of the long chat drawn so far, newest first: each page of
     /// the service's holds 100 runs, a message and its reply each, so the
     /// first message of the oldest page drawn tells how many came. Found by
@@ -186,8 +229,9 @@ final class ChatScrollUITests: XCTestCase {
     }
 
     /// The chat's fixture with its timeline swapped for `items` made-up
-    /// items, written into the folder.
-    private func longChat(of items: Int, in folder: URL) throws -> URL {
+    /// items, written into the folder. `page` is the service's page length,
+    /// when it is not the fixture's own.
+    private func longChat(of items: Int, in folder: URL, page: Int? = nil) throws -> URL {
         let data = try XCTUnwrap(
             FileManager.default.contents(
                 atPath: fixtures.appendingPathComponent("screens/Chat.json").path))
@@ -217,6 +261,13 @@ final class ChatScrollUITests: XCTestCase {
             return each.merging(["run": runs.last?["id"] ?? NSNull()]) { $1 }
         }
         fixture["records"] = records
+        if let page {
+            var hello = try XCTUnwrap(fixture["hello"] as? [String: Any])
+            var limits = try XCTUnwrap(hello["limits"] as? [String: Any])
+            limits["page"] = page
+            hello["limits"] = limits
+            fixture["hello"] = hello
+        }
         fixture.removeValue(forKey: "acts")
         let file = folder.appendingPathComponent("Chat.long.json")
         try JSONSerialization.data(withJSONObject: fixture).write(to: file)
