@@ -193,9 +193,9 @@ public struct SideBrand: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.press(.card(radius: Radius.control)))
-        .accessibilityElement(children: .ignore)
+        // The button's own label for VoiceOver: made a new element instead,
+        // the control lost its press for VoiceOver and Voice Control.
         .accessibilityLabel(Text(verbatim: "\(name.text). \(line.text)"))
-        .accessibilityAddTraits(.isButton)
     }
 
     private var toneColour: Color {

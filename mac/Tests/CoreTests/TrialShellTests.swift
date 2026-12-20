@@ -1,5 +1,6 @@
 // The trial app's core: its launch arguments, a fixture's shell with the
-// fixture's source, state and route, and the trial copy drawn as itself.
+// fixture's source, state and route, and the trial copy drawn as itself and
+// linked again when it comes back.
 
 @testable import Core
 import Foundation
@@ -100,6 +101,77 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
             StatusGetReturns(status: MadeUp.status("serving"), revs: [:], atPos: 1)))
     await opened
     #expect(shell.frame.state == .serving)
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func theTrialAppLinksAgainWhenTheCopyComesBack() async {
+    let path = "/made-up/trial.sock"
+    let transport = PipeTransport(listeningOn: [path])
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let shell = TrialShell(
+        transport: transport, clock: clock, ids: CountingIds(), log: LogList(),
+        presence: ScriptedPresence(), signer: KeysInMemory())
+    async let opened: Void = shell.open(socket: path)
+    let first = await transport.nextFarEnd()
+    let hello = await sentCall(first)
+    await first.write(resultLine(callNumber(hello), MadeUp.hello(["link"], role: "trial")))
+    let status = await sentCall(first)
+    await first.write(
+        resultLine(
+            callNumber(status),
+            StatusGetReturns(status: MadeUp.status("serving"), revs: [:], atPos: 1)))
+    await opened
+    // The copy stops: the try straight after the drop finds no socket, and
+    // the app waits a quarter of a second before the next.
+    await transport.stopListening(on: path)
+    await first.close()
+    while clock.waitCount == 0 {
+        await Task.yield()
+    }
+    // The copy starts again: the next try links.
+    await transport.listen(on: path)
+    clock.advance(by: 0.25)
+    let second = await transport.nextFarEnd()
+    #expect(await sentCall(second)["method"] == .string("link.hello"))
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aReplyOnTheTrialCopyCountsAsSeenForItsReceipt()
+    async
+{
+    let clock = HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504))
+    let shell = TrialShell(
+        transport: PipeTransport(listeningOn: []), clock: clock, ids: CountingIds(),
+        log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory())
+    // The trial copy's pages are handed the tracker, as the owner's are.
+    #expect(shell.frame.services.seen === shell.seen)
+    let store = shell.source.store
+    _ = store.applySnapshot(MadeUp.snapshot(head: 1, status: MadeUp.status("serving")))
+    store.applyCaughtUp(WatchCaughtUpParams(pos: 1))
+    let outId = OutId(rawValue: "made-up-out")
+    shell.seen.rowsOnScreen(
+        [DrawnRow(outId: outId, source: shell.source, place: .mainWindow)], drawnBy: "chat")
+    let events = HandFiredEvents()
+    let following = Task { await shell.followMacEvents(events) }
+    // A reply counts as seen a second after the window can be seen.
+    await events.fire(.windowCanBeSeen)
+    while clock.waitCount == 0 {
+        await Task.yield()
+    }
+    clock.advance(by: 1)
+    while !shell.seen.isSeen(outId, from: shell.source) {
+        await Task.yield()
+    }
+    #expect(shell.seen.isSeen(outId, from: shell.source))
+    following.cancel()
+}
+
+@MainActor @Test func theTrialAppShowsDeveloperUntilItsSwitchHidesIt() {
+    let shell = TrialShell(
+        transport: PipeTransport(listeningOn: []),
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+        ids: CountingIds(), log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory())
+    #expect(shell.switches.value(of: .showDeveloper))
+    shell.switches.set(.showDeveloper, to: false)
+    #expect(!shell.switches.value(of: .showDeveloper))
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func aFixturesActsFollowItsStateNotItsStore() async throws
