@@ -357,7 +357,7 @@ def _after_end(
     given_up = [out for out in ours if out.state == "given_up"]
     if given_up:
         return Settled("delivery_failed", given_up[0].reason)
-    if not all(out.state == "sent" for out in ours):
+    if not all(out.state == "sent" or _stays_on_the_mac(row, out) for out in ours):
         # Delivery is still going on.
         return None
     verdict = _verdict_of(run)
@@ -365,6 +365,17 @@ def _after_end(
         # The last attempt's reply reached you, and its check failed.
         return Settled("failed", f"check:{_text(verdict, 'check_id')}")
     return Settled("ok", None)
+
+
+def _stays_on_the_mac(row: OccurrenceRow, out: OutboxRow) -> bool:
+    # A message kept on the Mac is delivered once it is saved: the app
+    # shows it in the job's chat whenever you look, and its receipt only
+    # says you looked. Waiting for that would hold the occurrence open, and
+    # skip every later time of the job as an overlap, until you did. The
+    # job's own place is the one its row was claimed with.
+    if out.place is not None:
+        return out.place == "mac"
+    return row.deliver_to == "terminal"
 
 
 def _chain(events: Sequence[Event]) -> list[Sequence[Event]]:
