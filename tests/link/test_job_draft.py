@@ -44,6 +44,7 @@ from lamplighter.ports import (
     JobsFile,
     ModelRequest,
     OperationRow,
+    ToolResultPart,
     read_jobs_file,
 )
 from lamplighter.ports.owner_records import (
@@ -463,8 +464,35 @@ def test_a_reply_that_drafts_no_usable_check_keeps_nothing(tmp_path: Path) -> No
         assert row.failure.detail == {"reason": "bad_request"}
         assert "cases" in row.failure.message
         assert await made.listed() == ()
-        # It was paid for all the same.
-        assert len(made.noted()) == 1
+        # It was asked twice, the second time with why, and both calls
+        # were paid for all the same.
+        assert len(made.model.requests) == 2
+        assert len(made.noted()) == 2
+
+    scene(test)
+
+
+def test_a_check_refused_once_is_drafted_again_with_why(tmp_path: Path) -> None:
+    too_few = drafted_arguments(cases=drafted_cases()[:3])
+
+    def reply(request: ModelRequest) -> ScriptedReply:
+        # The first draft has too few cases; the second, told so, is whole.
+        return draft_reply(too_few if len(request.messages) == 1 else None)
+
+    made = drafting(tmp_path, reply)
+
+    async def test() -> None:
+        await made.drafted()
+        assert len(await made.listed()) == 1
+        first, second = made.model.requests
+        # The second request holds the first, the refused reply, and the
+        # refusal as the answer to its call.
+        assert second.messages[0] == first.messages[0]
+        (told,) = second.messages[2].parts
+        assert isinstance(told, ToolResultPart)
+        assert (told.call_id, told.is_error) == ("call-1", True)
+        assert told.text.startswith("Refused: The drafted check does not fit")
+        assert len(made.noted()) == 2
 
     scene(test)
 

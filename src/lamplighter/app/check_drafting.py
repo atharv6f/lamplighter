@@ -21,13 +21,12 @@ from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
     allowed,
-    check_draft_request,
     cost_micro_dollars,
     fold_reply,
     route_for,
 )
 from lamplighter.core.reply import Reply
-from lamplighter.ports import ScheduledJob
+from lamplighter.ports import ModelProfile, ModelRequest, ScheduledJob
 
 # A drafted check's name holds the job's id, cut so the whole stays within
 # the 40 characters of a name, and the start of its script's hash, so a
@@ -70,11 +69,15 @@ async def first_up(models: ModelSet, names: Sequence[str]) -> str | None:
 
 
 async def ask_drafter(
-    config: Config, models_of: Callable[[Config], ModelSet], job: ScheduledJob
+    config: Config,
+    models_of: Callable[[Config], ModelSet],
+    job: ScheduledJob,
+    request: Callable[[ModelProfile], ModelRequest],
 ) -> Drafted | None:
     """Ask the first model that answers to draft the job's check.
 
-    Gives None when no model of the job's route answers.
+    `request` gives what is sent, for that model's profile. Gives None
+    when no model of the job's route answers.
     """
     models = models_of(config)
     try:
@@ -82,7 +85,7 @@ async def ask_drafter(
         if name is None:
             return None
         client = models.clients[name]
-        stream = client.stream(check_draft_request(job, client.profile))
+        stream = client.stream(request(client.profile))
         events = [event async for event in stream]
     finally:
         await models.close()

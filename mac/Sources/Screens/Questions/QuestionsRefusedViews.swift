@@ -1,6 +1,6 @@
 // Refused steps as a chat draws them: Read only's box under a run's first
-// refusal, as on "ChatReadOnly", and a step refused for another reason on
-// its own line. Every line names what the record says was touched, never
+// refusal, as on "ChatReadOnly", a step whose question got no yes as not
+// run, and a step refused for another reason on its own line. Every line names what the record says was touched, never
 // what the model said it would do.
 
 import Core
@@ -16,6 +16,11 @@ struct QuestionsRefusedDrawn: View {
         switch refused {
         case .readOnly(let steps): QuestionsReadOnlyBox(steps: steps)
         case .inTheBox: EmptyView()
+        case .notRun(let step):
+            HStack(alignment: .firstTextBaseline, spacing: Space.related) {
+                Phrase(QuestionsRefusedWords.notRun, .stepAside)
+                QuestionsRefusedTarget(step: step)
+            }
         case .alone(let step): QuestionsRefusedLine(step: step)
         }
     }

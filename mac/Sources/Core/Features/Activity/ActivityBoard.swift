@@ -66,6 +66,11 @@ public enum ActivityLine: Sendable, Equatable {
     case said([ActivityPiece])
     /// A line the service wrote.
     case marked(MarkedText)
+    /// An open question, as its card in the chat asks it: "Save this file?
+    /// spoon-note.txt". The service's own line for it is the harness's
+    /// summary, written for the terminal and the phone, which names the
+    /// tool and the rule and lists every argument.
+    case question(QuestionHeading)
 
     /// A line of the app's own words only.
     static func words(_ words: AppWords) -> ActivityLine {
@@ -225,7 +230,8 @@ private func upNextCard(_ due: DueTime, _ clock: ActivityClock) -> ActivityBoard
     return ActivityBoardCard(
         id: "needs \(entry.id)",
         title: names.title(of: entry, question: question),
-        line: .marked(entry.line), mark: needsYouMark(entry.kind), flag: nil,
+        line: question.map { .question($0.heading) } ?? .marked(entry.line),
+        mark: needsYouMark(entry.kind), flag: nil,
         foot: ActivityFoot(
             kind: names.kind(of: entry, question: question),
             when: needsYouWhen(entry, question: question, clock)),

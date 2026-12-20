@@ -129,6 +129,26 @@ private let now = Date(timeIntervalSince1970: 1_796_825_764)
     #expect(card.mark == .needs)
 }
 
+@MainActor @Test func anOpenQuestionsCardAsksAsItsCardInTheChatAsks() {
+    let entry = ActivityMadeUp.entry(
+        "att_save", kind: "question",
+        fields: #", "session": "ses_fix", "question": "q_save""#)
+    let target = #"{"source": "model", "text": "spoon-note.txt", "cut": false, "unseen": []}"#
+    let store = Store()
+    let question = ActivityMadeUp.question(
+        "q_save", session: "ses_fix", job: nil, label: "wrote_file", target: target)
+    store.openQuestions = [QuestionId(rawValue: "q_save"): question]
+    let board = ActivityMadeUp.board(needsYou: [entry])
+    let card = cards(.needsYou, columns(board, store: store))[0]
+    #expect(card.line == .question(.asks("Save this file?", target: question.target)))
+    // Once the question has closed, the store holds it no longer, and the
+    // card keeps the service's line.
+    let closed = cards(.needsYou, columns(board, store: Store()))[0]
+    #expect(
+        closed.line
+            == .marked(MarkedText(text: "made-up line", source: .harness, unseen: [], cut: false)))
+}
+
 @MainActor @Test func aRunThatCouldNotBeCheckedOpensItsDrawer() {
     let entry = ActivityMadeUp.entry(
         "att_unchecked", kind: "unchecked_run", since: "2026-12-08T21:00:00Z",
