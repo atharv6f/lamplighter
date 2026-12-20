@@ -162,9 +162,30 @@ final class ChatScrollUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(
             app.showing("Made-up reply number \(short / 2).").waitForExistence(timeout: drawn))
+        let first = app.showing("Made-up message number 1.").waitForExistence(timeout: drawn)
+        if !first {
+            // What the chat holds when it stops, to tell a page never asked
+            // for from one that came and was not drawn.
+            let shown = (1...short / 2).flatMap { number in
+                ["message", "reply"].map { kind in
+                    "\(kind) \(number): \(app.showing("Made-up \(kind) number \(number).").exists)"
+                }
+            }
+            // The line above the first row: reading, or failed.
+            let line = ["Reading earlier messages", "This could not be read"].map {
+                "\($0): \(app.showing($0).exists)"
+            }
+            let held = XCTAttachment(string: (shown + line).joined(separator: "\n"))
+            held.name = "chat_short_pages_held"
+            held.lifetime = .keepAlways
+            add(held)
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = "chat_short_pages"
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
         XCTAssertTrue(
-            app.showing("Made-up message number 1.").waitForExistence(timeout: drawn),
-            "A page that came in with the line above it in view did not ask for the next")
+            first, "A page that came in with the line above it in view did not ask for the next")
     }
 
     /// The pages of the long chat drawn so far, newest first: each page of
