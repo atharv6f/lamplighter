@@ -130,6 +130,29 @@ def test_a_refusal_ordered_answers_once_without_the_service(short_tmp: Path) -> 
     asyncio.run(run())
 
 
+def test_the_orders_left_are_said_until_used_or_dropped(short_tmp: Path) -> None:
+    async def run() -> None:
+        async with switched(short_tmp):
+            order = {"order": "refuse", "method": "status.get", "reason": "not_ready"}
+            await ordered(short_tmp, order)
+            assert await ordered(short_tmp, {"order": "left"}) == {
+                "ok": True,
+                "left": [{"order": "refuse", "method": "status.get"}],
+            }
+            await (await app(short_tmp)).ask("status.get")
+            assert await ordered(short_tmp, {"order": "left"}) == {
+                "ok": True,
+                "left": [],
+            }
+            # Orders taken back are not made.
+            await ordered(short_tmp, order)
+            assert await ordered(short_tmp, {"order": "drop"}) == {"ok": True}
+            answered = await (await app(short_tmp)).ask("status.get")
+            assert answered is not None and "result" in answered
+
+    asyncio.run(run())
+
+
 def test_a_cut_before_ends_the_connection_and_the_service_never_hears(
     short_tmp: Path,
 ) -> None:

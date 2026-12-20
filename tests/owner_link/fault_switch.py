@@ -17,6 +17,9 @@ the next request of the method it names:
   every line after it, that long.
 - `{"order": "send", "line": "..."}`: writes the text and a line feed to every
   app connection now: a malformed line, an unknown field, a burst.
+- `{"order": "left"}`: makes no fault, and answers with the orders not yet
+  used, so a test knows when the app's press met its fault.
+- `{"order": "drop"}`: takes back every order not yet used.
 
 The control socket answers each order with `{"ok": true}`, or `false` and the
 problem.
@@ -156,6 +159,14 @@ class FaultSwitch:
             writer.close()
 
     def _took(self, given: JsonObject) -> JsonObject:
+        if given.get("order") == "left":
+            left: list[JsonValue] = [
+                {"order": order.order, "method": order.method} for order in self.orders
+            ]
+            return {"ok": True, "left": left}
+        if given.get("order") == "drop":
+            self.orders.clear()
+            return {"ok": True}
         if given.get("order") == "send":
             text = given.get("line")
             if not isinstance(text, str):
