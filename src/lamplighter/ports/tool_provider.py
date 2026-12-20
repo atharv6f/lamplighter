@@ -59,11 +59,16 @@ class Plan:
     arguments. `probe` is the recipe for checking later whether the change
     happened, and `undo` the recipe for putting things back. Either is None
     when nothing can do that job. Both are plain data the ledger saves.
+    `whole` is what the change would make, as its question shows it whole,
+    such as the job a call would save as the file would hold it. It is
+    saved with the question, and None for a tool that shows only its
+    arguments.
     """
 
     target: str
     probe: JsonObject | None
     undo: JsonObject | None
+    whole: JsonObject | None = None
 
 
 @dataclass(frozen=True, slots=True)
