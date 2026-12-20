@@ -1,6 +1,7 @@
 """The request book: the app's recorded requests, replayed on the whole service."""
 
 import json
+import shutil
 from pathlib import Path
 
 from lamplighter.ports.json_value import JsonObject
@@ -9,6 +10,7 @@ from tests.owner_link.request_book import (
     ANSWERED,
     connections_of,
     main,
+    own_request_ids,
     replayed_on_a_new_service,
     report,
 )
@@ -105,3 +107,43 @@ def test_the_recorded_conversations_fail_only_where_the_client_was_wrong() -> No
 def test_the_book_exits_one_only_when_an_answer_was_wrong() -> None:
     assert main([str(path_of("first_call"))]) == 0
     assert main([str(path_of("refusals"))]) == 1
+
+
+def test_a_folder_is_read_for_its_recordings_and_an_empty_one_fails(
+    tmp_path: Path,
+) -> None:
+    assert main([str(tmp_path)]) == 2
+    (tmp_path / "notes.txt").write_text("not a recording", encoding="utf-8")
+    shutil.copy(path_of("first_call"), tmp_path / "first_call.jsonl")
+    assert main([str(tmp_path)]) == 0
+
+
+def test_two_connections_may_count_their_request_ids_from_the_same_start(
+    tmp_path: Path,
+) -> None:
+    # Two drawings of a fixture, each sending its first act with the same id.
+    started = {"request_id": "made-up-id-1", "text": "Hello", "private": False}
+    path = recording(
+        tmp_path,
+        [
+            ("link.hello", HELLO),
+            ("session.start", started),
+            ("link.hello", HELLO),
+            ("session.start", {**started, "text": "Bye"}),
+        ],
+    )
+    answers = replayed_on_a_new_service(connections_of(path))
+    assert [answer.outcome for answer in answers] == [ANSWERED] * 4
+
+
+def test_a_request_id_is_made_its_own_but_kept_within_its_connection(
+    tmp_path: Path,
+) -> None:
+    started = {"request_id": "made-up-id-1", "text": "Hello", "private": False}
+    path = recording(
+        tmp_path,
+        [("link.hello", HELLO), ("session.start", started), ("session.start", started)],
+    )
+    owned = own_request_ids(connections_of(path)[0], 7)
+    made_own = {**started, "request_id": "made-up-id-1-7"}
+    assert [request.line["params"] for request in owned] == [HELLO, made_own, made_own]

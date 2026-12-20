@@ -4,7 +4,8 @@
 // folder, stepped through and drawn afresh from its Fixture menu. Otherwise
 // it links to the trial copy on its socket, walking the routes of a walk when
 // started with `--walk` and a file. With `--record` and a file it writes every
-// line to and from the trial copy there. With `--frame-times` and a file it
+// line to and from the trial copy there; with `--book` and a folder, each
+// fixture it draws writes its lines to a new file there. With `--frame-times` and a file it
 // also writes the intervals between its window's frames there. Its Window
 // Size menu sets the window to the sizes the UI test looks at. With
 // `--touch-id`, a fixture's strong yes raises the Mac's own Touch ID prompt
@@ -160,10 +161,12 @@ struct TrialApp: App {
             fatalError("A fixture the trial app was given could not be read")
         }
         let clock = FixtureClock(startingAt: fixture.now.date, counting: SystemClock())
+        let book = requestBookFile(CommandLine.arguments, fixturePath: path, drawing: UUID())
         guard trialAsksTouchID(CommandLine.arguments) else {
-            return TrialShell(fixture: fixture, clock: clock)
+            return TrialShell(fixture: fixture, clock: clock, recordingInto: book)
         }
-        return TrialShell(fixture: fixture, clock: clock, presence: TouchPresence())
+        return TrialShell(
+            fixture: fixture, clock: clock, presence: TouchPresence(), recordingInto: book)
     }
 }
 

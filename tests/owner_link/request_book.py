@@ -3,18 +3,20 @@
 The trial app's `--record` writes every line it sends and gets, in the
 format of `conversations/README.md`. This replays each line the app sent,
 in order, on a fresh whole service (`serve_real.py`), with a new connection
-at each `link.hello`, as the app opens one. An answer that says the app
+at each `link.hello`, as the app opens one, and each request id made its
+own to its connection. An answer that says the app
 built a request the service cannot take is wrong: a refusal for a reason in
 `WRONG`, no answer in time, or a connection the service ended. Any other
 refusal, such as `no_such` for a record the fresh service lacks, is the
 service's rules at work, not a malformed request.
 
     uv run python -m tests.owner_link.request_book recording.jsonl ...
+    uv run python -m tests.owner_link.request_book a-folder-of-recordings
 
 It prints each wrong answer with the call, where the request is in its
 recording and the service's words, then how many answers of each kind
 came, then each call the contract lists that no recording holds. It exits
-1 when any answer was wrong.
+1 when any answer was wrong, and 2 when the recordings hold no request.
 """
 
 import argparse
@@ -26,7 +28,7 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters.owner_rpc import line_of
@@ -143,11 +145,30 @@ async def replayed(socket: Path, connection: list[Request]) -> list[Answer]:
     return answers
 
 
+def own_request_ids(connection: list[Request], number: int) -> list[Request]:
+    """Give the connection's requests with each request id made its own.
+
+    The trial app counts its request ids from one each time it draws a
+    fixture, so two drawings send the same id for different acts, which the
+    one service would refuse as `same_request_differs`. The connection's
+    number is added to each id, so a request id sent twice within one
+    connection is still the same id, as the app sent it.
+    """
+    owned: list[Request] = []
+    for request in connection:
+        params = request.line.get("params")
+        if isinstance(params, dict) and isinstance(params.get("request_id"), str):
+            params = {**params, "request_id": f"{params['request_id']}-{number}"}
+            request = replace(request, line={**request.line, "params": params})
+        owned.append(request)
+    return owned
+
+
 async def replayed_all(socket: Path, connections: list[list[Request]]) -> list[Answer]:
     """Replay every connection, one after another, on the one service."""
     answers: list[Answer] = []
-    for connection in connections:
-        answers += await replayed(socket, connection)
+    for number, connection in enumerate(connections, start=1):
+        answers += await replayed(socket, own_request_ids(connection, number))
     return answers
 
 
@@ -202,16 +223,29 @@ def replayed_on_a_new_service(connections: list[list[Request]]) -> list[Answer]:
     return answers
 
 
+def recordings_in(paths: list[Path]) -> list[Path]:
+    """Give each file named, and each `.jsonl` file in each folder named, in order."""
+    found: list[Path] = []
+    for path in paths:
+        found += sorted(path.glob("*.jsonl")) if path.is_dir() else [path]
+    return found
+
+
 def main(argv: list[str]) -> int:
     """Replay every recording named, print the report, and fail on a wrong answer."""
     parser = argparse.ArgumentParser(prog="request_book", description=__doc__)
-    parser.add_argument("recordings", type=Path, nargs="+")
+    parser.add_argument("recordings", type=Path, nargs="+", help="files or folders")
     args = parser.parse_args(argv)
     connections = [
         connection
-        for recording in args.recordings
+        for recording in recordings_in(args.recordings)
         for connection in connections_of(recording)
     ]
+    # A book with nothing in it means the recording never happened, which
+    # must not read as a pass.
+    if not connections:
+        print("The book holds no request.")
+        return 2
     answers = replayed_on_a_new_service(connections)
     for line in report(answers):
         print(line)

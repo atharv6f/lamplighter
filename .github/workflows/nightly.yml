@@ -93,8 +93,22 @@ jobs:
       # The runner's screen is small, and its Dock would sit over the
       # bottom of the trial app's window.
       - run: defaults write com.apple.dock autohide -bool true && killall Dock
+      - run: mkdir "$RUNNER_TEMP/book"
       - id: sweep
+        env:
+          TEST_RUNNER_LAMPLIGHTER_BOOK: ${{ runner.temp }}/book
         run: make mac-sweep
+      # Every request the sweep's presses and typing made the app send,
+      # replayed on the whole service: one the service takes as malformed
+      # fails the job, and the report says which and where.
+      - if: always() && steps.sweep.outcome != 'skipped'
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - if: always() && steps.sweep.outcome != 'skipped'
+        # With bash named, a failure before the pipe fails the step.
+        shell: bash
+        run: >-
+          uv run python -m tests.owner_link.request_book "$RUNNER_TEMP/book"
+          | tee "$RUNNER_TEMP/sweep-requests.txt"
       - if: always() && steps.sweep.outcome != 'skipped'
         run: >-
           xcrun xcresulttool export attachments --path mac/build/sweep.xcresult
@@ -103,6 +117,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sweep-findings
-          path: ${{ runner.temp }}/sweep
+          path: |
+            ${{ runner.temp }}/sweep
+            ${{ runner.temp }}/sweep-requests.txt
           if-no-files-found: ignore
 
