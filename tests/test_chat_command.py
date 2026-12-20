@@ -1390,7 +1390,7 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(
     assert (code, errors) == (0, "")
     session = screen.splitlines()[0].removeprefix("Session ")
     capped = not_run_footed(
-        "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
+        "[Today's runs have reached the cap of 1 set in your settings, so this"
         f" run did not start. {resets}]",
         "limit, daily_cap",
     )
