@@ -33,24 +33,21 @@ struct DeveloperPage: View {
                         } detail: {
                             Text(verbatim: DeveloperWords.Page.tracesDetail.text)
                         } trailing: {
-                            // The trial app and a picture have no opener, so
-                            // there the link opens nothing.
                             if let phoenix = state.phoenix {
-                                OutLink(DeveloperWords.Page.openPhoenix) {
-                                    guard let opener = context.opener else { return }
-                                    Task { _ = await opener.open(phoenix) }
-                                }
+                                TraceLink(
+                                    state: phoenix, words: DeveloperWords.Page.openPhoenix,
+                                    context: context)
                             }
                         }
                         runRow(
                             DeveloperWords.Page.sent, detail: DeveloperWords.Page.sentDetail,
-                            to: state.newestRun.map { Route.recordSent($0) })
+                            newest: state.newestRun, to: { Route.recordSent($0) })
                         goRow(
                             DeveloperWords.Page.compare, detail: DeveloperWords.Page.compareDetail,
                             to: .recordCompare(first: nil, second: nil))
                         runRow(
                             DeveloperWords.Page.rerun, detail: DeveloperWords.Page.rerunDetail,
-                            to: state.newestRun.map { Route.rerun($0, step: 1) })
+                            newest: state.newestRun, to: { Route.rerun($0, step: 1) })
                     }
                     RowGroup(DeveloperWords.Page.evidence) {
                         goRow(
@@ -97,19 +94,28 @@ struct DeveloperPage: View {
         }
     }
 
-    /// A row that opens a page about one run: today's newest. With no run
-    /// yet it says so and opens nothing.
-    @ViewBuilder private func runRow(_ title: AppWords, detail: AppWords, to route: Route?)
-        -> some View
-    {
-        if let route {
-            goRow(title, detail: detail, to: route)
+    /// A row that opens a page about one run: today's newest. Without one it
+    /// opens nothing and says why: still loading, no run yet, or not read.
+    @ViewBuilder private func runRow(
+        _ title: AppWords, detail: AppWords, newest: DeveloperNewestRun,
+        to route: (RunId) -> Route
+    ) -> some View {
+        if let run = newest.run {
+            goRow(title, detail: detail, to: route(run))
         } else {
             ListRow {
                 Text(verbatim: title.text)
             } detail: {
-                Text(verbatim: DeveloperWords.Page.noRunYet.text)
+                Text(verbatim: noRunWords(newest).text)
             }
+        }
+    }
+
+    private func noRunWords(_ newest: DeveloperNewestRun) -> AppWords {
+        switch newest {
+        case .looking, .run: DeveloperWords.loading
+        case .none: DeveloperWords.Page.noRunYet
+        case .notRead: DeveloperWords.Page.runsNotRead
         }
     }
 }

@@ -5554,12 +5554,21 @@ public struct AskedAgain: Codable, Sendable, Equatable {
     /// What asking cost. Null with no price.
     public let cost: Money?
 
+    /// What it wrote the first time. Null when no reply was saved for the call, as for a call
+    /// stopped part way.
+    public let firstReply: MarkedText?
+
+    /// The tools it asked for the first time. Null when no reply was saved.
+    public let firstCalls: [String]?
+
     /// Makes the record from its fields.
-    public init(reply: MarkedText, calls: [String], same: Bool, cost: Money? = nil) {
+    public init(reply: MarkedText, calls: [String], same: Bool, cost: Money? = nil, firstReply: MarkedText? = nil, firstCalls: [String]? = nil) {
         self.reply = reply
         self.calls = calls
         self.same = same
         self.cost = cost
+        self.firstReply = firstReply
+        self.firstCalls = firstCalls
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5567,6 +5576,8 @@ public struct AskedAgain: Codable, Sendable, Equatable {
         case calls
         case same
         case cost
+        case firstReply = "first_reply"
+        case firstCalls = "first_calls"
     }
 }
 

@@ -217,6 +217,25 @@
    "made-up text"
   ],
   "cost": 7,
+  "first_calls": [
+   "made-up text"
+  ],
+  "first_reply": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  },
   "reply": {
    "cut": true,
    "source": "outside",

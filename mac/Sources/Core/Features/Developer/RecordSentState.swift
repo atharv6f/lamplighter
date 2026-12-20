@@ -63,7 +63,7 @@ public func recordSentState(
     let steps = answer.run.totals?.steps ?? 0
     return RecordSentState(
         run: developerRunName(
-            answer.run, session: sessions[answer.run.session], now: now, zone: zone),
+            answer.run, sessions: sessions, now: now, zone: zone),
         step: step, earlier: earlier(step), later: step < steps ? step + 1 : nil,
         request: request)
 }
@@ -107,4 +107,25 @@ private func userTurnHeading(_ source: TextSource) -> AppWords {
     case .outside: "Outside text, sent in your turn"
     default: "Text sent in your turn"
     }
+}
+
+/// The run's trace, as the page offers it.
+public enum RecordSentTrace: Sendable, Equatable {
+    /// The viewer's page for the run: a link once its address passes its
+    /// check against the trace port.
+    case link(TraceLinkState)
+    /// Why there is none now, in the service's words.
+    case none(MarkedText)
+}
+
+/// The run's trace, once both the trace's read and the settings are in.
+/// Until then, or when either could not be read, the page offers nothing.
+public func recordSentTrace(
+    _ trace: ReadState<RecordTraceReturns>, settings: ReadState<SettingsGetReturns>
+) -> RecordSentTrace? {
+    guard case .loaded(let found) = trace, case .loaded(let set) = settings else { return nil }
+    if let address = found.address {
+        return .link(TraceLinkState(address: address, tracePort: set.settings.tracePort))
+    }
+    return found.whyNot.map(RecordSentTrace.none)
 }
