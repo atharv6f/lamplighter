@@ -3,6 +3,8 @@
 // one read, `activity.board`, which the page holds while it is shown; the
 // loader reads it again when one of its marks moves. While the service
 // offers no jobs, which that read needs, the page shows Needs you alone.
+// It holds `job.list` too, so a failed run of a job since removed opens in
+// a drawer, not on a job page that is gone.
 
 import Core
 import Design
@@ -70,7 +72,8 @@ struct ActivityScreen: View {
         ) {
             ActivityBoardView(
                 state: activityBoardState(
-                    read, store: context.source.store, now: now, zone: context.zone),
+                    read, store: context.source.store, now: now, zone: context.zone,
+                    jobsInForce: jobsInForce),
                 opened: opened,
                 context: context,
                 open: open,
@@ -86,6 +89,14 @@ struct ActivityScreen: View {
         }
         .onChange(of: drawn) { _, now in lastDrawer = now }
         .holdingRead(Calls.activityBoard, params, in: loader)
+        .holdingRead(Calls.jobList, JobListParams(), in: loader)
+    }
+
+    /// The jobs in force, once `job.list` has answered.
+    private var jobsInForce: Set<JobId>? {
+        guard case .loaded(let list) = context.source.loader.state(Calls.jobList, JobListParams())
+        else { return nil }
+        return Set(list.jobs.map(\.id))
     }
 
     /// The page while the service offers no jobs: Needs you alone, from the
