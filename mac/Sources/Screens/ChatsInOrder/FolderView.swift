@@ -33,9 +33,15 @@ struct FolderView: View {
         self.folder = folder
         // Made here so the first frame already has its acts. SwiftUI keeps
         // the first one; one made by a redraw is dropped.
-        _edits = State(
-            initialValue: FolderEdits(
-                folder, acts: context.acts, navigation: context.navigation))
+        let edits = FolderEdits(folder, acts: context.acts, navigation: context.navigation)
+        // A picture of the rename seeds its field with the folder's name.
+        if context.local["folders.renaming"] == .bool(true),
+            let page = folderState(
+                folder, store: context.source.store, now: context.now(), zone: context.zone)
+        {
+            edits.beginRename(from: page.savedName)
+        }
+        _edits = State(initialValue: edits)
         _menuOpen = State(initialValue: context.local["folders.menu_open"] == .bool(true))
     }
 
@@ -233,7 +239,9 @@ private struct FolderMenuEntry: View {
 }
 
 /// The title as a field while the folder is renamed: Return saves, Escape
-/// drops the new name.
+/// drops the new name. It is drawn as a field, with the line that says so
+/// under it: a plain field in the title's own type looked like the title,
+/// so a rename seemed to do nothing.
 private struct FolderNameField: View {
     @Binding var name: String
     let save: () -> Void
@@ -241,16 +249,23 @@ private struct FolderNameField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(text: $name) {
-            Text(verbatim: ChatsInOrderWords.folderName.text)
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            TextField(text: $name) {
+                Text(verbatim: ChatsInOrderWords.folderName.text)
+            }
+            .labelsHidden()
+            .fieldLook()
+            .frame(width: 400)
+            .focused($focused)
+            .accessibilityLabel(Text(verbatim: ChatsInOrderWords.folderName.text))
+            .onSubmit(save)
+            .onExitCommand(perform: cancel)
+            Phrase(ChatsInOrderWords.namingHint, .menuHint)
         }
-        .textFieldStyle(.plain)
-        .textStyle(.pageTitle)
-        .foregroundStyle(Palette.ink)
-        .focused($focused)
-        .onSubmit(save)
-        .onExitCommand(perform: cancel)
-        .onAppear { focused = true }
+        // The menu the rename was chosen from held the keyboard; asked
+        // once the field is in the window, the focus moves to it.
+        .defaultFocus($focused, true)
+        .task { focused = true }
     }
 }
 

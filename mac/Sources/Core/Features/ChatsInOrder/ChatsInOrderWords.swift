@@ -26,8 +26,10 @@ public enum ChatsInOrderWords {
     public static let quoteCloses: AppWords = "\""
     /// While the service searches.
     public static let searching: AppWords = "Searching"
-    /// When neither a page nor the record holds the words.
-    public static let nothingFound: AppWords = "Nothing found"
+    /// When neither a page nor the record holds the words. It says what a
+    /// chat is searched by, since what tools gave back is not searched.
+    public static let nothingFound: AppWords =
+        "Nothing found. Chats are searched by their names, your messages and the replies."
 
     /// Under the heading of the page before leaving safe mode.
     public static let waitingLead: AppWords =
