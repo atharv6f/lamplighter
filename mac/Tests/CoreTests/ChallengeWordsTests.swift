@@ -23,6 +23,17 @@ private func challenge(_ level: ConfirmLevel, why: StrongReason? = nil) -> Chall
             == "This needs the stronger confirmation.")
 }
 
+@Test func aStrongChallengesControlSaysItTakesTouchID() {
+    #expect(ChallengeWords.confirm(challenge(.press)) == "Confirm")
+    #expect(ChallengeWords.confirm(challenge(.strong)) == "Confirm, with Touch ID")
+    // A version put in use may take a skill away: the reason says the change,
+    // never that Lamplighter can do more.
+    #expect(
+        ChallengeWords.why(challenge(.strong, why: .addsPower))
+            == "This changes what Lamplighter may do from now on, so it needs the stronger confirmation."
+    )
+}
+
 @Test func theCardSaysWhenTheChallengeRunsOut() {
     let words = ChallengeWords.runsOut(
         challenge(.press), in: DrawingZone(ownerZone: "UTC", orThisMacs: "UTC"))

@@ -1,6 +1,7 @@
-// The list of skills over a chat's composer, opened by "/": which skills it
-// offers for what was typed after the "/", and the pick, which goes with the
-// owner's next message. The list sends nothing itself.
+// The list of skills over a composer, opened by "/": which skills it offers
+// for what was typed after the "/", and the pick, which goes with the
+// owner's next message. A chat's composer and the home page's, which starts
+// a chat, both take a pick. The list sends nothing itself.
 
 import LinkRecords
 import Words
@@ -11,6 +12,18 @@ public struct SkillPickRow: Sendable, Equatable {
     public let name: SkillName
     /// Its one line.
     public let description: MarkedText
+}
+
+/// A composer a skill can be picked in: what the owner typed, the skill
+/// picked for the next message, and the pick from the list.
+@MainActor public protocol SkillPicking: AnyObject {
+    /// What the owner typed.
+    var draft: String { get }
+    /// The skill picked for the next message, or nil.
+    var pickedSkill: SkillName? { get set }
+    /// The owner picked a skill from the list: the "/" and what was typed
+    /// after it leave the draft, and the skill waits for the next message.
+    func pick(_ skill: SkillName)
 }
 
 /// The most rows the list draws, so it stays over the chat's newest rows.
