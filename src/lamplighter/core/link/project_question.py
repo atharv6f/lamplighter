@@ -10,6 +10,7 @@ from lamplighter.core.button_answers import CANNOT_UNDO
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_session import place_of_channel
 from lamplighter.core.link.project_step import step_asked, step_label, step_target
+from lamplighter.core.link.proposed_job import proposed_job
 from lamplighter.core.link.question_end import end_question
 from lamplighter.core.link.session_fold import Folded, SessionFold
 from lamplighter.ports import Event, ToolCallPart, saved_json
@@ -165,6 +166,7 @@ def _question(
     approval_id, shown, summary, expires_at, rule, rule_reason = texts
     action_class, outward, reason = kind
     seq, place, call = found
+    level: records.ConfirmLevel = "press" if reason is None else "strong"
     return records.Question(
         id=approval_id,
         session=session.id,
@@ -172,7 +174,7 @@ def _question(
         step=f"{session.id}/{seq}/{place}",
         at=event.at,
         expires_at=expires_at,
-        level="press" if reason is None else "strong",
+        level=level,
         why_strong=reason,
         accepts=(),
         summary=marked(summary, "harness"),
@@ -191,6 +193,9 @@ def _question(
         asked_on=session.reply_place,
         job=session.job,
         parent=session.parent,
+        proposes_job=proposed_job(
+            payload.get("whole"), (approval_id, shown, level), session.id, event.at
+        ),
     )
 
 
