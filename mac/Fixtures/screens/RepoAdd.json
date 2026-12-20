@@ -20,7 +20,8 @@
       "connectors",
       "sites",
       "coding",
-      "repos"
+      "repos",
+      "secrets"
     ],
     "limits": {
       "frame_bytes": 1048576,
@@ -515,6 +516,29 @@
             "test_seconds": 900
           },
           "at_pos": 3
+        }
+      }
+    },
+    {
+      "method": "secret.list",
+      "answer": {
+        "result": {
+          "secrets": [
+            {
+              "name": "anthropic",
+              "set": true,
+              "works": true,
+              "checked_at": "2026-12-08T09:12:00Z"
+            },
+            {
+              "name": "github_git",
+              "set": false,
+              "works": null,
+              "checked_at": null
+            }
+          ],
+          "rev": "made-up-secrets-rev",
+          "at_pos": 120
         }
       }
     }

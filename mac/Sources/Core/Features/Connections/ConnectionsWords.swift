@@ -14,11 +14,12 @@ public enum ConnectionsWords {
         "The accounts Lamplighter can reach, and what it may do in each."
     /// An empty list.
     public static let noConnectors: AppWords = "Lamplighter has no connector yet."
-    /// Under an empty list: how a connector is added. The app cannot add
-    /// one, since a connector is a file in the owner's own folder, which
-    /// only the owner changes.
-    public static let addingAConnector: AppWords =
-        "A connector is a file in your connectors folder, ~/.config/lamplighter/connectors. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in examples/connectors. Copy one there, and it shows here for you to review."
+    /// Under an empty list: how a connector is added, in the folder the
+    /// drawn service reads. The app cannot add one, since a connector is a
+    /// file in the owner's own folder, which only the owner changes.
+    public static func addingAConnector(_ folder: AppWords) -> AppWords {
+        "A connector is a file in this Lamplighter's connectors folder, \(folder), unless own_dir in its settings names another folder. Lamplighter's code has one for each of Gmail, Calendar, Notion, Slack and GitHub in examples/connectors. Copy one there, and it shows here for you to review."
+    }
     /// The control of a connector whose tools wait for the owner's look.
     public static let review: AppWords = "Review"
     /// The control of a connector that is not signed in.
@@ -106,13 +107,17 @@ public enum ConnectionsWords {
     public static let noRepos: AppWords = "No repository yet, so no chat can code."
     /// The push token's row.
     public static let pushToken: AppWords = "Token for pushing to GitHub"
-    /// Its line.
-    public static let pushTokenLine: AppWords =
+    /// Its line when the Keychain has it.
+    public static let pushTokenKept: AppWords =
         "In your Keychain. A push signs in with it, and only after your yes."
+    /// Its line when the Keychain does not have it.
+    public static let pushTokenNotKept: AppWords =
+        "Not in your Keychain. A push fails until you add it in Settings, Secrets."
+    /// Its line when the service does not list its secrets.
+    public static let pushTokenNotKnown: AppWords =
+        "Not known: this Lamplighter does not list its secrets."
     /// The push token's row in the form.
     public static let pushTokenShort: AppWords = "Push token"
-    /// Where it is.
-    public static let inYourKeychain: AppWords = "In your Keychain"
     /// The folder's row.
     public static let yourFolder: AppWords = "Your folder"
     /// Its line.

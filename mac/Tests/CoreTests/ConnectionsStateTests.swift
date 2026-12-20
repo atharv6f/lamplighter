@@ -221,3 +221,13 @@ private func rows(_ list: ConnectionsList) -> [ConnectorRow] {
             .words(" until you have looked at its tools and approved them."),
         ])
 }
+
+@Test func anEmptyListNamesTheConnectorsFolderOfTheServiceDrawn() {
+    // The trial copy reads its own folder, so a connector copied into the
+    // owner's folder would never reach it.
+    #expect(connectorsFolder(of: .trial).text == "~/.config/lamplighter-trial/connectors")
+    #expect(connectorsFolder(of: .service).text == "~/.config/lamplighter/connectors")
+    #expect(
+        ConnectionsWords.addingAConnector(connectorsFolder(of: .trial)).text.contains(
+            "this Lamplighter's connectors folder, ~/.config/lamplighter-trial/connectors,"))
+}
