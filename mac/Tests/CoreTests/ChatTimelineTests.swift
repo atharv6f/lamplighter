@@ -4,6 +4,7 @@
 
 import Core
 import Foundation
+import Observation
 import LinkRecords
 import TestKit
 import Testing
@@ -88,6 +89,11 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(await rig.nextIsOnlyARead(farEnd))
 }
 
+/// What the read of an older page was when its page went into the store.
+@MainActor private final class OlderWhenHeld {
+    var older: OlderPage?
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func anOlderPageIsNeverHeldWhileItsReadStillShows()
     async
 {
@@ -98,14 +104,21 @@ private func params(_ line: [String: Json]) -> [String: Json] {
         timeline, farEnd, items: [MadeUp.messageItem("m5", second: 5)], earlier: "page-two")
     async let older: Void = timeline.readOlder()
     let read = await sentCall(farEnd)
+    // The look is queued on the main actor in the very step the page goes
+    // into the store, so it runs before the waiting read resumes: what it
+    // sees is what a screen drawn then would see.
+    let held = OlderWhenHeld()
+    withObservationTracking {
+        _ = rig.store.timelines[chat]
+    } onChange: {
+        Task { @MainActor in held.older = timeline.older }
+    }
     await farEnd.write(
         resultLine(
             callNumber(read), MadeUp.timelinePage([MadeUp.messageItem("m1", second: 1)], at: 12)))
-    // The first moment the page's item is held, as a screen drawn then
-    // would see it, its read is over.
-    while rig.store.timelines[chat]?.items.count != 2 { await Task.yield() }
-    #expect(timeline.older == OlderPage.none)
     await older
+    #expect(rig.store.timelines[chat]?.items.count == 2)
+    #expect(held.older == OlderPage.none)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func anOlderPageThatFailsSaysSo() async {
