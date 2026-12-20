@@ -88,6 +88,26 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     #expect(await rig.nextIsOnlyARead(farEnd))
 }
 
+@MainActor @Test(.timeLimit(.minutes(1))) func anOlderPageIsNeverHeldWhileItsReadStillShows()
+    async
+{
+    let rig = LoaderRig()
+    let farEnd = await rig.connect()
+    let timeline = ChatTimeline(session: chat, loader: rig.loader)
+    _ = await openChat(
+        timeline, farEnd, items: [MadeUp.messageItem("m5", second: 5)], earlier: "page-two")
+    async let older: Void = timeline.readOlder()
+    let read = await sentCall(farEnd)
+    await farEnd.write(
+        resultLine(
+            callNumber(read), MadeUp.timelinePage([MadeUp.messageItem("m1", second: 1)], at: 12)))
+    // The first moment the page's item is held, as a screen drawn then
+    // would see it, its read is over.
+    while rig.store.timelines[chat]?.items.count != 2 { await Task.yield() }
+    #expect(timeline.older == OlderPage.none)
+    await older
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func anOlderPageThatFailsSaysSo() async {
     let rig = LoaderRig()
     let farEnd = await rig.connect()
