@@ -79,6 +79,8 @@ public func trialCopySocket(files: any FileFacts) -> String {
     }()
     private let clock: any Clock
     private let ids: any IdSource
+    /// The owner's home folder, on the trial copy only: a fixture knows none.
+    private let homeFolder: String?
     /// The tries to link again, from the first `open` on.
     private var relinking: Task<Void, Never>?
     /// When each reply or notice row the trial copy's pages draw counts as
@@ -116,19 +118,22 @@ public func trialCopySocket(files: any FileFacts) -> String {
         navigation.openTop(fixture.route.route)
     }
 
-    /// The trial app on the trial copy, with the Mac's adapters.
+    /// The trial app on the trial copy, with the Mac's adapters. The
+    /// owner's home folder, when read, makes a folder typed as `~/...` one
+    /// the copy can write in, as in the owner's app.
     public convenience init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
-        presence: any PresenceCheck, signer: any KeySigner
+        presence: any PresenceCheck, signer: any KeySigner, homeFolder: String? = nil
     ) {
         self.init(
             transport: transport, clock: clock, ids: ids, log: log, presence: presence,
-            signer: signer, fixture: nil)
+            signer: signer, fixture: nil, homeFolder: homeFolder)
     }
 
     private init(
         transport: any LineTransport, clock: any Clock, ids: any IdSource, log: any EventLog,
-        presence: any PresenceCheck, signer: any KeySigner, fixture: Fixture?
+        presence: any PresenceCheck, signer: any KeySigner, fixture: Fixture?,
+        homeFolder: String? = nil
     ) {
         log.record(LogEvent(testKitMarker))
         let source = Source(
@@ -137,6 +142,7 @@ public func trialCopySocket(files: any FileFacts) -> String {
         self.fixture = fixture
         self.clock = clock
         self.ids = ids
+        self.homeFolder = homeFolder
         let state = { [fixture] () -> WatcherState in
             fixture?.watcher.state ?? .linkedState(of: source.store)
         }
@@ -223,12 +229,13 @@ public func trialCopySocket(files: any FileFacts) -> String {
     }
 
     /// The trial app's services: none that reach the Mac but the receipts
-    /// of rows seen on the trial copy, and no way into a trial copy, since
-    /// the trial app is one.
+    /// of rows seen on the trial copy and the owner's home folder, and no
+    /// way into a trial copy, since the trial app is one.
     private func services(for shell: ShellSource) -> ShellServices {
         .reachingNothing(
             shell: shell, at: navigation.current, trial: nil, switches: switches,
-            appVersion: "trial", ids: ids, seen: fixture == nil ? seen : nil)
+            appVersion: "trial", ids: ids, seen: fixture == nil ? seen : nil,
+            homeFolder: homeFolder)
     }
 
 }

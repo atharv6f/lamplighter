@@ -159,7 +159,8 @@ struct TrialApp: App {
                 transport: trialCopyTransport(CommandLine.arguments, socket: SocketTransport()),
                 clock: SystemClock(), ids: SystemIds(),
                 log: SystemLog(subsystem: "io.github.atharv6f.lamplighter.trial"),
-                presence: TouchPresence(), signer: EnclaveKey())
+                presence: TouchPresence(), signer: EnclaveKey(),
+                homeFolder: DiskFacts().homeFolder())
         }
     }
 

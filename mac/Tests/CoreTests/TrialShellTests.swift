@@ -174,6 +174,17 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
     #expect(!shell.switches.value(of: .showDeveloper))
 }
 
+@MainActor @Test func theTrialCopysPanelsKnowTheHomeFolder() {
+    // The delete and export panels offer "~/Lamplighter exports"; the copy
+    // takes only a whole path.
+    let shell = TrialShell(
+        transport: PipeTransport(listeningOn: []),
+        clock: HandClock(startingAt: Date(timeIntervalSince1970: 1_796_854_504)),
+        ids: CountingIds(), log: LogList(), presence: ScriptedPresence(), signer: KeysInMemory(),
+        homeFolder: "/Users/made-up")
+    #expect(shell.frame.services.homeFolder == "/Users/made-up")
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func aFixturesActsFollowItsStateNotItsStore() async throws
 {
     // The store says serving; the fixture draws safe mode, where an answer is refused.
