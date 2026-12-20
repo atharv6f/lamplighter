@@ -34,9 +34,12 @@ final class ConnectionsUITests: XCTestCase {
         picture.lifetime = .keepAlways
         add(picture)
         XCTAssertTrue(carded, "No card for the challenge under Approve these tools")
-        let statement = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", "Approve Notion's tools as shown"))
-        XCTAssertTrue(statement.firstMatch.exists, "The card does not say what is approved")
+        // A text's value can be styled text, which a query's predicate
+        // cannot search, so each text is read here.
+        let statement = app.staticTexts.allElementsBoundByIndex.first {
+            String(describing: $0.value ?? "").hasPrefix("Approve Notion's tools as shown")
+        }
+        XCTAssertNotNil(statement, "The card does not say what is approved")
         XCTAssertTrue(app.buttons["Cancel"].exists)
     }
 }
