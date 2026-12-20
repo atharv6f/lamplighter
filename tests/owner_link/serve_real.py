@@ -56,7 +56,9 @@ def built(folder: Path, role: str) -> Served:
     config the made-up models cannot be stored as, so they are left out
     here, as the service's own tests leave them out for a watching client.
     """
-    made = wired_to_watch(served(folder))
+    # The tool folders take no link, and on a Mac /tmp is one, so the
+    # folder is named by its real path.
+    made = wired_to_watch(served(folder.resolve()))
     service = dataclasses.replace(made.config.service, instance=ROLES[role])
     made = dataclasses.replace(
         made, config=dataclasses.replace(made.config, service=service)
