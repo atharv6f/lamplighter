@@ -148,14 +148,15 @@ final class ChatScrollUITests: XCTestCase {
 
     /// While the line that asks for older items stays in view, each page
     /// that comes in asks for the next one, until the chat's first message
-    /// is in. Here a page holds one run, so the whole chat fits in the
-    /// window and the line is in view as each page comes, with no scroll.
+    /// is in. Here a page holds one item and the chat four, so the whole
+    /// chat fits in the window and the line is in view as each page comes,
+    /// with no scroll: the first line too, from the moment the chat opens.
     @MainActor func testPagesShorterThanTheWindowAreReadUntilTheFirstMessage() throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("chat-short-pages-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let short = 8
-        let fixture = try longChat(of: short, in: folder, page: 2)
+        let short = 4
+        let fixture = try longChat(of: short, in: folder, page: 1)
 
         let app = XCUIApplication()
         app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
