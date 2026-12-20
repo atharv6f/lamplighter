@@ -93,7 +93,7 @@ async def _operation_ended(link: OwnerSocketClient, operation_id: str) -> JsonOb
     raise SystemExit(f"Drafting did not end in {DRAFT_S:.0f} seconds.")
 
 
-async def _draft(store: Path) -> None:
+async def _draft(store: Path) -> bool:
     link = await _linked(store)
     try:
         params: JsonObject = {"form": FORM, "request_id": f"form-{int(time.time())}"}
@@ -104,6 +104,7 @@ async def _draft(store: Path) -> None:
     finally:
         await link.close()
     _show("The drafting ended", ended)
+    return ended["state"] == "done"
 
 
 async def _occurrence_ended(
@@ -125,7 +126,7 @@ async def _occurrence_ended(
     raise SystemExit(f"The run did not end in {RUN_S:.0f} seconds.")
 
 
-async def _run(store: Path, job: str) -> None:
+async def _run(store: Path, job: str) -> bool:
     link = await _linked(store)
     try:
         params: JsonObject = {"job": job, "request_id": f"run-{int(time.time())}"}
@@ -136,6 +137,14 @@ async def _run(store: Path, job: str) -> None:
     finally:
         await link.close()
     _show("The job's runs", runs)
+    rows = runs["occurrences"]
+    assert isinstance(rows, list)
+    return any(
+        isinstance(row, dict)
+        and row["key"] == occurrence["key"]
+        and row["state"] == "ok"
+        for row in rows
+    )
 
 
 def _show(title: str, value: JsonValue) -> None:
@@ -143,7 +152,10 @@ def _show(title: str, value: JsonValue) -> None:
 
 
 def main() -> int:
-    """Draft the form's job, or run a saved job once, on the service you run."""
+    """Draft the form's job, or run a saved job once, on the service you run.
+
+    Exits 0 only when the draft ended done, or the run ended ok.
+    """
     parser = argparse.ArgumentParser(
         description="Make a job from the form, or run it once."
     )
@@ -152,12 +164,10 @@ def main() -> int:
     parser.add_argument("--job")
     args = parser.parse_args()
     if args.step == "draft":
-        asyncio.run(_draft(args.store))
-    elif args.job is None:
+        return 0 if asyncio.run(_draft(args.store)) else 1
+    if args.job is None:
         parser.error("run needs --job")
-    else:
-        asyncio.run(_run(args.store, args.job))
-    return 0
+    return 0 if asyncio.run(_run(args.store, args.job)) else 1
 
 
 if __name__ == "__main__":
