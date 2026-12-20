@@ -15,8 +15,9 @@ public enum Route: Sendable, Hashable {
     case search
     case chat(SessionId)
     /// A stretch of a chat read around one of its items, as a search hit
-    /// opens it.
-    case chatAround(SessionId, ItemId)
+    /// opens it, with the word the search found in that item, which the
+    /// page marks and brings into view.
+    case chatAround(SessionId, ItemId, word: String? = nil)
     case runStep(SessionId, RunId, ItemId)
     case runChanges(SessionId, RunId)
     case runDetails(SessionId, RunId)
