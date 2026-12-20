@@ -148,7 +148,7 @@ private struct CarryOnField: View {
                 }
                 .buttonStyle(.canvas(.line))
             }
-            MemoryAfter(control: acts.carryOn)
+            MemoryAfter(control: acts.carryOn, zone: context.zone)
         }
     }
 }

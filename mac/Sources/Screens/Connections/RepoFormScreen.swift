@@ -207,7 +207,7 @@ private struct RepoFormFoot: View {
                     Phrase(why, .note)
                 }
             }
-            MemoryAfter(control: form.save)
+            MemoryAfter(control: form.save, zone: context.zone)
         }
         .onChange(of: form.save?.state) { _, state in
             if state == .done { context.navigation.back() }
