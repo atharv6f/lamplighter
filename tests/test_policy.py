@@ -273,26 +273,32 @@ def standing(context: PolicyContext) -> PolicyContext:
 
 
 ALLOW_JOBS = (Rule(id="jobs", decision="allow", tool="propose_job"),)
-FLAGS = Decision(
-    "deny",
-    STANDING_FLAGS,
-    "a proposed job or skill must carry this session's private and outside marks",
-)
+
+
+def flags(private: str, outside: str) -> Decision:
+    return Decision(
+        "deny",
+        STANDING_FLAGS,
+        "a proposed job or skill must carry this session's marks, which are"
+        f" private: {private} and outside: {outside}",
+    )
 
 
 def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
     clean, tainted, private = standing(CLEAN), standing(TAINTED), standing(PRIVATE)
-    for made, context in (
-        (job(private=True), clean),
-        (job(outside=True), clean),
-        (job(), tainted),
-        (job(), private),
+    # The refusal names the session's own marks, so the model can fix its
+    # proposal.
+    for made, context, said in (
+        (job(private=True), clean, flags("false", "false")),
+        (job(outside=True), clean, flags("false", "false")),
+        (job(), tainted, flags("false", "true")),
+        (job(), private, flags("true", "false")),
         # A mark left out, or given as a word, is not the session's.
-        (job(private=None), clean),
-        (job(outside=None), clean),
-        (job(private="false"), clean),
+        (job(private=None), clean, flags("false", "false")),
+        (job(outside=None), clean, flags("false", "false")),
+        (job(private="false"), clean, flags("false", "false")),
     ):
-        assert decide(made, context, ALLOW_JOBS) == FLAGS, (made.args, context)
+        assert decide(made, context, ALLOW_JOBS) == said, (made.args, context)
 
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
