@@ -37,7 +37,11 @@ class ToolEntry:
     call carries the session's marks, `private` and `outside`, as
     arguments the policy checks. `saves_first` says that in a coding
     session the copy is saved before the call, so the call works on the
-    copy as it is then.
+    copy as it is then. `checked_first` says a change is planned before
+    it is asked about, as a standing call is: the tool checks it against
+    the world as it is, refuses it at once if it does not fit, and a
+    question is put only for a call that does. A press on a page is
+    checked so, so its question names the part the page holds.
     """
 
     spec: ToolSpec
@@ -49,6 +53,7 @@ class ToolEntry:
     seen_by_others: bool
     standing: bool = False
     saves_first: bool = False
+    checked_first: bool = False
 
 
 @dataclass(frozen=True, slots=True)

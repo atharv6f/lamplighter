@@ -29,6 +29,7 @@ LABELS = {
     "write_file": "wrote_file",
     "web_fetch": "read_web_page",
     "shell": "ran_command",
+    "browser_press": "pressed_on_page",
 }
 OTHER_LABEL = "used_tool"
 # The target of a call that names nothing in particular, as a command does:
