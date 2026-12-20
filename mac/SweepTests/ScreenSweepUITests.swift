@@ -12,6 +12,9 @@
 // scroll view, no two texts drawn over each other, and the side menu's
 // Chats heading and Settings always there on a page that has the side menu.
 //
+// With a request book asked for, the trial app writes every line it sends
+// into it, for the nightly job to replay on the whole service.
+//
 // It runs from its own scheme each night, not on a pull request: a press on
 // every control of every screen takes too long for one.
 
@@ -114,6 +117,12 @@ final class ScreenSweepUITests: XCTestCase {
             // macOS keeps no window state from an earlier run of the test.
             "-ApplePersistenceIgnoreState", "YES",
         ]
+        // The request book: every line the presses and typing make the app
+        // send, which the nightly job replays on the whole service. It is
+        // asked for with `TEST_RUNNER_LAMPLIGHTER_BOOK` set to a folder.
+        if let book = ProcessInfo.processInfo.environment["LAMPLIGHTER_BOOK"] {
+            app.launchArguments += ["--book", book]
+        }
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: drawn))
         return app
