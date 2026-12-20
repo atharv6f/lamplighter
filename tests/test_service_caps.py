@@ -41,7 +41,7 @@ RUNS_NOTICE = (
 
 def capped_notice(text: str) -> str:
     """A cap's notice as it is sent: under it, the verdict of a check not run."""
-    return not_run_footed(text, "limit, daily_cap")
+    return not_run_footed(text, "the day's cap on use was reached")
 
 
 def two_tools_then_answer(request: ModelRequest) -> ScriptedReply:
