@@ -9,7 +9,8 @@
 // owner's Mac, with `TEST_RUNNER_LAMPLIGHTER_MEASURE_SCROLL=1` set for
 // `make mac-ui-test`. GitHub's shared Macs would measure their own load.
 // A shorter chat, past one page, runs everywhere: it checks that the page
-// reads older pages as the owner scrolls up.
+// reads older pages as the owner scrolls up. So does a chat of five pages
+// turned with the measurement's own wheel, which notes each batch.
 
 import CoreGraphics
 import XCTest
@@ -61,49 +62,22 @@ final class ChatScrollUITests: XCTestCase {
         app.launch()
         let newest = app.showing("Made-up reply number \(items / 2).")
         XCTAssertTrue(newest.waitForExistence(timeout: drawn))
-        // The period ends the number, so message 10 is not message 1.
-        let oldest = app.showing("Made-up message number 1.")
-        // The pointer rests on the chat, where the wheel scrolls it.
-        newest.hover()
-
-        var scrolled: [Double] = []
-        var pixels = pixelsPerStep
-        let stop = Date().addingTimeInterval(scrollingAtMost)
-        var reached = false
-        var batches = 0
-        while !reached, Date() < stop {
-            // Only the frames of the scrolling count: a look at the app's
-            // views, and its start, hold its main thread for the test's sake.
-            Thread.sleep(forTimeInterval: recordWritten)
-            let before = frameTimes(in: frames).count
-            for _ in 0..<stepsBetweenLooks {
-                scrollUp(by: pixels)
-                Thread.sleep(forTimeInterval: stepGap)
-            }
-            Thread.sleep(forTimeInterval: recordWritten)
-            scrolled += frameTimes(in: frames).dropFirst(before)
-            // A Mac set to natural scrolling turns a wheel the other way:
-            // when the first batch left the newest item where it was, the
-            // wheel went down, so it turns round.
-            if batches == 0, newest.isHittable { pixels = -pixels }
-            batches += 1
-            reached = oldest.exists && oldest.isHittable
-        }
-        // How far up the chat came, for a run that stops short: the slow
-        // part is then the app's reads, or the test's time.
-        let messages = items / 2
-        let pagesRead = pagesDrawn(in: app, messages: messages)
-        let reach = "\(pagesRead) of \(items / pageItems) pages read, in \(batches) batches"
-        let reachNote = XCTAttachment(string: reach)
+        let wheel = wheelToOldest(
+            in: app, newest: newest, messages: items / 2, frames: frames,
+            for: scrollingAtMost)
+        let reach = "\(wheel.pages) of \(items / pageItems) pages read, in \(wheel.batches) batches"
+        let reachNote = XCTAttachment(
+            string: ([reach] + wheel.log).joined(separator: "\n"))
         reachNote.name = "chat_scroll_reach"
         reachNote.lifetime = .keepAlways
         add(reachNote)
         XCTAssertTrue(
-            reached, "The oldest item was not reached in \(Int(scrollingAtMost)) s: \(reach)")
+            wheel.reached,
+            "The oldest item was not reached in \(Int(scrollingAtMost)) s: \(reach)")
         app.typeKey("q", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: drawn))
 
-        scrolled.sort()
+        let scrolled = wheel.frames.sorted()
         XCTAssertFalse(scrolled.isEmpty, "No frame was recorded while the chat scrolled")
         // The time nine frames in ten keep within.
         let ninthTenth = scrolled[(scrolled.count * 9 + 9) / 10 - 1]
@@ -187,6 +161,93 @@ final class ChatScrollUITests: XCTestCase {
         }
         XCTAssertTrue(
             first, "A page that came in with the line above it in view did not ask for the next")
+    }
+
+    /// A chat of five pages, scrolled with the wheel as the measurement
+    /// scrolls it, reads each older page as the line above its first row
+    /// comes into view, up to the first message. It runs everywhere, so the
+    /// way the measurement turns the wheel is checked on GitHub's Macs too.
+    @MainActor func testTheWheelReadsEachOlderPageUpToTheFirstMessage() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("chat-wheel-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let fivePages = 5 * pageItems
+        let fixture = try longChat(of: fivePages, in: folder)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        let newest = app.showing("Made-up reply number \(fivePages / 2).")
+        XCTAssertTrue(newest.waitForExistence(timeout: drawn))
+        let wheel = wheelToOldest(
+            in: app, newest: newest, messages: fivePages / 2, frames: nil, for: 3 * 60)
+        let log = XCTAttachment(string: wheel.log.joined(separator: "\n"))
+        log.name = "chat_wheel_pages"
+        log.lifetime = .keepAlways
+        add(log)
+        XCTAssertTrue(
+            wheel.reached,
+            "\(wheel.pages) of 5 pages read, in \(wheel.batches) batches: "
+                + wheel.log.joined(separator: "; "))
+    }
+
+    /// What turning the wheel toward the oldest item came to: whether the
+    /// first message showed, how many pages were drawn, the batches turned,
+    /// a line for each batch, and the app's frame times while it turned.
+    private struct WheelTurned {
+        var reached = false
+        var pages = 0
+        var batches = 0
+        var log: [String] = []
+        var frames: [Double] = []
+    }
+
+    /// Turns the wheel over the chat, a batch at a time, until its first
+    /// message shows or the time is up. After each batch it notes which way
+    /// the wheel turned, the pages drawn, and whether the newest reply and
+    /// the line above the first row are in view, so a run that stops short
+    /// says where it stopped. Only the frames while the wheel turns are
+    /// kept: a look at the app's views holds its main thread for the test's
+    /// sake.
+    @MainActor private func wheelToOldest(
+        in app: XCUIApplication, newest: XCUIElement, messages: Int, frames: URL?,
+        for seconds: TimeInterval
+    ) -> WheelTurned {
+        // The period ends the number, so message 10 is not message 1.
+        let oldest = app.showing("Made-up message number 1.")
+        let line = app.showing("Reading earlier messages")
+        // The pointer rests on the chat, where the wheel scrolls it.
+        newest.hover()
+        var turned = WheelTurned()
+        var pixels = pixelsPerStep
+        let stop = Date().addingTimeInterval(seconds)
+        while !turned.reached, Date() < stop {
+            if let frames { Thread.sleep(forTimeInterval: recordWritten) }
+            let before = frames.map { frameTimes(in: $0).count } ?? 0
+            for _ in 0..<stepsBetweenLooks {
+                scrollUp(by: pixels)
+                Thread.sleep(forTimeInterval: stepGap)
+            }
+            if let frames {
+                Thread.sleep(forTimeInterval: recordWritten)
+                turned.frames += frameTimes(in: frames).dropFirst(before)
+            }
+            let newestInView = newest.isHittable
+            turned.log.append(
+                "batch \(turned.batches + 1): wheel \(pixels > 0 ? "up" : "down"),"
+                    + " \(pagesDrawn(in: app, messages: messages)) pages,"
+                    + " newest in view \(newestInView),"
+                    + " line \(line.exists ? (line.isHittable ? "in view" : "out of view") : "gone")"
+            )
+            // A Mac set to natural scrolling turns a wheel the other way:
+            // when the first batch left the newest item where it was, the
+            // wheel went down, so it turns round.
+            if turned.batches == 0, newestInView { pixels = -pixels }
+            turned.batches += 1
+            turned.reached = oldest.exists && oldest.isHittable
+        }
+        turned.pages = pagesDrawn(in: app, messages: messages)
+        return turned
     }
 
     /// The pages of the long chat drawn so far, newest first: each page of
