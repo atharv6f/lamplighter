@@ -123,6 +123,8 @@ public enum ChatWords {
     public static let newBelow: AppWords = "New below"
     /// At the top of the list while an older page is read.
     public static let readingOlder: AppWords = "Reading earlier messages"
+    /// On the home page, after the chat the shell showed was deleted.
+    public static let deleted: AppWords = "The chat you had open was deleted."
 
     // The details panel.
 
