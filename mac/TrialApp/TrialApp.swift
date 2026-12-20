@@ -5,8 +5,9 @@
 // it links to the trial copy on its socket, walking the routes of a walk when
 // started with `--walk` and a file. With `--record` and a file it writes every
 // line to and from the trial copy there. With `--frame-times` and a file it
-// also writes the intervals between its window's frames there. Its Window
-// Size menu sets the window to the sizes the UI test looks at. With
+// also writes the intervals between its window's frames there, and with
+// `--press-count` and a file, each click and each key that moves or answers.
+// Its Window Size menu sets the window to the sizes the UI test looks at. With
 // `--touch-id`, a fixture's strong yes raises the Mac's own Touch ID prompt
 // instead of a stand-in. It never links to the owner's own service.
 
@@ -23,6 +24,7 @@ import TestKit
 struct TrialApp: App {
     private static let launch = trialLaunch(CommandLine.arguments)
     private static let frameTimes = frameTimesFile(CommandLine.arguments)
+    private static let pressCount = pressCountFile(CommandLine.arguments)
     private static let firstStepper = makeStepper()
     @State private var stepper = Self.firstStepper
     @State private var shell = Self.makeShell()
@@ -47,6 +49,9 @@ struct TrialApp: App {
             .background {
                 if let path = Self.frameTimes {
                     FrameTimesProbe(file: URL(fileURLWithPath: path))
+                }
+                if let path = Self.pressCount {
+                    PressCountProbe(file: URL(fileURLWithPath: path))
                 }
             }
             .task(id: ObjectIdentifier(shell)) {

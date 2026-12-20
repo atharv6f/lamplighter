@@ -33,6 +33,8 @@ private let fileWriters: Set<String> = [
     "TrialApp/Walker.swift", "TrialApp/FrameTimesProbe.swift",
     // The trial app's recording of the trial copy's lines, with --record.
     "Sources/TestKit/RecordingTransport.swift",
+    // The trial app's count of presses, with --press-count.
+    "TrialApp/PressCountProbe.swift",
 ]
 
 private let onlyIn: [Forbidden] =
