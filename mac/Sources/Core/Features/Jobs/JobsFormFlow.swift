@@ -126,6 +126,7 @@ public enum JobsReviewCard {
     /// Why "Draft its check" takes no press, or nil when it does.
     public var whyDraftIsOff: AppWords? {
         if drafting == nil { return ActWords.notRunning }
+        if values.job == nil, !jobsNameMakesAnId(values.name) { return JobsWords.nameItFirst }
         if !values.brief.contains(where: { !$0.isWhitespace }) {
             return JobsWords.writeWhatToDoFirst
         }
