@@ -103,9 +103,15 @@ jobs:
       # fails the job, and the report says which and where.
       - if: always() && steps.sweep.outcome != 'skipped'
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # The service's store needs an SQLite newer than the one in the
+      # Python uv downloads for macOS; Homebrew's links Homebrew's SQLite.
+      - if: always() && steps.sweep.outcome != 'skipped'
+        run: brew install python@3.13 sqlite
       - if: always() && steps.sweep.outcome != 'skipped'
         # With bash named, a failure before the pipe fails the step.
         shell: bash
+        env:
+          UV_PYTHON: /opt/homebrew/opt/python@3.13/bin/python3.13
         run: >-
           uv run python -m tests.owner_link.request_book "$RUNNER_TEMP/book"
           | tee "$RUNNER_TEMP/sweep-requests.txt"
