@@ -10,17 +10,19 @@ tests judge it.
 
 import asyncio
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.check_drafting import (
+    Drafted,
     ask_drafter,
     drafted_check_name,
     write_drafted,
 )
 from lamplighter.app.check_hashes import file_bytes
 from lamplighter.app.check_plant import Planted, Planting, plant_cases
+from lamplighter.app.config import Config
 from lamplighter.app.job_drafts import (
     StoredDraft,
     checks_of,
@@ -39,7 +41,14 @@ from lamplighter.app.link.drafts_shown import draft_shown, is_saved
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
-from lamplighter.core import DraftedCheck, form_job, new_job_id, read_check_draft
+from lamplighter.core import (
+    DraftedCheck,
+    check_draft_request,
+    check_redraft_request,
+    form_job,
+    new_job_id,
+    read_check_draft,
+)
 from lamplighter.core.deleted_session import service_session_started
 from lamplighter.core.event_types import READ_VERSION, SPEND_NOTED
 from lamplighter.ports import (
@@ -47,6 +56,8 @@ from lamplighter.ports import (
     ErrorEvent,
     Failure,
     JobsFile,
+    ModelProfile,
+    ModelRequest,
     NewEvent,
     ScheduledJob,
     ServiceEvents,
@@ -78,6 +89,7 @@ NOT_TRIED = "The drafted check could not be tried on its cases:"
 AGAIN = "Draft it again."
 WAITING = "Waiting for another draft to be made."
 ASKING = "Asking a model to draft the check."
+ASKING_AGAIN = "Asking the model again, with why its check was refused."
 # What a note of a drafter's spend names as the work that spent it.
 SPENT_BY = "job.draft"
 
@@ -229,8 +241,9 @@ def _tidied(parts: JobsParts) -> Refusal | Failure | None:
 async def _check_drafted(
     context: LinkContext, job: ScheduledJob, progress: Progress
 ) -> DraftedCheck | Refusal | Failure | None:
-    # The model's call, its spend noted whatever its reply, then the
-    # check read from the reply.
+    # The check read from the model's reply. One that breaks a rule is
+    # sent back once with why, since a model often keeps every rule but
+    # one, and a fresh draft from nothing would cost as much again.
     drafting = context.own.get(JobDrafting)
     config = await drafting.config()
     if isinstance(config, Failure):
@@ -240,7 +253,43 @@ async def _check_drafted(
             return refusal("local_model_down", NO_CONFIG)
         return config
     await progress.step(None, None, ASKING)
-    drafted = await ask_drafter(config, drafting.models, job)
+    first = await _asked(
+        context, config, job, progress, lambda p: check_draft_request(job, p)
+    )
+    if not isinstance(first, Drafted):
+        return first
+    checked = read_check_draft(first.reply)
+    if not isinstance(checked, Failure):
+        return checked
+    problem = checked.message
+    await progress.step(None, None, ASKING_AGAIN)
+    second = await _asked(
+        context,
+        config,
+        job,
+        progress,
+        lambda p: check_redraft_request(job, p, first.reply, problem),
+    )
+    if not isinstance(second, Drafted):
+        return second
+    checked = read_check_draft(second.reply)
+    if isinstance(checked, Failure):
+        return refusal("bad_request", f"{checked.message} {AGAIN}")
+    return checked
+
+
+async def _asked(
+    context: LinkContext,
+    config: Config,
+    job: ScheduledJob,
+    progress: Progress,
+    request: Callable[[ModelProfile], ModelRequest],
+) -> Drafted | Refusal | Failure | None:
+    # One call to the drafter, its spend noted whatever its reply. None
+    # when you cancelled meanwhile.
+    drafted = await ask_drafter(
+        config, context.own.get(JobDrafting).models, job, request
+    )
     if drafted is None:
         return refusal("local_model_down", NO_MODEL)
     noted = await _spend_noted(context, drafted.micro_dollars)
@@ -251,10 +300,7 @@ async def _check_drafted(
     if isinstance(drafted.reply.end, ErrorEvent):
         # The call itself failed, which says nothing of the job.
         return refusal("local_model_down", NOT_ANSWERED.format(drafted.model))
-    checked = read_check_draft(drafted.reply)
-    if isinstance(checked, Failure):
-        return refusal("bad_request", f"{checked.message} {AGAIN}")
-    return checked
+    return drafted
 
 
 async def _spend_noted(
