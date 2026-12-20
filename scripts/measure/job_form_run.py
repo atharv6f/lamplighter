@@ -11,7 +11,8 @@ draft in the app, which asks for your strong yes.
 
 `run` presses Run now on the saved job, confirms the press as the app
 does, and waits for the run to end. It prints the occurrence, the run
-and how its check judged it.
+and how its check judged it. A reply kept on the Mac leaves its
+occurrence running until an app shows it, so the wait ends with the run.
 
 Rule: the draft ends done with a check drafted by a model and tried on
 its planted cases; once saved, the job runs once by hand and its check
@@ -107,23 +108,31 @@ async def _draft(store: Path) -> bool:
     return ended["state"] == "done"
 
 
-async def _occurrence_ended(
-    link: OwnerSocketClient, job: str, key: JsonValue
-) -> JsonObject:
+async def _run_ended(link: OwnerSocketClient, job: str, key: JsonValue) -> JsonObject:
+    # A reply kept on the Mac closes its occurrence only once an app or a
+    # terminal chat has shown it, so the wait is for the run's own end.
     deadline = time.monotonic() + RUN_S
     while time.monotonic() < deadline:
         got = await link.read("job.runs", {"job": job})
         if isinstance(got, Refusal):
             raise SystemExit(f"job.runs was refused: {got}")
-        rows = got["occurrences"]
-        assert isinstance(rows, list)
-        found = [row for row in rows if isinstance(row, dict) and row["key"] == key]
-        state = found[0]["state"] if found else "not saved yet"
+        occurrence = _row(got["occurrences"], "key", key)
+        run = None if occurrence is None else _row(got["runs"], "id", occurrence["run"])
+        state = "not saved yet" if occurrence is None else occurrence["state"]
         print(f"The run by hand is {state}.", flush=True)
-        if found and state in ENDED_OCCURRENCE:
+        if occurrence is not None and state in ENDED_OCCURRENCE:
+            return got
+        if run is not None and run["ended_at"] is not None:
             return got
         await asyncio.sleep(_LOOK_S)
     raise SystemExit(f"The run did not end in {RUN_S:.0f} seconds.")
+
+
+def _row(rows: JsonValue, field: str, value: JsonValue) -> JsonObject | None:
+    assert isinstance(rows, list)
+    return next(
+        (row for row in rows if isinstance(row, dict) and row[field] == value), None
+    )
 
 
 async def _run(store: Path, job: str) -> bool:
@@ -133,18 +142,22 @@ async def _run(store: Path, job: str) -> bool:
         pressed = await _pressed(link, "job.run_now", params)
         occurrence = pressed["occurrence"]
         assert isinstance(occurrence, dict)
-        runs = await _occurrence_ended(link, job, occurrence["key"])
+        runs = await _run_ended(link, job, occurrence["key"])
     finally:
         await link.close()
     _show("The job's runs", runs)
-    rows = runs["occurrences"]
-    assert isinstance(rows, list)
-    return any(
-        isinstance(row, dict)
-        and row["key"] == occurrence["key"]
-        and row["state"] == "ok"
-        for row in rows
-    )
+    ended = _row(runs["occurrences"], "key", occurrence["key"])
+    assert ended is not None
+    run = _row(runs["runs"], "id", ended["run"])
+    return _passed(run)
+
+
+def _passed(run: JsonObject | None) -> bool:
+    # The rule: the run ended done and its check judged it a pass.
+    if run is None or run["reason"] != "done":
+        return False
+    verdict = run["verdict"]
+    return isinstance(verdict, dict) and verdict["outcome"] == "pass"
 
 
 def _show(title: str, value: JsonValue) -> None:
@@ -154,7 +167,7 @@ def _show(title: str, value: JsonValue) -> None:
 def main() -> int:
     """Draft the form's job, or run a saved job once, on the service you run.
 
-    Exits 0 only when the draft ended done, or the run ended ok.
+    Exits 0 only when the draft ended done, or the run ended done and passed.
     """
     parser = argparse.ArgumentParser(
         description="Make a job from the form, or run it once."
