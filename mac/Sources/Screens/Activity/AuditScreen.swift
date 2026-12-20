@@ -1,7 +1,8 @@
 // The weekly audit, behind the foot of Done: the sample's runs one at a
 // time, for the owner to say whether each was in fact right, and under them
-// how often each check's passes were wrong. It holds `audit.sample`; a label
-// moves the record, and the read that follows shows the next run.
+// how often each check's passes were wrong. It holds `audit.sample`. A label
+// moves no mark the sample follows, so once it is saved the page shows the
+// next run at once and reads the sample again for "So far".
 
 import Core
 import Design
@@ -15,6 +16,8 @@ struct AuditScreen: View {
     /// The runs the owner skipped on this visit. Skipping saves nothing, so
     /// it lasts only while the page is open.
     @State private var skipped: Set<RunId> = []
+    /// The runs labelled on this visit, until the sample read again says so.
+    @State private var labelled: Set<RunId> = []
 
     /// The route's view line.
     static let line = ViewLine(route: .audit) { _, _, context in
@@ -28,8 +31,8 @@ struct AuditScreen: View {
         let state: AuditState? =
             if case .loaded(let answer) = read {
                 auditState(
-                    answer, skipped: skipped, store: context.source.store, now: context.now(),
-                    zone: context.zone)
+                    answer, skipped: skipped, labelled: labelled, store: context.source.store,
+                    now: context.now(), zone: context.zone)
             } else {
                 nil
             }
@@ -53,6 +56,9 @@ struct AuditScreen: View {
                 if let state {
                     AuditShownView(shown: state.shown, context: context) { run in
                         skipped.insert(run)
+                    } labelled: { run in
+                        labelled.insert(run)
+                        Task { await loader.tryAgain(Calls.auditSample, params) }
                     } seeSkipped: {
                         skipped = []
                     }
@@ -71,6 +77,7 @@ private struct AuditShownView: View {
     let shown: AuditShown
     let context: ScreenContext
     let skip: @MainActor (RunId) -> Void
+    let labelled: @MainActor (RunId) -> Void
     let seeSkipped: @MainActor () -> Void
 
     var body: some View {
@@ -78,8 +85,12 @@ private struct AuditShownView: View {
         case .run(let facts):
             // A new run gets a new control, so a label sent for one run never
             // shows under the next.
-            AuditRunCard(facts: facts, context: context) { skip(facts.run) }
-                .id(facts.run)
+            AuditRunCard(facts: facts, context: context) {
+                skip(facts.run)
+            } labelled: {
+                labelled(facts.run)
+            }
+            .id(facts.run)
         case .skippedLeft(let count):
             VStack(alignment: .leading, spacing: Space.related) {
                 Phrase(ActivityWords.skippedLeft(count), .note)
@@ -99,6 +110,7 @@ private struct AuditRunCard: View {
     let facts: AuditRunFacts
     let context: ScreenContext
     let skip: @MainActor () -> Void
+    let labelled: @MainActor () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inCard) {
@@ -137,7 +149,8 @@ private struct AuditRunCard: View {
                 }
             }
             if let acts = context.acts {
-                AuditLabelActs(run: facts.run, zone: context.zone, acts: acts, skip: skip)
+                AuditLabelActs(
+                    run: facts.run, zone: context.zone, acts: acts, skip: skip, labelled: labelled)
             }
         }
         .padding(Space.cards)
@@ -155,13 +168,19 @@ private struct AuditLabelActs: View {
     let run: RunId
     let zone: DrawingZone
     let skip: @MainActor () -> Void
+    /// The label was saved.
+    let labelled: @MainActor () -> Void
     @State private var label: ActControl<AuditLabelParams, AuditLabelReturns>
     @State private var pressed: String?
 
-    init(run: RunId, zone: DrawingZone, acts: ActRunner, skip: @escaping @MainActor () -> Void) {
+    init(
+        run: RunId, zone: DrawingZone, acts: ActRunner, skip: @escaping @MainActor () -> Void,
+        labelled: @escaping @MainActor () -> Void
+    ) {
         self.run = run
         self.zone = zone
         self.skip = skip
+        self.labelled = labelled
         _label = State(initialValue: acts.control(for: Calls.auditLabel))
     }
 
@@ -178,6 +197,9 @@ private struct AuditLabelActs: View {
             if let pressed {
                 ActivityActLines(control: label, zone: zone) { press(pressed) }
             }
+        }
+        .onChange(of: label.state) { _, state in
+            if state == .done { labelled() }
         }
         // Nothing is confirmed, or sent again, from a page the owner left.
         .onDisappear { label.leave() }
