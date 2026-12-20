@@ -64,3 +64,17 @@ import Testing
         trialCopyTransport(["/made-up/Trial", "--record", path], socket: socket)
             is RecordingTransport)
 }
+
+@Test func onlyTheBookArgumentGivesEachDrawingOfAFixtureItsOwnFile() throws {
+    let drawing = try #require(UUID(uuidString: "00000000-0000-0000-0000-00000000000A"))
+    #expect(
+        requestBookFile(
+            ["/made-up/Trial", "--book", "/made-up/book"], fixturePath: "/made-up/F/main.json",
+            drawing: drawing)
+            == "/made-up/book/main-00000000-0000-0000-0000-00000000000A.jsonl")
+    #expect(requestBookFolder(["/made-up/Trial", "--book"]) == nil)
+    #expect(
+        requestBookFile(
+            ["/made-up/Trial", "--record", "/made-up/r.jsonl"], fixturePath: "/made-up/main.json",
+            drawing: drawing) == nil)
+}

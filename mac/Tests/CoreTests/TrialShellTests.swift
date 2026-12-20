@@ -162,3 +162,20 @@ private func fixture(source: String, watcher: String, route: String = #""home""#
         counting: HandClock(startingAt: Date(), zone: "Asia/Kolkata"))
     #expect(clock.zone() == "Atlantic/Reykjavik")
 }
+
+@MainActor @Test(.timeLimit(.minutes(1))) func aFixturesShellRecordsItsLinesIntoTheFileGiven()
+    async throws
+{
+    let path = FileManager.default.temporaryDirectory
+        .appendingPathComponent("book-\(UUID().uuidString).jsonl").path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let made = try fixture(source: "main", watcher: #""serving""#)
+    let shell = TrialShell(
+        fixture: made, clock: HandClock(startingAt: made.now.date), recordingInto: path)
+    await shell.open(socket: "/made-up/fixture.sock")
+    let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n")
+    // The app's hello, then the fixture's answer to it.
+    #expect(lines.first?.hasPrefix(#"{"from": "client", "line": {"#) == true)
+    #expect(lines.first?.contains(#""method":"link.hello""#) == true)
+    #expect(lines.dropFirst().first?.hasPrefix(#"{"from": "service""#) == true)
+}
