@@ -205,7 +205,9 @@ async def _asked(
         return await _planned_then_asked(
             session_id, view, call, action, entry, decision, spec, deps
         )
-    return await ask(session_id, view, call, (action, entry), decision, spec, deps)
+    return await ask(
+        session_id, view, call, (action, entry), (decision, None), spec, deps
+    )
 
 
 def _shown(policy: Decision, action: Action, view: RunView) -> Decision:
@@ -231,7 +233,9 @@ async def _planned_then_asked(
     planned = await deps.tools.plan(call.call.name, action.args)
     if not isinstance(planned, Plan):
         return await nothing_to_change(session_id, view, call, entry, planned, deps)
-    return await ask(session_id, view, call, (action, entry), decision, spec, deps)
+    return await ask(
+        session_id, view, call, (action, entry), (decision, planned.whole), spec, deps
+    )
 
 
 def _action(
@@ -426,7 +430,7 @@ async def ask(
     view: RunView,
     call: OpenCall,
     called: tuple[Action, ToolEntry],
-    decision: Decision,
+    decided: tuple[Decision, JsonObject | None],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
@@ -439,9 +443,11 @@ async def ask(
 
     A question too long to read is not asked: the call is refused. A
     question nobody has answered goes into the outbox on the next pass,
-    which waits for it.
+    which waits for it. `decided` is the policy's decision and what the
+    tool's plan showed whole, which is saved with the question.
     """
     action, entry = called
+    decision, whole = decided
     # `decision` is the policy's own, which says what code may answer;
     # `shown` is what you are shown, the server's question when it asked.
     shown = _shown(decision, action, view)
@@ -488,6 +494,8 @@ async def ask(
     }
     if server_asked is not None:
         asked = {**asked, "question_hash": server_asked.hash}
+    if whole is not None:
+        asked = {**asked, "whole": whole}
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     refused = steered or server_asked is not None
     answered = _answered_at_once(approval_id, decision, refused, spec)

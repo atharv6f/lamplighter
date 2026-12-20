@@ -6,6 +6,7 @@ import pytest
 
 from lamplighter.core.event_types import SCREEN_RESULT, TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.link import Folded, Outside, SessionFold, fold, new_fold
+from lamplighter.core.link.project_step import REFUSED_BY_ITS_TOOL
 from lamplighter.ports import Event, ToolCallPart
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import (
@@ -191,6 +192,18 @@ def test_a_call_the_run_never_reached_was_not_decided() -> None:
     state, _ = _replied(log, READ)
     step = _step(fold(state, _result(log, READ, is_error=True, harness="not_run")))
     assert (step.state, step.decision) == ("skipped", "skipped")
+
+
+def test_a_call_its_own_tool_refused_says_so_in_place_of_a_rule() -> None:
+    log = Log()
+    state, _ = _replied(log, EDIT)
+    refused = _result(log, EDIT, text="Made-up refusal from the tool.", is_error=True)
+    step = _step(fold(state, refused))
+    assert (step.state, step.decision, step.rule) == ("failed", "skipped", "")
+    assert (step.rule_reason.text, step.rule_reason.source) == (
+        REFUSED_BY_ITS_TOOL,
+        "harness",
+    )
 
 
 def test_a_question_makes_its_step_ask_and_its_yes_runs_it() -> None:

@@ -69,6 +69,7 @@ def test_a_denied_call_saves_why_and_never_reaches_the_tool_or_the_ledger() -> N
         "decision": "deny",
         "rule_id": "deny_put",
         "reason": "rule deny_put",
+        "target": "notes",
     }
     assert scene.world.texts == {}
     assert scene.rows == {}

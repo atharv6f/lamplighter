@@ -19,6 +19,10 @@ from lamplighter.ports import Event
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
 
+# Why a call its own tool refused, before any question, did not run. No
+# rule decided it, and the tool's own words are in its result.
+REFUSED_BY_ITS_TOOL = "Its tool refused it before you were asked. Its result says why."
+
 # The fixed name of what a call of each built-in tool did, which a client
 # turns into its own words. A tool with no name of its own gets `used_tool`,
 # and a client that knows no name shows the tool.
@@ -240,16 +244,21 @@ def _new_step(
 def _refused_step(
     fold: SessionFold, place: int, tool: str, event: Event
 ) -> records.StepItem | None:
-    # The step of a call the harness answered with no question and no
-    # intent: refused by a rule, or never reached. Its kind of change is
-    # not saved, so it is shown as the most careful. A refusal keeps what
-    # the call would have touched; a result saved before it did has none.
+    # The step of a call answered with no question and no intent: refused
+    # by a rule, never reached, or refused by its own tool before any
+    # question. Its kind of change is not saved, so it is shown as the
+    # most careful. A refusal keeps what the call would have touched; a
+    # result saved before it did has none.
     payload = event.payload
     decision, rule, reason = (
         payload.get(key) for key in ("decision", "rule_id", "reason")
     )
     if decision is not None and decision not in records.DECISION_VALUES:
         return None
+    if decision is None and payload.get("harness") is None:
+        # No rule decided it, so none has a reason to give. The tool's own
+        # words are in the result, which this says to read.
+        reason = REFUSED_BY_ITS_TOOL
     step = _new_step(fold, _step_id(fold, place), tool, event.at, _UNKNOWN_CLASS)
     return replace(
         step,
