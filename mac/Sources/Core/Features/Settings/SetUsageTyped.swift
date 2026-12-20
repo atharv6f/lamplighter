@@ -25,11 +25,14 @@ public enum SetUsageTyped {
 
     /// A whole number as typed, from 0 to a million. Nil for anything else.
     public static func count(_ typed: String) -> Int? {
-        let text = Substring(typed.trimmingCharacters(in: .whitespaces))
-        guard isDigits(text, upTo: 7), let value = Int(text), value <= 1_000_000 else {
-            return nil
-        }
-        return value
+        whole(typed, atMost: 1_000_000)
+    }
+
+    /// A run's tokens as typed, from 0 to a billion. Nil for anything else.
+    /// A run's limit is counted in millions of tokens, so a million is far
+    /// too few: the trial's own limit is four million.
+    public static func tokens(_ typed: String) -> Int? {
+        whole(typed, atMost: 1_000_000_000)
     }
 
     /// One run's limits as typed in the form: steps, minutes, tokens and
@@ -38,9 +41,17 @@ public enum SetUsageTyped {
         -> RunLimits?
     {
         guard let steps = count(steps), let minutes = count(minutes),
-            let tokens = count(tokens), let cost = dollars(cost)
+            let tokens = Self.tokens(tokens), let cost = dollars(cost)
         else { return nil }
         return RunLimits(steps: steps, seconds: minutes * 60, tokens: tokens, cost: cost)
+    }
+
+    /// A whole number as typed, up to the most given. Nil for anything else.
+    private static func whole(_ typed: String, atMost most: Int) -> Int? {
+        let text = Substring(typed.trimmingCharacters(in: .whitespaces))
+        guard isDigits(text, upTo: String(most).count), let value = Int(text), value <= most
+        else { return nil }
+        return value
     }
 
     /// Whether the text is one to `most` ASCII digits.

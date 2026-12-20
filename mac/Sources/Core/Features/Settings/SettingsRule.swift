@@ -17,8 +17,8 @@ public struct SettingsRuleTried: Sendable, Hashable {
     /// The rule as the link writes it.
     var rule: Rule {
         switch match {
-        case .command(let words):
-            Rule(id: id, decision: decision, command: words, shipped: false)
+        case .command(let words, let tool):
+            Rule(id: id, decision: decision, tool: tool, command: words, shipped: false)
         case .tool(let name):
             Rule(id: id, decision: decision, tool: name, shipped: false)
         case .kind(let kind):
@@ -28,14 +28,29 @@ public struct SettingsRuleTried: Sendable, Hashable {
 }
 
 extension SettingsRuleTried {
-    /// A new rule's id in the form the service takes: a letter first, then
-    /// only a-z, 0-9 and _, at most 64 in all. A new id from this Mac is a
-    /// UUID, whose hyphens the service refuses, so every rule failed to add.
-    static func ruleId(from newId: String) -> String {
-        let kept = newId.lowercased().map { character in
-            character.isASCII && (character.isLetter || character.isNumber) ? character : "_"
+    /// A new rule's id: its own words, in the form the service takes: a
+    /// letter first, then only a-z, 0-9 and _, at most 64 in all. The id is
+    /// what a question the rule raises names, as "rule ask_date", so it is
+    /// made from what the rule decides and is for, never a made-up code.
+    /// An id the table holds already gets the first number that frees it.
+    static func ruleId(
+        for match: SettingsRuleMatch, deciding decision: Decision, taken: Set<String>
+    ) -> String {
+        let words: String =
+            switch match {
+            case .command(let words, _): words.joined(separator: " ")
+            case .tool(let name): name
+            case .kind(let kind): kind.rawValue
+            }
+        let made = idWords(decision.rawValue + " " + words)
+        let first = String(made.prefix(60))
+        var id = first
+        var number = 2
+        while taken.contains(id) {
+            id = "\(first)_\(number)"
+            number += 1
         }
-        return String(("rule_" + String(kept)).prefix(64))
+        return id
     }
 
     /// A rule the service offered, to try as it was offered. Nil for one
@@ -46,10 +61,15 @@ extension SettingsRuleTried {
     }
 }
 
+/// The tool that runs the owner's commands. The service takes a command's
+/// words only with a tool that runs commands, so a rule the owner writes
+/// for a command is one for this tool.
+let commandTool = "shell"
+
 /// What a rule is for.
 public enum SettingsRuleMatch: Sendable, Hashable {
-    /// A command that starts with these words.
-    case command([String])
+    /// A command that starts with these words, run by this tool.
+    case command([String], tool: String)
     /// A tool, by its name.
     case tool(String)
     /// A kind of action.
@@ -62,7 +82,7 @@ extension SettingsRuleMatch {
     /// rule that names none, which the app does not draw as a rule it knows.
     init?(_ rule: Rule) {
         if let words = rule.command, !words.isEmpty {
-            self = .command(words)
+            self = .command(words, tool: rule.tool ?? commandTool)
         } else if let tool = rule.tool {
             self = .tool(tool)
         } else if let kind = rule.actionClass {
@@ -75,7 +95,8 @@ extension SettingsRuleMatch {
     /// What the rule is for, as a row draws it.
     var shown: SettingsRuleShown {
         switch self {
-        case .command(let words): .command(RecordText(words.joined(separator: " "), look: .mono))
+        case .command(let words, _):
+            .command(RecordText(words.joined(separator: " "), look: .mono))
         case .tool(let name): .tool(RecordText(name, look: .mono))
         case .kind(let kind): .kind(SettingsRuleWords.kind.shown(kind))
         }
@@ -122,7 +143,7 @@ public struct SettingsRuleForm: Sendable, Equatable {
     var match: SettingsRuleMatch? {
         let words = typed.split(whereSeparator: \.isWhitespace).map(String.init)
         switch kind {
-        case .command: return words.isEmpty ? nil : .command(words)
+        case .command: return words.isEmpty ? nil : .command(words, tool: commandTool)
         case .tool: return words.count == 1 ? .tool(words[0]) : nil
         case .kind: return .kind(actionClass)
         }
@@ -130,4 +151,18 @@ public struct SettingsRuleForm: Sendable, Equatable {
 
     /// Whether "Try it" may be pressed.
     public var canTry: Bool { match != nil }
+}
+
+/// Words as a rule's id holds them: lowercase a-z and 0-9, each run of
+/// anything else one _, with none at either end.
+private func idWords(_ words: String) -> String {
+    var made = ""
+    for character in words.lowercased() {
+        if character.isASCII, character.isLetter || character.isNumber {
+            made.append(character)
+        } else if !made.hasSuffix("_") {
+            made.append("_")
+        }
+    }
+    return String(made.drop(while: { $0 == "_" }).reversed().drop(while: { $0 == "_" }).reversed())
 }

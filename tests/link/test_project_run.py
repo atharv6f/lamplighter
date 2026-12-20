@@ -277,6 +277,17 @@ def test_a_verdict_that_does_not_fit_is_not_placed() -> None:
     assert fold(state, broken) == Folded(state, (), False)
 
 
+def test_an_end_saved_as_a_code_is_shown_in_words() -> None:
+    log = Log()
+    events = [log.started(), log.run(), log.asked_model()]
+    folded = _fold_all([*events, _end(log, "limit", "daily_cap")])
+    detail = _run(folded).detail
+    assert detail is not None
+    assert (
+        detail.text == "Stopped at the day's cap. The cap is in Settings, under Usage."
+    )
+
+
 def test_the_end_ends_the_run_and_sends_the_session() -> None:
     log = Log()
     events = [log.started(), log.run(), log.asked_model(), log.replied()]

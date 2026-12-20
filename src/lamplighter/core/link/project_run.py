@@ -6,6 +6,7 @@ from dataclasses import replace
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
+from lamplighter.core.link.run_end_words import run_end_words
 from lamplighter.core.link.session_fold import (
     Folded,
     NewestReply,
@@ -194,7 +195,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         state="ended",
         ended_at=event.at,
         reason=reason,
-        detail=marked(detail, "harness") if detail else None,
+        detail=marked(run_end_words(detail), "harness") if detail else None,
         totals=_totals(fold),
         second_look=_second_looks(event.payload.get("second_look"), run.attempt),
         can_undo=can_undo(fold, run.id),
