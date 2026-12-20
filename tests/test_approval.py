@@ -560,6 +560,8 @@ def test_a_change_in_a_read_only_session_is_refused_without_a_question() -> None
     events = acted(scene, body)
     (result,) = results(events)
     assert (result["harness"], result["rule_id"]) == ("denied", MODE_READ_ONLY)
+    # What it would have changed is kept, for a client to name.
+    assert result["target"] == "notes"
     assert of_type(events, "approval_asked") == []
     assert scene.world.texts == {}
 

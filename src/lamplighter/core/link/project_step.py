@@ -242,7 +242,8 @@ def _refused_step(
 ) -> records.StepItem | None:
     # The step of a call the harness answered with no question and no
     # intent: refused by a rule, or never reached. Its kind of change is
-    # not saved, so it is shown as the most careful.
+    # not saved, so it is shown as the most careful. A refusal keeps what
+    # the call would have touched; a result saved before it did has none.
     payload = event.payload
     decision, rule, reason = (
         payload.get(key) for key in ("decision", "rule_id", "reason")
@@ -255,6 +256,7 @@ def _refused_step(
         decision="skipped" if decision is None else decision,
         rule=rule if isinstance(rule, str) else "",
         rule_reason=marked(reason if isinstance(reason, str) else "", "harness"),
+        target=step_target(payload.get("target")),
     )
 
 

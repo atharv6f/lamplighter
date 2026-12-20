@@ -171,9 +171,13 @@ def test_a_refused_call_with_no_intent_is_a_refused_step_with_its_rule() -> None
         decision="deny",
         rule_id="deny_secrets",
         reason="It touches a made-up secret.",
+        target="made-up.txt",
     )
     step = _step(fold(state, denied))
     assert (step.state, step.decision, step.rule) == ("refused", "deny", "deny_secrets")
+    # What it would have changed is the model's choice, kept from the result.
+    assert step.target is not None
+    assert (step.target.text, step.target.source) == ("made-up.txt", "model")
     assert (step.rule_reason.text, step.rule_reason.source) == (
         "It touches a made-up secret.",
         "harness",
