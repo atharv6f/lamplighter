@@ -107,7 +107,7 @@ private struct CopyRowView: View {
                 }
             }
             if acts.carrying == row.id {
-                CarryOnField(acts: acts, onlyPrivate: row.onlyPrivate)
+                CarryOnField(acts: acts, onlyPrivate: row.onlyPrivate, zone: context.zone)
             }
         }
     }
@@ -118,6 +118,7 @@ private struct CopyRowView: View {
 private struct CarryOnField: View {
     @Bindable var acts: CopiesActs
     let onlyPrivate: Bool
+    let zone: DrawingZone
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.blocks) {
@@ -148,7 +149,7 @@ private struct CarryOnField: View {
                 }
                 .buttonStyle(.canvas(.line))
             }
-            MemoryAfter(control: acts.carryOn, zone: context.zone)
+            MemoryAfter(control: acts.carryOn, zone: zone)
         }
     }
 }
