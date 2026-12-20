@@ -141,9 +141,11 @@ private func changesPart(_ ledger: ReadState<RunChangesReturns>) -> ChatChangesP
 /// One row per model call, and the reply last. A run whose items the chat
 /// has not read is counted instead, from its totals.
 private func stepsPart(_ run: Run, steps: [StepItem], items: [Item]) -> ChatStepsPart {
+    // A notice in the reply's place, such as no model answering, was
+    // written by Lamplighter, not by a model call.
     let replied = items.contains { item in
         guard case .reply(let reply) = item else { return false }
-        return reply.run == run.id
+        return reply.run == run.id && reply.replyKind != .notice
     }
     guard !steps.isEmpty || replied else {
         let totals = run.totals
@@ -154,8 +156,7 @@ private func stepsPart(_ run: Run, steps: [StepItem], items: [Item]) -> ChatStep
         let first = call.calls[0]
         let one = call.calls.count == 1
         return ChatStepRow(
-            number: call.number,
-            what: StepWords.done(label: first.label, tool: first.tool, calls: call.calls.count),
+            number: call.number, what: stepName(call.calls),
             size: one ? StepWords.found(label: first.label, size: first.size) : nil,
             opens: first.id)
     }
@@ -168,6 +169,22 @@ private func stepsPart(_ run: Run, steps: [StepItem], items: [Item]) -> ChatStep
                 what: .words(ChatWords.wroteTheReply), size: nil, opens: nil))
     }
     return .listed(rows)
+}
+
+/// What one model call's tool calls did, by their record: a call that the
+/// mode refused, or that failed, is never named as done.
+private func stepName(_ calls: [StepItem]) -> StepName {
+    let first = calls[0]
+    let labels = Set(calls.map(\.label))
+    let refused = calls.filter { $0.state == .refused }.count
+    let failed = calls.filter { $0.state == .failed }.count
+    if refused == calls.count {
+        return .words(StepWords.refused(refused, labels: labels))
+    }
+    if failed > 0 {
+        return .words(StepWords.failed(failed, of: calls.count, labels: labels))
+    }
+    return StepWords.done(label: first.label, tool: first.tool, calls: calls.count)
 }
 
 /// The run's facts: model, mode, how long, cost, what left this Mac, and
