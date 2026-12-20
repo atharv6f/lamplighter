@@ -1,5 +1,5 @@
 // Above a chat's first row while the service holds older items: the page
-// asks for them while this line is in view, and says so. A read that
+// asks for them as this line comes into view, and says so. A read that
 // failed offers "Try again", and scrolling to it again tries again too.
 
 import Core
@@ -13,6 +13,10 @@ struct ChatEarlier: View {
     /// Reads the page before the first row.
     let read: () -> Void
 
+    /// Any of the line in view counts, so a short line at the very top is
+    /// never missed.
+    private static let anyOfIt = 0.01
+
     var body: some View {
         Group {
             if case .failed = older {
@@ -25,15 +29,7 @@ struct ChatEarlier: View {
             }
         }
         .frame(maxWidth: .infinity)
-        // Whether any of the line is in the talk's view, worked out from
-        // where it lies, so a line made already in view asks too: a scroll
-        // visibility action is told only of later changes, and a page that
-        // lands with its new line in view would wait for a scroll that
-        // never comes.
-        .onGeometryChange(for: Bool.self) { proxy in
-            let view = CGRect(origin: .zero, size: proxy.bounds(of: .scrollView)?.size ?? .zero)
-            return proxy.frame(in: .scrollView).intersects(view)
-        } action: { shown in
+        .onScrollVisibilityChange(threshold: Self.anyOfIt) { shown in
             if shown, older != .reading { read() }
         }
     }
