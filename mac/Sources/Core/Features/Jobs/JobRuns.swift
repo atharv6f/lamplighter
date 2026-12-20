@@ -15,6 +15,10 @@ public struct JobRunRow: Sendable, Equatable {
     public let text: JobRunText
     /// How it went, for a row of a run.
     public let outcome: JobsOutcome?
+    /// The chat of its run, which the row opens: the run's steps and its
+    /// reply, which for a reply kept on the Mac is the only place it shows.
+    /// None for a time that had no run, and for a day's skipped times.
+    public let chat: SessionId?
 }
 
 /// What a row of a job's runs says.
@@ -39,14 +43,14 @@ public func jobRunRows(
                 JobRunRow(
                     when: jobsWhenPast(occurrence.dueAt.date, now: now, zone: zone),
                     text: jobRunText(occurrence, run: run),
-                    outcome: jobRunOutcome(occurrence, run: run)))
+                    outcome: jobRunOutcome(occurrence, run: run), chat: occurrence.session))
         }
         let skipped = day.filter { $0.state == .skipped }
         if let first = skipped.first {
             rows.append(
                 JobRunRow(
                     when: jobsDayPast(first.dueAt.date, now: now, zone: zone),
-                    text: .words(jobRunsSkipped(skipped, zone: zone)), outcome: nil))
+                    text: .words(jobRunsSkipped(skipped, zone: zone)), outcome: nil, chat: nil))
         }
     }
     return rows

@@ -17,7 +17,7 @@ enum JobsMadeUp {
     /// An occurrence of a job, due at the time given.
     static func occurrence(
         _ job: String, due: String, state: String, run: String? = nil, late: Bool = false,
-        reason: String? = nil, tries: Int = 1, rehearsal: Bool = false
+        reason: String? = nil, tries: Int = 1, rehearsal: Bool = false, session: String? = nil
     ) -> Occurrence {
         record(
             occurrenceBase,
@@ -25,6 +25,7 @@ enum JobsMadeUp {
                 "key": .string("\(job)@\(due)"), "due_at": .string(due), "claimed_at": .string(due),
                 "state": .string(state), "run": run.map(Json.string) ?? .null, "late": .bool(late),
                 "reason": reason.map(Json.string) ?? .null, "tries": .int(tries),
+                "session": session.map(Json.string) ?? .null,
                 "job": .object([
                     "job": .string(job), "private": .bool(false), "rehearsal": .bool(rehearsal),
                 ]),
