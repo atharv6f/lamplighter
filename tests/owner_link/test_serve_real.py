@@ -25,7 +25,7 @@ def started(folder: Path, *role: str) -> tuple[subprocess.Popen[str], Path]:
     )
     assert process.stdout is not None
     line = process.stdout.readline().strip()
-    socket = folder / "store" / "service.sock"
+    socket = folder.resolve() / "store" / "service.sock"
     assert line == READY.format(path=socket)
     return process, socket
 
@@ -99,3 +99,19 @@ def test_the_served_service_says_it_is_the_trial_when_asked(short_tmp: Path) -> 
         process.send_signal(signal.SIGTERM)
         process.wait(timeout=WAIT_S)
     assert hello.role == "trial"
+
+
+def test_a_folder_reached_through_a_link_is_served_at_its_real_path(
+    short_tmp: Path,
+) -> None:
+    # As /tmp is a link to /private/tmp on a Mac.
+    (short_tmp / "real").mkdir()
+    (short_tmp / "link").symlink_to(short_tmp / "real")
+    process, socket = started(short_tmp / "link" / "served")
+    try:
+        hello = asyncio.run(greeted(socket))
+    finally:
+        process.send_signal(signal.SIGTERM)
+        code = process.wait(timeout=WAIT_S)
+    assert hello.role == "service"
+    assert code == 0
