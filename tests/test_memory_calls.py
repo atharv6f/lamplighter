@@ -224,8 +224,9 @@ def test_a_fact_with_no_quote_found_is_held_as_inferred() -> None:
     new = made_id(events)
     assert only_result(events)["text"] == (
         f"Held {new} for the person's review, not used yet: no quote of their own"
-        " words from this conversation was found for it. They can approve it with"
-        " lamplighter memory review."
+        " words from this conversation was found for it. They can keep or discard"
+        " it on the Memory page of the Lamplighter Mac app, or with lamplighter"
+        " memory review."
     )
     assert after[new].status == "quarantined"
     assert only_result(events)["memory"] == {"item_id": new, "outcome": "quarantined"}
@@ -251,7 +252,8 @@ def test_a_recall_of_a_tainted_item_taints_the_next_reply_but_not_its_own() -> N
     held = str(later["text"])
     assert held.endswith(
         "this session has read text from outside this Mac, so nothing it proposes"
-        " is used until they approve it with lamplighter memory review."
+        " is used until they keep it on the Memory page of the Lamplighter Mac app,"
+        " or with lamplighter memory review."
     )
     held_id = later["memory"]
     assert isinstance(held_id, dict)
