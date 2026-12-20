@@ -146,6 +146,27 @@ final class ChatScrollUITests: XCTestCase {
         XCTAssertTrue(oldest.exists, "The first message was not reached")
     }
 
+    /// While the line that asks for older items stays in view, each page
+    /// that comes in asks for the next one, until the chat's first message
+    /// is in. Here a page holds one run, so the whole chat fits in the
+    /// window and the line is in view as each page comes, with no scroll.
+    @MainActor func testPagesShorterThanTheWindowAreReadUntilTheFirstMessage() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("chat-short-pages-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let short = 8
+        let fixture = try longChat(of: short, in: folder, page: 2)
+
+        let app = XCUIApplication()
+        app.launchArguments = ["--fixture", fixture.path, "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        XCTAssertTrue(
+            app.showing("Made-up reply number \(short / 2).").waitForExistence(timeout: drawn))
+        XCTAssertTrue(
+            app.showing("Made-up message number 1.").waitForExistence(timeout: drawn),
+            "A page that came in with the line above it in view did not ask for the next")
+    }
+
     /// The pages of the long chat drawn so far, newest first: each page of
     /// the service's holds 100 runs, a message and its reply each, so the
     /// first message of the oldest page drawn tells how many came. Found by
@@ -186,8 +207,9 @@ final class ChatScrollUITests: XCTestCase {
     }
 
     /// The chat's fixture with its timeline swapped for `items` made-up
-    /// items, written into the folder.
-    private func longChat(of items: Int, in folder: URL) throws -> URL {
+    /// items, written into the folder. `page` is the service's page length,
+    /// when it is not the fixture's own.
+    private func longChat(of items: Int, in folder: URL, page: Int? = nil) throws -> URL {
         let data = try XCTUnwrap(
             FileManager.default.contents(
                 atPath: fixtures.appendingPathComponent("screens/Chat.json").path))
@@ -217,6 +239,13 @@ final class ChatScrollUITests: XCTestCase {
             return each.merging(["run": runs.last?["id"] ?? NSNull()]) { $1 }
         }
         fixture["records"] = records
+        if let page {
+            var hello = try XCTUnwrap(fixture["hello"] as? [String: Any])
+            var limits = try XCTUnwrap(hello["limits"] as? [String: Any])
+            limits["page"] = page
+            hello["limits"] = limits
+            fixture["hello"] = hello
+        }
         fixture.removeValue(forKey: "acts")
         let file = folder.appendingPathComponent("Chat.long.json")
         try JSONSerialization.data(withJSONObject: fixture).write(to: file)
