@@ -42,13 +42,15 @@ private func question(
 
 @Test func eachKnownLabelHasItsQuestion() {
     let asked = [
-        "wrote_file", "edited_file", "read_file", "searched_files", "read_web_page", "ran_command",
+        "wrote_file", "edited_file", "read_file", "searched_files", "read_web_page",
+        "searched_web", "researched_web", "ran_command",
     ].map { question(label: $0, target: nil).heading }
     #expect(
         asked
             == [
                 "Save this file?", "Change this file?", "Read this file?", "Search these files?",
-                "Read this web page?", "Run this command?",
+                "Read this web page?", "Search the web for this?",
+                "Research this on the web?", "Run this command?",
             ].map { QuestionHeading.asks($0, target: nil) })
 }
 

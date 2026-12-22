@@ -56,3 +56,8 @@ import Testing
     #expect(modelName("gone", among: models) == RecordText("Gone"))
     #expect(modelName("frontier", among: []) == RecordText("Frontier"))
 }
+
+@Test func anArgumentIsNamedInWords() {
+    #expect(ToolNames.argument("new_text") == RecordText("New text"))
+    #expect(ToolNames.argument("url") == RecordText("URL"))
+}

@@ -1540,6 +1540,10 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Tokens sent, cached or not.
     public let tokensIn: Int
 
+    /// Of those, read from the model's cache of an earlier call. Null from a service that does not
+    /// say.
+    public let tokensCached: Int?
+
     /// Tokens received.
     public let tokensOut: Int
 
@@ -1559,10 +1563,11 @@ public struct RunTotals: Codable, Sendable, Equatable {
     public let skills: [SkillName]
 
     /// Makes the record from its fields.
-    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
         self.steps = steps
         self.toolCalls = toolCalls
         self.tokensIn = tokensIn
+        self.tokensCached = tokensCached
         self.tokensOut = tokensOut
         self.cost = cost
         self.costAtLeast = costAtLeast
@@ -1575,6 +1580,7 @@ public struct RunTotals: Codable, Sendable, Equatable {
         case steps
         case toolCalls = "tool_calls"
         case tokensIn = "tokens_in"
+        case tokensCached = "tokens_cached"
         case tokensOut = "tokens_out"
         case cost
         case costAtLeast = "cost_at_least"
@@ -2034,6 +2040,10 @@ public struct StepItem: Codable, Sendable, Equatable {
     /// What it touched.
     public let target: MarkedText?
 
+    /// What the call asked for, when `target` does not say it: a command, or the words searched
+    /// for. Its first 200 characters, as the model wrote them. Null when nothing more can be said.
+    public let askedFor: MarkedText?
+
     /// The size of its result: matches found, lines read, bytes written.
     public let size: Int?
 
@@ -2065,7 +2075,7 @@ public struct StepItem: Codable, Sendable, Equatable {
     public let helper: SessionId?
 
     /// Makes the record from its fields.
-    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
+    public init(id: ItemId, run: RunId, at: Time, endedAt: Time? = nil, step: Int, tool: String, label: String, target: MarkedText? = nil, askedFor: MarkedText? = nil, size: Int? = nil, actionClass: ActionClass, outward: Bool, decision: Decision, rule: String, ruleReason: MarkedText, state: StepState, readOutside: Bool, flagged: Bool, helper: SessionId? = nil) {
         self.id = id
         self.run = run
         self.at = at
@@ -2074,6 +2084,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.tool = tool
         self.label = label
         self.target = target
+        self.askedFor = askedFor
         self.size = size
         self.actionClass = actionClass
         self.outward = outward
@@ -2096,6 +2107,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         case tool
         case label
         case target
+        case askedFor = "asked_for"
         case size
         case actionClass = "action_class"
         case outward
@@ -2119,6 +2131,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         self.tool = try container.decode(String.self, forKey: .tool)
         self.label = try container.decode(String.self, forKey: .label)
         self.target = try container.decodeIfPresent(MarkedText.self, forKey: .target)
+        self.askedFor = try container.decodeIfPresent(MarkedText.self, forKey: .askedFor)
         self.size = try container.decodeIfPresent(Int.self, forKey: .size)
         self.actionClass = try container.decode(ActionClass.self, forKey: .actionClass)
         self.outward = try container.decode(Bool.self, forKey: .outward)
@@ -2143,6 +2156,7 @@ public struct StepItem: Codable, Sendable, Equatable {
         try container.encode(tool, forKey: .tool)
         try container.encode(label, forKey: .label)
         try container.encodeIfPresent(target, forKey: .target)
+        try container.encodeIfPresent(askedFor, forKey: .askedFor)
         try container.encodeIfPresent(size, forKey: .size)
         try container.encode(actionClass, forKey: .actionClass)
         try container.encode(outward, forKey: .outward)

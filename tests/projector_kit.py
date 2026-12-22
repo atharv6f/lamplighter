@@ -86,7 +86,7 @@ class ListedLog:
 class TroubledSink:
     """A sink in memory that records every copy, and that a test can trouble.
 
-    `down` fails every export. `fail_on` fails the exports with those
+    `down` fails every call. `fail_on` fails the exports with those
     numbers, counted from 1 over the exports that hold spans. `before` runs
     at the start of each such export and `after` once it has stored the
     batch, each given the export's number.
@@ -121,3 +121,9 @@ class TroubledSink:
         if self.after is not None:
             await self.after(number)
         return stored
+
+    async def forget(self, session_id: str) -> Failure | None:
+        self.calls.append(f"sink.forget {session_id}")
+        if self.down:
+            return DOWN
+        return await self.store.forget(session_id)

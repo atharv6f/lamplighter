@@ -113,6 +113,26 @@ public enum CardField: Sendable, Hashable, CaseIterable {
             && question.ending == nil
     }
 
+    /// For an edit of a file, the lines it takes out and puts in, all of them.
+    /// Empty for any other call, and while a text of it is cut: the texts then
+    /// stand among the arguments, each with the way to the rest of it.
+    public var edit: [DiffLine] {
+        guard !arguments.contains(where: \.value.cut) else { return [] }
+        return editedLines(label: question.label, arguments: arguments)
+    }
+
+    /// The arguments drawn by name: all but the two texts `edit` draws, and
+    /// an edit's "replace all" when it is off, as it is unless the call says so.
+    public var named: [(index: Int, argument: Argument)] {
+        let isEdit = !edit.isEmpty
+        let drawn = isEdit ? ["old_text", "new_text"] : []
+        return arguments.enumerated().filter { _, argument in
+            let isOff = argument.name == "replace_all" && argument.value.text == "false"
+            return !drawn.contains(argument.name) && !(isEdit && isOff)
+        }
+        .map { (index: $0.offset, argument: $0.element) }
+    }
+
     /// The stream brought the question again. A question whose mark of what
     /// was shown changed is drawn anew and armed again from zero, and a
     /// prompt for its proof is taken back.

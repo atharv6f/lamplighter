@@ -29,6 +29,9 @@ import Observation
     /// with the next message. Nil: Lamplighter picks one by itself when a
     /// task fits.
     public var pickedSkill: SkillName?
+    /// How many times the owner asked for the list of modes from the chat's
+    /// own rows. The mode's control opens its list at each.
+    public private(set) var modeAsks = 0
     /// The runs whose ending the owner left as it is, with "Leave it".
     public private(set) var leftAlone: Set<RunId> = []
 
@@ -102,11 +105,17 @@ import Observation
         draft = ""
     }
 
-    /// The owner pressed "Carry on" under a stopped run: the control's own
+    /// The owner pressed "Continue" under a stopped run: the control's own
     /// words go as the owner's message.
     public func carryOn() async {
         await sends?.send(ChatWords.carryOnMessage.text)
         takeBack()
+    }
+
+    /// The owner pressed "Change" beside the line that says the mode blocked
+    /// a change.
+    public func askForModes() {
+        modeAsks += 1
     }
 
     /// The owner pressed "Leave it" under a run that ended. Nothing is sent:

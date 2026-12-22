@@ -1,4 +1,4 @@
-// What the owner can press under a run that did not end well: "Carry on"
+// What the owner can press under a run that did not end well: "Continue"
 // sends one message of the control's own words, "Leave it" sends nothing
 // and takes the controls away, and at the day's cap the run can be done
 // again with only the model on this Mac.
@@ -109,7 +109,7 @@ private func params(_ line: [String: Json]) -> [String: Json] {
     async let carried: Void = rig.chat.carryOn()
     let send = await sentCall(farEnd)
     #expect(send["method"] == .string("session.send"))
-    #expect(params(send)["text"] == .string("Carry on."))
+    #expect(params(send)["text"] == .string("Continue."))
     await farEnd.write(
         resultLine(
             callNumber(send),

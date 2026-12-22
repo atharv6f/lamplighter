@@ -351,6 +351,7 @@ def _totals(fold: SessionFold) -> records.RunTotals | None:
         steps=summary.steps,
         tool_calls=summary.tool_calls,
         tokens_in=tokens.uncached + tokens.read + tokens.written,
+        tokens_cached=tokens.read,
         tokens_out=tokens.output,
         cost=summary.micro_dollars,
         cost_at_least=summary.least_micro_dollars,

@@ -64,13 +64,13 @@ private func ended(
     #expect(weak?.words == "Check passed")
     #expect(
         weak?.reason
-            == .words("This check rules out plain mistakes. It does not show the work is right."))
+            == .words("Only catches plain mistakes"))
     #expect(runResult(try ended(check: "tests:made-up-repo"))?.words == "Tests passed")
 }
 
 @Test(arguments: [
     ("claims", "Change failed", "Change not confirmed"),
-    ("tests:made-up-repo", "Tests failed", "Tests did not finish"),
+    ("tests:made-up-repo", "Tests failed", "Tests didn't finish"),
     ("bills", "Check failed", "Check inconclusive"),
 ]) func aFailAndAnUnknownNameWhatWentWrong(check: String, failed: String, unknown: String) throws {
     let fail = runResult(try ended(outcome: "fail", check: check, evidence: "Made-up evidence."))
@@ -89,7 +89,7 @@ private func ran(_ outcome: String, said: String? = nil) -> String {
 
 @Test(arguments: [
     ("pass", VerdictLook.pass, "Tests passed"), ("fail", .fail, "Tests failed"),
-    ("unknown", .doubt, "Tests did not finish"),
+    ("unknown", .doubt, "Tests didn't finish"),
 ]) func aCodingChatsOwnTestsAreSaid(outcome: String, look: VerdictLook, words: String) throws {
     let result = runResult(try ended(changes: 2, tests: ran(outcome)))
     #expect(result?.look == look)
@@ -122,7 +122,7 @@ private func ran(_ outcome: String, said: String? = nil) -> String {
     #expect(
         nothing?.reason
             == .words(
-                "The reply says it changed something, but Lamplighter's record of this run holds no change."
+                "The reply says something was changed"
             ))
     let some = runResult(try ended(changes: 9, differs: true))
     #expect(some?.words == "The reply and the record differ")
@@ -134,7 +134,7 @@ private func ran(_ outcome: String, said: String? = nil) -> String {
     }
     #expect(
         endings.map { $0?.words.text } == [
-            "Stopped", "Limit reached", "Did not finish", "Unknown result",
+            "Stopped", "Limit reached", "Didn't finish", "Unknown result",
         ])
     #expect(endings.map { $0?.look } == [.unknown, .unknown, .fail, .unknown])
 }
