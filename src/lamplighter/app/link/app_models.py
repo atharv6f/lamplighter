@@ -16,11 +16,8 @@ Expected failures, and what each becomes:
 Any other failure of a store is a fault.
 """
 
-import tomllib
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any, cast
+from collections.abc import Mapping, Sequence
 
-from lamplighter.adapters import TomlTable, with_entry
 from lamplighter.app.app_models import (
     AppModelsParts,
     called,
@@ -32,11 +29,11 @@ from lamplighter.app.app_models import (
     unfit,
 )
 from lamplighter.app.chosen_routes import assigned_routes, models_in_use
-from lamplighter.app.config_record import Draft
 from lamplighter.app.draft_in_use import version_now
 from lamplighter.app.link.act_runner import ActRow, Plan, Unchanged
 from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.app.link.model_entry import entry_edit, with_model
 from lamplighter.app.link.models import (
     Asked,
     changed,
@@ -49,7 +46,7 @@ from lamplighter.app.link.models import (
     use_line,
 )
 from lamplighter.app.model_settings import LABEL, MODEL_FILE, ModelEntry, YourServer
-from lamplighter.ports import Failure, FoundModel, FoundServer, JsonObject, ServerKind
+from lamplighter.ports import Failure, FoundModel, FoundServer, ServerKind
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import (
     AppModel,
@@ -68,7 +65,6 @@ _WHY: Mapping[UnfitReason, str] = {
     "too_big": "That model is too big for this Mac.",
     "needs_account": "That model needs a Hugging Face account.",
 }
-_MODELS = ("models",)
 
 
 async def model_on_apps(
@@ -133,14 +129,14 @@ async def model_assign_from_app(
         use_line(params.use, name, {**draft.labels, name: label}),
         ModelAssignFromAppReturns(at_pos=0),
     )
-    record = _with_model(draft, fields)
+    record = with_model(draft, fields)
     chosen = assigned_routes(routes, params.use, name, names_here(entries) | {name})
     # The record does not say where the model is, so an app or a file that
     # only moved is a change of the settings file alone.
     moved = draft.yours.get(name) != place
     if not moved and holds_already(now, draft, record, chosen):
         return Unchanged(asked.result)
-    edit = _entry_edit({**fields, LABEL: label, **_place_fields(place)})
+    edit = entry_edit({**fields, LABEL: label, **_place_fields(place)})
     return models_plan(context, now, draft, record, chosen, edit, asked)
 
 
@@ -217,35 +213,6 @@ def _shown(
             )
         )
     return AppOnThisMac(app=server.kind, state=server.state, models=tuple(models))
-
-
-def _with_model(draft: Draft, fields: Mapping[str, str | int | bool]) -> JsonObject:
-    """Give the draft's record with the model's entry in it, new or written again."""
-    settings = cast(JsonObject, draft.record["settings"])
-    tables = list(cast(list[JsonObject], settings["models"]))
-    at = _place_in(tables, fields["name"])
-    tables[at : at + 1] = [dict(fields)]
-    return {**draft.record, "settings": {**settings, "models": list(tables)}}
-
-
-def _entry_edit(
-    table: Mapping[str, str | int | bool],
-) -> Callable[[str], str | Failure]:
-    """Give the edit of a settings file's text that writes the model's entry."""
-
-    def edit(text: str) -> str | Failure:
-        tables = cast(list[dict[str, Any]], tomllib.loads(text)["models"])
-        at = _place_in(tables, table["name"])
-        return with_entry(text, _MODELS, at, cast(TomlTable, dict(table)))
-
-    return edit
-
-
-def _place_in(tables: Sequence[Mapping[str, Any]], name: object) -> int:
-    # One past the last for a model that is not there yet.
-    return next(
-        (at for at, table in enumerate(tables) if table["name"] == name), len(tables)
-    )
 
 
 READS: Mapping[str, ReadHandler] = {"model.on_apps": model_on_apps}

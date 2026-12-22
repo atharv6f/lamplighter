@@ -8,6 +8,7 @@ import pytest
 
 from lamplighter.core.link import LEVELS, Difference, level_of
 from lamplighter.core.link.levels_draft import (
+    AS_LISTED,
     DRAFT_ACTS,
     DRAFT_LEVELS,
     DRAFT_ROW,
@@ -273,6 +274,15 @@ def test_any_other_change_of_the_models_is_strong(
     before: JsonValue, after: JsonValue
 ) -> None:
     assert level(MODELS, before, after, CLEAN) == "strong"
+
+
+def test_a_paid_model_as_the_list_has_it_is_added_at_once_and_not_changed() -> None:
+    facts: JsonObject = {**CLEAN, AS_LISTED: ["frontier"]}
+    assert level(MODELS, [HERE], [HERE, PAID], facts) == "none"
+    assert level(MODELS, [HERE], [HERE, PAID], {**facts, HELD_CHANGES: True}) == "press"
+    assert level(MODELS, [{**PAID, "model": "other"}], [PAID], facts) == "strong"
+    other: JsonObject = {**PAID, "name": "other"}
+    assert level(MODELS, [HERE], [HERE, PAID, other], facts) == "strong"
 
 
 def test_models_whose_place_is_not_known_are_strong() -> None:

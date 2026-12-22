@@ -14,8 +14,10 @@ part that differs, and this one row classes them all.
   a skill, a tool's description.
 - When the draft held other changes before the act, every part asks at
   least for a press, so you still read what goes in use with it.
-- A model added to the settings that runs on this Mac is done at once.
-  Any other change of the models is strong.
+- A model added to the settings is done at once when it runs on this Mac,
+  and when it is exactly as the product's own list has it: that a run may
+  then leave this Mac is a change of the routes, classed there. Any other
+  change of the models is strong.
 - Any other part has no rule here and is strong.
 """
 
@@ -39,9 +41,11 @@ TOOL_DESCRIPTION = "tool_description"
 
 # The facts a handler gives the row. `held_changes` says the draft differed
 # from the version in use before the act. `on_this_mac` names the models
-# that run on this Mac in each version that has them.
+# that run on this Mac in each version that has them, and `as_listed` those
+# that are in the new version just as the list of providers' models has them.
 HELD_CHANGES = "held_changes"
 ON_THIS_MAC = "on_this_mac"
+AS_LISTED = "as_listed"
 
 # The limits of one run. Any other key of the run table that changes is a
 # change this row cannot class.
@@ -73,8 +77,8 @@ def routes_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
 
 
 def models_level(difference: Difference, facts: JsonObject) -> ConfirmLevel:
-    """Class a change of the models: strong unless it only adds some on this Mac."""
-    if adds_only_here(difference.before, difference.after, facts):
+    """Class a change of the models: strong unless it only adds some that are known."""
+    if adds_only_known(difference.before, difference.after, facts):
         return _at_least_a_press("none", facts)
     return "strong"
 
@@ -119,9 +123,10 @@ def routes_send_more(before: JsonValue, after: JsonValue, facts: JsonObject) -> 
     return sends_more_off_this_mac(old_shared[0], new_shared[0], on_this_mac)
 
 
-def adds_only_here(before: JsonValue, after: JsonValue, facts: JsonObject) -> bool:
-    """Say whether the models `after` are those of `before` and new ones on this Mac.
+def adds_only_known(before: JsonValue, after: JsonValue, facts: JsonObject) -> bool:
+    """Say whether the models `after` are those of `before` and new ones that are known.
 
+    One is known when it runs on this Mac, or is as the product's list has it.
     A model on a server you run yourself may change too: its entry says how
     it is asked, and holds nobody to certain weights.
     """
@@ -131,9 +136,17 @@ def adds_only_here(before: JsonValue, after: JsonValue, facts: JsonObject) -> bo
         return False
     if not old.keys() <= new.keys():
         return False
+    listed = facts.get(AS_LISTED)
+    known = [*here, *(listed if isinstance(listed, list) else ())]
     changed = [name for name, table in new.items() if old.get(name) != table]
     pinned = [name for name in changed if _WEIGHTS in old.get(name, {})]
-    return not pinned and all(name in here for name in changed)
+    added = [name for name in changed if name not in old]
+    moved = [name for name in changed if name in old]
+    return (
+        not pinned
+        and all(name in known for name in added)
+        and all(name in here for name in moved)
+    )
 
 
 def run_limits_raised(before: JsonValue, after: JsonValue) -> bool:
@@ -216,6 +229,7 @@ DRAFT_ACTS = (
     "model.choose",
     "model.assign",
     "model.assign_from_app",
+    "model.assign_from_provider",
 )
 
 DRAFT_LEVELS: Mapping[str, LevelRow] = dict.fromkeys(DRAFT_ACTS, DRAFT_ROW)

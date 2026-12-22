@@ -57,6 +57,7 @@ from lamplighter.app.link.wire_secrets import SecretsParts
 from lamplighter.app.link.wire_self_tests import SelfTestParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.model_downloads import DownloadParts, ModelDownloads, ModelHub
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.secret_change import SECRET_NAMES
@@ -73,6 +74,7 @@ from lamplighter.ports import (
     SignIn,
 )
 from lamplighter.ports.owner_records import Secret as SecretRecord
+from tests.hub_kit import MadeUpHub
 from tests.link.version_kit import (
     bench_on,
     models_on,
@@ -111,6 +113,14 @@ def check_trying(loop: Loop) -> CheckTrying:
     del loop
     running = CheckRunning(_no_check, Path("made-up-scratch"))
     return CheckTrying(running, CountingIds("try"), "made-up-revision", lambda: None)
+
+
+def _model_hub(loop: Loop) -> ModelHub:
+    # A made-up site with no model on it, so a law's search finds nothing.
+    client = MadeUpHub({}).client
+    folder = Path("made-up-downloads")
+    parts = DownloadParts(client, loop.clock, folder, lambda _: 0)
+    return ModelHub(client, ModelDownloads(parts), memory_bytes=0)
 
 
 async def _no_call(*args: object) -> Never:
@@ -330,6 +340,7 @@ TEST_WIRES: tuple[Callable[[Loop], object], ...] = (
     # No clone to count the tests in, and no runs.
     lambda loop: SelfTestParts(),
     lambda loop: RerunParts(),
+    _model_hub,
 )
 
 

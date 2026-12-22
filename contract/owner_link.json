@@ -4479,6 +4479,66 @@
     ]
    ]
   },
+  "ModelProvider": {
+   "doc": "A company whose models are used with an API key the owner made there. Its name is the key's name in the Keychain too.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "Its name in the settings and in the Keychain."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "key_page",
+     "string",
+     "The page where the owner makes a key."
+    ],
+    [
+     "key_set",
+     "bool?",
+     "Whether the service holds a key for it that it did not refuse. Null where no key was looked for."
+    ],
+    [
+     "models",
+     "[ProviderModel]",
+     "Its models, newest first. Empty while there is no key for it."
+    ]
+   ]
+  },
+  "ProviderModel": {
+   "doc": "One model of a provider.",
+   "fields": [
+    [
+     "name",
+     "string",
+     "What the provider calls it."
+    ],
+    [
+     "label",
+     "string",
+     "The name to show."
+    ],
+    [
+     "input_price",
+     "Money?",
+     "What a million tokens it reads cost, when none is cached."
+    ],
+    [
+     "output_price",
+     "Money?",
+     "What a million tokens it writes cost."
+    ],
+    [
+     "model",
+     "string?",
+     "Its name in the settings, once it has been used."
+    ]
+   ]
+  },
   "AppOnThisMac": {
    "doc": "One app on this Mac that runs models, and what it offers.",
    "fields": [
@@ -9067,6 +9127,58 @@
    "reasons": [
     "confirmation_needed",
     "changed_since_shown"
+   ]
+  },
+  "model.providers": {
+   "kind": "read",
+   "needs": "models",
+   "doc": "The providers of models that an API key can be added for, and the models of each one that has a key. The list comes with the service, and nothing is asked of a provider.",
+   "result": [
+    [
+     "providers",
+     "[ModelProvider]",
+     "The providers, in a fixed order."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The mark of the `models` collection."
+    ]
+   ]
+  },
+  "model.assign_from_provider": {
+   "kind": "act",
+   "needs": "models",
+   "doc": "Set the main model or the backup to a model of a provider. The model is written into the settings first, if they do not name it. It is a change to the config in use.",
+   "params": [
+    [
+     "use",
+     "ModelUse",
+     "The use to set."
+    ],
+    [
+     "provider",
+     "string",
+     "The provider's name."
+    ],
+    [
+     "name",
+     "string",
+     "What the provider calls the model."
+    ],
+    [
+     "rev",
+     "Rev",
+     "The `models` mark the owner saw."
+    ]
+   ],
+   "confirm": "service",
+   "safe_mode": "works",
+   "why": "A main or backup model that sends work off this Mac which stayed on it adds power. Any other change is a press.",
+   "reasons": [
+    "confirmation_needed",
+    "changed_since_shown",
+    "no_key"
    ]
   },
   "model.search": {

@@ -35,7 +35,7 @@ public struct ModelPlan: Sendable, Equatable {
 }
 
 /// The download of the model on this Mac, as the set-up runs it.
-@MainActor @Observable public final class ModelDownload {
+@MainActor @Observable public final class WeightsDownload {
     /// The plan, once read.
     public private(set) var plan: ModelPlan?
     /// Whether the plan is being read now.

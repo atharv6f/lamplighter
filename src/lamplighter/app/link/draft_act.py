@@ -46,8 +46,9 @@ from lamplighter.app.draft_in_use import (
 from lamplighter.app.link.act_runner import Plan, Written
 from lamplighter.app.link.configs import VERSION_COLLECTIONS, version_stores
 from lamplighter.app.link.context import LinkContext
+from lamplighter.app.model_catalog import models_as_listed
 from lamplighter.core.link import marked
-from lamplighter.core.link.levels_draft import HELD_CHANGES, ON_THIS_MAC
+from lamplighter.core.link.levels_draft import AS_LISTED, HELD_CHANGES, ON_THIS_MAC
 from lamplighter.ports import Failure, JsonObject, canonical_json, config_record_id
 from lamplighter.ports.owner_link import Refusal, refusal
 from lamplighter.ports.owner_records import MarkedText
@@ -96,6 +97,7 @@ def draft_plan(
     facts: JsonObject = {
         HELD_CHANGES: held,
         ON_THIS_MAC: models_on_this_mac(now.active, change.after),
+        AS_LISTED: models_as_listed(change.after),
     }
 
     async def write() -> object:

@@ -63,6 +63,7 @@ from lamplighter.ports.owner_records import (
     CollectionName,
     Model,
     ModelAssignFromAppReturns,
+    ModelAssignFromProviderReturns,
     ModelAssignParams,
     ModelAssignReturns,
     ModelChooseParams,
@@ -105,7 +106,7 @@ async def model_list(
     watched = [entry.name for entry in entries if entry.name in health]
     answers = await ask_health(health, watched)
     down = {name: utc_text(at) for name, at in parts.down().items()}
-    labels = _labels(now)
+    labels = labels_now(now)
     models = tuple(
         _live(
             _model(entry, parts.has_key(entry.profile.adapter), labels), answers, down
@@ -159,22 +160,9 @@ async def model_assign(
         return now
     if isinstance(now.draft, str):
         return changed(f"Your draft does not load, so nothing changed: {now.draft}")
-    draft = now.draft
-    routes = routes_of(draft.record)
-    entries = entries_of(draft.record)
-    refused = _refused_use(
-        params.use,
-        params.model,
-        models_in_use(routes).get("main"),
-        entries,
-        context.own.get(ModelsParts),
-    )
-    if refused is not None:
-        return refused
-    chosen = assigned_routes(routes, params.use, params.model, names_here(entries))
-    line = use_line(params.use, params.model, draft.labels)
+    line = use_line(params.use, params.model, now.draft.labels)
     asked = Asked(params.rev, line, ModelAssignReturns(at_pos=0))
-    return _routes_plan(context, now, draft, chosen, asked)
+    return named_plan(context, now, now.draft, params.use, params.model, asked)
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,7 +175,32 @@ class Asked:
 
     rev: str
     line: str
-    result: ModelChooseReturns | ModelAssignReturns | ModelAssignFromAppReturns
+    result: (
+        ModelChooseReturns
+        | ModelAssignReturns
+        | ModelAssignFromAppReturns
+        | ModelAssignFromProviderReturns
+    )
+
+
+def named_plan(
+    context: LinkContext,
+    now: VersionNow,
+    draft: Draft,
+    use: ModelUse,
+    model: str | None,
+    asked: Asked,
+) -> Plan | Unchanged | Refusal:
+    """Plan giving a use to a model the settings name, or to none."""
+    routes = routes_of(draft.record)
+    entries = entries_of(draft.record)
+    main = models_in_use(routes).get("main")
+    parts = context.own.get(ModelsParts)
+    refused = _refused_use(use, model, main, entries, parts)
+    if refused is not None:
+        return refused
+    chosen = assigned_routes(routes, use, model, names_here(entries))
+    return _routes_plan(context, now, draft, chosen, asked)
 
 
 def _routes_plan(
@@ -269,14 +282,15 @@ def models_mark(models: Sequence[Model], routes: Sequence[JsonObject]) -> str:
 
 
 def _mark(now: VersionNow) -> str:
-    labels = _labels(now)
+    labels = labels_now(now)
     return models_mark(
         [_model(entry, None, labels) for entry in entries_of(now.active)],
         routes_of(now.active),
     )
 
 
-def _labels(now: VersionNow) -> Mapping[str, str]:
+def labels_now(now: VersionNow) -> Mapping[str, str]:
+    """Give the name each model is shown by, by its name in the settings."""
     # The names to show come from your settings file, since a stored config
     # leaves them out. A draft that does not load gives none, and the app
     # shows each model by its name in the settings.

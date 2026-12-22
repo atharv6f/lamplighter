@@ -4849,6 +4849,78 @@ public struct AppModel: Codable, Sendable, Equatable {
     }
 }
 
+/// A company whose models are used with an API key the owner made there. Its name is the key's name
+/// in the Keychain too.
+public struct ModelProvider: Codable, Sendable, Equatable {
+    /// Its name in the settings and in the Keychain.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// The page where the owner makes a key.
+    public let keyPage: String
+
+    /// Whether the service holds a key for it that it did not refuse. Null where no key was looked
+    /// for.
+    public let keySet: Bool?
+
+    /// Its models, newest first. Empty while there is no key for it.
+    public let models: [ProviderModel]
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, keyPage: String, keySet: Bool? = nil, models: [ProviderModel]) {
+        self.name = name
+        self.label = label
+        self.keyPage = keyPage
+        self.keySet = keySet
+        self.models = models
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case keyPage = "key_page"
+        case keySet = "key_set"
+        case models
+    }
+}
+
+/// One model of a provider.
+public struct ProviderModel: Codable, Sendable, Equatable {
+    /// What the provider calls it.
+    public let name: String
+
+    /// The name to show.
+    public let label: String
+
+    /// What a million tokens it reads cost, when none is cached.
+    public let inputPrice: Money?
+
+    /// What a million tokens it writes cost.
+    public let outputPrice: Money?
+
+    /// Its name in the settings, once it has been used.
+    public let model: String?
+
+    /// Makes the record from its fields.
+    public init(name: String, label: String, inputPrice: Money? = nil, outputPrice: Money? = nil, model: String? = nil) {
+        self.name = name
+        self.label = label
+        self.inputPrice = inputPrice
+        self.outputPrice = outputPrice
+        self.model = model
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case label
+        case inputPrice = "input_price"
+        case outputPrice = "output_price"
+        case model
+    }
+}
+
 /// One app on this Mac that runs models, and what it offers.
 public struct AppOnThisMac: Codable, Sendable, Equatable {
     /// The app.

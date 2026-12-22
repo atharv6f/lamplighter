@@ -3443,6 +3443,48 @@ class AppModel:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelProvider:
+    """A company whose models are used with an API key the owner made there. Its name
+    is the key's name in the Keychain too."""
+
+    # Its name in the settings and in the Keychain.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # The page where the owner makes a key.
+    key_page: str
+
+    # Whether the service holds a key for it that it did not refuse. Null where no key
+    # was looked for.
+    key_set: bool | None = None
+
+    # Its models, newest first. Empty while there is no key for it.
+    models: tuple[ProviderModel, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProviderModel:
+    """One model of a provider."""
+
+    # What the provider calls it.
+    name: str
+
+    # The name to show.
+    label: str
+
+    # What a million tokens it reads cost, when none is cached.
+    input_price: Money | None = None
+
+    # What a million tokens it writes cost.
+    output_price: Money | None = None
+
+    # Its name in the settings, once it has been used.
+    model: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AppOnThisMac:
     """One app on this Mac that runs models, and what it offers."""
 
@@ -7534,6 +7576,68 @@ class ModelAssignFromAppReturns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ModelProvidersParams:
+    """The providers of models that an API key can be added for, and the models of
+    each one that has a key. The list comes with the service, and nothing is asked of
+    a provider."""
+
+    # The call takes nothing, or gives nothing, but its common fields.
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelProvidersReturns:
+    """The providers of models that an API key can be added for, and the models of
+    each one that has a key. The list comes with the service, and nothing is asked of
+    a provider."""
+
+    # The providers, in a fixed order.
+    providers: tuple[ModelProvider, ...]
+
+    # The mark of the `models` collection.
+    rev: Rev
+
+    # The place in the event log this answer was read at.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromProviderParams:
+    """Set the main model or the backup to a model of a provider. The model is
+    written into the settings first, if they do not name it. It is a change to the
+    config in use."""
+
+    # The use to set.
+    use: ModelUse
+
+    # The provider's name.
+    provider: str
+
+    # What the provider calls the model.
+    name: str
+
+    # The `models` mark the owner saw.
+    rev: Rev
+
+    # The id the client made for this act. A repeat with the same id gives the first
+    # result and does nothing again.
+    request_id: RequestId
+
+    # The answer to a challenge the service gave for this same act.
+    confirm: Confirm | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelAssignFromProviderReturns:
+    """Set the main model or the backup to a model of a provider. The model is
+    written into the settings first, if they do not name it. It is a change to the
+    config in use."""
+
+    # The newest place in the event log once the act was saved. A client that has
+    # applied this place on the watch has seen the act's own changes.
+    at_pos: Pos
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ModelSearchParams:
     """Look for models to download on Hugging Face. The words are sent there. Nothing
     is downloaded."""
@@ -10001,6 +10105,30 @@ CALLS = {
             "changed_since_shown",
         ),
     ),
+    "model.providers": CallRow(
+        name="model.providers",
+        kind="read",
+        capability="models",
+        params=ModelProvidersParams,
+        returns=ModelProvidersReturns,
+        confirm=None,
+        safe_mode=None,
+        reasons=(),
+    ),
+    "model.assign_from_provider": CallRow(
+        name="model.assign_from_provider",
+        kind="act",
+        capability="models",
+        params=ModelAssignFromProviderParams,
+        returns=ModelAssignFromProviderReturns,
+        confirm="service",
+        safe_mode="works",
+        reasons=(
+            "confirmation_needed",
+            "changed_since_shown",
+            "no_key",
+        ),
+    ),
     "model.search": CallRow(
         name="model.search",
         kind="read",
@@ -10720,6 +10848,8 @@ CAPABILITIES = {
             "model.assign",
             "model.on_apps",
             "model.assign_from_app",
+            "model.providers",
+            "model.assign_from_provider",
             "model.search",
             "model.downloads",
             "model.download",

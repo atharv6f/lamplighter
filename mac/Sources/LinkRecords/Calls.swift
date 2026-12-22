@@ -1403,6 +1403,30 @@ public enum Calls {
             safeMode: "works",
             reasons: ["confirmation_needed", "changed_since_shown"]))
 
+    /// The providers of models that an API key can be added for, and the models of each one that
+    /// has a key. The list comes with the service, and nothing is asked of a provider.
+    public static let modelProviders =
+        Call<ModelProvidersParams, ModelProvidersReturns>(
+        row: CallRow(
+            name: "model.providers",
+            kind: CallKind.read,
+            capability: "models",
+            confirm: nil,
+            safeMode: nil,
+            reasons: []))
+
+    /// Set the main model or the backup to a model of a provider. The model is written into the
+    /// settings first, if they do not name it. It is a change to the config in use.
+    public static let modelAssignFromProvider =
+        Call<ModelAssignFromProviderParams, ModelAssignFromProviderReturns>(
+        row: CallRow(
+            name: "model.assign_from_provider",
+            kind: CallKind.act,
+            capability: "models",
+            confirm: "service",
+            safeMode: "works",
+            reasons: ["confirmation_needed", "changed_since_shown", "no_key"]))
+
     /// Look for models to download on Hugging Face. The words are sent there. Nothing is
     /// downloaded.
     public static let modelSearch =
@@ -1983,6 +2007,8 @@ public enum Calls {
         modelAssign.row,
         modelOnApps.row,
         modelAssignFromApp.row,
+        modelProviders.row,
+        modelAssignFromProvider.row,
         modelSearch.row,
         modelDownloads.row,
         modelDownload.row,

@@ -18,6 +18,8 @@ line end gets one, when a table or an entry is added after it.
 A table's own keys are those with a plain value: a string, a whole number, a
 number with a point, true or false, or a list of these. Its sub-tables and
 its inline tables are not its own keys, and a change keeps them as they are.
+Only a table or an entry that is new may be given one, which is then written
+inline.
 """
 
 import re
@@ -28,7 +30,9 @@ from typing import Any, cast
 
 from lamplighter.ports import Failure
 
-type TomlPlain = str | int | float | bool | Sequence[TomlPlain]
+type TomlPlain = (
+    str | int | float | bool | Sequence[TomlPlain] | Mapping[str, TomlPlain]
+)
 type TomlTable = Mapping[str, TomlPlain]
 type TablePath = tuple[str, ...]
 # A file as Python's library reads it.
@@ -389,6 +393,9 @@ def _value_text(value: TomlPlain) -> str:
         return repr(value)
     if isinstance(value, str):
         return _string_text(value)
+    if isinstance(value, Mapping):
+        items = (f"{_key_text(k)} = {_value_text(item)}" for k, item in value.items())
+        return f"{{ {', '.join(items)} }}"
     return f"[{', '.join(_value_text(item) for item in value)}]"
 
 

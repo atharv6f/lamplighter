@@ -58,7 +58,7 @@ private let alreadySetUp = "already_set_up"
     /// The last step that did not end well, for the screen to say so.
     public private(set) var failure: StepOutcome?
     /// The download of the model on this Mac.
-    public let model: ModelDownload
+    public let model: WeightsDownload
     /// The act that writes the choice of models on a service that has run.
     public let choose: ActControl<ModelChooseParams, ModelChooseReturns>
     /// The act that sets the zone on a service that has run.
@@ -82,7 +82,7 @@ private let alreadySetUp = "already_set_up"
         setUpDone: @escaping @MainActor () -> Void
     ) {
         self.steps = steps
-        model = ModelDownload(steps: steps, clock: clock)
+        model = WeightsDownload(steps: steps, clock: clock)
         self.setUpDone = setUpDone
         choose = acts.control(for: Calls.modelChoose)
         zoneSet = acts.control(for: Calls.settingsSet)

@@ -268,6 +268,14 @@ def test_the_last_entry_taken_out_takes_the_tables_only_it_made() -> None:
     assert read(text) == {"a": 1}
 
 
+def test_a_new_entry_may_hold_a_table_which_is_written_inline() -> None:
+    text = with_entry("[[t]]\nn = 1\n", ("t",), 1, {"n": 2, "in": {"a": 1, "b c": "x"}})
+    assert text == '[[t]]\nn = 1\n\n[[t]]\nn = 2\nin = { a = 1, "b c" = "x" }\n'
+    assert isinstance(text, str)
+    # Its own keys change later, and the table stays as it is.
+    assert with_entry(text, ("t",), 1, {"n": 3}) == text.replace("n = 2", "n = 3")
+
+
 @pytest.mark.parametrize("index", [-1, 3])
 def test_an_entry_past_the_end_is_refused(index: int) -> None:
     failure = refused(with_entry(TEXT, ("code", "repos"), index, {"n": 1}))

@@ -5022,6 +5022,88 @@ public struct ModelAssignFromAppReturns: Codable, Sendable, Equatable {
     }
 }
 
+/// The providers of models that an API key can be added for, and the models of each one that has a
+/// key. The list comes with the service, and nothing is asked of a provider.
+public struct ModelProvidersParams: Codable, Sendable, Equatable {
+    /// Makes the record from its fields.
+    public init() {
+    }
+}
+
+/// The providers of models that an API key can be added for, and the models of each one that has a
+/// key. The list comes with the service, and nothing is asked of a provider.
+public struct ModelProvidersReturns: Codable, Sendable, Equatable {
+    /// The providers, in a fixed order.
+    public let providers: [ModelProvider]
+
+    /// The mark of the `models` collection.
+    public let rev: Rev
+
+    /// The place in the event log this answer was read at.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(providers: [ModelProvider], rev: Rev, atPos: Pos) {
+        self.providers = providers
+        self.rev = rev
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case providers
+        case rev
+        case atPos = "at_pos"
+    }
+}
+
+/// Set the main model or the backup to a model of a provider. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use.
+public struct ModelAssignFromProviderParams: Codable, Sendable, Equatable {
+    /// The use to set.
+    public let use: ModelUse
+
+    /// The provider's name.
+    public let provider: String
+
+    /// What the provider calls the model.
+    public let name: String
+
+    /// The `models` mark the owner saw.
+    public let rev: Rev
+
+    /// Makes the record from its fields.
+    public init(use: ModelUse, provider: String, name: String, rev: Rev) {
+        self.use = use
+        self.provider = provider
+        self.name = name
+        self.rev = rev
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case use
+        case provider
+        case name
+        case rev
+    }
+}
+
+/// Set the main model or the backup to a model of a provider. The model is written into the
+/// settings first, if they do not name it. It is a change to the config in use.
+public struct ModelAssignFromProviderReturns: Codable, Sendable, Equatable {
+    /// The newest place in the event log once the act was saved. A client that has applied this
+    /// place on the watch has seen the act's own changes.
+    public let atPos: Pos
+
+    /// Makes the record from its fields.
+    public init(atPos: Pos) {
+        self.atPos = atPos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case atPos = "at_pos"
+    }
+}
+
 /// Look for models to download on Hugging Face. The words are sent there. Nothing is downloaded.
 public struct ModelSearchParams: Codable, Sendable, Equatable {
     /// What to look for, or a link to a model there. Empty gives a short list of popular models

@@ -128,7 +128,7 @@ private actor PlanThenDownload: CommandRunner {
             log: LogList(), notSetUp: { true }),
         acts: acts.runner, loader: acts.link.loader, navigation: navigation,
         notSetUp: { true }, clock: clock, setUpDone: {})
-    var model: ModelDownload { flow.model }
+    var model: WeightsDownload { flow.model }
 
     init(plans: [[UInt8]] = [madeUpPlan], planWaits: Bool = false) {
         commands = PlanThenDownload(plans: plans, planWaits: planWaits)

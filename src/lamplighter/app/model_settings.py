@@ -698,6 +698,11 @@ def _whole(where: str, value: object, least: int, most: int | None) -> int:
     return value
 
 
+def most_cache_hints(provider: str) -> int:
+    """Give how many places to cache a call may name, for a provider's models."""
+    return next((most for known, most in _MOST_HINTS.items() if known == provider), 0)
+
+
 def adapter_stays_on_mac(adapter: str) -> bool:
     """Say whether a model behind `adapter` answers on this Mac.
 

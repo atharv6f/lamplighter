@@ -4015,6 +4015,15 @@
  "ModelAssignFromAppReturns": {
   "at_pos": 7
  },
+ "ModelAssignFromProviderParams": {
+  "name": "made-up text",
+  "provider": "made-up text",
+  "rev": "made-up Rev",
+  "use": "backup"
+ },
+ "ModelAssignFromProviderReturns": {
+  "at_pos": 7
+ },
  "ModelAssignParams": {
   "model": "made-up text",
   "rev": "made-up Rev",
@@ -4240,6 +4249,40 @@
    }
   ],
   "at_pos": 7,
+  "rev": "made-up Rev"
+ },
+ "ModelProvider": {
+  "key_page": "made-up text",
+  "key_set": true,
+  "label": "made-up text",
+  "models": [
+   {
+    "input_price": 7,
+    "label": "made-up text",
+    "model": "made-up text",
+    "name": "made-up text",
+    "output_price": 7
+   }
+  ],
+  "name": "made-up text"
+ },
+ "ModelProvidersParams": {},
+ "ModelProvidersReturns": {
+  "at_pos": 7,
+  "providers": [
+   {
+    "key_page": "made-up text",
+    "key_set": true,
+    "label": "made-up text",
+    "models": [
+     {
+      "label": "made-up text",
+      "name": "made-up text"
+     }
+    ],
+    "name": "made-up text"
+   }
+  ],
   "rev": "made-up Rev"
  },
  "ModelSearchParams": {
@@ -4892,6 +4935,13 @@
    }
   ],
   "signed_confirmation": true
+ },
+ "ProviderModel": {
+  "input_price": 7,
+  "label": "made-up text",
+  "model": "made-up text",
+  "name": "made-up text",
+  "output_price": 7
  },
  "Question": {
   "accepts": [
