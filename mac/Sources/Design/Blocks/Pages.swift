@@ -185,15 +185,18 @@ public struct ChatPage<
     let composer: ComposerPart
     let panel: Panel
     let position: Binding<ScrollPosition>?
+    let watch: TalkWatch?
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
     /// the screen hands it in as a view. The note beside it, the band, what
     /// stands above the composer and the panel may be left out. A screen
     /// that moves the talk itself, such as to its newest row, hands in
-    /// where it is scrolled to; the rows of the talk are the targets.
+    /// where it is scrolled to; the rows of the talk are the targets. A
+    /// screen that follows the talk itself hands in what to tell it.
     public init(
         position: Binding<ScrollPosition>? = nil,
+        watch: TalkWatch? = nil,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -212,6 +215,7 @@ public struct ChatPage<
         self.composer = composer()
         self.panel = panel()
         self.position = position
+        self.watch = watch
     }
 
     /// The band, then the chat's column beside the panel.
@@ -267,6 +271,16 @@ public struct ChatPage<
         }
         .defaultScrollAnchor(.bottom)
         .modifier(ScrolledTo(position: position))
+        // Here on the talk's own scroll view, so a panel's scrolling and
+        // growing beside it are not told as the talk's.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentSize.height
+        } action: { _, _ in
+            watch?.grew()
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { watch?.scrolledByOwner() }
+        }
     }
 
     private var composerColumn: some View {
@@ -279,6 +293,23 @@ public struct ChatPage<
         .padding(.top, Space.parts)
         .padding(.horizontal, Space.parts)
         .padding(.bottom, Space.cards)
+    }
+}
+
+/// What a chat page tells the screen as its talk moves: each time the
+/// talk's height changes, such as when a card grows as its parts are drawn,
+/// and when the owner scrolls it by hand.
+public struct TalkWatch {
+    let grew: @MainActor () -> Void
+    let scrolledByOwner: @MainActor () -> Void
+
+    /// The two things to do.
+    public init(
+        grew: @escaping @MainActor () -> Void,
+        scrolledByOwner: @escaping @MainActor () -> Void
+    ) {
+        self.grew = grew
+        self.scrolledByOwner = scrolledByOwner
     }
 }
 
