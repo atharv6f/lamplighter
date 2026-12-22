@@ -348,7 +348,12 @@ def _model_table(entry: ModelEntry) -> JsonObject:
         "concurrent_requests": profile.concurrent_requests,
     }
     if entry.prices is not None:
-        table["prices"] = _plain(entry.prices)
+        prices = cast(dict[str, JsonValue], _plain(entry.prices))
+        # Left out when unset, as the file leaves it out, so the config id of
+        # a model with no price for the hour stays as before.
+        if prices["cache_write_hour"] is None:
+            del prices["cache_write_hour"]
+        table["prices"] = prices
     if entry.local is not None:
         local = entry.local
         table["weights_sha256"] = local.weights_sha256
