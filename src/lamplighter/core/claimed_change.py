@@ -23,12 +23,16 @@ from lamplighter.ports import Effect
 _CHANGE_OUTSIDE_THE_LEDGER = frozenset({REMEMBER, FORGET, READ_PAGES})
 
 # What is not the model speaking of its own work: code, a quoted line, and
-# words between quotation marks.
+# words between quotation marks. No pattern here may start a match at every
+# character of a long run, such as blank lines or a drawn rule: the service
+# does nothing else while it reads a reply.
 _CODE_BLOCK = re.compile(r"^(```|~~~).*?(^\1|\Z)", re.MULTILINE | re.DOTALL)
-_QUOTED_LINE = re.compile(r"^\s*>.*$", re.MULTILINE)
+_QUOTED_LINE = re.compile(r"^[^\S\n]*>.*$", re.MULTILINE)
 _QUOTED_WORDS = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”")
 # A letter written for you speaks as you, from its greeting on.
-_LETTER = re.compile(r"^\W*(hi|hello|hey|dear)\b[^\n]{0,40},\s*$.*", re.I | re.M | re.S)
+_LETTER = re.compile(
+    r"^[^\w\n]*(hi|hello|hey|dear)\b[^\n]{0,40},\s*$.*", re.I | re.M | re.S
+)
 _SENTENCE_END = re.compile(r"(?<=[.!?:])\s+|\n+")
 _LIST_MARK = re.compile(r"^\s*([-*•]|\d+[.)])\s")
 
@@ -47,7 +51,7 @@ _I_WITH_A_THING = re.compile(rf"{_SAID_OF_ITSELF}(?:{_WITH_A_THING})\b", re.I)
 # not a credit, as "Written by Sam" is.
 _STARTS = re.compile(rf"^\W*(?:{_ALWAYS}|{_WITH_A_THING})\b(?! by\b)", re.I)
 _PATH = re.compile(
-    r"(?<![\w/.@])(?:~?/)?(?:[\w.-]+/)*[\w-]{2,}\.[a-z][a-z0-9]{0,7}\b(?!/|\.\w|\()",
+    r"(?<![\w/.@-])(?:~?/)?(?:[\w.-]+/)*[\w-]{2,}\.[a-z][a-z0-9]{0,7}\b(?!/|\.\w|\()",
     re.I,
 )
 _THING = re.compile(

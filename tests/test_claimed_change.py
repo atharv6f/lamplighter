@@ -3,6 +3,7 @@
 Then when such a reply is told apart: only where the record can answer it.
 """
 
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -85,6 +86,16 @@ def test_a_reply_that_claims_no_change_is_left_alone(reply: str) -> None:
 
 
 CLAIM = "I've saved the summary to notes.md."
+
+
+@pytest.mark.parametrize("piece", ["-", "a-", "\n", "| - ", "a.", "a/"])
+def test_a_reply_with_a_long_run_of_one_thing_is_read_at_once(piece: str) -> None:
+    # The service waits while a reply is read. A pattern that starts again at
+    # each character takes many seconds here, and a good one a hundredth.
+    reply = piece * (60_000 // len(piece))
+    before = time.process_time()
+    assert not claims_a_change(reply)
+    assert time.process_time() - before < 2
 
 
 def view_with(*tools: str) -> RunView:
