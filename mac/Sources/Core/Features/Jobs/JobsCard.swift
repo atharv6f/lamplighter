@@ -101,3 +101,21 @@ func jobsPlantedLine(_ planted: [PlantedCase]) -> AppWords? {
     }
     return words + "."
 }
+
+/// What a check got wrong on its planted answers: "The check failed 2 right
+/// answers and missed 1 wrong answer.", or nil when it got each one right.
+public func jobsCheckGotWrong(_ planted: [PlantedCase]) -> AppWords? {
+    let failed = planted.filter { !$0.wrong && !$0.caught }.count
+    let missed = planted.filter { $0.wrong && !$0.caught }.count
+    var parts: [AppWords] = []
+    if failed > 0 {
+        parts.append(
+            "failed " + countWords(failed) + (failed == 1 ? " right answer" : " right answers"))
+    }
+    if missed > 0 {
+        parts.append(
+            "missed " + countWords(missed) + (missed == 1 ? " wrong answer" : " wrong answers"))
+    }
+    guard !parts.isEmpty else { return nil }
+    return "The check " + AppWords.joined(parts, separator: " and ") + "."
+}

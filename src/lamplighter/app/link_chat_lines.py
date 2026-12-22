@@ -3,7 +3,8 @@
 The terminal draws its own lines from the same records the app gets: a
 reply as its text, a question with how to answer it at the keyboard, a
 line once the question ends, wherever it was answered, and a progress
-line as each model call and each tool call begins.
+line as each model call and each tool call begins, and one when a tool
+call fails.
 """
 
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ APP_ONLY = (
 )
 MODEL_CALL = "[model call {step}]"
 TOOL_CALL = "[tool {tool}]"
+TOOL_FAILED = "[tool {tool} failed]"
 # How a question ended, said once it does. A strong yes is given only in
 # the app, so without this line the terminal would not show it was given.
 QUESTION_ENDED: dict[str, str] = {
@@ -95,6 +97,7 @@ class RunProgress:
 
     shown: set[tuple[str, int]] = field(default_factory=set[tuple[str, int]])
     tools: set[str] = field(default_factory=set[str])
+    failed: set[str] = field(default_factory=set[str])
     open_steps: dict[str, dict[int, set[str]]] = field(
         default_factory=dict[str, dict[int, set[str]]]
     )
@@ -110,7 +113,8 @@ class RunProgress:
         return self._model_call(run.id, 1)
 
     def step_seen(self, step: records.StepItem, working: bool) -> list[str]:
-        """Give the lines a tool call brings: its own, then the next model call's.
+        """Give the lines a tool call brings: its own, whether it failed, then
+        the next model call's.
 
         A call's own line waits until it begins, so one that asks for your
         yes is shown only once the yes is given. `working` says whether
@@ -128,6 +132,11 @@ class RunProgress:
             open_ones.add(step.id)
             return lines
         open_ones.discard(step.id)
+        if step.state == "failed" and step.id not in self.failed:
+            # The model reads why and may try again, so without this line
+            # the chat looks as if every call worked.
+            self.failed.add(step.id)
+            lines.append(TOOL_FAILED.format(tool=step.tool))
         if not open_ones and working:
             lines.extend(self._model_call(step.run, step.step + 1))
         return lines

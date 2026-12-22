@@ -221,7 +221,8 @@ CANCEL_BOUND_S = 5.0
 CLOSE_BOUND_S = 5.0
 _OFF_FOR = timedelta(hours=24)
 # The status goes to the owner link's clients every this many ticks of 15
-# seconds, about once a minute, when nothing else changed it.
+# seconds, about once a minute, when nothing else changed it. A program
+# that goes down or comes back sends it at once.
 STATUS_TICKS = 4
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 _log = logging.getLogger(__name__)
@@ -1588,17 +1589,26 @@ class _Service:
             up_at=self._up_at,
             safe_mode=safe,
             woken=self._woken,
-            watchers=always if safe else (*always, self._health, *serving),
+            watchers=always if safe else (*always, self._health_ticked, *serving),
             jobs=None if safe else self._tick,
         )
 
     async def _feed_ticked(self, at: float) -> None:
         self._opened.feed_flag.wake()
 
+    async def _health_ticked(self, at: float) -> Failure | None:
+        # A program that goes down or comes back changes the status. Told
+        # at once, the app shows it within a tick, not up to a minute late.
+        before = self._health.states()
+        failed = await self._health(at)
+        if self._health.states() != before:
+            self._opened.signals.status_changed()
+        return failed
+
     async def _status_ticked(self, at: float) -> None:
-        # The day's use and the programs the service watches change with no
-        # call to say so, so the status is gathered again about once a
-        # minute. The hub tells the clients only if it differs.
+        # The day's use and other parts change with no call to say so, so
+        # the status is gathered again about once a minute. The hub tells
+        # the clients only if it differs.
         self._ticks += 1
         if self._ticks % STATUS_TICKS == 0:
             self._opened.signals.status_changed()

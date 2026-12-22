@@ -3,7 +3,8 @@
 // the card draws the draft's own lines; once the service asks for its
 // confirmation, the challenge's lines stand there instead, and the second
 // press confirms. "Back to the form" throws the draft away and keeps what
-// was typed.
+// was typed. A check that got a planted answer wrong is said so on the card,
+// whose main button is then "Draft it again".
 
 import Core
 import Design
@@ -73,17 +74,30 @@ struct JobFormReviewView: View {
         } why: {
             Text(verbatim: words.why.text)
         } actions: {
-            FlowRow(spacing: Space.blocks) {
-                ActButton(JobFormReviewWords.backToTheForm, kind: .line, state: .ready) {
-                    Task { await flow.backToTheForm() }
+            VStack(alignment: .leading, spacing: Space.blocks) {
+                if let gotWrong = flow.reviewGotWrong { Outcome(.fail, gotWrong) }
+                FlowRow(spacing: Space.blocks) {
+                    ActButton(JobFormReviewWords.backToTheForm, kind: .line, state: .ready) {
+                        Task { await flow.backToTheForm() }
+                    }
+                    ActButton(
+                        draft.level == .press ? words.saveByPress : words.save,
+                        kind: flow.reviewGotWrong == nil ? .ink : .line,
+                        state: flow.saving?.state == .sending ? .sending : .ready
+                    ) {
+                        Task { await flow.setUp() }
+                    }
+                    .off(flow.whySetUpIsOff)
+                    // A check that got a planted answer wrong would judge
+                    // real runs wrong too, so drafting it again is the
+                    // main button.
+                    if flow.reviewGotWrong != nil {
+                        ActButton(JobFormReviewWords.draftAgain, kind: .ink, state: .ready) {
+                            Task { await flow.draftAgain() }
+                        }
+                        .off(flow.whyDraftIsOff)
+                    }
                 }
-                ActButton(
-                    draft.level == .press ? words.saveByPress : words.save, kind: .ink,
-                    state: flow.saving?.state == .sending ? .sending : .ready
-                ) {
-                    Task { await flow.setUp() }
-                }
-                .off(flow.whySetUpIsOff)
             }
         }
     }
@@ -173,6 +187,7 @@ enum JobFormReviewWords {
     static let why: AppWords =
         "A job runs without you, so setting one up needs the stronger confirmation, whether it came from a chat or a form. You can pause or remove it at any time with a press."
     static let backToTheForm: AppWords = "Back to the form"
+    static let draftAgain: AppWords = "Draft it again"
     static let setUp: AppWords = "Set up, with Touch ID"
     static let setUpByPress: AppWords = "Set up"
     static let changeTitle: AppWords = "Read the change"
