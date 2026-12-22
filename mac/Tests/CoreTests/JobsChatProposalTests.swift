@@ -34,3 +34,12 @@ private let chat = SessionId(rawValue: "made-up-chat")
     #expect(!chatProposesAJob(chat, open: open(read, elsewhere)))
     #expect(!chatProposesAJob(chat, open: [:]))
 }
+
+@Test func aProposalIsFoundByItsDraftAmongTheOpenQuestions() {
+    let questions = open(
+        MadeUp.question("made-up-read", session: "made-up-chat"),
+        proposing("made-up-proposal", session: "made-up-chat"))
+    #expect(jobsProposal("draft_1", open: questions)?.job.id.rawValue == "evening-notes")
+    #expect(jobsProposal("draft_2", open: questions) == nil)
+    #expect(jobsProposal("draft_1", open: [:]) == nil)
+}
