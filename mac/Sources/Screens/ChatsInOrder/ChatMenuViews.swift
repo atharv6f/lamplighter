@@ -115,7 +115,7 @@ private struct ChatMenuRenameEntry: View {
                     .padding(.horizontal, Space.blocks)
             }
         } else {
-            MenuEntry(ChatsInOrderWords.rename) { rename.begin(from: session.name) }
+            MenuEntry(ChatsInOrderWords.rename) { rename.begin(from: session) }
         }
     }
 

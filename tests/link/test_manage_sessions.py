@@ -447,6 +447,26 @@ def test_an_export_cut_off_part_way_is_written_again(
     assert (cut / "events.jsonl").read_text() != "half a line"
 
 
+def test_an_export_makes_its_folder_where_the_folder_above_is_there(
+    bench: Bench, tmp_path: Path
+) -> None:
+    # The app offers a folder in the owner's home before any export made it.
+    bench.started(CHAT)
+    to = tmp_path / "Made-up exports"
+    answer = _exported(bench.export(CHAT, to, request_id="req-new-1"))
+    assert answer["path"] == str(to / export_folder_name(CHAT, "req-new-1"))
+    assert to.is_dir()
+
+
+def test_a_delete_makes_its_export_folder_where_the_folder_above_is_there(
+    bench: Bench, tmp_path: Path
+) -> None:
+    bench.started(CHAT)
+    to = tmp_path / "Made-up exports"
+    answer = _exported(bench.delete(CHAT, to, request_id="req-new-2"))
+    assert answer["path"] == str(to / export_folder_name(CHAT, "req-new-2"))
+
+
 # Root may write in any folder, so a folder it may not write in cannot be
 # made for it; the build machines and the Mac run the tests as a user.
 _READ_ONLY = pytest.param(
@@ -466,7 +486,7 @@ def test_a_folder_the_service_cannot_write_in_is_refused(
     bench.started(CHAT)
     to = {
         "relative": Path("exports"),
-        "missing": tmp_path / "missing",
+        "missing": tmp_path / "missing" / "deeper",
         "a file": tmp_path / "a-file",
         "read only": tmp_path / "read-only",
     }[where]
@@ -665,7 +685,7 @@ def test_a_delete_into_a_folder_the_service_cannot_write_in_is_refused(
     bench: Bench, tmp_path: Path
 ) -> None:
     bench.started(CHAT)
-    _refused(bench.delete(CHAT, tmp_path / "missing"), "bad_request")
+    _refused(bench.delete(CHAT, tmp_path / "missing" / "deeper"), "bad_request")
     assert "events" in bench.rows_of(CHAT)
 
 
