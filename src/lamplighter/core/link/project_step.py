@@ -23,9 +23,11 @@ from lamplighter.ports.json_value import JsonValue
 # rule decided it, and the tool's own words are in its result.
 REFUSED_BY_ITS_TOOL = "Its tool refused it before you were asked. Its result says why."
 
-# The fixed name of what a call of each built-in tool did, which a client
-# turns into its own words. A tool with no name of its own gets `used_tool`,
-# and a client that knows no name shows the tool.
+# The fixed name of what a call of each tool did, which a client turns into
+# its own words: the built-in tools, and those of the mail, calendar, notes
+# and message accounts, by the names their connector files give them. A tool
+# with no name of its own gets `used_tool`, and a client that knows no name
+# shows the tool.
 LABELS = {
     "search_files": "searched_files",
     "read_file": "read_file",
@@ -46,10 +48,27 @@ LABELS = {
     "recall": "recalled_facts",
     "forget": "forgot_fact",
     "browser_press": "pressed_on_page",
+    "gmail__search_threads": "searched_mail",
+    "gmail__get_thread": "read_email",
+    "gmail__get_message": "read_email",
+    "gmail__create_draft": "saved_email_draft",
+    "gmail__star": "starred_email",
+    "calendar__list_events": "checked_calendar",
+    "calendar__get_event": "checked_calendar",
+    "calendar__suggest_time": "checked_calendar",
+    "calendar__add_event": "added_event",
+    "notion__search": "searched_notion",
+    "notion__fetch": "read_notion_page",
+    "notion__create_page": "added_notion_page",
+    "slack__search": "searched_slack",
+    "slack__read_channel": "read_slack",
+    "slack__read_thread": "read_slack",
+    "slack__save_draft": "saved_slack_draft",
+    "slack__send_message": "sent_slack_message",
 }
 OTHER_LABEL = "used_tool"
-# The argument that says what a call asked for, for a built-in tool whose
-# target does not say it.
+# The argument that says what a call asked for, for a tool whose target does
+# not say it.
 _ASKED_FOR = {
     "search_files": "pattern",
     "shell": "command",
@@ -60,6 +79,11 @@ _ASKED_FOR = {
     "load_skill": "name",
     "remember": "text",
     "recall": "query",
+    "gmail__search_threads": "query",
+    "gmail__create_draft": "subject",
+    "calendar__add_event": "summary",
+    "notion__search": "query",
+    "slack__search": "query",
 }
 # Enough for a step's one line. The step in full holds every argument whole.
 _ASKED_FOR_CHARS = 200
