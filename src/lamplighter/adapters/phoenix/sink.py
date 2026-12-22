@@ -28,13 +28,19 @@ CONFIRM_LIMIT_S = 30.0
 _WAITS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.0)
 # Phoenix refuses a question that names more than 50 things.
 _IDS_PER_QUESTION = 50
+_NOT_HERE = Failure(
+    kind="denied",
+    effect="none",
+    message="The trace store's address is not on this Mac. Nothing was sent.",
+    source=_SOURCE,
+)
 
 
 class PhoenixSink:
     """A trace store that is a Phoenix on this Mac. Satisfies TraceSink.
 
     An address that is not exactly `http://127.0.0.1:` and a port is never
-    sent to: every export then answers `denied`. The client must take no
+    sent to: every call then answers `denied`. The client must take no
     proxy from the environment and follow no redirect.
     """
 
@@ -62,16 +68,31 @@ class PhoenixSink:
         if not spans:
             return None
         if self._address is None:
-            return _failure(
-                "denied",
-                "none",
-                "The trace store's address is not on this Mac. Nothing was sent.",
-            )
+            return _NOT_HERE
         sent = await self._send(self._address, encoded(spans, self._project))
         if sent is not None:
             return sent
         ids = list(dict.fromkeys(span.span_id for span in spans))
         return await self._confirm(self._address, ids)
+
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have Phoenix delete the session, which takes its traces with it."""
+        if self._address is None:
+            return _NOT_HERE
+        answer = await self._request(
+            self._address,
+            self._http.delete(
+                f"{self._address}/v1/sessions/{session_id}",
+                timeout=None,
+                follow_redirects=False,
+            ),
+        )
+        if isinstance(answer, Failure):
+            return answer
+        # Phoenix answers 404 when it holds no span of the session.
+        if answer.status_code in (204, 404):
+            return None
+        return _refused(answer.status_code)
 
     async def _send(self, address: str, body: bytes) -> Failure | None:
         answer = await self._request(
@@ -86,15 +107,7 @@ class PhoenixSink:
         )
         if isinstance(answer, Failure):
             return answer
-        status = answer.status_code
-        if status == 200:
-            return None
-        message = f"The trace store answered {status}."
-        if status in _TRY_AGAIN:
-            return _failure("unavailable", "unknown", message)
-        if 400 <= status <= 499:
-            return _failure("invalid_input", "none", message)
-        return _failure("fatal", "unknown", message)
+        return None if answer.status_code == 200 else _refused(answer.status_code)
 
     async def _confirm(self, address: str, ids: list[str]) -> Failure | None:
         """Ask for the ids until none is missing or the time to confirm is over."""
@@ -164,6 +177,16 @@ class PhoenixSink:
             " started again, this passes by itself. If it stays, the spans are"
             " stored under another project name: delete that project in Phoenix.",
         )
+
+
+def _refused(status: int) -> Failure:
+    """Give what an answer that did not do as asked means to the caller."""
+    message = f"The trace store answered {status}."
+    if status in _TRY_AGAIN:
+        return _failure("unavailable", "unknown", message)
+    if 400 <= status <= 499:
+        return _failure("invalid_input", "none", message)
+    return _failure("fatal", "unknown", message)
 
 
 def _question(ids: Sequence[str]) -> str:

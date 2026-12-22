@@ -38,6 +38,9 @@ class SpanFileSink:
             os.close(held)
         return None
 
+    async def forget(self, session_id: str) -> Failure | None:
+        raise AssertionError("a killed chat never deletes a session")
+
 
 def spans_in(path: Path) -> list[Span]:
     """Give every span the file holds, copies too, in the order they came.

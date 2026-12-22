@@ -8,6 +8,8 @@ with `lamp.` are this repo's. A name that changes here needs a new layout
 number.
 """
 
+from lamplighter.ports import SESSION_ATTRIBUTE
+
 # A person finds a trace in a list by these names, so they say what happened
 # in plain words. The conventions' own words are in `gen_ai.operation.name`.
 # A run is named by what started it.
@@ -27,7 +29,7 @@ CHECK_SPAN = "check"
 SCREEN_SPAN = "screen"
 
 # On every span.
-CONVERSATION_ID = "gen_ai.conversation.id"
+CONVERSATION_ID = SESSION_ATTRIBUTE
 RUN_ID = "lamp.run_id"
 CONFIG_ID = "lamp.config_id"
 LAYOUT = "lamp.layout"

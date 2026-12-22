@@ -9,7 +9,13 @@ import pytest
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryTraceCursor
 from lamplighter.core.run_spans import spans_of_run
 from lamplighter.core.trace_projector import PassDone, TraceProjector
-from lamplighter.ports import CursorMark, Failure, Span
+from lamplighter.ports import (
+    SESSION_ATTRIBUTE,
+    CursorMark,
+    Failure,
+    Span,
+    service_session_id,
+)
 from tests.projector_kit import BUSY, DOWN, ListedLog, TroubledSink
 from tests.span_kit import MadeUpRun, plain_run
 
@@ -246,3 +252,77 @@ def test_a_pass_gives_back_last_after_a_move_and_after_otherwise() -> None:
 
     made.sink.after = reset_inside
     assert made.run_pass() == PassDone(events=4, spans=3, pos=4)
+
+
+def delete_session(made: Setup, run_of: MadeUpRun) -> None:
+    """Take the run's session out of the log and save that it was deleted."""
+    run_of.log.add(
+        service_session_id(),
+        None,
+        "session_deleted",
+        {
+            "session": run_of.session,
+            "events": 11,
+            "exported_to": "/made/up",
+            "out_id": "out-1",
+        },
+    )
+    made.log.events = [e for e in run_of.log.events if e.session_id != run_of.session]
+    made.log.shown = len(made.log.events)
+
+
+def held_of(made: Setup, attribute: str) -> set[str]:
+    return {str(span.attributes[attribute]) for span in made.sink.store.held}
+
+
+def test_a_deleted_session_is_forgotten_before_the_cursor_moves_past_it() -> None:
+    run_of = open_run()
+    made = Setup(run_of)
+    made.run_pass()
+    assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
+    last = made.mark().pos
+    delete_session(made, run_of)
+    made.calls.clear()
+
+    assert made.run_pass() == PassDone(events=1, spans=0, pos=last + 1)
+    assert made.calls == [
+        "cursor.read",
+        f"log.tail {last} 200",
+        "sink.forget sess-a",
+        f"cursor.move {last} 0 {last + 1}",
+    ]
+    assert held_of(made, SESSION_ATTRIBUTE) == {"sess-b"}
+
+
+def test_a_session_the_store_did_not_forget_is_asked_for_again() -> None:
+    run_of = open_run()
+    made = Setup(run_of)
+    made.run_pass()
+    before = made.mark()
+    delete_session(made, run_of)
+
+    made.sink.down = True
+    assert made.run_pass() == DOWN
+    assert made.mark() == before
+    assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
+
+    made.sink.down = False
+    made.run_pass()
+    assert held_of(made, SESSION_ATTRIBUTE) == {"sess-b"}
+
+
+def test_a_new_session_with_a_deleted_ones_id_keeps_its_spans() -> None:
+    # The delete and the whole new session come in one pass.
+    run_of = open_run()
+    made = Setup(run_of)
+    delete_session(made, run_of)
+    again = run_of.log.run(run_id="run-2")
+    again.start()
+    again.answered()
+    again.end()
+    made.log.events += again.events
+    made.log.shown = len(made.log.events)
+
+    made.run_pass()
+    assert held_of(made, SESSION_ATTRIBUTE) == {"sess-a", "sess-b"}
+    assert "run-2" in held_of(made, "lamp.run_id")

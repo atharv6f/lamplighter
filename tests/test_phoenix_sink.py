@@ -57,6 +57,17 @@ def export(
     return Sent(asyncio.run(send()), clock)
 
 
+def forget(url: str, limit_s: float = 10.0) -> Failure | None:
+    async def ask() -> Failure | None:
+        async with httpx.AsyncClient(trust_env=False) as http:
+            sink = PhoenixSink(
+                url, "lamplighter", http, FakeClock(), request_limit_s=limit_s
+            )
+            return await sink.forget("sess-a")
+
+    return asyncio.run(ask())
+
+
 def failure_of(sent: Sent) -> Failure:
     assert isinstance(sent.result, Failure), sent.result
     return sent.result
@@ -261,6 +272,45 @@ def test_a_redirect_is_not_followed() -> None:
 
     assert failed.message == "The trace store answered 302."
     assert reached == 0
+
+
+def test_forgetting_a_session_is_one_delete_of_it() -> None:
+    with stand_in() as server:
+        forgotten = forget(server.url)
+        asked = [(asked.method, asked.path) for asked in server.asked]
+
+    assert forgotten is None
+    assert asked == [("DELETE", "/v1/sessions/sess-a")]
+
+
+@pytest.mark.parametrize(
+    ("status", "kind", "effect"),
+    [
+        (503, "unavailable", "unknown"),
+        (422, "invalid_input", "none"),
+        (500, "fatal", "unknown"),
+        (200, "fatal", "unknown"),
+    ],
+)
+def test_a_session_phoenix_would_not_delete_is_a_failure(
+    status: int, kind: str, effect: str
+) -> None:
+    with stand_in() as server:
+        server.script.delete_statuses = [status]
+        failed = forget(server.url)
+
+    assert isinstance(failed, Failure)
+    assert (failed.kind, failed.effect) == (kind, effect)
+    assert failed.message == f"The trace store answered {status}."
+
+
+def test_a_delete_that_is_never_answered_is_a_timeout() -> None:
+    with stand_in() as server:
+        server.script.hang_deletes = True
+        failed = forget(server.url, limit_s=0.3)
+
+    assert isinstance(failed, Failure)
+    assert (failed.kind, failed.effect) == ("timeout", "unknown")
 
 
 def test_an_empty_batch_sends_nothing() -> None:

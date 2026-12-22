@@ -21,7 +21,10 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 )
 from opentelemetry.proto.trace.v1.trace_pb2 import Span as WireSpan
 
+from lamplighter.ports import SESSION_ATTRIBUTE
+
 QUESTIONS = "/graphql"
+SESSIONS = "/v1/sessions/"
 _ASKED_ID = re.compile(r'getSpanByOtelId\(spanId: "([0-9a-f]{16})"\)')
 
 
@@ -51,12 +54,14 @@ class Script:
     post_statuses: list[int] = field(default_factory=list[int])
     question_statuses: list[int] = field(default_factory=list[int])
     question_bodies: list[bytes] = field(default_factory=list[bytes])
+    delete_statuses: list[int] = field(default_factory=list[int])
     # Questions answered before what was stored shows up.
     hidden_for: int = 0
     never_shown: set[str] = field(default_factory=set[str])
     redirect_to: str | None = None
     hang_posts: bool = False
     hang_questions: bool = False
+    hang_deletes: bool = False
 
 
 class StandIn:
@@ -96,6 +101,13 @@ def _project_of(request: ExportTraceServiceRequest) -> str:
     return "default"
 
 
+def _session_of(span: WireSpan) -> str | None:
+    for kept in span.attributes:
+        if kept.key == SESSION_ATTRIBUTE:
+            return kept.value.string_value
+    return None
+
+
 class _Handler(BaseHTTPRequestHandler):
     stand_in: StandIn
 
@@ -109,6 +121,28 @@ class _Handler(BaseHTTPRequestHandler):
             self._question(asked)
         else:
             self._send(body)
+
+    def do_DELETE(self) -> None:
+        self._noted(b"")
+        state = self.stand_in
+        if state.script.hang_deletes:
+            state.release.wait()
+            return
+        if self._redirected():
+            return
+        with state.lock:
+            if state.script.delete_statuses:
+                self._answer(state.script.delete_statuses.pop(0), b"")
+                return
+            session_id = self.path.removeprefix(SESSIONS)
+            held = [
+                span_id
+                for span_id, (_, span) in state.spans.items()
+                if _session_of(span) == session_id
+            ]
+            for span_id in held:
+                del state.spans[span_id]
+        self._answer(204 if held else 404, b"")
 
     def _send(self, body: bytes) -> None:
         state = self.stand_in

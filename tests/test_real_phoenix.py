@@ -162,7 +162,7 @@ def one_run(run_id: str) -> list[Event]:
     return log.events
 
 
-def test_a_session_used_again_after_a_delete_gives_a_second_trace(
+def test_a_session_used_again_after_a_delete_shows_its_new_trace_only(
     tmp_path: Path,
 ) -> None:
     # After the delete the new run's events have the same ids as the old
@@ -182,9 +182,8 @@ def test_a_session_used_again_after_a_delete_gives_a_second_trace(
         assert main(["--config", path, "traces", "export"]) == 0
         rows = phoenix.spans("lamplighter")
 
-    assert len(rows) == 6
-    assert len({row["context"]["trace_id"] for row in rows}) == 2
-    assert {row["attributes"]["lamp.run_id"] for row in rows} == {"run-1", "run-2"}
+    assert len(rows) == 3
+    assert {row["attributes"]["lamp.run_id"] for row in rows} == {"run-2"}
 
 
 def test_an_export_after_a_reset_keeps_the_same_count(

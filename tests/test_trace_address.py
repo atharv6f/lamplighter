@@ -2,11 +2,12 @@
 
 import asyncio
 from collections.abc import Sequence
+from dataclasses import replace
 
 from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.app.trace_address import trace_url, viewer_port
 from lamplighter.app.trace_parts import HealthAtAddress, SinkAtAddress
-from lamplighter.ports import Failure, Span
+from lamplighter.ports import SESSION_ATTRIBUTE, Failure, Span
 from tests.test_phoenix_sink import made_span
 
 SETTING = "http://127.0.0.1:6006"
@@ -45,7 +46,8 @@ class Built:
 
 
 def spans() -> Sequence[Span]:
-    return [made_span(1)]
+    span = made_span(1)
+    return [replace(span, attributes={SESSION_ATTRIBUTE: "sess-a"})]
 
 
 def test_a_sink_sends_to_the_address_in_force_and_builds_once_for_each_move() -> None:
@@ -57,6 +59,9 @@ def test_a_sink_sends_to_the_address_in_force_and_builds_once_for_each_move() ->
     assert asyncio.run(sink.export(spans())) is None
     assert built.addresses == ["http://127.0.0.1:6006", "http://127.0.0.1:7007"]
     assert len(built.sinks["http://127.0.0.1:7007"].held) == 1
+    assert asyncio.run(sink.forget("sess-a")) is None
+    assert built.sinks["http://127.0.0.1:7007"].held == ()
+    assert len(built.sinks["http://127.0.0.1:6006"].held) == 1
     assert not sink.leaves_this_mac
 
 

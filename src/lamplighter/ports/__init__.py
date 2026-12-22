@@ -450,6 +450,7 @@ from lamplighter.ports.tool_provider import (
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import (
+    SESSION_ATTRIBUTE,
     ModelContent,
     Span,
     SpanEvent,
@@ -531,6 +532,7 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "SESSION_ATTRIBUTE",
     "FolderRow",
     "FolderStore",
     "OperationEnd",

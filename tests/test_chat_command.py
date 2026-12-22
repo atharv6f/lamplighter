@@ -1133,6 +1133,9 @@ class AnsweringSink:
         self.exports += 1
         return await self.answer(spans)
 
+    async def forget(self, session_id: str) -> Failure | None:
+        raise AssertionError("a chat never deletes a session")
+
 
 def two_lines(
     screen: Screen,

@@ -8,7 +8,11 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.model import Message, ToolSpec
 
-# Which of the four boxes of a run's tree a span is.
+# The attribute that names the session a span belongs to. It is the
+# OpenTelemetry GenAI conventions' name for a conversation.
+SESSION_ATTRIBUTE = "gen_ai.conversation.id"
+
+# Which box of a run's tree a span is.
 type SpanKind = Literal["run", "step", "model", "tool", "check", "screen"]
 
 
@@ -111,6 +115,14 @@ class TraceSink(Protocol):
        is false only when everything the sink sends goes to a loopback
        address, one that reaches only this Mac. A sink for which it is true
        sends nothing: spans hold the text of your chats.
+    9. `forget` returns None only when the store holds no span of that
+       session, in any of its projects. A span's session is its
+       `SESSION_ATTRIBUTE`. A store that held none also gives None, so it
+       may be asked again any number of times. Its failures mean what a
+       failure of `export` means, and a sink that leaves this Mac asks
+       nobody. Spans of that session exported later are kept as any other:
+       a session's id may be used again after a delete. Spans of an export
+       that failed or was cancelled may still arrive, as 7 says.
 
     A sink calls nothing else in this repo: it never reads the log and
     never moves the cursor.
@@ -123,4 +135,8 @@ class TraceSink(Protocol):
 
     async def export(self, spans: Sequence[Span]) -> Failure | None:
         """Hand the store a batch of spans, and say whether it holds them all."""
+        ...
+
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have the store delete every span of a session, with all it holds."""
         ...

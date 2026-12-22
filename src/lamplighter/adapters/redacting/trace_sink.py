@@ -38,3 +38,7 @@ class RedactingTraceSink:
                 return clean
             scrubbed.append(span if clean is whole else from_plain(Span, dict(clean)))
         return await self._inner.export(scrubbed)
+
+    async def forget(self, session_id: str) -> Failure | None:
+        """Have `inner` delete the session's spans. An id holds no secret."""
+        return await self._inner.forget(session_id)
