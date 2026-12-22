@@ -233,15 +233,18 @@ private struct FixtureNotAChat: Error {}
 
 @MainActor @Test func chatFailedSaysWhatDidNotHappenAndTheFirstEvidence() throws {
     let state = try chat("ChatFailed")
-    guard case .runLine(let line) = state.rows.dropLast().last else {
+    guard case .runLine(let line) = state.rows.last else {
         Issue.record("no run line")
         return
     }
     #expect(line.result?.words == "Change failed")
     #expect(line.changed.map(\.words) == ["6 of 40 edits didn't happen"])
     #expect(line.changed.map(\.mark) == [.notDone])
-    guard case .notice(let evidence) = state.rows.last else { return }
-    #expect(evidence.text.text.hasPrefix("The reply above is the model's own account."))
+    guard case .evidence(let evidence)? = line.note else {
+        Issue.record("no reason under the line")
+        return
+    }
+    #expect(evidence.text.hasPrefix("The reply above is the model's own account."))
 }
 
 @MainActor @Test func chatCapOffersToCarryOnAtTheCap() throws {

@@ -328,9 +328,42 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     let items = [messageJSON("m1", "Edit the made-up files"), replyJSON("y1")]
     let store = try chatStore(session: sessionJSON(), items: items, runs: [failed])
     let rows = shownRows(store)
-    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1", "notice:evidence:r1"])
+    #expect(rows.map(\.id) == ["message:m1", "reply:y1", "run:r1"])
     #expect(runLineOf(rows)?.result?.look == .fail)
     #expect(runLineOf(rows)?.result?.words == "Check failed")
+    guard case .evidence(let evidence)? = runLineOf(rows)?.note else {
+        Issue.record("no reason under the line")
+        return
+    }
+    #expect(evidence.text == "Made-up evidence.")
+}
+
+@MainActor @Test func aReplyThatClaimsAChangeNobodySavedSaysWhyUnderTheLine() throws {
+    let differs = runJSON(
+        fields:
+            #""state": "ended", "reason": "done", "differs": true, "changes": 0, "can_undo": false"#
+    )
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Book it"), replyJSON("y1")],
+        runs: [differs])
+    #expect(runLineOf(shownRows(store))?.note == .words("The reply says something was changed"))
+}
+
+@MainActor @Test func aGoodResultHasNoReasonUnderTheLine() throws {
+    let passed = runJSON(
+        fields: #"""
+            "state": "ended", "reason": "done", "differs": false, "changes": 1, "can_undo": true,
+            "verdict": {"outcome": "pass", "strength": "verifies", "measured": "clean",
+                        "check": "made-up-check", "check_hash": "h", "read_outside": false,
+                        "evidence": [{"evidence_kind": "made_up", "text": \#(madeUpWords("Made-up evidence.")),
+                                      "ref": null}]}
+            """#)
+    let store = try chatStore(
+        session: sessionJSON(), items: [messageJSON("m1", "Edit"), replyJSON("y1")],
+        runs: [passed])
+    let line = try #require(runLineOf(shownRows(store)))
+    #expect(line.result?.reason != nil)
+    #expect(line.note == nil)
 }
 
 @MainActor @Test func aReplyThatDiffersFromTheLedgerSaysSoBesideTheCount() throws {

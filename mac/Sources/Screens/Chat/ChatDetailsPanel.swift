@@ -91,14 +91,7 @@ struct ChatDetailsPanel: View {
 
     @ViewBuilder private func resultPart(_ result: RunResult) -> some View {
         Outcome(result.look.dot, result.words)
-        switch result.reason {
-        case .words(let words)?:
-            Phrase(words, .chatDetailText)
-        case .evidence(let evidence)?:
-            MarkedTextView(evidence, role: .chatDetailText, outsideLabel: ShellWords.fromOutside)
-        case nil:
-            EmptyView()
-        }
+        if let reason = result.reason { ResultReasonView(reason: reason) }
     }
 
     private func sourcesPart(_ sources: ChatSources) -> some View {

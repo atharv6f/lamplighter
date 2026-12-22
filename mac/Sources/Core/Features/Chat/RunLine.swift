@@ -1,8 +1,8 @@
 // The quiet line under a run that ended: how it came out when there is
 // something to say of it, what it changed by the action ledger's count and
-// never by the model's words, and what can be opened. Then what follows the
-// line: what the check saw when a change failed or may not have happened,
-// and, under a private run that wrote files, that other chats can read them.
+// never by the model's words, and what can be opened, with the reason under
+// it when the owner should look. After the line of a private run that wrote
+// files comes that other chats can read them.
 
 import LinkRecords
 import Words
@@ -27,6 +27,16 @@ public struct RunLine: Sendable, Equatable {
     /// The run's last reply, which "Copy" on the line copies, or nil when
     /// the run gave none.
     public let reply: ReplyRow?
+
+    /// Why the result reads as it does, said under the line only when
+    /// something failed or needs a look. A good result needs no reason here,
+    /// and its details hold it.
+    public var note: ResultReason? {
+        switch result?.look {
+        case .fail?, .doubt?: result?.reason
+        default: nil
+        }
+    }
 }
 
 /// What follows the last item of a run.
@@ -58,15 +68,11 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
     // A stopped run's choices offer its undo already, and one undo is
     // enough under one run.
     let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }
-    let line = runLine(
-        run, steps: steps, undoInEnding: undoInEnding, reply: lastReply(of: run.id, in: rows))
-    rows.append(.runLine(line))
-    if let result = line.result, result.look == .fail || result.look == .doubt,
-        case .evidence(let evidence) = result.reason
-    {
-        rows.append(
-            .notice(NoticeRow(id: "evidence:" + run.id.rawValue, text: evidence, ending: nil)))
-    }
+    rows.append(
+        .runLine(
+            runLine(
+                run, steps: steps, undoInEnding: undoInEnding,
+                reply: lastReply(of: run.id, in: rows))))
     if run.private, run.changes > 0 {
         rows.append(.privateWrote(run.id, ChatWords.privateWrote(run.changes)))
     }

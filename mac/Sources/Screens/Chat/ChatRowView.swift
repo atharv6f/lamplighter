@@ -238,7 +238,7 @@ private struct NoticeRowView: View {
 
 /// The quiet line under a run that ended: its verdict, what it changed, the
 /// skills it used, then what can be done with it: copy its reply, open its
-/// details, undo it.
+/// details, undo it. Under it, why, when the owner should look.
 private struct RunLineView: View {
     let line: RunLine
     let session: SessionId
@@ -247,6 +247,15 @@ private struct RunLineView: View {
     @Environment(\.ground) private var ground
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Space.inControl) {
+            quietLine
+            if let note = line.note { ResultReasonView(reason: note) }
+        }
+        // The canvas draws the line closer to the reply above it.
+        .padding(.top, -14)
+    }
+
+    private var quietLine: some View {
         ProofLine(line.result.map { (kind: $0.look.dot, words: $0.words) }) {
             WorkPartsView(parts: line.changed, role: .chatChanged)
             if let undone = line.undone {
@@ -275,8 +284,23 @@ private struct RunLineView: View {
                 }
             }
         }
-        // The canvas draws the line closer to the reply above it.
-        .padding(.top, -14)
+    }
+}
+
+/// Why a run's result reads as it does: the app's own sentence, or what the
+/// check saw first.
+struct ResultReasonView: View {
+    let reason: ResultReason
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        let role = TextRole.chatDetailText.on(ground)
+        switch reason {
+        case .words(let words):
+            Phrase(words, role)
+        case .evidence(let evidence):
+            MarkedTextView(evidence, role: role, outsideLabel: ShellWords.fromOutside)
+        }
     }
 }
 
