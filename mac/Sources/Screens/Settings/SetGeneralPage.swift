@@ -35,7 +35,7 @@ struct SetGeneralPage: View {
             SetGeneralInputs(
                 state: context.state, settings: settings, facts: context.source.store.facts,
                 macZone: macZone.isEmpty ? nil : macZone, version: context.appVersion,
-                setUpOpens: context.opens(.setUp(.welcome))),
+                setUpOpens: context.opens(.setUp(.welcome)), setUpRuns: context.setUp != nil),
             switches: context.switches, presses: presses)
         ScrollViewReader { page in
             PlacePage(SetGeneralWords.title) {

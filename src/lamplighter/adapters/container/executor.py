@@ -11,6 +11,7 @@ from lamplighter.adapters.container.supervisor import (
     script_line,
 )
 from lamplighter.ports import (
+    Clock,
     Command,
     ExecResult,
     Failure,
@@ -32,7 +33,11 @@ _LINE_LIMIT = 120_000
 _BACKSTOP_SECONDS = 30
 _SIGNAL_EVERY_SECONDS = 0.2
 _SMALL_CALL_SECONDS = 20
-_SWEEP_PASSES = 5
+# A killed process is counted until it is gone, and one inside a call to a
+# slow disk is gone only once that call returns. So the sweep's passes go
+# on, a moment apart, for up to ten seconds.
+_SWEEP_SECONDS = 10.0
+_SWEEP_PAUSE_SECONDS = 0.1
 _LIST = "printf '%s ' $$; for p in /proc/[0-9]*; do printf '%s ' \"${p#/proc/}\"; done"
 # Counts every process that `mark` did not keep and that is not a zombie,
 # whether its kill arrived or it was gone a moment after it was listed. A
@@ -70,7 +75,13 @@ class ContainerExecutor:
     """
 
     def __init__(
-        self, as_root: AsRoot, user_id: int, group_id: int, work: Path, ids: IdSource
+        self,
+        as_root: AsRoot,
+        user_id: int,
+        group_id: int,
+        work: Path,
+        ids: IdSource,
+        clock: Clock,
     ) -> None:
         """Run commands in the container that `as_root` reaches, in `work`."""
         self._as_root = as_root
@@ -84,6 +95,7 @@ class ContainerExecutor:
         ]
         self._work = work.resolve()
         self._ids = ids
+        self._clock = clock
         self._running: dict[str, asyncio.Future[Answer | None]] = {}
         self._signalling: set[asyncio.Future[None]] = set()
         self._kept: tuple[str, ...] = ()
@@ -150,14 +162,15 @@ class ContainerExecutor:
         that user: the kernel delivers it in one step, so a process that
         forks without pause cannot slip between a listing and a kill. Sent
         as root it would stop the container. Then passes as root kill what
-        is left, until one finds nothing.
+        is left, until one finds nothing or ten seconds have gone by.
         """
         if not self._is_root:
             everyone = shlex.join([*self._front, "/bin/bash", "-c", "kill -KILL -1"])
             if await self._as_root(everyone, "/", _SMALL_CALL_SECONDS) is None:
                 return False
         line = _SWEEP.replace("KEPT", " ".join(self._kept))
-        for _ in range(_SWEEP_PASSES):
+        deadline = self._clock.monotonic() + _SWEEP_SECONDS
+        while True:
             answer = await self._as_root(line, "/", _SMALL_CALL_SECONDS)
             if answer is None:
                 return False
@@ -166,7 +179,9 @@ class ContainerExecutor:
                 return False
             if words[1] == "0":
                 return True
-        return False
+            if self._clock.monotonic() >= deadline:
+                return False
+            await self._clock.sleep(_SWEEP_PAUSE_SECONDS)
 
     async def _call(
         self, folder: str, line: str, cwd: str, seconds: int
