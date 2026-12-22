@@ -217,7 +217,7 @@ async def check(config: Config, sessions: int, most: int) -> int:
     front = Front(rebuild.tools, rebuild.system_texts)
     key = KeychainSecrets().get(KEY_NAME)
     if isinstance(key, Failure):
-        print(key_refusal(key), file=sys.stderr)
+        print(key_refusal(key, KEY_NAME), file=sys.stderr)
         return 1
     # It only reads the log, and the scrub is the one a chat uses.
     redaction = Redaction((key,), reached)

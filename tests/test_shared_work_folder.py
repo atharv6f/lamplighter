@@ -12,6 +12,7 @@ from lamplighter.adapters.builtin_tools import BuiltinTools
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.config import load_config
 from lamplighter.app.main import service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.shared_work_folder import SharedWorkFolder
 from tests.builtin_kit import NO_WEB, settings_for, work_folder
 from tests.closed_at_end import close_at_end
@@ -94,7 +95,7 @@ def test_the_service_holds_one_handle_on_the_work_folder_for_every_config(
     built = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,

@@ -123,6 +123,7 @@ from lamplighter.app.main import (
     rollout_ledger,
     stores_on,
 )
+from lamplighter.app.model_keys import held_keys
 from lamplighter.app.owner import Owner, write_owner
 from lamplighter.app.safe_mode import count_start
 from lamplighter.app.service import (
@@ -1305,7 +1306,7 @@ def _parts(
         clock=clock,
         ids=world.ids,
         open_stores=open_stores,
-        held=HeldSecrets(Held(None), Held(MadeUpToken()), Held(None)),
+        held=HeldSecrets(held_keys(), Held(MadeUpToken()), Held(None)),
         secrets=keychain_with_key() if world.phone else FakeSecrets({}),
         redaction=world.redaction,
         telegram=telegram,

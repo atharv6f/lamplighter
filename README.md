@@ -43,9 +43,9 @@ make check
 
 `lamplighter.toml` holds the settings: the models, their limits and their prices, the routes that pick a run's model, where the saved state lives, how one run behaves, and where the tools work. No secret goes in it.
 
-## The key
+## The keys
 
-The Anthropic API key lives in the macOS Keychain, as the generic password of the service `lamplighter` and the account `anthropic`. Add it, or replace it, with:
+Each model provider's API key lives in the macOS Keychain, as a generic password of the service `lamplighter`. Its account is the provider's name: `anthropic`, `openai` or `openrouter`. You need only the keys of the providers your settings name. Add one, or replace it, with:
 
 ```
 security add-generic-password -U -s lamplighter -a anthropic -w
@@ -54,11 +54,11 @@ security add-generic-password -U -s lamplighter -a anthropic -w
 `-w` comes last, so `security` asks for the key at a prompt: it is typed there and never sits in your shell's history or in a process list. Then check it:
 
 ```
-uv run lamplighter secrets check   # says the key was found, and how long the read took
-uv run lamplighter secrets scan    # looks for the key in the event log, inbox, ledger and blobs, and names each place
+uv run lamplighter secrets check   # says each key was found, and how long the read took
+uv run lamplighter secrets scan    # looks for every key in the event log, inbox, ledger and blobs, and names each place
 ```
 
-The key goes only to the model adapter, which puts it on each request's header. `ANTHROPIC_API_KEY` in your shell is taken out at start and not used, and the chat says so. Once a chat works, delete `.env` from the checkout and take the key out of your shell: until then, each start says that a `.env` is there. Every value the stores save, and every log line, is scrubbed of the key's forms, and the scan finds any that got past. The threat model is in [docs/threat_model.md](docs/threat_model.md).
+A key goes only to its provider's adapter, which puts it on each request's header. `ANTHROPIC_API_KEY` in your shell is taken out at start and not used, and the chat says so. Once a chat works, delete `.env` from the checkout and take the key out of your shell: until then, each start says that a `.env` is there. Every value the stores save, and every log line, is scrubbed of the keys' forms, and the scan finds any that got past. The threat model is in [docs/threat_model.md](docs/threat_model.md).
 
 ## Chat
 

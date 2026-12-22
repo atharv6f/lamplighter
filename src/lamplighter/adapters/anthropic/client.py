@@ -45,7 +45,7 @@ from lamplighter.ports import (
 _MESSAGES_URL = "https://api.anthropic.com/v1/messages"
 _COUNT_URL = "https://api.anthropic.com/v1/messages/count_tokens"
 # The request writer and the stream reader are written for this version.
-_API_VERSION = "2026-10-21"
+API_VERSION = "2026-10-21"
 # The waits Anthropic's own client libraries use between attempts, in seconds.
 _FIRST_WAIT = 0.5
 _LONGEST_WAIT = 8.0
@@ -110,7 +110,7 @@ class AnthropicModel:
         self._profile = profile
         self._auth = _KeyAuth(key)
         self._headers = {
-            "anthropic-version": _API_VERSION,
+            "anthropic-version": API_VERSION,
             "content-type": "application/json",
         }
         self._http = http

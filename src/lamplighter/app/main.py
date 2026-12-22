@@ -59,7 +59,8 @@ from lamplighter.adapters import (
     local_address,
     not_private,
 )
-from lamplighter.adapters.anthropic import AnthropicModel
+from lamplighter.adapters.anthropic import ADAPTER as ANTHROPIC
+from lamplighter.adapters.anthropic import AnthropicKeyCheck, AnthropicModel
 from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInParts
 from lamplighter.adapters.browser import (
     BrowserSettings,
@@ -125,6 +126,12 @@ from lamplighter.adapters.redacting import (
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
+)
+from lamplighter.adapters.responses import (
+    OPENAI,
+    OPENROUTER,
+    ResponsesKeyCheck,
+    ResponsesModel,
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import (
@@ -279,7 +286,15 @@ from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_compare import CompareParts
+from lamplighter.app.model_keys import (
+    KeyChecks,
+    ModelKeys,
+    held_keys,
+    provider_needed,
+    providers_of,
+)
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
@@ -467,29 +482,33 @@ _log = logging.getLogger(__name__)
 def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
     """Build a client for each model entry of the settings, by its name, with `key`.
 
-    The Anthropic models share one HTTP client, which reads no proxy, no
-    `.netrc` and no key-log setting from the environment. With no key the
-    set holds none of them: a command that calls none of them needs none.
-    Each model on this Mac builds its own client, which reads no proxy
-    either, and is also its health check.
+    `key` is one provider's, by its name. The set holds no model of any
+    other provider, and with no key it holds no hosted model at all: a
+    command that calls none of them needs none.
     """
-    return models_with_held_key(config, Held(key), clock)
+    return models_with_keys(config, held_keys(key), clock)
 
 
-def models_with_held_key(
-    config: Config, key: Held[Secret | None], clock: Clock
-) -> ModelSet:
-    """Build the models as `build_models` does, each reading the held key per call.
+def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
+    """Build a client for each model entry, each reading its provider's held key.
 
-    The set holds the Anthropic models only while `key` holds one, so a
-    key put in it later is used by the next run (see `KeyedClients`).
+    The set holds a provider's models only while `keys` holds one for it,
+    so a key put there later is used by the next run (see `KeyedClients`).
+
+    The hosted models share one HTTP client, which reads no proxy, no
+    `.netrc` and no key-log setting from the environment. Each model on
+    this Mac builds its own client, which reads no proxy either, and is
+    also its health check.
     """
     http = httpx.AsyncClient(trust_env=False)
     hosted: dict[str, ModelClient] = {}
+    key_of: dict[str, Callable[[], Secret | None]] = {}
     local: dict[str, OpenAIChatModel] = {}
     for entry in config.models:
         if entry.local is None:
-            hosted[entry.name] = AnthropicModel(entry.profile, key.get, http, clock)
+            key = keys[entry.profile.adapter].get
+            hosted[entry.name] = _hosted_model(entry.profile, key, http, clock)
+            key_of[entry.name] = key
             continue
         server = entry.local
         local[entry.name] = OpenAIChatModel(
@@ -502,7 +521,7 @@ def models_with_held_key(
             count=server.count,
             call_markers=server.call_markers,
         )
-    clients = KeyedClients(local, hosted, key.get)
+    clients = KeyedClients({**local, **hosted}, key_of)
     screen = build_screen(config.screen, clock)
 
     async def close() -> None:
@@ -513,6 +532,28 @@ def models_with_held_key(
             await screen.aclose()
 
     return ModelSet(clients, dict(local), close, screen, screen)
+
+
+def _hosted_model(
+    profile: ModelProfile,
+    key: Callable[[], Secret | None],
+    http: httpx.AsyncClient,
+    clock: Clock,
+) -> ModelClient:
+    for provider in (OPENAI, OPENROUTER):
+        if profile.adapter == provider.name:
+            return ResponsesModel(provider, profile, key, http, clock)
+    return AnthropicModel(profile, key, http, clock)
+
+
+def key_checks() -> KeyChecks:
+    """Build what asks each model provider whether it takes a key."""
+    http = httpx.AsyncClient(trust_env=False)
+    responses = {
+        provider.name: ResponsesKeyCheck(provider, http)
+        for provider in (OPENAI, OPENROUTER)
+    }
+    return KeyChecks({ANTHROPIC: AnthropicKeyCheck(http), **responses})
 
 
 def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
@@ -533,20 +574,6 @@ def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
         ports=RUN_PORTS,
     )
     return MlxScreen(spec, port_owner, clock)
-
-
-def needs_key(config: Config) -> bool:
-    """Say whether an ordinary run starts on Anthropic's API, so it needs the key.
-
-    A paid model named only higher on the ladder, or on no route at all, is
-    skipped while there is no key for it.
-    """
-    return config.default_model().local is None
-
-
-def names_hosted(config: Config) -> bool:
-    """Say whether any model of the settings is on Anthropic's API."""
-    return any(entry.local is None for entry in config.models)
 
 
 def trace_sink(config: Config, clock: Clock) -> PhoenixSink:
@@ -1122,15 +1149,11 @@ def _chat(
     secrets: SecretStore,
     key_in_shell: bool,
 ) -> int:
-    key: Secret | None = None
-    if needs_key(config):
-        key = _key(secrets)
-        if key is None:
-            return 1
-    elif names_hosted(config):
-        key = _read(secrets, KEY_NAME)
+    keys = _keys(config, secrets)
+    if isinstance(keys, Failure):
+        return _failed(keys)
     _notices(config, key_in_shell)
-    redaction = guarded(key)
+    redaction = guarded(*_values(keys))
     clock = SystemClock()
     connectors = ProcessConnectors(secrets, redaction.add)
     # Every config's tools work in the place's one folder, through one handle.
@@ -1141,7 +1164,7 @@ def _chat(
     parts = chat_parts(
         config,
         place,
-        lambda each: build_models(each, key, clock),
+        lambda each: models_with_keys(each, keys, clock),
         lambda each, blobs: connectors.joined(
             each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
@@ -1331,24 +1354,20 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
     """Build the `loop` commands on the ledgers, the store, the bench and terminal.
 
     `settings` is the settings file the command was given. Nothing is made
-    in the store. The key is read from the bench's store of secrets only
-    when a command builds a config's models, and only when one of them is
-    on Anthropic's API, or when `loop try` runs the bench, which reads it
+    in the store. A provider's key is read from the bench's store of secrets
+    only when a command builds a config's models and one of them is at that
+    provider, or when `loop try` runs the bench, which reads it
     as `bench run` does.
     """
     place = read_place(settings)
     clock = bench.clock
 
     def models(config: Config) -> ModelSet | Failure:
-        if not names_hosted(config):
-            return build_models(config, None, clock)
-        found = bench.secrets.get(KEY_NAME)
-        if not isinstance(found, Failure):
-            guarded(found)
-            return build_models(config, found, clock)
-        if needs_key(config):
-            return dataclasses.replace(found, message=key_refusal(found))
-        return build_models(config, None, clock)
+        keys = _keys(config, bench.secrets)
+        if isinstance(keys, Failure):
+            return keys
+        guarded(*_values(keys))
+        return models_with_keys(config, keys, clock)
 
     async def read_log(session_id: str) -> Sequence[Event] | Failure:
         # Read only and without the store's lock, beside the service.
@@ -1399,7 +1418,7 @@ def _setup(args: argparse.Namespace, secrets: SecretStore) -> int:
         settings=args.config,
         store_dir=Path(place.store.dir),
         # Only whether the key is there is asked; its value goes nowhere.
-        has_key=lambda: not isinstance(secrets.get(KEY_NAME), Failure),
+        has_key=lambda name: not isinstance(secrets.get(name), Failure),
         versions=lambda: _version_stores(args.config, place),
         out=sys.stdout,
         errors=sys.stderr,
@@ -1448,15 +1467,15 @@ def _service(
     secrets: SecretStore,
     key_in_shell: bool,
 ) -> int:
-    # Each of the three may be missing: the service starts, so the app can
-    # tell you which one it needs, and takes it up once you add it.
-    key = _read(secrets, KEY_NAME)
+    # Each of them may be missing: the service starts, so the app can tell
+    # you which one it needs, and takes it up once you add it.
+    keys = held_keys(*[_read(secrets, name) for name in PROVIDERS])
     token = _read(secrets, TOKEN_NAME)
     ping_url = _read(secrets, PING_NAME)
     # Before any file is made, the log's among them.
     os.umask(0o077)
-    # From here on, every log line and traceback is scrubbed of all three.
-    redaction = guarded(key, token, ping_url)
+    # From here on, every log line and traceback is scrubbed of all of them.
+    redaction = guarded(*_values(keys), token, ping_url)
     unlogged = log_to_file(Path.home() / log_folder(config.service.instance), redaction)
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
@@ -1469,7 +1488,7 @@ def _service(
     parts = service_parts(
         config,
         place,
-        key,
+        keys,
         secrets,
         token,
         ping_url,
@@ -1511,6 +1530,7 @@ def link_wired(
             _self_test_place(),
             book,
             check_running(config, clock, SystemIds()),
+            key_checks(),
         ]
     )
     wiring = LinkWiring(
@@ -1524,10 +1544,10 @@ def link_wired(
     # needs no restart.
     loop_waits = functools.partial(wait_is_on, settings)
     # The memory test's runs scrub the secrets the service's own stores do,
-    # and ask the models with the key held now, so a new key is used at once.
-    held_key = parts.held.key
+    # and ask the models with the keys held now, so a new key is used at once.
+    keys = parts.held.keys
     probe = probe_parts(
-        lambda each: models_with_held_key(each, held_key, clock),
+        lambda each: models_with_keys(each, keys, clock),
         redaction,
         clock,
     )
@@ -1726,7 +1746,7 @@ def _read(secrets: SecretStore, name: str) -> Secret | None:
 def service_parts(
     config: Config,
     place: Place,
-    key: Secret | None,
+    keys: ModelKeys,
     secrets: SecretStore,
     token: Secret | None,
     ping_url: Secret | None,
@@ -1736,14 +1756,14 @@ def service_parts(
 ) -> ServiceParts:
     """Build the service on the SQLite store, Telegram and the tools.
 
-    Each config's models ask with `key`, or with the one you add later.
+    Each config's models ask with the key in `keys`, or with the one you add later.
     The clients are not closed: the process ends as the service does, as a
     chat's does. Its chats that are not private get
     your reviewed connectors too, whose sign-ins the broker reads from
     `secrets`. `readers` builds each config's reader tools, and gives
     None for a config with no browser.
     """
-    held = HeldSecrets(Held(key), Held(token), Held(ping_url))
+    held = HeldSecrets(keys, Held(token), Held(ping_url))
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -1793,7 +1813,7 @@ def service_parts(
     skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
         # Each request reads the key as it is then: a new one is used at once.
-        models=lambda each: models_with_held_key(each, held.key, clock),
+        models=lambda each: models_with_keys(each, keys, clock),
         tooling=lambda each, blobs: connectors.joined(
             each, builtin_tooling(each, clock, open_web(), work)(blobs)
         ),
@@ -1914,12 +1934,12 @@ def _memory(
 ) -> int:
     # The key is read for the scan's wrapping, so a command never saves a
     # secret in use, as the service never does.
-    key = _key(secrets)
-    if key is None:
-        return 1
+    keys = _keys(config, secrets)
+    if isinstance(keys, Failure):
+        return _failed(keys)
     _notices(config, key_in_shell)
     if args.action == "probe":
-        return _probe(args, config, key)
+        return _probe(args, config, keys)
     # As a store command, a memory command never makes a store, so a
     # mistyped path cannot leave a new empty one behind.
     folder = Path(config.store.dir)
@@ -1927,7 +1947,7 @@ def _memory(
         print(f"There is no store at {folder}.", file=sys.stderr)
         return 1
     ask = _terminal_question if sys.stdin.isatty() else None
-    parts = memory_parts(config, guarded(key), SystemClock(), ask)
+    parts = memory_parts(config, guarded(*_values(keys)), SystemClock(), ask)
     return asyncio.run(run_memory(args, parts))
 
 
@@ -1970,7 +1990,7 @@ def memory_parts(
     )
 
 
-def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
+def _probe(args: argparse.Namespace, config: Config, keys: ModelKeys) -> int:
     probe_set = load_probe_set(args.set)
     if isinstance(probe_set, Failure):
         print(probe_set.message, file=sys.stderr)
@@ -1990,8 +2010,8 @@ def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
             budget_micro_dollars=round(args.budget_dollars * 1_000_000),
         )
         clock = SystemClock()
-        models = functools.partial(build_models, key=key, clock=clock)
-        parts = probe_parts(models, guarded(key), clock)
+        models = functools.partial(models_with_keys, keys=keys, clock=clock)
+        parts = probe_parts(models, guarded(*_values(keys)), clock)
         return asyncio.run(run_probes(parts, request))
     finally:
         shutil.rmtree(folder)
@@ -2038,7 +2058,7 @@ def keychain_of(config: Config) -> SecretStore:
     """Give the Keychain the instance of `config` keeps its secrets in.
 
     The trial's bot, ping and git token are under a Keychain service of
-    its own; the key is yours for both.
+    its own; the model keys are yours for both.
     """
     if config.service.instance == "main":
         return KeychainSecrets()
@@ -2050,25 +2070,48 @@ def _secrets(
     action: str, config: Config, secrets: SecretStore, key_in_shell: bool
 ) -> int:
     if action == "check":
-        code = check_key(secrets, SystemClock(), sys.stdout, sys.stderr)
+        clock = SystemClock()
+        code = max(
+            check_key(secrets, name, clock, sys.stdout, sys.stderr)
+            for name in providers_of(config) or [KEY_NAME]
+        )
         if code == 0:
             _notices(config, key_in_shell)
         return code
-    key = _key(secrets)
-    if key is None:
-        return 1
+    keys = _keys(config, secrets)
+    if isinstance(keys, Failure):
+        return _failed(keys)
     _notices(config, key_in_shell)
-    # The service's two secrets too, when the Keychain has them.
-    redaction = guarded(key, _read(secrets, TOKEN_NAME), _read(secrets, PING_NAME))
+    redaction = _guarded_all(secrets)
     return scan_store(redaction.has_hit, Path(config.store.dir), sys.stdout, sys.stderr)
 
 
-def _key(secrets: SecretStore) -> Secret | None:
-    found = secrets.get(KEY_NAME)
-    if isinstance(found, Failure):
-        print(key_refusal(found), file=sys.stderr)
-        return None
-    return found
+def _keys(config: Config, secrets: SecretStore) -> ModelKeys | Failure:
+    """Read the key of each provider the settings' models are at.
+
+    Only the one an ordinary run starts at must be there. The Failure for
+    it says what to type. The models of any other with no key are skipped.
+    """
+    needed = provider_needed(config)
+    keys: list[Secret | None] = []
+    for name in providers_of(config):
+        if name != needed:
+            keys.append(_read(secrets, name))
+            continue
+        found = secrets.get(name)
+        if isinstance(found, Failure):
+            return dataclasses.replace(found, message=key_refusal(found, name))
+        keys.append(found)
+    return held_keys(*keys)
+
+
+def _values(keys: ModelKeys) -> list[Secret | None]:
+    return [held.get() for held in keys.values()]
+
+
+def _guarded_all(secrets: SecretStore) -> Redaction:
+    # The scrub of every secret the Keychain has, used by this command or not.
+    return guarded(*[_read(secrets, name) for name in SECRET_NAMES])
 
 
 def _notices(config: Config, key_in_shell: bool) -> None:
@@ -3112,7 +3155,7 @@ def _models(args: argparse.Namespace) -> int:
         config = load_config(args.settings or args.config)
         return _printed(entry_field(config.models, args.name, args.field))
     config = load_config(args.list_settings or args.config)
-    # Listing calls no model, so the Anthropic clients need no key.
+    # Listing calls no model, so the hosted clients need no key.
     models = build_models(config, None, SystemClock())
 
     async def listed() -> None:
@@ -3194,8 +3237,8 @@ def screen_sources(
     secrets = KeychainSecrets()
     key = secrets.get(KEY_NAME)
     if isinstance(key, Failure):
-        return dataclasses.replace(key, message=key_refusal(key))
-    scan = guarded(key, _read(secrets, TOKEN_NAME), _read(secrets, PING_NAME))
+        return dataclasses.replace(key, message=key_refusal(key, KEY_NAME))
+    scan = _guarded_all(secrets)
     opened = survey_log(load_config(config_path))
     if isinstance(opened, Failure):
         return opened
@@ -3889,7 +3932,7 @@ async def bench_trial(request: TrialRequest) -> TrialRecord:
     """
     key = await asyncio.to_thread(KeychainSecrets().get, KEY_NAME)
     if isinstance(key, Failure):
-        raise ValueError(key_refusal(key))
+        raise ValueError(key_refusal(key, KEY_NAME))
     parts = trial_parts(key, _loaded_revision())
     return await run_trial(parts, request)
 

@@ -104,6 +104,7 @@ modules = [
     "lamplighter.adapters.openai_chat",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.redacting",
+    "lamplighter.adapters.responses",
     "lamplighter.adapters.script_check",
     "lamplighter.adapters.seatbelt",
     "lamplighter.adapters.sqlite",

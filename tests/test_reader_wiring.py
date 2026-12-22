@@ -46,6 +46,8 @@ from lamplighter.app.main import (
     trial_parts,
 )
 from lamplighter.app.memory_probe import ProbeParts
+from lamplighter.app.model_keys import KeyChecks, held_keys
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import Held, SubRunSettings
 from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
@@ -443,7 +445,7 @@ class _MadeUpParts:
     wiring: LinkWiring | None
     loop_waits: Callable[[], bool]
     held: HeldSecrets = field(
-        default_factory=lambda: HeldSecrets(Held(None), Held(None), Held(None))
+        default_factory=lambda: HeldSecrets(held_keys(), Held(None), Held(None))
     )
     memory_probe: ProbeParts | None = None
 
@@ -521,6 +523,9 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     # And the connectors', read through the Keychain the service holds.
     connectors = given.wiring.built.get(ConnectorSources)
     assert connectors.limits == connector_limits(load_config(settings))
+    # And what checks a key at each provider when you add one.
+    checks = given.wiring.built.get(KeyChecks)
+    assert list(checks.by_provider) == list(PROVIDERS)
     # The rollout's wait is read from the same file at each use: switching
     # it on needs no restart.
     assert not given.loop_waits()
@@ -537,8 +542,8 @@ async def _paid_models_with(
     paid = {entry.name for entry in config.models if entry.local is None}
     assert paid
     models = probe.models(config)
-    held.key.put(None)
+    held.keys["anthropic"].put(None)
     assert not paid & set(models.clients)
-    held.key.put(Secret("anthropic", "made-up-held-key"))
+    held.keys["anthropic"].put(Secret("anthropic", "made-up-held-key"))
     assert paid <= set(models.clients)
     await models.close()
