@@ -121,3 +121,12 @@ def test_with_no_cache_every_input_token_is_charged_as_new() -> None:
 def test_with_a_count_missing_the_cost_with_no_cache_is_not_known(field: str) -> None:
     usage = dataclasses.replace(USAGE, **{field: None})
     assert cost_with_no_cache(usage, PRICES) is None
+
+
+def test_a_model_that_stores_for_free_need_not_count_what_it_stored() -> None:
+    prices = dataclasses.replace(PRICES, cache_write=0)
+    usage = Usage(input_uncached=1_000, cache_read=9_000, cache_write=None, output=0)
+    # All 10,000 input tokens at $4 a million.
+    assert cost_with_no_cache(usage, prices) == 40_000
+    counted = dataclasses.replace(usage, input_uncached=500, cache_write=500)
+    assert cost_with_no_cache(counted, prices) == 40_000

@@ -64,9 +64,15 @@ def cost_with_no_cache(usage: Usage, prices: Prices) -> int | None:
 
     What a call cost, taken from this, is what the provider's cache saved. It
     may be below zero for one call, since storing a token costs more than
-    reading it once. None when a count is missing.
+    reading it once. None when a count is missing, but for the stored tokens
+    of a model that charges nothing to store them.
     """
-    counts = (usage.input_uncached, usage.cache_read, usage.cache_write)
+    # A provider that stores for free may give no count of it, and has those
+    # tokens among the new ones.
+    written = usage.cache_write
+    if written is None and not prices.cache_write:
+        written = 0
+    counts = (usage.input_uncached, usage.cache_read, written)
     known = [count for count in counts if count is not None]
     if len(known) < len(counts):
         return None
