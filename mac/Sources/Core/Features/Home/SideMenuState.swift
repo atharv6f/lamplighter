@@ -279,7 +279,7 @@ private func sidePlace(of route: RouteName) -> SidePlace? {
     case .jobs, .job, .jobEdit, .jobCheck, .jobRehearse, .jobForm: .jobs
     case .memory, .memoryFact, .memoryTest: .memory
     case .skills, .skill, .newSkill, .candidate, .improvement, .configs, .experiments: .skills
-    case .connections, .connector, .sites, .repos, .repoForm, .copies, .copyChanges: .connections
+    case .connections, .connector: .connections
     case .developer, .recordSent, .recordCompare, .rerun, .words, .killTests, .parts, .machinery,
         .safetyRecord:
         .developer

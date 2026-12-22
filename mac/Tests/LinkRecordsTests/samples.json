@@ -1248,7 +1248,10 @@
   ],
   "mode": "auto",
   "private": true,
-  "repo": "made-up text",
+  "repos": [
+   "made-up text"
+  ],
+  "skill": "made-up SkillName",
   "text": "made-up text"
  },
  "CodeStartReturns": {
@@ -1697,7 +1700,9 @@
   "job": "made-up JobId",
   "private": true,
   "read_outside": true,
-  "repo": "made-up text",
+  "repos": [
+   "made-up text"
+  ],
   "sessions": [
    "made-up SessionId"
   ],
@@ -1720,7 +1725,9 @@
    "job": "made-up JobId",
    "private": true,
    "read_outside": true,
-   "repo": "made-up text",
+   "repos": [
+    "made-up text"
+   ],
    "sessions": [
     "made-up SessionId"
    ],
@@ -1793,7 +1800,9 @@
     "job": "made-up JobId",
     "private": true,
     "read_outside": true,
-    "repo": "made-up text",
+    "repos": [
+     "made-up text"
+    ],
     "sessions": [
      "made-up SessionId"
     ],
@@ -6312,38 +6321,13 @@
  },
  "Repo": {
   "default_branch": "made-up text",
-  "github": "made-up text",
   "name": "made-up text",
-  "path": "made-up text",
-  "remote": "made-up text",
-  "test_command": [
-   "made-up text"
-  ],
-  "test_seconds": 7
+  "private": true
  },
  "RepoListParams": {},
  "RepoListReturns": {
   "at_pos": 7,
-  "repos": [
-   {
-    "default_branch": "made-up text",
-    "github": "made-up text",
-    "name": "made-up text",
-    "path": "made-up text",
-    "remote": "made-up text",
-    "test_command": [
-     "made-up text"
-    ],
-    "test_seconds": 7
-   }
-  ],
-  "rev": "made-up Rev"
- },
- "RepoLookParams": {
-  "path": "made-up text"
- },
- "RepoLookReturns": {
-  "at_pos": 7,
+  "connected": true,
   "problem": {
    "cut": true,
    "source": "outside",
@@ -6360,40 +6344,13 @@
     "id": "made-up text"
    }
   },
-  "repo": {
-   "default_branch": "made-up text",
-   "github": "made-up text",
-   "name": "made-up text",
-   "path": "made-up text",
-   "remote": "made-up text",
-   "test_command": [
-    "made-up text"
-   ],
-   "test_seconds": 7
-  }
- },
- "RepoRemoveParams": {
-  "name": "made-up text"
- },
- "RepoRemoveReturns": {
-  "at_pos": 7
- },
- "RepoSaveParams": {
-  "repo": {
-   "default_branch": "made-up text",
-   "github": "made-up text",
-   "name": "made-up text",
-   "path": "made-up text",
-   "remote": "made-up text",
-   "test_command": [
-    "made-up text"
-   ],
-   "test_seconds": 7
-  },
-  "rev": "made-up Rev"
- },
- "RepoSaveReturns": {
-  "at_pos": 7
+  "repos": [
+   {
+    "default_branch": "made-up text",
+    "name": "made-up text",
+    "private": true
+   }
+  ]
  },
  "RerunAskAgainParams": {
   "run": "made-up RunId",

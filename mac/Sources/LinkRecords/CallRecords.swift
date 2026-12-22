@@ -3821,12 +3821,14 @@ public struct ExperimentGetReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// Start a coding session on a repository, in a new copy, with its first message.
+/// Start a coding session on one repository or several, in a new copy, with its first message.
 public struct CodeStartParams: Codable, Sendable, Equatable {
-    /// The repository's name, from `repo.list`.
-    public let repo: String
+    /// The repositories, each by its name from `repo.list`, or by the name the settings give it.
+    /// With several, the copy holds each one in a folder of its own.
+    public let repos: [String]
 
-    /// The branch or commit to start from. Left out: its default branch.
+    /// The branch or commit to start from, for one repository. Left out: the default branch, which
+    /// several always start from.
     public let base: String?
 
     /// Whether it is private: only a model on this Mac reads it. One that is not private cannot be
@@ -3839,31 +3841,36 @@ public struct CodeStartParams: Codable, Sendable, Equatable {
     /// Its permission mode.
     public let mode: PermissionMode?
 
+    /// A skill the owner picked for this message.
+    public let skill: SkillName?
+
     /// The ids of the images to send with it, in order, each as `image.add` gave it in
     /// `image.blob.id`.
     public let images: [String]?
 
     /// Makes the record from its fields.
-    public init(repo: String, base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, images: [String]? = nil) {
-        self.repo = repo
+    public init(repos: [String], base: String? = nil, `private`: Bool, text: String, mode: PermissionMode? = nil, skill: SkillName? = nil, images: [String]? = nil) {
+        self.repos = repos
         self.base = base
         self.`private` = `private`
         self.text = text
         self.mode = mode
+        self.skill = skill
         self.images = images
     }
 
     private enum CodingKeys: String, CodingKey {
-        case repo
+        case repos
         case base
         case `private`
         case text
         case mode
+        case skill
         case images
     }
 }
 
-/// Start a coding session on a repository, in a new copy, with its first message.
+/// Start a coding session on one repository or several, in a new copy, with its first message.
 public struct CodeStartReturns: Codable, Sendable, Equatable {
     /// The new session.
     public let session: Session
@@ -4134,145 +4141,42 @@ public struct CopyDiscardReturns: Codable, Sendable, Equatable {
     }
 }
 
-/// The repositories in the settings. With none, no session can code.
+/// The repositories the owner's GitHub account lets Lamplighter reach, the one changed last first.
+/// GitHub is asked at each read, so one picked for the sign-in since shows.
 public struct RepoListParams: Codable, Sendable, Equatable {
     /// Makes the record from its fields.
     public init() {
     }
 }
 
-/// The repositories in the settings. With none, no session can code.
+/// The repositories the owner's GitHub account lets Lamplighter reach, the one changed last first.
+/// GitHub is asked at each read, so one picked for the sign-in since shows.
 public struct RepoListReturns: Codable, Sendable, Equatable {
+    /// Whether GitHub is connected. When it is not, there are no repositories.
+    public let connected: Bool
+
     /// The repositories.
     public let repos: [Repo]
 
-    /// The mark of the `repos` collection.
-    public let rev: Rev
-
-    /// The place in the event log this answer was read at.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(repos: [Repo], rev: Rev, atPos: Pos) {
-        self.repos = repos
-        self.rev = rev
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case repos
-        case rev
-        case atPos = "at_pos"
-    }
-}
-
-/// Read a folder the owner chose and say what a repository there would be: its default branch, its
-/// remote and its name on GitHub. It changes nothing.
-public struct RepoLookParams: Codable, Sendable, Equatable {
-    /// The folder, chosen by the owner in a file panel.
-    public let path: String
-
-    /// Makes the record from its fields.
-    public init(path: String) {
-        self.path = path
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case path
-    }
-}
-
-/// Read a folder the owner chose and say what a repository there would be: its default branch, its
-/// remote and its name on GitHub. It changes nothing.
-public struct RepoLookReturns: Codable, Sendable, Equatable {
-    /// What was found. Null when the folder is not a repository.
-    public let repo: Repo?
-
-    /// Why it cannot be used, when it cannot.
+    /// Why the list could not be read, when it could not, or why no chat can work in a repository
+    /// now.
     public let problem: MarkedText?
 
     /// The place in the event log this answer was read at.
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(repo: Repo? = nil, problem: MarkedText? = nil, atPos: Pos) {
-        self.repo = repo
+    public init(connected: Bool, repos: [Repo], problem: MarkedText? = nil, atPos: Pos) {
+        self.connected = connected
+        self.repos = repos
         self.problem = problem
         self.atPos = atPos
     }
 
     private enum CodingKeys: String, CodingKey {
-        case repo
+        case connected
+        case repos
         case problem
-        case atPos = "at_pos"
-    }
-}
-
-/// Add a repository, or change one. The service writes the settings and takes the change up with no
-/// restart.
-public struct RepoSaveParams: Codable, Sendable, Equatable {
-    /// The repository as it should be.
-    public let repo: Repo
-
-    /// The `repos` mark the owner saw.
-    public let rev: Rev
-
-    /// Makes the record from its fields.
-    public init(repo: Repo, rev: Rev) {
-        self.repo = repo
-        self.rev = rev
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case repo
-        case rev
-    }
-}
-
-/// Add a repository, or change one. The service writes the settings and takes the change up with no
-/// restart.
-public struct RepoSaveReturns: Codable, Sendable, Equatable {
-    /// The newest place in the event log once the act was saved. A client that has applied this
-    /// place on the watch has seen the act's own changes.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(atPos: Pos) {
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case atPos = "at_pos"
-    }
-}
-
-/// Take a repository out of the settings. Its copies stay until they are discarded.
-public struct RepoRemoveParams: Codable, Sendable, Equatable {
-    /// Which.
-    public let name: String
-
-    /// Makes the record from its fields.
-    public init(name: String) {
-        self.name = name
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case name
-    }
-}
-
-/// Take a repository out of the settings. Its copies stay until they are discarded.
-public struct RepoRemoveReturns: Codable, Sendable, Equatable {
-    /// The newest place in the event log once the act was saved. A client that has applied this
-    /// place on the watch has seen the act's own changes.
-    public let atPos: Pos
-
-    /// Makes the record from its fields.
-    public init(atPos: Pos) {
-        self.atPos = atPos
-    }
-
-    private enum CodingKeys: String, CodingKey {
         case atPos = "at_pos"
     }
 }

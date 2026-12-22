@@ -290,13 +290,7 @@ func aSignInThatFailedSaysWhyAndOneTheOwnerStoppedSaysNothing() async throws {
     let (steps, commands) = madeUpSteps(
         .exits(code: 0, output: signedInOutput, errorBytes: 0), clock: rig.clock)
     let sites = SitesActs(acts: rig.runner, steps: steps, source: .main)
-    let listed = listedHosts(
-        .loaded(
-            SiteListReturns(
-                sites: [Site(host: "github.com", signedIn: false)], rev: Rev(rawValue: "s-1"),
-                atPos: 3)))
-    #expect(listed == ["github.com"])
-    await sites.signIn("evil.example.org", listed: listed)
+    await sites.signIn("evil.example.org", listed: ["github.com"])
     #expect(sites.signInStep("evil.example.org").stage == .ended(.notRun(.argumentDoesNotFit)))
     #expect(await commands.starts.isEmpty, "a host not listed starts nothing")
     await sites.signIn("github.com", listed: [])

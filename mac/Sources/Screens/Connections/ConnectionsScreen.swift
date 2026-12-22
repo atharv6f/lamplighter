@@ -1,6 +1,6 @@
-// The connections page: the owner's accounts and the ones they can add, each
-// with its tile and its control, then the rows for web sites, repositories
-// and working copies, each drawn only when the service offers it.
+// The connections page: the owner's accounts and the ones they can add, then
+// the web sites the browser can be signed in to, drawn only when the service
+// offers them.
 
 import Core
 import Design
@@ -14,58 +14,28 @@ struct ConnectionsScreen: View {
 
     var body: some View {
         let loader = context.source.loader
-        let offered = context.memoryOffered
+        let offersSites = context.memoryOffered.contains("sites")
         let state = connectionsState(
             ConnectionsReads(
                 connectors: loader.state(Calls.connectorList, ConnectorListParams()),
-                sites: offered.contains("sites")
-                    ? loader.state(Calls.siteList, SiteListParams()) : nil,
-                repos: offered.contains("coding")
-                    ? loader.state(Calls.repoList, RepoListParams()) : nil,
-                copies: offered.contains("coding")
-                    ? loader.state(Calls.copyList, CopyListParams()) : nil),
+                sites: offersSites ? loader.state(Calls.siteList, SiteListParams()) : nil),
             zone: context.zone)
         PlacePage(ConnectionsWords.title) {
             EmptyView()
         } content: {
             VStack(alignment: .leading, spacing: Space.parts) {
                 AccountsView(accounts: state.accounts, context: context)
-                if !state.reach.isEmpty {
-                    LabelledPart(ConnectionsWords.withinReach) {
-                        LinedCard {
-                            ForEach(state.reach) { row in
-                                ReachRowView(row: row) { context.navigation.open(row.route) }
-                            }
-                        }
-                    }
+                if let sites = state.sites {
+                    SitesPart(sites: sites, context: context)
                 }
             }
         }
         .holdingRead(Calls.connectorList, ConnectorListParams(), in: loader)
-        .modifier(ReachReads(offered: offered, loader: loader))
-    }
-}
-
-/// Holds the reads of the rows for web sites, repositories and working
-/// copies that the service offers.
-private struct ReachReads: ViewModifier {
-    let offered: Set<String>
-    let loader: ReadLoader
-
-    func body(content: Content) -> some View {
-        content
-            .background {
-                if offered.contains("sites") {
-                    Color.clear.holdingRead(Calls.siteList, SiteListParams(), in: loader)
-                }
+        .background {
+            if offersSites {
+                Color.clear.holdingRead(Calls.siteList, SiteListParams(), in: loader)
             }
-            .background {
-                if offered.contains("coding") {
-                    Color.clear
-                        .holdingRead(Calls.repoList, RepoListParams(), in: loader)
-                        .holdingRead(Calls.copyList, CopyListParams(), in: loader)
-                }
-            }
+        }
     }
 }
 
@@ -147,34 +117,6 @@ private struct AccountRowView: View {
             }
         } trailing: {
             trailing()
-        }
-    }
-}
-
-/// The row of web sites, repositories or working copies.
-private struct ReachRowView: View {
-    let row: ReachRow
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            TileRow {
-                Tile(icon)
-            } title: {
-                Phrase(row.title, .itemTitle)
-            } trailing: {
-                if let count = row.count { Phrase(count, .said) }
-                Chevron()
-            }
-        }
-        .buttonStyle(.press(.row))
-    }
-
-    private var icon: Icon {
-        switch row.route {
-        case .repos: .code
-        case .copies: .copy
-        default: .web
         }
     }
 }

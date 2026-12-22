@@ -55,7 +55,7 @@ struct QuestionsCopyNoteView: View {
                 if let note = note(for: session) {
                     HStack(spacing: Space.inControl) {
                         Phrase(note.words, TextRole.note.on(ground))
-                        RecordTextView(RecordText(note.repo), role: TextRole.note.on(ground))
+                        RecordTextView(RecordText(note.repos), role: TextRole.note.on(ground))
                     }
                 }
             }

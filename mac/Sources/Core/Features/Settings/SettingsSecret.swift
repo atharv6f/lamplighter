@@ -19,8 +19,6 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
     case telegram
     /// The outside heartbeat service's address.
     case heartbeat
-    /// The token a push to GitHub signs in with.
-    case githubGit = "github_git"
 
     /// The secret's name, as its row says it.
     public var words: AppWords {
@@ -31,7 +29,6 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
         case .openrouter: "OpenRouter API key"
         case .telegram: "Token for the phone"
         case .heartbeat: "Address for the heartbeat"
-        case .githubGit: "Token for pushing to GitHub"
         }
     }
 
@@ -42,7 +39,6 @@ public enum SettingsSecret: String, Sendable, CaseIterable {
         case .anthropic, .openai, .google, .openrouter: nil
         case .telegram: "Used to reach your paired phone"
         case .heartbeat: "Used to tell the outside service that this Mac is alive"
-        case .githubGit: "Used to push a branch of a repository, after your yes"
         }
     }
 
@@ -66,7 +62,7 @@ extension SettingsSecret {
         case .openai: "OpenAI"
         case .google: "Google"
         case .openrouter: "OpenRouter"
-        case .telegram, .heartbeat, .githubGit: nil
+        case .telegram, .heartbeat: nil
         }
     }
 

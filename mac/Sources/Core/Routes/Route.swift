@@ -46,11 +46,6 @@ public enum Route: Sendable, Hashable {
     case memoryTest
     case connections
     case connector(server: String)
-    case sites
-    case repos
-    /// The form that adds a repository, or that edits the one named.
-    case repoForm(name: String?)
-    case copies
     case copyChanges(WorkspaceId)
     // Skills and improvement.
     case skills
@@ -116,8 +111,7 @@ public enum RouteName: String, Sendable, Hashable, CaseIterable {
     case search, chat, chatAround, runStep, runChanges, runDetails, undoPlan, folder, leaveSafeMode
     case activity, activityMissed, questionHistory, audit
     case jobs, jobsDay, job, jobEdit, jobCheck, jobRehearse, jobForm
-    case memory, memoryFact, memoryTest, connections, connector, sites, repos, repoForm, copies
-    case copyChanges
+    case memory, memoryFact, memoryTest, connections, connector, copyChanges
     case skills, skill, newSkill, candidate, improvement, configs, experiments
     case status, notices, keepHere
     // Each settings page has a name of its own, so one page can have its own
@@ -187,10 +181,6 @@ extension Route {
         case .memoryTest: .memoryTest
         case .connections: .connections
         case .connector: .connector
-        case .sites: .sites
-        case .repos: .repos
-        case .repoForm: .repoForm
-        case .copies: .copies
         case .copyChanges: .copyChanges
         case .skills: .skills
         case .skill: .skill

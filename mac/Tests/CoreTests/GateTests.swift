@@ -69,7 +69,9 @@ private let everyRoute = Set(RouteName.allCases)
 @Test func linesThatCoverTheirScreensHaveNoProblem() {
     let main = RouteLine(route: .home, screens: ["Main"], needs: ["watch", "sessions"])
     let board = PartLine(into: .home, kind: .homeQuiet, screens: [], needs: "jobs")
-    #expect(routeLineProblems(RouteLines(routes: [main], parts: [foldersPart, board])).isEmpty)
+    let repos = PartLine(into: .home, kind: .homeComposer, screens: [], needs: "coding")
+    #expect(
+        routeLineProblems(RouteLines(routes: [main], parts: [foldersPart, board, repos])).isEmpty)
 }
 
 @Test func eachWayLinesCanBeWrongIsSaid() {
@@ -84,12 +86,16 @@ private let everyRoute = Set(RouteName.allCases)
         parts: [])
     #expect(
         routeLineProblems(unknown) == ["MadeUp is not a screen", "made_up is not a capability"])
-    // "Main" reads the folders, and no line of the home route needs them.
+    // "Main" reads the folders and lists the repositories, and no line of the
+    // home route needs either.
     let uncovered = RouteLines(
         routes: [RouteLine(route: .home, screens: ["Main"], needs: ["watch", "sessions"])],
         parts: [quietPart])
     #expect(
-        routeLineProblems(uncovered) == ["Main calls into folders, which no line of home needs"])
+        routeLineProblems(uncovered) == [
+            "Main calls into coding, which no line of home needs",
+            "Main calls into folders, which no line of home needs",
+        ])
 }
 
 @Test func aScreenNamedByAPartIsCoveredByItsRoutesLines() {
