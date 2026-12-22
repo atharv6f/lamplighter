@@ -14,9 +14,9 @@ public struct RunLine: Sendable, Equatable {
     /// How it came out, or nil when there is nothing to say, as under a
     /// plain answer.
     public let result: RunResult?
-    /// What it changed, or tried to, by the record. Nil when it changed
+    /// What it changed, or tried to, by the record. Empty when it changed
     /// nothing.
-    public let changed: AppWords?
+    public let changed: [WorkPart]
     /// How much of that an undo put back, or nil when none of it.
     public let undone: AppWords?
     /// The skills the run used, each a link to the skill.
@@ -123,16 +123,21 @@ public func runOffersUndo(_ run: Run) -> Bool {
 
 /// What the run changed, or how many of its changes failed or were refused.
 /// A run that changed nothing gets no words: that is what an answer is.
-private func whatChanged(_ run: Run, steps: [StepItem]) -> AppWords? {
+private func whatChanged(_ run: Run, steps: [StepItem]) -> [WorkPart] {
     let changing = steps.filter { $0.actionClass != .read }
     let labels = Set(changing.map(\.label))
     let failed = changing.filter { $0.state == .failed }.count
-    if failed > 0 { return StepWords.failed(failed, of: changing.count, labels: labels) }
+    if failed > 0 {
+        let words = StepWords.failed(failed, of: changing.count, labels: labels)
+        return [WorkPart(mark: .notDone, words: words)]
+    }
     if run.changes > 0 {
         return StepWords.changed(run.changes, kinds: kinds(changing.filter { didHappen($0.state) }))
+            .map { WorkPart(mark: .did($0.kind), words: $0.words) }
     }
     let refused = changing.filter { $0.state == .refused }.count
-    return refused > 0 ? StepWords.refused(refused, labels: labels) : nil
+    guard refused > 0 else { return [] }
+    return [WorkPart(mark: .notDone, words: StepWords.refused(refused, labels: labels))]
 }
 
 /// The steps counted by label, in the order each label first came.

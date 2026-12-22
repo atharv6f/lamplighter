@@ -133,7 +133,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     // is said by the count of changes and by nothing else.
     #expect(line.result == nil)
     // The count is the ledger's, the run's own, and never the steps held.
-    #expect(line.changed == "9 files edited")
+    #expect(line.changed.map(\.words) == ["9 files edited"])
     #expect(line.canUndo)
 }
 
@@ -157,7 +157,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
             )
         ])
     let line = try #require(runLineOf(shownRows(store)))
-    #expect(line.changed == "1 event added, 1 draft saved")
+    #expect(line.changed.map(\.words) == ["1 event added", "1 draft saved"])
 }
 
 @MainActor @Test func aRunWhoseChangesWereUndoneSaysSoAndOffersNoUndo() throws {
@@ -179,7 +179,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     let line = try #require(runLineOf(shownRows(store)))
     // The ledger's count still says what the run did; the steps an undo
     // put back say how much of it is gone.
-    #expect(line.changed == "2 files written")
+    #expect(line.changed.map(\.words) == ["2 files written"])
     #expect(line.undone == "1 of 2 undone")
     #expect(!line.canUndo)
 }
@@ -294,7 +294,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     guard case .notice(let notice) = rows[1] else { return }
     #expect(notice.ending == .capReached(RunId(rawValue: "r1")))
     #expect(runLineOf(rows)?.result?.words == "Limit reached")
-    #expect(runLineOf(rows)?.changed == nil)
+    #expect(runLineOf(rows)?.changed == [])
 }
 
 @MainActor @Test func aRunsOwnLimitOffersNothingToRaise() throws {
@@ -343,7 +343,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         runs: [differs])
     let line = try #require(runLineOf(shownRows(store)))
     #expect(line.result?.words == "The reply and the record differ")
-    #expect(line.changed == "9 changes")
+    #expect(line.changed.map(\.words) == ["9 changes"])
 }
 
 @MainActor @Test func aPrivateRunThatWroteFilesSaysOtherChatsCanReadThem() throws {
@@ -361,7 +361,7 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
         ], runs: [wrote])
     let rows = shownRows(store)
     #expect(rows.map(\.id) == ["message:m1", "work:t1", "reply:y1", "run:r1", "private:r1"])
-    #expect(runLineOf(rows)?.changed == "1 file written")
+    #expect(runLineOf(rows)?.changed.map(\.words) == ["1 file written"])
 }
 
 @MainActor @Test func whatTheOwnerReadsStandsBetweenTheStepsAroundIt() throws {
@@ -497,5 +497,5 @@ private func madeUpTitle(_ text: String) -> MarkedText {
                 session: sessionJSON(), items: items, runs: [runJSON(fields: unchanged)])))
     #expect(line != nil)
     #expect(line?.result == nil)
-    #expect(line?.changed == nil)
+    #expect(line?.changed == [])
 }

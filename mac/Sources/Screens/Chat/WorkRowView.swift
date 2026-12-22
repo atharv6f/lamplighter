@@ -1,6 +1,6 @@
 // The steps of a run's work in a chat: one short line for each step, or for
 // several of one kind, with an icon for the kind of work. The lines of work
-// that is over fold to one line, which opens them. A line of several steps
+// that is over fold to how many were completed, which opens them. A line of several steps
 // opens to them, and a step opens under its line.
 
 import Core
@@ -29,7 +29,7 @@ struct WorkRowView: View {
         let shown = opened ? work.groups : Array(work.groups.dropFirst(work.folded))
         VStack(alignment: .leading, spacing: 0) {
             if work.folded > 0 {
-                FoldLine(open: $opened) { Phrase(work.summary, .chatStepAside) }
+                WorkSummaryView(summary: work.summary, open: $opened)
             }
             ForEach(shown) { group in
                 StepGroupView(
@@ -53,6 +53,58 @@ struct WorkRowView: View {
             }
         case .readOnly:
             WorkNoteLine(icon: .lock, words: WorkWords.readOnly) {}
+        }
+    }
+}
+
+/// The folded steps: whether they were completed, and what they came to. The
+/// second goes while they are open, since each then stands on its own line.
+private struct WorkSummaryView: View {
+    let summary: WorkSummary
+    @Binding var open: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.blocks) {
+            IconView(.passed).foregroundStyle(summary.all ? Palette.teal : Palette.ink3)
+                .frame(width: StepLayout.iconWidth)
+                .padding(.top, Space.related)
+            VStack(alignment: .leading, spacing: 0) {
+                FoldLine(open: $open) { Phrase(summary.completed, .chatStepNow) }
+                if !open {
+                    FlowRow(spacing: Space.inCard, lineSpacing: Space.inControl) {
+                        WorkPartsView(parts: summary.parts, role: .chatStep)
+                    }
+                    .padding(.bottom, Space.inControl)
+                }
+            }
+        }
+    }
+}
+
+/// What steps came to, each part behind its icon, side by side in the row
+/// that holds them.
+struct WorkPartsView: View {
+    let parts: [WorkPart]
+    let role: TextRole
+
+    var body: some View {
+        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+            HStack(spacing: Space.inControl) {
+                IconView(part.mark.icon, size: .size14).foregroundStyle(Palette.ink3)
+                Phrase(part.words, role)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+extension WorkMark {
+    /// The icon beside the part.
+    var icon: Icon {
+        switch self {
+        case .did(let kind): kind.icon
+        case .notDone: .failed
+        case .more: .more
         }
     }
 }

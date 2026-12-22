@@ -248,9 +248,7 @@ private struct RunLineView: View {
 
     var body: some View {
         ProofLine(line.result.map { (kind: $0.look.dot, words: $0.words) }) {
-            if let changed = line.changed {
-                Text(verbatim: changed.text)
-            }
+            WorkPartsView(parts: line.changed, role: .chatChanged)
             if let undone = line.undone {
                 Text(verbatim: undone.text)
             }
@@ -267,12 +265,14 @@ private struct RunLineView: View {
                 ReplyCopy(reply: reply, forms: forms)
             }
             if context.opens(.runDetails(session, line.run)) {
-                ChatLink(ChatWords.details) {
+                ChatLink(ChatWords.details, icon: .details) {
                     context.navigation.openChatPanel(.runDetails(session, line.run))
                 }
             }
             if line.canUndo, context.opens(.undoPlan(session, line.run)) {
-                ChatLink(ChatWords.undo) { context.navigation.open(.undoPlan(session, line.run)) }
+                ChatLink(ChatWords.undo, icon: .undo) {
+                    context.navigation.open(.undoPlan(session, line.run))
+                }
             }
         }
         // The canvas draws the line closer to the reply above it.
@@ -353,25 +353,28 @@ private struct AskedRowView: View {
 /// A link in a chat, in the night colours on the dark ground.
 struct ChatLink: View {
     private let label: ChatLinkLabel
+    private let icon: Icon?
     let action: () -> Void
     @Environment(\.ground) private var ground
 
-    /// A link of the app's words.
-    init(_ words: AppWords, action: @escaping () -> Void) {
+    /// A link of the app's words, after an icon when one is given.
+    init(_ words: AppWords, icon: Icon? = nil, action: @escaping () -> Void) {
         label = .words(words)
+        self.icon = icon
         self.action = action
     }
 
     /// A link of a record's name, such as a skill's.
     init(record: RecordText, action: @escaping () -> Void) {
         label = .record(record)
+        icon = nil
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             switch label {
-            case .words(let words): Phrase(words, TextRole.link.on(ground))
+            case .words(let words): Phrase(words, TextRole.link.on(ground), icon: icon)
             case .record(let record): RecordTextView(record, role: TextRole.link.on(ground))
             }
         }

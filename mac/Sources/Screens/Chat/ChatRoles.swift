@@ -21,8 +21,8 @@ extension TextRole {
     static let chatReplyQuote = TextRole(.reading, Palette.ink2)
     /// What a step did, in the chat's lines of a run's work.
     static let chatStep = TextRole(.body, Palette.ink2)
-    /// What the step touched and how it went, after it; what folded steps
-    /// came to; and the time a run has worked.
+    /// What the step touched and how it went, after it; and the time a run
+    /// has worked.
     static let chatStepAside = TextRole(.body, Palette.ink3)
     /// What the owner should know of the steps without opening them.
     static let chatStepNote = TextRole(.body, Palette.ink2)
@@ -31,7 +31,9 @@ extension TextRole {
     /// A line across a chat in the service's words, such as where a run
     /// carried on.
     static let chatLine = TextRole(.small, Palette.ink3)
-    /// The step a run is at now, in those lines.
+    /// What a run changed, under its reply.
+    static let chatChanged = TextRole(.small, Palette.ink2)
+    /// The step a run is at now, in those lines; how many were completed.
     static let chatStepNow = TextRole(.body.semibold, Palette.ink)
     /// A figure at the top of a run's details: its duration, its cost.
     static let detailFigure = TextRole(.title, Palette.ink, oneLine: true)

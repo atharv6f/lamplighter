@@ -150,10 +150,17 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
         step("f", "edited_file", .failed), step("g", "edited_file"), step("h", "wrote_file"),
     ])
     #expect(work?.folded == work?.groups.count)
+    #expect(work?.summary.completed == "Completed 7 of 8 steps")
+    #expect(work?.summary.all == false)
     #expect(
-        work?.summary
-            == "Searched files, read 2 files, ran 1 command, made 1 tool call, 2 more steps, 1 edit failed"
-    )
+        work?.summary.parts == [
+            WorkPart(mark: .did(.search), words: "Searched files"),
+            WorkPart(mark: .did(.read), words: "Read 2 files"),
+            WorkPart(mark: .did(.run), words: "Ran 1 command"),
+            WorkPart(mark: .did(.other), words: "Made 1 tool call"),
+            WorkPart(mark: .more, words: "2 more steps"),
+            WorkPart(mark: .notDone, words: "1 edit failed"),
+        ])
     // One line is its own summary, so it is not folded.
     #expect(row([step("a", "read_file"), step("b", "read_file")])?.folded == 0)
 }
@@ -164,8 +171,35 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
     let work = row(steps, atWork: true)
     #expect(work?.groups.count == 9)
     #expect(work?.folded == 3)
-    #expect(work?.summary == "Read 2 files, edited 1 file")
+    #expect(work?.summary.completed == "Completed 3 steps")
+    #expect(work?.summary.parts.map(\.words) == ["Read 2 files", "Edited 1 file"])
     #expect(row(Array(steps.prefix(6)), atWork: true)?.folded == 0)
+    let one = row(Array(steps.prefix(7)), atWork: true)
+    #expect(one?.summary.completed == "Completed 1 step")
+}
+
+@Test func theCountIsOfTheLinesThatOpenUnderIt() {
+    let work = row([
+        step("a", "read_file"), step("b", "read_file"), step("c", "ran_command"),
+    ])
+    #expect(work?.groups.count == 2)
+    #expect(work?.summary.completed == "Completed 2 steps")
+    #expect(work?.summary.all == true)
+}
+
+@Test func aStepStillAtWorkStaysInView() {
+    let labels = ["read_file", "edited_file"]
+    func steps(_ count: Int, _ name: String) -> [StepItem] {
+        (0..<count).map { step("\(name)\($0)", labels[$0 % 2]) }
+    }
+    let running = step("r", "ran_command", .running)
+    #expect(row(steps(2, "a") + [running] + steps(8, "b"), atWork: true)?.folded == 2)
+}
+
+@Test func aStepWithNoEndIsNeitherCompletedNorNamed() {
+    let work = row([step("a", "read_file"), step("b", "ran_command", .running)])
+    #expect(work?.summary.completed == "Completed 1 of 2 steps")
+    #expect(work?.summary.parts.map(\.words) == ["Read 1 file"])
 }
 
 @Test func aFlaggedTextAndReadOnlyAreSaidWithoutOpeningAnything() {

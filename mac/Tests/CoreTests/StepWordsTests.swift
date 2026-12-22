@@ -2,9 +2,10 @@
 // with the tool's own name for a label this app does not know, and a run's
 // changes from the action ledger's count.
 
-import Core
 import LinkRecords
 import Testing
+
+@testable import Core
 
 /// The labels as a run's steps count them, one step for each time a label is
 /// given.
@@ -63,25 +64,37 @@ private func counts(_ labels: String...) -> [StepCount] {
 }
 
 @Test func aRunsChangesAreTheLedgersCountInTheWordsOfTheirLabel() {
-    #expect(StepWords.changed(9, kinds: counts("edited_file")) == "9 files edited")
-    #expect(StepWords.changed(1, kinds: counts("wrote_file")) == "1 file written")
-    #expect(StepWords.changed(3, kinds: counts("ran_command")) == "Ran 3 commands")
-    #expect(StepWords.changed(14, kinds: counts("edited_file", "ran_command")) == "14 changes")
-    #expect(StepWords.changed(2, kinds: counts("made_up_label")) == "2 changes")
-    #expect(StepWords.changed(0, kinds: counts("edited_file")) == "Nothing changed")
+    #expect(StepWords.changed(9, kinds: counts("edited_file")).map(\.words) == ["9 files edited"])
+    #expect(StepWords.changed(1, kinds: counts("wrote_file")).map(\.words) == ["1 file written"])
+    #expect(StepWords.changed(3, kinds: counts("ran_command")).map(\.words) == ["Ran 3 commands"])
+    #expect(
+        StepWords.changed(14, kinds: counts("edited_file", "ran_command")).map(\.words) == [
+            "14 changes"
+        ])
+    #expect(StepWords.changed(2, kinds: counts("made_up_label")).map(\.words) == ["2 changes"])
+    #expect(StepWords.changed(3, kinds: counts("ran_command")).map(\.kind) == [.run])
 }
 
 @Test func changesOfSeveralKindsAreNamedWhenTheyAddUpToTheLedgersCount() {
     #expect(
-        StepWords.changed(2, kinds: counts("added_event", "saved_email_draft"))
-            == "1 event added, 1 draft saved")
+        StepWords.changed(2, kinds: counts("added_event", "saved_email_draft")).map(\.words)
+            == ["1 event added", "1 draft saved"])
     #expect(
-        StepWords.changed(3, kinds: counts("added_event", "edited_file", "edited_file"))
-            == "1 event added, 2 files edited")
+        StepWords.changed(3, kinds: counts("added_event", "edited_file", "edited_file")).map(
+            \.words)
+            == ["1 event added", "2 files edited"])
+    #expect(
+        StepWords.changed(2, kinds: counts("added_event", "saved_email_draft")).map(\.kind)
+            == [.calendar, .mail])
     // One change has no step here to say what it was.
     #expect(
-        StepWords.changed(3, kinds: counts("added_event", "saved_email_draft")) == "3 changes")
-    #expect(StepWords.changed(2, kinds: counts("added_event", "made_up_label")) == "2 changes")
+        StepWords.changed(3, kinds: counts("added_event", "saved_email_draft")).map(\.words) == [
+            "3 changes"
+        ])
+    #expect(
+        StepWords.changed(2, kinds: counts("added_event", "made_up_label")).map(\.words) == [
+            "2 changes"
+        ])
 }
 
 @Test func stepsInTheOwnersAccountsAreSaidInPlainWords() {

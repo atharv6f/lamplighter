@@ -137,23 +137,25 @@ public enum StepWords {
     /// only say what kind each change was. So the kinds are named only when
     /// the app has words for each and the steps' counts add up to the
     /// ledger's.
-    public static func changed(_ changes: Int, kinds: [StepCount]) -> AppWords {
-        guard changes > 0 else { return "Nothing changed" }
+    static func changed(
+        _ changes: Int, kinds: [StepCount]
+    ) -> [(kind: StepKind, words: AppWords)] {
         if kinds.count == 1, kinds[0].label == "ran_command" {
-            return "Ran " + counted(changes, ("command", "commands"))
+            return [(.run, "Ran " + counted(changes, ("command", "commands")))]
         }
         // One kind needs no adding up: every change was of it.
         let counts = kinds.count == 1 ? [changes] : kinds.map(\.count)
-        let named = zip(kinds, counts).compactMap { kind, count -> AppWords? in
+        let named = zip(kinds, counts).compactMap {
+            kind, count -> (kind: StepKind, words: AppWords)? in
             guard let phrase = stepPhrases[kind.label], let word = phrase.changedWord else {
                 return nil
             }
-            return counted(count, phrase.thing) + " " + word
+            return (phrase.kind, counted(count, phrase.thing) + " " + word)
         }
         guard !named.isEmpty, named.count == kinds.count, counts.reduce(0, +) == changes else {
-            return counted(changes, ("change", "changes"))
+            return [(.edit, counted(changes, ("change", "changes")))]
         }
-        return .joined(named, separator: ", ")
+        return named
     }
 
     /// "6 of 40 edits did not happen", for a run some of whose changes

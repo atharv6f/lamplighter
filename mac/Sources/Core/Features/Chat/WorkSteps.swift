@@ -1,7 +1,7 @@
 // The work a run did between two things the owner reads in a chat, as one row
 // of short lines: "Searched for invoice", "Read 12 files", "Ran pytest". While
-// the run works, the newest lines are in view; once it ends, they fold to one
-// line that says what they came to. Every word is made from the saved call
+// the run works, the newest lines are in view; once it ends, they fold to how
+// many were completed and what they came to. Every word is made from the saved call
 // and the app's own names for it, never from what the model said it did.
 
 import LinkRecords
@@ -15,8 +15,8 @@ public struct WorkRow: Sendable, Equatable {
     public let groups: [StepGroup]
     /// How many of the first lines are folded until the owner opens the row.
     public let folded: Int
-    /// What the folded lines came to: "Searched files, read 12 files".
-    public let summary: AppWords
+    /// What the folded lines came to.
+    public let summary: WorkSummary
     /// What the owner should know of the steps without opening them.
     public let notes: [WorkNote]
 
@@ -29,12 +29,43 @@ public struct WorkRow: Sendable, Equatable {
     }
 }
 
+/// What a row's folded lines came to: how many were completed, then what they
+/// did.
+public struct WorkSummary: Sendable, Equatable {
+    /// "Completed 4 steps", or "Completed 3 of 4 steps".
+    public let completed: AppWords
+    /// Whether every one of them was.
+    public let all: Bool
+    /// "Searched files", "Read 12 files", each with its own icon.
+    public let parts: [WorkPart]
+}
+
+/// One thing the steps came to, by what its icon says.
+public struct WorkPart: Sendable, Equatable {
+    /// What the icon says of the words.
+    public let mark: WorkMark
+    /// "Read 12 files", "1 edit failed".
+    public let words: AppWords
+}
+
+/// What the icon beside a part says.
+public enum WorkMark: Sendable, Equatable {
+    /// The kind of work that was done.
+    case did(StepKind)
+    /// Work that did not plainly happen.
+    case notDone
+    /// More kinds of work than are named.
+    case more
+}
+
 /// One line of the row: a step, or several of one kind in a row.
 public struct StepGroup: Sendable, Equatable, Identifiable {
     /// What the line says.
     public let line: StepLine
     /// The kind of work, for its icon.
     public let kind: StepKind
+    /// Whether its steps plainly happened. They all went the same way.
+    let happened: Bool
     /// Its steps, oldest first. There is always one.
     public let steps: [WorkStep]
 
@@ -88,15 +119,18 @@ func workRow(_ steps: [StepItem], endings: [ItemId: QuestionEnding], atWork: Boo
     let shown = steps.filter { $0.state != .asking }
     guard let first = shown.first else { return nil }
     let groups = grouped(shown, endings: endings)
-    // A single line is its own summary.
-    let folded = atWork ? max(0, groups.count - linesInViewAtWork) : groups.count
+    // A single line is its own summary. What is still running stays in view.
+    let over = atWork ? groups.prefix { !$0.line.atWork }.count : groups.count
+    let folded = atWork ? min(over, max(0, groups.count - linesInViewAtWork)) : over
     let foldedSteps = groups.prefix(folded).reduce(0) { $0 + $1.steps.count }
     var notes: [WorkNote] = []
     if let flagged = shown.first(where: \.flagged) { notes.append(.flagged(flagged.id)) }
     if shown.contains(where: { $0.rule == readOnlyRule }) { notes.append(.readOnly) }
     return WorkRow(
         run: first.run, groups: groups, folded: groups.count == 1 ? 0 : folded,
-        summary: workSummary(Array(shown.prefix(foldedSteps))), notes: notes)
+        summary: workSummary(
+            Array(shown.prefix(foldedSteps)), lines: Array(groups.prefix(folded))),
+        notes: notes)
 }
 
 /// The steps as lines: those beside each other of one label that ended the
@@ -119,7 +153,8 @@ private func grouped(_ steps: [StepItem], endings: [ItemId: QuestionEnding]) -> 
         let each = calls.map { WorkStep(id: $0.id, line: oneLine($0, ending: endings[$0.id])) }
         return StepGroup(
             line: calls.count == 1 ? each[0].line : severalLine(calls),
-            kind: StepWords.kind(label: calls[0].label), steps: each)
+            kind: StepWords.kind(label: calls[0].label), happened: didHappen(calls[0].state),
+            steps: each)
     }
 }
 
@@ -203,14 +238,23 @@ private func answerWords(_ ending: QuestionEnding) -> AppWords {
 /// How many kinds of work a summary names before it counts the rest.
 private let kindsNamed = 3
 
-/// What the steps came to, on one line: "Searched files, read 12 files, 1
-/// edit failed".
-private func workSummary(_ steps: [StepItem]) -> AppWords {
+/// What the steps came to. The count is of the lines that open under it, so
+/// the owner finds as many as it says.
+private func workSummary(_ steps: [StepItem], lines: [StepGroup]) -> WorkSummary {
+    let completed = lines.filter(\.happened).count
+    return WorkSummary(
+        completed: WorkWords.completed(completed, of: lines.count),
+        all: completed == lines.count, parts: workParts(steps))
+}
+
+/// "Searched files", "Read 12 files", "1 edit failed". A step at work has no
+/// part: it is not done, and has not failed.
+private func workParts(_ steps: [StepItem]) -> [WorkPart] {
     var labels: [String] = []
     var done: [String: Int] = [:]
     var others = 0
     var notDone: [(how: AppWords, labels: Set<String>, count: Int)] = []
-    for step in steps {
+    for step in steps where step.state != .running {
         if let how = howItWent(step.state) {
             if let at = notDone.firstIndex(where: { $0.how == how }) {
                 notDone[at].labels.insert(step.label)
@@ -226,18 +270,32 @@ private func workSummary(_ steps: [StepItem]) -> AppWords {
         }
     }
     var parts = labels.prefix(kindsNamed).compactMap { label in
-        StepWords.doneWords(label: label, calls: done[label] ?? 0)
+        StepWords.doneWords(label: label, calls: done[label] ?? 0).map {
+            WorkPart(mark: .did(StepWords.kind(label: label)), words: $0)
+        }
     }
-    if others > 0 { parts.append(StepWords.toolCalls(others)) }
+    if others > 0 {
+        parts.append(WorkPart(mark: .did(.other), words: StepWords.toolCalls(others)))
+    }
     let rest = labels.dropFirst(kindsNamed).reduce(0) { $0 + (done[$1] ?? 0) }
-    if rest > 0 { parts.append(StepWords.moreSteps(rest)) }
-    parts += notDone.map { StepWords.several($0.count, labels: $0.labels) + " " + $0.how }
-    return .joined(
-        parts.enumerated().map { $0 == 0 ? $1 : $1.withSmallStart }, separator: ", ")
+    if rest > 0 { parts.append(WorkPart(mark: .more, words: StepWords.moreSteps(rest))) }
+    return parts
+        + notDone.map {
+            WorkPart(
+                mark: .notDone,
+                words: StepWords.several($0.count, labels: $0.labels) + " " + $0.how)
+        }
 }
 
 /// The words of a row's notes.
 public enum WorkWords {
+    /// Over a run's folded steps: how many of them happened.
+    static func completed(_ count: Int, of all: Int) -> AppWords {
+        let steps: AppWords = all == 1 ? "step" : "steps"
+        guard count < all else { return "Completed \(countWords(all)) " + steps }
+        return "Completed \(countWords(count)) of \(countWords(all)) " + steps
+    }
+
     /// Beside a step whose text the detector flagged.
     public static let flagged: AppWords =
         "Something it read is written like an instruction to Lamplighter. It was treated as text to read, and nothing in it was obeyed."

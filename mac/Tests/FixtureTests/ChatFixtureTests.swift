@@ -43,7 +43,7 @@ private struct FixtureNotAChat: Error {}
         ])
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result == nil)
-    #expect(line.changed == "9 files edited")
+    #expect(line.changed.map(\.words) == ["9 files edited"])
     #expect(state.composer.prompt == "Reply to Lamplighter")
     #expect(state.composer.stops == nil)
 }
@@ -81,8 +81,10 @@ private struct FixtureNotAChat: Error {}
         Issue.record("no steps, or no line for the run")
         return
     }
-    #expect(done.summary == "Checked Calendar, added 1 event, saved 1 draft")
-    #expect(line.changed == "1 event added, 1 draft saved")
+    #expect(done.summary.completed == "Completed 3 steps")
+    #expect(
+        done.summary.parts.map(\.words) == ["Checked Calendar", "Added 1 event", "Saved 1 draft"])
+    #expect(line.changed.map(\.words) == ["1 event added", "1 draft saved"])
 }
 
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
@@ -209,7 +211,7 @@ private struct FixtureNotAChat: Error {}
     #expect(notice.ending == .stopped(RunId(rawValue: "run_made_up_9"), undo: 14))
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result?.words == "Stopped")
-    #expect(line.changed == "14 changes")
+    #expect(line.changed.map(\.words) == ["14 changes"])
 }
 
 @MainActor @Test func chatFailedSaysWhatDidNotHappenAndTheFirstEvidence() throws {
@@ -219,7 +221,8 @@ private struct FixtureNotAChat: Error {}
         return
     }
     #expect(line.result?.words == "Change failed")
-    #expect(line.changed == "6 of 40 edits did not happen")
+    #expect(line.changed.map(\.words) == ["6 of 40 edits did not happen"])
+    #expect(line.changed.map(\.mark) == [.notDone])
     guard case .notice(let evidence) = state.rows.last else { return }
     #expect(evidence.text.text.hasPrefix("The reply above is the model's own account."))
 }
@@ -233,7 +236,7 @@ private struct FixtureNotAChat: Error {}
     #expect(notice.ending == .capReached(RunId(rawValue: "run_made_up_6")))
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result?.words == "Limit reached")
-    #expect(line.changed == nil)
+    #expect(line.changed == [])
 }
 
 @MainActor @Test func chatResumedSaysWhereItCarriedOnAndMarksTheRepeat() throws {
@@ -276,7 +279,7 @@ private struct FixtureNotAChat: Error {}
     guard case .runLine(let line) = state.rows.last else { return }
     #expect(line.result?.look == .doubt)
     #expect(line.result?.words == "Nothing was changed")
-    #expect(line.changed == nil)
+    #expect(line.changed == [])
 }
 
 @MainActor @Test func aSearchHitOpensTheStretchAroundItWithTheNewestLeftOut() throws {
