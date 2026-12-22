@@ -76,7 +76,7 @@ The tools work in `~/lamplighter-work`, and commands get a home folder and a tem
 
 ### Images in a message
 
-A message can hold up to 10 images, of up to 50 MB each. The Mac app sends one in pieces with `image.add`, and names it when it sends the message. PNG, JPEG, WebP and GIF can be opened, and the first frame of a moving one is used.
+A message can hold up to 10 images, of up to 50 MB each. The Mac app sends one in pieces with `image.add`, and names it when it sends the message. On Telegram, send a photo, an album, or an image as a file, of up to 20 MB each. PNG, JPEG, WebP and GIF can be opened, and the first frame of a moving one is used.
 
 Each image is prepared once, before the message is saved. A small program behind the sandbox's wall opens it, turns it upright, leaves out everything but the pixels, makes it at most 2,576 pixels on its long side, and writes a new file. The history keeps that file's name, and the model gets the same bytes at every later step, so what a provider cached stays good.
 

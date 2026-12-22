@@ -407,6 +407,7 @@ from lamplighter.core import (
     secret_shape,
     service_session_started,
 )
+from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
@@ -1508,9 +1509,11 @@ def _service(
     return serve(config, with_screen_jobs(wired, place, settings, clock))
 
 
-def _image_source(config: Config) -> ImageSource:
-    wall = image_wall(str(CHILD), config.store.dir, config.protected)
-    return ImageSource(PillowImagePreparer(wall))
+def image_preparer(config: Config) -> PillowImagePreparer:
+    """Give what opens every image, each in a walled program of its own."""
+    return PillowImagePreparer(
+        image_wall(str(CHILD), config.store.dir, config.protected)
+    )
 
 
 def link_wired(
@@ -1542,7 +1545,7 @@ def link_wired(
             book,
             check_running(config, clock, SystemIds()),
             key_checks(),
-            _image_source(config),
+            ImageSource(image_preparer(config)),
         ]
     )
     wiring = LinkWiring(
@@ -1804,9 +1807,10 @@ def service_parts(
         )
 
     def telegram(
-        token: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+        token: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
-        return TelegramChannel(token, user_id, zone, clock)
+        keep = functools.partial(keep_image, image_preparer(config), blobs)
+        return TelegramChannel(token, user_id, zone, clock, keep)
 
     ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)

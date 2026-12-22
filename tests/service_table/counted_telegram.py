@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.adapters.telegram import KeepImage, TelegramChannel
 from lamplighter.ports import (
     Clock,
     DeliveryReceipt,
@@ -61,11 +61,12 @@ class CountedTelegram(RowTelegram):
         owner_id: int,
         zone: Callable[[], ZoneInfo],
         clock: Clock,
+        keep_image: KeepImage,
         transport: httpx.AsyncBaseTransport,
         counter: Counter,
     ) -> None:
         """Talk as `TelegramChannel` does, and count on `counter`."""
-        super().__init__(token, owner_id, zone, clock, transport)
+        super().__init__(token, owner_id, zone, clock, keep_image, transport)
         self._counter = counter
 
     async def receive(self) -> AsyncGenerator[Inbound]:

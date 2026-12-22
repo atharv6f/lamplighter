@@ -4,6 +4,7 @@ import base64
 from collections.abc import Mapping, Sequence
 
 from lamplighter.app.link.context import LinkContext, ReadHandler
+from lamplighter.core.kept_image import keep_image
 from lamplighter.core.link import message_image
 from lamplighter.ports import (
     MOST_IMAGE_BYTES,
@@ -107,16 +108,12 @@ def _drop_oldest(parts: ImageParts, keep: str) -> None:
 
 
 async def _made_ready(parts: ImageParts, data: bytes) -> ImagePart | Refusal | Failure:
-    made = await parts.preparer.prepare(data)
-    if isinstance(made, Failure):
-        if made.kind in ("invalid_input", "too_large"):
-            return refusal("bad_image", made.message)
-        return made
-    handle = await parts.blobs.put(made.data, made.media_type)
-    if isinstance(handle, Failure):
-        return handle
-    image = ImagePart(handle, made.width, made.height)
-    parts.ready[handle.sha256] = image
+    image = await keep_image(parts.preparer, parts.blobs, data)
+    if isinstance(image, Failure):
+        if image.kind in ("invalid_input", "too_large"):
+            return refusal("bad_image", image.message)
+        return image
+    parts.ready[image.handle.sha256] = image
     return image
 
 

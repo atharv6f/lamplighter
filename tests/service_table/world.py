@@ -57,6 +57,7 @@ from lamplighter.adapters import (
     WorldTools,
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer, open_work_folder
+from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
@@ -139,6 +140,7 @@ from lamplighter.core import (
     ReviewStartParts,
     Wake,
 )
+from lamplighter.core.kept_image import keep_image
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
@@ -1235,10 +1237,11 @@ def _parts(
         )
 
     def telegram(
-        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+        secret: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
         transport = world.api.transport(clock, alive)
-        return CountedTelegram(secret, user_id, zone, clock, transport, counter)
+        keep = partial(keep_image, FakeImagePreparer(), blobs)
+        return CountedTelegram(secret, user_id, zone, clock, keep, transport, counter)
 
     def socket(at: Path, owner_link: NewConnection) -> OwnerSocketServer:
         world.link = owner_link

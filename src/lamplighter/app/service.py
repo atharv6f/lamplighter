@@ -269,8 +269,8 @@ class ServiceParts:
     `HeldSecrets` for when each is read), `secrets` is the Keychain store
     itself, and `redaction` the scrubber every store and log line was
     built with, which a new secret is added to. `telegram(token, user_id,
-    zone)` makes the Telegram channel to that
-    account, which reads your zone from `zone` at each message.
+    zone, blobs)` makes the Telegram channel to that account, which reads your
+    zone from `zone` at each message and keeps the images you send in `blobs`.
     `socket(folder, owner_link)` makes the socket in the store that serves
     the owner link's connections.
     `ping` is the heartbeat ping, or None with no ping URL. `phoenix`
@@ -316,7 +316,9 @@ class ServiceParts:
     held: HeldSecrets
     secrets: SecretStore
     redaction: Redaction
-    telegram: Callable[[Secret, int, Callable[[], ZoneInfo]], TelegramChannel]
+    telegram: Callable[
+        [Secret, int, Callable[[], ZoneInfo], BlobStore], TelegramChannel
+    ]
     socket: Callable[[Path, NewConnection], OwnerSocketServer]
     ping: HeartbeatPing | None
     phoenix: Callable[[str], HealthCheck] | None
@@ -478,11 +480,14 @@ async def _with_telegram(
     parts: ServiceParts,
 ) -> int:
     settings = Held(_owner(folder))
-    telegram = _telegram(settings, parts)
+    blobs = opened.stores.blobs
+    telegram = _telegram(settings, parts, blobs)
     # Measured before the first tick writes the heartbeat again, and told
     # once the parts that save a notice exist.
     off_since = _off_since(folder, parts.clock) if telegram is not None else None
-    desk = _phone_desk(parts, folder, settings, PhoneLine(telegram), opened.signals)
+    desk = _phone_desk(
+        parts, folder, settings, PhoneLine(telegram), opened.signals, blobs
+    )
     try:
         service = _Service(config, folder, opened, parts, desk, settings, stopping)
         return await service.run(safe, off_since)
@@ -496,9 +501,12 @@ def _phone_desk(
     settings: Held[Owner],
     line: PhoneLine,
     signals: SignalHub,
+    blobs: BlobStore,
 ) -> PhoneDesk:
     def channel_for(token: Secret, account: int) -> TelegramChannel:
-        return parts.telegram(token, account, lambda: zone_in_use(settings.get()))
+        return parts.telegram(
+            token, account, lambda: zone_in_use(settings.get()), blobs
+        )
 
     def changed() -> None:
         # The phone's collection, and the status, which says if one is paired.
@@ -531,7 +539,9 @@ def _owner(folder: Path) -> Owner:
     return owner
 
 
-def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | None:
+def _telegram(
+    settings: Held[Owner], parts: ServiceParts, blobs: BlobStore
+) -> TelegramChannel | None:
     # The channel to the account paired when the service starts. A pairing
     # from the app puts another in while it runs. The zone is read at each
     # message, as you change it.
@@ -546,7 +556,7 @@ def _telegram(settings: Held[Owner], parts: ServiceParts) -> TelegramChannel | N
         _log.warning("Telegram is off: its token in the Keychain has the wrong form.")
         return None
     return parts.telegram(
-        token, owner.telegram_user_id, lambda: zone_in_use(settings.get())
+        token, owner.telegram_user_id, lambda: zone_in_use(settings.get()), blobs
     )
 
 
