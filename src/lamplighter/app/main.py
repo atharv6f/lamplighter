@@ -3899,9 +3899,14 @@ async def _store_command(
 ) -> int:
     clock = SystemClock()
     log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
+    blobs = FileBlobStore(
+        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
+    )
     if args.command == "traces":
         sink, cursor = trace_sink(config, clock), trace_cursor(config)
-        return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
+        return await export_spans(
+            log, blobs, sink, cursor, clock, sys.stdout, sys.stderr
+        )
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
         states = await _connector_states(config, secrets)
@@ -3912,9 +3917,6 @@ async def _store_command(
         folder, limits = Path(config.store.dir), run_limits(config)
         now = clock.now()
         return await jobs_list(folder, limits, ledger, now, sys.stdout, sys.stderr)
-    blobs = FileBlobStore(
-        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
-    )
     match args.action:
         case "sessions":
             return await _sessions(config, connection)

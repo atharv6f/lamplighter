@@ -105,6 +105,7 @@ from lamplighter.ports import (
     JobResult,
     JsonObject,
     JsonValue,
+    ModelContent,
     ModelRequest,
     NewEvent,
     Outbound,
@@ -142,7 +143,7 @@ from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
 from tests.service_kit import place_of
 from tests.settings_text import with_browser, with_profile
-from tests.span_checks import log_spans
+from tests.span_checks import spans_with_requests
 from tests.span_count import promised_spans
 from tests.store_samples import action
 from tests.stub_tools import StubTools
@@ -1166,12 +1167,18 @@ def test_a_chat_sends_the_spans_of_its_runs_and_its_cursor_ends_at_the_log_end(
         cursor=cursor,
     )
     events = log_of(tmp_path)
-    truth = {made.span.span_id: made.span for made in log_spans(events)}
+    truth = asyncio.run(spans_with_requests(events, tmp_path / "store"))
 
     assert (code, errors) == (0, "")
     assert {span.span_id: span for span in sink.held} == truth
     # Two runs, each a run, a step, a model call and a check.
     assert len(truth) == promised_spans(events) == 8
+    calls = [span.content for span in sink.held if span.kind == "model"]
+    assert len(calls) == 2
+    for call in calls:
+        assert isinstance(call, ModelContent)
+        assert call.not_shown is None
+        assert call.messages[0].parts[0] == TextPart("Hello.")
     assert cursor_at(cursor) == events[-1].pos
 
 

@@ -449,7 +449,14 @@ from lamplighter.ports.tool_provider import (
     question_hash,
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
-from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
+from lamplighter.ports.trace_sink import (
+    ModelContent,
+    Span,
+    SpanEvent,
+    SpanKind,
+    TextContent,
+    TraceSink,
+)
 from lamplighter.ports.undoer import (
     OWNER_BITS,
     ChangeSet,
@@ -823,6 +830,8 @@ __all__ = [
     "Span",
     "SpanEvent",
     "SpanKind",
+    "ModelContent",
+    "TextContent",
     "TraceCursor",
     "TraceSink",
     "span_id_for",

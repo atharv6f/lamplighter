@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryTraceCursor
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryTraceCursor
 from lamplighter.core.run_spans import spans_of_run
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.ports import CursorMark, Failure, Span
@@ -47,7 +47,9 @@ class Setup:
         self.log = ListedLog(self.events, self.calls)
         self.sink = TroubledSink(self.calls)
         self.cursor = RecordedCursor(self.calls)
-        self.projector = TraceProjector(self.log, self.sink, self.cursor, per_pass)
+        self.projector = TraceProjector(
+            self.log, InMemoryBlobStore(1_000_000), self.sink, self.cursor, per_pass
+        )
 
     def run_pass(self) -> PassDone | Failure:
         return run(self.projector.run_pass())

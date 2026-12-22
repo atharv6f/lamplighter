@@ -13,6 +13,7 @@ import pytest
 
 from lamplighter.adapters import FakeSecrets, FileLedger
 from lamplighter.adapters.in_memory import (
+    InMemoryBlobStore,
     InMemoryJobLedger,
     InMemoryMemoryStore,
     InMemoryTraceCursor,
@@ -80,7 +81,15 @@ def export(
 ) -> Exported:
     out, errors = io.StringIO(), io.StringIO()
     code = asyncio.run(
-        export_spans(log, sink, cursor, clock or FakeClock(), out, errors)
+        export_spans(
+            log,
+            InMemoryBlobStore(1_000_000),
+            sink,
+            cursor,
+            clock or FakeClock(),
+            out,
+            errors,
+        )
     )
     return Exported(code, out.getvalue(), errors.getvalue())
 

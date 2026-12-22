@@ -24,7 +24,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryTraceCursor
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryTraceCursor
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app.main import main
@@ -69,7 +69,9 @@ def drained(
     async def passes() -> list[object]:
         async with httpx.AsyncClient(trust_env=False, event_hooks=hooks) as http:
             sink = PhoenixSink(url, "lamplighter", http, SystemClock())
-            projector = TraceProjector(ListedLog(events), sink, cursor)
+            projector = TraceProjector(
+                ListedLog(events), InMemoryBlobStore(1_000_000), sink, cursor
+            )
             done: list[object] = []
             while True:
                 done.append(await projector.run_pass())

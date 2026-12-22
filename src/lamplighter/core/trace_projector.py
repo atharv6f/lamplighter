@@ -1,8 +1,9 @@
 """Turns the log into stored spans, one batch of events per pass.
 
 A pass reads the cursor, reads the events after it, builds the spans that
-became whole in them, hands those to the sink, and moves the cursor only
-after the sink said they are stored. So the cursor never passes a span the
+became whole in them, puts what each model was sent into its span, hands
+the spans to the sink, and moves the cursor only after the sink said they
+are stored. So the cursor never passes a span the
 trace store does not hold, and a kill or a failure anywhere costs at most
 one batch sent twice, which the store drops.
 """
@@ -11,9 +12,11 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.run_spans import WholeSpan, spans_of_run
+from lamplighter.core.span_requests import with_requests
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
+    BlobStore,
     CursorMark,
     Event,
     EventLog,
@@ -53,11 +56,13 @@ class TraceProjector:
     def __init__(
         self,
         log: EventLog,
+        blobs: BlobStore,
         sink: TraceSink,
         cursor: TraceCursor,
         events_per_pass: int = EVENTS_PER_PASS,
     ) -> None:
         self._log = log
+        self._blobs = blobs
         self._sink = sink
         self._cursor = cursor
         self._events_per_pass = events_per_pass
@@ -84,7 +89,7 @@ class TraceProjector:
             return runs
         whole = _whole_in(runs.values(), seen.pos, last)
         if whole:
-            failed = await self._sink.export([made.span for made in whole])
+            failed = await self._send(whole)
             if failed is not None:
                 return failed
         moved = await self._cursor.move(seen, last)
@@ -94,6 +99,13 @@ class TraceProjector:
             return PassDone(events=len(events), spans=len(whole), pos=seen.pos)
         self._remember(runs, CursorMark(pos=last, resets=seen.resets))
         return PassDone(events=len(events), spans=len(whole), pos=last)
+
+    async def _send(self, whole: Sequence[WholeSpan]) -> Failure | None:
+        """Put each model call's request into its span, and export the spans."""
+        spans = await with_requests(self._log, self._blobs, whole)
+        if isinstance(spans, Failure):
+            return spans
+        return await self._sink.export(spans)
 
     async def _extended(
         self, events: Sequence[Event], after: int

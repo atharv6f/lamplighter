@@ -1449,7 +1449,8 @@ class _Service:
     ) -> dict[str, asyncio.Task[Failure | None]]:
         parts = self._parts
         sink = SinkAtAddress(self._trace_url, parts.sink)
-        projector = TraceProjector(self._opened.stores.log, sink, parts.cursor)
+        stores = self._opened.stores
+        projector = TraceProjector(stores.log, stores.blobs, sink, parts.cursor)
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run)),

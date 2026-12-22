@@ -7,10 +7,21 @@ because the conventions have no step. Names that start with `lamp.` are
 this repo's. A name that changes here needs a new layout number.
 """
 
-RUN_SPAN = "invoke_agent lamplighter"
+# A person finds a trace in a list by these names, so they say what happened
+# in plain words. The conventions' own words are in `gen_ai.operation.name`.
+# A run is named by what started it.
+RUN_SPANS = {
+    "message": "chat message",
+    "job": "job",
+    "repair": "repair",
+    "sub_run": "sub-run",
+    "shadow": "rehearsal",
+}
+RUN_SPAN = "run"
 STEP_SPAN = "step"
-MODEL_SPAN = "chat"
-TOOL_SPAN = "execute_tool"
+MODEL_SPAN = "model"
+SUMMARY_SPAN = "summary by"
+TOOL_SPAN = "tool"
 CHECK_SPAN = "check"
 SCREEN_SPAN = "screen"
 
@@ -65,6 +76,7 @@ OUTPUT_TOKENS = "gen_ai.usage.output_tokens"
 CACHE_READ_TOKENS = "gen_ai.usage.cache_read.input_tokens"
 CACHE_WRITE_TOKENS = "gen_ai.usage.cache_write.input_tokens"
 COST = "lamp.cost_micro_dollars"
+FIRST_TEXT_MS = "lamp.first_text_ms"
 TOOL_CALLS = "lamp.tool_calls"
 PURPOSE = "lamp.purpose"
 
