@@ -65,6 +65,16 @@ def _reply_ready_from_1(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "held": False, "repair": False, "own_text": None}
 
 
+def _reply_ready_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Every reply then ended with a footer whose first line was its check's,
+    # which no words of the model could follow, so the last blank line parts
+    # the two. No reply was compared with the record.
+    del at
+    _, gap, under = str(payload.get("text")).rpartition("\n\n")
+    footer = under if gap and under.startswith("[Check: ") else None
+    return {**payload, "footer": footer, "differs": False}
+
+
 def _model_request_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Before routes, the settings held one model, and it had no name.
     del at
@@ -157,6 +167,7 @@ UPCASTERS: Upcasters = {
     (APPROVAL_ANSWERED, 1): _approval_answered_from_1,
     (RUN_END, 1): _run_end_from_1,
     (REPLY_READY, 1): _reply_ready_from_1,
+    (REPLY_READY, 2): _reply_ready_from_2,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,
     (MODEL_REQUEST, 3): _model_request_from_3,

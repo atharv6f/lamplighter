@@ -356,4 +356,4 @@ def test_a_review_trial_s_reply_shows_its_hidden_characters(tmp_path: Path) -> N
     assert trial.run(playing(hidden)).gradable
     # The model's own reply is kept as it came; the reply it gives is shown.
     (ready,) = [e.payload for e in saved_events(trial) if e.type == "reply_ready"]
-    assert str(ready["text"]).startswith("Fine.⟨U+200B⟩\n\n")
+    assert ready["text"] == "Fine.⟨U+200B⟩"

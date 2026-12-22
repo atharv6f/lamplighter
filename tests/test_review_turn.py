@@ -248,9 +248,9 @@ def test_a_review_s_reply_that_grows_too_large_is_cut_with_a_note(
 
     asyncio.run(scenario())
     (reply,) = made.phone.sent
-    # The sent reply adds the run's footers after the note.
+    # The sent reply adds the copy's line after the note.
     kept, footers = reply.text.split(CUT_REPLY)
-    assert kept.startswith("⟨U+200B⟩") and footers.startswith("\n\n[Check:")
+    assert kept.startswith("⟨U+200B⟩") and footers.startswith("\n\n[")
     room = max(HALF_RECORD, 3 * hidden) - len(CUT_REPLY.encode("utf-8"))
     # The cut drops only whole shown code points, of 12 bytes each.
     assert room - 12 < len(kept.encode("utf-8")) <= room
@@ -271,7 +271,7 @@ def test_a_long_review_reply_with_a_hidden_character_keeps_its_end(
 
     asyncio.run(scenario())
     (reply,) = made.phone.sent
-    assert reply.text.startswith(visible_text(text) + "\n\n[Check:")
+    assert reply.text.startswith(visible_text(text) + "\n\n[")
 
 
 def test_a_review_of_a_repository_with_no_github_name_ends_with_a_notice(

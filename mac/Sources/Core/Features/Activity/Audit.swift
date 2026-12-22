@@ -128,7 +128,7 @@ func auditVerdict(_ run: Run) -> ActivityLine {
     guard let verdict = run.verdict, verdict.outcome == .pass else {
         return .said([.words(activityCheck(run).1)])
     }
-    if verdict.check == auditBuiltInCheck {
+    if verdict.check == builtInCheck {
         return .said([.words(ActivityWords.passedBuiltIn)])
     }
     let strength =
@@ -142,9 +142,6 @@ func auditVerdict(_ run: Run) -> ActivityLine {
     ])
 }
 
-/// The check every run has: the reply's claims against the record.
-let auditBuiltInCheck = "claims"
-
 /// "So far": every pass labelled, then the built-in check, then the others
 /// by their ids. Each check's row carries its range; the first row, which
 /// adds the checks up, has none, since ranges do not add.
@@ -157,11 +154,11 @@ func auditRates(_ rates: [AuditRate]) -> [AuditRateRow] {
         count: ActivityWords.wrongOf(wrong, labelled), range: nil)
     let labelledChecks = rates.filter { $0.labelled > 0 }
     let checks =
-        labelledChecks.filter { $0.check == auditBuiltInCheck }
-        + labelledChecks.filter { $0.check != auditBuiltInCheck }.sorted { $0.check < $1.check }
+        labelledChecks.filter { $0.check == builtInCheck }
+        + labelledChecks.filter { $0.check != builtInCheck }.sorted { $0.check < $1.check }
     return [all]
         + checks.map { rate in
-            let builtIn = rate.check == auditBuiltInCheck
+            let builtIn = rate.check == builtInCheck
             return AuditRateRow(
                 id: "check " + rate.check,
                 name: builtIn

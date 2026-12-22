@@ -46,9 +46,9 @@ from lamplighter.app.config import Config
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.core import REPLY_READY
-from lamplighter.core.reply_footer import without_footer
+from lamplighter.core.reply_footer import above_footer
 from lamplighter.core.review_start import COMMIT_CHARS
-from lamplighter.ports import USER_MESSAGE, Event
+from lamplighter.ports import USER_MESSAGE, Event, JsonObject
 from scripts.measure.coding_chat import (
     REPLY_S,
     ready,
@@ -229,8 +229,13 @@ def first_message(events: Sequence[Event]) -> str | None:
 
 def model_reply(events: Sequence[Event]) -> str:
     """Give the replies of the session's runs, each without its footer."""
-    texts = [event.payload.get("text") for event in events if event.type == REPLY_READY]
-    return "\n".join(without_footer(text) for text in texts if isinstance(text, str))
+    return "\n".join(_words(e.payload) for e in events if e.type == REPLY_READY)
+
+
+def _words(reply: JsonObject) -> str:
+    text, footer = reply["text"], reply["footer"]
+    assert isinstance(text, str) and (footer is None or isinstance(footer, str))
+    return above_footer(text, footer)
 
 
 def head_tested(first: str | None, head: str) -> bool:
