@@ -209,7 +209,7 @@ def test_the_front_is_counted_with_the_explorer_when_it_is_offered(
 ) -> None:
     # The least limit, under four fronts either way: each refusal gives
     # the front's estimate.
-    smallest = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 8_000")
+    smallest = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 12_000")
     estimates: list[int] = []
     for most in ("4", "0"):
         with pytest.raises(ValueError, match="front's estimate of") as raised:
