@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from lamplighter.adapters.request_images import LoadedImages
+from lamplighter.adapters.request_images import LoadedImages, words_and_images
 from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.adapters.wire_json import as_object, list_or_empty, text_in
@@ -128,19 +128,21 @@ def _user_items(message: Message, images: LoadedImages) -> list[JsonValue]:
         for part in message.parts
         if isinstance(part, ToolResultPart)
     ]
-    text = "\n\n".join(p.text for p in message.parts if isinstance(p, TextPart))
-    shown = [
-        _image(part, images) for part in message.parts if isinstance(part, ImagePart)
-    ]
-    if shown:
-        items.append(_message("user", [*shown, {"type": "input_text", "text": text}]))
-    elif text:
-        items.append(_message("user", text))
+    match words_and_images(message):
+        case [] | [""]:
+            pass
+        case [str() as text]:
+            items.append(_message("user", text))
+        case pieces:
+            shown = [_piece(piece, images) for piece in pieces]
+            items.append(_message("user", shown))
     return items
 
 
-def _image(part: ImagePart, images: LoadedImages) -> JsonValue:
+def _piece(piece: str | ImagePart, images: LoadedImages) -> JsonValue:
+    if isinstance(piece, str):
+        return {"type": "input_text", "text": piece}
     # With no `detail`, OpenAI's newest models take the image at its own size.
-    data = images[part.handle.sha256]
-    url = f"data:{part.handle.media_type};base64,{data}"
+    data = images[piece.handle.sha256]
+    url = f"data:{piece.handle.media_type};base64,{data}"
     return {"type": "input_image", "image_url": url}

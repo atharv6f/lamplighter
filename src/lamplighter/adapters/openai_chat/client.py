@@ -139,7 +139,7 @@ class OpenAIChatModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        request, images = await with_images(self._blobs, request)
+        request, images = await with_images(self._blobs, self._profile, request)
         # Cache hints have no field in this format, so they are not sent.
         if self._count != "none":
             room = await self._room(request, images, request.retries, deadline)
@@ -172,7 +172,7 @@ class OpenAIChatModel:
         if self._count == "none":
             return failure("unavailable", {"count": "this server cannot count"})
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        request, images = await with_images(self._blobs, request)
+        request, images = await with_images(self._blobs, self._profile, request)
         return await self._counted(request, images, request.retries, deadline)
 
     async def health(self) -> Failure | None:

@@ -62,7 +62,8 @@ class ImagePart:
     """An image a person or a tool gave the model, as the image preparer wrote it.
 
     `handle` points at the prepared image's bytes in the blob store, so no log
-    and no request in memory holds them. The size is in pixels.
+    and no request in memory holds them. The size is in pixels. A text part
+    follows it in its message, never nothing.
     """
 
     handle: BlobHandle
@@ -264,8 +265,9 @@ class ModelClient(Protocol):
     - A request that asks for something the profile lacks fails with kind
       "invalid_input" before any network call, from both methods.
     - The same request always becomes the same bytes on the wire, while the
-      blobs its images point at are there. The model is told in words of an
-      image whose blob is gone, and the call goes on.
+      blobs its images point at are there. In place of an image whose blob is
+      gone, or that the model can't see, it is told so in words, and the
+      call goes on.
     - A retry happens only before the first event has been yielded.
     - Parts taken from a reply are accepted unchanged in the next request.
     - Closing the stream ends the call. Nothing more is yielded.

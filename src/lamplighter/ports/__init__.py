@@ -196,6 +196,7 @@ from lamplighter.ports.image_preparer import (
 )
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
+    MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     Inbound,
@@ -909,6 +910,7 @@ __all__ = [
     "Inbound",
     "SavedProof",
     "JOBS_CHANNEL",
+    "MOST_MESSAGE_IMAGES",
     "SHADOW_CHANNEL",
     "SUB_RUN_CHANNEL",
     "Inbox",

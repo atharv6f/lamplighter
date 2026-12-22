@@ -1,7 +1,7 @@
 """Checks a request against a model's profile before any network call."""
 
 from lamplighter.ports.failure import Failure
-from lamplighter.ports.model import CacheHint, ImagePart, ModelProfile, ModelRequest
+from lamplighter.ports.model import CacheHint, ModelProfile, ModelRequest
 
 
 def check_request(profile: ModelProfile, request: ModelRequest) -> Failure | None:
@@ -25,8 +25,6 @@ def check_request(profile: ModelProfile, request: ModelRequest) -> Failure | Non
 def _problem(profile: ModelProfile, request: ModelRequest) -> str | None:
     if request.tools and not profile.tool_calls:
         return "The request has tools and this model takes none."
-    if _has_image(request) and not profile.images:
-        return "The request has an image and this model can't see images."
     if not 1 <= request.max_output <= profile.max_output:
         return f"max_output must be from 1 to {profile.max_output}."
     if profile.cache_hints == 0:
@@ -37,14 +35,6 @@ def _problem(profile: ModelProfile, request: ModelRequest) -> str | None:
     if not all(_points_at_something(hint, request) for hint in request.cache_hints):
         return "A cache hint points at a system text or message that is not there."
     return None
-
-
-def _has_image(request: ModelRequest) -> bool:
-    return any(
-        isinstance(part, ImagePart)
-        for message in request.messages
-        for part in message.parts
-    )
 
 
 def _points_at_something(hint: CacheHint, request: ModelRequest) -> bool:

@@ -2,7 +2,8 @@
 
 A made-up model replies with reasoning, a text and one to three tool
 calls, and reports its prompt by a made-up tokenizer that the estimate
-never sees: five kinds of text, each with its own tokens per byte. A
+never sees: five kinds of text, each with its own tokens per byte, and
+images of many sizes. A
 made-up tool gives results of those kinds, from 100 to 30,000
 characters. Each law is checked at every model call, from the log as it
 stood then.
@@ -35,6 +36,7 @@ from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_whole
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.transcript import rebuild_messages
+from lamplighter.core.user_message import images_of
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -173,7 +175,7 @@ class Machine:
 
     def spec(self) -> RunSpec:
         profile = dataclasses.replace(
-            PROFILE, window=self.window, max_output=self.output
+            PROFILE, window=self.window, max_output=self.output, images=True
         )
         return dataclasses.replace(
             SPEC,
@@ -304,6 +306,18 @@ class Session:
         tools = ScriptedTools([ScriptedTool(FETCH, fetch, output_cap=40_000)])
         self.loop = dataclasses.replace(loop, tools=tools)
 
+    def made_up_images(self) -> tuple[ImagePart, ...]:
+        """Give no images to most messages, and one to three to the others."""
+        if self.rng.random() < 0.6:
+            return ()
+        found: list[ImagePart] = []
+        for _ in range(self.rng.randint(1, 3)):
+            sha256 = hashlib.sha256(self.rng.randbytes(8)).hexdigest()
+            handle = BlobHandle(sha256, self.rng.randint(1_000, 10**6), "image/png")
+            width, height = (28 * self.rng.randint(1, 45) for _ in range(2))
+            found.append(ImagePart(handle, width, height))
+        return tuple(found)
+
     async def play(self, runs: int) -> None:
         spec = self.machine.spec()
         for number in range(runs):
@@ -316,7 +330,8 @@ class Session:
             else:
                 text = made_up_text(self.rng, "prose", self.rng.randint(10, 400))
             self.writer.steps = self.rng.randint(1, 10)
-            made = inbound(f"m{number}", text)
+            images = () if after_too_large else self.made_up_images()
+            made = dataclasses.replace(inbound(f"m{number}", text), images=images)
             accepted = await self.loop.inbox.accept(made)
             assert not isinstance(accepted, Failure), accepted
             ended = await run_turn(SESSION, spec, self.loop.deps)
@@ -395,6 +410,7 @@ def check_step(session: Session, asked: Asked) -> None:
         if event.type == USER_MESSAGE:
             said = event.payload["text"]
             assert isinstance(said, str) and said in texts
+    check_images(session, events, request)
     newest = reductions_in_force(events).newest
     replies = [
         event
@@ -414,6 +430,32 @@ def check_step(session: Session, asked: Asked) -> None:
         for part in message.parts:
             if isinstance(part, ReasoningPart):
                 assert thought_seq(events, part) > newest
+
+
+def check_images(
+    session: Session, events: Sequence[Event], request: ModelRequest
+) -> None:
+    # 12. Every image comes after its own label and before a text, under the
+    # one number it has in the whole session. Those saved since the newest
+    # cut are all there.
+    named: dict[str, ImagePart] = {}
+    cut = reductions_in_force(events).cut
+    since: list[ImagePart] = []
+    for event in events:
+        for image in images_of(event.payload) if event.type == USER_MESSAGE else ():
+            label = harness_texts.image_label(len(named) + 1, image.width, image.height)
+            named[label] = image
+            since += [image] if event.seq >= cut else []
+    shown: list[ImagePart] = []
+    for message in request.messages:
+        for place, part in enumerate(message.parts):
+            if isinstance(part, ImagePart):
+                label, after = message.parts[place - 1], message.parts[place + 1]
+                assert isinstance(label, TextPart), session.seed
+                assert named[label.text] == part, session.seed
+                assert isinstance(after, TextPart), session.seed
+                shown.append(part)
+    assert shown[len(shown) - len(since) :] == since, session.seed
 
 
 def thought_seq(events: Sequence[Event], part: ReasoningPart) -> int:

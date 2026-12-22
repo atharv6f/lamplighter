@@ -132,7 +132,9 @@ class AnthropicModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        sent, images = await with_images(self._blobs, self._as_sent(request))
+        sent, images = await with_images(
+            self._blobs, self._profile, self._as_sent(request)
+        )
         body, front = (
             render_request(self._profile.model, sent, images),
             front_of(self._profile.model, sent),
@@ -167,7 +169,9 @@ class AnthropicModel:
         if problem is not None:
             return problem
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        sent, images = await with_images(self._blobs, self._as_sent(request))
+        sent, images = await with_images(
+            self._blobs, self._profile, self._as_sent(request)
+        )
         body = render_count_request(self._profile.model, sent, images)
         attempt = 0
         while True:

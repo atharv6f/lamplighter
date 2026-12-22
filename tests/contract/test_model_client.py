@@ -222,21 +222,19 @@ def test_a_request_over_the_output_limit_fails_and_uses_up_no_turn(
     assert played.message.parts == TEXT_REPLY.parts
 
 
-def test_an_image_is_refused_by_a_model_that_cannot_see(kind: ClientKind) -> None:
+def test_a_model_that_cannot_see_still_answers_a_request_with_an_image(
+    kind: ClientKind,
+) -> None:
     client = kind.make([TEXT_REPLY])
     assert not client.profile.images
     image = ImagePart(BlobHandle("0" * 64, 1, "image/png"), 28, 28)
     looked = Message("user", (image, TextPart("What is this?")))
     asked = dataclasses.replace(ask(), messages=(looked,))
 
-    refused = collect(client, asked)
-    assert len(refused) == 1
-    assert isinstance(refused[0], ErrorEvent)
-    assert refused[0].failure.kind == "invalid_input"
     counted = count(client, asked)
-    assert isinstance(counted, Failure) and counted.kind == "invalid_input"
-
-    played = fold_reply(collect(client, ask()))
+    # Some servers can't count, but none refuses the request.
+    assert isinstance(counted, int) or counted.kind != "invalid_input"
+    played = fold_reply(collect(client, asked))
     assert played.message.parts == TEXT_REPLY.parts
 
 

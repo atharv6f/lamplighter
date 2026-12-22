@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryBlobStore
-from lamplighter.adapters.request_images import IMAGE_GONE
+from lamplighter.adapters.request_images import IMAGE_GONE, IMAGE_NOT_SEEN
 from lamplighter.adapters.responses import OPENAI
 from lamplighter.ports import (
     MOST_PREPARED_BYTES,
@@ -38,18 +38,18 @@ AS_BASE64 = base64.b64encode(PICTURE).decode("ascii")
 AS_URL = f"data:image/png;base64,{AS_BASE64}"
 
 
-def _anthropic(server: anthropic.Handler, blobs: BlobStore) -> ModelClient:
-    profile = dataclasses.replace(anthropic.PROFILE, images=True)
+def _anthropic(server: anthropic.Handler, blobs: BlobStore, sees: bool) -> ModelClient:
+    profile = dataclasses.replace(anthropic.PROFILE, images=sees)
     return anthropic.client_for(server, profile=profile, blobs=blobs)
 
 
-def _local(server: anthropic.Handler, blobs: BlobStore) -> ModelClient:
-    profile = dataclasses.replace(local.profile_for("llama_cpp"), images=True)
+def _local(server: anthropic.Handler, blobs: BlobStore, sees: bool) -> ModelClient:
+    profile = dataclasses.replace(local.profile_for("llama_cpp"), images=sees)
     return local.client_for(server, "llama_cpp", profile=profile, blobs=blobs)
 
 
-def _responses(server: anthropic.Handler, blobs: BlobStore) -> ModelClient:
-    profile = dataclasses.replace(responses.profile_for(OPENAI), images=True)
+def _responses(server: anthropic.Handler, blobs: BlobStore, sees: bool) -> ModelClient:
+    profile = dataclasses.replace(responses.profile_for(OPENAI), images=sees)
     return responses.client_for(server, OPENAI, profile=profile, blobs=blobs)
 
 
@@ -57,7 +57,7 @@ def _responses(server: anthropic.Handler, blobs: BlobStore) -> ModelClient:
 class Wire:
     """One wire format: its client, and an image and a text as it writes them."""
 
-    client: Callable[[anthropic.Handler, BlobStore], ModelClient]
+    client: Callable[[anthropic.Handler, BlobStore, bool], ModelClient]
     turns: str
     image: dict[str, Any]
     text: str
@@ -108,7 +108,9 @@ def kept(blobs: InMemoryBlobStore) -> ImagePart:
     return ImagePart(handle, 40, 30)
 
 
-def sent_by(wire: Wire, blobs: BlobStore, request: ModelRequest) -> list[bytes]:
+def sent_by(
+    wire: Wire, blobs: BlobStore, request: ModelRequest, sees: bool = True
+) -> list[bytes]:
     """Give the body of every call the client makes for a request and its count."""
     bodies: list[bytes] = []
 
@@ -116,7 +118,7 @@ def sent_by(wire: Wire, blobs: BlobStore, request: ModelRequest) -> list[bytes]:
         bodies.append(given.content)
         return httpx.Response(400, content=b"{}")
 
-    client = wire.client(serve, blobs)
+    client = wire.client(serve, blobs, sees)
     collect(client, request)
     asyncio.run(client.count_tokens(request))
     assert len(bodies) == 2
@@ -158,6 +160,28 @@ def test_an_image_whose_blob_is_gone_becomes_words_and_the_call_goes_on(
         content = last_turn(wire, body)["content"]
         expected = words if wire.plain else [{"type": wire.text, "text": words}]
         assert content == expected
+
+
+def test_a_model_that_cannot_see_is_told_so_in_words(wire: Wire) -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    request = with_parts(kept(blobs), TextPart("What is this?"))
+    for body in sent_by(wire, blobs, request, sees=False):
+        words = f"{IMAGE_NOT_SEEN}\n\nWhat is this?"
+        content = last_turn(wire, body)["content"]
+        expected = words if wire.plain else [{"type": wire.text, "text": words}]
+        assert content == expected
+
+
+def test_each_image_keeps_its_place_after_its_label(wire: Wire) -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    image = kept(blobs)
+    labels = [TextPart("[Image 1]"), TextPart("[Image 2]")]
+    request = with_parts(labels[0], image, labels[1], image, TextPart("Same?"))
+    for body in sent_by(wire, blobs, request):
+        said = [{"type": wire.text, "text": part.text} for part in labels]
+        last = {"type": wire.text, "text": "Same?"}
+        turn = last_turn(wire, body)
+        assert turn["content"] == [said[0], wire.image, said[1], wire.image, last]
 
 
 def test_an_image_sent_after_a_tool_s_result_follows_it(wire: Wire) -> None:

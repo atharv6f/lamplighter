@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters import NotifyingInbox
 from lamplighter.ports import (
+    MOST_MESSAGE_IMAGES,
     Accepted,
     Failure,
     Inbound,
@@ -19,7 +20,7 @@ from lamplighter.ports import (
     WorkspaceRequest,
 )
 from tests.contract.stores import MAX_RECORD_BYTES, Stores
-from tests.store_samples import inbound
+from tests.store_samples import PHOTO, inbound, with_photo
 
 
 def run[T](call: Coroutine[Any, Any, T]) -> T:
@@ -51,10 +52,11 @@ def inbox(stores: Stores, request: pytest.FixtureRequest) -> Inbox:
 
 
 def test_an_accepted_message_is_pending_with_every_field(inbox: Inbox) -> None:
-    first = accepted(run(inbox.accept(inbound())))
+    first = accepted(run(inbox.accept(with_photo())))
     assert first.is_new
     assert first.inbox_id >= 1
-    assert pending(inbox) == (InboxEntry(inbox_id=first.inbox_id, inbound=inbound()),)
+    kept = InboxEntry(inbox_id=first.inbox_id, inbound=with_photo())
+    assert pending(inbox) == (kept,)
 
 
 def test_a_second_accept_of_one_message_writes_nothing_and_keeps_the_first(
@@ -138,9 +140,22 @@ BROKEN = {
         inbound(), kind="approval_answer", answer="yes"
     ),
     "a message with an answer": dataclasses.replace(inbound(), answer="no"),
-    "an attachment with no hash": dataclasses.replace(
+    "an image with no hash": dataclasses.replace(
         inbound(),
-        attachments=(dataclasses.replace(inbound().attachments[0], sha256="photo"),),
+        images=(
+            dataclasses.replace(
+                PHOTO, handle=dataclasses.replace(PHOTO.handle, sha256="photo")
+            ),
+        ),
+    ),
+    "an image with no width": dataclasses.replace(
+        inbound(), images=(dataclasses.replace(PHOTO, width=0),)
+    ),
+    "one image too many": dataclasses.replace(
+        inbound(), images=(PHOTO,) * (MOST_MESSAGE_IMAGES + 1)
+    ),
+    "a command with an image": dataclasses.replace(
+        with_photo(), kind="command", command="stop"
     ),
     "text that is no JSON": dataclasses.replace(inbound(), text="\ud800"),
     "v zero": dataclasses.replace(inbound(), v=0),

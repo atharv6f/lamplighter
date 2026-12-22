@@ -103,7 +103,7 @@ class ResponsesModel:
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
         model = self._profile.model
-        sent, images = await with_images(self._blobs, request)
+        sent, images = await with_images(self._blobs, self._profile, request)
         body = render_request(self._provider, model, sent, images)
         events = self._calls.stream(
             f"{self._provider.base_url}/responses",
@@ -129,7 +129,7 @@ class ResponsesModel:
             why = "this provider cannot count a prompt"
             return failure(self._provider, "unavailable", {"count": why})
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        sent, images = await with_images(self._blobs, request)
+        sent, images = await with_images(self._blobs, self._profile, request)
         return await self._calls.answer(
             f"{self._provider.base_url}/responses/input_tokens",
             to_bytes(prompt(self._provider, self._profile.model, sent, images)),

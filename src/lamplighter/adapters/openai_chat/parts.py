@@ -1,6 +1,6 @@
 """Translates between message parts and the messages of the chat completions format."""
 
-from lamplighter.adapters.request_images import LoadedImages
+from lamplighter.adapters.request_images import LoadedImages, words_and_images
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.ports import (
     ImagePart,
@@ -85,31 +85,27 @@ def _messages(message: Message, images: LoadedImages) -> list[JsonValue]:
 
 
 def _user_messages(message: Message, images: LoadedImages) -> list[JsonValue]:
-    out: list[JsonValue] = []
-    texts: list[str] = []
-    shown: list[JsonValue] = []
-    for part in message.parts:
-        if isinstance(part, ToolResultPart):
-            out.append(
-                {"role": "tool", "tool_call_id": part.call_id, "content": part.text}
-            )
-        elif isinstance(part, TextPart):
-            texts.append(part.text)
-        elif isinstance(part, ImagePart):
-            kind, data = part.handle.media_type, images[part.handle.sha256]
-            url: JsonValue = {"url": f"data:{kind};base64,{data}"}
-            shown.append({"type": "image_url", "image_url": url})
-    text = "\n\n".join(texts)
-    if shown:
-        # The text goes last. llama.cpp saves no point to go on from right
-        # after an image, so with one at the end it would read the image
-        # again on every later call.
-        out.append(
-            {"role": "user", "content": [*shown, {"type": "text", "text": text}]}
-        )
-    elif texts:
-        out.append({"role": "user", "content": text})
+    out: list[JsonValue] = [
+        {"role": "tool", "tool_call_id": part.call_id, "content": part.text}
+        for part in message.parts
+        if isinstance(part, ToolResultPart)
+    ]
+    match words_and_images(message):
+        case []:
+            pass
+        case [str() as text]:
+            out.append({"role": "user", "content": text})
+        case pieces:
+            shown = [_piece(piece, images) for piece in pieces]
+            out.append({"role": "user", "content": shown})
     return out
+
+
+def _piece(piece: str | ImagePart, images: LoadedImages) -> JsonValue:
+    if isinstance(piece, str):
+        return {"type": "text", "text": piece}
+    kind, data = piece.handle.media_type, images[piece.handle.sha256]
+    return {"type": "image_url", "image_url": {"url": f"data:{kind};base64,{data}"}}
 
 
 def reasoning_part(text: str, field: str) -> ReasoningPart:
