@@ -287,6 +287,7 @@ from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
+    ImagePart,
     KeptFor,
     Message,
     ModelClient,
@@ -945,6 +946,7 @@ __all__ = [
     "ToolCallEvent",
     "ToolCallPart",
     "ToolResultPart",
+    "ImagePart",
     "ToolSpec",
     "USER_MESSAGE",
     "WAKE_CHECKED",

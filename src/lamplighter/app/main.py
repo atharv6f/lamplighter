@@ -492,16 +492,20 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
     The hosted models share one HTTP client, which reads no proxy, no
     `.netrc` and no key-log setting from the environment. Each model on
     this Mac builds its own client, which reads no proxy either, and is
-    also its health check.
+    also its health check. Each reads the images of its requests from the
+    store's blobs.
     """
     http = httpx.AsyncClient(trust_env=False)
+    blobs = FileBlobStore(
+        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
+    )
     hosted: dict[str, ModelClient] = {}
     key_of: dict[str, Callable[[], Secret | None]] = {}
     local: dict[str, OpenAIChatModel] = {}
     for entry in config.models:
         if entry.local is None:
             key = keys[entry.profile.adapter].get
-            hosted[entry.name] = _hosted_model(entry.profile, key, http, clock)
+            hosted[entry.name] = _hosted_model(entry.profile, key, http, clock, blobs)
             key_of[entry.name] = key
             continue
         server = entry.local
@@ -511,6 +515,7 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
             server.server_dir,
             port_owner,
             clock,
+            blobs,
             server_kind=server.kind,
             count=server.count,
             call_markers=server.call_markers,
@@ -533,11 +538,12 @@ def _hosted_model(
     key: Callable[[], Secret | None],
     http: httpx.AsyncClient,
     clock: Clock,
+    blobs: BlobStore,
 ) -> ModelClient:
     for provider in (OPENAI, OPENROUTER):
         if profile.adapter == provider.name:
-            return ResponsesModel(provider, profile, key, http, clock)
-    return AnthropicModel(profile, key, http, clock)
+            return ResponsesModel(provider, profile, key, http, clock, blobs)
+    return AnthropicModel(profile, key, http, clock, blobs)
 
 
 def key_checks() -> KeyChecks:

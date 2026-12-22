@@ -2,10 +2,12 @@
 
 from typing import Any
 
+from lamplighter.adapters.request_images import LoadedImages
 from lamplighter.adapters.responses.provider import Provider
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.adapters.wire_json import as_object, list_or_empty, text_in
 from lamplighter.ports import (
+    ImagePart,
     JsonValue,
     Message,
     ModelRequest,
@@ -17,9 +19,11 @@ from lamplighter.ports import (
 )
 
 
-def render_request(provider: Provider, model: str, request: ModelRequest) -> bytes:
+def render_request(
+    provider: Provider, model: str, request: ModelRequest, images: LoadedImages
+) -> bytes:
     """Give the bytes of a streamed call. The same request gives the same bytes."""
-    body = prompt(provider, model, request)
+    body = prompt(provider, model, request, images)
     body["max_output_tokens"] = request.max_output
     body["stream"] = True
     # The provider keeps no copy of the conversation. The reasoning then has
@@ -31,12 +35,12 @@ def render_request(provider: Provider, model: str, request: ModelRequest) -> byt
 
 
 def prompt(
-    provider: Provider, model: str, request: ModelRequest
+    provider: Provider, model: str, request: ModelRequest, images: LoadedImages
 ) -> dict[str, JsonValue]:
     """Give the model, the items and the tools of a request, as the wire has them."""
     items: list[JsonValue] = [_message("system", text) for text in request.system]
     for message in request.messages:
-        items += _items(provider, model, message)
+        items += _items(provider, model, message, images)
     body: dict[str, JsonValue] = {"model": model, "input": items}
     if request.tools:
         body["tools"] = [
@@ -69,13 +73,15 @@ def reasoning_part(
     )
 
 
-def _message(role: str, text: str) -> dict[str, JsonValue]:
-    return {"type": "message", "role": role, "content": text}
+def _message(role: str, content: JsonValue) -> dict[str, JsonValue]:
+    return {"type": "message", "role": role, "content": content}
 
 
-def _items(provider: Provider, model: str, message: Message) -> list[JsonValue]:
+def _items(
+    provider: Provider, model: str, message: Message, images: LoadedImages
+) -> list[JsonValue]:
     if message.role == "user":
-        return _user_items(message)
+        return _user_items(message, images)
     called = any(isinstance(part, ToolCallPart) for part in message.parts)
     items: list[JsonValue] = []
     for part in _without_loose_reasoning(message.parts):
@@ -112,7 +118,7 @@ def _without_loose_reasoning(parts: tuple[Part, ...]) -> tuple[Part, ...]:
     return parts
 
 
-def _user_items(message: Message) -> list[JsonValue]:
+def _user_items(message: Message, images: LoadedImages) -> list[JsonValue]:
     items: list[JsonValue] = [
         {
             "type": "function_call_output",
@@ -122,7 +128,19 @@ def _user_items(message: Message) -> list[JsonValue]:
         for part in message.parts
         if isinstance(part, ToolResultPart)
     ]
-    texts = [part.text for part in message.parts if isinstance(part, TextPart)]
-    if texts:
-        items.append(_message("user", "\n\n".join(texts)))
+    text = "\n\n".join(p.text for p in message.parts if isinstance(p, TextPart))
+    shown = [
+        _image(part, images) for part in message.parts if isinstance(part, ImagePart)
+    ]
+    if shown:
+        items.append(_message("user", [*shown, {"type": "input_text", "text": text}]))
+    elif text:
+        items.append(_message("user", text))
     return items
+
+
+def _image(part: ImagePart, images: LoadedImages) -> JsonValue:
+    # With no `detail`, OpenAI's newest models take the image at its own size.
+    data = images[part.handle.sha256]
+    url = f"data:{part.handle.media_type};base64,{data}"
+    return {"type": "input_image", "image_url": url}

@@ -26,9 +26,11 @@ from lamplighter.adapters.anthropic.request import (
     render_request,
 )
 from lamplighter.adapters.anthropic.stream import ReplyAssembler
+from lamplighter.adapters.request_images import with_images
 from lamplighter.adapters.sse import SseReader
 from lamplighter.adapters.wire_json import Unreadable, parse_object, whole_in
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     ErrorEvent,
     Failure,
@@ -101,8 +103,9 @@ class AnthropicModel:
         key: Callable[[], Secret | None],
         http: httpx.AsyncClient,
         clock: Clock,
+        blobs: BlobStore,
     ) -> None:
-        """Take the profile to report, what gives the key now, and the client."""
+        """Take the profile, what gives the key now, and where images are kept."""
         if profile.adapter != ADAPTER:
             # This adapter puts its own name on reasoning parts and failures.
             # A profile under another name would disagree with them.
@@ -115,6 +118,7 @@ class AnthropicModel:
         }
         self._http = http
         self._clock = clock
+        self._blobs = blobs
 
     @property
     def profile(self) -> ModelProfile:
@@ -128,9 +132,9 @@ class AnthropicModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        sent = self._as_sent(request)
+        sent, images = await with_images(self._blobs, self._as_sent(request))
         body, front = (
-            render_request(self._profile.model, sent),
+            render_request(self._profile.model, sent, images),
             front_of(self._profile.model, sent),
         )
         attempt = 0
@@ -163,7 +167,8 @@ class AnthropicModel:
         if problem is not None:
             return problem
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        body = render_count_request(self._profile.model, self._as_sent(request))
+        sent, images = await with_images(self._blobs, self._as_sent(request))
+        body = render_count_request(self._profile.model, sent, images)
         attempt = 0
         while True:
             answer = await self._count_once(body, deadline)

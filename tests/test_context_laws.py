@@ -42,6 +42,7 @@ from lamplighter.ports import (
     BlobHandle,
     Event,
     Failure,
+    ImagePart,
     JsonObject,
     JsonValue,
     Message,
@@ -58,6 +59,7 @@ from lamplighter.ports import (
     Usage,
     from_plain,
     from_stored,
+    image_squares,
     output_id,
     saved_json,
 )
@@ -104,6 +106,9 @@ def part_texts(part: Part) -> list[str]:
     match part:
         case TextPart():
             return [part.text]
+        case ImagePart():
+            # Two bytes stand for each of its tokens.
+            return ["xx" * image_squares(part.width, part.height)]
         case ToolResultPart():
             return [part.text, part.call_id]
         case ToolCallPart():

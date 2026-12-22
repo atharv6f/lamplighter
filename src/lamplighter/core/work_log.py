@@ -15,6 +15,7 @@ import json
 from collections.abc import Sequence
 
 from lamplighter.ports import (
+    ImagePart,
     JsonValue,
     Message,
     Part,
@@ -46,6 +47,8 @@ def _line(role: str, part: Part, names: dict[str, str]) -> dict[str, JsonValue] 
     match part:
         case TextPart():
             return {"from": role, "text": part.text}
+        case ImagePart():
+            return {"from": role, "image": f"{part.width} by {part.height} pixels"}
         case ToolCallPart():
             names[part.id] = part.name
             return {"from": role, "call": part.name, "arguments": _arguments(part)}

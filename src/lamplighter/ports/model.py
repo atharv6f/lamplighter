@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from lamplighter.ports.blob_store import BlobHandle
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 
@@ -56,7 +57,21 @@ class ReasoningPart:
     kind: Literal["reasoning"] = "reasoning"
 
 
-type Part = TextPart | ToolCallPart | ToolResultPart | ReasoningPart
+@dataclass(frozen=True, slots=True)
+class ImagePart:
+    """An image a person or a tool gave the model, as the image preparer wrote it.
+
+    `handle` points at the prepared image's bytes in the blob store, so no log
+    and no request in memory holds them. The size is in pixels.
+    """
+
+    handle: BlobHandle
+    width: int
+    height: int
+    kind: Literal["image"] = "image"
+
+
+type Part = TextPart | ImagePart | ToolCallPart | ToolResultPart | ReasoningPart
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,6 +232,7 @@ class ModelProfile:
     how many requests the server runs at once. `stays_on_mac` says every
     byte of a call goes only to this Mac. The settings loader works it out
     from the adapter and its address, and never reads it from a setting.
+    `images` says the model sees images.
     """
 
     adapter: str
@@ -228,6 +244,7 @@ class ModelProfile:
     window: int
     concurrent_requests: int
     stays_on_mac: bool
+    images: bool = False
 
 
 class ModelClient(Protocol):
@@ -246,7 +263,9 @@ class ModelClient(Protocol):
       "none", because a model call changes nothing in the world.
     - A request that asks for something the profile lacks fails with kind
       "invalid_input" before any network call, from both methods.
-    - The same request always becomes the same bytes on the wire.
+    - The same request always becomes the same bytes on the wire, while the
+      blobs its images point at are there. The model is told in words of an
+      image whose blob is gone, and the call goes on.
     - A retry happens only before the first event has been yielded.
     - Parts taken from a reply are accepted unchanged in the next request.
     - Closing the stream ends the call. Nothing more is yielded.

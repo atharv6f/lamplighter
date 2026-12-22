@@ -94,7 +94,7 @@ def test_a_reply_is_read_from_one_call_to_the_messages_endpoint() -> None:
     assert sent.headers["x-api-key"] == KEY
     assert sent.headers["anthropic-version"] == "2026-10-21"
     assert sent.headers["content-type"] == "application/json"
-    assert sent.content == render_request(MODEL, ask())
+    assert sent.content == render_request(MODEL, ask(), {})
 
 
 def test_the_deadline_is_the_only_time_limit_on_a_call() -> None:
@@ -187,7 +187,9 @@ def test_a_fault_that_may_clear_is_tried_again_with_the_same_bytes() -> None:
     reply_read = fold_reply(collect(client_for(server, clock), ask(retries=2)))
     assert reply_read.message.parts == TEXT_REPLY.parts
     assert clock.slept == [0.5, 1.0]
-    assert [r.content for r in server.requests] == [render_request(MODEL, ask())] * 3
+    assert [r.content for r in server.requests] == [
+        render_request(MODEL, ask(), {})
+    ] * 3
 
 
 @pytest.mark.parametrize("status", [408, 409, 429, 500, 502, 503, 504, 529])
@@ -538,7 +540,7 @@ def test_a_count_is_read_from_one_call_to_the_counting_endpoint() -> None:
     assert sent.url == "https://api.anthropic.com/v1/messages/count_tokens"
     assert sent.headers["x-api-key"] == KEY
     assert sent.headers["anthropic-version"] == "2026-10-21"
-    assert sent.content == render_count_request(MODEL, ask())
+    assert sent.content == render_count_request(MODEL, ask(), {})
 
 
 def test_a_refused_count_gives_the_failure_for_its_status() -> None:
