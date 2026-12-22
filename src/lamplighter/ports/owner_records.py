@@ -1545,6 +1545,10 @@ class RunTotals:
     # Tokens sent, cached or not.
     tokens_in: int
 
+    # Of those, read from the model's cache of an earlier call. Null from a service that
+    # does not say.
+    tokens_cached: int | None = None
+
     # Tokens received.
     tokens_out: int
 

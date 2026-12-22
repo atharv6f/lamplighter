@@ -1512,6 +1512,10 @@ public struct RunTotals: Codable, Sendable, Equatable {
     /// Tokens sent, cached or not.
     public let tokensIn: Int
 
+    /// Of those, read from the model's cache of an earlier call. Null from a service that does not
+    /// say.
+    public let tokensCached: Int?
+
     /// Tokens received.
     public let tokensOut: Int
 
@@ -1531,10 +1535,11 @@ public struct RunTotals: Codable, Sendable, Equatable {
     public let skills: [SkillName]
 
     /// Makes the record from its fields.
-    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
+    public init(steps: Int, toolCalls: Int, tokensIn: Int, tokensCached: Int? = nil, tokensOut: Int, cost: Money? = nil, costAtLeast: Money, models: [String], movedUp: Bool, skills: [SkillName]) {
         self.steps = steps
         self.toolCalls = toolCalls
         self.tokensIn = tokensIn
+        self.tokensCached = tokensCached
         self.tokensOut = tokensOut
         self.cost = cost
         self.costAtLeast = costAtLeast
@@ -1547,6 +1552,7 @@ public struct RunTotals: Codable, Sendable, Equatable {
         case steps
         case toolCalls = "tool_calls"
         case tokensIn = "tokens_in"
+        case tokensCached = "tokens_cached"
         case tokensOut = "tokens_out"
         case cost
         case costAtLeast = "cost_at_least"
