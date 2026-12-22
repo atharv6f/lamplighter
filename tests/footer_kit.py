@@ -14,7 +14,7 @@ def above_the_footer(text: str) -> str:
 
 def not_run_footed(text: str, why: str) -> str:
     """Give a notice as it is shown: under it, the verdict of a check not run."""
-    line = f"[{CHECK_NOT_RUN}: the run ended {why}.]"
+    line = f"[{CHECK_NOT_RUN}: the run ended because {why}.]"
     return f"{text}\n\n[Check: unknown, claims, necessary only.]\n{line}"
 
 

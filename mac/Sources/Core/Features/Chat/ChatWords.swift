@@ -114,6 +114,11 @@ public enum ChatWords {
             : "Undid \(countWords(undone)) of \(countWords(planned)) changes"
     }
     static let undoing: AppWords = "Undoing"
+    /// On a run's line and in its details, once an undo put back some of
+    /// what it changed.
+    static func undone(_ undone: Int, of changes: Int) -> AppWords {
+        undone >= changes ? "Undone" : "\(countWords(undone)) of \(countWords(changes)) undone"
+    }
 
     // The list of a chat.
 
@@ -288,6 +293,7 @@ public enum ChatWords {
         .intended: "It may or may not have happened: Lamplighter stopped as it began.",
         .failed: "It did not happen.",
         .unknown: "It is not known whether it happened.",
+        .undone: "It happened, and an undo put it back.",
     ])
     /// What happened to a path.
     static func newPath(kind: String) -> AppWords {

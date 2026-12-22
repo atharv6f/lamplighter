@@ -44,7 +44,9 @@ class VersionStores:
     together are your draft. `configs` holds every stored config, and
     `rollout` the rows that say which one is in use. `writes_done` names
     the row whose writes into your folder are done. `revision` is the
-    code's revision, saved on each row.
+    code's revision, saved on each row. `finishes_owed` says a read first
+    does the writes a promotion still owes your folder: the service does,
+    and the reader, which writes nothing, reads them as they are saved.
     """
 
     settings: Path
@@ -55,6 +57,7 @@ class VersionStores:
     ids: IdSource
     clock: Clock
     revision: str
+    finishes_owed: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,9 +102,10 @@ async def finish_owed(stores: VersionStores) -> Failure | None:
 
 async def version_now(stores: VersionStores) -> VersionNow | Failure:
     """Read the rows, the config in use and your draft, after any owed writes."""
-    owed = await finish_owed(stores)
-    if owed is not None:
-        return owed
+    if stores.finishes_owed:
+        owed = await finish_owed(stores)
+        if owed is not None:
+            return owed
     rows = await stores.rollout.rows()
     if isinstance(rows, Failure):
         return rows

@@ -41,11 +41,17 @@ private let drafted = JobsMadeUp.draft(
 ) {
     let navigation = Navigation(top: .jobForm(draft: nil))
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: navigation)
+    flow.values.name = "Garden water"
     flow.values.brief = "Made-up words of a job."
     flow.values.schedule = .atTimes(["18:00"], days: [.sun])
     async let sent: Void = flow.draftItsCheck()
     let line = await sentCall(farEnd)
     #expect(line["method"] == .string("job.draft"))
+    guard case .object(let form) = params(line)["form"] else {
+        Issue.record("job.draft was sent with no form")
+        return (flow, navigation)
+    }
+    #expect(form["name"] == .string("Garden water"))
     await farEnd.write(
         resultLine(callNumber(line), JobDraftReturns(operation: work("running"), atPos: 2)))
     await sent
@@ -124,6 +130,7 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
 
 @Test func aTimeNoClockShowsIsRefusedAtTheForm() {
     var values = JobsFormValues()
+    values.name = "Inbox digest"
     values.brief = "Made-up words of a job."
     for time in ["00:00", "07:30", "23:59"] {
         values.schedule = .atTimes([time], days: nil)
@@ -140,6 +147,7 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
 @MainActor @Test func aFormWithATimeNoClockShowsDraftsNothing() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.name = "Inbox digest"
     flow.values.brief = "Made-up words of a job."
     flow.values.schedule = .atTimes(["25:99"], days: nil)
     await flow.draftItsCheck()
@@ -151,6 +159,10 @@ func cancelThrowsTheDraftAwayAndGoesBackToTheJobs() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
     flow.values.brief = "  \n"
+    #expect(flow.whyDraftIsOff == JobsWords.nameItFirst)
+    flow.values.name = "!!!"
+    #expect(flow.whyDraftIsOff == JobsWords.nameItFirst)
+    flow.values.name = "Inbox digest"
     #expect(flow.whyDraftIsOff == JobsWords.writeWhatToDoFirst)
     flow.values.brief = "Made-up words of a job."
     flow.values.schedule = .atTimes(["25:99"], days: nil)
@@ -169,6 +181,7 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     let rig = ActRig(capabilities: ["link", "jobs", "job_edit"])
     let farEnd = await rig.link.connect()
     let flow = JobsFormFlow(store: rig.link.store, acts: rig.runner, navigation: Navigation())
+    flow.values.name = "Inbox digest"
     flow.values.brief = "Made-up words of a job."
     #expect(!flow.isDrafting)
     async let sent: Void = flow.draftItsCheck()
@@ -182,6 +195,27 @@ func theFormSaysItIsDraftingFromThePressToTheReview() async {
     #expect(flow.isDrafting)
     rig.link.store.operations[OperationId(rawValue: "op_draft")] = work("done", result: drafted)
     #expect(!flow.isDrafting)
+}
+
+@Test func aNewJobNeedsANameAnIdCanBeMadeFrom() {
+    for name in ["Inbox digest", "x", "7", "INVOICES", "café notes"] {
+        #expect(jobsNameMakesAnId(name), "\(name)")
+    }
+    for name in ["", "   ", "!!!", "é", "日記", "\u{0661}"] {
+        #expect(!jobsNameMakesAnId(name), "\(name)")
+    }
+    var values = JobsFormValues()
+    values.brief = "Made-up words of a job."
+    #expect(!values.canDraft)
+    values.name = "Inbox digest"
+    #expect(values.canDraft)
+    #expect(values.form.name == "Inbox digest")
+    // A change is sent by its id: it needs no name and sends none.
+    values.job = JobId(rawValue: "inbox-digest")
+    values.name = ""
+    #expect(values.canDraft)
+    values.name = "Something else"
+    #expect(values.form.name == nil)
 }
 
 @Test func theFormSendsOnlyTheScheduleItHas() {
@@ -210,6 +244,9 @@ func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
     #expect(flow.values.brief == "Made-up words of a job.")
     #expect(flow.values.schedule == .atTimes(["14:15"], days: nil))
     #expect(flow.values.job == nil)
+    // Drafted again, the same name makes the same id.
+    #expect(flow.values.name == "garden-water")
+    #expect(flow.values.form.name == "garden-water")
     flow.reopen(drafted)
     #expect(flow.stage == .filling)
 }
@@ -221,6 +258,8 @@ func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
     // A form to change and draft, not the proposal's review.
     #expect(flow.stage == .filling)
     #expect(flow.values.job == nil)
+    // Its name is the proposed job's id, so drafting makes the same id.
+    #expect(flow.values.name == "garden-water")
     #expect(flow.values.brief == "Made-up words of a job.")
     #expect(flow.values.canDraft)
 }
