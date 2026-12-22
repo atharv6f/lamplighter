@@ -258,6 +258,8 @@ func aDraftLeftEarlierOpensAtItsReviewWithItsFormBehindIt() async {
     // A form to change and draft, not the proposal's review.
     #expect(flow.stage == .filling)
     #expect(flow.values.job == nil)
+    // Its name is the proposed job's id, so drafting makes the same id.
+    #expect(flow.values.name == "garden-water")
     #expect(flow.values.brief == "Made-up words of a job.")
     #expect(flow.values.canDraft)
 }
