@@ -8,6 +8,7 @@ dependencies = [
     "cryptography>=50.0.2,<51",
     "httpx>=0.28.1,<1",
     "opentelemetry-proto==1.45.2",
+    "pillow>=13.0.0,<14",
 ]
 
 [project.scripts]
@@ -102,6 +103,7 @@ modules = [
     "lamplighter.adapters.mlx_screen",
     "lamplighter.adapters.openai_chat",
     "lamplighter.adapters.phoenix",
+    "lamplighter.adapters.pillow_images",
     "lamplighter.adapters.redacting",
     "lamplighter.adapters.script_check",
     "lamplighter.adapters.seatbelt",
@@ -135,6 +137,23 @@ forbidden_modules = ["cryptography"]
 ignore_imports = [
     "lamplighter.adapters.ecdsa_proofs -> cryptography",
 ]
+
+# Pillow opens images from outside, so it is imported only by the program that
+# runs behind a wall, and never into the service itself.
+[[tool.importlinter.contracts]]
+name = "only the image program uses Pillow"
+type = "forbidden"
+source_modules = ["lamplighter"]
+forbidden_modules = ["PIL"]
+ignore_imports = [
+    "lamplighter.adapters.pillow_images.child -> PIL",
+]
+
+[[tool.importlinter.contracts]]
+name = "nothing in the harness imports the image program"
+type = "forbidden"
+source_modules = ["lamplighter"]
+forbidden_modules = ["lamplighter.adapters.pillow_images.child"]
 
 [[tool.importlinter.contracts]]
 name = "core does not import the bench"
