@@ -110,7 +110,7 @@ struct ChatView: View {
 
     private func shown(_ state: ChatState) -> some View {
         ScrollViewReader { proxy in
-            page(state)
+            page(state, scroll: proxy)
                 // A stretch shows the word the search found: the found
                 // row from its top, then, once a long reply is in its forms,
                 // the part of it that holds the word.
@@ -145,8 +145,13 @@ struct ChatView: View {
         }
     }
 
-    private func page(_ state: ChatState) -> some View {
-        ChatPage {
+    private func page(_ state: ChatState, scroll: ScrollViewProxy) -> some View {
+        // The page shows an open question from its title, and a stretch at
+        // the item found, so neither gives way to the talk's end.
+        ChatPage(
+            scroll: scroll, sent: chat.sends?.sends.count ?? 0,
+            follows: state.openQuestion == nil && state.stretch == nil
+        ) {
             HStack(spacing: Space.related) {
                 if state.isPrivate {
                     IconView(.lock, size: .size13)
