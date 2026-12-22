@@ -1,8 +1,10 @@
 """The fold's cases for a run: start, use, limit, verdict, end and seen mark."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
+from lamplighter.core.copy_footer import tests_said
+from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.link.marked_text import marked
 from lamplighter.core.link.project_undo import can_undo
 from lamplighter.core.link.question_end import end_question
@@ -17,7 +19,7 @@ from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import tool_calls
 from lamplighter.core.run_end_words import why_it_ended
 from lamplighter.core.run_summary import run_summary
-from lamplighter.ports import CheckVerdict, Event, from_stored
+from lamplighter.ports import CheckVerdict, Event, TestsOnTree, from_stored
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.json_value import JsonValue
 
@@ -191,6 +193,39 @@ def check_verdict(fold: SessionFold, event: Event) -> Folded | None:
         ),
     )
     return _with_run(fold, replace(run, verdict=found))
+
+
+def workspace_saved(fold: SessionFold, event: Event) -> Folded | None:
+    """Set what the run's tests said of the copy, now that its files are saved.
+
+    A result on other files is dropped: the run changed the copy after its
+    tests, so they say nothing of the copy as it left it.
+    """
+    run = _own_run(fold, event)
+    if run is None:
+        return None
+    try:
+        tests = _newest_tests(fold.run_events)
+    except ValueError:
+        return None
+    result = None
+    if tests is not None and tests.tree == event.payload.get("tree"):
+        said = tests_said(tests)
+        result = records.TestsResult(
+            outcome=tests.outcome,
+            said=None if said is None else marked(said, "harness"),
+        )
+    if result == run.tests:
+        return Folded(fold, (), True)
+    return _with_run(fold, replace(run, tests=result))
+
+
+def _newest_tests(run_events: Sequence[Event]) -> TestsOnTree | None:
+    # The newest result a tests tool of this run gave.
+    for event in reversed(run_events):
+        if event.type == TOOL_RESULT and "tests" in event.payload:
+            return from_stored(TestsOnTree, event.payload["tests"])
+    return None
 
 
 def run_end(fold: SessionFold, event: Event) -> Folded | None:

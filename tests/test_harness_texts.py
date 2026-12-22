@@ -220,6 +220,14 @@ def test_the_facts_about_lamplighter_fit_their_budget() -> None:
     assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_800
 
 
+def test_the_facts_do_not_say_that_a_private_session_sends_nothing() -> None:
+    # A search in one still leaves this Mac. Someone who asks how to keep
+    # everything here needs the switch that does.
+    (models,) = [line for line in _part_lines() if line.startswith("- Models")]
+    assert "but still searches the web" in models
+    assert "`Keep all work on this Mac` in the app stops that" in models
+
+
 def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:
     # One line per part, and no line much longer than a typical one, so no
     # part is told at more length than the others.

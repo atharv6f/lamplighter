@@ -41,8 +41,8 @@ private struct FixtureNotAChat: Error {}
             "message:itm_made_up_1", "reply:itm_made_up_5", "run:run_made_up_1",
         ])
     guard case .runLine(let line) = state.rows.last else { return }
-    #expect(line.verdict == "Done, not verified")
-    #expect(line.facts.map(\.words) == ["9 files edited"])
+    #expect(line.result == nil)
+    #expect(line.changed == "9 files edited")
     #expect(state.composer.prompt == "Reply to Lamplighter")
     #expect(state.composer.stops == nil)
 }
@@ -91,8 +91,7 @@ private struct FixtureNotAChat: Error {}
         Issue.record("no details")
         return
     }
-    #expect(details.verdict == "Done, not verified")
-    #expect(details.evidence?.text == "All 9 edits went through.")
+    #expect(details.result == nil)
     guard case .shown(let first, let more, let undone) = details.changes else {
         Issue.record("no changes")
         return
@@ -165,8 +164,8 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(notice.ending == .stopped(RunId(rawValue: "run_made_up_9"), undo: 14))
     guard case .runLine(let line) = state.rows.last else { return }
-    #expect(line.verdict == "Stopped, not checked")
-    #expect(line.facts.map(\.words) == ["14 changes"])
+    #expect(line.result?.words == "Stopped")
+    #expect(line.changed == "14 changes")
 }
 
 @MainActor @Test func chatFailedSaysWhatDidNotHappenAndTheFirstEvidence() throws {
@@ -175,8 +174,8 @@ private struct FixtureNotAChat: Error {}
         Issue.record("no run line")
         return
     }
-    #expect(line.verdict == "Failed")
-    #expect(line.facts.map(\.words) == ["6 of 40 edits did not happen"])
+    #expect(line.result?.words == "Change failed")
+    #expect(line.changed == "6 of 40 edits did not happen")
     guard case .notice(let evidence) = state.rows.last else { return }
     #expect(evidence.text.text.hasPrefix("The reply above is the model's own account."))
 }
@@ -189,7 +188,8 @@ private struct FixtureNotAChat: Error {}
     }
     #expect(notice.ending == .capReached(RunId(rawValue: "run_made_up_6")))
     guard case .runLine(let line) = state.rows.last else { return }
-    #expect(line.facts.map(\.words) == ["Nothing changed"])
+    #expect(line.result?.words == "Limit reached")
+    #expect(line.changed == nil)
 }
 
 @MainActor @Test func chatResumedSaysWhereItCarriedOnAndMarksTheRepeat() throws {
@@ -227,8 +227,9 @@ private struct FixtureNotAChat: Error {}
 @MainActor @Test func chatDiffersSaysTheReplyAndTheRecordDiffer() throws {
     let state = try chat("ChatDiffers")
     guard case .runLine(let line) = state.rows.last else { return }
-    #expect(line.differs)
-    #expect(line.facts.first?.standsOut == true)
+    #expect(line.result?.look == .doubt)
+    #expect(line.result?.words == "Nothing was changed")
+    #expect(line.changed == nil)
 }
 
 @MainActor @Test func aSearchHitOpensTheStretchAroundItWithTheNewestLeftOut() throws {
@@ -250,12 +251,6 @@ private struct FixtureNotAChat: Error {}
             "message:itm_made_up_o1", "reply:itm_made_up_o3", "run:run_made_up_0",
         ])
     #expect(state.stretch?.found == "message:itm_made_up_o1")
-    // Its runs were checked, as every run is, so their lines say how.
-    let verdicts = state.rows.compactMap { row -> String? in
-        if case .runLine(let line) = row { return line.verdict.text }
-        return nil
-    }
-    #expect(verdicts == ["Done, not verified", "Done, not verified"])
 }
 
 @MainActor @Test func aChatOpensAtTheTitleOfAQuestionThatWaits() throws {

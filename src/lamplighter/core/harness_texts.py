@@ -519,7 +519,8 @@ ABOUT_LAMPLIGHTER = "\n".join(
         " service on the Mac answers both all day and runs scheduled jobs.",
         "- Models: routes in the settings choose each run's model, a frontier"
         " model on Anthropic's API or a model on this Mac. A private session"
-        " uses only models on this Mac and sends nothing off it.",
+        " uses only the latter, but still searches the web; `Keep all work on"
+        " this Mac` in the app stops that.",
         "- Approvals: rules decide whether a tool call runs, waits for the"
         " user's yes, or is refused. Changes to the settings, code, store and"
         " the user's own folder are refused. After outside text is read, a call"

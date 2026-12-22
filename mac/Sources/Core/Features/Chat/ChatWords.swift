@@ -75,10 +75,6 @@ public enum ChatWords {
     /// Before the model that stepped in when the first one asked could not
     /// answer.
     public static let answeredBy: AppWords = "Answered by "
-    /// A run whose reply says more or less than its action ledger.
-    public static let recordDiffers: AppWords = "The reply and the record differ"
-    /// Before what the action ledger shows, when the reply differs from it.
-    public static let recordShows: AppWords = "The record shows "
     /// The controls under a run the owner stopped.
     public static let carryOn: AppWords = "Carry on"
     /// Opens the plan to undo what the stopped run did.
@@ -194,15 +190,6 @@ public enum ChatWords {
     public static let beforeAndAfter: AppWords = "Before and after"
     /// The last step of a run that replied.
     static let wroteTheReply: AppWords = "Wrote the reply"
-    /// What the result says of the check that gave it, after its evidence.
-    static let claimsOnly: AppWords =
-        "The built-in check looks only at whether each action happened. Nothing tested whether the work itself is right."
-    static let necessaryOnly: AppWords =
-        "This check looks only for what is plainly wrong. The work may still be wrong."
-    static let verifies: AppWords = "This check tested the work itself."
-    static let notJudged: AppWords = "No check judged this run."
-    static let missedPlanted: AppWords = "When it was tested, this check missed a planted mistake."
-    static let notTested: AppWords = "This check has not been tested on planted mistakes."
     /// When a run's items are older than the chat has read, the panel
     /// counts its steps instead of listing them.
     static func stepsCounted(steps: Int, calls: Int) -> AppWords {

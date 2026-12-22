@@ -287,11 +287,20 @@ public func activityCheck(_ run: Run) -> (ActivityMark, AppWords) {
     guard let verdict = run.verdict else { return (.work, ActivityWords.stillRunning) }
     switch (verdict.outcome, verdict.strength) {
     case (.pass, .verifies): return (.pass, ActivityWords.verified)
-    case (.pass, _): return (.light, ActivityWords.notVerified)
+    case (.pass, _) where verdict.check == builtInCheck:
+        // That check saw only that each change happened, so the card says
+        // what the run did and nothing of a check.
+        return (.light, whatItDid(run))
+    case (.pass, _): return (.light, ResultWords.checkPassed)
     case (.fail, _): return (.fail, ActivityWords.failed)
     default:
         return (.unknown, run.seen ? ActivityWords.notCheckedSeen : ActivityWords.notChecked)
     }
+}
+
+private func whatItDid(_ run: Run) -> AppWords {
+    if run.changes > 0 { return ActivityWords.changes(run.changes) }
+    return run.job == nil ? ActivityWords.answered : ActivityWords.ran
 }
 
 /// One card for each run of times a job did not run in a row with the same

@@ -116,6 +116,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -451,6 +460,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -561,6 +583,9 @@
      "session": "made-up SessionId",
      "started_at": "2026-12-09T22:15:04Z",
      "state": "ended",
+     "tests": {
+      "outcome": "unknown"
+     },
      "totals": {
       "cost_at_least": 7,
       "models": [],
@@ -3211,6 +3236,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -5852,6 +5886,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -6077,6 +6120,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -6617,6 +6673,25 @@
   "session": "made-up SessionId",
   "started_at": "2026-12-09T22:15:04Z",
   "state": "ended",
+  "tests": {
+   "outcome": "unknown",
+   "said": {
+    "cut": true,
+    "source": "outside",
+    "text": "made-up text",
+    "unseen": [
+     {
+      "end": 7,
+      "name": "made-up text",
+      "start": 7
+     }
+    ],
+    "whole": {
+     "bytes": 7,
+     "id": "made-up text"
+    }
+   }
+  },
   "totals": {
    "cost": 7,
    "cost_at_least": 7,
@@ -6724,6 +6799,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -6957,6 +7045,19 @@
    "session": "made-up SessionId",
    "started_at": "2026-12-09T22:15:04Z",
    "state": "ended",
+   "tests": {
+    "outcome": "unknown",
+    "said": {
+     "cut": true,
+     "source": "outside",
+     "text": "made-up text",
+     "unseen": [],
+     "whole": {
+      "bytes": 7,
+      "id": "made-up text"
+     }
+    }
+   },
    "totals": {
     "cost": 7,
     "cost_at_least": 7,
@@ -8316,6 +8417,15 @@
     "session": "made-up SessionId",
     "started_at": "2026-12-09T22:15:04Z",
     "state": "ended",
+    "tests": {
+     "outcome": "unknown",
+     "said": {
+      "cut": true,
+      "source": "outside",
+      "text": "made-up text",
+      "unseen": []
+     }
+    },
     "totals": {
      "cost": 7,
      "cost_at_least": 7,
@@ -9189,6 +9299,25 @@
   "passed": 7,
   "ran": 7,
   "seconds": 2.5
+ },
+ "TestsResult": {
+  "outcome": "unknown",
+  "said": {
+   "cut": true,
+   "source": "outside",
+   "text": "made-up text",
+   "unseen": [
+    {
+     "end": 7,
+     "name": "made-up text",
+     "start": 7
+    }
+   ],
+   "whole": {
+    "bytes": 7,
+    "id": "made-up text"
+   }
+  }
  },
  "UndoApplyParams": {
   "plan_hash": "made-up Hash",

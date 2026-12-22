@@ -5,11 +5,6 @@ import Design
 import SwiftUI
 
 extension TextRole {
-    /// A fact on a run's line that warns, such as that the reply and the
-    /// record differ: amber, so it does not read as a link beside "Details".
-    static let chatWarning = TextRole(
-        .body, Palette.amberInk, night: Palette.amber,
-        oneLine: true)
     /// A chat's name, in its page's head.
     static let chatTitle = TextRole(.body.semibold, Palette.ink, oneLine: true)
     /// A message the owner wrote, in its bubble in a chat.

@@ -1,50 +1,24 @@
-// The quiet line under a run that ended: how its check judged it, what it
-// changed by the action ledger's count and never by the model's words, and
-// what can be opened. Then what follows the line: the first evidence of a
-// failed check, and, under a private run that wrote files, that other chats
-// can read them.
+// The quiet line under a run that ended: how it came out when there is
+// something to say of it, what it changed by the action ledger's count and
+// never by the model's words, and what can be opened. Then what follows the
+// line: what the check saw when a change failed or may not have happened,
+// and, under a private run that wrote files, that other chats can read them.
 
 import LinkRecords
 import Words
-
-/// How a verdict's dot looks, as the line draws it beside its words.
-public enum VerdictLook: Sendable, Equatable {
-    /// A pass that verifies the work.
-    case pass
-    /// A pass that only says nothing obvious is wrong.
-    case light
-    /// A fail.
-    case fail
-    /// Not checked.
-    case unknown
-    /// Nothing to judge: a read-only run that changed nothing.
-    case idle
-    /// Not judged yet: the run has not ended.
-    case atWork
-}
-
-/// One fact on a run's line, perhaps set apart from the rest.
-public struct RunFact: Sendable, Equatable {
-    /// The fact.
-    public let words: AppWords
-    /// Drawn in the darker ink, since it says something the owner must not
-    /// miss, such as a reply that does not match the record.
-    public let standsOut: Bool
-}
 
 /// The line under a run that ended.
 public struct RunLine: Sendable, Equatable {
     /// The run.
     public let run: RunId
-    /// Its verdict's dot.
-    public let look: VerdictLook
-    /// The verdict's words.
-    public let verdict: AppWords
-    /// What it changed, and anything else the line says of it.
-    public let facts: [RunFact]
-    /// The reply does not match the record, and the record's own words need
-    /// its action ledger read.
-    public let differs: Bool
+    /// How it came out, or nil when there is nothing to say, as under a
+    /// plain answer.
+    public let result: RunResult?
+    /// What it changed, or tried to, by the record. Nil when it changed
+    /// nothing.
+    public let changed: AppWords?
+    /// How much of that an undo put back, or nil when none of it.
+    public let undone: AppWords?
     /// The model that answered when the first one asked could not, by its
     /// name in the settings.
     public let tookOver: String?
@@ -88,14 +62,14 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
     // A stopped run's choices offer its undo already, and one undo is
     // enough under one run.
     let undoInEnding = if case .stopped(_, undo: .some) = ending { true } else { false }
-    rows.append(
-        .runLine(
-            runLine(
-                run, steps: steps, session: input.session, undoInEnding: undoInEnding,
-                reply: lastReply(of: run.id, in: rows))))
-    if run.verdict?.outcome == .fail, let evidence = run.verdict?.evidence.first {
+    let line = runLine(
+        run, steps: steps, undoInEnding: undoInEnding, reply: lastReply(of: run.id, in: rows))
+    rows.append(.runLine(line))
+    if let result = line.result, result.look == .fail || result.look == .doubt,
+        case .evidence(let evidence) = result.reason
+    {
         rows.append(
-            .notice(NoticeRow(id: "evidence:" + run.id.rawValue, text: evidence.text, ending: nil)))
+            .notice(NoticeRow(id: "evidence:" + run.id.rawValue, text: evidence, ending: nil)))
     }
     if run.private, run.changes > 0 {
         rows.append(.privateWrote(run.id, ChatWords.privateWrote(run.changes)))
@@ -130,44 +104,18 @@ private func lastReply(of run: RunId, in rows: [ChatRow]) -> ReplyRow? {
     return nil
 }
 
-/// The run's line: its verdict and what it changed, "Undo" unless the run's
-/// ending choices above it offer the undo, and the reply its "Copy" copies.
-func runLine(
-    _ run: Run, steps: [StepItem], session: Session, undoInEnding: Bool, reply: ReplyRow?
-) -> RunLine {
-    let (look, verdict) = verdictWords(run, kind: session.sessionKind)
-    let changing = steps.filter { $0.actionClass != .read }
-    let labels = Set(changing.map(\.label))
-    var facts: [RunFact] = []
-    let failed = changing.filter { $0.state == .failed }.count
-    let refused = changing.filter { $0.state == .refused }.count
-    // A read-only run's verdict, and a review's, already say that nothing
-    // changed, so the line does not say it twice.
-    let verdictSaysNothingChanged =
-        look == .idle || (session.sessionKind == .review && run.changes == 0)
-    if failed > 0 {
-        facts.append(
-            RunFact(
-                words: StepWords.failed(failed, of: changing.count, labels: labels),
-                standsOut: false))
-    } else if refused > 0, run.changes == 0 {
-        facts.append(RunFact(words: StepWords.refused(refused, labels: labels), standsOut: false))
-    } else if run.differs {
-        facts.append(RunFact(words: ChatWords.recordDiffers, standsOut: true))
-    } else if !verdictSaysNothingChanged {
-        facts.append(
-            RunFact(words: StepWords.changed(run.changes, labels: labels), standsOut: false))
-    }
-    // Put back by an undo: the steps of its changes say so one by one.
-    let undone = changing.filter { $0.state == .undone }.count
-    if undone > 0 {
-        facts.append(
-            RunFact(words: ChatWords.undone(undone, of: run.changes), standsOut: false))
-    }
+/// The run's line: how it came out and what it changed, "Undo" unless the
+/// run's ending choices above it offer the undo, and the reply its "Copy"
+/// copies.
+private func runLine(_ run: Run, steps: [StepItem], undoInEnding: Bool, reply: ReplyRow?)
+    -> RunLine
+{
+    let undone = steps.filter { $0.actionClass != .read && $0.state == .undone }.count
     return RunLine(
-        run: run.id, look: look, verdict: verdict, facts: facts, differs: run.differs,
-        tookOver: run.totals?.tookOver, skills: run.totals?.skills ?? [],
-        canUndo: runOffersUndo(run) && !undoInEnding,
+        run: run.id, result: runResult(run), changed: whatChanged(run, steps: steps),
+        undone: undone > 0 ? ChatWords.undone(undone, of: run.changes) : nil,
+        tookOver: run.totals?.tookOver,
+        skills: run.totals?.skills ?? [], canUndo: runOffersUndo(run) && !undoInEnding,
         reply: reply)
 }
 
@@ -178,30 +126,16 @@ public func runOffersUndo(_ run: Run) -> Bool {
     run.canUndo && run.changes > 0
 }
 
-/// The verdict in a dot and words, from how the run ended and what its
-/// check said.
-func verdictWords(_ run: Run, kind: SessionKind) -> (VerdictLook, AppWords) {
-    // A run still at work has no verdict yet. Its details open from the
-    // board while it works, where "Not checked" would read as a result.
-    if run.state == .working { return (.atWork, "Working, not checked yet") }
-    if run.state == .asking { return (.atWork, "Waiting for an answer, not checked yet") }
-    let outcome = run.verdict?.outcome ?? .unknown
-    if outcome == .fail { return (.fail, "Failed") }
-    switch run.reason {
-    case .done?:
-        if kind == .review { return (.light, "A review changes nothing") }
-        if run.mode == .readOnly, run.changes == 0 { return (.idle, "Read only. Nothing changed") }
-        guard outcome == .pass else { return (.unknown, "Done, not checked") }
-        return run.verdict?.strength == .verifies
-            ? (.pass, "Done, verified") : (.light, "Done, not verified")
-    case .cancelled?, .limit?:
-        return outcome == .pass
-            ? (.light, "Stopped, not verified") : (.unknown, "Stopped, not checked")
-    case .failed?:
-        return (.fail, "Did not finish")
-    default:
-        return (.unknown, "Not checked")
-    }
+/// What the run changed, or how many of its changes failed or were refused.
+/// A run that changed nothing gets no words: that is what an answer is.
+private func whatChanged(_ run: Run, steps: [StepItem]) -> AppWords? {
+    let changing = steps.filter { $0.actionClass != .read }
+    let labels = Set(changing.map(\.label))
+    let failed = changing.filter { $0.state == .failed }.count
+    if failed > 0 { return StepWords.failed(failed, of: changing.count, labels: labels) }
+    if run.changes > 0 { return StepWords.changed(run.changes, labels: labels) }
+    let refused = changing.filter { $0.state == .refused }.count
+    return refused > 0 ? StepWords.refused(refused, labels: labels) : nil
 }
 
 extension ChatRow {

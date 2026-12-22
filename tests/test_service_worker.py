@@ -62,7 +62,6 @@ from lamplighter.ports import (
     side_log_id,
     utc_text,
 )
-from tests.footer_kit import passed
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
@@ -324,7 +323,7 @@ def test_chats_are_carried_on_before_other_sessions_each_oldest_first() -> None:
         "sess-late-chat",
         "sess-other",
     ]
-    assert [out.text for out in made.phone.sent] == [passed("Done.")]
+    assert [out.text for out in made.phone.sent] == ["Done."]
 
 
 def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() -> None:
@@ -344,7 +343,7 @@ def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() ->
         await asyncio.wait([task, sender])
 
     asyncio.run(scenario())
-    assert [out.text for out in made.phone.sent] == [passed("Done.")]
+    assert [out.text for out in made.phone.sent] == ["Done."]
     # The worker wakes the sender, so the reply does not wait for its round.
     assert made.phone.sent_at == [0.0]
     assert made.ready.working is None
@@ -364,8 +363,8 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
     asyncio.run(scenario())
     assert made.specs == [True, False]
     assert [out.text for out in made.screen.sent] == [
-        passed("Done, privately."),
-        passed("Done."),
+        "Done, privately.",
+        "Done.",
     ]
 
 
@@ -392,9 +391,9 @@ def test_what_you_set_private_to_decides_the_next_run() -> None:
     asyncio.run(scenario())
     assert made.specs == [False, True, False]
     assert [out.text for out in made.screen.sent] == [
-        passed("Done."),
-        passed("Done, privately."),
-        passed("Done."),
+        "Done.",
+        "Done, privately.",
+        "Done.",
     ]
 
 
@@ -541,9 +540,7 @@ def test_a_press_of_yes_on_the_phone_takes_the_session_up_and_runs_the_call() ->
     assert made.phone.sent[0].kind == "approval_request"
     assert made.questions.of("sess-a") is None
     assert scene.world.texts == {"notes": "made-up"}
-    assert made.phone.sent[-1].text == (
-        "Done.\n\n[Check: pass, claims, necessary only.]\n[Changed: put notes.]"
-    )
+    assert made.phone.sent[-1].text == ("Done.\n\n[Changed: put notes.]")
 
 
 def test_a_message_for_a_parked_session_takes_it_up_again() -> None:

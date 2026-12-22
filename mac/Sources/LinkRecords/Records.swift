@@ -1482,6 +1482,28 @@ public struct Verdict: Codable, Sendable, Equatable {
     }
 }
 
+/// What a repository's own tests said of a coding session's copy.
+public struct TestsResult: Codable, Sendable, Equatable {
+    /// `pass` when they passed, `fail` when they failed or could not be trusted, `unknown` when
+    /// they did not finish.
+    public let outcome: CheckOutcome
+
+    /// The harness's sentence on the changed lines no test ran, when the tests passed, or on why no
+    /// test ran. Its source is `harness`.
+    public let said: MarkedText?
+
+    /// Makes the record from its fields.
+    public init(outcome: CheckOutcome, said: MarkedText? = nil) {
+        self.outcome = outcome
+        self.said = said
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case outcome
+        case said
+    }
+}
+
 /// The limit a run stopped at.
 public struct LimitHit: Codable, Sendable, Equatable {
     /// Which limit: steps, seconds, tokens or money of the run, or the day's cap in dollars or
@@ -1639,8 +1661,12 @@ public struct Run: Codable, Sendable, Equatable {
     /// The check's verdict. Null while it runs. A run with no check has outcome `unknown`.
     public let verdict: Verdict?
 
-    /// True when the reply's own account of what it did does not match the record. New to build as
-    /// a stated fact; today both are shown.
+    /// What the tests the run itself ran said of the copy, as the run left it. Null when it ran
+    /// none, or changed the copy after them.
+    public let tests: TestsResult?
+
+    /// True when the reply says it changed something and the record of the run holds no change.
+    /// False says only that no such claim was found, not that the reply is right.
     public let differs: Bool
 
     /// Whether it was private.
@@ -1684,7 +1710,7 @@ public struct Run: Codable, Sendable, Equatable {
     public let trace: String?
 
     /// Makes the record from its fields.
-    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
+    public init(id: RunId, session: SessionId, trigger: RunTrigger, attempt: Int, state: RunState, startedAt: Time, endedAt: Time? = nil, reason: RunReason? = nil, detail: MarkedText? = nil, trouble: RunTrouble? = nil, limit: LimitHit? = nil, check: String? = nil, verdict: Verdict? = nil, tests: TestsResult? = nil, differs: Bool, `private`: Bool, mode: PermissionMode, config: ConfigId, codeRevision: String, totals: RunTotals? = nil, changes: Int, canUndo: Bool, secondLook: [SecondLook], seen: Bool, label: String? = nil, job: JobName? = nil, trace: String? = nil) {
         self.id = id
         self.session = session
         self.trigger = trigger
@@ -1698,6 +1724,7 @@ public struct Run: Codable, Sendable, Equatable {
         self.limit = limit
         self.check = check
         self.verdict = verdict
+        self.tests = tests
         self.differs = differs
         self.`private` = `private`
         self.mode = mode
@@ -1727,6 +1754,7 @@ public struct Run: Codable, Sendable, Equatable {
         case limit
         case check
         case verdict
+        case tests
         case differs
         case `private`
         case mode
@@ -2161,9 +2189,10 @@ public struct ReplyItem: Codable, Sendable, Equatable {
     /// The text. A reply has the source `model`; a notice has `harness`. It never holds the footer.
     public let text: MarkedText
 
-    /// The harness's lines under a reply, as the terminal and the phone show them: its check, what
-    /// it changed, and how to undo it. Its source is `harness`. A client that draws these from the
-    /// run record leaves it out.
+    /// The harness's lines under a reply, as the terminal and the phone show them: what its check
+    /// found when that tells the owner something, what the run changed, and how to undo it. Null
+    /// when there is nothing to say, as under a plain answer. Its source is `harness`. A client
+    /// that draws these from the run record leaves it out.
     public let footer: MarkedText?
 
     /// True when the reply was held back and not sent on, for example because it is private and its
