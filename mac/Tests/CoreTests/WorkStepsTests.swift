@@ -254,6 +254,18 @@ private func timed(_ id: String, call: Int, from start: String, to end: String?)
         thoughtBefore(restarted, runs: [run.id: run]) == [ItemId(rawValue: "a"): 3])
 }
 
+@Test func aCallThatWroteBeforeItsStepHasNoThoughtOnTheStep() throws {
+    let run: Run = try chatRecord(runJSON(fields: endedDone))
+    let items = [
+        try chatRecord(replyJSON("y1")),
+        try timed("a", call: 1, from: "10", to: "11"),
+        try timed("b", call: 1, from: "10", to: "12"),
+        // The next call wrote nothing first.
+        try timed("c", call: 2, from: "20", to: nil),
+    ]
+    #expect(thoughtBefore(items, runs: [run.id: run]) == [ItemId(rawValue: "c"): 8])
+}
+
 @Test func aThoughtStandsAboveTheStepItLedTo() {
     let steps = [
         step("a", "searched_files"), step("b", "read_file", target: "1.txt"),

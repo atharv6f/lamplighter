@@ -123,20 +123,25 @@ private let leastThought = 1.0
 
 /// How long the model thought before each step that began a model call: the
 /// time since the step before it ended, or since the run started. Nothing is
-/// said of a call whose start is not held here, or of the first one after a
-/// mark in the run, such as a restart, whose time was not all thinking.
+/// said of a call whose start is not held here, of one that wrote to the
+/// owner before its step, or of the first one after a mark in the run, such
+/// as a restart, whose time was not all thinking.
 func thoughtBefore(_ items: [Item], runs: [RunId: Run]) -> [ItemId: Double] {
     var thought: [ItemId: Double] = [:]
     /// The model call each run is at, and the time it has reached.
     var reached: [RunId: (call: Int, at: Date)] = [:]
+    /// The runs whose newest call wrote to the owner before its first step.
+    var wrote: Set<RunId> = []
     for item in items {
+        if case .reply(let reply) = item, let run = reply.run { wrote.insert(run) }
         if case .marker(let marker) = item, let run = marker.run { reached[run] = nil }
         guard case .step(let step) = item else { continue }
+        let wroteFirst = wrote.remove(step.run) != nil
         var before = reached[step.run]
         if before == nil, step.step == 1 { before = runs[step.run].map { (0, $0.startedAt.date) } }
         if let before, before.call != step.step {
             let seconds = step.at.date.timeIntervalSince(before.at)
-            if seconds >= leastThought { thought[step.id] = seconds }
+            if seconds >= leastThought, !wroteFirst { thought[step.id] = seconds }
         }
         let ended = (step.endedAt ?? step.at).date
         reached[step.run] = (step.step, max(ended, before?.at ?? ended))
