@@ -216,9 +216,15 @@ final class ChatScrollUITests: XCTestCase {
         // The period ends the number, so message 10 is not message 1.
         let oldest = app.showing("Made-up message number 1.")
         let line = app.showing("Reading earlier messages")
-        // The pointer rests on the chat, where the wheel scrolls it.
+        // The pointer rests on the chat, where the wheel scrolls it, and
+        // each turn is sent to that point.
         newest.hover()
+        let point = CGPoint(x: newest.frame.midX, y: newest.frame.midY)
         var turned = WheelTurned()
+        // A test runner the Mac does not let post events turns no wheel at
+        // all, and says nothing: the log says which it is.
+        turned.log.append("events may be posted: \(CGPreflightPostEventAccess())")
+        var everMoved = false
         var pixels = pixelsPerStep
         var pages = pagesDrawn(in: app, messages: messages)
         let window = app.windows.firstMatch.frame
@@ -228,7 +234,7 @@ final class ChatScrollUITests: XCTestCase {
             if frames != nil { Thread.sleep(forTimeInterval: recordWritten) }
             let before = frames.map { frameTimes(in: $0).count } ?? 0
             for _ in 0..<stepsBetweenLooks {
-                scrollUp(by: pixels)
+                scrollUp(by: pixels, at: point)
                 Thread.sleep(forTimeInterval: stepGap)
             }
             if let frames {
@@ -250,7 +256,13 @@ final class ChatScrollUITests: XCTestCase {
             // tell, since a page coming in can leave it so.
             let wentUp = pages > pagesBefore || newestAt.minY > newestWasAt
             if turned.batches == 0, !wentUp { pixels = -pixels }
+            everMoved = everMoved || wentUp || newestAt.minY != newestWasAt
             turned.batches += 1
+            // Neither way moved the chat, so more turns would not either.
+            if turned.batches == 2, !everMoved {
+                turned.log.append("the wheel moved nothing either way")
+                break
+            }
             turned.reached = oldest.exists && oldest.isHittable
         }
         turned.pages = pagesDrawn(in: app, messages: messages)
@@ -277,15 +289,16 @@ final class ChatScrollUITests: XCTestCase {
         return drawn(least) ? least + 1 : 0
     }
 
-    /// Turns the wheel under the pointer, toward the top for a positive
-    /// number. An event straight to the window server, as a mouse sends:
-    /// an XCTest scroll looks the app's views over first, which holds its
-    /// main thread and would be measured as the app's own slowness.
-    private func scrollUp(by pixels: Int32) {
-        CGEvent(
+    /// Turns the wheel at a point on the screen, toward the top for a
+    /// positive number. An event straight to the window server, as a mouse
+    /// sends: an XCTest scroll looks the app's views over first, which holds
+    /// its main thread and would be measured as the app's own slowness.
+    private func scrollUp(by pixels: Int32, at point: CGPoint) {
+        let turn = CGEvent(
             scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: pixels,
-            wheel2: 0, wheel3: 0
-        )?.post(tap: .cghidEventTap)
+            wheel2: 0, wheel3: 0)
+        turn?.location = point
+        turn?.post(tap: .cghidEventTap)
     }
 
     /// The times between frames the trial app wrote, in milliseconds.
