@@ -166,6 +166,8 @@ async def _footed(
     # A run in a copy ends with a save, so its newest save is the copy as
     # the run leaves it.
     under = list(undo)
+    if move.reason == "cancelled" and move.kind == "reply":
+        under.insert(0, harness_texts.STOPPED_LINE)
     if view.saved_copy is not None:
         under.append(copy_line(view.saved_copy, view.tests, rules))
     differs = move.reason == "done" and reply_differs(move.text, view, effects)

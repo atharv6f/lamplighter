@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply, ScriptedTools
+from lamplighter.adapters.scripted_model import ReplyPart
 from lamplighter.core import RunSpec, TurnEnd, harness_texts, run_turn
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
 from lamplighter.core.run_end_words import why_it_ended
@@ -57,7 +58,7 @@ def broken(call_id: str) -> ToolCallPart:
     )
 
 
-def calls(*parts: ToolCallPart, reason: StopReason = "tool_calls") -> ScriptedReply:
+def calls(*parts: ReplyPart, reason: StopReason = "tool_calls") -> ScriptedReply:
     return ScriptedReply(parts, reason, USAGE)
 
 

@@ -56,6 +56,7 @@ from lamplighter.core.reply_shape import (
     is_cut,
     is_empty,
     is_refused,
+    is_stopped,
     is_whole,
     tool_calls,
 )
@@ -211,9 +212,9 @@ class EndRun:
     held: bool = False
 
 
-# The end of a run you stopped.
 # The detail of a run ended for calling the same tool the same way again.
 REPEATED_CALL = "repeated_call"
+# The end of a run you stopped before it wrote you anything.
 STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 
 
@@ -629,7 +630,7 @@ def _in_open_run(
     if config_end is not None:
         return config_end
     if stop_pending:
-        return STOPPED
+        return _stopped(view.said_before)
     if rows and _is_press(rows[0]) and (first is None or first.request is None):
         # No question is open, so the press answers nothing.
         return UseUp(rows[0], None, "closed")
@@ -1051,6 +1052,10 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     if is_cut(reply):
         return _after_a_cut(view, reply)
     if isinstance(reply.end, ErrorEvent):
+        if is_stopped(reply):
+            # Saved only when your stop cut the call short, so the run ends
+            # as stopped, also when a kill came before its end was saved.
+            return _stopped((*view.said_before, final_text(reply)))
         if reply.end.failure.kind == "too_large" and (
             view.forced_compaction or view.newest_compaction > last.seq
         ):
@@ -1067,6 +1072,12 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     if is_empty(reply) and view.bad_streak >= 2:
         return EndRun("failed", "empty_reply", "notice", EMPTY_REPLY_NOTICE)
     return None
+
+
+def _stopped(said: Sequence[str]) -> EndRun:
+    # You read the words as they came, so a stop keeps them.
+    text = "\n\n".join(said)
+    return replace(STOPPED, kind="reply", text=text) if text else STOPPED
 
 
 def _said(view: RunView, reply: Reply) -> str:

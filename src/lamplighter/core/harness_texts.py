@@ -319,6 +319,9 @@ def undo_note(scope: str, put_back: int, left: int) -> str:
 
 STOPPED_NOTICE = "Stopped."
 
+# The line under the words a stopped run had already written.
+STOPPED_LINE = "[You stopped it here.]"
+
 # How the evidence of a run that ended before its check begins. The daily
 # report counts these unknowns apart from the ones the check gave.
 CHECK_NOT_RUN = "The check did not run"
@@ -395,6 +398,9 @@ def model_failed_notice(kind: str, message: str) -> str:
 
 # The failure the loop saves for a model call it had to cut at its deadline.
 MODEL_OUT_OF_TIME = "The model did not answer in the time it was given."
+
+# The failure the loop saves for a model call your stop cut short.
+MODEL_STOPPED = "You stopped the run while the model was writing."
 
 EMPTY_REPLY_NOTICE = (
     "The run ended because the model sent an empty reply, and asking again did not"

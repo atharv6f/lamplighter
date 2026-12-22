@@ -34,7 +34,9 @@ from lamplighter.core.reply_shape import (
     as_sent_back,
     is_cut,
     is_empty,
+    is_stopped,
     is_whole,
+    text_sent_back,
     tool_calls,
 )
 from lamplighter.core.result_fit import fit
@@ -577,6 +579,12 @@ class _Walk:
 
     def _reply(self, event: Event) -> tuple[list[Part], bool]:
         reply = from_stored(Reply, event.payload)
+        if is_stopped(reply):
+            # So the model can go on from the words you read, if you ask it to.
+            self._close_user_side()
+            words = text_sent_back(reply.message)
+            self.messages.append(words)
+            return list(words.parts), False
         if is_whole(reply):
             if self.open:
                 raise ValueError("a reply follows a call with no result")
