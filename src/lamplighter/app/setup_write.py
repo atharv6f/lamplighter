@@ -59,14 +59,14 @@ class SetupParts:
 
     `settings` is the settings file. `store_dir` is the store's folder,
     which holds the owner file and the service's heartbeat file.
-    `has_key` says the paid model's key is in the Keychain. `versions`
+    `has_key` says whether a provider's key is in the Keychain. `versions`
     gives the stores of the version in use; it is called only once the
     command writes, so a refused set-up makes no store.
     """
 
     settings: Path
     store_dir: Path
-    has_key: Callable[[], bool]
+    has_key: Callable[[str], bool]
     versions: Callable[[], VersionStores]
     out: TextIO
     errors: TextIO
@@ -88,7 +88,7 @@ async def write_setup(parts: SetupParts, route: RouteChoice, zone: str) -> int:
     refused = _refused_mac(parts.store_dir, zone)
     if refused is not None:
         return _refused_line(parts, refused)
-    edit = _first_settings(parts.settings, route, parts.has_key())
+    edit = _first_settings(parts.settings, route, parts.has_key)
     if isinstance(edit, _Refused):
         return _refused_line(parts, edit)
     written = await asyncio.to_thread(_write_settings, parts.settings, edit)
@@ -117,7 +117,7 @@ def _refused_mac(store_dir: Path, zone: str) -> _Refused | None:
 
 
 def _first_settings(
-    settings: Path, route: RouteChoice, has_key: bool
+    settings: Path, route: RouteChoice, has_key: Callable[[str], bool]
 ) -> _Edit | _Refused:
     draft = read_draft(settings)
     if isinstance(draft, str):
@@ -137,17 +137,20 @@ def _first_settings(
 
 
 def _refused_choice(
-    route: RouteChoice, entries: Sequence[ModelEntry], has_key: bool
+    route: RouteChoice,
+    entries: Sequence[ModelEntry],
+    has_key: Callable[[str], bool],
 ) -> _Refused | None:
     if route in _NEEDS_THIS_MAC and not any(on_this_mac(entry) for entry in entries):
         return _Refused("no_local_model", "Your settings name no model on this Mac.")
     if route not in _NEEDS_PAID:
         return None
-    if all(on_this_mac(entry) for entry in entries):
+    paid = [entry.profile.adapter for entry in entries if not on_this_mac(entry)]
+    if not paid:
         return _Refused("no_key", "Your settings name no paid model.")
-    if not has_key:
+    if not any(has_key(provider) for provider in paid):
         return _Refused(
-            "no_key", "No key for the paid model is in the Keychain. Add it first."
+            "no_key", "No key for a paid model is in the Keychain. Add one first."
         )
     return None
 

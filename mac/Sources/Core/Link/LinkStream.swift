@@ -22,6 +22,9 @@ extension LinkClient {
         }
         let answer = await call(Calls.watchOpen, WatchOpenParams(afterPos: after)) {
             [weak self] snapshot in
+            // Begun as the snapshot is applied, in line order, so a caught-up
+            // message right behind it always finds the catch-up begun.
+            self?.beginCatchingUp()
             self?.follow(self?.store.applySnapshot(snapshot) ?? [])
             self?.arrived([])
         }
@@ -63,6 +66,7 @@ extension LinkClient {
         case "watch.caught_up":
             guard let caughtUp = params(WatchCaughtUpParams.self, data) else { return false }
             store.applyCaughtUp(caughtUp)
+            logCaughtUp()
         case "watch.signal":
             guard let signal = params(WatchSignalParams.self, data) else { return false }
             follow(store.applySignal(signal.signal))

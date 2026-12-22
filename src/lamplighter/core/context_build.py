@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from lamplighter.core import harness_texts
-from lamplighter.core.cache_hints import hints_for
+from lamplighter.core.cache_hints import hints_for, worth_keeping
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
@@ -41,6 +41,7 @@ from lamplighter.core.result_fit import fit
 from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.screen_note import hit_results, with_screen_note
+from lamplighter.core.session_front import shared_texts
 from lamplighter.core.token_estimate import (
     estimate,
     find_anchor,
@@ -346,22 +347,34 @@ def summary_history(
 
 def _extends_after(events: Sequence[Event], under: str, rules: HistoryRules) -> int:
     # A step's request extends every step's request since the newest
-    # reduction it is built with. With a summary in force, the pinned part
-    # keeps every message of yours in the open run and may leave out
-    # those of the runs before it, so a new run changes what the older replies
-    # answered: then it extends only the requests of its own run. And it
-    # extends no request built under another hash, or saved before the
-    # hash was.
+    # reduction it is built with, across runs too. A repair's requests
+    # start at the repair and hold what it was told of the attempt, so no
+    # request of a later run extends them. And it extends no request built
+    # under another hash, or saved before the hash was.
     after = rules.reductions.newest
-    if rules.reductions.summary is not None:
-        starts = (e.seq for e in reversed(events) if e.type == RUN_STARTED)
-        after = max(after, next(starts, 0))
+    if rules.repair is None:
+        after = max(after, _last_repair_request(events))
     other = (
         event.seq
         for event in reversed(events)
         if event.type == MODEL_REQUEST and event.payload.get("built_under") != under
     )
     return max(after, next(other, 0))
+
+
+def _last_repair_request(events: Sequence[Event]) -> int:
+    # The seq of the newest request a repair run made, or 0 with none.
+    repairs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "repair"
+    }
+    asked = (
+        event.seq
+        for event in reversed(events)
+        if event.type == MODEL_REQUEST and event.run_id in repairs
+    )
+    return next(asked, 0)
 
 
 def _built(
@@ -373,7 +386,7 @@ def _built(
     history: History,
 ) -> Built:
     messages = history.messages
-    hints = hints_for(model.profile.cache_hints, len(front.system), len(messages))
+    hints = _hints(events, front, model, len(messages))
     size = front_bytes(front.tools, front.system) + messages_bytes(messages)
     anchor = find_anchor(events, model.name, history.extends_after)
     fixed = fixed_rate(context.estimate_bytes_per_token)
@@ -388,6 +401,17 @@ def _built(
         places=history.places,
         sizes=history.sizes,
     )
+
+
+def _hints(
+    events: Sequence[Event], front: Front, model: NamedModel, message_count: int
+) -> tuple[CacheHint, ...]:
+    # A model with no price for the hour is not asked for it: its cost could
+    # not be told.
+    priced = model.prices is not None and model.prices.cache_write_hour is not None
+    kept_for = worth_keeping(events) if priced else ("five_minutes", "five_minutes")
+    system = (shared_texts(front, events), len(front.system))
+    return hints_for(model.profile.cache_hints, system, message_count, kept_for)
 
 
 class _Walk:
@@ -489,7 +513,12 @@ class _Walk:
                 {"from": "summary", "outside_text": summary}, ensure_ascii=False
             )
         most = self.room * self.context.pinned_user_permille // 1_000
-        pinned = pinned_text(self.whole, found.cut, most, self.fixed)
+        # Chosen from the log as it was at the compaction, so the message is
+        # the same in every request until the next one. Chosen again at each
+        # new run, it could differ, and everything after it would then be
+        # sent at the full price and without its reasoning.
+        then = [event for event in self.whole if event.seq < found.compacted]
+        pinned = pinned_text(then, found.cut, most, self.fixed)
         repair = self.rules.repair
         if repair is not None:
             # The evidence stays in every request of the repair, after any

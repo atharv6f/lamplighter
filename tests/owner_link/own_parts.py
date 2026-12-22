@@ -58,6 +58,7 @@ from lamplighter.app.link.wire_self_tests import SelfTestParts
 from lamplighter.app.link.wire_sites import SignInsKept, SiteParts
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.model_settings import PROVIDERS
 from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.core import DEFAULT_SCREEN, NO_JOBS, Held
 from lamplighter.core.day_tally import DailyCaps, day_caps
@@ -255,7 +256,7 @@ def _secrets(loop: Loop) -> SecretsParts:
     # scan of the store's folder, which has no database here, is refused.
     del loop
     held: dict[str, Held[Secret | None]] = {
-        name: Held(None) for name in ("anthropic", "telegram", "heartbeat")
+        name: Held(None) for name in (*PROVIDERS, "telegram", "heartbeat")
     }
     return SecretsParts(
         keychain=FakeSecrets({}),
@@ -263,6 +264,7 @@ def _secrets(loop: Loop) -> SecretsParts:
         held=held,
         found={name: SecretRecord(name=name, set=False) for name in SECRET_NAMES},
         folder=Path("/var/empty"),
+        checks={},
     )
 
 

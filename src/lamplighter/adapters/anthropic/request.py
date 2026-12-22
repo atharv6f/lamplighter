@@ -13,6 +13,7 @@ from lamplighter.adapters.anthropic.blocks import (
 )
 from lamplighter.ports import (
     JsonValue,
+    KeptFor,
     Message,
     ModelRequest,
     Part,
@@ -59,7 +60,7 @@ def _system(request: ModelRequest) -> list[Block]:
     blocks: list[Block] = [{"type": "text", "text": text} for text in request.system]
     for hint in request.cache_hints:
         if hint.after == "system":
-            _mark(blocks[hint.index])
+            _mark(blocks[hint.index], hint.kept_for)
     return blocks
 
 
@@ -93,7 +94,7 @@ def _messages(model: str, request: ModelRequest) -> list[JsonValue]:
     contents = [_content(message) for message in sent]
     for hint in request.cache_hints:
         if hint.after == "message":
-            _mark_last(contents[hint.index])
+            _mark_last(contents[hint.index], hint.kept_for)
     # A message can come out with no content, when all it held was reasoning
     # left out above or made by another adapter. The API refuses an empty
     # message, so it is left out.
@@ -152,13 +153,16 @@ def _tool(tool: ToolSpec) -> Block:
     }
 
 
-def _mark_last(blocks: list[Block]) -> None:
+def _mark_last(blocks: list[Block], kept_for: KeptFor) -> None:
     for block in reversed(blocks):
         if can_carry_cache_mark(block):
-            _mark(block)
+            _mark(block, kept_for)
             return
 
 
-def _mark(block: Block) -> None:
+def _mark(block: Block, kept_for: KeptFor) -> None:
     # "ephemeral" with no lifetime is the 5-minute cache.
-    block["cache_control"] = {"type": "ephemeral"}
+    mark: dict[str, JsonValue] = {"type": "ephemeral"}
+    if kept_for == "an_hour":
+        mark["ttl"] = "1h"
+    block["cache_control"] = mark
