@@ -137,6 +137,29 @@ func runLineOf(_ rows: [ChatRow]) -> RunLine? {
     #expect(line.canUndo)
 }
 
+@MainActor @Test func aRunThatDidSeveralKindsOfThingNamesEachItDid() throws {
+    let store = try chatStore(
+        session: sessionJSON(),
+        items: [
+            messageJSON("m1", "Add the made-up dinner and write the note"),
+            stepJSON("t1", step: 1, label: "checked_calendar"),
+            stepJSON("t2", step: 2, label: "added_event", actionClass: "irreversible"),
+            stepJSON("t3", step: 3, label: "saved_email_draft", actionClass: "irreversible"),
+            // Refused, so it is in no count.
+            stepJSON(
+                "t4", step: 4, label: "sent_slack_message", state: "refused",
+                actionClass: "irreversible"),
+            replyJSON("y1"),
+        ],
+        runs: [
+            runJSON(
+                fields: endedDone.replacingOccurrences(of: #""changes": 9"#, with: #""changes": 2"#)
+            )
+        ])
+    let line = try #require(runLineOf(shownRows(store)))
+    #expect(line.changed == "1 event added, 1 draft saved")
+}
+
 @MainActor @Test func aRunWhoseChangesWereUndoneSaysSoAndOffersNoUndo() throws {
     let undone = #"""
         "state": "ended", "reason": "done", "differs": false, "changes": 2, "can_undo": false,

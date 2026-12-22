@@ -25,7 +25,7 @@ extension TextRole {
     /// came to; and the time a run has worked.
     static let chatStepAside = TextRole(.body, Palette.ink3)
     /// What the owner should know of the steps without opening them.
-    static let chatStepNote = TextRole(.small, Palette.ink3)
+    static let chatStepNote = TextRole(.body, Palette.ink2)
     /// A quiet mark over a reply, such as that it may be a repeat.
     static let chatReplyMark = TextRole(.small, Palette.ink3)
     /// A line across a chat in the service's words, such as where a run

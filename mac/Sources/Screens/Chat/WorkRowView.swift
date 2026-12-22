@@ -9,6 +9,14 @@ import LinkRecords
 import SwiftUI
 import Words
 
+/// The sizes of a step's line, the same for every line of a run's work.
+enum StepLayout {
+    /// The room an icon stands in, so the words of every line start level.
+    static let iconWidth: CGFloat = 16
+    /// The least height of a line that can be pressed.
+    static let lineHeight: CGFloat = 32
+}
+
 /// A row of steps.
 struct WorkRowView: View {
     let work: WorkRow
@@ -18,12 +26,13 @@ struct WorkRowView: View {
     @State private var opened = false
 
     var body: some View {
+        let shown = opened ? work.groups : Array(work.groups.dropFirst(work.folded))
         VStack(alignment: .leading, spacing: 0) {
             if work.folded > 0 {
                 FoldLine(open: $opened) { Phrase(work.summary, .chatStepAside) }
             }
-            ForEach(opened ? work.groups : Array(work.groups.dropFirst(work.folded))) { group in
-                StepGroupView(group: group) { open($0) }
+            ForEach(shown) { group in
+                StepGroupView(group: group, last: group.id == shown.last?.id) { open($0) }
             }
             ForEach(work.notes.indices, id: \.self) { index in
                 noteView(work.notes[index]).padding(.top, Space.related)
@@ -50,29 +59,43 @@ struct WorkRowView: View {
     }
 }
 
-/// One line of the row: a step, or several that open under it.
+/// One line of the row: a step, or several that open under it. A thin line
+/// joins its icon to the next one's, so the steps read as one piece of work.
 private struct StepGroupView: View {
     let group: StepGroup
+    /// Whether it is the row's last line, which joins to nothing.
+    let last: Bool
     let open: (ItemId) -> (() -> Void)?
     @State private var opened = false
 
     var body: some View {
-        if group.steps.count == 1 {
-            StepButton(line: group.line, kind: group.kind, action: open(group.id))
-        } else {
-            FoldLine(open: $opened) {
-                StepIcon(kind: group.kind)
-                StepLineView(line: group.line)
+        HStack(alignment: .top, spacing: Space.blocks) {
+            VStack(spacing: Space.inControl) {
+                StepIcon(kind: group.kind, atWork: group.line.atWork)
+                if !last {
+                    Rectangle().fill(Palette.line2)
+                        .frame(width: 1)
+                        .frame(maxHeight: .infinity)
+                }
             }
-            if opened {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(group.steps) { step in
-                        StepButton(line: step.line, kind: nil, action: open(step.id))
+            .frame(width: StepLayout.iconWidth)
+            .padding(.top, Space.related)
+            .padding(.bottom, -Space.inControl)
+            VStack(alignment: .leading, spacing: 0) {
+                if group.steps.count == 1 {
+                    StepButton(line: group.line, action: open(group.id))
+                } else {
+                    FoldLine(open: $opened) { StepLineView(line: group.line) }
+                    if opened {
+                        ForEach(group.steps) { step in
+                            StepButton(line: step.line, action: open(step.id))
+                        }
                     }
                 }
-                .padding(.leading, Space.cards)
             }
         }
+        // The thin line is then as long as the words beside it are high.
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -91,7 +114,7 @@ private struct FoldLine<Label: View>: View {
                 IconView(.chev, size: .size12).foregroundStyle(Palette.ink3)
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
-            .padding(.vertical, Space.inControl)
+            .frame(minHeight: StepLayout.lineHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.press(.row))
@@ -102,8 +125,6 @@ private struct FoldLine<Label: View>: View {
 /// One step's line, which opens the step when it can be opened.
 private struct StepButton: View {
     let line: StepLine
-    /// The kind of work, for the icon; nil under a line that has it.
-    let kind: StepKind?
     let action: (() -> Void)?
 
     var body: some View {
@@ -115,21 +136,19 @@ private struct StepButton: View {
     }
 
     private var content: some View {
-        HStack(spacing: Space.related) {
-            if let kind { StepIcon(kind: kind) }
-            StepLineView(line: line)
-        }
-        .padding(.vertical, Space.inControl)
-        .contentShape(Rectangle())
+        StepLineView(line: line)
+            .frame(minHeight: StepLayout.lineHeight)
+            .contentShape(Rectangle())
     }
 }
 
-/// The icon of a kind of work.
+/// The icon of a kind of work, darker while the work goes on.
 private struct StepIcon: View {
     let kind: StepKind
+    let atWork: Bool
 
     var body: some View {
-        IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
+        IconView(icon).foregroundStyle(atWork ? Palette.ink : Palette.ink3)
     }
 
     private var icon: Icon {
@@ -140,6 +159,10 @@ private struct StepIcon: View {
         case .run: .command
         case .web: .web
         case .memory: .memory
+        case .skill: .book
+        case .mail: .mail
+        case .calendar: .calendar
+        case .account: .link
         case .other: .tool
         }
     }
@@ -176,8 +199,9 @@ private struct WorkNoteLine<Link: View>: View {
     @ViewBuilder let link: Link
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.related) {
-            IconView(icon, size: .size14).foregroundStyle(Palette.ink3)
+        HStack(alignment: .top, spacing: Space.blocks) {
+            IconView(icon).foregroundStyle(Palette.amberInk)
+                .frame(width: StepLayout.iconWidth)
             VStack(alignment: .leading, spacing: Space.inControl) {
                 Phrase(words, .chatStepNote)
                 link

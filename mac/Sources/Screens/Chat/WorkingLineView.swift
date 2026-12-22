@@ -54,10 +54,10 @@ private struct WorkingLineView: View {
         TimelineView(.periodic(from: .distantPast, by: 0.125)) { _ in
             let elapsed = now().timeIntervalSince(working.since.date)
             let seconds = Int(elapsed.rounded(.down))
-            HStack(spacing: Space.related) {
+            HStack(spacing: Space.blocks) {
                 Text(verbatim: star(elapsed))
                     .role(TextRole.workingStar.on(ground))
-                    .frame(width: 16)
+                    .frame(width: StepLayout.iconWidth)
                     .accessibilityHidden(true)
                 Phrase(
                     WorkingWords.line(working.theme, run: working.run.rawValue, second: seconds)
@@ -66,6 +66,7 @@ private struct WorkingLineView: View {
                 Phrase(WorkingWords.elapsed(seconds: seconds), TextRole.chatStepAside.on(ground))
                     .monospacedDigit()
             }
+            .frame(minHeight: StepLayout.lineHeight)
             .accessibilityElement(children: .combine)
         }
     }

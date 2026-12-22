@@ -43,6 +43,24 @@ private func said(_ line: StepLine) -> String {
 
 private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line) } ?? [] }
 
+@Test func aStepInAnAccountNeverShowsItsToolsOwnNameOrIds() {
+    let work = row([
+        step(
+            "a", "searched_mail", tool: "gmail__search_threads", target: "gmail__search_threads",
+            asked: "from Sam, dinner"),
+        step("b", "read_email", tool: "gmail__get_thread", target: "gmail__get_thread"),
+        step("c", "starred_email", tool: "gmail__star", target: "gmail__star/made-up-id"),
+        step(
+            "d", "added_event", tool: "calendar__add_event", .running,
+            target: "calendar__add_event", asked: "Dinner with Sam"),
+    ])
+    #expect(
+        lines(work) == [
+            "Searched Gmail for from Sam, dinner", "Read 1 email", "Starred 1 email",
+            "Adding to Calendar: Dinner with Sam",
+        ])
+}
+
 @Test func aStepsLineSaysWhatItAskedForOrTouched() {
     let work = row([
         step("a", "searched_files", target: "notes", asked: "invoice"),

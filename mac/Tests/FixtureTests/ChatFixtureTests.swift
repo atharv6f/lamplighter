@@ -65,6 +65,26 @@ private struct FixtureNotAChat: Error {}
     #expect(state.composer.stops == RunId(rawValue: "run_made_up_2"))
 }
 
+@MainActor @Test func aRunInTheOwnersAccountsReadsAsPlainSteps() throws {
+    let atWork = try chat("ChatWorking.accounts")
+    guard case .work(let work) = atWork.rows.dropLast().last else {
+        Issue.record("no steps above a line at work")
+        return
+    }
+    #expect(
+        work.groups.map(\.line.lead) == [
+            .words("Searched Gmail for"), .words("Read 2 emails"), .words("Checked Calendar"),
+            .words("Saving a draft:"),
+        ])
+    let ended = try chat("Chat.accounts")
+    guard case .runLine(let line) = ended.rows.last, case .work(let done) = ended.rows[1] else {
+        Issue.record("no steps, or no line for the run")
+        return
+    }
+    #expect(done.summary == "Checked Calendar, added 1 event, saved 1 draft")
+    #expect(line.changed == "1 event added, 1 draft saved")
+}
+
 @MainActor @Test func chatWaitingSaysTheJobItWaitsBehind() throws {
     let state = try chat("ChatWaiting")
     #expect(state.note == "Waiting its turn")

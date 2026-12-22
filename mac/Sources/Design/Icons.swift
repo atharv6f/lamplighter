@@ -37,6 +37,8 @@ public enum Icon: CaseIterable, Sendable {
     case readText
     case command
     case web
+    case mail
+    case calendar
     case tool
 }
 
@@ -76,6 +78,8 @@ extension Icon {
         case .readText: "doc.text"
         case .command: "terminal"
         case .web: "globe"
+        case .mail: "envelope"
+        case .calendar: "calendar"
         case .tool: "wrench.and.screwdriver"
         }
     }

@@ -128,9 +128,22 @@ private func whatChanged(_ run: Run, steps: [StepItem]) -> AppWords? {
     let labels = Set(changing.map(\.label))
     let failed = changing.filter { $0.state == .failed }.count
     if failed > 0 { return StepWords.failed(failed, of: changing.count, labels: labels) }
-    if run.changes > 0 { return StepWords.changed(run.changes, labels: labels) }
+    if run.changes > 0 {
+        return StepWords.changed(run.changes, kinds: kinds(changing.filter { didHappen($0.state) }))
+    }
     let refused = changing.filter { $0.state == .refused }.count
     return refused > 0 ? StepWords.refused(refused, labels: labels) : nil
+}
+
+/// The steps counted by label, in the order each label first came.
+private func kinds(_ steps: [StepItem]) -> [StepCount] {
+    steps.reduce(into: []) { kinds, step in
+        if let at = kinds.firstIndex(where: { $0.label == step.label }) {
+            kinds[at].count += 1
+        } else {
+            kinds.append(StepCount(label: step.label, count: 1))
+        }
+    }
 }
 
 extension ChatRow {

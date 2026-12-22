@@ -128,24 +128,34 @@ private func grouped(_ steps: [StepItem], endings: [ItemId: QuestionEnding]) -> 
 /// neither is ever said as done.
 private func oneLine(_ step: StepItem, ending: QuestionEnding?) -> StepLine {
     let answered = ending.map(answerWords)
+    let target = touched(step)
     if didHappen(step.state) {
         // What the call asked for says more than where it looked, which
         // the step in full holds.
         if let asked = step.askedFor, let before = StepWords.beforeAsked(label: step.label) {
             return StepLine(lead: .words(before), target: asked, aside: answered)
         }
-        let lead = step.target.flatMap { _ in StepWords.verb(label: step.label) }
+        let lead = target.flatMap { _ in StepWords.verb(label: step.label) }
         return StepLine(
             lead: lead.map(StepName.words) ?? StepWords.done(label: step.label, tool: step.tool),
-            target: step.target, aside: step.state == .undone ? "undone" : answered)
+            target: target, aside: step.state == .undone ? "undone" : answered)
     }
     let asked = step.askedFor.flatMap { _ in StepWords.atWorkOnAsked(label: step.label) }
     let refused = step.state == .refused || step.state == .skipped
     return StepLine(
         lead: asked.map(StepName.words) ?? StepWords.atWork(label: step.label, tool: step.tool),
-        target: asked == nil ? step.target : step.askedFor,
+        target: asked == nil ? target : step.askedFor,
         aside: refused ? answered ?? howItWent(step.state) : howItWent(step.state),
         atWork: step.state == .running)
+}
+
+/// What the step touched, where that says something. A call to an account
+/// touches what the rules know it by: its tool's own name, then ids, and the
+/// step in full has those.
+private func touched(_ step: StepItem) -> MarkedText? {
+    guard let target = step.target else { return nil }
+    let namesItsTool = target.text == step.tool || target.text.hasPrefix(step.tool + "/")
+    return namesItsTool ? nil : target
 }
 
 /// The line of several calls of one label that ended the same way: "Read 12
@@ -164,7 +174,7 @@ private func severalLine(_ calls: [StepItem]) -> StepLine {
 }
 
 /// Whether a step in this state plainly happened.
-private func didHappen(_ state: StepState) -> Bool {
+func didHappen(_ state: StepState) -> Bool {
     state == .done || state == .undone
 }
 
