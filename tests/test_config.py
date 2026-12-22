@@ -57,6 +57,7 @@ def test_a_settings_file_is_read_into_records(tmp_path: Path) -> None:
         window=200_000,
         concurrent_requests=4,
         stays_on_mac=False,
+        images=True,
     )
     prices = Prices(
         input_uncached=4_000_000,

@@ -111,6 +111,7 @@ from lamplighter.adapters.openai_chat import (
 )
 from lamplighter.adapters.owner_socket_server import SOCKET_FILE, OwnerSocketServer
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
+from lamplighter.adapters.pillow_images import CHILD, PillowImagePreparer
 from lamplighter.adapters.redacting import (
     RedactingActStore,
     RedactingBlobStore,
@@ -133,6 +134,7 @@ from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import (
     SeatbeltExecutor,
     SeatbeltWallProcesses,
+    image_wall,
     server_wall,
 )
 from lamplighter.adapters.sqlite import (
@@ -266,6 +268,7 @@ from lamplighter.app.link.checks_parts import CheckRunning
 from lamplighter.app.link.versions_shown import versions_shown
 from lamplighter.app.link.wire_connectors import ConnectorSources
 from lamplighter.app.link.wire_developer import TraceParts
+from lamplighter.app.link.wire_images import ImageSource
 from lamplighter.app.link.wire_improvement import LoopBuilt, LoopRead, OwnFolder
 from lamplighter.app.link.wire_self_tests import SelfTestPlace
 from lamplighter.app.link.wire_sites import SiteSecrets
@@ -404,6 +407,7 @@ from lamplighter.core import (
     secret_shape,
     service_session_started,
 )
+from lamplighter.core.kept_image import keep_image
 from lamplighter.ports import (
     AUDIT_FOLDER,
     ActStore,
@@ -492,16 +496,20 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
     The hosted models share one HTTP client, which reads no proxy, no
     `.netrc` and no key-log setting from the environment. Each model on
     this Mac builds its own client, which reads no proxy either, and is
-    also its health check.
+    also its health check. Each reads the images of its requests from the
+    store's blobs.
     """
     http = httpx.AsyncClient(trust_env=False)
+    blobs = FileBlobStore(
+        Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
+    )
     hosted: dict[str, ModelClient] = {}
     key_of: dict[str, Callable[[], Secret | None]] = {}
     local: dict[str, OpenAIChatModel] = {}
     for entry in config.models:
         if entry.local is None:
             key = keys[entry.profile.adapter].get
-            hosted[entry.name] = _hosted_model(entry.profile, key, http, clock)
+            hosted[entry.name] = _hosted_model(entry.profile, key, http, clock, blobs)
             key_of[entry.name] = key
             continue
         server = entry.local
@@ -511,6 +519,7 @@ def models_with_keys(config: Config, keys: ModelKeys, clock: Clock) -> ModelSet:
             server.server_dir,
             port_owner,
             clock,
+            blobs,
             server_kind=server.kind,
             count=server.count,
             call_markers=server.call_markers,
@@ -533,11 +542,12 @@ def _hosted_model(
     key: Callable[[], Secret | None],
     http: httpx.AsyncClient,
     clock: Clock,
+    blobs: BlobStore,
 ) -> ModelClient:
     for provider in (OPENAI, OPENROUTER):
         if profile.adapter == provider.name:
-            return ResponsesModel(provider, profile, key, http, clock)
-    return AnthropicModel(profile, key, http, clock)
+            return ResponsesModel(provider, profile, key, http, clock, blobs)
+    return AnthropicModel(profile, key, http, clock, blobs)
 
 
 def key_checks() -> KeyChecks:
@@ -1499,6 +1509,13 @@ def _service(
     return serve(config, with_screen_jobs(wired, place, settings, clock))
 
 
+def image_preparer(config: Config) -> PillowImagePreparer:
+    """Give what opens every image, each in a walled program of its own."""
+    return PillowImagePreparer(
+        image_wall(str(CHILD), config.store.dir, config.protected)
+    )
+
+
 def link_wired(
     parts: ServiceParts,
     config: Config,
@@ -1528,6 +1545,7 @@ def link_wired(
             book,
             check_running(config, clock, SystemIds()),
             key_checks(),
+            ImageSource(image_preparer(config)),
         ]
     )
     wiring = LinkWiring(
@@ -1789,9 +1807,10 @@ def service_parts(
         )
 
     def telegram(
-        token: Secret, user_id: int, zone: Callable[[], ZoneInfo]
+        token: Secret, user_id: int, zone: Callable[[], ZoneInfo], blobs: BlobStore
     ) -> TelegramChannel:
-        return TelegramChannel(token, user_id, zone, clock)
+        keep = functools.partial(keep_image, image_preparer(config), blobs)
+        return TelegramChannel(token, user_id, zone, clock, keep)
 
     ids = SystemIds()
     connectors = ProcessConnectors(secrets, redaction.add)

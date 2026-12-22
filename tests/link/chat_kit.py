@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters.counting_ids import CountingIds
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.fake_images import FakeImagePreparer
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
 from lamplighter.adapters.sqlite import (
     SqliteActStore,
     SqliteEventLog,
@@ -32,6 +33,7 @@ from lamplighter.app.link import (
 )
 from lamplighter.app.link.chat_parts import ChatParts
 from lamplighter.app.link.folders import FolderParts
+from lamplighter.app.link.images import ImageParts
 from lamplighter.core import NO_KEY, JobSessions, ProofsNow, ReplyPlaces, Wake
 from lamplighter.core.day_tally import DayCount
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
@@ -43,7 +45,14 @@ from lamplighter.core.link import (
     is_waiting,
     status_record,
 )
-from lamplighter.ports import Event, Failure, FolderRow, NewEvent, utc_text
+from lamplighter.ports import (
+    MOST_PREPARED_BYTES,
+    Event,
+    Failure,
+    FolderRow,
+    NewEvent,
+    utc_text,
+)
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.owner_records import Program, Status
 from tests.fake_clock import FakeClock
@@ -282,7 +291,11 @@ def chat_bench(tmp_path: Path) -> ChatBench:
         settings=settings_parts(),
         operations=no_long_work(hub),
         own=OwnParts(
-            [parts, FolderParts(store=MadeUpFolders(service), ids=CountingIds("f"))]
+            [
+                parts,
+                FolderParts(store=MadeUpFolders(service), ids=CountingIds("f")),
+                ImageParts(FakeImagePreparer(), InMemoryBlobStore(MOST_PREPARED_BYTES)),
+            ]
         ),
         proofs=lambda: service.proofs,
         key_used=service.key_used,

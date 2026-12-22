@@ -6,8 +6,14 @@ from collections.abc import Callable, Sequence
 import httpx
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.responses import Provider, ResponsesModel
-from lamplighter.ports import ModelProfile, Secret
+from lamplighter.ports import (
+    MOST_PREPARED_BYTES,
+    BlobStore,
+    ModelProfile,
+    Secret,
+)
 from tests.anthropic.fake_server import FakeServer, Handler
 from tests.fake_clock import FakeClock
 from tests.responses.wire_text import MODEL, stream_body
@@ -42,6 +48,7 @@ def client_for(
     clock: FakeClock | None = None,
     profile: ModelProfile | None = None,
     key: Callable[[], Secret | None] = held_key,
+    blobs: BlobStore | None = None,
 ) -> ResponsesModel:
     """Give a client whose calls all go to the made-up server."""
     return ResponsesModel(
@@ -50,6 +57,7 @@ def client_for(
         key,
         httpx.AsyncClient(transport=httpx.MockTransport(server), trust_env=False),
         clock or FakeClock(),
+        blobs or InMemoryBlobStore(MOST_PREPARED_BYTES),
     )
 
 

@@ -16,7 +16,7 @@ from lamplighter.adapters.telegram import BotInfo, TelegramChannel
 from lamplighter.adapters.telegram import channel as channel_module
 from lamplighter.adapters.telegram.channel import TAKEN_NOTICE
 from lamplighter.adapters.telegram.text import FILE_LINE
-from lamplighter.adapters.telegram.updates import ONLY_TEXT
+from lamplighter.adapters.telegram.updates import ONLY_TEXT_AND_IMAGES
 from lamplighter.ports import (
     ApprovalAsk,
     Capabilities,
@@ -29,6 +29,7 @@ from lamplighter.ports import (
 )
 from tests.fake_bot_api import (
     BOT_NAME,
+    KEEP,
     OWNER_ID,
     STRANGER_ID,
     TOKEN,
@@ -53,7 +54,7 @@ def run[T](
         api = FakeBotApi(FakeClock())
         plan(api)
         channel = TelegramChannel(
-            MadeUpToken(), OWNER_ID, lambda: ZONE, api.clock, api.transport
+            MadeUpToken(), OWNER_ID, lambda: ZONE, api.clock, KEEP, api.transport
         )
         try:
             # A channel broken so that it never moves on fails here, not hangs.
@@ -231,7 +232,7 @@ def test_a_message_with_no_text_is_answered_and_moved_past_with_no_ack() -> None
 
     got, sticker, told, offsets = run(scenario)
     assert got == []
-    assert [call.body["text"] for call in told] == [ONLY_TEXT]
+    assert [call.body["text"] for call in told] == [ONLY_TEXT_AND_IMAGES]
     assert told[0].body["chat_id"] == OWNER_ID
     assert offsets == [None, sticker["update_id"] + 1]
 
@@ -495,7 +496,7 @@ def test_each_message_shows_its_times_in_your_zone_as_it_is_then() -> None:
     async def whole() -> list[str]:
         api = FakeBotApi(FakeClock())
         channel = TelegramChannel(
-            MadeUpToken(), OWNER_ID, lambda: zones[0], api.clock, api.transport
+            MadeUpToken(), OWNER_ID, lambda: zones[0], api.clock, KEEP, api.transport
         )
         try:
             await channel.send(reply("First.", stamp=stamp))
@@ -688,7 +689,7 @@ def test_sends_made_at_once_from_two_tasks_still_go_a_second_apart() -> None:
     async def scenario() -> list[float]:
         api = FakeBotApi(SharedClock())
         channel = TelegramChannel(
-            MadeUpToken(), OWNER_ID, lambda: ZONE, api.clock, api.transport
+            MadeUpToken(), OWNER_ID, lambda: ZONE, api.clock, KEEP, api.transport
         )
         try:
             await channel.tell("One.")
@@ -801,7 +802,7 @@ def test_the_token_is_in_no_log_line_no_failure_and_no_message(
     async def scenario(channel: TelegramChannel, api: FakeBotApi) -> Any:
         token = MadeUpToken()
         planted = TelegramChannel(
-            token, OWNER_ID, lambda: ZONE, api.clock, api.transport
+            token, OWNER_ID, lambda: ZONE, api.clock, KEEP, api.transport
         )
         api.message("Hello.")
         api.press(f"y:{APPROVAL}")

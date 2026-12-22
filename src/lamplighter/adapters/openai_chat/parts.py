@@ -1,7 +1,9 @@
 """Translates between message parts and the messages of the chat completions format."""
 
+from lamplighter.adapters.request_images import LoadedImages, words_and_images
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.ports import (
+    ImagePart,
     JsonValue,
     Message,
     ModelRequest,
@@ -14,23 +16,25 @@ from lamplighter.ports import (
 ADAPTER = "openai_chat"
 
 
-def render_request(model: str, request: ModelRequest) -> bytes:
+def render_request(model: str, request: ModelRequest, images: LoadedImages) -> bytes:
     """Give the bytes of a streamed chat completions call. Same request, same bytes."""
-    body = prompt(model, request)
+    body = prompt(model, request, images)
     body["max_tokens"] = request.max_output
     body["stream"] = True
     body["stream_options"] = {"include_usage": True}
     return to_bytes(body)
 
 
-def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
+def prompt(
+    model: str, request: ModelRequest, images: LoadedImages
+) -> dict[str, JsonValue]:
     """Give the model, the messages and the tools of a request, as the wire has them."""
     messages: list[JsonValue] = []
     if request.system:
         # Many chat templates take one system message, and only first.
         messages.append({"role": "system", "content": "\n\n".join(request.system)})
     for message in request.messages:
-        messages += _messages(message)
+        messages += _messages(message, images)
     body: dict[str, JsonValue] = {"model": model, "messages": messages}
     if request.tools:
         body["tools"] = [
@@ -52,9 +56,9 @@ def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
     return body
 
 
-def _messages(message: Message) -> list[JsonValue]:
+def _messages(message: Message, images: LoadedImages) -> list[JsonValue]:
     if message.role == "user":
-        return _user_messages(message)
+        return _user_messages(message, images)
     text = "".join(p.text for p in message.parts if isinstance(p, TextPart))
     out: dict[str, JsonValue] = {"role": "assistant", "content": text}
     calls: list[JsonValue] = [
@@ -80,19 +84,28 @@ def _messages(message: Message) -> list[JsonValue]:
     return [out]
 
 
-def _user_messages(message: Message) -> list[JsonValue]:
-    out: list[JsonValue] = []
-    texts: list[str] = []
-    for part in message.parts:
-        if isinstance(part, ToolResultPart):
-            out.append(
-                {"role": "tool", "tool_call_id": part.call_id, "content": part.text}
-            )
-        elif isinstance(part, TextPart):
-            texts.append(part.text)
-    if texts:
-        out.append({"role": "user", "content": "\n\n".join(texts)})
+def _user_messages(message: Message, images: LoadedImages) -> list[JsonValue]:
+    out: list[JsonValue] = [
+        {"role": "tool", "tool_call_id": part.call_id, "content": part.text}
+        for part in message.parts
+        if isinstance(part, ToolResultPart)
+    ]
+    match words_and_images(message):
+        case []:
+            pass
+        case [str() as text]:
+            out.append({"role": "user", "content": text})
+        case pieces:
+            shown = [_piece(piece, images) for piece in pieces]
+            out.append({"role": "user", "content": shown})
     return out
+
+
+def _piece(piece: str | ImagePart, images: LoadedImages) -> JsonValue:
+    if isinstance(piece, str):
+        return {"type": "text", "text": piece}
+    kind, data = piece.handle.media_type, images[piece.handle.sha256]
+    return {"type": "image_url", "image_url": {"url": f"data:{kind};base64,{data}"}}
 
 
 def reasoning_part(text: str, field: str) -> ReasoningPart:

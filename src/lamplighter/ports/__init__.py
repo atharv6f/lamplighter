@@ -196,6 +196,7 @@ from lamplighter.ports.image_preparer import (
 )
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
+    MOST_MESSAGE_IMAGES,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     Inbound,
@@ -287,6 +288,7 @@ from lamplighter.ports.missed_run_search import FoundMissed, MissedRunSearch
 from lamplighter.ports.model import (
     CacheHint,
     ErrorEvent,
+    ImagePart,
     KeptFor,
     Message,
     ModelClient,
@@ -908,6 +910,7 @@ __all__ = [
     "Inbound",
     "SavedProof",
     "JOBS_CHANNEL",
+    "MOST_MESSAGE_IMAGES",
     "SHADOW_CHANNEL",
     "SUB_RUN_CHANNEL",
     "Inbox",
@@ -945,6 +948,7 @@ __all__ = [
     "ToolCallEvent",
     "ToolCallPart",
     "ToolResultPart",
+    "ImagePart",
     "ToolSpec",
     "USER_MESSAGE",
     "WAKE_CHECKED",

@@ -2,8 +2,8 @@
 
 Each run queues random messages and presses on the fake Bot API, then runs
 the intake on the real SQLite stores of a temporary file, killing it after
-a random step of "A message from Telegram": the update read, the current
-session saved, the inbox row saved, the stop flag raised, the ack, and the
+a random step of "A message from Telegram": an image kept, the update read,
+the current session saved, the inbox row saved, the stop flag raised, the ack, and the
 poll that confirms with Telegram. A kill loses all that was in memory,
 the place in Telegram's queue included, as a killed process does.
 """
@@ -14,12 +14,15 @@ from collections import Counter
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryEventLog
+from lamplighter.adapters.fake_images import FakeImagePreparer
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteInbox,
@@ -29,11 +32,14 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.intake import ChatIntake, run_chat_intake
+from lamplighter.core.kept_image import keep_image
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
+    MOST_PREPARED_BYTES,
     Accepted,
     ApprovalAsk,
+    BlobHandle,
     Capabilities,
     DeliveryReceipt,
     Failure,
@@ -42,7 +48,13 @@ from lamplighter.ports import (
     out_id_for,
     session_id_for,
 )
-from tests.fake_bot_api import OWNER_ID, STRANGER_ID, Drained, FakeBotApi, MadeUpToken
+from tests.fake_bot_api import (
+    OWNER_ID,
+    STRANGER_ID,
+    Drained,
+    FakeBotApi,
+    MadeUpToken,
+)
 from tests.fake_clock import FakeClock
 from tests.no_pairing import no_pairing
 
@@ -126,6 +138,17 @@ class KilledInbox(SqliteInbox):
         return accepted
 
 
+class KilledBlobs(InMemoryBlobStore):
+    """Keeps an image's file, then takes a step. What it holds outlives the kill."""
+
+    killer: Killer
+
+    async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
+        handle = await super().put(data, media_type)
+        self.killer.step("kept")
+        return handle
+
+
 class KilledRunning(RunningSessions):
     """Raises a stop flag, then takes a step."""
 
@@ -140,13 +163,15 @@ class KilledRunning(RunningSessions):
 
 @dataclass(frozen=True)
 class Plan:
-    """What a run queued, and where each saved message must end up."""
+    """What a run queued: each message to save, its session and its images."""
 
     sessions: dict[str, str]
+    images: dict[str, int]
 
 
 def queue_random(api: FakeBotApi, chance: random.Random) -> Plan:
     sessions: dict[str, str] = {}
+    images: dict[str, int] = {}
     first: str | None = None
     mine: list[int] = []
     for _ in range(chance.randint(1, 14)):
@@ -162,10 +187,18 @@ def queue_random(api: FakeBotApi, chance: random.Random) -> Plan:
             continue
         if pick < 0.4:
             update = api.press(f"y:{KNOWN}")
-            sessions[f"c:{update['callback_query']['id']}"] = QUESTION_SESSION
+            press_id = f"c:{update['callback_query']['id']}"
+            sessions[press_id], images[press_id] = QUESTION_SESSION, 0
             continue
+        count = chance.randint(1, 3) if pick > 0.8 else 0
         text = "/stop" if pick < 0.5 else f"Made-up note {pick:.3f}."
-        if mine and chance.random() < 0.3:
+        if count:
+            # More than one is an album, which comes as an update for each.
+            album: dict[str, Any] = (
+                {"media_group_id": f"album-{pick}"} if count > 1 else {}
+            )
+            update, *_ = [api.photo(text, **album) for _ in range(count)]
+        elif mine and chance.random() < 0.3:
             replied = {
                 "message_id": chance.choice(mine),
                 "chat": {"id": OWNER_ID, "type": "private"},
@@ -178,8 +211,9 @@ def queue_random(api: FakeBotApi, chance: random.Random) -> Plan:
         if first is None:
             first = session_id_for("telegram", native_id)
         sessions[native_id] = first
+        images[native_id] = count
         mine.append(message_id)
-    return Plan(sessions)
+    return Plan(sessions, images)
 
 
 async def a_question_shown(database: Path, clock: FakeClock) -> None:
@@ -203,7 +237,11 @@ async def a_question_shown(database: Path, clock: FakeClock) -> None:
 
 
 async def one_life(
-    database: Path, api: FakeBotApi, killer: Killer, news: Counter[str]
+    database: Path,
+    api: FakeBotApi,
+    killer: Killer,
+    news: Counter[str],
+    blobs: KilledBlobs,
 ) -> str | None:
     # Gives the step the life was killed after, or None when it took all.
     connection = open_database(database, timeout_s=1)
@@ -212,9 +250,11 @@ async def one_life(
     inbox.killer, inbox.news = killer, news
     conversations = KilledConversations(connection)
     conversations.killer = killer
+    blobs.killer = killer
     api.after_poll = lambda: killer.step("confirmed")
+    keep = partial(keep_image, FakeImagePreparer(), blobs)
     channel = TelegramChannel(
-        MadeUpToken(), OWNER_ID, lambda: ZoneInfo("UTC"), api.clock, api.transport
+        MadeUpToken(), OWNER_ID, lambda: ZoneInfo("UTC"), api.clock, keep, api.transport
     )
 
     async def status() -> str:
@@ -256,42 +296,51 @@ async def one_life(
 
 async def one_run(
     seed: int, folder: Path
-) -> tuple[Plan, Counter[str], Path, Counter[str]]:
+) -> tuple[Plan, Counter[str], Path, Counter[str], KilledBlobs]:
     chance = random.Random(seed)
     clock = FakeClock()
     api = FakeBotApi(clock)
     database = folder / f"state-{seed}.db"
     await a_question_shown(database, clock)
     plan = queue_random(api, chance)
+    blobs = KilledBlobs(MOST_PREPARED_BYTES)
     news: Counter[str] = Counter()
     kills: Counter[str] = Counter()
     for life in range(MOST_LIVES):
         last = life == MOST_LIVES - 1
-        killer = Killer(None if last else chance.randint(1, 12))
-        killed = await one_life(database, api, killer, news)
+        # The first life ends sooner: only it saves a chat's first session.
+        steps = chance.randint(1, 12 if life else 4)
+        killer = Killer(None if last else steps)
+        killed = await one_life(database, api, killer, news, blobs)
         if killed is None:
-            return plan, news, database, kills
+            return plan, news, database, kills, blobs
         kills[killed] += 1
         # A new process starts a little later.
         clock.wall += timedelta(seconds=1)
     raise AssertionError("the last life was killed")
 
 
-def saved_sessions(database: Path) -> dict[str, str]:
-    async def read() -> dict[str, str]:
+def saved(database: Path) -> dict[str, Inbound]:
+    async def read() -> dict[str, Inbound]:
         connection = open_database(database, timeout_s=1)
         assert not isinstance(connection, Failure)
         rows = await SqliteInbox(connection, 20_000).pending()
         connection.close()
         assert not isinstance(rows, Failure)
-        return {row.inbound.native_id: row.inbound.conversation for row in rows}
+        return {row.inbound.native_id: row.inbound for row in rows}
 
     return asyncio.run(read())
 
 
 def check_run(seed: int, folder: Path) -> Counter[str]:
-    plan, news, database, kills = asyncio.run(one_run(seed, folder))
-    assert saved_sessions(database) == plan.sessions, f"seed {seed}"
+    plan, news, database, kills, blobs = asyncio.run(one_run(seed, folder))
+    rows = saved(database)
+    sessions = {native_id: row.conversation for native_id, row in rows.items()}
+    assert sessions == plan.sessions, f"seed {seed}"
+    images = {native_id: len(row.images) for native_id, row in rows.items()}
+    assert images == plan.images, f"seed {seed}"
+    kept = [image.handle.sha256 for row in rows.values() for image in row.images]
+    assert set(kept) <= set(blobs.by_hash), f"seed {seed}"
     assert news == Counter(dict.fromkeys(plan.sessions, 1)), f"seed {seed}"
     return kills
 
@@ -303,7 +352,15 @@ def test_no_message_is_lost_or_saved_twice_when_the_intake_is_killed(
     for seed in range(30):
         kills += check_run(seed, tmp_path)
     # Every step of the intake was a place of a kill in some run.
-    assert set(kills) == {"read", "current", "saved", "stop", "ack", "confirmed"}
+    assert set(kills) == {
+        "kept",
+        "read",
+        "current",
+        "saved",
+        "stop",
+        "ack",
+        "confirmed",
+    }
 
 
 @pytest.mark.slow
