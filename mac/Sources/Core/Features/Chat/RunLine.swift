@@ -68,6 +68,13 @@ func afterRun(_ run: Run, rows: [ChatRow], input: ChatRowsInput) -> [ChatRow] {
     } else if run.reason != .done, let detail = run.detail {
         rows.append(
             .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: detail, ending: ending)))
+    } else if case .stopped = ending {
+        // The run kept the words it had written, so its reply stands where a
+        // notice would, and the choices need a line to stand under.
+        let words = MarkedText(
+            text: ChatWords.stopped.text, source: .harness, unseen: [], cut: false)
+        rows.append(
+            .notice(NoticeRow(id: "ended:" + run.id.rawValue, text: words, ending: ending)))
     } else {
         saysItStopped = false
     }

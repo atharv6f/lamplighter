@@ -302,7 +302,7 @@ private struct WorkNoteLine<Link: View>: View {
         HStack(alignment: .top, spacing: Space.blocks) {
             IconView(icon).foregroundStyle(Palette.amberInk)
                 .frame(width: StepLayout.iconWidth)
-            VStack(alignment: .leading, spacing: Space.inControl) {
+            FlowRow(spacing: Space.inCard, lineSpacing: Space.inControl) {
                 Phrase(words, .chatStepNote)
                 link
             }

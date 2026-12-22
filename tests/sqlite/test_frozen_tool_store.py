@@ -24,10 +24,10 @@ that left out. The nineteenth was made after all of them, at layout
 version 6, and reads up as this code would write it. The twentieth was made
 at layout version 7, once sessions, messages, answers and run ends saved
 what the owner link needs. None of these saved a request's output allowance
-or cache marks, a reply's footer apart from its text, or what a reply would
-have cost with no cache, so those are left out before comparing. The last was
-made at layout version 9, once a reply saved both its text and footer, and is
-compared with what this code writes today.
+or cache marks, or a reply's footer apart from its text, so those are left
+out before comparing. The last was made at layout version 9, once a reply
+saved both, and is compared with what this code writes today. No store saved
+what a reply would have cost with no cache, so that is left out for each.
 """
 
 import dataclasses
@@ -569,32 +569,44 @@ def _old_words(text: str) -> str:
 def before_whole_requests(expected: Sequence[object]) -> list[object]:
     """Give what this code writes, as it was before a request saved all of itself.
 
-    The first four parts are the sessions' events and the tail. No frozen
-    store's request saved its output allowance or its cache marks, which
-    this code saves so the request can be sent again exactly. No reply saved
-    what it would have cost with no cache, and nobody can say it later.
+    A request of that time saved neither its output allowance nor its cache
+    marks, which this code saves so the request can be sent again exactly.
     """
+    of_requests = ("model_request", "compaction_request")
+    return _without(
+        before_cost_with_no_cache(expected), of_requests, ("max_output", "cache_hints")
+    )
+
+
+def before_cost_with_no_cache(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before a reply saved that cost.
+
+    A reply saved before does not say what it would have cost with no cache,
+    and nobody can say it later.
+    """
+    of_replies = ("model_response", "compaction")
+    return _without(expected, of_replies, ("cost_with_no_cache",))
+
+
+def _without(
+    expected: Sequence[object], types: Sequence[str], fields: Sequence[str]
+) -> list[object]:
+    """Leave these fields out of the events of these types.
+
+    The first four parts are the sessions' events and the tail.
+    """
+
+    def bare(event: Event) -> Event:
+        if event.type not in types:
+            return event
+        kept = {key: value for key, value in event.payload.items() if key not in fields}
+        return dataclasses.replace(event, payload=kept)
+
     events = [
-        tuple(_before_whole(event) for event in cast(tuple[Event, ...], part))
+        tuple(bare(event) for event in cast(tuple[Event, ...], part))
         for part in expected[:4]
     ]
     return [*events, *expected[4:]]
-
-
-def _before_whole(event: Event) -> Event:
-    if event.type not in (
-        "model_request",
-        "compaction_request",
-        "model_response",
-        "compaction",
-    ):
-        return event
-    kept = {
-        key: value
-        for key, value in event.payload.items()
-        if key not in ("max_output", "cache_hints", "cost_with_no_cache")
-    }
-    return dataclasses.replace(event, payload=kept)
 
 
 def before_read_targets(expected: Sequence[object]) -> list[object]:
@@ -803,9 +815,8 @@ def test_the_newest_frozen_tool_store_reads_as_this_code_writes_it(
 ) -> None:
     connection = frozen(tmp_path, WITH_FOOTER_APART)
     written, actions = fakes()
-    read = read_through_this_code(connection, actions)
-    # It was made before a reply saved what it would have cost with no cache.
-    assert before_whole_requests(read) == before_whole_requests(written)
+    expected = before_cost_with_no_cache(written)
+    assert list(read_through_this_code(connection, actions)) == expected
     # Every event was saved at the version read today, so no upcaster runs.
     for session in SESSIONS:
         for event in rows_as_events(connection, session):

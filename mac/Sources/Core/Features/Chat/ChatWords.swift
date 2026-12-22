@@ -79,6 +79,9 @@ public enum ChatWords {
     /// Before the model that stepped in when the first one asked could not
     /// answer.
     public static let answeredBy: AppWords = "Answered by "
+
+    /// How a run the owner stopped ended.
+    public static let stopped: AppWords = "Stopped"
     /// The controls under a run the owner stopped.
     public static let carryOn: AppWords = "Continue"
     /// Opens the plan to undo what the stopped run did.

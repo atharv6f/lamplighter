@@ -192,11 +192,11 @@ public struct ChatPage<
     /// The page. The title is the chat's name, which the service gave, so
     /// the screen hands it in as a view. The note beside it, the band, what
     /// stands above the composer and the panel may be left out. `toEnd`
-    /// counts the times the owner asked for the end, as a message sent from
-    /// the page does: at each one the talk goes there, through `scroll`. The
+    /// counts the times the page is told to go to the talk's end, as for a
+    /// message sent from it: at each one it goes there, through `scroll`. The
     /// end also stays in view until the owner scrolls away from it. `follows` is
-    /// false while the page shows a part of the talk instead, such as a
-    /// question from its title.
+    /// false while the page shows a part of the talk instead, such as the
+    /// part around a search hit.
     public init(
         scroll: ScrollViewProxy? = nil,
         toEnd: Int = 0,
@@ -306,9 +306,10 @@ private struct HeldAtItsEnd: ViewModifier {
     let scroll: ScrollViewProxy?
     let toEnd: Int
     let mayFollow: Bool
-    /// Whether the owner is at the end. Only their own scroll or their
-    /// asking for the end changes it. Where the page stands does not tell: a change
-    /// of height moves the end out of view with no hand on the page.
+    /// Whether the owner is at the end. Only their own scroll, or the page
+    /// being told to go there, changes it. Where the page stands does not
+    /// tell: a change of height moves the end out of view with no hand on the
+    /// page.
     @State private var ownerIsAtTheEnd = true
 
     func body(content: Content) -> some View {

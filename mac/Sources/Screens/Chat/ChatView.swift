@@ -23,13 +23,12 @@ struct ChatView: View {
     @State private var asks = QuestionAsks()
     /// The rows the service sent that are on screen now.
     @State private var sentOnScreen: SentRowsOnScreen
-    /// How many questions came while the page was open. At each one the page
-    /// goes to its end, where the question's answers are.
-    @State private var questionsCame = 0
 
-    /// How many times the owner went from a stretch to the newest items. The
-    /// page is kept, with its place in the talk, so it is told to go there.
-    @State private var leftStretch = 0
+    /// How many times the page was told to go to the talk's end, besides for
+    /// a message sent: for a question that began to wait, and when the owner
+    /// went from a stretch to the newest items, which keeps the page and its
+    /// place in the talk.
+    @State private var toldToEnd = 0
 
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
@@ -94,7 +93,7 @@ struct ChatView: View {
             .holdingModels(in: context.source.loader)
             .task { await chat.timeline.open() }
             .onChange(of: chat.model.adding.isGiven) { Task { await chat.model.added() } }
-            .onChange(of: around) { if around == nil { leftStretch += 1 } }
+            .onChange(of: around) { if around == nil { toldToEnd += 1 } }
             // Nothing is confirmed, or sent again, on a page the owner left.
             .onDisappear {
                 chat.close()
@@ -143,15 +142,13 @@ struct ChatView: View {
                     case nil: break
                     }
                 }
-                // A question that waits closes by itself, so its answers
-                // stay in view: the foot of its card at the foot of the
-                // chat, when it is there as the chat opens and when it comes
-                // while it is open. A card that fits shows from its title
-                // too; a taller one keeps its answers, with "Read all of it"
-                // above them.
-                .onChange(of: state.openQuestion, initial: true) { _, question in
-                    guard state.stretch == nil else { return }
-                    if question != nil { questionsCame += 1 }
+                // A question that waits closes by itself, so its answers are
+                // brought into view wherever the owner was: they are at the
+                // talk's end, which then stays in view as the card grows. A
+                // card that fits shows from its title too; a taller one keeps
+                // its answers, with "Read all of it" above them.
+                .onChange(of: state.openQuestion) { _, question in
+                    if question != nil, state.stretch == nil { toldToEnd += 1 }
                 }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to
@@ -165,11 +162,9 @@ struct ChatView: View {
     }
 
     private func page(_ state: ChatState, scroll: ScrollViewProxy) -> some View {
-        // The page shows a stretch at the item found, so it does not give
-        // way to the talk's end.
+        // A stretch shows the item found, so it never gives way to its end.
         ChatPage(
-            scroll: scroll,
-            toEnd: (chat.sends?.sends.count ?? 0) + leftStretch + questionsCame,
+            scroll: scroll, toEnd: (chat.sends?.sends.count ?? 0) + toldToEnd,
             follows: state.stretch == nil
         ) {
             HStack(spacing: Space.related) {
