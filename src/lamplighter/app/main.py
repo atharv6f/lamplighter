@@ -708,13 +708,13 @@ def file_server() -> FileServer:
     A service holds the clients of more than one config at a time, and two
     servers would each hold a model in memory.
     """
-    models = Path(os.path.expanduser(MODELS_FOLDER))
+    models = Path.home() / "lamplighter-handtest-models"
     server = FileServer(
         FileServerParts(
             program=functools.partial(llama_server, _download_client, models),
             # Its path is short enough for a socket's, also on a Mac.
             folder=lambda: Path(tempfile.mkdtemp(prefix="lamplighter-")),
-            log=models / "logs" / "model-file.log",
+            log=Path.home() / "lamplighter-handtest-models" / "logs" / "model-file.log",
             home=Path.home(),
             clock=SystemClock(),
         )
@@ -794,7 +794,7 @@ def _download_client() -> httpx.AsyncClient:
 
 
 def _downloads_folder() -> Path:
-    return Path(os.path.expanduser(MODELS_FOLDER)) / "downloads"
+    return Path.home() / "lamplighter-handtest-models" / "downloads"
 
 
 def _free_bytes(folder: Path) -> int:
