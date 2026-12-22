@@ -857,7 +857,7 @@ def test_ctrl_c_during_a_tool_call_stops_the_run_and_the_prompt_comes_back(
         keyboard.type(b"Wait a minute.\n")
         if screen.wait_for("[tool wait]"):
             press_ctrl_c()
-            stopped = not_run_footed("[Stopped.]", "cancelled")
+            stopped = not_run_footed("[Stopped.]", "you stopped it")
             seen.append(screen.wait_for(f"{stopped}\n> "))
         keyboard.close()
 
@@ -1392,7 +1392,7 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(
     capped = not_run_footed(
         "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
         f" run did not start. {resets}]",
-        "limit, daily_cap",
+        "the day's cap on use was reached",
     )
     assert screen == (
         f"Session {session}\n> [model call 1]\n{passed('Answer 1.')}\n> {capped}\n> "
