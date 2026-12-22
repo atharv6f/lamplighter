@@ -184,16 +184,18 @@ public struct ChatPage<
     let above: Above
     let composer: ComposerPart
     let panel: Panel
-    let position: Binding<ScrollPosition>?
+    let scroll: ScrollViewProxy?
+    let sent: Int
     @Environment(\.ground) private var ground
 
     /// The page. The title is the chat's name, which the service gave, so
     /// the screen hands it in as a view. The note beside it, the band, what
-    /// stands above the composer and the panel may be left out. A screen
-    /// that moves the talk itself, such as to its newest row, hands in
-    /// where it is scrolled to; the rows of the talk are the targets.
+    /// stands above the composer and the panel may be left out. `sent`
+    /// counts the messages the owner sent from the page: at each one the
+    /// talk goes to its end, where the message is, through `scroll`.
     public init(
-        position: Binding<ScrollPosition>? = nil,
+        scroll: ScrollViewProxy? = nil,
+        sent: Int = 0,
         @ViewBuilder title: () -> Title,
         @ViewBuilder note: () -> Note = { EmptyView() },
         @ViewBuilder controls: () -> Controls,
@@ -211,7 +213,8 @@ public struct ChatPage<
         self.above = above()
         self.composer = composer()
         self.panel = panel()
-        self.position = position
+        self.scroll = scroll
+        self.sent = sent
     }
 
     /// The band, then the chat's column beside the panel.
@@ -259,14 +262,14 @@ public struct ChatPage<
     private var talkColumn: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.cards) { talk }
-                .scrollTargetLayout()
+                .id(WholeTalk())
                 .frame(maxWidth: PageWidth.reading.rawValue, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(.top, Space.cards)
                 .padding(.horizontal, Space.parts)
         }
         .defaultScrollAnchor(.bottom)
-        .modifier(ScrolledTo(position: position))
+        .modifier(HeldAtItsEnd(scroll: scroll, sent: sent))
     }
 
     private var composerColumn: some View {
@@ -282,17 +285,45 @@ public struct ChatPage<
     }
 }
 
-/// Ties a scroll view to where a screen says it is scrolled, when the screen
-/// says.
-private struct ScrolledTo: ViewModifier {
-    let position: Binding<ScrollPosition>?
+/// Names the whole talk, so the page can scroll to its foot.
+private struct WholeTalk: Hashable {}
+
+/// Keeps the talk's end in view when it should be. The scroll view does so
+/// by itself only while rows come in at the end: a line that comes under the
+/// composer makes the talk's window shorter, which leaves the end below it,
+/// and from then on each new row is out of sight too.
+private struct HeldAtItsEnd: ViewModifier {
+    let scroll: ScrollViewProxy?
+    let sent: Int
 
     func body(content: Content) -> some View {
-        if let position {
-            content.scrollPosition(position, anchor: .bottom)
-        } else {
-            content
-        }
+        content
+            .onScrollGeometryChange(for: TalkWindow.self) {
+                TalkWindow($0)
+            } action: { before, now in
+                if before.showsTheEnd, before.height != now.height { goToEnd() }
+            }
+            .onChange(of: sent) {
+                // The message is new in this same update: the page is laid
+                // out with it first.
+                Task { goToEnd() }
+            }
+    }
+
+    private func goToEnd() {
+        scroll?.scrollTo(WholeTalk(), anchor: .bottom)
+    }
+}
+
+/// The part of the page the talk is seen through.
+private struct TalkWindow: Equatable {
+    let height: CGFloat
+    let showsTheEnd: Bool
+
+    init(_ place: ScrollGeometry) {
+        height = place.containerSize.height
+        // Within a point, since a window's sizes are rounded to pixels.
+        showsTheEnd = place.visibleRect.maxY >= place.contentSize.height - 1
     }
 }
 
