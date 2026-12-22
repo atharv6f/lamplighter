@@ -19,6 +19,8 @@ import Ports
     public let client: LinkClient
     /// This source's reads.
     public let loader: ReadLoader
+    /// The files of this source's images.
+    public let imageFiles: ImageFiles
     /// The app's clock the source's link and reads wait on. A question's
     /// card drawn from the source waits on it too.
     public let clock: any Clock
@@ -42,6 +44,7 @@ import Ports
         self.store = store
         self.client = client
         self.loader = loader
+        imageFiles = ImageFiles(client: client)
         client.arrived = { arrivals in
             Task { await loader.take(arrivals) }
         }
