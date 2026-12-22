@@ -15,6 +15,7 @@ from lamplighter.adapters.heartbeat_ping import (
 )
 from lamplighter.adapters.phoenix import PhoenixHealth
 from lamplighter.app.main import service_parts
+from lamplighter.app.model_keys import held_keys
 from lamplighter.core import Held
 from lamplighter.ports import Failure, Secret
 from tests.fake_clock import FakeClock
@@ -181,7 +182,7 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
     built = service_parts(
         config,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,
@@ -197,7 +198,7 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
     built = service_parts(
         elsewhere,
         place_of(config),
-        None,
+        held_keys(),
         FakeSecrets({}),
         None,
         None,

@@ -287,7 +287,7 @@ def _process_fault(parts: BenchParts, harness: str) -> str | None:
     if harness == HARNESS:
         found = parts.secrets.get(KEY_NAME)
         if isinstance(found, Failure):
-            return key_refusal(found)
+            return key_refusal(found, KEY_NAME)
     elif not parts.environ.get(ENV_KEY):
         return NO_KEY
     if parts.user[0] == 0:

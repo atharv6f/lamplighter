@@ -14,7 +14,7 @@ Expected failures, and what each becomes:
 - a choice that needs a model on this Mac when the settings name none:
   `no_local_model`;
 - a choice that needs the paid model when the settings name none, or the
-  service holds no key for it: `no_key`.
+  service holds no key for any: `no_key`.
 Any other failure of a store is a fault.
 """
 
@@ -96,9 +96,11 @@ async def model_list(
     )
     down = {name: utc_text(at) for name, at in parts.down().items()}
     labels = _labels(now)
-    has_key = parts.has_key()
     models = tuple(
-        _live(_model(entry, has_key, labels), answers, down) for entry in entries
+        _live(
+            _model(entry, parts.has_key(entry.profile.adapter), labels), answers, down
+        )
+        for entry in entries
     )
     return ModelListReturns(
         models=models,
@@ -227,12 +229,11 @@ def _refused_choice(
         return refusal("no_local_model", "Your settings name no model on this Mac.")
     if choice not in _NEEDS_PAID:
         return None
-    if all(on_this_mac(entry) for entry in entries):
+    paid = [entry.profile.adapter for entry in entries if not on_this_mac(entry)]
+    if not paid:
         return refusal("no_key", "Your settings name no paid model.")
-    if not parts.has_key():
-        return refusal(
-            "no_key", "There is no API key for the paid model. Add its key first."
-        )
+    if not any(parts.has_key(provider) for provider in paid):
+        return refusal("no_key", "There is no API key for a paid model. Add one first.")
     return None
 
 

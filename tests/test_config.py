@@ -18,7 +18,8 @@ from lamplighter.app.config import (
     load_config,
     store_folder,
 )
-from lamplighter.app.main import build_models, needs_key
+from lamplighter.app.main import build_models
+from lamplighter.app.model_keys import provider_needed
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
 from lamplighter.core import (
@@ -507,10 +508,10 @@ def test_the_key_is_needed_when_an_ordinary_run_starts_on_anthropic(
     tmp_path: Path,
 ) -> None:
     both = load_config(write(tmp_path, with_local()))
-    assert needs_key(both)
+    assert provider_needed(both) == "anthropic"
     # The paid model stays in the settings, above the one on this Mac.
     here_first = (*both.routes[:-1], Route("default", "always", ("local", "frontier")))
-    assert not needs_key(dataclasses.replace(both, routes=here_first))
+    assert provider_needed(dataclasses.replace(both, routes=here_first)) is None
 
 
 def test_the_context_settings_are_read_with_the_home_folder_filled_in(

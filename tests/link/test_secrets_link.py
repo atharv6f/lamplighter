@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
-from lamplighter.adapters import FakeSecrets
+from lamplighter.adapters import FakeKeyCheck, FakeSecrets
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.link import (
     LinkContext,
@@ -31,9 +31,10 @@ from lamplighter.app.link.secrets import (
 )
 from lamplighter.app.link.wire_secrets import SecretsParts, wire_secrets
 from lamplighter.app.link.wiring import WIRES
+from lamplighter.app.model_keys import KeyChecks, held_keys
 from lamplighter.app.secret_change import SECRET_NAMES
 from lamplighter.core import Held
-from lamplighter.ports import Failure, Secret, owner_wire, utc_text
+from lamplighter.ports import Failure, KeyCheck, Secret, owner_wire, utc_text
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.owner_link import Refusal
 from lamplighter.ports.owner_records import (
@@ -67,16 +68,19 @@ class Shelf:
         )
         self.held: dict[str, Held[Secret | None]] = {
             "anthropic": Held(None),
+            "openai": Held(None),
             "telegram": Held(None),
             "heartbeat": Held(None),
         }
         found = {name: SecretRecord(name=name, set=False) for name in SECRET_NAMES}
+        self.checks: dict[str, KeyCheck] = {}
         self.parts = SecretsParts(
             keychain=self.keychain,
             redaction=self.redaction,
             held=self.held,
             found=found,
             folder=folder,
+            checks=self.checks,
         )
         self.bench = memory_bench()
         self.context = dataclasses.replace(
@@ -186,6 +190,54 @@ def test_a_secret_with_a_form_is_checked_against_it(tmp_path: Path) -> None:
     assert shelf.held["heartbeat"].get() is not None
 
 
+def test_a_key_its_provider_takes_works_and_is_held(tmp_path: Path) -> None:
+    shelf = Shelf(tmp_path, {"openai": KEY})
+    shelf.checks["openai"] = FakeKeyCheck([KEY])
+    took = shelf.took("openai")
+    assert isinstance(took, SecretTookReturns) and took.secret.works is True
+    assert shelf.held["openai"].get() is not None
+
+
+def test_a_key_its_provider_refuses_is_named_so_and_not_held(tmp_path: Path) -> None:
+    shelf = Shelf(tmp_path, {"openai": KEY})
+    shelf.checks["openai"] = FakeKeyCheck([NEW_KEY])
+    took = shelf.took("openai")
+    assert isinstance(took, SecretTookReturns)
+    assert took.secret.set is True and took.secret.works is False
+    assert shelf.held["openai"].get() is None
+    assert shelf.redaction.has_hit(KEY.encode())
+
+
+def test_a_key_whose_provider_is_away_is_held_and_not_judged(tmp_path: Path) -> None:
+    shelf = Shelf(tmp_path, {"openai": KEY})
+    check = FakeKeyCheck([])
+    check.away = True
+    shelf.checks["openai"] = check
+    took = shelf.took("openai")
+    assert isinstance(took, SecretTookReturns) and took.secret.works is None
+    assert shelf.held["openai"].get() is not None
+
+
+def test_a_key_replaced_while_it_was_checked_is_checked_and_used_instead(
+    tmp_path: Path,
+) -> None:
+    shelf = Shelf(tmp_path, {"openai": KEY})
+    asked: list[str] = []
+
+    class Slow(FakeKeyCheck):
+        async def check(self, key: Secret) -> Failure | None:
+            asked.append(key.reveal())
+            shelf.keychain.saved["openai"] = Secret("openai", NEW_KEY)
+            return await super().check(key)
+
+    shelf.checks["openai"] = Slow([NEW_KEY])
+    took = shelf.took("openai")
+    assert asked == [KEY, NEW_KEY]
+    assert isinstance(took, SecretTookReturns) and took.secret.works is True
+    held = shelf.held["openai"].get()
+    assert held is not None and held.reveal() == NEW_KEY
+
+
 def test_a_secret_taken_out_is_no_longer_held_but_still_scrubbed(
     tmp_path: Path,
 ) -> None:
@@ -222,7 +274,7 @@ def test_the_git_token_has_no_holder_and_is_still_scrubbed(tmp_path: Path) -> No
     assert shelf.redaction.has_hit(KEY.encode())
 
 
-def test_a_name_not_of_the_four_is_refused_and_not_shown_back(tmp_path: Path) -> None:
+def test_a_name_not_of_a_secret_is_refused_and_not_shown_back(tmp_path: Path) -> None:
     shelf = Shelf(tmp_path, {})
     refused = shelf.took(KEY)
     assert isinstance(refused, Refusal) and refused.reason == "bad_request"
@@ -315,20 +367,28 @@ def _sources(folder: Path, service: object | None) -> WireSources:
     )
 
 
-def test_the_wire_reads_the_held_three_and_asks_the_keychain_for_the_git_token(
+def test_the_wire_reads_the_held_ones_and_asks_the_keychain_for_the_git_token(
     tmp_path: Path,
 ) -> None:
     keychain = FakeSecrets({"github_git": KEY, "anthropic": NEW_KEY})
     redaction = Redaction((), lambda store, name: None)
     held = SimpleNamespace(
-        key=Held(None), bot_token=Held(Secret("telegram", TOKEN)), ping_url=Held(None)
+        keys=held_keys(), bot_token=Held(Secret("telegram", TOKEN)), ping_url=Held(None)
     )
     parts = SimpleNamespace(held=held, secrets=keychain, redaction=redaction)
-    wired = wire_secrets(_sources(tmp_path, SimpleNamespace(parts=parts)))
+    checks = {"openai": FakeKeyCheck([])}
+    sources = dataclasses.replace(
+        _sources(tmp_path, SimpleNamespace(parts=parts)),
+        built=OwnParts([KeyChecks(checks)]),
+    )
+    wired = wire_secrets(sources)
     assert wired is not None
+    assert wired.checks is checks
     # The key the service read at its start is what counts, not the Keychain now.
     assert {name: s.set for name, s in wired.found.items()} == {
         "anthropic": False,
+        "openai": False,
+        "openrouter": False,
         "telegram": True,
         "heartbeat": False,
         "github_git": True,
@@ -348,5 +408,7 @@ def test_the_wires_list_holds_the_secrets() -> None:
 
 def test_take_secret_writes_what_it_gives_into_the_list(tmp_path: Path) -> None:
     shelf = Shelf(tmp_path, {})
-    now = take_secret(shelf.parts, "telegram", Secret("telegram", TOKEN), "made-up-at")
+    now = take_secret(
+        shelf.parts, "telegram", Secret("telegram", TOKEN), True, "made-up-at"
+    )
     assert shelf.parts.found["telegram"] is now
