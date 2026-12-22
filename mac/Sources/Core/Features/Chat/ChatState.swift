@@ -35,9 +35,9 @@ public struct ChatState: Sendable, Equatable {
     /// which the stream keeps current.
     public internal(set) var stretch: ChatStretch? = nil
 
-    /// The row of the first question still waiting for the owner, to bring
-    /// into view from its title: the page opens at its foot, which would
-    /// hide the top of a tall card under the head. Nil when none waits.
+    /// The row of the first question still waiting for the owner, whose
+    /// answers the page keeps in view, since the question closes by itself.
+    /// Nil when none waits.
     public var openQuestion: String? {
         rows.first { row in
             if case .question = row { true } else { false }

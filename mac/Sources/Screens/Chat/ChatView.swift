@@ -22,6 +22,10 @@ struct ChatView: View {
     @State private var asks = QuestionAsks()
     /// The rows the service sent that are on screen now.
     @State private var sentOnScreen: SentRowsOnScreen
+    /// The row of the waiting question whose answers the page keeps in
+    /// view, until the owner scrolls: its card can grow after it first
+    /// shows, as its parts are drawn.
+    @State private var keptInView: String?
 
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
@@ -106,16 +110,24 @@ struct ChatView: View {
 
     private func shown(_ state: ChatState) -> some View {
         ScrollViewReader { proxy in
-            page(state)
+            page(state, proxy: proxy)
                 .onChange(of: state.stretch?.found, initial: true) { _, found in
                     if let found { proxy.scrollTo(found, anchor: .center) }
                 }
-                // A question that waits shows from its title, when it is
-                // there as the chat opens and when it comes while it is open.
+                // A question that waits closes by itself, so its answers
+                // stay in view: the foot of its card at the foot of the
+                // chat, when it is there as the chat opens and when it comes
+                // while it is open. A card that fits shows from its title
+                // too; a taller one keeps its answers, with "Read all of it"
+                // above them.
                 .onChange(of: state.openQuestion, initial: true) { _, question in
-                    if let question, state.stretch == nil {
-                        proxy.scrollTo(question, anchor: .top)
-                    }
+                    guard state.stretch == nil else { return }
+                    keptInView = question
+                    if let question { proxy.scrollTo(question, anchor: .bottom) }
+                }
+                // Once the owner scrolls, the page stays where they put it.
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { keptInView = nil }
                 }
                 // An older page goes in above the rows the owner was
                 // reading, so the page stays on them rather than jumping to
@@ -128,7 +140,7 @@ struct ChatView: View {
         }
     }
 
-    private func page(_ state: ChatState) -> some View {
+    private func page(_ state: ChatState, proxy: ScrollViewProxy) -> some View {
         ChatPage {
             ChatTitle(name: state.title)
         } note: {
@@ -161,6 +173,9 @@ struct ChatView: View {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .onScreenWhenSent(row, in: sentOnScreen)
+                    .modifier(
+                        AnswersKeptInView(
+                            row: row.id, keptInView: keptInView, proxy: proxy))
             }
         } above: {
             if state.stretch != nil {
@@ -337,5 +352,24 @@ private struct ChatComposerView<Plugged: View>: View {
     private func send() {
         Task { await chat.send() }
         afterSend()
+    }
+}
+
+/// Brings the foot of the waiting question's card to the foot of the chat
+/// again each time the card's height changes, while the page keeps its
+/// answers in view. Every row carries it, so a row's views keep who they
+/// are, and with them the card's own state, when the page stops keeping
+/// it; only the kept row acts.
+private struct AnswersKeptInView: ViewModifier {
+    let row: String
+    let keptInView: String?
+    let proxy: ScrollViewProxy
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: { _ in
+            if row == keptInView { proxy.scrollTo(row, anchor: .bottom) }
+        }
     }
 }
