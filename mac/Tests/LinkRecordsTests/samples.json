@@ -5821,7 +5821,9 @@
   ]
  },
  "RecordTraceParams": {
-  "run": "made-up RunId"
+  "item": "made-up ItemId",
+  "run": "made-up RunId",
+  "step": 7
  },
  "RecordTraceReturns": {
   "address": "made-up text",

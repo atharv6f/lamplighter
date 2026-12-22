@@ -48,7 +48,7 @@ _EVENTS = (
     ("run_end", {"reason": "done", "detail": ""}),
 )
 _NO_RUN = "No run has that id."
-_DOWN = "The trace viewer is not answering: made-up reason."
+_DOWN = "Phoenix isn't responding"
 
 
 def developer_calls(service: "FakeService") -> Mapping[str, "Handler"]:

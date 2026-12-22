@@ -9,24 +9,27 @@ from tests.sim.seeds import saved_failures, seed_failure
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
-    # One test for each seed, so a run spread over workers spreads them.
-    # `--seed` plays one seed again, as a failure's report says to.
-    if "seed" not in metafunc.fixturenames:
-        return
+    # One test for each saved plan and for each seed, so a run spread over
+    # workers spreads them: one saved plan alone can take minutes.
     config = metafunc.config
-    one = config.getoption("--seed")
-    if one is not None:
-        seeds = range(int(one), int(one) + 1)
-    else:
-        start, end = str(config.getoption("--seeds")).split(":")
-        seeds = range(int(start), int(end))
-    metafunc.parametrize("seed", seeds)
+    if "saved" in metafunc.fixturenames:
+        # `--plan` plays one file, as a failure's report says to.
+        plan = config.getoption("--plan")
+        paths = [Path(str(plan))] if plan is not None else sorted(FOUND.glob("*.json"))
+        metafunc.parametrize("saved", paths, ids=[path.name for path in paths])
+    if "seed" in metafunc.fixturenames:
+        # `--seed` plays one seed again, as a failure's report says to.
+        one = config.getoption("--seed")
+        if one is not None:
+            seeds = range(int(one), int(one) + 1)
+        else:
+            start, end = str(config.getoption("--seeds")).split(":")
+            seeds = range(int(start), int(end))
+        metafunc.parametrize("seed", seeds)
 
 
-def test_the_saved_plans_break_no_rule(request: pytest.FixtureRequest) -> None:
-    plan = request.config.getoption("--plan")
-    paths = [Path(str(plan))] if plan is not None else list(FOUND.glob("*.json"))
-    assert saved_failures(paths) == []
+def test_the_saved_plan_breaks_no_rule(saved: Path) -> None:
+    assert saved_failures([saved]) == []
 
 
 @pytest.mark.sim

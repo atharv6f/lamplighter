@@ -3,19 +3,33 @@
 Names that start with `gen_ai.` are the OpenTelemetry GenAI conventions at
 version 0.1.0. `error.type` is OpenTelemetry's general name for an error's
 kind. `openinference.span.kind` is the one name of Phoenix's own scheme,
-because the conventions have no step. Names that start with `lamp.` are
-this repo's. A name that changes here needs a new layout number.
+because the conventions have no step, check or screen. Names that start
+with `lamp.` are this repo's. A name that changes here needs a new layout
+number.
 """
 
-RUN_SPAN = "invoke_agent lamplighter"
+from lamplighter import ports
+
+# A person finds a trace in a list by these names, so they say what happened
+# in plain words. The conventions' own words are in `gen_ai.operation.name`.
+# A run is named by what started it.
+RUN_SPANS = {
+    "message": "chat message",
+    "job": "job",
+    "repair": "repair",
+    "sub_run": "sub-run",
+    "shadow": "rehearsal",
+}
+RUN_SPAN = "run"
 STEP_SPAN = "step"
-MODEL_SPAN = "chat"
-TOOL_SPAN = "execute_tool"
+MODEL_SPAN = "model"
+SUMMARY_SPAN = "summary by"
+TOOL_SPAN = "tool"
 CHECK_SPAN = "check"
 SCREEN_SPAN = "screen"
 
-# On every span.
-CONVERSATION_ID = "gen_ai.conversation.id"
+# On every span. The sink forgets a session's spans by the first.
+CONVERSATION_ID = ports.SESSION_ATTRIBUTE
 RUN_ID = "lamp.run_id"
 CONFIG_ID = "lamp.config_id"
 LAYOUT = "lamp.layout"
@@ -51,7 +65,7 @@ SCREEN_HITS = "lamp.screen.hits"
 SCREEN_UNSCREENED = "lamp.screen.unscreened"
 SCREEN_DURATION_MS = "lamp.screen.duration_ms"
 
-# On a step's span.
+# On a step's, a check's and a screening move's span.
 OPENINFERENCE_KIND = "openinference.span.kind"
 STEP = "lamp.step"
 
@@ -65,6 +79,7 @@ OUTPUT_TOKENS = "gen_ai.usage.output_tokens"
 CACHE_READ_TOKENS = "gen_ai.usage.cache_read.input_tokens"
 CACHE_WRITE_TOKENS = "gen_ai.usage.cache_write.input_tokens"
 COST = "lamp.cost_micro_dollars"
+FIRST_TEXT_MS = "lamp.first_text_ms"
 TOOL_CALLS = "lamp.tool_calls"
 PURPOSE = "lamp.purpose"
 
@@ -94,6 +109,8 @@ CHAT = "chat"
 EXECUTE_TOOL = "execute_tool"
 AGENT = "lamplighter"
 CHAIN = "CHAIN"
+EVALUATOR = "EVALUATOR"
+GUARDRAIL = "GUARDRAIL"
 FUNCTION = "function"
 FOR_A_STEP = "step"
 FOR_A_SUMMARY = "compaction"
