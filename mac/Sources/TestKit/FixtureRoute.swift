@@ -52,7 +52,8 @@ public struct FixtureRoute: Decodable, Sendable, Equatable {
         case .chat: return .chat(SessionId(rawValue: try field["session"]))
         case .chatAround:
             return .chatAround(
-                SessionId(rawValue: try field["session"]), ItemId(rawValue: try field["item"]))
+                SessionId(rawValue: try field["session"]), ItemId(rawValue: try field["item"]),
+                word: field.fields["word"])
         case .runStep:
             return .runStep(
                 SessionId(rawValue: try field["session"]), RunId(rawValue: try field["run"]),

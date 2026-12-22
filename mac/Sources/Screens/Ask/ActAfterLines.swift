@@ -13,6 +13,8 @@ struct ActAfterLines: View {
     /// The presses this screen draws, in the order the core gives them.
     let offers: [ActOffer]
     let press: @MainActor (ActOffer) -> Void
+    /// The ground, which is night above a private chat's composer.
+    @Environment(\.ground) private var ground
 
     /// The lines, with the presses the screen draws among those offered.
     init(
@@ -24,16 +26,18 @@ struct ActAfterLines: View {
         self.press = press
     }
 
+    private var note: TextRole { TextRole.note.on(ground) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.related) {
             if let lead = after.lead {
-                Phrase(lead, .note)
+                Phrase(lead, note)
             }
             if let message = after.message {
-                MarkedTextView(message, role: .note, outsideLabel: ShellWords.fromOutside)
+                MarkedTextView(message, role: note, outsideLabel: ShellWords.fromOutside)
             }
             if after.fault {
-                Phrase(ActWords.fault, .note)
+                Phrase(ActWords.fault, note)
             }
             if !offers.isEmpty {
                 FlowRow(spacing: Space.inCard) {

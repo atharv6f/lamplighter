@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from lamplighter.app.config_record import DraftReader, draft_now
 from lamplighter.app.link.feed import Feed
 from lamplighter.app.link.live_replies import LiveReply
 from lamplighter.app.link.long_work import LongWork
@@ -55,7 +56,9 @@ class LinkContext:
     act lock; a link where no key can be anchored leaves both out.
     `writing` gives, for each session whose model is writing a reply now,
     what it has written so far; a link where no run is made, such as the
-    reader's, leaves it out.
+    reader's, leaves it out. `draft` reads your draft from a settings
+    file: from its files at each call, except in one pass of the marks,
+    which reads each file once.
     """
 
     log: EventLog
@@ -78,6 +81,7 @@ class LinkContext:
     proofs: Callable[[], ProofsNow] = no_key
     key_used: Callable[[str, str], Awaitable[Failure | None]] = _nothing_counted
     writing: Callable[[], Mapping[str, LiveReply]] = dict[str, LiveReply]
+    draft: DraftReader = draft_now
 
 
 # A collection's mark: a hash of what its reads show, worked out as it is

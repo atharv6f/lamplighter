@@ -123,7 +123,7 @@ extension Route {
     /// The session a route shows, if it shows one.
     var session: SessionId? {
         switch self {
-        case .chat(let session), .chatAround(let session, _), .runStep(let session, _, _),
+        case .chat(let session), .chatAround(let session, _, _), .runStep(let session, _, _),
             .runChanges(let session, _),
             .runDetails(let session, _), .undoPlan(let session, _):
             session

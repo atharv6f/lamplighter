@@ -1,6 +1,7 @@
 """Turns port records into plain JSON values and back."""
 
 import dataclasses
+import functools
 import types
 from collections.abc import Callable, Mapping
 from typing import (
@@ -54,6 +55,16 @@ def from_stored[T](record_type: type[T], data: JsonValue) -> T:
 type _RecordReader = Callable[[Any, Any], Any]
 
 
+@functools.cache
+def _field_types(record_type: Any) -> dict[str, Any]:
+    # Working out a record's field types from its annotations takes tens of
+    # microseconds, and a session's events are read field by field, so a
+    # long session's thousands of events asked it hundreds of thousands of
+    # times. A record type's fields never change while the code runs. The
+    # dict is shared, so nothing may change it.
+    return get_type_hints(record_type)
+
+
 def _read(hint: Any, data: Any, record: _RecordReader) -> Any:
     if isinstance(hint, TypeAliasType):
         return _read(hint.__value__, data, record)
@@ -96,18 +107,20 @@ def _read_union(hint: Any, data: Any, record: _RecordReader) -> Any:
         if data not in words:
             raise ValueError(f"{data!r} is not one of {words}")
         return data
-    tag = _tag(members)
+    tag = _tag(tuple(members))
     word = _expect(dict, data).get(tag)
     for member in members:
-        if get_args(get_type_hints(member)[tag]) == (word,):
+        if get_args(_field_types(member)[tag]) == (word,):
             return record(member, data)
     raise ValueError(f"no record has {tag} {word!r}")
 
 
-def _tag(members: list[Any]) -> str:
+@functools.cache
+def _tag(members: tuple[Any, ...]) -> str:
     # A union of records is told apart by the first field that each member
     # fixes to a word of its own: `kind` for a row, `stage` for a move.
-    hints = [get_type_hints(member) for member in members]
+    # Like the field types, it is worked out once for each union.
+    hints = [_field_types(member) for member in members]
     for name in hints[0]:
         words = [_one_word(found.get(name)) for found in hints]
         if None not in words and len(set(words)) == len(words):
@@ -149,7 +162,7 @@ def _exact_record(record_type: Any, data: Any) -> Any:
         raise ValueError(
             f"{record_type.__name__} needs exactly the fields {sorted(names)}"
         )
-    hints = get_type_hints(record_type)
+    hints = _field_types(record_type)
     return record_type(
         **{name: _read(hints[name], plain[name], _exact_record) for name in names}
     )
@@ -157,7 +170,7 @@ def _exact_record(record_type: Any, data: Any) -> Any:
 
 def _stored_record(record_type: Any, data: Any) -> Any:
     plain = _expect(dict, data)
-    hints = get_type_hints(record_type)
+    hints = _field_types(record_type)
     values: dict[str, Any] = {}
     for f in dataclasses.fields(record_type):
         if f.name in plain:

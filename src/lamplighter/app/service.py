@@ -36,6 +36,7 @@ from lamplighter.app.coding_parts import (
     held_code,
 )
 from lamplighter.app.config import Config, Place
+from lamplighter.app.config_record import DraftReader
 from lamplighter.app.copies_at_start import (
     end_left_processes,
     finish_discards,
@@ -826,7 +827,7 @@ class _Service:
         )
         return wired(wiring.wires, sources)
 
-    def _versions(self) -> Callable[[], Awaitable[JsonValue | Failure]]:
+    def _versions(self) -> Callable[[DraftReader], Awaitable[JsonValue | Failure]]:
         # What the settings page shows of your versions. A service a test
         # builds with no wiring has no settings file to read a draft from.
         wiring = self._parts.wiring
@@ -1781,7 +1782,8 @@ def _owner_link_failed(owner_link: LinkService) -> asyncio.Task[Failure | None]:
     return asyncio.ensure_future(_failure_of(owner_link.until_failed))
 
 
-async def _no_versions() -> JsonValue | Failure:
+async def _no_versions(read: DraftReader) -> JsonValue | Failure:
+    del read
     return None
 
 
