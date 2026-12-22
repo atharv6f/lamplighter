@@ -47,6 +47,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed
+from tests.kill_kit import TOLD_TIME
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
@@ -140,6 +141,8 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert started.payload["trigger"] == "job"
     assert brief.payload["job_id"] == "notes"
     assert str(brief.payload["text"]).endswith("\nRead my made-up notes.")
+    # The model is told the time in the owner's zone.
+    assert str(brief.payload["told_time"]).endswith(", 21:25, Pacific/Chatham")
 
 
 SCRIPT = b"#!/bin/sh\nexit 1\n"
@@ -152,7 +155,7 @@ def by_attempt(request: ModelRequest) -> ScriptedReply:
     and the check's message follows it.
     """
     (first, *rest) = request.messages[0].parts
-    text = first.text if isinstance(first, TextPart) else ""
+    text = TOLD_TIME.sub("", first.text) if isinstance(first, TextPart) else ""
     found = re.match(r"\[Repair (\d) of 2", text)
     if found is not None:
         told = rest[0].text if rest and isinstance(rest[0], TextPart) else ""
