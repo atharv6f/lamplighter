@@ -50,7 +50,7 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     SqliteOutbox,
 )
-from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
+from lamplighter.core import MODEL_REQUEST, MODEL_RESPONSE, ROUTE_DECIDED, UPCASTERS
 from lamplighter.core.context_build import SHOWN_UNDER
 from lamplighter.core.event_types import (
     CHECK_VERDICT,
@@ -266,31 +266,32 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
     ("text", "raised"),
     [
         # Every store's three session_started are raised, since none holds
-        # a mode, and its four run_end, since none names a second look.
-        (FIRST, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_MODEL, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_REVISION, 5 + 8 + 5 + 4 + 3 + 4),
+        # a mode, its four run_end, since none names a second look, and its
+        # eight model_response, since none counts what was kept an hour.
+        (FIRST, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_MODEL, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_REVISION, 5 + 8 + 5 + 4 + 3 + 4 + 8),
         # Every store's five run_started are raised, since none holds its
         # check, and its four reply_ready, since none says it was held.
-        (WITH_ROUTES, 5 + 8 + 5 + 4 + 3 + 4),
+        (WITH_ROUTES, 5 + 8 + 5 + 4 + 3 + 4 + 8),
         # Every store before the hash has its eight model_request raised.
-        (WITH_CONTEXT, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_FLAGS, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_DECISIONS, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_HASH, 5 + 5 + 4 + 3 + 4),
-        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4 + 3 + 4),
+        (WITH_CONTEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_FLAGS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_DECISIONS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_HASH, 5 + 5 + 4 + 3 + 4 + 8),
+        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8),
         # A store with verdicts has its four check_verdict raised too.
-        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
-        (WITH_STAMPS, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_STAMPS_AND_HASH, 5 + 5 + 4 + 3 + 4),
-        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
-        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4 + 3 + 4),
-        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4),
-        (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4),
+        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
+        (WITH_STAMPS, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_STAMPS_AND_HASH, 5 + 5 + 4 + 3 + 4 + 8),
+        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
+        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4 + 3 + 4 + 8),
+        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
+        (WITH_SEEN, 5 + 8 + 5 + 4 + 4 + 3 + 4 + 8),
         # Its four verdicts were saved before a verdict said what a
         # repository's tests found, and its five messages before a message
         # saved its channel and skill.
-        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5),
+        (WITH_VERDICTS_STAMPS_AND_HASH, 4 + 3 + 4 + 5 + 8),
     ],
     ids=[
         "first",
@@ -322,7 +323,8 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     # were kept, each of its five messages was your own words, sent and seen
     # when saved. Before repairs, each run was a first attempt, no message
     # started a repair, and every reply was sent. Before a job's check ran
-    # its repository's tests, no verdict said what they found. Nothing else
+    # its repository's tests, no verdict said what they found. Before the
+    # cache was kept for an hour, no reply's usage counted it. Nothing else
     # of an event changes.
     connection = frozen(tmp_path, text)
     found = 0
@@ -337,10 +339,13 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
             assert event.v == READ_VERSION[row.type]
             extra: dict[str, object] = {}
             for version in range(row.v, event.v):
-                extra.update(ADDED[(row.type, version)])
+                extra.update(ADDED.get((row.type, version), {}))
                 extra.update(
                     dict.fromkeys(FROM_AT.get((row.type, version), ()), row.at)
                 )
+            if row.type == MODEL_RESPONSE:
+                usage = cast(dict[str, object], row.payload["usage"])
+                extra = {"usage": {**usage, "cache_write_hour": 0}}
             assert event.payload == {**row.payload, **extra}
             assert dataclasses.replace(event, v=row.v, payload=row.payload) == row
     assert found == raised
@@ -736,10 +741,12 @@ def test_the_frozen_tool_store_of_layout_7_reads_as_this_code_writes_it(
         )
     )
     assert list(read_through_this_code(connection, actions)) == expected
-    # Every event was saved at the version read today, so no upcaster runs.
+    # Every event but a reply was saved at the version read today, so only
+    # the replies' upcaster runs.
     for session in SESSIONS:
         for event in rows_as_events(connection, session):
-            assert event.v == READ_VERSION[event.type], (event.type, event.v)
+            older = 1 if event.type == MODEL_RESPONSE else 0
+            assert event.v == READ_VERSION[event.type] - older, event.type
 
 
 @pytest.mark.parametrize(

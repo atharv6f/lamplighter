@@ -4,8 +4,9 @@
 // head's menu, a side panel, a line above the composer, controls in it, and
 // what they draw of the chat's items. "Chat", "ChatWorking" and
 // "ChatWaiting" are this page in its chat's states. A search hit opens the
-// page as the stretch read around the item found, with "Go to the newest";
-// a message sent from it shows at the newest, so the page goes there.
+// page as the stretch read around the item found, with "Go to the newest",
+// the word found marked and in view; a message sent from it shows at the
+// newest, so the page goes there.
 
 import Core
 import Design
@@ -26,6 +27,8 @@ struct ChatView: View {
     let panel: ChatPanelPlace?
     /// The item a search found, when the page is the stretch read around it.
     let around: ItemId?
+    /// The word the search found in that item.
+    let word: String?
 
     /// The view lines of the chat and of the chat beside one of its panels.
     /// A new chat, or a new source, gets a page of its own, since its reads
@@ -36,11 +39,12 @@ struct ChatView: View {
     ].map { name in
         ViewLine(route: name) { route, parts, context in
             guard let session = chatSession(of: route) else { return AnyView(EmptyView()) }
-            let around: ItemId? = if case .chatAround(_, let item) = route { item } else { nil }
+            let found: (item: ItemId, word: String?)? =
+                if case .chatAround(_, let item, let word) = route { (item, word) } else { nil }
             return AnyView(
                 ChatView(
                     context: context, parts: parts, session: session,
-                    panel: ChatPanelPlace(route), around: around
+                    panel: ChatPanelPlace(route), around: found?.item, word: found?.word
                 )
                 .id(ChatPageKey(source: ObjectIdentifier(context.source), session: session)))
         }
@@ -48,12 +52,13 @@ struct ChatView: View {
 
     init(
         context: ScreenContext, parts: [PartLine], session: SessionId, panel: ChatPanelPlace?,
-        around: ItemId?
+        around: ItemId?, word: String?
     ) {
         self.context = context
         self.parts = parts
         self.panel = panel
         self.around = around
+        self.word = word
         // Made here rather than when the page appears, so the first frame
         // already draws the chat. A picture's fixture may hold what the
         // owner had typed.
@@ -107,8 +112,21 @@ struct ChatView: View {
     private func shown(_ state: ChatState) -> some View {
         ScrollViewReader { proxy in
             page(state)
-                .onChange(of: state.stretch?.found, initial: true) { _, found in
-                    if let found { proxy.scrollTo(found, anchor: .center) }
+                // A stretch shows the word the search found: the found
+                // row from its top, then, once a long reply is in its forms,
+                // the part of it that holds the word.
+                .onChange(
+                    of: chatFoundPlace(state, word: word, forms: chat.replyForms), initial: true
+                ) { _, place in
+                    switch place {
+                    case .word:
+                        // The part is new in this same update, and the
+                        // long reply around it grows as its forms come in:
+                        // it is scrolled to once the page is laid out again.
+                        Task { proxy.scrollTo(FoundWordPart(), anchor: .center) }
+                    case .row(let row): proxy.scrollTo(row, anchor: .top)
+                    case nil: break
+                    }
                 }
                 // A question that waits shows from its title, when it is
                 // there as the chat opens and when it comes while it is open.
@@ -161,13 +179,14 @@ struct ChatView: View {
             ForEach(state.rows) { row in
                 ChatRowView(row: row, session: state.session, chat: chat, context: context)
                     .onScreenWhenSent(row, in: sentOnScreen)
+                    .environment(\.foundWord, row.id == state.stretch?.found ? word : nil)
             }
         } above: {
             if state.stretch != nil {
                 Button(ChatWords.goToNewest.text, action: goToNewest)
                     .buttonStyle(.canvas(.line, height: .small))
             }
-            ChatAbove(chat: chat, zone: context.source.loader.ownerZone)
+            ChatAbove(chat: chat, context: context)
             PartsHost(kind: .chatAboveComposer, plugged: parts, context: context)
         } composer: {
             ChatComposerView(
@@ -267,24 +286,30 @@ struct ChatNotRead: View {
     }
 }
 
-/// Above the composer: the refusal's message of the last send that saved
-/// nothing.
+/// Above the composer: the lines of the last send the service refused, and
+/// at the day's cap the way to raise it.
 private struct ChatAbove: View {
     let chat: OpenChat
-    let zone: DrawingZone
-    @Environment(\.ground) private var ground
+    let context: ScreenContext
 
     var body: some View {
-        if let refusal = chat.sends?.refusal {
-            MarkedTextView(
-                refusal, role: TextRole.note.on(ground), outsideLabel: ShellWords.fromOutside)
+        if let refused = chat.sends?.refused {
+            // A refused send offers no press of its own: the text is back in
+            // the box, and Return sends it again.
+            ActAfterLines(refused.after, drawing: []) { _ in }
+            if refused.offersTheCap, context.opens(.settings(.usage)) {
+                Button(ChatWords.raiseTheCap.text) {
+                    context.navigation.open(.settings(.usage))
+                }
+                .buttonStyle(.canvas(.line, height: .small))
+            }
         }
         if let again = chat.carryOnHere {
             // The card of an act the chat's own rows started sits at the end
             // of the list, above the composer.
             if let card = again.card {
                 ChallengeCardView(
-                    card: card, state: again.state, zone: zone,
+                    card: card, state: again.state, zone: context.source.loader.ownerZone,
                     confirm: { Task { await again.confirm() } }, cancel: { again.cancel() })
             }
             if let after = actAfter(

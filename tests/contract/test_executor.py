@@ -83,7 +83,9 @@ def in_a_container(container: RunningContainer) -> ExecutorKind:
 
     def make(work: Path) -> Executor:
         user, group = os.getuid(), os.getgid()
-        return ContainerExecutor(container.as_root(), user, group, work, SystemIds())
+        return ContainerExecutor(
+            container.as_root(), user, group, work, SystemIds(), SystemClock()
+        )
 
     return ExecutorKind(make, container.is_alive, container.kill)
 

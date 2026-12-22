@@ -26,7 +26,7 @@ public struct SystemLog: EventLog {
     }
 
     /// The event's name, then each field as its name, `=`, and its value, in
-    /// order: `link_closed reason=dropped open_for=12.500s`.
+    /// order: `link_ended why=closed open_for=12.500s`.
     static func line(of event: LogEvent) -> String {
         ([event.name] + event.fields.map { "\($0.name)=\(text(of: $0.value))" })
             .joined(separator: " ")

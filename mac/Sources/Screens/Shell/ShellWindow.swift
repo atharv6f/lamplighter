@@ -47,12 +47,13 @@ public struct ShellWindow: View {
 
     /// The shell, drawn from the frame. `showsDeveloper` is the app's own
     /// switch for the developer's place. `startService` runs `service_start`
-    /// from the reader's band, `backToMine` leaves the trial copy, and
-    /// `tryAgain` tries the owner's service again at once.
+    /// from the reader's band, `backToMine` leaves the trial copy (nil where
+    /// there is no shell of the owner's to go back to), and `tryAgain` tries
+    /// the owner's service again at once.
     public init(
         frame: ShellFrame, showsDeveloper: Bool,
         startService: @escaping @MainActor () -> Void,
-        backToMine: @escaping @MainActor () -> Void,
+        backToMine: (@MainActor () -> Void)?,
         tryAgain: @escaping @MainActor () -> Void
     ) {
         self.frame = frame
