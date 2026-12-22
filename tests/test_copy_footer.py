@@ -128,3 +128,10 @@ def test_a_refused_tree_says_why_whatever_the_tests_said() -> None:
 def test_a_failed_save_with_no_message_still_says_it_was_not_saved() -> None:
     saved = SavedCopy(ID, None, None, (), 0, 0, 0, None, None, "")
     assert copy_line(saved, None, RULES) == f"[Workspace {ID}: not saved.]"
+
+
+def test_with_no_command_the_footer_says_nothing_of_tests() -> None:
+    unknown = dataclasses.replace(RULES, command=())
+    assert copy_line(saved_with(2, 5, 1), None, unknown) == (
+        f"[Workspace {ID}: 2 files, +5 -1.]"
+    )

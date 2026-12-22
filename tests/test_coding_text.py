@@ -59,3 +59,17 @@ def test_with_nothing_protected_the_text_says_nothing_of_it() -> None:
         CODE_RULES, protected=(), modules=(), runner_files=()
     )
     assert "protected" not in coding_text(HANDLE, open_rules)
+
+
+def test_with_no_command_the_agent_is_asked_to_find_and_run_the_tests() -> None:
+    unknown = dataclasses.replace(CODE_RULES, command=())
+    assert "Find out how the repository runs its tests" in coding_text(HANDLE, unknown)
+    assert "Find out how" not in coding_text(HANDLE, CODE_RULES)
+
+
+def test_several_repositories_are_named_with_their_folders() -> None:
+    several = dataclasses.replace(HANDLE, repo="made-up/catalogue+made-up/site")
+    assert (
+        "a copy of 2 repositories, each in its own folder (made-up/catalogue in"
+        " catalogue/, made-up/site in site/), on the branch"
+    ) in coding_text(several, CODE_RULES)

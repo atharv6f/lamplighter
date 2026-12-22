@@ -29,6 +29,7 @@ from lamplighter.ports import (
     Workspace,
     is_id,
     owner_wire,
+    repos_in,
     visible_text,
 )
 from lamplighter.ports import owner_records as records
@@ -91,6 +92,7 @@ async def start_coding(
 ) -> int:
     """Talk to a new coding session on `repo`, which your first line starts.
 
+    `repo` may name several on GitHub at once, as `owner/one+owner/two`.
     `base` is a branch or a commit of the repository, or None for its
     default branch. With no service running it is refused, since only the
     service carries a coding session on: a chat of its own has no coding
@@ -99,7 +101,11 @@ async def start_coding(
 
     def params(text: str, request_id: str) -> JsonObject:
         start = records.CodeStartParams(
-            repo=repo, base=base, private=private, text=text, request_id=request_id
+            repos=repos_in(repo),
+            base=base,
+            private=private,
+            text=text,
+            request_id=request_id,
         )
         return owner_wire.to_wire(start)
 

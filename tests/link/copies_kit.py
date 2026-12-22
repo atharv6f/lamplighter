@@ -9,13 +9,15 @@ from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryEffectLedger,
     InMemoryEventLog,
+    InMemoryRepoHost,
     InMemoryWorkspace,
 )
 from lamplighter.app.link import LinkContext, OwnParts
 from lamplighter.app.link.link_coding import Copies, LinkCoding
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_shelf import SessionShelf
-from lamplighter.ports import Failure, Snapshot, WorkspaceHandle
+from lamplighter.core import NoCoding
+from lamplighter.ports import Failure, RepoHost, Snapshot, WorkspaceHandle
 from tests.fake_clock import FakeClock
 from tests.link.feeds import save_made
 from tests.link.made_events import Log
@@ -38,11 +40,12 @@ class CopiesBench:
     blobs: InMemoryBlobStore = field(default_factory=lambda: InMemoryBlobStore(10**8))
     holders: dict[str, str] | None = field(default_factory=dict[str, str])
     coding_on: bool = True
+    host: RepoHost | NoCoding = field(default_factory=lambda: InMemoryRepoHost(()))
     github: dict[str, str] = field(default_factory=lambda: {"shop": "made-up/shop"})
 
     def context(self) -> LinkContext:
         coding = LinkCoding(
-            copies=self._copies, holders=lambda: self.holders, settings=lambda: None
+            copies=self._copies, holders=lambda: self.holders, host=lambda: self.host
         )
         record = RunRecordParts(
             effects=InMemoryEffectLedger(FakeClock(), 10**6),

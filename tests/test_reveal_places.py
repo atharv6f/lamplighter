@@ -1,4 +1,4 @@
-"""The value of a secret is read in ten places only, and held in one."""
+"""The value of a secret is read in twelve places only, and held in one."""
 
 import re
 from pathlib import Path
@@ -11,14 +11,16 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # writes a value to `security` and compares what it reads back, the
 # broker's item is encoded with each secret's fingerprint, a refresh
 # sends its refresh token and client secret in the request's body, and
-# the browser reads a site's sign-in from its pieces, and the git remote
-# writes its token into the pipe its credential helper reads.
+# the browser reads a site's sign-in from its pieces, the git remote
+# writes its token into the pipe its credential helper reads, and the list
+# of your repositories sets the header with it.
 REVEALS = {
     "adapters/anthropic/client.py",
     "adapters/browser/sign_ins.py",
     "adapters/broker/item.py",
     "adapters/broker/token_requests.py",
     "adapters/git_remote/remote.py",
+    "adapters/github_repos.py",
     "adapters/heartbeat_ping.py",
     "adapters/keychain.py",
     "adapters/mcp/launch.py",

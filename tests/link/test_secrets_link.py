@@ -213,16 +213,7 @@ def test_a_new_value_replaces_the_held_one_and_both_are_scrubbed(
     assert KEY not in scrubbed and NEW_KEY not in scrubbed
 
 
-def test_the_git_token_has_no_holder_and_is_still_scrubbed(tmp_path: Path) -> None:
-    shelf = Shelf(tmp_path, {"github_git": KEY})
-    took = shelf.took("github_git")
-    assert isinstance(took, SecretTookReturns)
-    assert took.secret.set is True and took.secret.works is None
-    assert all(holder.get() is None for holder in shelf.held.values())
-    assert shelf.redaction.has_hit(KEY.encode())
-
-
-def test_a_name_not_of_the_four_is_refused_and_not_shown_back(tmp_path: Path) -> None:
+def test_a_name_not_of_the_three_is_refused_and_not_shown_back(tmp_path: Path) -> None:
     shelf = Shelf(tmp_path, {})
     refused = shelf.took(KEY)
     assert isinstance(refused, Refusal) and refused.reason == "bad_request"
@@ -318,7 +309,7 @@ def _sources(folder: Path, service: object | None) -> WireSources:
 def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
     tmp_path: Path,
 ) -> None:
-    keychain = FakeSecrets({"github_git": KEY, "anthropic": NEW_KEY})
+    keychain = FakeSecrets({"anthropic": NEW_KEY})
     redaction = Redaction((), lambda store, name: None)
     held = SimpleNamespace(
         key=Held(None), bot_token=Held(Secret("telegram", TOKEN)), ping_url=Held(None)
@@ -332,11 +323,9 @@ def test_the_wire_asks_the_keychain_for_each_secret_it_does_not_hold(
         "anthropic": True,
         "telegram": True,
         "heartbeat": False,
-        "github_git": True,
     }
     assert held.key.get() is None
     assert redaction.has_hit(f"a line with {NEW_KEY} in it".encode())
-    assert redaction.has_hit(f"a line with {KEY} in it".encode())
     assert wired.held["telegram"] is held.bot_token
     assert wired.keychain is keychain and wired.redaction is redaction
     assert wired.folder == tmp_path

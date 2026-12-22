@@ -5,11 +5,12 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.in_memory import InMemoryRepoRemote, MadeUpPull, MadeUpRepo
 from lamplighter.ports import RepoRemote
 from tests.contract.made_up_git import GIT, MADE_UP
+from tests.github_sign_in import signed_in as sign_in
+from tests.github_sign_in import signed_out
 from tests.workspace_kit import SHOP_DISCOUNT, SHOP_FORK, SHOP_MAIN
 
 # A pull request from a branch of the shop, and one from a fork.
@@ -40,15 +41,13 @@ def _git(root: Path) -> RemoteMaker:
     made_up_remote(root / "work", remote)
 
     def make(signed_in: bool) -> RepoRemote:
-        secrets = FakeSecrets({"github_git": TOKEN} if signed_in else {})
         return GitRemote(
             str(root / "copies"),
             {"shop": remote.as_uri()},
             GIT,
             MADE_UP["PATH"],
             sys.executable,
-            secrets,
-            lambda _: None,
+            sign_in(TOKEN) if signed_in else signed_out,
         )
 
     return make
@@ -72,6 +71,8 @@ def made_up_remote(work: Path, remote: Path) -> None:
     for branch, files in (("discount", SHOP_DISCOUNT), ("fork-7", SHOP_FORK)):
         _run(work, "switch", "-q", "-c", branch, "main")
         _commit(work, files, f"The {branch} branch")
+    # The one checked out here is the remote's default branch.
+    _run(work, "switch", "-q", "main")
     _run(work, "clone", "-q", "--bare", str(work), str(remote))
     _run(remote, "update-ref", f"refs/pull/{OWN}/head", "refs/heads/discount")
     _run(remote, "update-ref", f"refs/pull/{FORK}/head", "refs/heads/fork-7")

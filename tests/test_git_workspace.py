@@ -34,6 +34,7 @@ from lamplighter.ports import (
 from tests.contract.made_up_git import MADE_UP
 from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
+from tests.github_sign_in import no_fetch
 from tests.workspace_kit import (
     CODE_RULES,
     LATER,
@@ -90,14 +91,28 @@ class Shop:
         repo = GitRepo("shop", str(self.source), "main", CODE_RULES)
         self.processes: WallProcesses = FakeWallProcesses()
         self.workspace = GitWorkspace(
-            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall, self.processes
+            str(self.root),
+            {"shop": repo},
+            GIT,
+            UV,
+            PATH,
+            self._wall,
+            self.processes,
+            no_fetch,
         )
 
     def reopened(self, rules: TestRules) -> GitWorkspace:
         """Give a workspace on the same root, as after a restart, under `rules`."""
         repo = GitRepo("shop", str(self.source), "main", rules)
         return GitWorkspace(
-            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall, self.processes
+            str(self.root),
+            {"shop": repo},
+            GIT,
+            UV,
+            PATH,
+            self._wall,
+            self.processes,
+            no_fetch,
         )
 
     def _wall(self, wall: CopyWall) -> AfterEachCommand:
@@ -638,6 +653,7 @@ def test_a_second_discard_runs_no_git_once_nothing_is_left(shop: Shop) -> None:
         PATH,
         lambda wall: AfterEachCommand(wall, lambda _: None),
         FakeWallProcesses(),
+        no_fetch,
     )
     assert run(failing.discard(ONE)) is None
 
@@ -672,6 +688,7 @@ def test_a_gc_that_failed_is_run_again_by_the_next_discard(
         PATH,
         lambda wall: AfterEachCommand(wall, lambda _: None),
         FakeWallProcesses(),
+        no_fetch,
     )
     found = failed(run(failing.discard(ONE)))
     assert found.kind == "unavailable"

@@ -4,8 +4,8 @@
 
 It calls no model. A copy of this checkout's `main` gets one made-up file,
 is saved, and is pushed through push_branch's own plan and apply to
-`lamplighter/<id>` on github.com/atharv6f/lamplighter, with the token
-lamplighter reads from your Keychain item `lamplighter/github_git`. The
+`lamplighter/<id>` on github.com/atharv6f/lamplighter, with a token of
+its own in your Keychain item `lamplighter/github_git`. The
 branch is read back and deleted with `gh`. Then a second copy, based on a
 local branch whose tip is a made-up commit the remote lacks, is planned
 the same way. The local branch is removed after. While both run, the
@@ -44,8 +44,14 @@ from lamplighter.adapters.stage import stage_path
 from lamplighter.app.code_settings import rules_of_repo
 from lamplighter.app.config import Config
 from lamplighter.app.main import code_remote, code_workspace, pushing_of
-from lamplighter.core import Held
-from lamplighter.ports import Failure, Plan, ToolResult, WorkspaceRequest, utc_text
+from lamplighter.ports import (
+    Failure,
+    Plan,
+    Secret,
+    ToolResult,
+    WorkspaceRequest,
+    utc_text,
+)
 from scripts.measure.coding_settings import (
     GITHUB,
     REPO,
@@ -155,9 +161,12 @@ async def saved_copy(
     assert code is not None, "the settings were written with [code]"
     (repo,) = code.repos
     clock = SystemClock()
-    held = Held(code)
-    workspace = code_workspace(config, held, clock)
-    remote = code_remote(held, KeychainSecrets(), lambda _secret: None)
+
+    async def token() -> Secret | Failure:
+        return await asyncio.to_thread(KeychainSecrets().get, TOKEN_NAME)
+
+    remote = code_remote(code, token)
+    workspace = code_workspace(config, code, clock, remote.fetch_for_copy)
     request = WorkspaceRequest(REPO, base, None, "code", None, False, False, None)
     handle = await workspace.create(workspace_id, request, utc_text(clock.now()))
     if isinstance(handle, Failure):
@@ -171,7 +180,7 @@ async def saved_copy(
             yield handle.base, f"the copy was not saved: {saved.message}"
             return
         rules = {REPO: rules_of_repo(repo, code)}
-        pushing = pushing_of(held, workspace, remote, rules, handle)
+        pushing = pushing_of(code, workspace, remote, rules, handle)
         assert pushing is not None, "the settings name a remote and an author"
         yield handle.base, pushing
     finally:
@@ -191,10 +200,10 @@ async def push_once(config: Config, workspace_id: str) -> Tried:
     async with saved_copy(config, workspace_id, None) as (base, pushing):
         if isinstance(pushing, str):
             return Tried(base, pushing, "")
-        plan = await plan_push(pushing, MESSAGE)
+        plan = await plan_push(pushing, pushing.places[0], MESSAGE)
         if not isinstance(plan, Plan) or plan.probe is None:
             return Tried(base, plan_text(plan), "")
-        pushed = await apply_push(pushing, MESSAGE, plan)
+        pushed = await apply_push(pushing, pushing.places[0], MESSAGE, plan)
         if isinstance(pushed, Failure):
             return Tried(base, pushed.message, "")
         # Only a push that says it is done made the commit the plan named.
@@ -210,7 +219,7 @@ async def plan_once(config: Config, workspace_id: str, base: str) -> Tried:
     async with saved_copy(config, workspace_id, base) as (copied, pushing):
         if isinstance(pushing, str):
             return Tried(copied, pushing, "")
-        plan = await plan_push(pushing, MESSAGE)
+        plan = await plan_push(pushing, pushing.places[0], MESSAGE)
         if isinstance(plan, Plan) and plan.probe is not None:
             return Tried(copied, plan_text(plan), str(plan.probe["commit"]))
         return Tried(copied, plan_text(plan), "")

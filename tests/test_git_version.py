@@ -93,4 +93,4 @@ def test_a_program_that_fails_or_is_missing_is_refused(tmp_path: Path) -> None:
     assert asked(program(tmp_path, "exit 4")) == "code.git --version ended with 4."
     missing = asked(str(tmp_path / "no-such-git"))
     assert missing is not None
-    assert missing.startswith("code.git could not be started")
+    assert missing.endswith("did not run. Install it with: brew install git")

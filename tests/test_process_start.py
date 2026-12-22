@@ -40,8 +40,6 @@ FIXED_PROGRAMS = {
 SET_PROGRAMS = {
     "adapters/browser/docker_runner.py": "self._docker",
     "app/sign_in_window.py": "window.node",
-    # The `[code] git`, to look at a folder you may add as a repository.
-    "app/repo_look.py": "git",
     # Not a setting: the Python the service itself runs under, which runs
     # this clone's own tests.
     "app/self_test_runs.py": "line.python",

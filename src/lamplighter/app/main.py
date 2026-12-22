@@ -88,6 +88,7 @@ from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitWorkspace, git_problem
+from lamplighter.adapters.github_repos import GitHubRepos
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -203,7 +204,12 @@ from lamplighter.app.code_commands import (
     start_coding,
     start_review,
 )
-from lamplighter.app.code_copies import code_workspace, copy_executor, copy_path
+from lamplighter.app.code_copies import (
+    code_workspace,
+    copy_executor,
+    copy_path,
+    listed_workspace,
+)
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
@@ -294,8 +300,8 @@ from lamplighter.app.reader import (
     serve_reader,
     service_holds,
 )
+from lamplighter.app.repo_map import RepoMap
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
-from lamplighter.app.repos_now import ReposNow
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
 from lamplighter.app.screen_agents import ScreenAgents
@@ -427,6 +433,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
     canonical_json,
     config_record_id,
+    repos_in,
     utc_text,
 )
 from lamplighter.ports.owner_link import NewConnection
@@ -1210,7 +1217,7 @@ def _code(args: argparse.Namespace, config: Config) -> int:
     if config.code is None:
         print(NO_CODE_SETTINGS, file=sys.stderr)
         return 1
-    workspace = code_workspace(config, Held(config.code), SystemClock())
+    workspace = listed_workspace(config, config.code, SystemClock())
     if args.repo == "list":
         return asyncio.run(list_workspaces(workspace, parts))
     if args.repo == "diff":
@@ -1815,7 +1822,7 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),
-        coding=coding_build(config, clock, connectors, secrets, redaction.add),
+        coding=coding_build(config, clock, connectors),
         rollout=rollout,
         rollout_rule=read_rollout_rule(REPO_ROOT / ROLLOUT_RULE),
         configs=configs,
@@ -2138,30 +2145,30 @@ def coding_build(
     config: Config,
     clock: Clock,
     connectors: "ProcessConnectors",
-    secrets: SecretStore,
-    on_new_secret: Callable[[Secret], None],
 ) -> CodingBuild | NoCoding:
     """Build the parts of coding sessions from `[code]`, or say why there are none.
 
     The git the settings name is asked for its version by the service, once,
     at its start: a git without the fix refuses every coding session. The
     shown tools in a copy have your connectors, as a config's shown tools
-    do, and the private ones do not. A review's start fetches from each
-    repository's remote with the token `secrets` hold, which
-    `on_new_secret` hears of first.
+    do, and the private ones do not. Every fetch, push and list of your
+    repositories signs in with your GitHub connection.
     """
     code = config.code
     if code is None:
         return NoCoding(NO_CODE_SETTINGS)
-    held = Held(code)
-    rules = ReposNow(held, rules_of_repo)
-    workspace = code_workspace(config, held, clock)
+    rules = RepoMap(code, rules_of_repo)
+
+    async def github_token() -> Secret | Failure:
+        return await connectors.github_token(config)
+
+    remote = code_remote(code, github_token)
+    workspace = code_workspace(config, code, clock, remote.fetch_for_copy)
     limits = CodingLimits(
         code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
     )
     runner = tests_runner(config, code, clock, workspace)
-    remote = code_remote(held, secrets, on_new_secret)
-    pushes = functools.partial(pushing_of, held, workspace, remote, rules)
+    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
     shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
 
     def joined(
@@ -2181,15 +2188,15 @@ def coding_build(
         copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
         functools.partial(git_problem, code.git),
         runner.clear_left,
-        ReviewStartParts(remote, runner, ReposNow(held, lambda repo, _: repo.github)),
-        ReposNow(held, lambda repo, _: repo.default_branch),
+        ReviewStartParts(remote, runner, RepoMap(code, lambda repo, _: repo.github)),
+        RepoMap(code, lambda repo, _: repo.default_branch),
         runner,
-        held,
+        GitHubRepos(github_token),
     )
 
 
 def pushing_of(
-    held: Held[CodeSettings],
+    code: CodeSettings,
     workspace: GitWorkspace,
     remote: GitRemote,
     rules: Mapping[str, TestRules],
@@ -2197,44 +2204,44 @@ def pushing_of(
 ) -> Pushing | None:
     """Give where a coding copy's pushes go, or None for a copy with no push.
 
-    A copy of a repository with a remote can push, by `[code] author`,
-    which the settings ask for whenever a repository has a remote. The
-    settings are read as held now, so a copy of a repository you have
-    since taken out of them, or whose remote you took away, cannot push.
+    A copy pushes each of its repositories that has a remote, by `[code]
+    author`.
     """
-    code = held.get()
-    repo = next((each for each in code.repos if each.name == handle.repo), None)
-    if repo is None or repo.remote is None or code.author is None:
-        return None
-    place = PushPlace(
-        repo.name, repo.remote, handle.workspace_id, handle.base, code.author
+    urls = remotes_of(code)
+    places = tuple(
+        PushPlace(repo, urls[repo], handle.workspace_id, handle.base, code.author)
+        for repo in repos_in(handle.repo)
+        if repo in urls
     )
-    return Pushing(workspace, remote, rules[repo.name], place)
+    if not places:
+        return None
+    return Pushing(workspace, remote, rules[handle.repo], handle.repo, places)
 
 
 def _no_pushes(handle: WorkspaceHandle) -> None:
     del handle
 
 
+def remotes_of(code: CodeSettings) -> Mapping[str, str]:
+    """Give each repository's `https` address, for every one that has one."""
+    return RepoMap(code, lambda repo, _: repo.remote)
+
+
 def code_remote(
-    held: Held[CodeSettings],
-    secrets: SecretStore,
-    on_new_secret: Callable[[Secret], None],
+    code: CodeSettings, token: Callable[[], Awaitable[Secret | Failure]]
 ) -> GitRemote:
-    """Build the remote of each repository in the `[code]` held that names one.
+    """Build the remote of each repository that has one, signed in with `token`.
 
     It fetches into the stages under the copies' folder, which the
     workspace makes its copies from, running git as a copy's commands do.
     """
-    code = held.get()
     return GitRemote(
         code.dir,
-        ReposNow(held, lambda repo, _: repo.remote),
+        remotes_of(code),
         code.git,
         copy_path(code),
         sys.executable,
-        secrets,
-        on_new_secret,
+        token,
     )
 
 
@@ -2370,6 +2377,10 @@ def copy_tooling(
     return build
 
 
+# The name of the GitHub connector's file, and so of its server.
+GITHUB = "github"
+
+
 class ProcessConnectors:
     """Your connectors, shared by every config's tools, and built again on a change.
 
@@ -2406,16 +2417,29 @@ class ProcessConnectors:
 
     def joined(self, config: Config, tooling: Tooling) -> Tooling:
         """Give `tooling` with the rows of every server that passed its checks."""
-        if self._now is None:
-            self._config = config
-            self._now = self._built(config)
+        provider = self._built_once(config).provider
         connectors = self._given()
-        provider = self._now.provider
         if provider is None:
             return dataclasses.replace(tooling, connectors=connectors)
         return dataclasses.replace(
             tooling, tools=JoinedTools(tooling.tools, provider), connectors=connectors
         )
+
+    async def github_token(self, config: Config) -> Secret | Failure:
+        """Give the token of your GitHub connection, or `needs_user` with none.
+
+        It is the one the chats' GitHub tools sign in with, so connecting
+        GitHub once is enough for both.
+        """
+        now = self._built_once(config).connectors
+        if now.broker is None or GITHUB not in now.signed_in:
+            return Failure(
+                kind="needs_user",
+                effect="none",
+                message="Connect GitHub on the Connections page first.",
+                source="connectors",
+            )
+        return await now.broker.token(GITHUB)
 
     async def swap(self) -> Connectors | None:
         """Build your connectors again from your folder.
@@ -2435,6 +2459,12 @@ class ProcessConnectors:
     def swaps(self) -> int:
         """Give how many times the connectors were built again."""
         return len(self._before)
+
+    def _built_once(self, config: Config) -> "_Generation":
+        if self._now is None:
+            self._config = config
+            self._now = self._built(config)
+        return self._now
 
     def _given(self) -> Connectors:
         # The connectors as one config's tools hold them. Only the first

@@ -61,6 +61,7 @@ from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
+    InMemoryRepoHost,
     InMemoryRepoRemote,
     InMemoryRolloutLedger,
     InMemoryTestRunner,
@@ -104,7 +105,6 @@ from lamplighter.app.link.wire_manage_sessions import wire_manage_sessions
 from lamplighter.app.link.wire_phone import wire_phone
 from lamplighter.app.link.wire_quiet_lanes import wire_quiet_lanes
 from lamplighter.app.link.wire_reply_place import wire_reply_place
-from lamplighter.app.link.wire_repos import wire_repos
 from lamplighter.app.link.wire_reruns import wire_reruns
 from lamplighter.app.link.wire_run_record import wire_idle_folds, wire_run_record
 from lamplighter.app.link.wire_safe_mode_messages import wire_safe_mode_messages
@@ -1341,7 +1341,6 @@ _CHAT_WIRES = (
     wire_quiet_lanes,
     wire_undo,
     wire_coding,
-    wire_repos,
     wire_jobs,
 )
 
@@ -1482,7 +1481,7 @@ def _coding(
         review=ReviewStartParts(InMemoryRepoRemote(REPOS, {}), runner, {}),
         default_branches={"shop": "main"},
         tests=runner,
-        code=Held(code),
+        host=InMemoryRepoHost(()),
     )
 
 

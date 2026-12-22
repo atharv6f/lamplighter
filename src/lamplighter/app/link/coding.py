@@ -7,10 +7,12 @@ What a handler expects to fail, and what each becomes:
   copy itself was found.
 - The blob of the whole change cannot be looked for: a fault, as any
   store's failure.
+- GitHub cannot be asked for your repositories: the list's `problem`.
 - A discard fails part way: `not_ready`, with the workspace's own words
   and how far it went as the refusal's effect.
 """
 
+import dataclasses
 import hashlib
 from collections.abc import Mapping, Sequence
 
@@ -20,12 +22,10 @@ from lamplighter.app.link.code_starts import code_carry_on, code_review, code_st
 from lamplighter.app.link.context import LinkContext, MarkOf, ReadHandler
 from lamplighter.app.link.copy_discard import copy_discard
 from lamplighter.app.link.link_coding import Copies, LinkCoding
-from lamplighter.app.link.repos import MARKS as REPO_MARKS
-from lamplighter.app.link.repos import repo_record
 from lamplighter.app.link.run_record_parts import RunRecordParts
 from lamplighter.app.link.session_send import after_send
 from lamplighter.app.link.session_shelf import SessionShelf
-from lamplighter.core import DIFF_TYPE
+from lamplighter.core import DIFF_TYPE, NoCoding
 from lamplighter.core.link import (
     changed_file_of,
     copies_mark,
@@ -36,7 +36,14 @@ from lamplighter.core.link import (
     sessions_by_copy,
     unread_copies_mark,
 )
-from lamplighter.ports import BlobHandle, Failure, Snapshot, WorkspaceInfo, is_id
+from lamplighter.ports import (
+    BlobHandle,
+    Failure,
+    Snapshot,
+    WorkspaceInfo,
+    is_id,
+    joined_name,
+)
 from lamplighter.ports import owner_records as records
 from lamplighter.ports.owner_link import TEXT_CHARS, Refusal, refusal
 
@@ -84,24 +91,33 @@ async def copy_list(
 async def repo_list(
     context: LinkContext, params: records.RepoListParams
 ) -> records.RepoListReturns | Failure:
-    """Give the repositories coding sessions read now, with the `repos` mark.
+    """Give the repositories of your GitHub account, as GitHub gives them now.
 
-    They are the `[code]` settings coding sessions read, so a repository
-    saved through the link shows at once. With coding sessions off there
-    is none. The mark is the one `repo.save` and `repo.remove` check, read
-    from the settings file.
+    A list that could not be read says why, and an account that is not
+    connected is no problem: it is a thing to do.
     """
     del params
     at_pos = await context.log.head()
     if isinstance(at_pos, Failure):
         return at_pos
-    settings = context.own.get(LinkCoding).settings()
-    repos = () if settings is None else settings.repos
-    rev = await REPO_MARKS["repos"](context)
-    if isinstance(rev, Failure):
-        return rev
+    host = context.own.get(LinkCoding).host()
+    if isinstance(host, NoCoding):
+        return _no_repos(False, host.reason, at_pos)
+    repos = await host.repos()
+    if isinstance(repos, Failure):
+        if repos.kind == "needs_user":
+            return _no_repos(False, None, at_pos)
+        return _no_repos(True, repos.message, at_pos)
+    listed = tuple(records.Repo(**dataclasses.asdict(repo)) for repo in repos)
+    return records.RepoListReturns(connected=True, repos=listed, at_pos=at_pos)
+
+
+def _no_repos(
+    connected: bool, problem: str | None, at_pos: int
+) -> records.RepoListReturns:
+    said = None if problem is None else marked(problem, "harness")
     return records.RepoListReturns(
-        repos=tuple(repo_record(repo) for repo in repos), rev=rev, at_pos=at_pos
+        connected=connected, repos=(), problem=said, at_pos=at_pos
     )
 
 
@@ -197,7 +213,7 @@ async def _read(
     newest: Snapshot,
     at_pos: int,
 ) -> records.CopyChangesReturns | Failure:
-    runner_files = copies.runner_files(copy.repo)
+    runner_files = copies.runner_files(joined_name(copy.repos))
     text = await _diff_text(context, newest, _writer(copy.read_outside))
     if isinstance(text, Failure):
         return text

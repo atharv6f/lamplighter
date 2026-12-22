@@ -46,7 +46,10 @@ async def git_problem(git: str) -> str | None:
         [git, "--version"], env, _MOST_SECONDS, "code.git", source="GitWorkspace"
     )
     if isinstance(ran, Failure):
-        return ran.message
+        return (
+            f"Working in a repository needs git, and {git} did not run."
+            " Install it with: brew install git"
+        )
     if ran.code != 0:
         return f"code.git --version ended with {ran.code}."
     return version_problem(ran.out.decode("utf-8", "replace"))

@@ -6,6 +6,10 @@ nothing but the stage's cache of the remote's branches. It refuses a save
 the change's rules refuse, and a base that holds commits the remote does
 not have, since git would push those too. It holds the commit it will
 push, which apply makes and pushes to `lamplighter/<workspace id>` alone.
+
+A copy of several repositories pushes one of them a call, the one the
+arguments name: what the save holds in its folder, on the commit it came
+from, to its own remote.
 """
 
 import asyncio
@@ -16,11 +20,13 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     NotOnRemote,
+    PartSave,
     Plan,
     RepoRemote,
     TestRules,
     ToolResult,
     Workspace,
+    folders_of,
     verdict_before_tests,
 )
 
@@ -29,6 +35,7 @@ PROBE_KIND = "push_branch"
 MOST_MESSAGE_CHARS = 2_000
 NOTHING_SAVED = "The copy has not been saved yet, so there is nothing to push."
 NO_CHANGE = "The copy has no change from its base, so there is nothing to push."
+NO_CHANGE_IN = "The folder {folder} has no change, so there is nothing to push."
 NOT_PUSHABLE = "This snapshot cannot be pushed: {reason}"
 NOT_ON_REMOTE = (
     "The copy's base holds {count} commit(s) the remote does not have, the newest"
@@ -55,8 +62,8 @@ _AT_WORK: set[str] = set()
 class PushPlace:
     """Where one copy's pushes go, and who makes their commit.
 
-    `remote` is the repository's remote URL, as the target names it, and
-    `base` the copy's base commit. `author` is `Name <address>`.
+    `repo` is the repository pushed, `remote` its remote URL, as the target
+    names it, and `base` the copy's base commit. `author` is `Name <address>`.
     """
 
     repo: str
@@ -77,31 +84,47 @@ class PushPlace:
 
 @dataclass(frozen=True, slots=True)
 class Pushing:
-    """What `push_branch` needs: the copy's saves, its rules, its remote."""
+    """What `push_branch` needs: the copy's saves, its rules, its remotes.
+
+    `copied` names the repository the copy is of, or the several joined,
+    and `places` has one place for each of them that has a remote.
+    """
 
     workspace: Workspace
     remote: RepoRemote
     rules: TestRules
-    place: PushPlace
+    copied: str
+    places: tuple[PushPlace, ...]
 
 
-def message_problem(arguments: JsonObject) -> str | None:
-    """Say what is wrong with the arguments of a push, or None when nothing is."""
+def push_asked(pushing: Pushing, arguments: JsonObject) -> PushPlace | str:
+    """Give where a push with these arguments goes, or what is wrong with them.
+
+    Only a copy with several places has to be told which repository.
+    """
+    places = {place.repo: place for place in pushing.places}
+    wanted, place = {"message"}, pushing.places[0]
+    if len(places) > 1:
+        wanted, named = {"message", "repository"}, str(arguments.get("repository"))
+        if named not in places:
+            return f"push_branch needs repository, one of: {', '.join(places)}."
+        place = places[named]
     message = arguments.get("message")
-    if set(arguments) != {"message"} or not isinstance(message, str):
-        return "push_branch takes one argument, message, a text."
+    if set(arguments) != wanted or not isinstance(message, str):
+        return f"push_branch takes {' and '.join(sorted(wanted))}, each a text."
     if not 1 <= len(message) <= MOST_MESSAGE_CHARS:
         return f"The message must be 1 to {MOST_MESSAGE_CHARS:,} characters."
-    return None
+    return place
 
 
-async def plan_push(pushing: Pushing, message: str) -> Plan | ToolResult | Failure:
+async def plan_push(
+    pushing: Pushing, place: PushPlace, message: str
+) -> Plan | ToolResult | Failure:
     """Plan the push of the newest save, or refuse it.
 
     The probe holds the save and the commit that apply makes of it, so a
     check reads only whether the branch is at that commit.
     """
-    place = pushing.place
     snapshot = await pushing.workspace.newest(place.workspace_id)
     if snapshot is None or isinstance(snapshot, Failure):
         return _refused(NOTHING_SAVED) if snapshot is None else snapshot
@@ -115,11 +138,17 @@ async def plan_push(pushing: Pushing, message: str) -> Plan | ToolResult | Failu
     # A save with no problem has a commit, as the workspace port says.
     if snapshot.commit is None or not snapshot.files:
         return _refused(NO_CHANGE)
-    beyond = await _base_beyond_remote(pushing)
+    save = await _save_of(pushing, place, snapshot.commit)
+    if isinstance(save, Failure):
+        return save
+    if save is None:
+        folder = folders_of(pushing.copied)[place.repo]
+        return _refused(NO_CHANGE_IN.format(folder=folder))
+    beyond = await _base_beyond_remote(pushing, place.repo, save.base)
     if beyond is not None:
         return beyond
     commit = await pushing.remote.push_commit(
-        place.repo, snapshot.commit, message, place.author
+        place.repo, save.commit, message, place.author
     )
     if isinstance(commit, Failure):
         return commit
@@ -134,7 +163,7 @@ async def plan_push(pushing: Pushing, message: str) -> Plan | ToolResult | Failu
 
 
 async def apply_push(
-    pushing: Pushing, message: str, plan: Plan
+    pushing: Pushing, place: PushPlace, message: str, plan: Plan
 ) -> ToolResult | Failure:
     """Make the planned commit and push it, unless the copy was saved since.
 
@@ -142,10 +171,10 @@ async def apply_push(
     a push cut part way could not say whether it reached the remote.
     """
     probe = plan.probe
-    if probe is None or not is_own_probe(pushing.place, probe):
+    if probe is None or not is_own_probe(place, probe):
         return _refused("This plan is for another copy's push, so nothing was pushed.")
-    work = _make_and_push(pushing, message, probe)
-    return await _past_any_cancel(work, pushing.place.workspace_id)
+    work = _make_and_push(pushing, place, message, probe)
+    return await _past_any_cancel(work, place.workspace_id)
 
 
 async def check_push(pushing: Pushing, probe: JsonObject) -> bool | None:
@@ -154,8 +183,9 @@ async def check_push(pushing: Pushing, probe: JsonObject) -> bool | None:
     None for another copy's probe, while its push is at work, and when
     the remote cannot be read.
     """
-    place = pushing.place
-    if not is_own_probe(place, probe) or place.workspace_id in _AT_WORK:
+    asked = (place for place in pushing.places if is_own_probe(place, probe))
+    place = next(asked, None)
+    if place is None or place.workspace_id in _AT_WORK:
         return None
     tips = await pushing.remote.branches(place.repo)
     if isinstance(tips, Failure):
@@ -174,14 +204,26 @@ def is_own_probe(place: PushPlace, probe: JsonObject) -> bool:
     )
 
 
-async def _base_beyond_remote(pushing: Pushing) -> ToolResult | Failure | None:
+async def _save_of(
+    pushing: Pushing, place: PushPlace, snapshot: str
+) -> PartSave | None | Failure:
+    # A copy of one repository is all of it, on the base it was made at.
+    if pushing.copied == place.repo:
+        return PartSave(place.base, snapshot)
+    return await pushing.remote.part_save(
+        pushing.copied, place.repo, place.base, snapshot
+    )
+
+
+async def _base_beyond_remote(
+    pushing: Pushing, repo: str, base: str
+) -> ToolResult | Failure | None:
     # The cache is fetched first, so the count is against the remote's
     # branches as they are now, and against this remote's alone.
-    place = pushing.place
-    fetched = await pushing.remote.fetch_branches(place.repo)
+    fetched = await pushing.remote.fetch_branches(repo)
     if isinstance(fetched, Failure):
         return fetched
-    beyond = await pushing.remote.not_on_remote(place.repo, place.base)
+    beyond = await pushing.remote.not_on_remote(repo, base)
     if beyond is None or isinstance(beyond, Failure):
         return beyond
     return _refused(_not_on_remote_text(beyond))
@@ -199,17 +241,21 @@ def _printable(text: str) -> str:
 
 
 async def _make_and_push(
-    pushing: Pushing, message: str, probe: JsonObject
+    pushing: Pushing, place: PushPlace, message: str, probe: JsonObject
 ) -> ToolResult | Failure:
-    place = pushing.place
     snapshot, planned = str(probe["snapshot"]), str(probe["commit"])
     newest = await pushing.workspace.newest(place.workspace_id)
     if isinstance(newest, Failure):
         return newest
     if newest is None or newest.commit != snapshot:
         return _refused(SAVED_AGAIN)
+    save = await _save_of(pushing, place, snapshot)
+    if isinstance(save, Failure):
+        return save
+    if save is None:
+        return _refused(MADE_ANOTHER)
     made = await pushing.remote.commit_for_push(
-        place.repo, place.workspace_id, snapshot, message, place.author
+        place.repo, place.workspace_id, save.commit, message, place.author
     )
     if isinstance(made, Failure):
         return made
