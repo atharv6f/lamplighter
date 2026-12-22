@@ -416,6 +416,7 @@ KINDS = {
             "shell",
             "web_fetch",
             "web_search",
+            "zoom_image",
         ),
         outward=("web_fetch", "web_search"),
         outside=("read_output", "web_fetch", "web_search"),

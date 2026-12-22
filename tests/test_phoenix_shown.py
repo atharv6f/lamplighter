@@ -172,6 +172,21 @@ def test_an_image_is_shown_as_a_line_that_names_its_file() -> None:
     assert shown["input.value"] == f"{line}\n\nWhat is this?"
 
 
+def test_a_tool_s_images_are_lines_under_the_text_of_its_result() -> None:
+    image = ImagePart(BlobHandle("9" * 64, 1_204, "image/jpeg"), 1_120, 840)
+    label = TextPart("Image 1:")
+    result = ToolResultPart("c1", "Your lamp.", False, images=(label, image))
+    line = f"[image, 1120 by 840 pixels, sha256 {'9' * 64}]"
+
+    shown = asked(user(result))
+
+    assert under(shown, "llm.input_messages.1.message.") == {
+        "role": "tool",
+        "content": f"Your lamp.\nImage 1:\n{line}",
+        "tool_call_id": "c1",
+    }
+
+
 def test_a_model_call_shows_each_tool_it_could_call() -> None:
     shown = asked(user(TextPart("Hi.")))
 

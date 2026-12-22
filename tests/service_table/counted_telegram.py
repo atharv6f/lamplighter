@@ -7,12 +7,13 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from lamplighter.adapters.telegram import KeepImage, TelegramChannel
+from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.ports import (
     Clock,
     DeliveryReceipt,
     Failure,
     Inbound,
+    KeepImage,
     Outbound,
     Secret,
 )

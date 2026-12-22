@@ -41,14 +41,30 @@ class Limits:
     square: int
 
 
+@dataclass(frozen=True)
+class Region:
+    """A part of the upright image, in thousandths, and how much larger to make it."""
+
+    left: int
+    top: int
+    right: int
+    bottom: int
+    most_enlarged: int
+
+
 def refuse(problem: str) -> NoReturn:
     """Say why there is no image, and end."""
     print(json.dumps({"problem": problem}))
     sys.exit()
 
 
-def fitted(width: int, height: int, limits: Limits) -> tuple[int, int]:
-    """Give the largest size of the same shape within the limits, never larger."""
+def fitted(
+    width: int, height: int, most_enlarged: int, limits: Limits
+) -> tuple[int, int]:
+    """Give the largest size of the same shape within the limits.
+
+    It is never more than `most_enlarged` times the size given.
+    """
 
     def at(longest: int) -> tuple[int, int]:
         scale = longest / max(width, height)
@@ -60,7 +76,7 @@ def fitted(width: int, height: int, limits: Limits) -> tuple[int, int]:
 
     # The squares are whole, so no formula gives the size exactly. A larger
     # longest side never needs fewer squares, so halving the range finds it.
-    low, high = 1, min(max(width, height), limits.side)
+    low, high = 1, min(max(width, height) * most_enlarged, limits.side)
     while low < high:
         middle = (low + high + 1) // 2
         low, high = (middle, high) if fits(at(middle)) else (low, middle - 1)
@@ -117,14 +133,26 @@ def on_white(image: Image.Image, least_side: int) -> Image.Image:
     return ground
 
 
-def prepared(image: Image.Image, limits: Limits) -> Image.Image:
-    """Unpack the image, then shrink it, turn it upright and set its colours."""
+def part_of(image: Image.Image, region: Region) -> Image.Image:
+    """Cut a part out of the image as it is seen, at the image's full size."""
+    image.load()
+    # Turned before the cut, since the part is given on the upright image.
+    upright = turned_upright(image)
+    width, height = upright.size
+    left, top = region.left * width // 1000, region.top * height // 1000
+    # Rounded up, so a part of a small image is never empty.
+    right, bottom = -(-region.right * width // 1000), -(-region.bottom * height // 1000)
+    return upright.crop((left, top, right, bottom))
+
+
+def prepared(image: Image.Image, most_enlarged: int, limits: Limits) -> Image.Image:
+    """Unpack the image, then size it, turn it upright and set its colours."""
     profile = image.info.get("icc_profile")
     image.load()
     # Upright comes after the shrink and before the profile, since turning a
     # large photo costs more, and `resize` keeps the note that says which way
     # is up.
-    size = fitted(*image.size, limits)
+    size = fitted(*image.size, most_enlarged, limits)
     plain = in_plain_mode(image)
     small = (
         plain if plain.size == size else plain.resize(size, Image.Resampling.LANCZOS)
@@ -154,6 +182,7 @@ def as_png_if_small(image: Image.Image) -> bytes:
 def main() -> None:
     """Prepare the image on standard input."""
     limits = Limits(**json.loads(sys.argv[1]))
+    region = Region(**json.loads(sys.argv[2])) if len(sys.argv) > 2 else None
     # Ends the program even inside a decoder, so an image made to take forever
     # is told from a program that never ran.
     signal.alarm(limits.seconds)
@@ -164,7 +193,13 @@ def main() -> None:
     data = sys.stdin.buffer.read()
     try:
         image = Image.open(io.BytesIO(data), formats=_FORMATS)
-        ready = prepared(image, limits)
+        # A cut part no longer says which format it came from. A phone's JPEG
+        # with a second picture inside calls itself MPO.
+        was_jpeg = image.format in ("JPEG", "MPO")
+        if region is not None:
+            image = part_of(image, region)
+        before = image.size
+        ready = prepared(image, region.most_enlarged if region else 1, limits)
     except (Image.DecompressionBombWarning, Image.DecompressionBombError):
         refuse("too_many_pixels")
     except Image.UnidentifiedImageError:
@@ -173,11 +208,11 @@ def main() -> None:
         # Pillow raises a dozen kinds of error over damaged bytes, and lists
         # none of them. Whatever it was, this image cannot be had.
         refuse("damaged")
-    # A PNG of a JPEG would keep the JPEG's marks and lose its size. A phone's
-    # JPEG with a second picture inside calls itself MPO.
-    was_jpeg = image.format in ("JPEG", "MPO")
+    # A PNG of a JPEG would keep the JPEG's marks and lose its size.
     out = as_jpeg(ready) if was_jpeg else as_png_if_small(ready)
-    header = {"width": ready.width, "height": ready.height}
+    # Compared by the longer side, since a photo may have been turned.
+    shrunk = max(before) > max(ready.size)
+    header = {"width": ready.width, "height": ready.height, "shrunk": shrunk}
     sys.stdout.buffer.write(json.dumps(header).encode("ascii") + b"\n" + out)
 
 

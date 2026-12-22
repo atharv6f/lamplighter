@@ -19,7 +19,6 @@ from lamplighter.adapters.telegram.api import (
     update_list,
 )
 from lamplighter.adapters.telegram.images import (
-    KeepImage,
     OneMessage,
     album_of,
     as_one,
@@ -50,6 +49,7 @@ from lamplighter.ports import (
     FailureKind,
     Inbound,
     JsonValue,
+    KeepImage,
     Outbound,
     Secret,
     utc_text,

@@ -115,7 +115,7 @@ async def route_step(
         view.session_size,
         spec.model_max_output,
         spec.context.max_prompt_tokens,
-        view.session_images,
+        bool(view.images),
     )
     up = {name: answer == "up" for name, answer in answers.items()}
     if view.route is None and view.trigger == "repair":

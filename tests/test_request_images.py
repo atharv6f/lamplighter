@@ -203,6 +203,70 @@ def test_an_image_sent_after_a_tool_s_result_follows_it(wire: Wire) -> None:
     assert body.index(AS_BASE64) < body.index("And this?")
 
 
+def with_result(*images: ImagePart | TextPart) -> ModelRequest:
+    call = Message("assistant", (ToolCallPart("call_1", "look", {}),))
+    result = ToolResultPart("call_1", "A chart.", is_error=False, images=images)
+    answer = Message("user", (result, TextPart("And now?")))
+    return dataclasses.replace(ask(), messages=(*ask().messages, call, answer))
+
+
+LABEL, LAST = TextPart("[Image 1]"), TextPart("[A note.]")
+
+
+def test_claude_gets_a_tool_s_image_inside_its_result() -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    wire = WIRES["anthropic"]
+    for body in sent_by(wire, blobs, with_result(LABEL, kept(blobs), LAST)):
+        result, after = last_turn(wire, body)["content"]
+        assert result["tool_use_id"] == "call_1"
+        assert result["content"] == [
+            {"type": "text", "text": "A chart."},
+            {"type": "text", "text": "[Image 1]"},
+            wire.image,
+            {"type": "text", "text": "[A note.]"},
+        ]
+        assert after == {"type": "text", "text": "And now?"}
+
+
+@pytest.mark.parametrize("name", ["openai_chat", "responses"])
+def test_the_others_get_it_after_the_results_under_the_same_label(name: str) -> None:
+    blobs, wire = InMemoryBlobStore(MOST_PREPARED_BYTES), WIRES[name]
+    for body in sent_by(wire, blobs, with_result(LABEL, kept(blobs), LAST)):
+        result, after = json.loads(body)[wire.turns][-2:]
+        said = result["content" if name == "openai_chat" else "output"]
+        assert said == "A chart.\n\n[Image 1]"
+        assert after["role"] == "user"
+        assert after["content"] == [
+            {"type": wire.text, "text": "[Image 1]"},
+            wire.image,
+            {"type": wire.text, "text": "[A note.]\n\nAnd now?"},
+        ]
+
+
+def test_a_tool_s_image_that_cannot_be_sent_becomes_words_in_its_result(
+    wire: Wire,
+) -> None:
+    blobs = InMemoryBlobStore(MOST_PREPARED_BYTES)
+    request = with_result(LABEL, kept(blobs), LAST)
+    blind = sent_by(wire, blobs, request, sees=False)
+    blobs.by_hash.clear()
+    gone = sent_by(wire, blobs, request)
+    for bodies, words in ((blind, IMAGE_NOT_SEEN), (gone, IMAGE_GONE)):
+        for body in bodies:
+            assert AS_BASE64 not in body.decode()
+            turn = json.dumps(json.loads(body)[wire.turns][-2:])
+            assert turn.index("A chart.") < turn.index("[Image 1]") < turn.index(words)
+            assert turn.index(words) < turn.index("And now?")
+
+
+def test_a_result_with_no_image_goes_as_the_plain_text_it_always_was(
+    wire: Wire,
+) -> None:
+    for body in sent_by(wire, InMemoryBlobStore(MOST_PREPARED_BYTES), with_result()):
+        found = json.dumps(json.loads(body)[wire.turns])
+        assert '"content": "A chart."' in found or '"output": "A chart."' in found
+
+
 def test_an_image_sent_twice_is_read_once(wire: Wire) -> None:
     class Counting(InMemoryBlobStore):
         reads = 0

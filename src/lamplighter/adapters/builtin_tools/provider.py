@@ -13,8 +13,10 @@ from lamplighter.adapters.builtin_tools import (
     web_fetch,
     web_search,
     write_file,
+    zoom_image,
 )
 from lamplighter.adapters.builtin_tools.file_change import file_check
+from lamplighter.adapters.builtin_tools.image_use import ImageUse
 from lamplighter.adapters.builtin_tools.settings import ToolSettings
 from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
 from lamplighter.adapters.builtin_tools.work_paths import WorkFolder, path_target
@@ -82,6 +84,7 @@ class BuiltinTools:
         *,
         work: WorkFolder,
         copies: FolderCopies | None,
+        images: ImageUse | None,
     ) -> None:
         """Work as the settings say. Keep old copies and read cut results in `blobs`.
 
@@ -89,7 +92,8 @@ class BuiltinTools:
         when it is on another folder, as the wall would then guard a folder
         the tools do not work in. `copies` is None where a copy would not
         be whole, as in a trial, whose commands write outside the work
-        folder in their container.
+        folder in their container. `images` is None where no model can see
+        one, and `zoom_image` is then not listed.
         """
         if work.root != settings.work_dir:
             raise ValueError(
@@ -103,7 +107,8 @@ class BuiltinTools:
         self._web = web
         self._skills = skills
         self._copies = copies
-        self._entries = builtin_entries(settings, skills)
+        self._images = images
+        self._entries = builtin_entries(settings, skills, images is not None)
 
     def is_writing(self) -> bool:
         """Say whether a change's thread in the folder has not ended, by any tools."""
@@ -135,7 +140,9 @@ class BuiltinTools:
             return load_skill.load_skill(self._skills, arguments)
         if name == "read_file":
             cap = self._settings.output_cap_chars
-            return await read_file.read_file(self._work, arguments, cap)
+            return await read_file.read_file(self._work, arguments, cap, self._images)
+        if name == zoom_image.NAME and self._images is not None:
+            return await zoom_image.zoom_image(self._images, arguments)
         if name == "search_files":
             return await search_files.search_files(
                 self._settings, self._executor, arguments
@@ -235,7 +242,9 @@ def _ended(root: str, at_work: tuple[str, str]) -> None:
 
 
 def builtin_entries(
-    settings: ToolSettings, skills: Sequence[load_skill.LoadableSkill]
+    settings: ToolSettings,
+    skills: Sequence[load_skill.LoadableSkill],
+    sees_images: bool,
 ) -> tuple[ToolEntry, ...]:
     """Give the entry of every built-in tool these settings and skills give, by name.
 
@@ -248,9 +257,12 @@ def builtin_entries(
     its query, so `seen_by_others` is `outward` for each of them.
     `load_skill` is one of them only when there is a skill. It reads text
     from your own folder, which no tool can write, so it has no flag.
+    `zoom_image` is one, and `read_file` says it reads images, only when a
+    model `sees_images`.
     """
+    reads = read_file.SPEC_WITH_IMAGES if sees_images else read_file.SPEC
     kinds: list[tuple[ToolSpec, ActionClass, bool, bool, bool]] = [
-        (read_file.SPEC, "read", True, False, False),
+        (reads, "read", True, False, False),
         (read_output.SPEC, "read", True, False, True),
         (search_files.SPEC, "read", True, False, False),
         (write_file.SPEC, "reversible_write", False, False, False),
@@ -262,6 +274,8 @@ def builtin_entries(
     ]
     if skills:
         kinds.append((load_skill.SPEC, "read", False, False, False))
+    if sees_images:
+        kinds.append((zoom_image.SPEC, "read", True, False, False))
     cap = settings.output_cap_chars
     entries = (
         ToolEntry(

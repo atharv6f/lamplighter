@@ -79,6 +79,7 @@ def test_the_tools_refuse_a_handle_on_another_folder(
             NO_WEB,
             work=work_folder(other.resolve()),
             copies=None,
+            images=None,
         )
 
 

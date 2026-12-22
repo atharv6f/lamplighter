@@ -23,8 +23,6 @@ from lamplighter.adapters import (
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
-    LoadableSkill,
-    ToolSettings,
     closed_web,
     open_work_folder,
 )
@@ -55,6 +53,7 @@ from lamplighter.app.main import (
     bench_links,
     builtin_tooling,
     chat_parts,
+    image_use,
     trial_parts,
     trial_store,
 )
@@ -251,7 +250,7 @@ class Trial:
         config = trial_config(request)
         parts = self.parts(playing())
         executor = parts.executor(request.as_root, request.user, self.work)
-        tooling = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
+        tooling = parts.tools(config, InMemoryBlobStore(1 << 20), executor)
         try:
             spec = run_spec(config, tooling, REVISION, private=False)
         finally:
@@ -276,22 +275,18 @@ class Trial:
                 as_root, user[0], user[1], work, CountingIds(), FakeClock()
             )
 
-        def tools(
-            settings: ToolSettings,
-            blobs: BlobStore,
-            wall: Executor,
-            skills: tuple[LoadableSkill, ...],
-        ) -> Tooling:
-            folder = open_work_folder(settings.work_dir)
+        def tools(config: Config, blobs: BlobStore, wall: Executor) -> Tooling:
+            folder = open_work_folder(config.tools.work_dir)
             built = BuiltinTools(
-                settings,
+                config.tools,
                 blobs,
                 wall,
                 clock,
                 closed_web(),
-                skills,
+                config.own.loadable(),
                 work=folder,
                 copies=None,
+                images=image_use(config, blobs),
             )
             return Tooling(built, wall, close=folder.close)
 
@@ -1015,7 +1010,7 @@ def test_the_real_parts_of_a_trial_have_no_network(
     config = trial_config(trial.request())
     parts = trial_parts(made_up_key(), REVISION)
     executor = parts.executor(trial.container, (1001, 1001), trial.work)
-    tooling = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
+    tooling = parts.tools(config, InMemoryBlobStore(1 << 20), executor)
     try:
         asked = {"url": "https://made-up.invalid/"}
         fetched = asyncio.run(tooling.tools.call("web_fetch", asked))
@@ -1218,7 +1213,7 @@ def test_a_chat_s_commands_are_copied_first_and_a_trial_s_are_not(
     in_trial = Counted()
     fake = FakeExecutor(Path(config.tools.work_dir), lambda _: exited)
     parts = trial_parts(made_up_key(), REVISION)
-    tooling = parts.tools(config.tools, in_trial, fake, ())
+    tooling = parts.tools(config, in_trial, fake)
     try:
         result = asyncio.run(tooling.tools.apply("shell", asked, plan))
     finally:

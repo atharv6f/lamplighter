@@ -22,6 +22,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
+from lamplighter.core.session_images import with_image_file
 from lamplighter.ports import (
     Failure,
     JsonObject,
@@ -91,7 +92,11 @@ async def run_call(
     await notify(deps.observers.before_tool, started, deps.clock)
     start = deps.clock.monotonic()
     raced = await interruptible(
-        deps.tools.call(part.name, part.arguments, confirmed_of(decision)),
+        deps.tools.call(
+            part.name,
+            with_image_file(part.name, part.arguments, view.images),
+            confirmed_of(decision),
+        ),
         deps.running.signal_for(session_id),
         deps.clock,
         allowance_s=time_left_ms(view, spec) / 1000,
@@ -175,7 +180,8 @@ async def tool_payload(
     so its result is written all the same, with a note that the rest is
     gone. Outside text is wrapped as one JSON object after the cut, and
     marked `outside`. A result from a tool that taints is marked `tainted`,
-    whatever it says, failures included. A `Failure` saves its kind as
+    whatever it says, failures included, and so is one with an image. The
+    images are saved as `images`. A `Failure` saves its kind as
     `failure_kind`, and this is the one place that writes the field. A
     `Failure` with a detail saves it too, as `failure_detail`. What a tool
     found of the tests is saved as `tests`, for the footer. A server's
@@ -210,10 +216,22 @@ async def tool_payload(
         shown = f"{shown}\n\n{note}"
     if entry.taints:
         payload["tainted"] = True
-    if isinstance(outcome, ToolResult) and outcome.tests is not None:
-        payload["tests"] = to_plain(outcome.tests)
+    if isinstance(outcome, ToolResult):
+        payload.update(_kept_beside(outcome))
     payload["text"] = warned_if_repeated(view, call, shown)
     return payload
+
+
+def _kept_beside(result: ToolResult) -> dict[str, JsonValue]:
+    # What a result holds beside its text.
+    fields: dict[str, JsonValue] = {}
+    if result.tests is not None:
+        fields["tests"] = to_plain(result.tests)
+    if result.images:
+        fields["images"] = [to_plain(image) for image in result.images]
+        # An image from anywhere may hold words that nobody has read.
+        fields["tainted"] = True
+    return fields
 
 
 def _failure_fields(failure: Failure) -> dict[str, JsonValue]:

@@ -106,6 +106,7 @@ class Place:
             (),
             work=work_folder(settings.work_dir),
             copies=None,
+            images=None,
         )
 
     def both_shells(self, line: str) -> list[str]:
