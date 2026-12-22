@@ -3581,6 +3581,13 @@ async def _keep_none(data: bytes) -> ImagePart | Failure:
     return Failure("unavailable", "none", "No image is kept here.", "app")
 
 
+async def _keep_none(data: bytes) -> ImagePart | Failure:
+    # For a provider that is never called, or whose made-up servers give no
+    # image.
+    del data
+    return Failure("unavailable", "none", "No image is kept here.", "app")
+
+
 def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks:
     """Reach a trial's made-up servers, each run unwalled from its folder in `homes`.
 
