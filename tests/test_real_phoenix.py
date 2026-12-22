@@ -347,6 +347,25 @@ def test_phoenix_has_no_assistant_and_no_shell_to_run(tmp_path: Path) -> None:
         assert line.rstrip().endswith("Disabled"), line
 
 
+def test_phoenix_answers_no_other_name_and_its_page_loads_nothing_from_outside(
+    tmp_path: Path,
+) -> None:
+    with running_phoenix(tmp_path / "phoenix") as phoenix:
+        page = httpx.get(phoenix.url, trust_env=False)
+        question = {"query": "{ projects { edges { node { name } } } }"}
+        asked = httpx.post(
+            f"{phoenix.url}/graphql",
+            json=question,
+            headers={"Host": f"site.example:{phoenix.port}"},
+            trust_env=False,
+        )
+
+    assert page.status_code == 200
+    assert "default-src 'self'" in page.headers["Content-Security-Policy"]
+    assert asked.status_code == 403
+    assert "projects" not in asked.text
+
+
 def test_a_hostile_environment_changes_nothing_phoenix_does(tmp_path: Path) -> None:
     other = tmp_path / "other"
     other.mkdir()
