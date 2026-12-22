@@ -14,6 +14,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.adapters.script_check import (
+    measured_path,
+    remove_folder,
+    script_path,
+)
 from lamplighter.app.check_drafting import (
     Drafted,
     ask_drafter,
@@ -41,16 +46,19 @@ from lamplighter.app.link.drafts_shown import draft_shown, is_saved
 from lamplighter.app.link.job_drafting import JobDrafting
 from lamplighter.app.link.jobs_parts import JobsParts
 from lamplighter.app.link.long_work import Progress
+from lamplighter.app.planted_cases import planted_folder
 from lamplighter.core import (
     DraftedCheck,
     check_draft_request,
     check_redraft_request,
     form_job,
+    got_wrong_problem,
     new_job_id,
     read_check_draft,
 )
 from lamplighter.core.deleted_session import service_session_started
 from lamplighter.core.event_types import READ_VERSION, SPEND_NOTED
+from lamplighter.core.reply import Reply
 from lamplighter.ports import (
     ActChange,
     ErrorEvent,
@@ -90,6 +98,9 @@ AGAIN = "Draft it again."
 WAITING = "Waiting for another draft to be made."
 ASKING = "Asking a model to draft the check."
 ASKING_AGAIN = "Asking the model again, with why its check was refused."
+ASKING_AGAIN_GOT_WRONG = (
+    "Asking the model again, with the planted cases its check got wrong."
+)
 # What a note of a drafter's spend names as the work that spent it.
 SPENT_BY = "job.draft"
 
@@ -196,13 +207,10 @@ async def _drafted(
     making = making_folder(parts.folder, draft_id)
     name: str | None = None
     if formed.job.code is None:
-        checked = await _check_drafted(context, formed.job, progress)
-        if not isinstance(checked, DraftedCheck):
-            return checked
-        name = drafted_check_name(formed.job.id, checked.script)
-        planted = await _tried(context, making, (name, checked), progress)
-        if not isinstance(planted, Planted):
-            return planted
+        made = await _check_made(context, formed.job, making, progress)
+        if not isinstance(made, str):
+            return made
+        name = made
     # The job names its drafted check, which `job.save` moves in with it.
     job = formed.job if name is None else dataclasses.replace(formed.job, check=name)
     draft = StoredDraft(draft_id, made_at, job, formed.zone, formed.replaces, name)
@@ -238,12 +246,21 @@ def _tidied(parts: JobsParts) -> Refusal | Failure | None:
     return None
 
 
-async def _check_drafted(
-    context: LinkContext, job: ScheduledJob, progress: Progress
-) -> DraftedCheck | Refusal | Failure | None:
-    # The check read from the model's reply. One that breaks a rule is
-    # sent back once with why, since a model often keeps every rule but
-    # one, and a fresh draft from nothing would cost as much again.
+@dataclass(frozen=True, slots=True)
+class _SentBack:
+    """Why a drafted check goes back to the model, and its name if it was tried."""
+
+    problem: str
+    tried: str | None
+
+
+async def _check_made(
+    context: LinkContext, job: ScheduledJob, making: Path, progress: Progress
+) -> str | Refusal | Failure | None:
+    # The name of the check drafted and tried in the new draft's folder.
+    # One that breaks a rule, or gets a planted case wrong, is sent back
+    # once with why, since a model often gets all but one thing right,
+    # and a fresh draft from nothing would cost as much again.
     drafting = context.own.get(JobDrafting)
     config = await drafting.config()
     if isinstance(config, Failure):
@@ -258,24 +275,52 @@ async def _check_drafted(
     )
     if not isinstance(first, Drafted):
         return first
-    checked = read_check_draft(first.reply)
-    if not isinstance(checked, Failure):
-        return checked
-    problem = checked.message
-    await progress.step(None, None, ASKING_AGAIN)
+    tried = await _check_tried(context, (job, making), first.reply, None, progress)
+    if not isinstance(tried, _SentBack):
+        return tried
+    asking = ASKING_AGAIN if tried.tried is None else ASKING_AGAIN_GOT_WRONG
+    await progress.step(None, None, asking)
     second = await _asked(
         context,
         config,
         job,
         progress,
-        lambda p: check_redraft_request(job, p, first.reply, problem),
+        lambda p: check_redraft_request(job, p, first.reply, tried.problem),
     )
     if not isinstance(second, Drafted):
         return second
-    checked = read_check_draft(second.reply)
+    again = await _check_tried(
+        context, (job, making), second.reply, tried.tried, progress
+    )
+    if not isinstance(again, _SentBack):
+        return again
+    # Still wrong: the newest check that was tried is shown, with the
+    # cases it got wrong, for you to set up or draft again.
+    shown = again.tried or tried.tried
+    if shown is None:
+        return refusal("bad_request", f"{again.problem} {AGAIN}")
+    return shown
+
+
+async def _check_tried(
+    context: LinkContext,
+    job_and_folder: tuple[ScheduledJob, Path],
+    reply: Reply,
+    earlier: str | None,
+    progress: Progress,
+) -> str | _SentBack | Refusal | Failure | None:
+    # The name of the check the reply drafts, once tried on its cases with
+    # none got wrong. The check tried `earlier`, if any, gives way to it.
+    job, making = job_and_folder
+    checked = read_check_draft(reply)
     if isinstance(checked, Failure):
-        return refusal("bad_request", f"{checked.message} {AGAIN}")
-    return checked
+        return _SentBack(checked.message, None)
+    name = drafted_check_name(job.id, checked.script)
+    planted = await _tried(context, making, (name, checked), earlier, progress)
+    if not isinstance(planted, Planted):
+        return planted
+    problem = got_wrong_problem(planted.body.cases)
+    return name if problem is None else _SentBack(problem, name)
 
 
 async def _asked(
@@ -324,14 +369,17 @@ async def _tried(
     context: LinkContext,
     making: Path,
     drafted: tuple[str, DraftedCheck],
+    earlier: str | None,
     progress: Progress,
 ) -> Planted | Refusal | Failure | None:
     # Writes the check and its cases in the new draft's own checks folder,
-    # then runs the check on each case there.
+    # in place of the one tried `earlier`, then runs it on each case there.
     drafting = context.own.get(JobDrafting)
     name, check = drafted
     checks_dir = checks_of(making)
     try:
+        if earlier is not None:
+            await asyncio.to_thread(_given_way, checks_dir, earlier)
         await asyncio.to_thread(write_drafted, checks_dir, name, check)
     except OSError as error:
         return _unreadable(error)
@@ -354,6 +402,14 @@ async def _tried(
     if isinstance(planted, str):
         return refusal("bad_request", f"{NOT_TRIED} {planted} {AGAIN}")
     return planted
+
+
+def _given_way(checks_dir: Path, name: str) -> None:
+    # A draft keeps one check, so a second drafted check takes the place
+    # of the first. It may have the same name, when only its cases changed.
+    remove_folder(planted_folder(checks_dir, name), "A drafted check's cases")
+    script_path(checks_dir, name).unlink(missing_ok=True)
+    measured_path(checks_dir, name).unlink(missing_ok=True)
 
 
 def _unreadable(error: OSError) -> Failure:
