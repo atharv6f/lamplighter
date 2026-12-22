@@ -45,10 +45,8 @@ public enum Icon: CaseIterable, Sendable {
     case messages
     case look
     case star
-    case add
     case sendOut
     case key
-    case drive
     case talk
     case other
     case readText
@@ -105,10 +103,8 @@ extension Icon {
         case .messages: "bubble.left.and.bubble.right"
         case .look: "eye"
         case .star: "star"
-        case .add: "plus"
         case .sendOut: "paperplane"
         case .key: "key"
-        case .drive: "internaldrive"
         case .talk: "bubble.left"
         case .other: "puzzlepiece.extension"
         case .readText: "doc.text"

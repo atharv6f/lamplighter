@@ -381,7 +381,7 @@ private struct SetModelsOnThisMac: View {
 
     private func row(_ model: SetModelsLocal) -> some View {
         HStack(spacing: Space.blocks) {
-            IconView(.drive, size: .size16).foregroundStyle(Palette.ink3)
+            IconView(.thisMac, size: .size16).foregroundStyle(Palette.ink3)
             VStack(alignment: .leading, spacing: Space.inControl) {
                 RecordTextView(model.name, role: .itemTitle)
                 if let why = model.why { Phrase(why, .itemDetail) }
@@ -450,7 +450,7 @@ struct AddRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.blocks) {
-                IconView(.add, size: .size16).foregroundStyle(Palette.ink3)
+                IconView(.plus, size: .size16).foregroundStyle(Palette.ink3)
                 Phrase(words, .itemTitle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Chevron()
