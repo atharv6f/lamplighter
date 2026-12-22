@@ -240,7 +240,9 @@ private struct RunLineView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.inControl) {
-            quietLine
+            // As high as a row of small controls, so what can be pressed has
+            // room and the line stands clear of the reply.
+            quietLine.frame(minHeight: 28)
             if let note = line.note { ResultReasonView(reason: note) }
         }
     }

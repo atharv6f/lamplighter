@@ -1,6 +1,6 @@
 // The text views drawn with AppKit set each line's words in the middle of its
-// height, as SwiftUI sets the words beside them, whatever the space around
-// the paragraph, and a line of the composer stands where the next one does.
+// height, whatever the space around the paragraph, and SwiftUI's words beside
+// them stand level with them.
 
 import AppKit
 import SwiftUI
@@ -58,18 +58,6 @@ import Testing
     #expect(abs(first.above - first.below) <= 1.5, "\(first)")
 }
 
-@MainActor @Test func codeInASentenceKeepsTheSentencesBaseline() throws {
-    let lines = CentredLines()
-    let words = TextStyle.reading.appKitAttributes(colour: Palette.ink)
-    let text = NSMutableAttributedString(string: "Open ", attributes: words)
-    text.append(
-        NSAttributedString(
-            string: "notes.md",
-            attributes: TextStyle.reading.inMono.appKitAttributes(colour: Palette.ink)))
-    let layout = try #require(view(showing: text, lines: lines).layoutManager)
-    #expect(layout.location(forGlyphAt: 0).y == layout.location(forGlyphAt: 5).y)
-}
-
 @MainActor @Test func theComposersWordsStandInTheMiddleOfTheirLine() throws {
     let field = PlainTextView(usingTextLayoutManager: false)
     field.setUpAsComposerField(style: ComposerField.style)
@@ -77,4 +65,57 @@ import Testing
     field.string = "made-up draft"
     let room = try room(at: 0, in: field)
     #expect(abs(room.above - room.below) <= 1.5, "\(room)")
+}
+
+/// Where the baseline of a view's words stands, in points from its top: the
+/// foot of the lowest row an "H" draws in.
+@MainActor private func baseline(of view: some View) throws -> CGFloat {
+    let host = NSHostingView(rootView: view.foregroundStyle(.black).fixedSize())
+    host.appearance = NSAppearance(named: .aqua)
+    host.frame = CGRect(origin: .zero, size: host.fittingSize)
+    host.layoutSubtreeIfNeeded()
+    let size = host.frame.size
+    let scale: CGFloat = 4
+    let pixels = try #require(
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+            pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+            bitsPerPixel: 0))
+    pixels.size = size
+    host.cacheDisplay(in: host.bounds, to: pixels)
+    let inked = (0..<pixels.pixelsHigh).last { row in
+        (0..<pixels.pixelsWide).contains { column in
+            (pixels.colorAt(x: column, y: row)?.alphaComponent ?? 0) > 0.5
+        }
+    }
+    return CGFloat(try #require(inked, "nothing was drawn") + 1) / scale
+}
+
+/// SwiftUI's words beside a selectable text stand level with it, and keep the
+/// height of their line, one line or two.
+@MainActor
+@Test(arguments: [
+    (TextStyle.reading, TextStyle.reading), (.code.inMono, .code), (.body.inMono, .body.inMono),
+])
+func swiftUIsWordsAreMovedLevelWithTheOthers(_ own: TextStyle, _ beside: TextStyle) throws {
+    let drawn = try baseline(
+        of: Text(verbatim: "H").textStyle(own).level(own, with: beside))
+    #expect(abs(drawn - beside.middleBaseline) <= 1, "drawn at \(drawn)")
+    for lines in ["H", "H\nH"] {
+        let plain = Text(verbatim: lines).textStyle(own)
+        #expect(height(of: plain.level(own, with: beside)) == height(of: plain))
+    }
+}
+
+/// Every other style of the chat is within a point of the middle as SwiftUI
+/// draws it, so it needs no move.
+@MainActor @Test(arguments: [TextStyle.title, .heading, .body, .small])
+func swiftUIsOtherWordsStandInTheMiddle(_ style: TextStyle) throws {
+    let drawn = try baseline(of: Text(verbatim: "H").textStyle(style))
+    #expect(abs(drawn - style.middleBaseline) <= 1, "drawn at \(drawn)")
+}
+
+@MainActor private func height(of view: some View) -> CGFloat {
+    NSHostingView(rootView: view.fixedSize()).fittingSize.height
 }
