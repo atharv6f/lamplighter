@@ -8,6 +8,7 @@ from lamplighter.adapters.fake_broker import FakeBroker
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_compensator import FakeCompensator
 from lamplighter.adapters.fake_executor import FakeExecutor
+from lamplighter.adapters.fake_images import FakeImagePreparer
 from lamplighter.adapters.fake_key_check import FakeKeyCheck
 from lamplighter.adapters.fake_model_list import FakeModelList
 from lamplighter.adapters.fake_model_servers import FakeModelServers
@@ -71,6 +72,7 @@ __all__ = [
     "StoreKeyFolder",
     "FakeCheck",
     "FakeExecutor",
+    "FakeImagePreparer",
     "FileConfigStore",
     "HeldCheck",
     "FileLedger",

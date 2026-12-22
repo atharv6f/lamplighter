@@ -182,6 +182,18 @@ from lamplighter.ports.folder_store import FolderRow, FolderStore
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
+from lamplighter.ports.image_preparer import (
+    IMAGE_SQUARE,
+    MOST_IMAGE_BYTES,
+    MOST_IMAGE_PIXELS,
+    MOST_IMAGE_SIDE,
+    MOST_IMAGE_SQUARES,
+    MOST_PREPARED_BYTES,
+    ImageMediaType,
+    ImagePreparer,
+    PreparedImage,
+    image_squares,
+)
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
@@ -1035,4 +1047,14 @@ __all__ = [
     "MOST_SCORE_PPM",
     "Screen",
     "WindowScore",
+    "IMAGE_SQUARE",
+    "MOST_IMAGE_BYTES",
+    "MOST_IMAGE_PIXELS",
+    "MOST_IMAGE_SIDE",
+    "MOST_IMAGE_SQUARES",
+    "MOST_PREPARED_BYTES",
+    "ImageMediaType",
+    "ImagePreparer",
+    "PreparedImage",
+    "image_squares",
 ]

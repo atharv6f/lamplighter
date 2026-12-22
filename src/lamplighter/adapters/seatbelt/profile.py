@@ -1,4 +1,4 @@
-"""The profile texts of the wall and of a connector server, and the wall's hash.
+"""The profile texts of the wall and of the programs with a wall of their own.
 
 The language is Apple's sandbox profile language, which Apple does not
 document. In it the last rule that matches decides, so the order below is
@@ -8,8 +8,9 @@ open itself, opened again for the two folders, and the store and then the
 protected paths are closed last.
 The wall's three profiles have no rule about the network, so under
 `(deny default)` every connection is refused. The connector server's
-profile is not one of the wall's, so it is not in the wall's hash: a
-command's wall, and the config id it is part of, stay the same.
+profile and the image program's are not among the wall's, so they are not in
+the wall's hash: a command's wall, and the config id it is part of, stay the
+same.
 """
 
 import hashlib
@@ -205,6 +206,27 @@ CONNECTOR_SERVER = "\n".join(
     rules.strip() for rules in (_BASE_RULES, _READ_CLOSED, _SERVER, _STATE)
 )
 
+# The image program opens images from outside, so it gets the least a Python
+# program can start with. It reads Python and its packages, which may be under
+# `/Users`, and its own file. It takes the image and gives the new one through
+# its streams, so it writes no file, starts no other program and connects to
+# nothing, and a decoder that is taken over can only give back a wrong image.
+# `sandbox-exec` turns into the program without a fork, and Python itself is
+# the one program that may start, since a framework's Python starts twice.
+_IMAGE_PROGRAM = """
+(allow file-read*
+  (subpath (param "PACKAGES"))
+  (subpath (param "PYTHON"))
+  (literal (param "PROGRAM")))
+(deny process-fork)
+(deny process-exec)
+(allow process-exec (subpath (param "PYTHON")))
+"""
+
+IMAGE_PROGRAM = "\n".join(
+    rules.strip() for rules in (_BASE_RULES, _READ_CLOSED, _IMAGE_PROGRAM, _STATE)
+)
+
 
 def protected_param(place: int) -> str:
     """Give the name of the parameter that holds the protected path at `place`."""
@@ -223,6 +245,11 @@ def profile_text(profile: Profile, protected: int) -> str:
 def connector_server_text(protected: int) -> str:
     """Give the text of the connector server's profile for this many protected paths."""
     return _closed(CONNECTOR_SERVER, protected)
+
+
+def image_program_text(protected: int) -> str:
+    """Give the text of the image program's profile for this many protected paths."""
+    return _closed(IMAGE_PROGRAM, protected)
 
 
 def coding_profile_text(profile: Profile, protected: int, added: str) -> str:
