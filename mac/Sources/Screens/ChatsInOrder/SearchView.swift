@@ -57,6 +57,13 @@ struct SearchView: View {
             guard let params else { return }
             await context.source.loader.holdUntilCancelled(Calls.searchFind, params)
         }
+        // Each chat found that the store does not hold is read, so its hit
+        // is named as everywhere else, not "Chat with no name".
+        .task(id: searchChatsToRead(answer, store: context.source.store)) {
+            let missing = searchChatsToRead(answer, store: context.source.store)
+            await context.source.loader.holdEachUntilCancelled(
+                Calls.sessionGet, missing.map { SessionGetParams(session: $0) })
+        }
     }
 
     private func pageRow(_ page: SearchPage) -> some View {

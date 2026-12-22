@@ -15,6 +15,20 @@ extension ReadLoader {
         close(call, params)
     }
 
+    /// Opens the read with each of the params in turn, holds them all until
+    /// the task that asked is cancelled, then closes each.
+    public func holdEachUntilCancelled<Params, Returns>(
+        _ call: Call<Params, Returns>, _ each: [Params]
+    ) async {
+        for params in each {
+            await open(call, params)
+        }
+        await untilCancelled()
+        for params in each {
+            close(call, params)
+        }
+    }
+
     /// Opens the list, holds it until the task that asked is cancelled, then
     /// closes it, with the params it was opened with.
     public func holdListUntilCancelled<Params: PagedParams, Returns: PagedReturns>(
