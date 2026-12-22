@@ -7,6 +7,8 @@ or the first before the second. It never changes a private route.
 A model set for one use changes the route that always holds: the main
 model is its first, and the backup its second. A private route then holds
 those of the two that are on this Mac, and stays as it is with neither.
+The model of private chats is a private route's only one, until a main or a
+backup model on this Mac is set.
 """
 
 from collections.abc import Callable, Collection, Sequence
@@ -58,6 +60,27 @@ def models_in_use(routes: Sequence[JsonObject]) -> dict[ModelUse, str]:
     return found
 
 
+def private_model(routes: Sequence[JsonObject], here: Collection[str]) -> str | None:
+    """Give the model a private chat starts on, or None when none is on this Mac.
+
+    With no private route, a private chat takes the route that always
+    holds, as any other does, and only its models on this Mac.
+    """
+    private = [route for route in routes if route["when"] == PRIVATE]
+    names = [
+        name for route in private or routes for name in cast(list[str], route["models"])
+    ]
+    return next((name for name in names if name in here), None)
+
+
+def private_routes(routes: Sequence[JsonObject], model: str) -> list[JsonObject]:
+    """Give the routes with `model` as the one that answers private chats."""
+    return [
+        {**route, "models": [model]} if route["when"] == PRIVATE else route
+        for route in routes
+    ]
+
+
 def assigned_routes(
     routes: Sequence[JsonObject],
     use: ModelUse,
@@ -66,11 +89,14 @@ def assigned_routes(
 ) -> list[JsonObject]:
     """Give the routes with `model` set for `use`. None leaves no backup.
 
-    `here` names the models on this Mac.
+    `here` names the models on this Mac. A model for private chats changes
+    a private route alone.
     The route is written as the models the page shows for it, so a ladder
     you wrote longer by hand is cut to them. A main model that was the
     backup leaves no backup.
     """
+    if use == "private" and model is not None:
+        return private_routes(routes, model)
     now = models_in_use(routes)
     main = model if use == "main" else now["main"]
     backup = model if use == "backup" else now.get("backup")

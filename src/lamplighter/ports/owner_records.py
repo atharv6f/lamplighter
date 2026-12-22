@@ -713,10 +713,11 @@ ROUTE_CHOICE_VALUES: tuple[RouteChoice, ...] = (
 )
 
 # What a model is used for.
-type ModelUse = Literal["main", "backup"]
+type ModelUse = Literal["main", "backup", "private"]
 MODEL_USE_VALUES: tuple[ModelUse, ...] = (
     "main",
     "backup",
+    "private",
 )
 
 # What runs a model on this Mac. The owner starts and stops their own apps.
@@ -7480,6 +7481,9 @@ class ModelListReturns:
 
     # The name of the model that takes over when the main one cannot finish, if any.
     backup: str | None = None
+
+    # The name of the model on this Mac that answers private chats, if any.
+    private: str | None = None
 
     # Runs that moved up to the paid model in the last 7 days.
     moved_up: int

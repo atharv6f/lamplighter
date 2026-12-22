@@ -587,7 +587,8 @@
    "doc": "What a model is used for.",
    "values": {
     "main": "Chats and jobs. Each run starts on it.",
-    "backup": "Takes over a run that the main model cannot finish."
+    "backup": "Takes over a run that the main model cannot finish.",
+    "private": "Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use too when it is set."
    }
   },
   "ModelApp": {
@@ -9055,6 +9056,11 @@
      "backup",
      "string?",
      "The name of the model that takes over when the main one cannot finish, if any."
+    ],
+    [
+     "private",
+     "string?",
+     "The name of the model on this Mac that answers private chats, if any."
     ],
     [
      "moved_up",

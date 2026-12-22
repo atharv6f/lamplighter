@@ -24,6 +24,7 @@ from lamplighter.app.link.configs import version_stores
 from lamplighter.app.link.context import LinkContext, ReadHandler
 from lamplighter.app.link.model_entry import entry_edit, with_model
 from lamplighter.app.link.models import (
+    ONLY_HERE,
     Asked,
     changed,
     entries_of,
@@ -104,6 +105,8 @@ async def model_assign_from_provider(
     model = None if provider is None else provider.model(params.name)
     if provider is None or model is None:
         return changed("That model is no longer offered.")
+    if params.use == "private":
+        return refusal("bad_request", ONLY_HERE)
     if not context.own.get(ModelsParts).has_key(provider.name):
         return refusal("no_key", f"There is no API key for {provider.label}.")
     name = free_name(model.label, {entry.name for entry in entries})

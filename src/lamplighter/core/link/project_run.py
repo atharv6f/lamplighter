@@ -211,7 +211,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
         ended_at=event.at,
         reason=reason,
         detail=marked(detail, "harness") if detail else None,
-        trouble=_trouble(detail) if reason == "failed" else None,
+        trouble=_trouble(detail),
         totals=_totals(fold),
         second_look=_second_looks(event.payload.get("second_look"), run.attempt),
         can_undo=can_undo(fold, run.id),
@@ -228,6 +228,7 @@ def run_end(fold: SessionFold, event: Event) -> Folded | None:
 
 
 def _trouble(detail: str) -> records.RunTrouble | None:
+    # Only a failed run is saved with one of these details.
     if detail in _TROUBLES:
         return _TROUBLES[detail]
     return "model_failed" if detail.startswith("model_") else None

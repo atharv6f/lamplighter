@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
+from lamplighter.app.chosen_routes import private_model
 from lamplighter.app.link.wire_models import ModelsParts
+from lamplighter.ports import JsonObject
 from tests.link.test_models import file_routes, in_use_routes, link_on, listed
 from tests.link.version_kit import (
     VersionLink,
@@ -12,7 +14,7 @@ from tests.link.version_kit import (
     version_link,
     version_stores,
 )
-from tests.settings_text import GOOD, labelled, with_local
+from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, labelled, with_local
 
 DONE = {"at_pos": 0}
 
@@ -85,6 +87,47 @@ def test_a_paid_model_where_all_stayed_here_needs_a_strong_yes(tmp_path: Path) -
     lines = confirmed(link, "main", "frontier")
     assert lines[0] == "Chats and jobs start on Claude Opus 5.6."
     assert uses(link) == ("frontier", None)
+
+
+def test_a_model_for_private_chats_changes_nothing_else(tmp_path: Path) -> None:
+    second = LOCAL.lstrip().replace('"local"', '"second"')
+    link = link_on(
+        tmp_path, with_local().replace("[[routes]]", f"{second}\n[[routes]]", 1)
+    )
+    assert listed(link).private == "local"
+    assert assign(link, "private", "second") == DONE
+    assert file_routes(link) == {"private": ["second"], "default": ["frontier"]}
+    assert listed(link).private == "second"
+    assert uses(link) == ("frontier", None)
+    # A main model on this Mac answers private chats too.
+    assert assign(link, "main", "local") == DONE
+    assert listed(link).private == "local"
+
+
+def test_only_a_model_on_this_mac_answers_private_chats(tmp_path: Path) -> None:
+    link = link_on(tmp_path, with_local())
+    found = refused(assign(link, "private", "frontier"), "bad_request")
+    assert found.message.text == "Only a model on this Mac answers private chats."
+    found = refused(assign(link, "private", None), "bad_request")
+    assert found.message.text == "Only the backup model can be none."
+
+
+def test_settings_with_no_private_route_take_no_model_for_it(tmp_path: Path) -> None:
+    text = with_local().replace(PRIVATE_ROUTE.lstrip(), "")
+    link = link_on(tmp_path, text)
+    assert listed(link).private is None
+    assert assign(link, "backup", "local") == DONE
+    # A private chat takes the shared route then, on this Mac alone.
+    assert listed(link).private == "local"
+    refused(assign(link, "private", "local"), "bad_request")
+
+
+def test_the_private_route_is_asked_before_the_shared_one() -> None:
+    routes: list[JsonObject] = [
+        {"id": "default", "when": "always", "models": ["paid", "second"]},
+        {"id": "private", "when": "private", "models": ["paid", "local"]},
+    ]
+    assert private_model(routes, {"local", "second"}) == "local"
 
 
 def test_the_private_route_is_never_changed(tmp_path: Path) -> None:

@@ -34,6 +34,7 @@ from lamplighter.app.chosen_routes import (
     chosen_routes,
     models_in_use,
     on_this_mac,
+    private_model,
     routes_edit,
 )
 from lamplighter.app.config_record import Draft, refused_config
@@ -76,6 +77,7 @@ from lamplighter.ports.owner_records import (
 
 # How far back the page counts the runs that moved up.
 MOVED_UP_DAYS = 7
+ONLY_HERE = "Only a model on this Mac answers private chats."
 _NEEDS_THIS_MAC: frozenset[RouteChoice] = frozenset({"this_mac_only", "this_mac_first"})
 _NEEDS_PAID: frozenset[RouteChoice] = frozenset({"this_mac_first", "paid_only"})
 
@@ -126,6 +128,7 @@ async def model_list(
         },
         main=in_use.get("main"),
         backup=in_use.get("backup"),
+        private=private_model(routes, names_here(entries)),
         moved_up=moved,
         rev=_mark(now),
         at_pos=at_pos,
@@ -200,7 +203,7 @@ def named_plan(
     entries = entries_of(draft.record)
     main = models_in_use(routes).get("main")
     parts = context.own.get(ModelsParts)
-    refused = _refused_use(use, model, main, entries, parts)
+    refused = _refused_use(use, model, main, entries, parts) or no_private(use, routes)
     if refused is not None:
         return refused
     chosen = assigned_routes(routes, use, model, names_here(entries))
@@ -377,9 +380,18 @@ def _refused_use(
         return refusal("bad_request", "The backup model is your main model already.")
     if on_this_mac(entry):
         return None
+    if use == "private":
+        return refusal("bad_request", ONLY_HERE)
     if not parts.has_key(entry.profile.adapter):
         return refusal("no_key", "There is no API key for that model. Add one first.")
     return None
+
+
+def no_private(use: ModelUse, routes: Sequence[JsonObject]) -> Refusal | None:
+    """Refuse a model for private chats when the settings have no route for them."""
+    if use != "private" or any(route["when"] == PRIVATE for route in routes):
+        return None
+    return refusal("bad_request", "Your settings have no route for private chats.")
 
 
 def names_here(entries: Sequence[ModelEntry]) -> frozenset[str]:
@@ -439,6 +451,7 @@ def use_line(use: ModelUse, model: str | None, labels: Mapping[str, str]) -> str
     said: Mapping[ModelUse, str] = {
         "main": f"Chats and jobs start on {name}.",
         "backup": f"{name} takes over when your main model cannot finish.",
+        "private": f"{name} answers private chats.",
     }
     return said[use]
 

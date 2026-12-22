@@ -4827,6 +4827,9 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     /// The name of the model that takes over when the main one cannot finish, if any.
     public let backup: String?
 
+    /// The name of the model on this Mac that answers private chats, if any.
+    public let `private`: String?
+
     /// Runs that moved up to the paid model in the last 7 days.
     public let movedUp: Int
 
@@ -4837,12 +4840,13 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
     public let atPos: Pos
 
     /// Makes the record from its fields.
-    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
+    public init(models: [Model], choice: RouteChoice? = nil, routes: [String: [String]], main: String? = nil, backup: String? = nil, `private`: String? = nil, movedUp: Int, rev: Rev, atPos: Pos) {
         self.models = models
         self.choice = choice
         self.routes = routes
         self.main = main
         self.backup = backup
+        self.`private` = `private`
         self.movedUp = movedUp
         self.rev = rev
         self.atPos = atPos
@@ -4854,6 +4858,7 @@ public struct ModelListReturns: Codable, Sendable, Equatable {
         case routes
         case main
         case backup
+        case `private`
         case movedUp = "moved_up"
         case rev
         case atPos = "at_pos"

@@ -1384,8 +1384,12 @@ public struct ModelUse: RawRepresentable, Codable, Sendable, Hashable {
     /// Takes over a run that the main model cannot finish.
     public static let backup = ModelUse(rawValue: "backup")
 
+    /// Private chats. Only a model on this Mac. A main or backup model on this Mac takes this use
+    /// too when it is set.
+    public static let `private` = ModelUse(rawValue: "private")
+
     /// Every value this app knows, in the contract's order.
-    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup]
+    public static let known: [ModelUse] = [ModelUse.main, ModelUse.backup, ModelUse.`private`]
 }
 
 /// What runs a model on this Mac. The owner starts and stops their own apps.
