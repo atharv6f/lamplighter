@@ -1,6 +1,7 @@
 """The capability `images`: an image added in pieces, then named by a message."""
 
 import base64
+import dataclasses
 from collections.abc import Mapping, Sequence
 
 from lamplighter.app.link.context import LinkContext, ReadHandler
@@ -131,14 +132,30 @@ async def images_named(
     found: list[ImagePart] = []
     for name in ids:
         image = parts.ready.get(name)
-        # Its file may be gone when it was added more than an hour ago.
-        held = image is not None and await parts.blobs.renew(image.handle)
-        if isinstance(held, Failure):
-            return held
-        if image is None or not held:
+        kept = None if image is None else await _renewed(parts.blobs, image)
+        if isinstance(kept, Failure):
+            return kept
+        if kept is None:
             return refusal("no_such", IMAGE_NOT_HERE)
-        found.append(image)
+        found.append(kept)
     return tuple(found)
+
+
+async def _renewed(blobs: BlobStore, image: ImagePart) -> ImagePart | None | Failure:
+    # Its files may be gone when it was added more than an hour ago. Without
+    # its original the image is still good, and a closer look then has only
+    # the image's own detail to give.
+    held = await blobs.renew(image.handle)
+    if isinstance(held, Failure):
+        return held
+    if not held:
+        return None
+    if image.original is None:
+        return image
+    original = await blobs.renew(image.original)
+    if isinstance(original, Failure):
+        return original
+    return image if original else dataclasses.replace(image, original=None)
 
 
 READS: Mapping[str, ReadHandler] = {"image.add": image_add}

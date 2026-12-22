@@ -2,15 +2,23 @@
 
 import json
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
 import pytest
 
-from lamplighter.adapters.mcp.call_answer import answer
+from lamplighter.adapters.mcp import call_answer
 from lamplighter.adapters.mcp.result_text import MOST_TEXT_BYTES, result_text
 from lamplighter.adapters.mcp.undo_recipe import RESULT_LACKS_UNDO, pointed, recipe
 from lamplighter.adapters.mcp_wire import SessionFailure
-from lamplighter.ports import ConnectorRow, Failure, ToolResult, UndoRule
+from lamplighter.ports import (
+    BlobHandle,
+    ConnectorRow,
+    Failure,
+    ImagePart,
+    ToolResult,
+    UndoRule,
+)
 
 UNDO = UndoRule(
     tool="delete_note",
@@ -91,7 +99,9 @@ def test_the_model_reads_texts_structure_and_one_line_per_other_block(
     assert result_text(result) == shown
 
 
-# What each answer becomes.
+# What each answer becomes, with no image in it.
+
+answer = partial(call_answer.answer, images={})
 
 
 def test_a_read_s_result_is_its_text_and_changes_nothing() -> None:
@@ -103,6 +113,13 @@ def test_a_read_s_result_is_its_text_and_changes_nothing() -> None:
 def test_a_read_the_server_says_failed_is_an_error_the_model_reads() -> None:
     got = answer(READ, "notes", SENT, {**text("no such note"), "isError": True})
     assert got == ToolResult("no such note", is_error=True, effect="none")
+
+
+def test_an_error_the_model_reads_keeps_its_images() -> None:
+    chart = ImagePart(BlobHandle("a" * 64, 9, "image/png"), 40, 30)
+    result = {**text("no such note"), "isError": True}
+    got = call_answer.answer(READ, "notes", SENT, result, {0: chart})
+    assert isinstance(got, ToolResult) and got.images == (chart,)
 
 
 def test_a_change_s_result_is_done_with_its_undo_recipe() -> None:

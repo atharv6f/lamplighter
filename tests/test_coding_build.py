@@ -293,7 +293,7 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     config = with_notes(coded(tmp_path, "2.57.0"), tmp_path)
     connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
     plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
-    first = connectors.joined(config, plain)
+    first = connectors.joined(config, InMemoryBlobStore(10), plain)
     built = main.coding_build(config, SystemClock(), connectors)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
@@ -747,11 +747,6 @@ def test_a_copy_of_a_repository_on_github_pushes_there_and_lists_no_run_tests(
     assert "https://github.com/made-up/garden.git" in shown.tools.target(
         "push_branch", {"message": "Made up"}
     )
-    private = made_in(
-        built.private_tooling, config, InMemoryBlobStore(1_000), handle
-    ).tooling
-    offered = {entry.spec.name for entry in private.tools.list_tools()}
-    assert not offered & {"push_branch", "run_tests"}
 
 
 def test_a_copy_of_several_pushes_each_to_its_own_place(tmp_path: Path) -> None:

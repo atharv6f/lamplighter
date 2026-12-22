@@ -80,6 +80,7 @@ def provider(work: Path, skills: tuple[LoadableSkill, ...]) -> BuiltinTools:
         skills,
         work=work_folder(settings.work_dir),
         copies=None,
+        images=None,
     )
 
 

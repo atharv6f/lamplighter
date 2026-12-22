@@ -294,7 +294,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         tools,
         context,
         behaviour.memory,
-        offers_of(behaviour.sub_runs, behaviour.browser),
+        offers_of(behaviour.sub_runs, behaviour.browser, behaviour.models),
     )
     return Config(
         models=models,
@@ -704,7 +704,7 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
             behaviour.tools,
             behaviour.context,
             behaviour.memory,
-            offers_of(behaviour.sub_runs, behaviour.browser),
+            offers_of(behaviour.sub_runs, behaviour.browser, behaviour.models),
         )
     except ValueError as error:
         raise _Refused(str(error)) from error
@@ -723,9 +723,9 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
 def _check_rules(behaviour: _Behaviour, own: OwnContext) -> None:
     # The policy's rules against the tools a run of this record lists, as
     # a run's start checks them.
-    offers = offers_of(behaviour.sub_runs, behaviour.browser)
+    offers = offers_of(behaviour.sub_runs, behaviour.browser, behaviour.models)
     entries = run_tools(
-        builtin_entries(behaviour.tools, own.loadable()),
+        builtin_entries(behaviour.tools, own.loadable(), offers.sees_images),
         behaviour.memory,
         offers.kinds,
         behaviour.tools.output_cap_chars,

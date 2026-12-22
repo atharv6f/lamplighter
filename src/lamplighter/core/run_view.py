@@ -40,10 +40,11 @@ from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.server_questions import AskedQuestion, server_questions
+from lamplighter.core.session_images import session_images
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
-from lamplighter.core.user_message import has_images, is_outside
+from lamplighter.core.user_message import is_outside
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -56,6 +57,7 @@ from lamplighter.ports import (
     CodeReason,
     Event,
     Failure,
+    ImagePart,
     JsonObject,
     Stamp,
     TestsOnTree,
@@ -295,7 +297,7 @@ class RunView:
 
     `private` says the open run was started as private. It keeps to that to
     its end: whether the session is private changes only between runs.
-    `session_images` says whether a message of the session holds an image.
+    `images` are the session's, in the order of their numbers.
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one, or on a newer
     `context_too_large` of the open run, which says what did not fit. A
@@ -389,7 +391,7 @@ class RunView:
         default_factory=dict[str, AskedQuestion]
     )
     private: bool = False
-    session_images: bool = False
+    images: tuple[ImagePart, ...] = ()
     tainted: bool = False
     tainted_from: int | None = None
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
@@ -493,7 +495,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             parent_session=_parent_session(events),
             wake_checks=_wake_checks(events),
             server_questions=server_questions(events),
-            session_images=has_images(events),
+            images=session_images(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             workspace_marks=_workspace_marks(events),
@@ -613,7 +615,7 @@ def _run_view(
         wake_checks=base.wake_checks,
         server_questions=base.server_questions,
         private=first.payload.get("private") is True,
-        session_images=base.session_images,
+        images=base.images,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
         workspace_marks=base.workspace_marks,

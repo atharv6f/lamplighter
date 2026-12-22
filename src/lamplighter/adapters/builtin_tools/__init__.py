@@ -1,5 +1,6 @@
 """The tools the harness brings with it, which work in one folder on this machine."""
 
+from lamplighter.adapters.builtin_tools.image_use import ImageUse
 from lamplighter.adapters.builtin_tools.load_skill import (
     LoadableSkill,
     body_text,
@@ -28,6 +29,7 @@ __all__ = [
     "BuiltinTools",
     "BuiltinUndoer",
     "FolderCopies",
+    "ImageUse",
     "LoadableSkill",
     "Refused",
     "ToolSettings",

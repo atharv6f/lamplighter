@@ -1,25 +1,21 @@
 """The payload of a `user_message` event, and what the model is shown for it."""
 
 import json
-from collections.abc import Mapping, Sequence
 from datetime import datetime, tzinfo
 
 from lamplighter.core.harness_texts import (
     FORWARDED_NOTE,
     IMAGE_WORDS_NOTE,
-    image_label,
 )
+from lamplighter.core.session_images import shown_images
 from lamplighter.core.worker_queue import CHAT_CHANNELS
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
-    USER_MESSAGE,
-    Event,
     ImagePart,
     Inbound,
     JsonObject,
     TextPart,
-    from_stored,
     to_plain,
 )
 
@@ -92,53 +88,6 @@ def shown_text(payload: JsonObject) -> str:
         text = json.dumps(wrapper, ensure_ascii=False)
     told_time = payload.get("told_time")
     return f"[{told_time}]\n{text}" if isinstance(told_time, str) else text
-
-
-def images_of(payload: JsonObject) -> tuple[ImagePart, ...]:
-    """Give the images of a message, in the order they were added.
-
-    A message saved before messages could hold images has none. Raises
-    ValueError for images that do not fit.
-    """
-    saved = payload.get("images", [])
-    if not isinstance(saved, list):
-        raise ValueError("a user message's images are a list")
-    return tuple(from_stored(ImagePart, image) for image in saved)
-
-
-def has_images(events: Sequence[Event]) -> bool:
-    """Say whether any message of a session holds an image."""
-    return any(
-        event.type == USER_MESSAGE and bool(images_of(event.payload))
-        for event in events
-    )
-
-
-def image_numbers(events: Sequence[Event]) -> Mapping[int, int]:
-    """Give the number of the first image of each message, by the message's seq.
-
-    `events` are the session's, from its first. Images are numbered from 1
-    through the whole session, so one number names one image in every
-    request, and in what you and the model say of it.
-    """
-    numbers: dict[int, int] = {}
-    following = 1
-    for event in events:
-        if event.type == USER_MESSAGE:
-            numbers[event.seq] = following
-            following += len(images_of(event.payload))
-    return numbers
-
-
-def shown_images(
-    payload: JsonObject, first_number: int
-) -> tuple[TextPart | ImagePart, ...]:
-    """Give a message's images as the model is shown them, each after its label."""
-    parts: list[TextPart | ImagePart] = []
-    for number, image in enumerate(images_of(payload), first_number):
-        label = image_label(number, image.width, image.height)
-        parts.extend((TextPart(label), image))
-    return tuple(parts)
 
 
 def shown_message(

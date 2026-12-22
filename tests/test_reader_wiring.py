@@ -101,11 +101,13 @@ def test_a_run_is_offered_a_reader_and_its_sites_only_with_a_browser(
 ) -> None:
     browser = browser_of(tmp_path)
     some = SubRunSettings(max_per_run=4)
-    assert offers_of(some, None) == Offers(("explore", "research_web"), ())
-    assert offers_of(some, browser) == Offers(
-        ("explore", "research_web", "read_pages"), ("docs", "mail")
+    assert offers_of(some, None, ()) == Offers(("explore", "research_web"), (), False)
+    assert offers_of(some, browser, ()) == Offers(
+        ("explore", "research_web", "read_pages"), ("docs", "mail"), False
     )
-    assert offers_of(SubRunSettings(max_per_run=0), browser) == Offers((), ())
+    assert offers_of(SubRunSettings(max_per_run=0), browser, ()) == Offers(
+        (), (), False
+    )
 
 
 def test_the_site_names_are_sorted_whatever_the_order_of_the_file(
@@ -115,7 +117,7 @@ def test_the_site_names_are_sorted_whatever_the_order_of_the_file(
     browser = read(tmp_path, GOOD + turned).browser
     assert browser is not None
     assert [site.name for site in browser.sites] == ["mail", "zeta"]
-    offers = offers_of(SubRunSettings(max_per_run=4), browser)
+    offers = offers_of(SubRunSettings(max_per_run=4), browser, ())
     assert offers.site_names == ("mail", "zeta")
 
 

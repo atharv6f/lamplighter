@@ -313,7 +313,7 @@ def load_config(path: Path) -> Config:
         tools,
         context,
         sections.memory,
-        offers_of(sections.sub_runs, browser),
+        offers_of(sections.sub_runs, browser, models),
     )
     return Config(
         models,

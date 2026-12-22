@@ -2,7 +2,11 @@
 
 import json
 
-from lamplighter.adapters.request_images import LoadedImages
+from lamplighter.adapters.request_images import (
+    LoadedImages,
+    result_words,
+    words_and_images,
+)
 from lamplighter.adapters.wire_calls import arguments_text, to_bytes
 from lamplighter.ports import (
     ImagePart,
@@ -104,26 +108,27 @@ def _user_messages(
     message: Message, names: dict[str, str], images: LoadedImages
 ) -> list[JsonValue]:
     out: list[JsonValue] = []
-    texts: list[str] = []
-    pictures: list[JsonValue] = []
     for part in message.parts:
         if isinstance(part, ToolResultPart):
             result: dict[str, JsonValue] = {
                 "role": "tool",
                 "tool_call_id": part.call_id,
-                "content": part.text,
+                "content": result_words(part),
             }
             if part.call_id in names:
                 result["tool_name"] = names[part.call_id]
             out.append(result)
-        elif isinstance(part, TextPart):
-            texts.append(part.text)
-        elif isinstance(part, ImagePart):
-            pictures.append(images[part.handle.sha256])
-    if texts or pictures:
+    pieces = words_and_images(message)
+    if pieces:
+        texts = [piece for piece in pieces if isinstance(piece, str)]
         said: dict[str, JsonValue] = {"role": "user", "content": "\n\n".join(texts)}
+        # Ollama takes a message's images beside its text, not inside it.
+        pictures: list[JsonValue] = [
+            images[piece.handle.sha256]
+            for piece in pieces
+            if isinstance(piece, ImagePart)
+        ]
         if pictures:
-            # Ollama takes a message's images beside its text, not inside it.
             said["images"] = pictures
         out.append(said)
     return out

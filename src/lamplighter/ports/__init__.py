@@ -184,6 +184,7 @@ from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.image_preparer import (
     IMAGE_SQUARE,
+    MOST_ENLARGED,
     MOST_IMAGE_BYTES,
     MOST_IMAGE_PIXELS,
     MOST_IMAGE_SIDE,
@@ -191,6 +192,9 @@ from lamplighter.ports.image_preparer import (
     MOST_PREPARED_BYTES,
     ImageMediaType,
     ImagePreparer,
+    ImageRegion,
+    KeepImage,
+    KeepImagePart,
     PreparedImage,
     image_squares,
 )
@@ -1077,6 +1081,10 @@ __all__ = [
     "MOST_PREPARED_BYTES",
     "ImageMediaType",
     "ImagePreparer",
+    "ImageRegion",
+    "KeepImage",
+    "KeepImagePart",
+    "MOST_ENLARGED",
     "PreparedImage",
     "image_squares",
     "WebHit",
