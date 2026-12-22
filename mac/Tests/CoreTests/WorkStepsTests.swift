@@ -51,13 +51,16 @@ private func lines(_ row: WorkRow?) -> [String] { row?.groups.map { said($0.line
         step("d", "used_tool", tool: "mail__star_message", target: "made-up-mail"),
         step("e", "ran_command", asked: "ls notes"),
         step("f", "looked_into", asked: "Which is due?"),
+        step("g", "pressed_on_page", target: "press:made-up.example", asked: "Submit"),
     ])
     #expect(
         lines(work) == [
             "Searched for invoice", "Read april.txt", "Searched files",
             "Star message made-up-mail", "Ran ls notes", "Looked into: Which is due?",
+            "Pressed Submit",
         ])
-    #expect(work?.groups.map(\.kind) == [.search, .read, .search, .other, .run, .search])
+    #expect(
+        work?.groups.map(\.kind) == [.search, .read, .search, .other, .run, .search, .web])
     #expect(row([]) == nil)
 }
 

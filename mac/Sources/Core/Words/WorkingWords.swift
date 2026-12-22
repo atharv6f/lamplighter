@@ -33,7 +33,7 @@ public enum WorkingTheme: String, Sendable, CaseIterable {
         case "read_file", "read_output", "loaded_skill": self = .reading
         case "edited_file", "wrote_file": self = .editing
         case "ran_command", "ran_tests", "pushed_branch": self = .running
-        case "read_web_page", "read_web_pages": self = .browsing
+        case "read_web_page", "read_web_pages", "pressed_on_page": self = .browsing
         case "reviewed_change": self = .reviewing
         default: return nil
         }

@@ -171,6 +171,10 @@ public enum StepWords {
             doneOne: "Read 1 web page", pastVerb: "Read", manyVerb: "Read",
             manyCalls: ("web page", "web pages"), atWork: "Reading", act: ("read", "reads"),
             kind: .web),
+        "pressed_on_page": StepPhrase(
+            doneOne: "Pressed on a web page", pastVerb: "Pressed", beforeAsked: "Pressed",
+            manyVerb: "Made", manyCalls: ("press on a web page", "presses on a web page"),
+            atWork: "Pressing on a web page", atWorkOnAsked: "Pressing", kind: .web),
         "read_output": StepPhrase(
             doneOne: "Read more of an output", pastVerb: "Read", manyVerb: "Read",
             manyCalls: ("part of an output", "parts of an output"),
