@@ -1811,6 +1811,11 @@ class StepItem:
     # What it touched.
     target: MarkedText | None = None
 
+    # What the call asked for, when `target` does not say it: a command, or the words
+    # searched for. Its first 200 characters, as the model wrote them. Null when nothing
+    # more can be said.
+    asked_for: MarkedText | None = None
+
     # The size of its result: matches found, lines read, bytes written.
     size: int | None = None
 

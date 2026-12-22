@@ -2111,6 +2111,11 @@
      "What it touched."
     ],
     [
+     "asked_for",
+     "MarkedText?",
+     "What the call asked for, when `target` does not say it: a command, or the words searched for. Its first 200 characters, as the model wrote them. Null when nothing more can be said."
+    ],
+    [
      "size",
      "int?",
      "The size of its result: matches found, lines read, bytes written."

@@ -33,8 +33,34 @@ LABELS = {
     "write_file": "wrote_file",
     "web_fetch": "read_web_page",
     "shell": "ran_command",
+    "read_only_shell": "ran_command",
+    "read_output": "read_output",
+    "read_pages": "read_web_pages",
+    "explore": "looked_into",
+    "review_change": "reviewed_change",
+    "run_tests": "ran_tests",
+    "push_branch": "pushed_branch",
+    "load_skill": "loaded_skill",
+    "load_tools": "loaded_tools",
+    "remember": "remembered_fact",
+    "recall": "recalled_facts",
+    "forget": "forgot_fact",
 }
 OTHER_LABEL = "used_tool"
+# The argument that says what a call asked for, for a built-in tool whose
+# target does not say it.
+_ASKED_FOR = {
+    "search_files": "pattern",
+    "shell": "command",
+    "read_only_shell": "command",
+    "read_pages": "task",
+    "explore": "task",
+    "load_skill": "name",
+    "remember": "text",
+    "recall": "query",
+}
+# Enough for a step's one line. The step in full holds every argument whole.
+_ASKED_FOR_CHARS = 200
 # The target of a call that names nothing in particular, as a command does:
 # it works in the work folder.
 _NAMES_NOTHING = "."
@@ -230,6 +256,7 @@ def _new_step(
         step=steps_in(fold.run_events),
         tool=tool,
         label=step_label(tool),
+        asked_for=_asked_for(fold, step_id, tool),
         action_class=action_class,
         outward=False,
         decision="skipped",
@@ -299,6 +326,21 @@ def step_target(target: JsonValue) -> records.MarkedText | None:
     if not isinstance(target, str) or target == _NAMES_NOTHING:
         return None
     return marked(target, "model")
+
+
+def _asked_for(fold: SessionFold, step_id: str, tool: str) -> records.MarkedText | None:
+    # The start of the one argument that says what the call asked for. The
+    # model wrote it, so it is marked as the model's words.
+    argument = _ASKED_FOR.get(tool)
+    if argument is None or fold.reply is None:
+        return None
+    call = fold.reply.calls[int(step_id.rsplit("/", 1)[1])]
+    text = (call.arguments or {}).get(argument)
+    if not isinstance(text, str) or not text:
+        return None
+    return replace(
+        marked(text[:_ASKED_FOR_CHARS], "model"), cut=len(text) > _ASKED_FOR_CHARS
+    )
 
 
 def _helper(sub_run: JsonValue) -> str | None:

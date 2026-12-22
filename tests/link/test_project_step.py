@@ -131,6 +131,50 @@ def test_a_command_is_named_as_run_and_its_work_folder_is_no_target() -> None:
     assert (step.tool, step.label, step.target) == ("shell", "ran_command", None)
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments", "asked_for"),
+    [
+        ("shell", {"command": "ls notes"}, "ls notes"),
+        ("read_only_shell", {"command": "ls"}, "ls"),
+        ("search_files", {"pattern": "unpaid", "path": "work"}, "unpaid"),
+        ("recall", {"query": "coffee"}, "coffee"),
+        # Its target says it already.
+        ("read_file", {"path": "notes.txt"}, None),
+        # A call the argument check refused may hold anything.
+        ("shell", {"command": 3}, None),
+        ("shell", {}, None),
+        ("shell", None, None),
+    ],
+)
+def test_a_step_says_what_its_call_asked_for(
+    tool: str, arguments: JsonObject | None, asked_for: str | None
+) -> None:
+    log = Log()
+    # The second call of its reply, so its own arguments are read.
+    call = ToolCallPart(id="call-4", name=tool, arguments=arguments)
+    state, _ = _replied(log, READ, call)
+    found = _step(fold(state, _intent(log, call))).asked_for
+    assert (None if found is None else (found.text, found.source, found.cut)) == (
+        None if asked_for is None else (asked_for, "model", False)
+    )
+
+
+def test_a_long_command_is_cut_in_its_step() -> None:
+    log = Log()
+    call = ToolCallPart(id="call-4", name="shell", arguments={"command": "x" * 201})
+    state, _ = _replied(log, call)
+    found = _step(fold(state, _intent(log, call))).asked_for
+    assert found is not None and (found.text, found.cut) == ("x" * 200, True)
+
+
+def test_a_step_that_was_asked_about_says_what_its_call_asked_for() -> None:
+    log = Log()
+    call = ToolCallPart(id="call-4", name="shell", arguments={"command": "rm notes"})
+    state, seq = _replied(log, call)
+    step = _step(fold(state, log.question(seq, call_id=call.id)))
+    assert step.asked_for is not None and step.asked_for.text == "rm notes"
+
+
 def test_an_intent_saved_again_after_a_restart_counts_its_change_once() -> None:
     # A process killed between the intent and the result finds its row still
     # intended on restart, and saves the intent once more.
