@@ -11,7 +11,9 @@ break, that one record is garbled.
 
 import asyncio
 import re
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
 from lamplighter.adapters.builtin_tools.work_paths import Refused, path_parts
@@ -81,6 +83,7 @@ async def search_files(
     argv = _argv(settings, arguments)
     if isinstance(argv, ToolResult):
         return argv
+    skipped = await asyncio.to_thread(_skipped_here, settings, arguments)
     command = Command(
         argv=argv,
         cwd=settings.work_dir,
@@ -97,8 +100,32 @@ async def search_files(
     if ran.timed_out:
         return ToolResult(_TIMED_OUT, True, "none")
     if arguments.get("target", "content") == "names":
-        return _names(ran)
-    return _content(ran, grouped=arguments.get("around", 0) != 0)
+        given = _names(ran)
+    else:
+        given = _content(ran, grouped=arguments.get("around", 0) != 0)
+    if not skipped or given.is_error:
+        return given
+    # Without it, "No matches" reads as "nowhere in this folder".
+    line = f"[Not searched: {', '.join(skipped)}.]"
+    return replace(given, text=f"{given.text}\n{line}")
+
+
+def _skipped_here(settings: ToolSettings, arguments: JsonObject) -> list[str]:
+    # Only right where the search starts, which is where a project keeps
+    # these folders: a look at every depth would be a second search. .git is
+    # in nearly every project and holds no file of yours, so it is not named.
+    path = arguments.get("path", ".")
+    parts = path_parts(str(path), settings.work_dir)
+    if isinstance(parts, Refused):
+        return []
+    start = Path(settings.work_dir, *parts)
+    return [
+        name for name in _left_out(parts) if name != ".git" and (start / name).is_dir()
+    ]
+
+
+def _left_out(parts: Sequence[str]) -> list[str]:
+    return [name for name in _SKIPPED if name not in parts]
 
 
 def _argv(
@@ -126,7 +153,7 @@ def _argv(
     if isinstance(parts, Refused):
         return _error(parts.text)
     where = "/".join((".", *parts))
-    skipped = [name for name in _SKIPPED if name not in parts]
+    skipped = _left_out(parts)
     if target == "names":
         return _find(where, skipped, pattern)
     include = () if glob is None else (f"--include={glob}",)

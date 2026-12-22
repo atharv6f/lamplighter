@@ -251,8 +251,13 @@ def test_folders_a_tool_made_are_skipped_unless_the_path_names_one(work: Path) -
     for name in ("node_modules", ".venv", "__pycache__"):
         (work / name / "deep").mkdir(parents=True)
         (work / name / "deep" / "made.js").write_text("needle\n")
-    assert search(work, pattern="needle").text.startswith("3 matching lines in 2")
-    assert search(work, pattern="*.js", target="names") == said("No files match.")
+    left_out = "\n[Not searched: node_modules, .venv, __pycache__.]"
+    found = search(work, pattern="needle").text
+    assert found.startswith("3 matching lines in 2") and found.endswith(left_out)
+    assert search(work, pattern="*.js", target="names") == said(
+        f"No files match.{left_out}"
+    )
+    assert "Not searched" not in search(work, pattern="(").text
     inside = "node_modules/deep"
     assert search(work, pattern="needle", path=inside) == said(
         "1 matching lines in 1 files.\nnode_modules/deep/made.js:1: needle"
