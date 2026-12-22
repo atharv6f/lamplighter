@@ -1,7 +1,8 @@
 // A question's heading as a card, an ended line or a past question's row
 // draws it: the app's question then the call's target on one line of text,
-// the target's unseen characters spelled out as everywhere else; or the
-// harness's title through the view for text the app did not write.
+// the target's unseen characters spelled out as everywhere else; the app's
+// question with a job's name in it; or the harness's title through the view
+// for text the app did not write.
 
 import Core
 import Design
@@ -21,6 +22,7 @@ struct QuestionHeadingView: View {
         switch heading {
         case .asks(let words, let target):
             Text(Self.line(words, target: target)).role(role)
+        case .setsUp(let line): JobsLineView(line, role: role)
         case .harness(let title) where inRow:
             MarkedTextView(inRow: title, role: role, outsideLabel: ShellWords.fromOutside)
         case .harness(let title):

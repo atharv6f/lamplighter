@@ -74,9 +74,12 @@ func jobsCardMode(_ mode: PermissionMode) -> JobsLine {
     }
 }
 
-/// How far its check is: being drafted, not tried yet, or what it caught.
+/// How far its check is: being drafted, not tried yet, or what it caught. A
+/// chat proposes a job with its check or with none, and none is drafted later.
 func jobsCardCheck(_ draft: JobDraft) -> AppWords {
-    guard draft.checkText != nil else { return "Being drafted" }
+    guard draft.checkText != nil else {
+        return draft.fromChat == nil ? "Being drafted" : "None"
+    }
     return jobsPlantedLine(draft.planted)
         ?? "Drafted with the job. Not tried on planted answers yet"
 }
